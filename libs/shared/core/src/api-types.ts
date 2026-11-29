@@ -742,6 +742,7 @@ export interface CreateWalletInput {
   startCostVnd?: number | null;
   icon?: string | null;
   excludeFromReports?: boolean;
+  linkedBankCode?: string | null;
 }
 
 export interface UpdateWalletInput {
@@ -755,6 +756,7 @@ export interface UpdateWalletInput {
   kind?: WalletKind;
   currency?: CurrencyCode;
   excludeFromReports?: boolean;
+  linkedBankCode?: string | null;
 }
 
 export interface CreateWalletResponse {

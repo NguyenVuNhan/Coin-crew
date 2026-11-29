@@ -39,6 +39,7 @@ import { WalletForm } from '../components/WalletForm';
 import { HoldingsPie } from '../components/HoldingsPie';
 import { WalletSummary } from '../components/WalletSummary';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
+import { CreditCheckPrompt } from '../components/inbox/CreditCheckPrompt';
 import { TransactionDetailContent } from './TransactionDetail';
 import { WalletVisibilitySheet } from '../components/visibility/WalletVisibilitySheet';
 
@@ -189,6 +190,7 @@ export function WalletScreen(): JSX.Element {
         ) : (
           <>
             <BalanceCheckPrompt walletId={wallet.id} />
+            <CreditCheckPrompt wallet={wallet} />
             <WalletSummary wallet={wallet} withHoldings={Boolean(isInvestment && holdings.length > 0)} />
 
             {mutationError && <InlineError error={mutationError} />}

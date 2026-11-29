@@ -1,5 +1,7 @@
 import { useState, useId, useRef, useEffect, type JSX, type FormEvent } from 'react';
 import {
+  BANK_APPS,
+  BANKS,
   CURRENCIES,
   formatMoney,
   formatVnd,
@@ -10,6 +12,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
+import { useSetWalletCredit } from '@cc/web-data-access/captureKeys';
 import { useAddWallet, useUpdateWallet } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
@@ -19,14 +22,25 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
+import { BankPickerSheet } from './BankPickerSheet';
 import { CurrencyBadge } from './CurrencyBadge';
 import { CurrencyPickerSheet } from './CurrencyPickerSheet';
 import { WalletIcon } from './WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
+import { deviceBankApps } from '../lib/bankApps';
 
 export { walletIconClass } from './WalletIcon';
 
 const ZERO_TEXT_RE = /^(?:0+(?:[.,]0{1,2})?)?$/;
+
+function bankCodeFromIcon(icon: string): string | null {
+  if (!icon.startsWith('bank:')) return null;
+  const appId = icon.slice(5);
+  const app = [...BANK_APPS.ios, ...BANK_APPS.android].find((a) => a.appId === appId);
+  if (app?.bankCode) return app.bankCode.toUpperCase();
+  const bank = BANKS.find((b) => b.code.toLowerCase() === appId.toLowerCase());
+  return bank ? bank.code.toUpperCase() : appId.toUpperCase();
+}
 
 function formatMinorInput(minor: number, currency: CurrencyCode): string {
   const abs = Math.abs(Math.trunc(minor));
@@ -49,6 +63,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
   const [lang] = useLang();
   const addWallet = useAddWallet();
   const updateWallet = useUpdateWallet();
+  const setWalletCredit = useSetWalletCredit();
 
   const isEdit = Boolean(wallet);
   const locked = Boolean(wallet && wallet.entryCount > 0);
@@ -57,6 +72,8 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
   const amountId = useId();
   const amountErrorId = useId();
   const costVndId = useId();
+  const creditLimitId = useId();
+  const creditLimitErrorId = useId();
   const excludeId = useId();
 
   const [name, setName] = useState(wallet?.name ?? '');
@@ -68,12 +85,18 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
   const [costVndText, setCostVndText] = useState(() =>
     wallet?.startCostVnd ? String(wallet.startCostVnd) : '',
   );
+  const [creditLimitText, setCreditLimitText] = useState('');
+  const [creditLimitDirty, setCreditLimitDirty] = useState(false);
   const [icon, setIcon] = useState<string>(wallet?.icon ?? 'bg-avatar-5');
+  const [linkedBankCode, setLinkedBankCode] = useState<string | null>(
+    wallet?.linkedBankCode ?? null,
+  );
   const [excludeFromReports, setExcludeFromReports] = useState<boolean>(
     Boolean(wallet?.excludeFromReports),
   );
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
 
   const prevOpenRef = useRef(open);
   useEffect(() => {
@@ -83,15 +106,20 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
       setCurrency(wallet?.currency ?? 'VND');
       setAmountText(wallet ? formatMinorInput(wallet.startAmount, wallet.currency) : '');
       setCostVndText(wallet?.startCostVnd ? String(wallet.startCostVnd) : '');
+      setCreditLimitText('');
+      setCreditLimitDirty(false);
       setIcon(wallet?.icon ?? 'bg-avatar-5');
+      setLinkedBankCode(wallet?.linkedBankCode ?? null);
       setExcludeFromReports(Boolean(wallet?.excludeFromReports));
       setCurrencyPickerOpen(false);
       setIconPickerOpen(false);
+      setBankPickerOpen(false);
       addWallet.reset();
       updateWallet.reset();
+      setWalletCredit.reset();
     }
     prevOpenRef.current = open;
-  }, [open, wallet, addWallet, updateWallet]);
+  }, [open, wallet, addWallet, updateWallet, setWalletCredit]);
 
   const trimmedAmount = amountText.trim();
   const hasMinus = trimmedAmount.startsWith('-') || trimmedAmount.startsWith('−');
@@ -128,6 +156,22 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
     }
   }
 
+  const trimmedCreditLimit = creditLimitText.trim();
+  let resolvedCreditLimit: number | null = null;
+  let isCreditLimitValid = true;
+  if (trimmedCreditLimit !== '') {
+    if (ZERO_TEXT_RE.test(trimmedCreditLimit)) {
+      resolvedCreditLimit = 0;
+    } else {
+      const parsedLimit = parseMoney(trimmedCreditLimit, currency);
+      if (parsedLimit !== null) {
+        resolvedCreditLimit = parsedLimit;
+      } else {
+        isCreditLimitValid = false;
+      }
+    }
+  }
+
   const trimmedName = name.trim();
   const canSubmit =
     trimmedName.length >= 1 &&
@@ -135,12 +179,23 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
     isAmountValid &&
     resolvedAmount !== null &&
     isCostVndValid &&
-    (!showCostVnd || resolvedCostVnd !== null);
+    (!showCostVnd || resolvedCostVnd !== null) &&
+    isCreditLimitValid;
 
-  const isPending = addWallet.isPending || updateWallet.isPending;
-  const activeError = isEdit ? updateWallet.error : addWallet.error;
+  const isPending = addWallet.isPending || updateWallet.isPending || setWalletCredit.isPending;
+  const activeError = (isEdit ? updateWallet.error : addWallet.error) ?? setWalletCredit.error;
   const currencyInfo = CURRENCIES[currency];
   const currencyName = lang === 'vi' ? currencyInfo.nameVi : currencyInfo.nameEn;
+
+  const bankApps = isEdit ? deviceBankApps() : [];
+  const selectedBankApp =
+    isEdit && linkedBankCode
+      ? (bankApps.find((a) => a.bankCode?.toUpperCase() === linkedBankCode.toUpperCase()) ?? null)
+      : null;
+  const linkedBankName = linkedBankCode
+    ? (BANKS.find((b) => b.code.toUpperCase() === linkedBankCode.toUpperCase())?.shortName ??
+      linkedBankCode)
+    : null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -156,14 +211,27 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
             startCostVnd: showCostVnd ? resolvedCostVnd : null,
             icon,
             excludeFromReports,
+            linkedBankCode,
             ...(locked ? {} : { kind, currency }),
           },
         },
-        { onSuccess: onClose },
+        {
+          onSuccess: () => {
+            if (creditLimitDirty || resolvedCreditLimit !== null) {
+              setWalletCredit.mutate(
+                { walletId: wallet.id, creditLimit: resolvedCreditLimit },
+                { onSuccess: onClose },
+              );
+              return;
+            }
+            onClose();
+          },
+        },
       );
       return;
     }
 
+    const derivedBankCode = bankCodeFromIcon(icon);
     addWallet.mutate(
       {
         name: trimmedName,
@@ -173,8 +241,20 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
         startCostVnd: showCostVnd ? resolvedCostVnd : null,
         icon,
         excludeFromReports,
+        ...(derivedBankCode ? { linkedBankCode: derivedBankCode } : {}),
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: (res) => {
+          if (resolvedCreditLimit !== null) {
+            setWalletCredit.mutate(
+              { walletId: res.wallet.id, creditLimit: resolvedCreditLimit },
+              { onSuccess: onClose },
+            );
+            return;
+          }
+          onClose();
+        },
+      },
     );
   };
 
@@ -311,6 +391,72 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
             </div>
           )}
 
+          {/* Credit limit (optional, both modes) */}
+          <div className="fsl-field flex flex-col gap-1.5">
+            <Label htmlFor={creditLimitId}>{t('walletForm.creditLimit')}</Label>
+            <Input
+              id={creditLimitId}
+              data-testid="wallet-form-credit-limit"
+              type="text"
+              inputMode={CURRENCIES[currency].decimals === 0 ? 'numeric' : 'decimal'}
+              className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
+              aria-describedby={!isCreditLimitValid ? creditLimitErrorId : undefined}
+              value={creditLimitText}
+              onChange={(e) => {
+                setCreditLimitText(e.target.value);
+                setCreditLimitDirty(true);
+              }}
+            />
+            {trimmedCreditLimit !== '' && isCreditLimitValid && resolvedCreditLimit !== null && (
+              <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
+                {formatMoney(resolvedCreditLimit, currency)}
+              </div>
+            )}
+            {!isCreditLimitValid ? (
+              <div
+                id={creditLimitErrorId}
+                role="alert"
+                className="fsl-field-error text-sm text-danger"
+              >
+                {t('expenseForm.amountInvalid')}
+              </div>
+            ) : (
+              <div className="fsl-field-hint text-xs text-muted-foreground">
+                {t('walletForm.creditLimitHint')}
+              </div>
+            )}
+          </div>
+
+          {/* Bank link (edit mode only) */}
+          {isEdit && (
+            <div className="fsl-field flex flex-col gap-1.5">
+              <Label>{t('walletForm.bankLink')}</Label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="wallet-form-bank-link"
+                  onClick={() => setBankPickerOpen(true)}
+                  className="min-h-11 flex-1 rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="text-sm font-medium text-foreground truncate">
+                    {linkedBankName ?? t('walletForm.bankLinkNone')}
+                  </span>
+                  <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                </button>
+                {linkedBankCode && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    data-testid="wallet-form-bank-clear"
+                    onClick={() => setLinkedBankCode(null)}
+                  >
+                    {t('walletForm.bankLinkClear')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Options: Kind + Exclude from total reports */}
           <div className="fsl-field flex flex-col gap-1.5">
             <Label>{t('walletForm.options')}</Label>
@@ -393,6 +539,19 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
         value={icon}
         onSelect={setIcon}
       />
+
+      {isEdit && (
+        <BankPickerSheet
+          open={bankPickerOpen}
+          onClose={() => setBankPickerOpen(false)}
+          apps={bankApps}
+          recent={selectedBankApp}
+          onPick={(app) => {
+            if (app.bankCode) setLinkedBankCode(app.bankCode.toUpperCase());
+            setBankPickerOpen(false);
+          }}
+        />
+      )}
     </>
   );
 }

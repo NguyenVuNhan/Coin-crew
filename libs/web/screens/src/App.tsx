@@ -23,6 +23,7 @@ import { EventDetailScreen } from './screens/EventDetailScreen';
 import { RecurringScreen } from './screens/RecurringScreen';
 import { RuleDetailScreen } from './screens/RuleDetailScreen';
 import { InboxScreen } from './screens/InboxScreen';
+import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
 import { Groups } from './screens/Groups';
 import { MyActivity } from './screens/MyActivity';
 import { PersonScreen } from './screens/PersonScreen';
@@ -121,6 +122,7 @@ export function App() {
       <Route path="/events/:id" element={<PersonalRoute><EventDetailScreen /></PersonalRoute>} />
 
       <Route path="/inbox" element={<PersonalRoute><InboxScreen /></PersonalRoute>} />
+      <Route path="/settings/capture" element={<PersonalRoute><CaptureKeysScreen /></PersonalRoute>} />
       <Route path="/recurring" element={<PersonalRoute><RecurringScreen /></PersonalRoute>} />
       <Route path="/recurring/:id" element={<PersonalRoute><RuleDetailScreen /></PersonalRoute>} />
       <Route path="/recurring/:id/edit" element={<PersonalRoute><EntryPage /></PersonalRoute>} />

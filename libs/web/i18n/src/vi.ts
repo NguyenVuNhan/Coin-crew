@@ -2307,4 +2307,47 @@ export const vi: Record<MessageKey, string> = {
   'inbox.fxNoRate': 'Khoản ngoại tệ {original} — nhập số tiền theo ví {currency}', // REVIEW
   'inbox.dismissedMatchHint': 'Bạn đã bỏ qua một khoản giống vậy ngày {date},', // REVIEW
   'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
+  'personalSettings.captureKeys': 'Khoá nhập tự động', // REVIEW
+  'captureKeys.title': 'Khoá nhập tự động', // REVIEW
+  'captureKeys.keysHeading': 'Khoá đang hoạt động', // REVIEW
+  'captureKeys.createBtn': 'Tạo khoá mới', // REVIEW
+  'captureKeys.empty': 'Chưa có khoá nào. Tạo khoá để gửi giao dịch từ Phím tắt hoặc bảng tính.', // REVIEW
+  'captureKeys.nameLabel': 'Tên khoá', // REVIEW
+  'captureKeys.namePlaceholder': 'Ví dụ: iPhone Shortcut', // REVIEW
+  'captureKeys.createSubmit': 'Tạo khoá', // REVIEW
+  'captureKeys.secretTitle': 'Lưu khoá này ngay', // REVIEW
+  'captureKeys.secretHint': 'Khoá chỉ hiển thị một lần duy nhất. Sao chép và dán vào Phím tắt hoặc công cụ của bạn.', // REVIEW
+  'captureKeys.copy': 'Sao chép', // REVIEW
+  'captureKeys.copied': 'Đã sao chép', // REVIEW
+  'captureKeys.done': 'Xong', // REVIEW
+  'captureKeys.last4': '•••• {last4}', // REVIEW
+  'captureKeys.createdAt': 'Tạo ngày {date}', // REVIEW
+  'captureKeys.lastUsed': 'Dùng gần nhất {date}', // REVIEW
+  'captureKeys.neverUsed': 'Chưa sử dụng', // REVIEW
+  'captureKeys.revoke': 'Thu hồi', // REVIEW
+  'captureKeys.revokeTitle': 'Thu hồi khoá này?', // REVIEW
+  'captureKeys.revokeBody': 'Khoá "{name}" sẽ ngừng hoạt động ngay lập tức.', // REVIEW
+  'captureKeys.revokeConfirm': 'Thu hồi khoá', // REVIEW
+  'captureKeys.learnedHeading': 'Đã học', // REVIEW
+  'captureKeys.learnedEmpty': 'Chưa có dữ liệu đã học.', // REVIEW
+  'captureKeys.templatesHeading': 'Mẫu tin nhắn', // REVIEW
+  'captureKeys.accountsHeading': 'Thẻ & tài khoản', // REVIEW
+  'captureKeys.merchantsHeading': 'Tên nơi chi', // REVIEW
+  'captureKeys.templateKindPayment': 'Chi tiêu', // REVIEW
+  'captureKeys.templateKindIncoming': 'Tiền vào', // REVIEW
+  'captureKeys.templateKindNotPayment': 'Không phải giao dịch', // REVIEW
+  'captureKeys.templateMeta': '{kind} · {uses} lần', // REVIEW
+  'captureKeys.trusted': 'Đã tin cậy', // REVIEW
+  'captureKeys.accountMeta': '{source} · •••• {last4}', // REVIEW
+  'captureKeys.merchantMeta': '{count} lần', // REVIEW
+  'captureKeys.deleteLearned': 'Xoá', // REVIEW
+  'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
+  'walletForm.creditLimitHint': 'Tuỳ chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
+  'walletForm.bankLink': 'Liên kết ngân hàng', // REVIEW
+  'walletForm.bankLinkNone': 'Chưa liên kết', // REVIEW
+  'walletForm.bankLinkClear': 'Bỏ liên kết', // REVIEW
+  'creditCheck.message': '{bank} báo {reported}, CoinCrew tính {computed}', // REVIEW
+  'creditCheck.fix': 'Sửa số dư', // REVIEW
+  'creditCheck.dismiss': 'Bỏ qua', // REVIEW
+  'creditCheck.fixed': 'Đã điều chỉnh số dư', // REVIEW
 };
