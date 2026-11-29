@@ -31,3 +31,4 @@ export * from './budgets';
 export * from './events';
 
 export * from './recurring';
+export * from './allocation';
