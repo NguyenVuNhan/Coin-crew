@@ -68,7 +68,7 @@ Columns (SQL names; all `user_id` columns `REFERENCES users(id) ON DELETE CASCAD
 **Files:**
 - Create: `libs/shared/core/src/capture/tokens.ts`, `libs/shared/core/src/capture/index.ts`, `libs/shared/core/src/capture/__fixtures__/samples.ts`
 - Modify: `libs/shared/core/src/index.ts` (`export * from './capture';`)
-- Test: `libs/shared/core/src/capture/__tests__/tokens.test.ts`
+- Test: `libs/shared/core/test/capture-tokens.test.ts`
 
 **Interfaces:**
 - Produces:
@@ -93,7 +93,7 @@ Số tiền 10.000 đ'`; NFD input `'Số dư'.normalize('NFD')` comes out NFC.
   - `'16/09/26;20:30'` → DATE `2026-09-16`, TIME `20:30`; with `dateOrder: 'mdy'`, `'09/16/2026'` → `2026-09-16`.
   - `parseAmountField('85.000','VND')` 85000; `('85,000','VND')` 85000; `('1.234.567','VND')` 1234567; `('12.50','USD')` 1250; `(85000,'VND')` 85000; `('0','VND')` 0; `('abc','VND')` null. (Review Focus 2)
   - Every `CAPTURE_SAMPLES` text tokenises without throwing and, when `expect.amount` is set, contains a MONEY token with that value.
-- [ ] **Step 2: Run** `npm test -w @cc/core -- tokens` → FAIL.
+- [ ] **Step 2: Run** `npm test -w @cc/core -- capture-tokens` → FAIL.
 - [ ] **Step 3: Implement** the functions above; build the fixture file from the research document.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(core): capture text normaliser and tokeniser (#118)`.
@@ -102,7 +102,7 @@ Số tiền 10.000 đ'`; NFD input `'Số dư'.normalize('NFD')` comes out NFC.
 
 **Files:**
 - Create: `libs/shared/core/src/capture/cues.ts`, `libs/shared/core/src/capture/templates.ts`
-- Test: `libs/shared/core/src/capture/__tests__/templates.test.ts`
+- Test: `libs/shared/core/test/capture-templates.test.ts`
 
 **Interfaces:**
 - Consumes: Task 2 tokens.
@@ -134,7 +134,7 @@ Số tiền 10.000 đ'` → in.
   - "a reworded message aligns and widens": template from VCB sample; same message with an extra word in the memo → `alignScore ≥ 0.8`, parsed by the template.
   - "different shapes do not align": VCB template vs MoMo sentence → `alignScore < 0.8`.
   - "every fixture": for each `CAPTURE_SAMPLES` entry, learn once from its `expect` then parse the same text → equals `expect` (amount, currency, direction, balance and merchant when given, notPayment).
-- [ ] **Step 2: Run** `npm test -w @cc/core -- templates` → FAIL.
+- [ ] **Step 2: Run** `npm test -w @cc/core -- capture-templates` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(core): capture template learning (#118)`.
@@ -143,7 +143,7 @@ Số tiền 10.000 đ'` → in.
 
 **Files:**
 - Create: `libs/shared/core/src/capture/match.ts`
-- Test: `libs/shared/core/src/capture/__tests__/match.test.ts`
+- Test: `libs/shared/core/test/capture-match.test.ts`
 
 **Interfaces:**
 - Produces:
@@ -156,7 +156,7 @@ Số tiền 10.000 đ'` → in.
   - `DUP_DAY_WINDOW_MS = 86_400_000`, `DUP_TIME_WINDOW_MS = 600_000`
   - `looksFine(i: { trusted: boolean; explicitFields: boolean; walletId: string | null; categoryId: string | null; flagged: boolean; currency: string; walletCurrency: string | null; amount: number | null }): boolean` (spec I4)
 - [ ] **Step 1: Write failing tests:** `merchantKey('GRAB*FOOD 8821 HCM') === 'GRAB FOOD'`; `merchantKey('Highlands Coffee - Lê Lợi')` → `'HIGHLANDS COFFEE'`; memory picks the bucket's top choice and falls back to overall; D2 matches at 23h apart and not at 25h; 10-minute rule when both `hasTime` and both from capture; different currency never matches; `group_expense` ignores an incoming item; `looksFine` false for each failing condition in I4, true when all hold.
-- [ ] **Step 2: Run** `npm test -w @cc/core -- match` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [ ] **Step 2: Run** `npm test -w @cc/core -- capture-match` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(core): merchant memory, duplicate rule, looks-fine (#118)`.
 
 ### Task 5: API — capture keys (management and auth)
