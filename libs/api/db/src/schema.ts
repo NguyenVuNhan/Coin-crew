@@ -1155,3 +1155,164 @@ export const personalEventShareMarks = sqliteTable(
     check('personal_event_share_marks_state_check', sql`${t.state} IN ('tagged', 'skipped')`),
   ],
 );
+
+/** Personal capture API keys (0041, #118). */
+export const personalCaptureKeys = sqliteTable(
+  'personal_capture_keys',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    keyHash: text('key_hash').notNull().unique(),
+    last4: text('last4').notNull(),
+    createdAt: text('created_at').notNull(),
+    lastUsedAt: text('last_used_at'),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [index('personal_capture_keys_user_idx').on(t.userId)],
+);
+
+/** Raw notification text kept temporarily until a captured item is resolved (0041, #118). */
+export const personalCaptureRaw = sqliteTable(
+  'personal_capture_raw',
+  {
+    itemId: text('item_id')
+      .primaryKey()
+      .references(() => personalPlannedItems.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    rawText: text('raw_text').notNull(),
+    expiresAt: text('expires_at').notNull(),
+  },
+  (t) => [index('personal_capture_raw_expires_idx').on(t.expiresAt)],
+);
+
+/** Learned message-shape templates per sender (0041, #118). */
+export const personalCaptureTemplates = sqliteTable(
+  'personal_capture_templates',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    slots: text('slots').notNull(),
+    kind: text('kind', { enum: ['payment', 'incoming', 'not_payment'] }).notNull(),
+    uses: integer('uses').notNull().default(0),
+    corrections: integer('corrections').notNull().default(0),
+    streak: integer('streak').notNull().default(0),
+    lastUsedAt: text('last_used_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('personal_capture_templates_uq').on(t.userId, t.source, t.fingerprint),
+    index('personal_capture_templates_user_source_idx').on(t.userId, t.source),
+    check(
+      'personal_capture_templates_kind_check',
+      sql`${t.kind} IN ('payment', 'incoming', 'not_payment')`,
+    ),
+  ],
+);
+
+/** Learned card/account last-4 hints mapping (user, source, last4) to a wallet (0041, #118). */
+export const personalCaptureAccounts = sqliteTable(
+  'personal_capture_accounts',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    last4: text('last4').notNull(),
+    walletId: text('wallet_id')
+      .notNull()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.source, t.last4] })],
+);
+
+/** Learned merchant-to-category/wallet counts split by time-of-day bucket (0041, #118). */
+export const personalMerchantMemory = sqliteTable(
+  'personal_merchant_memory',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    merchantKey: text('merchant_key').notNull(),
+    bucket: text('bucket', { enum: ['morning', 'midday', 'evening', 'night'] }).notNull(),
+    categoryId: text('category_id').notNull().default(''),
+    walletId: text('wallet_id').notNull().default(''),
+    count: integer('count').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.merchantKey, t.bucket, t.categoryId, t.walletId] }),
+    check(
+      'personal_merchant_memory_bucket_check',
+      sql`${t.bucket} IN ('morning', 'midday', 'evening', 'night')`,
+    ),
+  ],
+);
+
+/** Duplicate-candidate flags on waiting capture items (0041, #118). */
+export const personalCaptureFlags = sqliteTable(
+  'personal_capture_flags',
+  {
+    itemId: text('item_id')
+      .notNull()
+      .references(() => personalPlannedItems.id, { onDelete: 'cascade' }),
+    matchKind: text('match_kind', {
+      enum: ['transaction', 'item', 'group_expense', 'group_payment'],
+    }).notNull(),
+    matchId: text('match_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.matchKind, t.matchId] }),
+    check(
+      'personal_capture_flags_match_kind_check',
+      sql`${t.matchKind} IN ('transaction', 'item', 'group_expense', 'group_payment')`,
+    ),
+  ],
+);
+
+/** Tombstones for purged dismissed capture items so retries remain idempotent (0041, #118). */
+export const personalCaptureSeen = sqliteTable(
+  'personal_capture_seen',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    refKey: text('ref_key').notNull(),
+    seenAt: text('seen_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.refKey] })],
+);
+
+/** Per-key and per-user rate-limit counters for capture requests (0041, #118). */
+export const personalCaptureCounters = sqliteTable(
+  'personal_capture_counters',
+  {
+    scope: text('scope').notNull(),
+    window: text('window').notNull(),
+    count: integer('count').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.window] })],
+);
+
+/** Optional credit limit and latest bank-reported balance/available credit per wallet (0041, #118). */
+export const personalWalletCredit = sqliteTable('personal_wallet_credit', {
+  walletId: text('wallet_id')
+    .primaryKey()
+    .references(() => personalWallets.id, { onDelete: 'cascade' }),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  creditLimit: integer('credit_limit'),
+  reportedValue: integer('reported_value'),
+  reportedAt: text('reported_at'),
+  updatedAt: text('updated_at').notNull(),
+});
