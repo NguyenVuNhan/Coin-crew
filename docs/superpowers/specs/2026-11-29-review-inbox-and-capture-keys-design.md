@@ -129,6 +129,17 @@ Mockup (throwaway): `.superpowers/brainstorm/753-1795948377/content/inbox-screen
 - **Below the days:** folded "Có thể không phải giao dịch · N" and "Đã bỏ qua · 30 ngày · N", rows with "Khôi phục".
 - **States:** EmptyState "Chưa có khoản nào chờ" with a link to capture-key settings; Skeleton rows while loading; InlineError on failure; batch results in a Snackbar ("Đã xác nhận 8 khoản, 1 khoản lỗi").
 
+
+### 4b. Card review mode on phones (critique follow-up, owner-confirmed 2026-11-29)
+
+- **Phones (<1024px) open the inbox in card mode** when anything waits **(owner)**; "Xem danh sách" (top right) switches to the day list and the choice is remembered on the device. Computers keep list + side panel.
+- **Order:** oldest first **(my call)**. Header "Chờ xác nhận · 2/20" with a thin progress line.
+- **Card:** source and time, merchant as title, large amount, clue line; wallet and category chips plus a row of the 4 recent categories as one-tap chips; flags inside the card (duplicate compare, foreign-currency VND field).
+- **Actions (buttons only, owner):** full-width "Xác nhận" and secondary "Để sau" in thumb reach; "Để sau" leaves the item waiting and moves on **(owner)**; small links "Bỏ qua", "Sửa thêm", "Xem tin gốc". When confirm isn't possible, one line above the button says why ("Chọn danh mục để xác nhận").
+- **Batch:** when K items look fine, a banner "K khoản ổn · Xác nhận hết" at the top.
+- **End:** "Xong hết!" with the count confirmed, "M khoản để sau · Xem lại" when any were skipped, and "Về sổ chi tiêu". Different from the first-run empty state.
+- **First-use speed (critique P1):** the 4 recent-category chips also appear in the quick sheet and side panel; where the day batch button is missing, a hint "Xác nhận 3 lần để CoinCrew nhớ mẫu này"; on phones in list mode the sheet opens the next item after confirm or dismiss ("2/20").
+
 ## 5. Merchant memory and wallet guess
 
 - **Merchant key:** the merchant text upper-cased, ASCII-folded, with digit runs, `*` and trailing city or branch words removed (`GRAB*FOOD 8821 HCM` → `GRAB FOOD`). **(my call)**
