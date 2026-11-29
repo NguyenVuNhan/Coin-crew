@@ -28,6 +28,12 @@ export type ApiErrorCode =
   | 'FIXED_CATEGORY'
   | 'DEFAULT_WALLET'
   | 'OVERSELL'
+  | 'EVENT_OVERLAP'
+  | 'TAG_TAKEN'
+  | 'invalid_range'
+  | 'limit_needs_end'
+  | 'not_running'
+  | 'event_stopped'
   | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
@@ -113,6 +119,7 @@ import type { GroupRow } from './groupShares';
 import type { WalletOverride } from './visibility';
 import type { BudgetDef, BudgetPeriodKind, BudgetTarget } from './budgets';
 import type { CountedSpendRow } from './reports';
+import type { EventDef } from './events';
 
 export type AuthProvider = 'google' | 'zalo';
 
@@ -1060,5 +1067,67 @@ export interface PlannedItemsResponse {
 
 export interface ConfirmPlannedInput {
   entry?: EntryInput;
+}
+
+export interface EventView extends EventDef {
+  createdAt: string;
+  tagName: string | null;
+  /** The end date planned before Dừng (null when the event had no end); restored by Tiếp tục. Null while running. */
+  plannedEnd?: string | null;
+}
+
+export interface EventsResponse {
+  events: EventView[];
+}
+
+export interface EventRowsResponse {
+  rows: CountedSpendRow[];
+}
+
+export interface EventRowsBatchResponse {
+  rows: Record<string, CountedSpendRow[]>;
+}
+
+export interface EventLimitInput {
+  amount: number;
+  currency: CurrencyCode;
+}
+
+export interface CreateEventInput {
+  name: string;
+  start?: string;
+  end?: string | null;
+  countsFrom?: string;
+  groupIds: string[];
+  limit?: EventLimitInput;
+  today: string;
+}
+
+export interface UpdateEventInput {
+  name?: string;
+  start?: string;
+  end?: string | null;
+  countsFrom?: string;
+  groupIds?: string[];
+  limit?: EventLimitInput | null;
+  today: string;
+}
+
+export interface EventExisting {
+  own: { count: number; totals: { currency: CurrencyCode; amount: number }[] };
+  shares: { count: number; total: number };
+  ownIds?: string[];
+  shareRootIds?: string[];
+}
+
+export interface EventSavedResponse {
+  event: EventView;
+  existing: EventExisting;
+}
+
+export interface ApplyEventExistingInput {
+  tag: boolean;
+  ownIds?: string[];
+  shareRootIds?: string[];
 }
 

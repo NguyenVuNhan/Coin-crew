@@ -4,12 +4,14 @@ import { formatMoney, type ReportQuery } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { todayLocal } from '@cc/web-util/localDate';
 import { usePersonalReport } from '@cc/web-data-access/reports';
-import { useWalletDetails } from '@cc/web-data-access/personalMoney';
+import { useEvents } from '@cc/web-data-access/events';
+import { useTags, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button as AppButton } from '@cc/web-ui/components/Button';
 import { Button } from '@cc/web-ui/components/ui/button';
 import { Card } from '@cc/web-ui/components/ui/card';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
-import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Pill } from '@cc/web-ui/components/Pill';
+import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Screen } from '../components/Screen';
@@ -20,6 +22,7 @@ import { HealthTrendCard } from '../components/reports/HealthTrendCard';
 import { CategoryPiesCard } from '../components/reports/CategoryPiesCard';
 import { TagBarsCard } from '../components/reports/TagBarsCard';
 import { WalletBalanceCard } from '../components/reports/WalletBalanceCard';
+import { formatEventShortDates } from '../components/events/eventDates';
 import {
   buildReportSearch,
   parseReportQueryFromSearch,
@@ -42,15 +45,69 @@ export function ReportsScreen(): JSX.Element {
 
   const reportQuery = usePersonalReport(query);
   const walletsQuery = useWalletDetails();
+  const tagsQuery = useTags({ enabled: Boolean(query.tagId) });
+  const eventsQuery = useEvents({ enabled: Boolean(query.tagId) });
 
   const report = reportQuery.data;
   const wallets = walletsQuery.data?.wallets ?? [];
+  const currentYear = Number(today.slice(0, 4));
 
-  const hasActiveFilters = Boolean(query.walletId) || !query.includeGroups;
+  const activeEvent = useMemo(() => {
+    if (!query.tagId) return null;
+    return (eventsQuery.data?.events ?? []).find((ev) => ev.tagId === query.tagId) ?? null;
+  }, [query.tagId, eventsQuery.data?.events]);
+
+  const activeTagName = useMemo(() => {
+    if (!query.tagId) return null;
+    const found = (tagsQuery.data?.tags ?? []).find((tg) => tg.id === query.tagId);
+    if (found) return found.name;
+    const fromReport =
+      report?.tags.expense.find((tg) => tg.tagId === query.tagId)?.name ??
+      report?.tags.income.find((tg) => tg.tagId === query.tagId)?.name;
+    return fromReport ?? null;
+  }, [query.tagId, tagsQuery.data?.tags, report?.tags]);
+
+  const isTagMode = Boolean(query.tagId);
+  const hasActiveFilters =
+    Boolean(query.walletId) || !query.includeGroups || isTagMode;
 
   return (
     <Screen title={t('reports.title')} back="/trips" wide>
       <div className="flex flex-col gap-4 w-full">
+        {/* Tag filter header line under title */}
+        {query.tagId && (
+          <div className="flex items-center gap-2">
+            <Pill
+              tone="accent"
+              data-testid="reports-tag-filter-pill"
+              className="gap-0.5 py-0 pl-3 pr-0 overflow-visible"
+            >
+              {activeEvent ? (
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Icon name="calendar" size={14} className="shrink-0" />
+                  <span className="truncate">{activeEvent.name}</span>
+                  <span className="text-secondary-foreground font-normal tabular-nums shrink-0">
+                    {`· ${formatEventShortDates(activeEvent.start, activeEvent.end, currentYear)}`}
+                  </span>
+                </span>
+              ) : activeTagName ? (
+                <span>#{activeTagName}</span>
+              ) : tagsQuery.isPending ? (
+                <Skeleton width={64} height={14} radius="sm" />
+              ) : (
+                <span className="text-muted-foreground">#?</span>
+              )}
+              <button
+                type="button"
+                aria-label={t('reports.tagFilterClear')}
+                onClick={() => updateQuery({ ...query, tagId: undefined })}
+                className="inline-flex items-center justify-center size-11 -my-2 rounded-full bg-transparent border-0 text-secondary-foreground hover:bg-muted cursor-pointer p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </Pill>
+          </div>
+        )}
         {/* Top controls */}
         <ReportPeriodBar
           query={query}
@@ -172,6 +229,7 @@ export function ReportsScreen(): JSX.Element {
                           ...query,
                           walletId: undefined,
                           includeGroups: true,
+                          tagId: undefined,
                         })
                       }
                     >
@@ -183,14 +241,14 @@ export function ReportsScreen(): JSX.Element {
             ) : (
               /* Populated report */
               <div className="flex flex-col gap-4">
-                <ReportSummaryCard report={report} />
+                <ReportSummaryCard report={report} hideComparison={isTagMode} />
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                   {/* Left column */}
                   <div className="lg:col-span-7 flex flex-col gap-4">
                     {report.walletBalance && (
                       <WalletBalanceCard balance={report.walletBalance} />
                     )}
-                    <HealthTrendCard report={report} />
+                    <HealthTrendCard report={report} hideBaseline={isTagMode} />
                   </div>
 
                   {/* Right column */}
@@ -201,6 +259,7 @@ export function ReportsScreen(): JSX.Element {
                         income={report.incomeByCategory}
                         currency={report.currency}
                         approximate={report.approximate}
+                        hideIncome={isTagMode && report.totals.income === 0}
                         onSelectCategory={(categoryId) =>
                           navigate(
                             `/reports/category/${encodeURIComponent(categoryId)}${buildReportSearch(query)}`,
@@ -208,15 +267,18 @@ export function ReportsScreen(): JSX.Element {
                         }
                       />
                     </div>
-                    <div data-testid="reports-tags-section">
-                      <TagBarsCard
-                        tags={report.tags}
-                        period={report.period}
-                        query={query}
-                        currency={report.currency}
-                        approximate={report.approximate}
-                      />
-                    </div>
+                    {!isTagMode && (
+                      <div data-testid="reports-tags-section">
+                        <TagBarsCard
+                          tags={report.tags}
+                          period={report.period}
+                          query={query}
+                          currency={report.currency}
+                          approximate={report.approximate}
+                          firstDates={reportQuery.tagFirstDates}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

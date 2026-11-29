@@ -1102,3 +1102,56 @@ export const personalPlannedItems = sqliteTable(
     ),
   ],
 );
+
+/** Personal events declarations (0040, #158). */
+export const personalEvents = sqliteTable(
+  'personal_events',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tagId: text('tag_id').references(() => personalTags.id, { onDelete: 'set null' }),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date'),
+    plannedEnd: text('planned_end'),
+    stoppedAt: text('stopped_at'),
+    countsFrom: text('counts_from').notNull(),
+    budgetId: text('budget_id').references(() => personalBudgets.id, { onDelete: 'set null' }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('personal_events_user_idx').on(t.userId)],
+);
+
+/** Group trips linked to a personal event (0040, #158). */
+export const personalEventGroups = sqliteTable(
+  'personal_event_groups',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => personalEvents.id, { onDelete: 'cascade' }),
+    tripId: text('trip_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.tripId] })],
+);
+
+/** Per-user share-level tag/skip marks for event group expenses (0040, #158). */
+export const personalEventShareMarks = sqliteTable(
+  'personal_event_share_marks',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    rootId: text('root_id').notNull(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => personalEvents.id, { onDelete: 'cascade' }),
+    state: text('state', { enum: ['tagged', 'skipped'] }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.rootId, t.eventId] }),
+    check('personal_event_share_marks_state_check', sql`${t.state} IN ('tagged', 'skipped')`),
+  ],
+);

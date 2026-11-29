@@ -20,6 +20,8 @@ import { groupLinkRoutes, recordPersonalToggle } from './groupLinks';
 import { visibilityRoutes } from './visibility';
 import { reportRoutes } from './reports';
 import { budgetRoutes } from './budgets';
+import { eventRoutes } from './events';
+
 import { recurringRoutes } from './recurring';
 import { plannedRoutes } from './planned';
 
@@ -125,6 +127,8 @@ export function personalRoutes(): Hono<AppBindings> {
   app.route('/', visibilityRoutes());
   app.route('/', reportRoutes());
   app.route('/', budgetRoutes());
+  app.route('/', eventRoutes());
+
   app.route('/', recurringRoutes());
   app.route('/', plannedRoutes());
 

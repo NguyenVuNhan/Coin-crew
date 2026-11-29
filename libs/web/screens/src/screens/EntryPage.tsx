@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,11 +14,13 @@ import {
   parseQuantity,
   quantityInputDecimals,
   quickExpenseDescription,
+  eventsForDate,
   type AssetView,
   type BudgetDraft,
   type CurrencyCode,
   type EntryInput,
   type EntryView,
+  type EventMatch,
   type ListResponse,
   type RecurringDraft,
   type RecurringSchedule,
@@ -33,6 +35,7 @@ import { useTripView } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
 import { useBudgetImpacts } from '@cc/web-data-access/budgets';
+import { useEvents } from '@cc/web-data-access/events';
 import {
   useConfirmPlanned,
   useCreateRule,
@@ -89,6 +92,7 @@ import {
   BudgetWarning,
   showBudgetSaved,
 } from '../components/budgets/BudgetWarning';
+import { EntryEventRow } from '../components/events/EntryEventRow';
 import { OutcomeSentence } from '../components/quickShare/OutcomeSentence';
 import { SplitWithPeople } from '../components/quickShare/SplitWithPeople';
 import { SplitFold } from '../components/quickShare/SplitFold';
@@ -186,6 +190,78 @@ function pickDefaultWallet(activeWallets: WalletDetailView[]): string {
     return lastId;
   }
   return (activeWallets.find((w) => w.isDefault) ?? activeWallets[0])?.id ?? '';
+}
+
+export function eventRowTagState(
+  match: EventMatch,
+  {
+    override,
+    isEdit,
+    hasExistingTag,
+  }: {
+    override: boolean | undefined;
+    isEdit: boolean;
+    hasExistingTag: boolean;
+  },
+): { on: boolean; shouldRemove: boolean } {
+  const startedOn = isEdit ? hasExistingTag : match.mode === 'on';
+  const on = override !== undefined ? override : startedOn;
+  const shouldRemove = override === false || (startedOn && !on);
+  return { on, shouldRemove };
+}
+
+export function applyEventTagIds({
+  baseTagIds,
+  matches,
+  isOn,
+  shouldRemove,
+}: {
+  baseTagIds: string[];
+  matches: EventMatch[];
+  isOn: (match: EventMatch) => boolean;
+  shouldRemove: (match: EventMatch) => boolean;
+}): string[] {
+  if (matches.length === 0) return baseTagIds;
+  let next = [...baseTagIds];
+  for (const match of matches) {
+    const evTagId = match.event.tagId;
+    if (!evTagId) continue;
+    if (isOn(match)) {
+      if (!next.includes(evTagId)) next.push(evTagId);
+    } else if (shouldRemove(match)) {
+      next = next.filter((tid) => tid !== evTagId);
+    }
+  }
+  return next;
+}
+
+export function applyEventTagNames({
+  baseTagNames,
+  matches,
+  resolveTagName,
+  isOn,
+  shouldRemove,
+}: {
+  baseTagNames: string[];
+  matches: EventMatch[];
+  resolveTagName: (match: EventMatch) => string | null;
+  isOn: (match: EventMatch) => boolean;
+  shouldRemove: (match: EventMatch) => boolean;
+}): string[] {
+  if (matches.length === 0) return baseTagNames;
+  let next = [...baseTagNames];
+  for (const match of matches) {
+    const tagName = resolveTagName(match);
+    if (!tagName) continue;
+    const needle = tagName.trim().toLowerCase();
+    if (isOn(match)) {
+      const already = next.some((n) => n.trim().toLowerCase() === needle);
+      if (!already) next.push(tagName);
+    } else if (shouldRemove(match)) {
+      next = next.filter((n) => n.trim().toLowerCase() !== needle);
+    }
+  }
+  return next;
 }
 
 export function EntryPage(): JSX.Element {
@@ -1058,16 +1134,105 @@ export function EntryPage(): JSX.Element {
   const effectiveCategoryId = categoryId ?? guessedCategoryId;
   const activeGuessedId = !categoryPicked && !categoryId ? guessedCategoryId : null;
 
+  const supportsEventTags = !isTransferMode && !isTradeMode;
+  const entryDate = dateTime.split('T')[0] || todayLocal();
+  const eventsQuery = useEvents({ enabled: supportsEventTags });
+  const eventMatches = useMemo(
+    () => (supportsEventTags ? eventsForDate(eventsQuery.data?.events ?? [], entryDate) : []),
+    [supportsEventTags, eventsQuery.data?.events, entryDate],
+  );
+  const eventViewById = useMemo(
+    () => new Map((eventsQuery.data?.events ?? []).map((ev) => [ev.id, ev])),
+    [eventsQuery.data?.events],
+  );
+  const [eventOnById, setEventOnById] = useState<Record<string, boolean>>({});
+  const eventMatchKey = eventMatches.map((m) => m.event.id).join(',');
+  const prevEventMatchKeyRef = useRef<string>(eventMatchKey);
+  useEffect(() => {
+    if (prevEventMatchKeyRef.current !== eventMatchKey) {
+      prevEventMatchKeyRef.current = eventMatchKey;
+      const activeIds = new Set(eventMatchKey ? eventMatchKey.split(',') : []);
+      setEventOnById((prev) => {
+        const next: Record<string, boolean> = {};
+        let changed = false;
+        for (const [evId, val] of Object.entries(prev)) {
+          if (activeIds.has(evId)) {
+            next[evId] = val;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
+  }, [eventMatchKey]);
+
+  const resolveEventTagName = useCallback(
+    (match: EventMatch): string | null => {
+      const tagId = match.event.tagId;
+      if (tagId) {
+        const matchedTag = (tagsQuery.data?.tags ?? []).find((tg) => tg.id === tagId);
+        if (matchedTag) return matchedTag.name;
+      }
+      const view = eventViewById.get(match.event.id);
+      if (view?.tagName) return view.tagName;
+      return tagId ? match.event.name : null;
+    },
+    [tagsQuery.data?.tags, eventViewById],
+  );
+
+  const existingHasEventTag = useCallback(
+    (match: EventMatch): boolean => {
+      if (!isEdit) return false;
+      if (isDirectEdit) {
+        return match.event.tagId !== null && tags.includes(match.event.tagId);
+      }
+      const tagName = resolveEventTagName(match);
+      if (!tagName) return false;
+      const needle = tagName.trim().toLowerCase();
+      return tags.some((name) => name.trim().toLowerCase() === needle);
+    },
+    [isEdit, isDirectEdit, tags, resolveEventTagName],
+  );
+
+  const getEventRowState = useCallback(
+    (match: EventMatch) =>
+      eventRowTagState(match, {
+        override: eventOnById[match.event.id],
+        isEdit,
+        hasExistingTag: existingHasEventTag(match),
+      }),
+    [eventOnById, isEdit, existingHasEventTag],
+  );
+
+  const isEventOn = useCallback(
+    (match: EventMatch): boolean => getEventRowState(match).on,
+    [getEventRowState],
+  );
+
+  const shouldRemoveEventTag = useCallback(
+    (match: EventMatch): boolean => getEventRowState(match).shouldRemove,
+    [getEventRowState],
+  );
+
   const draftTagIds = useMemo(() => {
-    if (tags.length === 0) return [];
-    if (isDirectEdit) return tags;
-    const allTags = tagsQuery.data?.tags ?? [];
-    if (allTags.length === 0) return [];
-    const idByName = new Map(allTags.map((tg) => [tg.name.toLowerCase(), tg.id]));
-    return tags
-      .map((name) => idByName.get(name.trim().toLowerCase()))
-      .filter((tid): tid is string => Boolean(tid));
-  }, [tags, isDirectEdit, tagsQuery.data?.tags]);
+    const baseIds = (() => {
+      if (tags.length === 0) return [];
+      if (isDirectEdit) return tags;
+      const allTags = tagsQuery.data?.tags ?? [];
+      if (allTags.length === 0) return [];
+      const idByName = new Map(allTags.map((tg) => [tg.name.toLowerCase(), tg.id]));
+      return tags
+        .map((name) => idByName.get(name.trim().toLowerCase()))
+        .filter((tid): tid is string => Boolean(tid));
+    })();
+    return applyEventTagIds({
+      baseTagIds: baseIds,
+      matches: eventMatches,
+      isOn: isEventOn,
+      shouldRemove: shouldRemoveEventTag,
+    });
+  }, [tags, isDirectEdit, tagsQuery.data?.tags, eventMatches, isEventOn, shouldRemoveEventTag]);
 
   const budgetDraftAmount = useMemo(() => {
     if (primaryMinor === null || primaryMinor <= 0) return 0;
@@ -1537,6 +1702,15 @@ export function EntryPage(): JSX.Element {
     const effectiveSecondaryMinor =
       confirmedOverride?.target === 'secondary' ? confirmedOverride.minor : secondaryMinor;
 
+    const resolvedShareTagIds = supportsEventTags
+      ? applyEventTagIds({
+          baseTagIds: tags,
+          matches: eventMatches,
+          isOn: isEventOn,
+          shouldRemove: shouldRemoveEventTag,
+        })
+      : tags;
+
     if (isLoanDebt) {
       if (!ledger || quickSplit.chosen.size === 0) return;
       if (quickSplit.result && !quickSplit.result.ok) return;
@@ -1613,7 +1787,7 @@ export function EntryPage(): JSX.Element {
             intent: 'loan',
             categoryId: linkCategoryId,
             walletId: loanWalletId,
-            tagIds: tags,
+            tagIds: resolvedShareTagIds,
             excludeFromReports,
           },
         });
@@ -1871,7 +2045,7 @@ export function EntryPage(): JSX.Element {
               intent: isDirectEdit ? (directGroupRow?.link?.intent ?? 'shared') : 'shared',
               categoryId: effectiveCategoryId,
               walletId: selectedWallet.id,
-              tagIds: tags,
+              tagIds: resolvedShareTagIds,
               excludeFromReports,
             },
           });
@@ -1896,11 +2070,20 @@ export function EntryPage(): JSX.Element {
       }
 
       const tagNameById = new Map((tagsQuery.data?.tags ?? []).map((tg) => [tg.id, tg.name]));
-      const resolvedEntryTags = isDirectEdit
+      const baseEntryTags = isDirectEdit
         ? tags.map((tid) => tagNameById.get(tid)).filter((n): n is string => Boolean(n))
         : isEdit || isPlannedConfirm
           ? tags
           : [];
+      const resolvedEntryTags = supportsEventTags
+        ? applyEventTagNames({
+            baseTagNames: baseEntryTags,
+            matches: eventMatches,
+            resolveTagName: resolveEventTagName,
+            isOn: isEventOn,
+            shouldRemove: shouldRemoveEventTag,
+          })
+        : baseEntryTags;
 
       if (isRecurringSave) {
         ruleDraft = {
@@ -2858,6 +3041,29 @@ export function EntryPage(): JSX.Element {
                   amount={primaryMinor}
                   names={quickSplitNames}
                 />
+              </div>
+            )}
+
+            {supportsEventTags && eventMatches.length > 0 && (
+              <div
+                data-testid="entry-event-group"
+                className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+              >
+                {eventMatches.map((match) => (
+                  <EntryEventRow
+                    key={match.event.id}
+                    match={match}
+                    on={isEventOn(match)}
+                    onToggle={(next) =>
+                      setEventOnById((prev) => ({ ...prev, [match.event.id]: next }))
+                    }
+                    testId={
+                      eventMatches.length === 1
+                        ? 'entry-event-row'
+                        : `entry-event-row-${match.event.id}`
+                    }
+                  />
+                ))}
               </div>
             )}
 

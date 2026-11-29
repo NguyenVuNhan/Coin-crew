@@ -17,6 +17,9 @@ import { ReportsScreen } from './screens/ReportsScreen';
 import { ReportCategoryScreen } from './screens/ReportCategoryScreen';
 import { BudgetsScreen } from './screens/BudgetsScreen';
 import { BudgetDetailScreen } from './screens/BudgetDetailScreen';
+import { EventsScreen } from './screens/EventsScreen';
+import { EventDetailScreen } from './screens/EventDetailScreen';
+
 import { RecurringScreen } from './screens/RecurringScreen';
 import { RuleDetailScreen } from './screens/RuleDetailScreen';
 import { Groups } from './screens/Groups';
@@ -113,6 +116,9 @@ export function App() {
       <Route path="/reports/category/:categoryId" element={<PersonalRoute><ReportCategoryScreen /></PersonalRoute>} />
       <Route path="/budgets" element={<PersonalRoute><BudgetsScreen /></PersonalRoute>} />
       <Route path="/budgets/:id" element={<PersonalRoute><BudgetDetailScreen /></PersonalRoute>} />
+      <Route path="/events" element={<PersonalRoute><EventsScreen /></PersonalRoute>} />
+      <Route path="/events/:id" element={<PersonalRoute><EventDetailScreen /></PersonalRoute>} />
+
       <Route path="/recurring" element={<PersonalRoute><RecurringScreen /></PersonalRoute>} />
       <Route path="/recurring/:id" element={<PersonalRoute><RuleDetailScreen /></PersonalRoute>} />
       <Route path="/recurring/:id/edit" element={<PersonalRoute><EntryPage /></PersonalRoute>} />
