@@ -38,6 +38,13 @@ export interface Holding {
   costVnd: number | null;
 }
 
+export interface WalletRate {
+  walletId: string;
+  forAmount: number;
+  vndAmount: number;
+  setOn: string;
+}
+
 export interface EntryVndReplayResult {
   /** Entry id -> whole-VND equivalent at replay time (>= 0), or null if wallet stays permanently unrated. */
   entryVnd: Map<string, number | null>;
@@ -157,9 +164,14 @@ interface ReplayInternalResult {
   unratedWalletIds: Set<string>;
 }
 
+function roundHalfUp(n: number): number {
+  return Math.floor(n + 0.5);
+}
+
 function replayWalletsInternal(
   wallets: CalcWallet[],
   entries: CalcEntry[],
+  opts?: { rates?: WalletRate[] },
 ): ReplayInternalResult {
   const walletMap = new Map<string, CalcWallet>();
   const states = new Map<string, NonVndState>();
@@ -185,10 +197,49 @@ function replayWalletsInternal(
     }
   }
 
+  const pendingRates = new Map<string, WalletRate>();
+  if (opts?.rates) {
+    for (const r of opts.rates) {
+      if (r.forAmount > 0 && states.has(r.walletId)) {
+        pendingRates.set(r.walletId, r);
+      }
+    }
+  }
+
+  const applyWalletRate = (walletId: string, rate: WalletRate): void => {
+    const st = states.get(walletId);
+    if (!st || st.rated) return;
+    const inflowRate = rate.vndAmount / rate.forAmount;
+    st.rated = true;
+    st.cost = roundHalfUp((rate.vndAmount * st.qty) / rate.forAmount);
+    st.unratedQty = 0;
+    st.lastRate = st.qty > 0 ? st.cost / st.qty : inflowRate;
+    const queued = pendingUnrated.get(walletId) ?? [];
+    for (const item of queued) {
+      entryVnd.set(item.id, roundHalfUp((rate.vndAmount * item.amount) / rate.forAmount));
+    }
+    pendingUnrated.set(walletId, []);
+    const hMap = holdingsMaps.get(walletId);
+    if (hMap) {
+      for (const h of hMap.values()) {
+        h.costVnd = roundHalfUp((rate.vndAmount * h.cost) / rate.forAmount);
+      }
+    }
+  };
+
   const transferCostVnd = new Map<string, number | null>();
   const sorted = [...entries].sort(compareEntries);
 
   for (const e of sorted) {
+    if (pendingRates.size > 0) {
+      for (const [wid, rate] of pendingRates) {
+        if (e.date > rate.setOn) {
+          applyWalletRate(wid, rate);
+          pendingRates.delete(wid);
+        }
+      }
+    }
+
     const w = walletMap.get(e.walletId);
     if (!w) continue;
 
@@ -303,6 +354,13 @@ function replayWalletsInternal(
     }
   }
 
+  if (pendingRates.size > 0) {
+    for (const [wid, rate] of pendingRates) {
+      applyWalletRate(wid, rate);
+    }
+    pendingRates.clear();
+  }
+
   const unratedWalletIds = new Set<string>();
   const vndValues = new Map<string, number | null>();
   const cashVndValues = new Map<string, number | null>();
@@ -344,19 +402,21 @@ function replayWalletsInternal(
 export function replayWallets(
   wallets: CalcWallet[],
   entries: CalcEntry[],
+  opts?: { rates?: WalletRate[] },
 ): {
   vndValues: Map<string, number | null>;
   cashVndValues: Map<string, number | null>;
   holdingsByWallet: Map<string, Holding[]>;
 } {
-  return replayWalletsInternal(wallets, entries);
+  return replayWalletsInternal(wallets, entries, opts);
 }
 
 export function replayEntryVndAmounts(
   wallets: CalcWallet[],
   entries: CalcEntry[],
+  opts?: { rates?: WalletRate[] },
 ): EntryVndReplayResult {
-  const { entryVnd, unratedWalletIds } = replayWalletsInternal(wallets, entries);
+  const { entryVnd, unratedWalletIds } = replayWalletsInternal(wallets, entries, opts);
   return { entryVnd, unratedWalletIds };
 }
 
