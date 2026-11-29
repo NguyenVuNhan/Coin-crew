@@ -93,6 +93,12 @@ export function PersonalSettingsMenu(): JSX.Element {
       to: '/budgets',
       count: budgetsCount > 0 ? budgetsCount : undefined,
     },
+    {
+      id: 'alloc-plans',
+      label: t('alloc.plansTitle'),
+      icon: 'pie-chart',
+      to: '/allocation/plans',
+    },
   ];
 
   const handleSelectCategory = (categoryId: string) => {

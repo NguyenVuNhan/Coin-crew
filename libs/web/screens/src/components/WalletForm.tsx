@@ -23,6 +23,7 @@ import { CurrencyBadge } from './CurrencyBadge';
 import { CurrencyPickerSheet } from './CurrencyPickerSheet';
 import { WalletIcon } from './WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
+import { WalletAllocSection } from './allocation/WalletAllocSection';
 
 export { walletIconClass } from './WalletIcon';
 
@@ -378,6 +379,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
             {t('walletForm.save')}
           </Button>
         </form>
+        {wallet && <WalletAllocSection walletId={wallet.id} />}
       </Sheet>
 
       <CurrencyPickerSheet
