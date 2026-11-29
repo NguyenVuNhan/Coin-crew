@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useId, useMemo, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  CURRENCIES,
+  formatMoney,
   type CategoryView,
   type CurrencyCode,
   type EntryInput,
@@ -25,11 +27,13 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
 import {
-  AmountField,
   evaluateAmountExpression,
   formatKeypadValue,
+  sanitizeAmountInput,
 } from '../AmountField';
 import { CategoryPicker } from '../CategoryPicker';
 import { categoryIconName } from '../categoryIcon';
@@ -104,10 +108,12 @@ export function InboxItemPanel({
     ? capture.draft.categoryId
     : (item.draft?.categoryId ?? null);
 
+  const amountInputId = useId();
   const [walletId, setWalletId] = useState<string>(initialWalletId);
   const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
   const [amountExpr, setAmountExpr] = useState<string>('');
   const [amountTouched, setAmountTouched] = useState<boolean>(false);
+  const [amountFocused, setAmountFocused] = useState<boolean>(false);
   const [walletSheetOpen, setWalletSheetOpen] = useState(false);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
@@ -115,16 +121,18 @@ export function InboxItemPanel({
 
   const selectedWallet = useMemo(
     () =>
-      allWallets.find((w) => w.id === walletId) ??
-      activeWallets.find((w) => w.isDefault) ??
-      activeWallets[0],
-    [allWallets, activeWallets, walletId],
+      walletId
+        ? allWallets.find((w) => w.id === walletId)
+        : capture
+          ? undefined
+          : (activeWallets.find((w) => w.isDefault) ?? activeWallets[0]),
+    [allWallets, activeWallets, walletId, capture],
   );
 
   const walletCurrency: CurrencyCode = selectedWallet?.currency ?? 'VND';
   const draftCurrencyRaw = capture?.draft.currency ?? null;
   const isForeignToWallet = Boolean(
-    capture && draftCurrencyRaw && selectedWallet && draftCurrencyRaw !== selectedWallet.currency,
+    capture && draftCurrencyRaw && draftCurrencyRaw !== walletCurrency,
   );
 
   const fxHistoryQuery = usePersonalList(
@@ -151,15 +159,17 @@ export function InboxItemPanel({
     setWalletId(nextWalletId);
     setCategoryId(nextCategoryId);
     setAmountTouched(false);
+    setAmountFocused(false);
     setError(null);
     setWalletSheetOpen(false);
     setCategorySheetOpen(false);
     setRawOpen(false);
 
-    const w =
-      allWallets.find((itemW) => itemW.id === nextWalletId) ??
-      activeWallets.find((itemW) => itemW.isDefault) ??
-      activeWallets[0];
+    const w = nextWalletId
+      ? allWallets.find((itemW) => itemW.id === nextWalletId)
+      : cap
+        ? undefined
+        : (activeWallets.find((itemW) => itemW.isDefault) ?? activeWallets[0]);
     const wCur: CurrencyCode = w?.currency ?? 'VND';
     const rawAmt = cap ? cap.draft.amount : (item.draft?.amount ?? null);
     const foreign = Boolean(cap?.draft.currency && cap.draft.currency !== wCur);
@@ -229,12 +239,12 @@ export function InboxItemPanel({
   if (hasDuplicateFlag) {
     confirmBlockReason = t('inbox.reasonCheckDuplicate');
   } else if (!canConfirm) {
-    if (evaluatedAmount === null || evaluatedAmount <= 0) {
+    if (capture && !effectiveWalletId) {
+      confirmBlockReason = t('inbox.reasonNeedWallet');
+    } else if (evaluatedAmount === null || evaluatedAmount <= 0) {
       confirmBlockReason = isForeignToWallet
         ? t('inbox.reasonNeedForeignAmount', { currency: walletCurrency })
         : t('inbox.reasonNeedAmount');
-    } else if (capture && !effectiveWalletId) {
-      confirmBlockReason = t('inbox.reasonNeedWallet');
     } else if (capture && !categoryId) {
       confirmBlockReason = t('inbox.reasonNeedCategory');
     }
@@ -321,6 +331,106 @@ export function InboxItemPanel({
   }, [inboxQuery.data]);
 
   const isCard = variant === 'card';
+  const amountInvalid = amountExpr.length > 0 && evaluatedAmount === null;
+  const amountToneClass = isIncome ? 'text-success' : 'text-danger';
+  const isForeignEmptyVnd =
+    isForeignToWallet && walletCurrency === 'VND' && amountExpr === '';
+  const showGroupedOverlay = !amountFocused && evaluatedAmount !== null;
+
+  const amountBox = (
+    <div
+      data-testid="inbox-panel-amount"
+      className={cn(
+        'w-full rounded-xl bg-card border border-transparent px-4 py-3 flex items-center justify-between gap-3 min-h-16 transition-colors',
+        'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+        amountInvalid &&
+          'border-destructive ring-[3px] ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20',
+      )}
+    >
+      <Label
+        htmlFor={amountInputId}
+        className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
+      >
+        {t('personalEntry.amountBoxLabel')}
+      </Label>
+      <div className="relative flex items-baseline justify-end gap-1 flex-1 min-w-0">
+        <Input
+          id={amountInputId}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          aria-label={t('personalEntry.amountBoxLabel')}
+          aria-invalid={amountInvalid || undefined}
+          data-testid="inbox-panel-amount-input"
+          value={amountExpr}
+          placeholder={
+            isForeignEmptyVnd ? t('inbox.foreignAmountPlaceholder') : '0'
+          }
+          onFocus={() => setAmountFocused(true)}
+          onBlur={() => {
+            setAmountFocused(false);
+            if (evaluatedAmount !== null) {
+              const formatted = formatKeypadValue(evaluatedAmount, walletCurrency);
+              if (formatted !== amountExpr) {
+                setAmountExpr(formatted);
+              }
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (evaluatedAmount !== null) {
+                const formatted = formatKeypadValue(evaluatedAmount, walletCurrency);
+                if (formatted !== amountExpr) {
+                  setAmountExpr(formatted);
+                }
+              }
+            }
+          }}
+          onChange={(e) => {
+            const next = sanitizeAmountInput(e.target.value, walletCurrency);
+            if (next !== amountExpr) {
+              setAmountExpr(next);
+              setAmountTouched(true);
+              setError(null);
+            }
+          }}
+          className={cn(
+            'h-11 min-h-11 border-0 shadow-none bg-transparent px-0 py-0 text-right text-2xl font-bold tabular-nums focus-visible:ring-0 focus-visible:border-transparent aria-invalid:ring-0 aria-invalid:border-transparent placeholder:text-muted-foreground placeholder:font-medium',
+            isForeignEmptyVnd && 'placeholder:text-base',
+            showGroupedOverlay
+              ? 'text-transparent caret-foreground selection:bg-transparent'
+              : amountExpr
+                ? amountToneClass
+                : 'text-foreground',
+          )}
+        />
+        {showGroupedOverlay && evaluatedAmount !== null && (
+          <span
+            data-testid="inbox-panel-amount-display"
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none select-none absolute inset-y-0 right-0 flex items-center text-2xl font-bold tabular-nums',
+              amountToneClass,
+            )}
+          >
+            {formatMoney(evaluatedAmount, walletCurrency)}
+          </span>
+        )}
+        {!showGroupedOverlay && !isForeignEmptyVnd && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'text-2xl font-bold tabular-nums shrink-0 select-none',
+              amountExpr ? amountToneClass : 'text-muted-foreground font-medium',
+            )}
+          >
+            {CURRENCIES[walletCurrency].symbol}
+          </span>
+        )}
+      </div>
+    </div>
+  );
 
   const recentChipsRow =
     recentCategories.length > 0 ? (
@@ -401,35 +511,11 @@ export function InboxItemPanel({
                 {title}
               </div>
             </div>
-            <AmountField
-              label={t('personalEntry.amountBoxLabel')}
-              value={amountExpr}
-              currency={walletCurrency}
-              tone={isIncome ? 'success' : 'danger'}
-              testId="inbox-panel-amount"
-              inputTestId="inbox-panel-amount-input"
-              onChange={(next) => {
-                setAmountExpr(next);
-                setAmountTouched(true);
-                setError(null);
-              }}
-            />
+            {amountBox}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <AmountField
-              label={t('personalEntry.amountBoxLabel')}
-              value={amountExpr}
-              currency={walletCurrency}
-              tone={isIncome ? 'success' : 'danger'}
-              testId="inbox-panel-amount"
-              inputTestId="inbox-panel-amount-input"
-              onChange={(next) => {
-                setAmountExpr(next);
-                setAmountTouched(true);
-                setError(null);
-              }}
-            />
+            {amountBox}
             <div className="px-1 flex flex-col gap-0.5">
               <div className="text-base font-semibold text-foreground truncate">{title}</div>
               {metaLine && (
@@ -481,19 +567,28 @@ export function InboxItemPanel({
             data-testid="inbox-panel-wallet-chip"
             onClick={() => setWalletSheetOpen(true)}
             className={cn(
-              'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              !selectedWallet && 'text-muted-foreground',
+              'min-h-11 px-3.5 rounded-full text-sm inline-flex items-center gap-2 border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              selectedWallet
+                ? 'bg-muted text-foreground font-medium hover:bg-accent'
+                : 'bg-warning-soft text-warning-foreground font-semibold hover:bg-warning-soft/80',
             )}
           >
             {selectedWallet ? (
               <WalletIcon icon={selectedWallet.icon} size="xs" />
             ) : (
-              <Icon name="wallet" size={16} className="text-muted-foreground" />
+              <Icon name="wallet" size={16} className="text-warning-foreground shrink-0" />
             )}
             <span className="truncate max-w-[160px]">
               {selectedWallet ? selectedWallet.name : t('inbox.pickWallet')}
             </span>
-            <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
+            <Icon
+              name="chevronDown"
+              size={16}
+              className={cn(
+                'shrink-0',
+                selectedWallet ? 'text-muted-foreground' : 'text-warning-foreground',
+              )}
+            />
           </button>
 
           <button

@@ -52,7 +52,7 @@ describe('CreditCheckPrompt', () => {
     renderAt(<CreditCheckPrompt wallet={WALLET} />);
 
     const prompt = await screen.findByTestId('credit-check-prompt');
-    expect(prompt).toHaveTextContent(/VCB/);
+    expect(prompt).toHaveTextContent(/Vietcombank/);
     expect(prompt).toHaveTextContent(/18[.,]500[.,]000/);
     expect(prompt).toHaveTextContent(/18[.,]000[.,]000/);
 

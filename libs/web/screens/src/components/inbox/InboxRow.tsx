@@ -1,8 +1,8 @@
 import type { JSX } from 'react';
-import { BANKS } from '@cc/core';
-import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import {
+  BANKS,
   formatMoney,
+  vnDate,
   type AssetView,
   type CategoryView,
   type CurrencyCode,
@@ -10,6 +10,7 @@ import {
   type InboxItemView,
   type WalletDetailView,
 } from '@cc/core';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { useT } from '@cc/web-i18n';
 import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
@@ -17,6 +18,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';
 import { categoryIconName } from '../categoryIcon';
 import { draftCurrency, draftIcon, draftTitle } from '../PlannedItemCard';
+import { isoToVnDateTime } from './CaptureClue';
 import { canQuickConfirm } from './quickConfirm';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -54,6 +56,18 @@ export function formatInboxSource(source: string | null | undefined, recurringLa
     default:
       return source.startsWith('android:') ? androidSourceLabel(source.slice('android:'.length)) : source;
   }
+}
+
+export function itemAgeDays(item: InboxItemView, todayYmd: string): number {
+  const txYmd = item.capture
+    ? isoToVnDateTime(item.capture.draft.occurredAt, item.dueOn).date
+    : item.dueOn;
+  const [ty, tm, td] = todayYmd.split('-').map(Number);
+  const [xy, xm, xd] = txYmd.split('-').map(Number);
+  if (!ty || !tm || !td || !xy || !xm || !xd) return item.waitingDays;
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  const txMs = Date.UTC(xy, xm - 1, xd);
+  return Math.max(0, Math.round((todayMs - txMs) / 86_400_000));
 }
 
 export function isInboxItemFine(item: InboxItemView): boolean {
@@ -161,7 +175,8 @@ export function InboxRow({
     capture && !capture.meta.trusted && !capture.meta.explicitFields,
   );
   const flags = capture?.flags ?? [];
-  const hasWarningState = flags.length > 0 || isForeign || needsAmount || item.waitingDays > 3;
+  const ageDays = itemAgeDays(item, vnDate(new Date()));
+  const hasWarningState = flags.length > 0 || isForeign || needsAmount || ageDays > 3;
 
   const quickConfirmable = canQuickConfirm(item, walletsById);
   const actions: RowAction[] = selectMode
@@ -195,7 +210,7 @@ export function InboxRow({
       : '—';
 
   const hasFlagBar =
-    flags.length > 0 || isForeign || needsAmount || isUnfamiliar || item.waitingDays > 3;
+    flags.length > 0 || isForeign || needsAmount || isUnfamiliar || ageDays > 3;
 
   const leadingCheck = selectMode ? (
     <span className="size-11 -ml-2 grid place-items-center shrink-0">
@@ -277,6 +292,14 @@ export function InboxRow({
               <Icon name="circleCheck" size={16} />
             </span>
           )}
+          {!selectMode && (
+            <Icon
+              name="chevronRight"
+              size={16}
+              aria-hidden="true"
+              className="text-muted-foreground shrink-0 lg:hidden"
+            />
+          )}
         </div>
       </ActionRow>
 
@@ -302,9 +325,9 @@ export function InboxRow({
           {isForeign && <Pill tone="warning">{t('inbox.flagForeign')}</Pill>}
           {needsAmount && <Pill tone="warning">{t('inbox.flagNeedsAmount')}</Pill>}
           {isUnfamiliar && <Pill tone="neutral">{t('inbox.flagUnfamiliar')}</Pill>}
-          {item.waitingDays > 3 && (
+          {ageDays > 3 && (
             <Pill tone="warning" data-testid={`inbox-row-age-${item.id}`}>
-              {t('inbox.waitingDays', { days: item.waitingDays })}
+              {t('inbox.waitingDays', { days: ageDays })}
             </Pill>
           )}
         </div>

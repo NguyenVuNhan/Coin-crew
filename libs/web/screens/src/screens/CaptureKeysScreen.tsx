@@ -151,7 +151,7 @@ export function CaptureKeysScreen(): JSX.Element {
   };
 
   return (
-    <Screen title={t('captureKeys.title')} back="/trips">
+    <Screen title={t('captureKeys.title')} back="/">
       <div
         className="fsl-capture-keys flex flex-col gap-6 py-4"
         data-testid="capture-keys-screen"
@@ -226,7 +226,7 @@ export function CaptureKeysScreen(): JSX.Element {
                     <span className="text-base font-semibold text-foreground truncate">
                       {k.name}
                     </span>
-                    <span className="text-sm text-muted-foreground tabular-nums truncate">
+                    <span className="text-sm text-muted-foreground tabular-nums break-words">
                       {t('captureKeys.last4', { last4: k.last4 })} ·{' '}
                       {t('captureKeys.createdAt', { date: formatShortDate(k.createdAt) })} ·{' '}
                       {k.lastUsedAt
@@ -335,7 +335,7 @@ export function CaptureKeysScreen(): JSX.Element {
                           <span className="text-base font-medium text-foreground truncate">
                             {walletMap.get(acc.walletId) ?? acc.walletId}
                           </span>
-                          <span className="text-sm text-muted-foreground tabular-nums truncate">
+                          <span className="text-sm text-muted-foreground tabular-nums break-words">
                             {t('captureKeys.accountMeta', {
                               source: formatInboxSource(acc.source, acc.source),
                               last4: acc.last4,
@@ -391,7 +391,7 @@ export function CaptureKeysScreen(): JSX.Element {
                             <span className="text-base font-medium text-foreground truncate">
                               {m.merchantKey}
                             </span>
-                            <span className="text-sm text-muted-foreground tabular-nums truncate">
+                            <span className="text-sm text-muted-foreground tabular-nums break-words">
                               {parts.join(' · ')}
                             </span>
                           </div>

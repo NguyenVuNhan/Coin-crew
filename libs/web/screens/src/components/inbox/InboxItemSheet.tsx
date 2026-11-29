@@ -1,7 +1,9 @@
-import type { JSX } from 'react';
-import type { InboxItemView } from '@cc/core';
+import { useMemo, type JSX } from 'react';
+import type { AssetView, CategoryView, InboxItemView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
+import { useAssets, useCategories } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { draftTitle } from '../PlannedItemCard';
 import { InboxItemPanel } from './InboxItemPanel';
 
 export interface InboxItemSheetProps {
@@ -24,12 +26,39 @@ export function InboxItemSheet({
   onDuplicateResolved,
 }: InboxItemSheetProps): JSX.Element {
   const t = useT();
+  const categoriesQuery = useCategories();
+  const assetsQuery = useAssets();
+
+  const categoriesById = useMemo(() => {
+    const map = new Map<string, CategoryView>();
+    for (const c of categoriesQuery.data?.categories ?? []) map.set(c.id, c);
+    return map;
+  }, [categoriesQuery.data?.categories]);
+
+  const assetsById = useMemo(() => {
+    const map = new Map<string, AssetView>();
+    for (const a of assetsQuery.data?.assets ?? []) map.set(a.id, a);
+    return map;
+  }, [assetsQuery.data?.assets]);
+
+  const itemTitle = useMemo(() => {
+    if (!item) return t('inbox.sheetTitle');
+    if (item.capture) {
+      const cat = item.capture.draft.categoryId
+        ? categoriesById.get(item.capture.draft.categoryId)
+        : undefined;
+      return (
+        item.capture.draft.merchant?.trim() ||
+        cat?.name ||
+        t('inbox.unknownMerchant')
+      );
+    }
+    return draftTitle(item.draft, categoriesById, assetsById, t);
+  }, [item, categoriesById, assetsById, t]);
+
   const title = progress
-    ? t('inbox.sheetTitleProgress', {
-        current: progress.current,
-        total: progress.total,
-      })
-    : t('inbox.sheetTitle');
+    ? `${itemTitle} · ${progress.current}/${progress.total}`
+    : itemTitle;
 
   return (
     <Sheet open={Boolean(item)} onClose={onClose} title={title}>

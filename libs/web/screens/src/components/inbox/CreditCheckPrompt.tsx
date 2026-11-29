@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react';
-import { formatMoney, type WalletDetailView } from '@cc/core';
+import { BANKS, formatMoney, type WalletDetailView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import {
   useCreditCheck,
@@ -36,7 +36,11 @@ export function CreditCheckPrompt({ wallet }: CreditCheckPromptProps): JSX.Eleme
     return null;
   }
 
-  const bankLabel = wallet.linkedBankCode || wallet.name;
+  const bankLabel = wallet.linkedBankCode
+    ? (BANKS.find(
+        (b) => b.code.toUpperCase() === wallet.linkedBankCode!.toUpperCase(),
+      )?.shortName ?? wallet.linkedBankCode)
+    : wallet.name;
   const isPending = fix.isPending || dismiss.isPending;
 
   return (

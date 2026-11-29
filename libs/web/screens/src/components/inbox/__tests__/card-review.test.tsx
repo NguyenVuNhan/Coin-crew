@@ -366,7 +366,7 @@ describe('InboxCardReview (phone <1024px)', () => {
 
     fireEvent.click(await screen.findByTestId('inbox-row-open-c-1'));
     expect(await screen.findByTestId('inbox-panel-c-1')).toBeInTheDocument();
-    expect(screen.getByText('Xem nhanh · 1/2')).toBeInTheDocument();
+    expect(screen.getByText('First Item · 1/2')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByTestId('inbox-panel-confirm')).not.toBeDisabled();
@@ -374,6 +374,6 @@ describe('InboxCardReview (phone <1024px)', () => {
     fireEvent.click(screen.getByTestId('inbox-panel-confirm'));
 
     expect(await screen.findByTestId('inbox-panel-c-2')).toBeInTheDocument();
-    expect(screen.getByText('Xem nhanh · 2/2')).toBeInTheDocument();
+    expect(screen.getByText('Second Item · 2/2')).toBeInTheDocument();
   });
 });

@@ -44,6 +44,7 @@ import {
   formatInboxSource,
   formatInboxVnTime,
   isInboxItemFine,
+  itemAgeDays,
 } from '../components/inbox/InboxRow';
 import { canQuickConfirm } from '../components/inbox/quickConfirm';
 import { formatDayMonth } from '../lib/scheduleWords';
@@ -140,11 +141,15 @@ export function InboxScreen(): JSX.Element {
   const days = inboxQuery.data?.days ?? [];
   const notPayment = inboxQuery.data?.notPayment ?? [];
   const dismissed = inboxQuery.data?.dismissed ?? [];
-  const oldestWaitingDays = inboxQuery.data?.oldestWaitingDays ?? 0;
 
   const waitingFlat = useMemo(
     () => days.flatMap((d) => d.items),
     [days],
+  );
+
+  const oldestWaitingDays = useMemo(
+    () => waitingFlat.reduce((max, it) => Math.max(max, itemAgeDays(it, today)), 0),
+    [waitingFlat, today],
   );
 
   const allItemsById = useMemo(() => {
@@ -932,7 +937,7 @@ export function InboxScreen(): JSX.Element {
   return (
     <Screen
       title={screenTitle}
-      back="/trips"
+      back="/"
       wide
       right={headerRight}
       bottomBar={showCardMode ? undefined : selectBottomBar}
@@ -1121,7 +1126,6 @@ export function InboxScreen(): JSX.Element {
                   id: 'plain',
                   label: t('inbox.dismissPlain'),
                   icon: 'x',
-                  tone: 'danger',
                   testId: 'inbox-dismiss-plain',
                   onSelect: () => void handleDismissWithReason(dismissTarget),
                 },

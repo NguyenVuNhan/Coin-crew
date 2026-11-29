@@ -2317,6 +2317,7 @@ export const en = {
   'inbox.pickCategory': 'Pick category',
   'inbox.fxEstimate': 'Estimated from your last rate for {original}',
   'inbox.fxNoRate': 'Foreign currency {original} — enter the {currency} amount',
+  'inbox.foreignAmountPlaceholder': 'Enter VND amount',
   'inbox.dismissedMatchHint': 'You dismissed a similar item on {date},',
   'inbox.dismissedMatchRestore': 'restore?',
   'inbox.cardHeader': 'To confirm · {current}/{total}',

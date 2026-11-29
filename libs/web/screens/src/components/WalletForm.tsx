@@ -25,7 +25,7 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { BankPickerSheet } from './BankPickerSheet';
 import { CurrencyBadge } from './CurrencyBadge';
 import { CurrencyPickerSheet } from './CurrencyPickerSheet';
-import { WalletIcon } from './WalletIcon';
+import { WalletIcon, resolveWalletIcon } from './WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '../lib/bankApps';
 
@@ -156,10 +156,16 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
     }
   }
 
+  const resolvedIcon = resolveWalletIcon(icon);
+  const isCashWallet =
+    resolvedIcon.kind === 'basic' &&
+    (resolvedIcon.glyph === 'cash' || resolvedIcon.glyph === 'coins');
+  const showCreditLimit = !isCashWallet && kind !== 'investment';
+
   const trimmedCreditLimit = creditLimitText.trim();
   let resolvedCreditLimit: number | null = null;
   let isCreditLimitValid = true;
-  if (trimmedCreditLimit !== '') {
+  if (showCreditLimit && trimmedCreditLimit !== '') {
     if (ZERO_TEXT_RE.test(trimmedCreditLimit)) {
       resolvedCreditLimit = 0;
     } else {
@@ -217,7 +223,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
         },
         {
           onSuccess: () => {
-            if (creditLimitDirty || resolvedCreditLimit !== null) {
+            if (showCreditLimit && (creditLimitDirty || resolvedCreditLimit !== null)) {
               setWalletCredit.mutate(
                 { walletId: wallet.id, creditLimit: resolvedCreditLimit },
                 { onSuccess: onClose },
@@ -245,7 +251,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
       },
       {
         onSuccess: (res) => {
-          if (resolvedCreditLimit !== null) {
+          if (showCreditLimit && resolvedCreditLimit !== null) {
             setWalletCredit.mutate(
               { walletId: res.wallet.id, creditLimit: resolvedCreditLimit },
               { onSuccess: onClose },
@@ -391,7 +397,8 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
             </div>
           )}
 
-          {/* Credit limit (optional, both modes) */}
+          {/* Credit limit (optional, hidden for cash/investment wallets) */}
+          {showCreditLimit && (
           <div className="fsl-field flex flex-col gap-1.5">
             <Label htmlFor={creditLimitId}>{t('walletForm.creditLimit')}</Label>
             <Input
@@ -426,6 +433,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
               </div>
             )}
           </div>
+          )}
 
           {/* Bank link (edit mode only) */}
           {isEdit && (

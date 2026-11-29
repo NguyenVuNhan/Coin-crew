@@ -2318,6 +2318,7 @@ export const vi: Record<MessageKey, string> = {
   'inbox.pickCategory': 'Chọn danh mục', // REVIEW
   'inbox.fxEstimate': 'Ước tính từ tỷ giá gần nhất cho {original}', // REVIEW
   'inbox.fxNoRate': 'Khoản ngoại tệ {original} — nhập số tiền theo ví {currency}', // REVIEW
+  'inbox.foreignAmountPlaceholder': 'Nhập số VND', // REVIEW
   'inbox.dismissedMatchHint': 'Bạn đã bỏ qua một khoản giống vậy ngày {date},', // REVIEW
   'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
   'inbox.cardHeader': 'Chờ xác nhận · {current}/{total}', // REVIEW
