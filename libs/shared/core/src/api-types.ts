@@ -1,4 +1,5 @@
 import type { LeanPreset } from './allocation';
+import type { Suggestion } from './allocationSuggest';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -1247,6 +1248,67 @@ export interface AllocPlanInput {
     targetBps: number;
     services?: { walletId: string; bps: number }[];
   }[];
+}
+
+export interface DistributionRowView {
+  id: string;
+  name: string;
+  vnd: number;
+  pending: number;
+  pct: number;
+  targetPct: number | null;
+  gap: number | null;
+}
+
+export interface DistributionUnratedWalletView {
+  walletId: string;
+  name: string;
+  currency: CurrencyCode;
+}
+
+export interface DistributionResponse {
+  rows: DistributionRowView[];
+  waitingToInvest: number;
+  unrated: DistributionUnratedWalletView[];
+  plan: { id: string; name: string } | null;
+  waitingSuggestionId: string | null;
+}
+
+export interface BreakdownWalletRowView {
+  walletId: string;
+  name: string;
+  vnd: number;
+  pending: number;
+  kindId?: string | null;
+  kindName?: string | null;
+}
+
+export interface BreakdownAssetRowView {
+  assetId: string | null;
+  name: string;
+  walletId: string;
+  walletName: string;
+  kindId: string | null;
+  kindName: string | null;
+  vnd: number;
+  pending: number;
+}
+
+export interface BreakdownResponse {
+  byWallet: BreakdownWalletRowView[];
+  byAsset: BreakdownAssetRowView[];
+}
+
+export interface SuggestRequest {
+  amount: number;
+  planId?: string;
+  sourceWalletId?: string;
+  locks?: Record<string, number>;
+}
+
+export interface SuggestResponse extends Suggestion {
+  plan: AllocPlanView;
+  billsWindowEnd: string;
 }
 
 

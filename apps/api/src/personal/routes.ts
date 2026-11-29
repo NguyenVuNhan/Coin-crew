@@ -26,6 +26,7 @@ import { recurringRoutes } from './recurring';
 import { plannedRoutes } from './planned';
 import { allocationSettingsRoutes } from './allocationSettings';
 import { allocationPlansRoutes } from './allocationPlans';
+import { allocationRunRoutes } from './allocationRun';
 
 export function personalRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -135,6 +136,7 @@ export function personalRoutes(): Hono<AppBindings> {
   app.route('/', plannedRoutes());
   app.route('/', allocationSettingsRoutes());
   app.route('/', allocationPlansRoutes());
+  app.route('/', allocationRunRoutes());
 
   return app;
 }
