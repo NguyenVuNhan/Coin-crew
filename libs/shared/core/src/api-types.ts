@@ -1,3 +1,5 @@
+import type { LeanPreset } from './allocation';
+
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
   | 'FORBIDDEN'
@@ -1175,6 +1177,76 @@ export interface WalletRateView {
 
 export interface WalletRateResponse {
   rate: WalletRateView;
+}
+
+export interface AllocPlanTriggerView {
+  ruleId: string | null;
+  categoryId: string | null;
+  walletId: string | null;
+}
+
+export interface AllocPlanFixedLineView {
+  id: string;
+  kindId: string | null;
+  walletId: string | null;
+  ruleId: string | null;
+  amount: number | null;
+}
+
+export interface AllocPlanServiceView {
+  walletId: string;
+  bps: number;
+}
+
+export interface AllocPlanKindLineView {
+  kindId: string;
+  targetBps: number;
+  services: AllocPlanServiceView[];
+}
+
+export interface AllocPlanView {
+  id: string;
+  name: string;
+  isCurrent: boolean;
+  sortOrder: number;
+  leanPreset: LeanPreset;
+  roundStep: number;
+  priorityCapPct: number;
+  trigger: AllocPlanTriggerView;
+  fixed: AllocPlanFixedLineView[];
+  kinds: AllocPlanKindLineView[];
+}
+
+export interface AllocPlansResponse {
+  plans: AllocPlanView[];
+}
+
+export interface AllocPlanResponse {
+  plan: AllocPlanView;
+}
+
+export interface AllocPlanInput {
+  name: string;
+  leanPreset?: LeanPreset;
+  roundStep?: number;
+  priorityCapPct?: number;
+  sortOrder?: number;
+  trigger?: {
+    ruleId?: string | null;
+    categoryId?: string | null;
+    walletId?: string | null;
+  } | null;
+  fixed?: {
+    kindId?: string | null;
+    walletId?: string | null;
+    ruleId?: string | null;
+    amount?: number | null;
+  }[];
+  kinds?: {
+    kindId: string;
+    targetBps: number;
+    services?: { walletId: string; bps: number }[];
+  }[];
 }
 
 
