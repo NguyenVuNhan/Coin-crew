@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import {
   formatMoney,
   type AssetView,
@@ -182,26 +183,15 @@ export function InboxRow({
     flags.length > 0 || isForeign || needsAmount || isUnfamiliar || item.waitingDays > 3;
 
   const leadingCheck = selectMode ? (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={title}
-      data-testid={`inbox-row-check-${item.id}`}
-      onClick={() => onToggleCheck?.(item.id)}
-      className="size-11 -ml-2 grid place-items-center bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
-    >
-      <span
-        className={cn(
-          'size-5 rounded-full border-2 grid place-items-center transition-colors',
-          checked
-            ? 'bg-primary border-primary text-primary-foreground'
-            : 'border-input bg-card',
-        )}
-      >
-        {checked && <Icon name="check" size={13} />}
-      </span>
-    </button>
+    <span className="size-11 -ml-2 grid place-items-center shrink-0">
+      <Checkbox
+        checked={checked}
+        aria-label={title}
+        data-testid={`inbox-row-check-${item.id}`}
+        onCheckedChange={() => onToggleCheck?.(item.id)}
+        className="rounded-full"
+      />
+    </span>
   ) : undefined;
 
   return (

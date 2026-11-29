@@ -2269,7 +2269,7 @@ export const vi: Record<MessageKey, string> = {
   'inbox.dismissPlain': 'Bỏ qua', // REVIEW
   'inbox.emptyTitle': 'Chưa có khoản nào chờ', // REVIEW
   'inbox.emptyBody': 'Khi bạn kết nối phím tắt hoặc bảng tính, giao dịch mới sẽ chờ ở đây để bạn xác nhận.', // REVIEW
-  'inbox.emptyAction': 'Cài đặt khoá nhập tự động', // REVIEW
+  'inbox.emptyAction': 'Cài đặt khóa nhập tự động', // REVIEW
   'inbox.panelEmpty': 'Chọn một khoản bên trái để xem nhanh và xác nhận.', // REVIEW
   'inbox.sheetTitle': 'Xem nhanh khoản chờ', // REVIEW
   'inbox.dupSheetTitle': 'Kiểm tra trùng giao dịch', // REVIEW
@@ -2307,16 +2307,16 @@ export const vi: Record<MessageKey, string> = {
   'inbox.fxNoRate': 'Khoản ngoại tệ {original} — nhập số tiền theo ví {currency}', // REVIEW
   'inbox.dismissedMatchHint': 'Bạn đã bỏ qua một khoản giống vậy ngày {date},', // REVIEW
   'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
-  'personalSettings.captureKeys': 'Khoá nhập tự động', // REVIEW
-  'captureKeys.title': 'Khoá nhập tự động', // REVIEW
-  'captureKeys.keysHeading': 'Khoá đang hoạt động', // REVIEW
-  'captureKeys.createBtn': 'Tạo khoá mới', // REVIEW
-  'captureKeys.empty': 'Chưa có khoá nào. Tạo khoá để gửi giao dịch từ Phím tắt hoặc bảng tính.', // REVIEW
-  'captureKeys.nameLabel': 'Tên khoá', // REVIEW
+  'personalSettings.captureKeys': 'Khóa nhập tự động', // REVIEW
+  'captureKeys.title': 'Khóa nhập tự động', // REVIEW
+  'captureKeys.keysHeading': 'Khóa đang hoạt động', // REVIEW
+  'captureKeys.createBtn': 'Tạo khóa mới', // REVIEW
+  'captureKeys.empty': 'Chưa có khóa nào. Tạo khóa để gửi giao dịch từ Phím tắt hoặc bảng tính.', // REVIEW
+  'captureKeys.nameLabel': 'Tên khóa', // REVIEW
   'captureKeys.namePlaceholder': 'Ví dụ: iPhone Shortcut', // REVIEW
-  'captureKeys.createSubmit': 'Tạo khoá', // REVIEW
-  'captureKeys.secretTitle': 'Lưu khoá này ngay', // REVIEW
-  'captureKeys.secretHint': 'Khoá chỉ hiển thị một lần duy nhất. Sao chép và dán vào Phím tắt hoặc công cụ của bạn.', // REVIEW
+  'captureKeys.createSubmit': 'Tạo khóa', // REVIEW
+  'captureKeys.secretTitle': 'Lưu khóa này ngay', // REVIEW
+  'captureKeys.secretHint': 'Khóa chỉ hiển thị một lần duy nhất. Sao chép và dán vào Phím tắt hoặc công cụ của bạn.', // REVIEW
   'captureKeys.copy': 'Sao chép', // REVIEW
   'captureKeys.copied': 'Đã sao chép', // REVIEW
   'captureKeys.done': 'Xong', // REVIEW
@@ -2325,9 +2325,9 @@ export const vi: Record<MessageKey, string> = {
   'captureKeys.lastUsed': 'Dùng gần nhất {date}', // REVIEW
   'captureKeys.neverUsed': 'Chưa sử dụng', // REVIEW
   'captureKeys.revoke': 'Thu hồi', // REVIEW
-  'captureKeys.revokeTitle': 'Thu hồi khoá này?', // REVIEW
-  'captureKeys.revokeBody': 'Khoá "{name}" sẽ ngừng hoạt động ngay lập tức.', // REVIEW
-  'captureKeys.revokeConfirm': 'Thu hồi khoá', // REVIEW
+  'captureKeys.revokeTitle': 'Thu hồi khóa này?', // REVIEW
+  'captureKeys.revokeBody': 'Khóa "{name}" sẽ ngừng hoạt động ngay lập tức.', // REVIEW
+  'captureKeys.revokeConfirm': 'Thu hồi khóa', // REVIEW
   'captureKeys.learnedHeading': 'Đã học', // REVIEW
   'captureKeys.learnedEmpty': 'Chưa có dữ liệu đã học.', // REVIEW
   'captureKeys.templatesHeading': 'Mẫu tin nhắn', // REVIEW
@@ -2340,9 +2340,9 @@ export const vi: Record<MessageKey, string> = {
   'captureKeys.trusted': 'Đã tin cậy', // REVIEW
   'captureKeys.accountMeta': '{source} · •••• {last4}', // REVIEW
   'captureKeys.merchantMeta': '{count} lần', // REVIEW
-  'captureKeys.deleteLearned': 'Xoá', // REVIEW
+  'captureKeys.deleteLearned': 'Xóa', // REVIEW
   'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
-  'walletForm.creditLimitHint': 'Tuỳ chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
+  'walletForm.creditLimitHint': 'Tùy chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
   'walletForm.bankLink': 'Liên kết ngân hàng', // REVIEW
   'walletForm.bankLinkNone': 'Chưa liên kết', // REVIEW
   'walletForm.bankLinkClear': 'Bỏ liên kết', // REVIEW
