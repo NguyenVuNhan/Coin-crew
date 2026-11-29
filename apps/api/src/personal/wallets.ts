@@ -7,6 +7,7 @@ import {
   personalTransactions,
   personalWalletBalances,
   personalWalletOptions,
+  personalWalletRates,
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
@@ -229,7 +230,7 @@ export async function loadCachedWalletsSummary(
   );
 
   if (needsFullReplay) {
-    const [entryRows, groupRows, groupSettings] = await Promise.all([
+    const [entryRows, groupRows, groupSettings, rateRows] = await Promise.all([
       db
         .select({
           id: personalTransactions.id,
@@ -249,6 +250,16 @@ export async function loadCachedWalletsSummary(
         .all(),
       loadCachedGroupRows(db, userId),
       loadGroupSettings(db, userId),
+      db
+        .select({
+          walletId: personalWalletRates.walletId,
+          forAmount: personalWalletRates.forAmount,
+          vndAmount: personalWalletRates.vndAmount,
+          setOn: personalWalletRates.setOn,
+        })
+        .from(personalWalletRates)
+        .where(eq(personalWalletRates.userId, userId))
+        .all(),
     ]);
 
     const netByWallet = new Map<string, number>();
@@ -275,7 +286,9 @@ export async function loadCachedWalletsSummary(
     const defaultWalletId = wallets.find((w) => w.isDefault)?.id ?? null;
     entries.push(...groupWalletEntries(groupRows, wallets, defaultWalletId, groupSettings));
 
-    const { vndValues, cashVndValues, holdingsByWallet } = replayWallets(wallets, entries);
+    const { vndValues, cashVndValues, holdingsByWallet } = replayWallets(wallets, entries, {
+      rates: rateRows,
+    });
     const walletBalances = new Map<string, number>();
     for (const w of wallets) {
       w.entryCount = countByWallet.get(w.id) ?? 0;

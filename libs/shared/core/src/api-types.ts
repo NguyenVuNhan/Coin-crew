@@ -1131,3 +1131,50 @@ export interface ApplyEventExistingInput {
   shareRootIds?: string[];
 }
 
+export interface AllocKindView {
+  id: string;
+  name: string;
+  assetGroupName: string | null;
+}
+
+export interface AllocKindsResponse {
+  kinds: AllocKindView[];
+}
+
+export interface AllocKindResponse {
+  kind: AllocKindView;
+}
+
+export interface AllocWalletFundView {
+  target: number;
+  targetCurrency: CurrencyCode;
+  dueMmdd: string | null;
+  priority: boolean;
+}
+
+export interface AllocWalletView {
+  walletId: string;
+  kindId: string | null;
+  fund: AllocWalletFundView | null;
+}
+
+export interface AllocWalletResponse {
+  wallet: AllocWalletView;
+}
+
+export interface AllocWalletsResponse {
+  wallets: AllocWalletView[];
+}
+
+export interface WalletRateView {
+  walletId: string;
+  forAmount: number;
+  vndAmount: number;
+  setOn: string;
+}
+
+export interface WalletRateResponse {
+  rate: WalletRateView;
+}
+
+
