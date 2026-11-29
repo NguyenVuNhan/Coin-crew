@@ -44,7 +44,14 @@ import {
   formatInboxVnTime,
   isInboxItemFine,
 } from '../components/inbox/InboxRow';
+import { canQuickConfirm } from '../components/inbox/quickConfirm';
 import { formatDayMonth } from '../lib/scheduleWords';
+
+const INTERACTIVE_OR_DIALOG_SELECTOR =
+  'button, a, input, textarea, select, [role="option"], [role="menuitem"], [contenteditable]:not([contenteditable="false"]), [role="dialog"], [data-slot="dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]';
+
+const OPEN_DIALOG_SELECTOR =
+  '[role="dialog"], [data-slot="dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]';
 
 function shiftYmd(ymd: string, deltaDays: number): string {
   const [y, m, d] = ymd.split('-').map(Number);
@@ -172,12 +179,13 @@ export function InboxScreen(): JSX.Element {
 
   // Computer >=1024px keyboard navigation: ArrowUp / ArrowDown / Enter
   useEffect(() => {
-    if (!isWide || selectMode || dupTarget || dismissTarget) return;
+    if (!isWide || selectMode || dupTarget || dismissTarget || sheetItem) return;
     if (waitingFlat.length === 0) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(INTERACTIVE_OR_DIALOG_SELECTOR)) return;
+      if (document.querySelector(OPEN_DIALOG_SELECTOR)) return;
 
       const currentId = selectedPanelItem?.id ?? waitingFlat[0]?.id ?? null;
       const idx = currentId ? waitingFlat.findIndex((it) => it.id === currentId) : -1;
@@ -193,10 +201,7 @@ export function InboxScreen(): JSX.Element {
         const prev = waitingFlat[prevIdx];
         if (prev) setActiveItemId(prev.id);
       } else if (e.key === 'Enter' && selectedPanelItem) {
-        const amount = selectedPanelItem.capture
-          ? selectedPanelItem.capture.draft.amount
-          : (selectedPanelItem.draft?.amount ?? null);
-        if (amount !== null && amount > 0 && !confirmPlanned.isPending) {
+        if (canQuickConfirm(selectedPanelItem, walletsById) && !confirmPlanned.isPending) {
           e.preventDefault();
           void handleConfirmSingle(selectedPanelItem);
         }
@@ -210,8 +215,10 @@ export function InboxScreen(): JSX.Element {
     selectMode,
     dupTarget,
     dismissTarget,
+    sheetItem,
     waitingFlat,
     selectedPanelItem,
+    walletsById,
     confirmPlanned.isPending,
     handleConfirmSingle,
   ]);
@@ -240,15 +247,29 @@ export function InboxScreen(): JSX.Element {
   const handleConfirmSelected = async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
+    const confirmableIds = ids.filter((id) => {
+      const item = allItemsById.get(id);
+      return item ? canQuickConfirm(item, walletsById) : false;
+    });
+    const skipped = ids.length - confirmableIds.length;
+    if (confirmableIds.length === 0) {
+      setToast(t('inbox.toastBatchSkipped', { ok: 0, skipped }));
+      setSelectMode(false);
+      setSelectedIds(new Set());
+      return;
+    }
     setActionError(null);
     try {
-      const res = await confirmBatch.mutateAsync({ ids });
+      const res = await confirmBatch.mutateAsync({ ids: confirmableIds });
       const ok = res.results.filter((r) => r.ok).length;
       const fail = res.results.length - ok;
+      const needLook = skipped + fail;
       setToast(
-        fail > 0
-          ? t('inbox.toastBatchPartial', { ok, fail })
-          : t('inbox.toastBatchOk', { ok }),
+        skipped > 0
+          ? t('inbox.toastBatchSkipped', { ok, skipped: needLook })
+          : fail > 0
+            ? t('inbox.toastBatchPartial', { ok, fail })
+            : t('inbox.toastBatchOk', { ok }),
       );
       setSelectMode(false);
       setSelectedIds(new Set());
@@ -439,6 +460,7 @@ export function InboxScreen(): JSX.Element {
                 onConfirm={handleConfirmSingle}
                 onDismiss={handleRequestDismiss}
                 onOpenFlag={(target, flag) => setDupTarget({ item: target, flag })}
+                onFocus={isWide ? (target) => setActiveItemId(target.id) : undefined}
                 hintable={dayIndex === 0 && rowIndex === 0}
               />
             ))}
@@ -481,6 +503,7 @@ export function InboxScreen(): JSX.Element {
                   onConfirm={handleConfirmSingle}
                   onDismiss={handleRequestDismiss}
                   onOpenFlag={(target, flag) => setDupTarget({ item: target, flag })}
+                  onFocus={isWide ? (target) => setActiveItemId(target.id) : undefined}
                 />
               ))}
             </div>

@@ -6,6 +6,7 @@ export type ApiErrorCode =
   | 'BAD_INPUT'
   | 'TOO_LARGE'
   | 'NEEDS_AMOUNT'
+  | 'NEEDS_REVIEW'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'LINK_DEAD'

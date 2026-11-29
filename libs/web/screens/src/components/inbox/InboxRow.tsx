@@ -17,6 +17,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';
 import { categoryIconName } from '../categoryIcon';
 import { draftCurrency, draftIcon, draftTitle } from '../PlannedItemCard';
+import { canQuickConfirm } from './quickConfirm';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -79,6 +80,7 @@ export interface InboxRowProps {
   onConfirm: (item: InboxItemView) => void;
   onDismiss: (item: InboxItemView) => void;
   onOpenFlag: (item: InboxItemView, flag: { kind: DupCandidate['kind']; id: string }) => void;
+  onFocus?: (item: InboxItemView) => void;
   hintable?: boolean;
 }
 
@@ -95,6 +97,7 @@ export function InboxRow({
   onConfirm,
   onDismiss,
   onOpenFlag,
+  onFocus,
   hintable = false,
 }: InboxRowProps): JSX.Element {
   const t = useT();
@@ -160,11 +163,11 @@ export function InboxRow({
   const flags = capture?.flags ?? [];
   const hasWarningState = flags.length > 0 || isForeign || needsAmount || item.waitingDays > 3;
 
-  const canQuickConfirm = amount !== null && amount > 0;
+  const quickConfirmable = canQuickConfirm(item, walletsById);
   const actions: RowAction[] = selectMode
     ? []
     : [
-        ...(canQuickConfirm
+        ...(quickConfirmable
           ? [
               {
                 id: 'confirm',
@@ -209,6 +212,7 @@ export function InboxRow({
   return (
     <div
       data-testid={`inbox-row-${item.id}`}
+      onFocus={() => onFocus?.(item)}
       className={cn(
         'fsl-inbox-row flex flex-col',
         selected && 'fsl-inbox-row--selected bg-accent',

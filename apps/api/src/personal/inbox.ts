@@ -405,6 +405,9 @@ export const captureKindHandler: PlannedKindHandler = {
     });
 
     const primaryEntry = prepared.entries[0]!;
+    if (!body.entry && draft?.currency && draft.currency !== primaryEntry.currency) {
+      throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
+    }
     const confirmed = extractConfirmedForLearning(
       entryInput,
       primaryEntry.currency,
@@ -1102,6 +1105,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       creditRows,
       rawRows,
       templateRows,
+      flagRows,
     ] = await Promise.all([
       db
         .select()
@@ -1163,6 +1167,11 @@ export function inboxRoutes(): Hono<AppBindings> {
         .where(eq(personalCaptureTemplates.userId, user.id))
         .orderBy(desc(personalCaptureTemplates.lastUsedAt))
         .all(),
+      db
+        .select({ itemId: personalCaptureFlags.itemId })
+        .from(personalCaptureFlags)
+        .where(inArray(personalCaptureFlags.itemId, uniqueIds))
+        .all(),
     ]);
 
     const itemsById = new Map<string, PlannedItemRow>();
@@ -1215,6 +1224,11 @@ export function inboxRoutes(): Hono<AppBindings> {
       templatesBySourceFp.set(`${parsed.source}\0${parsed.fingerprint}`, parsed);
     }
 
+    const flaggedItemIds = new Set<string>();
+    for (const f of flagRows) {
+      flaggedItemIds.add(f.itemId);
+    }
+
     const results: BatchConfirmResult['results'] = [];
 
     for (const id of body.ids) {
@@ -1230,6 +1244,9 @@ export function inboxRoutes(): Hono<AppBindings> {
 
       if (item.kind === 'capture') {
         try {
+          if (flaggedItemIds.has(item.id)) {
+            throw new ApiError('NEEDS_REVIEW', 422, 'Item needs review');
+          }
           const draft = item.draft
             ? (JSON.parse(item.draft) as CaptureDraft)
             : null;
@@ -1242,6 +1259,9 @@ export function inboxRoutes(): Hono<AppBindings> {
           }
           if (wallet.archived) {
             throw new ApiError('VALIDATION', 422, 'Wallet is archived');
+          }
+          if (draft?.currency && draft.currency !== wallet.currency) {
+            throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
           }
           if (!isValidAmount(entryInput.amount, wallet.currency)) {
             throw new ApiError('VALIDATION', 422, 'Invalid amount');

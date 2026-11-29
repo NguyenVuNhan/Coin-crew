@@ -2284,6 +2284,7 @@ export const en = {
   'inbox.dupDifferent': 'Different, keep both',
   'inbox.toastBatchOk': 'Confirmed {ok} items',
   'inbox.toastBatchPartial': 'Confirmed {ok} items, {fail} failed',
+  'inbox.toastBatchSkipped': 'Confirmed {ok} · {skipped} need a look',
   'inbox.toastConfirmed': 'Transaction confirmed',
   'inbox.toastDismissed': 'Item dismissed',
   'inbox.toastRestored': 'Restored to inbox',

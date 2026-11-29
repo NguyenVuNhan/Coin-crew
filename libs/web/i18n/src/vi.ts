@@ -2285,6 +2285,7 @@ export const vi: Record<MessageKey, string> = {
   'inbox.dupDifferent': 'Khác, giữ cả hai', // REVIEW
   'inbox.toastBatchOk': 'Đã xác nhận {ok} khoản', // REVIEW
   'inbox.toastBatchPartial': 'Đã xác nhận {ok} khoản, {fail} khoản lỗi', // REVIEW
+  'inbox.toastBatchSkipped': 'Đã xác nhận {ok} khoản · {skipped} khoản cần xem riêng', // REVIEW
   'inbox.toastConfirmed': 'Đã xác nhận giao dịch', // REVIEW
   'inbox.toastDismissed': 'Đã bỏ qua khoản này', // REVIEW
   'inbox.toastRestored': 'Đã khôi phục về danh sách chờ', // REVIEW
