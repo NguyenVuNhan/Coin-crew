@@ -1203,12 +1203,27 @@ export interface CaptureMeta {
 
 import type { DupCandidate } from './capture/match';
 
+export interface InboxFlagSummary {
+  amount: number;
+  currency: string;
+  title: string | null;
+  at: string | null;
+  walletName: string | null;
+  groupName: string | null;
+}
+
+export interface InboxFlagView {
+  kind: DupCandidate['kind'];
+  id: string;
+  summary?: InboxFlagSummary | null;
+}
+
 export type InboxItemView = PlannedItemView & {
   capture: {
     draft: CaptureDraft;
     meta: CaptureMeta;
     hasRaw: boolean;
-    flags: { kind: DupCandidate['kind']; id: string }[];
+    flags: InboxFlagView[];
     looksFine: boolean;
   } | null;
   waitingDays: number;

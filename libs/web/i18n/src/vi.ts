@@ -2237,20 +2237,26 @@ export const vi: Record<MessageKey, string> = {
   'inbox.recurringLink': 'Quy tắc định kỳ', // REVIEW
   'inbox.openInbox': 'Mở hộp chờ', // REVIEW
   'inbox.captureWaitingCount': '{count} khoản nhập tự động đang chờ', // REVIEW
+  'inbox.captureWaitingCount_one': '{count} khoản nhập tự động đang chờ', // REVIEW
   'inbox.summaryCount': '{count} khoản', // REVIEW
+  'inbox.summaryCount_one': '{count} khoản', // REVIEW
   'inbox.summaryCountOldest': '{count} khoản · cũ nhất {days} ngày', // REVIEW
+  'inbox.summaryCountOldest_one': '{count} khoản · cũ nhất {days} ngày', // REVIEW
   'inbox.today': 'Hôm nay', // REVIEW
   'inbox.yesterday': 'Hôm qua', // REVIEW
   'inbox.dayHeader': '{label} · {count} khoản', // REVIEW
+  'inbox.dayHeader_one': '{label} · {count} khoản', // REVIEW
   'inbox.confirmFineCount': 'Xác nhận {count} khoản ổn', // REVIEW
   'inbox.select': 'Chọn', // REVIEW
   'inbox.cancelSelect': 'Hủy', // REVIEW
   'inbox.selectAll': 'Chọn tất cả', // REVIEW
   'inbox.selectedCount': 'Đã chọn {count} khoản', // REVIEW
   'inbox.confirmSelected': 'Xác nhận {count} khoản', // REVIEW
+  'inbox.confirmSelected_one': 'Xác nhận {count} khoản', // REVIEW
   'inbox.confirmOne': 'Xác nhận', // REVIEW
   'inbox.dismiss': 'Bỏ qua', // REVIEW
   'inbox.restore': 'Khôi phục', // REVIEW
+  'inbox.confirmNotPayment': 'Đúng, không phải', // REVIEW
   'inbox.editMore': 'Sửa thêm', // REVIEW
   'inbox.sourceRecurring': 'Lặp lại', // REVIEW
   'inbox.unknownMerchant': 'Giao dịch chưa rõ tên', // REVIEW
@@ -2259,10 +2265,10 @@ export const vi: Record<MessageKey, string> = {
   'inbox.flagGroupDup': 'Có thể đã có trong nhóm', // REVIEW
   'inbox.flagForeign': 'Ngoại tệ · cần số VND', // REVIEW
   'inbox.flagNeedsAmount': 'Cần nhập số tiền', // REVIEW
-  'inbox.flagUnfamiliar': 'Chưa quen · kiểm tra', // REVIEW
+  'inbox.flagUnfamiliar': 'Mẫu tin mới · kiểm tra giúp', // REVIEW
   'inbox.waitingDays': 'chờ {days} ngày', // REVIEW
   'inbox.notPaymentHeading': 'Có thể không phải giao dịch · {count}', // REVIEW
-  'inbox.dismissedHeading': 'Đã bỏ qua · 30 ngày · {count}', // REVIEW
+  'inbox.dismissedHeading': 'Đã bỏ qua · giữ 30 ngày · {count}', // REVIEW
   'inbox.dismissSheetTitle': 'Bỏ qua khoản này', // REVIEW
   'inbox.dismissNotPayment': 'Không phải giao dịch', // REVIEW
   'inbox.dismissDuplicate': 'Trùng giao dịch', // REVIEW
@@ -2273,18 +2279,24 @@ export const vi: Record<MessageKey, string> = {
   'inbox.panelEmpty': 'Chọn một khoản bên trái để xem nhanh và xác nhận.', // REVIEW
   'inbox.sheetTitle': 'Xem nhanh khoản chờ', // REVIEW
   'inbox.dupSheetTitle': 'Kiểm tra trùng giao dịch', // REVIEW
-  'inbox.dupNewItem': 'Khoản mới nhận', // REVIEW
-  'inbox.dupMatchTransaction': 'Giao dịch đã ghi', // REVIEW
+  'inbox.dupNewItem': 'Khoản mới', // REVIEW
+  'inbox.dupMatchTransaction': 'Đã ghi trong sổ', // REVIEW
   'inbox.dupMatchItem': 'Khoản chờ khác', // REVIEW
-  'inbox.dupMatchGroupExpense': 'Khoản chi nhóm', // REVIEW
-  'inbox.dupMatchGroupPayment': 'Thanh toán nhóm', // REVIEW
+  'inbox.dupMatchGroupExpense': 'Đã có trong nhóm', // REVIEW
+  'inbox.dupMatchGroupExpenseNamed': 'Đã có trong nhóm {group}', // REVIEW
+  'inbox.dupMatchGroupPayment': 'Khoản nhận trong nhóm', // REVIEW
+  'inbox.dupMatchGroupPaymentNamed': 'Khoản nhận trong nhóm {group}', // REVIEW
   'inbox.dupTxHint': 'Giữ giao dịch đã ghi và bổ sung giờ hoặc ví nếu còn thiếu.', // REVIEW
   'inbox.dupItemHint': 'Giữ khoản cũ hơn và bỏ qua khoản mới hơn.', // REVIEW
   'inbox.dupGroupHint': 'Giữ khoản trong nhóm và đánh dấu khoản này đã có trong nhóm.', // REVIEW
   'inbox.dupSame': 'Cùng một khoản', // REVIEW
+  'inbox.dupSameDesc': 'Giữ khoản đã có, bỏ khoản mới', // REVIEW
   'inbox.dupDifferent': 'Khác, giữ cả hai', // REVIEW
+  'inbox.dupDifferentDesc': 'Cả hai được ghi riêng', // REVIEW
   'inbox.toastBatchOk': 'Đã xác nhận {ok} khoản', // REVIEW
+  'inbox.toastBatchOk_one': 'Đã xác nhận {ok} khoản', // REVIEW
   'inbox.toastBatchPartial': 'Đã xác nhận {ok} khoản, {fail} khoản lỗi', // REVIEW
+  'inbox.toastBatchPartial_one': 'Đã xác nhận {ok} khoản, {fail} khoản lỗi', // REVIEW
   'inbox.toastBatchSkipped': 'Đã xác nhận {ok} khoản · {skipped} khoản cần xem riêng', // REVIEW
   'inbox.toastConfirmed': 'Đã xác nhận giao dịch', // REVIEW
   'inbox.toastDismissed': 'Đã bỏ qua khoản này', // REVIEW
@@ -2310,6 +2322,8 @@ export const vi: Record<MessageKey, string> = {
   'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
   'personalSettings.captureKeys': 'Khóa nhập tự động', // REVIEW
   'captureKeys.title': 'Khóa nhập tự động', // REVIEW
+  'captureKeys.explainer': 'Khóa cho phép app tự động như MacroDroid hay Phím tắt iPhone gửi giao dịch vào hộp chờ. Khóa chỉ thêm được khoản chờ, không đọc được gì.', // REVIEW
+  'captureKeys.endpointLabel': 'Địa chỉ gửi giao dịch (POST)', // REVIEW
   'captureKeys.keysHeading': 'Khóa đang hoạt động', // REVIEW
   'captureKeys.createBtn': 'Tạo khóa mới', // REVIEW
   'captureKeys.empty': 'Chưa có khóa nào. Tạo khóa để gửi giao dịch từ Phím tắt hoặc bảng tính.', // REVIEW

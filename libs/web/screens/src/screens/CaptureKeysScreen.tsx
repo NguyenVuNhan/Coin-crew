@@ -20,6 +20,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '../components/Screen';
+import { formatInboxSource } from '../components/inbox/InboxRow';
 
 function formatShortDate(iso: string): string {
   const datePart = iso.slice(0, 10);
@@ -45,13 +46,25 @@ export function CaptureKeysScreen(): JSX.Element {
   const [keyName, setKeyName] = useState('');
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [revoking, setRevoking] = useState<CaptureKeyView | null>(null);
+
+  const endpointUrl =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/api/capture/items`
+      : '/api/capture/items';
 
   useEffect(() => {
     if (!copied) return undefined;
     const timer = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  useEffect(() => {
+    if (!copiedEndpoint) return undefined;
+    const timer = setTimeout(() => setCopiedEndpoint(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedEndpoint]);
 
   const openCreateSheet = () => {
     setKeyName('');
@@ -82,21 +95,33 @@ export function CaptureKeysScreen(): JSX.Element {
     );
   };
 
-  const handleCopySecret = async () => {
-    if (!createdSecret) return;
+  const copyTextToClipboard = async (text: string): Promise<boolean> => {
     try {
-      const bridge = platform as { copyText?: (text: string) => Promise<void> };
+      const bridge = platform as { copyText?: (value: string) => Promise<void> };
       if (typeof bridge.copyText === 'function') {
-        await bridge.copyText(createdSecret);
-        setCopied(true);
-        return;
+        await bridge.copyText(text);
+        return true;
       }
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(createdSecret);
-        setCopied(true);
+        await navigator.clipboard.writeText(text);
+        return true;
       }
     } catch {
       // Clipboard may be unavailable in restricted contexts; user can still select the text.
+    }
+    return false;
+  };
+
+  const handleCopySecret = async () => {
+    if (!createdSecret) return;
+    if (await copyTextToClipboard(createdSecret)) {
+      setCopied(true);
+    }
+  };
+
+  const handleCopyEndpoint = async () => {
+    if (await copyTextToClipboard(endpointUrl)) {
+      setCopiedEndpoint(true);
     }
   };
 
@@ -131,6 +156,40 @@ export function CaptureKeysScreen(): JSX.Element {
         className="fsl-capture-keys flex flex-col gap-6 py-4"
         data-testid="capture-keys-screen"
       >
+        {/* Explainer & endpoint URL */}
+        <section
+          data-testid="capture-keys-explainer"
+          className="bg-card rounded-xl border border-border p-4 flex flex-col gap-3"
+        >
+          <p className="m-0 text-sm text-foreground leading-relaxed">
+            {t('captureKeys.explainer')}
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-muted-foreground">
+              {t('captureKeys.endpointLabel')}
+            </span>
+            <div className="flex items-center gap-2">
+              <code
+                data-testid="capture-keys-endpoint-url"
+                className="flex-1 min-w-0 rounded-xl bg-muted px-3 py-2.5 font-mono text-xs text-foreground break-all select-all"
+              >
+                {endpointUrl}
+              </code>
+              <Button
+                variant="secondary"
+                data-testid="capture-keys-endpoint-copy"
+                className="shrink-0 min-h-11 px-3 text-xs"
+                onClick={() => void handleCopyEndpoint()}
+              >
+                <Icon name={copiedEndpoint ? 'check' : 'copy'} size={16} />
+                <span>
+                  {copiedEndpoint ? t('captureKeys.copied') : t('captureKeys.copy')}
+                </span>
+              </Button>
+            </div>
+          </div>
+        </section>
+
         {/* Capture keys section */}
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 px-1">
@@ -226,7 +285,7 @@ export function CaptureKeysScreen(): JSX.Element {
                         <div className="flex flex-col gap-1 min-w-0">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="text-base font-medium text-foreground truncate">
-                              {tpl.source}
+                              {formatInboxSource(tpl.source, tpl.source)}
                             </span>
                             {tpl.trusted && (
                               <Pill tone="accent">{t('captureKeys.trusted')}</Pill>
@@ -278,7 +337,7 @@ export function CaptureKeysScreen(): JSX.Element {
                           </span>
                           <span className="text-sm text-muted-foreground tabular-nums truncate">
                             {t('captureKeys.accountMeta', {
-                              source: acc.source,
+                              source: formatInboxSource(acc.source, acc.source),
                               last4: acc.last4,
                             })}
                           </span>

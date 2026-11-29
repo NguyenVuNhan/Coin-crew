@@ -7,7 +7,7 @@ import {
   type AssetView,
   type CategoryView,
   type CurrencyCode,
-  type DupCandidate,
+  type InboxFlagView,
   type InboxItemView,
   type WalletDetailView,
 } from '@cc/core';
@@ -86,12 +86,13 @@ export function InboxScreen(): JSX.Element {
   const [dismissTarget, setDismissTarget] = useState<InboxItemView | null>(null);
   const [dupTarget, setDupTarget] = useState<{
     item: InboxItemView;
-    flag: { kind: DupCandidate['kind']; id: string };
+    flag: InboxFlagView;
   } | null>(null);
 
   const [notPaymentOpen, setNotPaymentOpen] = useState(false);
   const [dismissedOpen, setDismissedOpen] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [dismissingId, setDismissingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -234,8 +235,11 @@ export function InboxScreen(): JSX.Element {
       const fail = res.results.length - ok;
       setToast(
         fail > 0
-          ? t('inbox.toastBatchPartial', { ok, fail })
-          : t('inbox.toastBatchOk', { ok }),
+          ? t(ok === 1 ? 'inbox.toastBatchPartial_one' : 'inbox.toastBatchPartial', {
+              ok,
+              fail,
+            })
+          : t(ok === 1 ? 'inbox.toastBatchOk_one' : 'inbox.toastBatchOk', { ok }),
       );
     } catch (err) {
       setActionError(err);
@@ -268,8 +272,11 @@ export function InboxScreen(): JSX.Element {
         skipped > 0
           ? t('inbox.toastBatchSkipped', { ok, skipped: needLook })
           : fail > 0
-            ? t('inbox.toastBatchPartial', { ok, fail })
-            : t('inbox.toastBatchOk', { ok }),
+            ? t(ok === 1 ? 'inbox.toastBatchPartial_one' : 'inbox.toastBatchPartial', {
+                ok,
+                fail,
+              })
+            : t(ok === 1 ? 'inbox.toastBatchOk_one' : 'inbox.toastBatchOk', { ok }),
       );
       setSelectMode(false);
       setSelectedIds(new Set());
@@ -301,12 +308,15 @@ export function InboxScreen(): JSX.Element {
     reason?: DismissInboxReason,
   ) => {
     setActionError(null);
+    setDismissingId(item.id);
     try {
       await dismissItem.mutateAsync({ id: item.id, reason });
       advanceSelectionAfter(item.id);
       setToast(t('inbox.toastDismissed'));
     } catch (err) {
       setActionError(err);
+    } finally {
+      setDismissingId(null);
     }
   };
 
@@ -363,8 +373,15 @@ export function InboxScreen(): JSX.Element {
 
   const summaryLine =
     oldestWaitingDays > 0
-      ? t('inbox.summaryCountOldest', { count: totalWaiting, days: oldestWaitingDays })
-      : t('inbox.summaryCount', { count: totalWaiting });
+      ? t(
+          totalWaiting === 1
+            ? 'inbox.summaryCountOldest_one'
+            : 'inbox.summaryCountOldest',
+          { count: totalWaiting, days: oldestWaitingDays },
+        )
+      : t(totalWaiting === 1 ? 'inbox.summaryCount_one' : 'inbox.summaryCount', {
+          count: totalWaiting,
+        });
 
   const selectBottomBar =
     selectMode && totalWaiting > 0 ? (
@@ -385,7 +402,12 @@ export function InboxScreen(): JSX.Element {
           onClick={handleConfirmSelected}
           className="flex-1 min-h-11"
         >
-          {t('inbox.confirmSelected', { count: selectedIds.size })}
+          {t(
+            selectedIds.size === 1
+              ? 'inbox.confirmSelected_one'
+              : 'inbox.confirmSelected',
+            { count: selectedIds.size },
+          )}
         </Button>
       </div>
     ) : undefined;
@@ -419,7 +441,7 @@ export function InboxScreen(): JSX.Element {
         >
           <div className="flex items-center justify-between gap-2 px-1 min-h-11">
             <h2 className="m-0 text-sm font-semibold text-muted-foreground tabular-nums">
-              {t('inbox.dayHeader', {
+              {t(day.items.length === 1 ? 'inbox.dayHeader_one' : 'inbox.dayHeader', {
                 label: formatDayLabel(day.date),
                 count: day.items.length,
               })}
@@ -485,27 +507,76 @@ export function InboxScreen(): JSX.Element {
           </button>
           {notPaymentOpen && (
             <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-              {notPayment.map((item) => (
-                <InboxRow
-                  key={item.id}
-                  item={item}
-                  walletsById={walletsById}
-                  categoriesById={categoriesById}
-                  assetsById={assetsById}
-                  selected={isWide && selectedPanelItem?.id === item.id}
-                  onOpen={(target) => {
-                    if (isWide) {
-                      setActiveItemId(target.id);
-                    } else {
-                      setSheetItemId(target.id);
-                    }
-                  }}
-                  onConfirm={handleConfirmSingle}
-                  onDismiss={handleRequestDismiss}
-                  onOpenFlag={(target, flag) => setDupTarget({ item: target, flag })}
-                  onFocus={isWide ? (target) => setActiveItemId(target.id) : undefined}
-                />
-              ))}
+              {notPayment.map((item) => {
+                const capture = item.capture;
+                const amount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
+                const currency = (capture?.draft.currency ?? 'VND') as CurrencyCode;
+                const isIncome = capture
+                  ? capture.draft.type === 'income'
+                  : item.draft?.type === 'income';
+                const title = capture
+                  ? capture.draft.merchant?.trim() || t('inbox.unknownMerchant')
+                  : item.draft?.note?.trim() || t('inbox.sourceRecurring');
+                const time = capture ? formatInboxVnTime(capture.draft.occurredAt) : null;
+                const src = capture
+                  ? formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'))
+                  : t('inbox.sourceRecurring');
+                const meta = [time, formatDayMonth(item.dueOn), src]
+                  .filter(Boolean)
+                  .join(' · ');
+
+                return (
+                  <div
+                    key={item.id}
+                    data-testid={`inbox-not-payment-row-${item.id}`}
+                    className="fsl-inbox__not-payment-row flex flex-wrap items-center justify-between gap-2 min-h-14 px-4 py-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isWide) {
+                          setActiveItemId(item.id);
+                        } else {
+                          setSheetItemId(item.id);
+                        }
+                      }}
+                      className="flex-1 min-w-[160px] text-left bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                    >
+                      <div className="text-sm font-semibold text-foreground truncate">
+                        {title}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate tabular-nums">
+                        {meta}
+                        {amount !== null
+                          ? ` · ${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
+                          : ''}
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        variant="ghost"
+                        data-testid={`inbox-not-payment-confirm-${item.id}`}
+                        disabled={dismissItem.isPending || restoreItem.isPending}
+                        loading={dismissingId === item.id}
+                        onClick={() => void handleDismissWithReason(item, 'not_payment')}
+                        className="min-h-11 px-3 text-xs shrink-0"
+                      >
+                        {t('inbox.confirmNotPayment')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        data-testid={`inbox-not-payment-restore-${item.id}`}
+                        disabled={dismissItem.isPending || restoreItem.isPending}
+                        loading={restoringId === item.id}
+                        onClick={() => void handleRestore(item.id)}
+                        className="min-h-11 px-3 text-xs shrink-0"
+                      >
+                        {t('inbox.restore')}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

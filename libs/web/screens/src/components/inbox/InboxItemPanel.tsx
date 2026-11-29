@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  isCurrencyCode,
   type CurrencyCode,
   type EntryInput,
   type InboxItemView,
+  type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import {
@@ -42,6 +42,7 @@ import {
   formatForeignOriginal,
   isoToVnDateTime,
 } from './CaptureClue';
+import { DuplicateCompare } from './DuplicateCompare';
 import { formatInboxSource, formatInboxVnTime } from './InboxRow';
 
 export interface InboxItemPanelProps {
@@ -115,10 +116,6 @@ export function InboxItemPanel({
 
   const walletCurrency: CurrencyCode = selectedWallet?.currency ?? 'VND';
   const draftCurrencyRaw = capture?.draft.currency ?? null;
-  const draftCurrency: CurrencyCode =
-    draftCurrencyRaw && isCurrencyCode(draftCurrencyRaw)
-      ? draftCurrencyRaw
-      : walletCurrency;
   const isForeignToWallet = Boolean(
     capture && draftCurrencyRaw && selectedWallet && draftCurrencyRaw !== selectedWallet.currency,
   );
@@ -272,37 +269,21 @@ export function InboxItemPanel({
     }
   };
 
-  const matchedLabel =
-    primaryFlag?.kind === 'transaction'
-      ? t('inbox.dupMatchTransaction')
-      : primaryFlag?.kind === 'item'
-        ? t('inbox.dupMatchItem')
-        : primaryFlag?.kind === 'group_expense'
-          ? t('inbox.dupMatchGroupExpense')
-          : t('inbox.dupMatchGroupPayment');
+  const walletsById = useMemo(() => {
+    const map = new Map<string, WalletDetailView>();
+    for (const w of allWallets) map.set(w.id, w);
+    return map;
+  }, [allWallets]);
 
-  const matchedHint =
-    primaryFlag?.kind === 'transaction'
-      ? t('inbox.dupTxHint')
-      : primaryFlag?.kind === 'item'
-        ? t('inbox.dupItemHint')
-        : t('inbox.dupGroupHint');
-
-  const rawAmount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
-
-  const matchedItem =
-    primaryFlag?.kind === 'item'
-      ? inboxQuery.data?.days.flatMap((d) => d.items).find((i) => i.id === primaryFlag.id)
-      : undefined;
-  const matchedLine = matchedItem?.capture
-    ? [
-        matchedItem.capture.draft.merchant,
-        formatInboxVnTime(matchedItem.capture.draft.occurredAt),
-        formatInboxSource(matchedItem.capture.meta.source, t('inbox.sourceRecurring')),
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : null;
+  const allItemsById = useMemo(() => {
+    const map = new Map<string, InboxItemView>();
+    for (const d of inboxQuery.data?.days ?? []) {
+      for (const it of d.items) map.set(it.id, it);
+    }
+    for (const it of inboxQuery.data?.notPayment ?? []) map.set(it.id, it);
+    for (const it of inboxQuery.data?.dismissed ?? []) map.set(it.id, it);
+    return map;
+  }, [inboxQuery.data]);
 
   return (
     <div
@@ -310,78 +291,18 @@ export function InboxItemPanel({
       className="fsl-inbox-panel flex flex-col gap-4"
     >
       {hasDuplicateFlag && primaryFlag ? (
-        <div
-          data-testid="inbox-panel-duplicate-cards"
-          className="flex flex-col gap-3"
-        >
-          <div className="rounded-xl bg-muted/60 border border-border p-3.5 flex flex-col gap-1">
-            <span className="text-xs font-semibold text-muted-foreground">
-              {t('inbox.dupNewItem')}
-            </span>
-            {rawAmount !== null ? (
-              <Amount
-                value={isIncome ? rawAmount : -rawAmount}
-                currency={draftCurrency}
-                size="lg"
-                tone={isIncome ? 'success' : 'danger'}
-              />
-            ) : (
-              <span className="text-lg font-semibold text-muted-foreground tabular-nums">—</span>
-            )}
-            <span className="text-sm font-semibold text-foreground truncate">{title}</span>
-            {metaLine && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {[metaLine, selectedWallet?.name].filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </div>
-
-          <div className="rounded-xl bg-muted/60 border border-border p-3.5 flex flex-col gap-1">
-            <span className="text-xs font-semibold text-muted-foreground">
-              {matchedLabel}
-            </span>
-            {rawAmount !== null ? (
-              <Amount
-                value={isIncome ? rawAmount : -rawAmount}
-                currency={draftCurrency}
-                size="lg"
-                tone={isIncome ? 'success' : 'danger'}
-              />
-            ) : (
-              <span className="text-lg font-semibold text-muted-foreground tabular-nums">—</span>
-            )}
-            {matchedLine && (
-              <span className="text-sm font-semibold text-foreground truncate">{matchedLine}</span>
-            )}
-            <span className="text-xs text-muted-foreground leading-snug">
-              {matchedHint}
-            </span>
-          </div>
-
-          {error !== null && <InlineError error={error} />}
-
-          <div className="flex flex-col gap-2">
-            <Button
-              variant="primary"
-              block
-              data-testid="inbox-panel-dup-same"
-              disabled={resolveDuplicate.isPending}
-              loading={resolveDuplicate.isPending}
-              onClick={() => void handleResolveDuplicate(true)}
-            >
-              {t('inbox.dupSame')}
-            </Button>
-            <Button
-              variant="secondary"
-              block
-              data-testid="inbox-panel-dup-different"
-              disabled={resolveDuplicate.isPending}
-              onClick={() => void handleResolveDuplicate(false)}
-            >
-              {t('inbox.dupDifferent')}
-            </Button>
-          </div>
-        </div>
+        <DuplicateCompare
+          item={item}
+          flag={primaryFlag}
+          walletsById={walletsById}
+          allItemsById={allItemsById}
+          pending={resolveDuplicate.isPending}
+          error={error}
+          onResolve={(same) => void handleResolveDuplicate(same)}
+          containerTestId="inbox-panel-duplicate-cards"
+          sameTestId="inbox-panel-dup-same"
+          differentTestId="inbox-panel-dup-different"
+        />
       ) : (
         <>
           <div className="flex flex-col gap-2">

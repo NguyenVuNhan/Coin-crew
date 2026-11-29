@@ -48,6 +48,8 @@ import {
   type CurrencyCode,
   type DupCandidate,
   type EntryInput,
+  type InboxFlagSummary,
+  type InboxFlagView,
   type InboxItemView,
   type InboxResponse,
   type LearnedResponse,
@@ -675,6 +677,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         db
           .select({
             id: personalWallets.id,
+            name: personalWallets.name,
             currency: personalWallets.currency,
           })
           .from(personalWallets)
@@ -720,8 +723,10 @@ export function inboxRoutes(): Hono<AppBindings> {
               .select({
                 id: personalTransactions.id,
                 walletId: personalTransactions.walletId,
+                walletName: personalWallets.name,
                 type: personalTransactions.type,
                 amount: personalTransactions.amount,
+                note: personalTransactions.note,
                 date: personalTransactions.date,
                 time: personalTransactions.time,
                 createdAt: personalTransactions.createdAt,
@@ -748,9 +753,11 @@ export function inboxRoutes(): Hono<AppBindings> {
       ]);
 
     const walletCurrencyById = new Map<string, string>();
+    const walletNameById = new Map<string, string>();
     const activeWalletIds = new Set<string>();
     for (const w of walletRows) {
       walletCurrencyById.set(w.id, w.currency);
+      walletNameById.set(w.id, w.name);
       activeWalletIds.add(w.id);
     }
 
@@ -914,6 +921,193 @@ export function inboxRoutes(): Hono<AppBindings> {
         .run();
     }
 
+    // Load summaries for every flag in at most 3 extra batched queries.
+    const txSummaryById = new Map<string, InboxFlagSummary>();
+    for (const tx of txCandidates) {
+      const trimmedTime = tx.time?.trim() || null;
+      const at = trimmedTime
+        ? `${tx.date}T${trimmedTime.length === 5 ? `${trimmedTime}:00` : trimmedTime}+07:00`
+        : tx.date;
+      txSummaryById.set(tx.id, {
+        amount: tx.amount,
+        currency: tx.currency,
+        title: tx.note?.trim() || null,
+        at,
+        walletName: tx.walletName,
+        groupName: null,
+      });
+    }
+
+    const itemSummaryById = new Map<string, InboxFlagSummary>();
+    for (const r of captureRows) {
+      const cap = parsedCapture.get(r.id);
+      if (!cap || cap.draft.amount === null) continue;
+      const cur =
+        cap.draft.currency ??
+        (cap.draft.walletId ? walletCurrencyById.get(cap.draft.walletId) : null) ??
+        'VND';
+      itemSummaryById.set(r.id, {
+        amount: cap.draft.amount,
+        currency: cur,
+        title: cap.draft.merchant?.trim() || null,
+        at: cap.draft.occurredAt || r.dueOn,
+        walletName: cap.draft.walletId
+          ? (walletNameById.get(cap.draft.walletId) ?? null)
+          : null,
+        groupName: null,
+      });
+    }
+
+    const groupSummaryById = new Map<string, InboxFlagSummary>();
+    for (const g of groupRows) {
+      groupSummaryById.set(g.rootId, {
+        amount: g.total,
+        currency: 'VND',
+        title: g.title?.trim() || null,
+        at: g.date,
+        walletName: g.link?.walletId ? (walletNameById.get(g.link.walletId) ?? null) : null,
+        groupName: g.tripName,
+      });
+    }
+
+    const missingTxIds = new Set<string>();
+    const missingItemIds = new Set<string>();
+    const missingGroupIds = new Set<string>();
+    for (const flagList of flagsByItem.values()) {
+      for (const f of flagList) {
+        if (f.kind === 'transaction' && !txSummaryById.has(f.id)) {
+          missingTxIds.add(f.id);
+        } else if (f.kind === 'item' && !itemSummaryById.has(f.id)) {
+          missingItemIds.add(f.id);
+        } else if (
+          (f.kind === 'group_expense' || f.kind === 'group_payment') &&
+          !groupSummaryById.has(f.id)
+        ) {
+          missingGroupIds.add(f.id);
+        }
+      }
+    }
+
+    const [extraTxs, extraItems, extraGroups] = await Promise.all([
+      missingTxIds.size > 0
+        ? db
+            .select({
+              id: personalTransactions.id,
+              amount: personalTransactions.amount,
+              currency: personalWallets.currency,
+              note: personalTransactions.note,
+              date: personalTransactions.date,
+              time: personalTransactions.time,
+              walletName: personalWallets.name,
+            })
+            .from(personalTransactions)
+            .innerJoin(
+              personalWallets,
+              eq(personalWallets.id, personalTransactions.walletId),
+            )
+            .where(
+              and(
+                eq(personalTransactions.userId, user.id),
+                inArray(personalTransactions.id, [...missingTxIds]),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+      missingItemIds.size > 0
+        ? db
+            .select({
+              id: personalPlannedItems.id,
+              dueOn: personalPlannedItems.dueOn,
+              draft: personalPlannedItems.draft,
+            })
+            .from(personalPlannedItems)
+            .where(
+              and(
+                eq(personalPlannedItems.userId, user.id),
+                eq(personalPlannedItems.kind, 'capture'),
+                inArray(personalPlannedItems.id, [...missingItemIds]),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+      missingGroupIds.size > 0
+        ? db
+            .select({
+              rootId: transactions.rootId,
+              type: transactions.type,
+              amount: transactions.amount,
+              amountConfirmed: transactions.amountConfirmed,
+              currency: transactions.currency,
+              description: transactions.description,
+              note: transactions.note,
+              spentOn: transactions.spentOn,
+              groupName: trips.name,
+            })
+            .from(transactions)
+            .innerJoin(trips, eq(trips.id, transactions.tripId))
+            .innerJoin(
+              participants,
+              and(
+                eq(participants.tripId, trips.id),
+                eq(participants.userId, user.id),
+                eq(participants.status, 'active'),
+              ),
+            )
+            .where(
+              and(
+                inArray(transactions.rootId, [...missingGroupIds]),
+                eq(transactions.isLatest, 1),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+    ]);
+
+    for (const tx of extraTxs) {
+      const trimmedTime = tx.time?.trim() || null;
+      const at = trimmedTime
+        ? `${tx.date}T${trimmedTime.length === 5 ? `${trimmedTime}:00` : trimmedTime}+07:00`
+        : tx.date;
+      txSummaryById.set(tx.id, {
+        amount: tx.amount,
+        currency: tx.currency,
+        title: tx.note?.trim() || null,
+        at,
+        walletName: tx.walletName,
+        groupName: null,
+      });
+    }
+
+    for (const row of extraItems) {
+      if (!row.draft) continue;
+      const draft = JSON.parse(row.draft) as CaptureDraft;
+      if (draft.amount === null) continue;
+      const cur =
+        draft.currency ??
+        (draft.walletId ? walletCurrencyById.get(draft.walletId) : null) ??
+        'VND';
+      itemSummaryById.set(row.id, {
+        amount: draft.amount,
+        currency: cur,
+        title: draft.merchant?.trim() || null,
+        at: draft.occurredAt || row.dueOn,
+        walletName: draft.walletId ? (walletNameById.get(draft.walletId) ?? null) : null,
+        groupName: null,
+      });
+    }
+
+    for (const g of extraGroups) {
+      const amt = g.type === 'payment' ? (g.amountConfirmed ?? g.amount) : g.amount;
+      groupSummaryById.set(g.rootId, {
+        amount: amt,
+        currency: g.currency || 'VND',
+        title: g.description?.trim() || g.note?.trim() || null,
+        at: g.spentOn,
+        walletName: null,
+        groupName: g.groupName,
+      });
+    }
+
     const toInboxItemView = (row: PlannedItemRow): InboxItemView => {
       const waitingDays = daysBetweenYmd(row.createdOn, todayVn);
       const base: PlannedItemView = {
@@ -936,7 +1130,17 @@ export function inboxRoutes(): Hono<AppBindings> {
         return { ...base, capture: null, waitingDays };
       }
 
-      const flags = flagsByItem.get(row.id) ?? [];
+      const rawFlags = flagsByItem.get(row.id) ?? [];
+      const flags: InboxFlagView[] = rawFlags.map((f) => ({
+        kind: f.kind,
+        id: f.id,
+        summary:
+          f.kind === 'transaction'
+            ? (txSummaryById.get(f.id) ?? null)
+            : f.kind === 'item'
+              ? (itemSummaryById.get(f.id) ?? null)
+              : (groupSummaryById.get(f.id) ?? null),
+      }));
       const walletCurrency = cap.draft.walletId
         ? (walletCurrencyById.get(cap.draft.walletId) ?? null)
         : null;
@@ -1925,26 +2129,34 @@ export function inboxRoutes(): Hono<AppBindings> {
     if (item.kind !== 'capture') {
       throw new ApiError('VALIDATION', 422, 'Only capture items can be restored');
     }
-    if (item.status !== 'dismissed') {
+    const parsedMeta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
+    const isNotPaymentWaiting = item.status === 'waiting' && Boolean(parsedMeta?.notPayment);
+
+    if (item.status !== 'dismissed' && !isNotPaymentWaiting) {
       throw new ApiError('ALREADY_RESOLVED', 409, 'Inbox item is not dismissed');
     }
 
-    const thirtyDaysAgoIso = new Date(
-      Date.now() - DISMISSED_RETENTION_DAYS * DAY_MS,
-    ).toISOString();
-    if (!item.resolvedAt || item.resolvedAt < thirtyDaysAgoIso) {
-      throw new ApiError(
-        'VALIDATION',
-        422,
-        'Dismissed item can no longer be restored',
-      );
+    if (item.status === 'dismissed') {
+      const thirtyDaysAgoIso = new Date(
+        Date.now() - DISMISSED_RETENTION_DAYS * DAY_MS,
+      ).toISOString();
+      if (!item.resolvedAt || item.resolvedAt < thirtyDaysAgoIso) {
+        throw new ApiError(
+          'VALIDATION',
+          422,
+          'Dismissed item can no longer be restored',
+        );
+      }
     }
 
     let nextMeta = item.meta;
-    if (item.meta) {
-      const parsedMeta = JSON.parse(item.meta) as StoredCaptureMeta;
-      if (parsedMeta.alreadyInGroup !== undefined || parsedMeta.dismissReason !== undefined) {
-        const cleaned = { ...parsedMeta };
+    if (parsedMeta) {
+      if (
+        parsedMeta.alreadyInGroup !== undefined ||
+        parsedMeta.dismissReason !== undefined ||
+        parsedMeta.notPayment
+      ) {
+        const cleaned: StoredCaptureMeta = { ...parsedMeta, notPayment: false };
         delete cleaned.alreadyInGroup;
         delete cleaned.dismissReason;
         nextMeta = JSON.stringify(cleaned);
@@ -1962,7 +2174,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         and(
           eq(personalPlannedItems.id, item.id),
           eq(personalPlannedItems.userId, user.id),
-          eq(personalPlannedItems.status, 'dismissed'),
+          eq(personalPlannedItems.status, item.status),
         ),
       )
       .run();

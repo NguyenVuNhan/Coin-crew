@@ -6,7 +6,7 @@ import {
   type AssetView,
   type CategoryView,
   type CurrencyCode,
-  type DupCandidate,
+  type InboxFlagView,
   type InboxItemView,
   type WalletDetailView,
 } from '@cc/core';
@@ -79,7 +79,7 @@ export interface InboxRowProps {
   onOpen: (item: InboxItemView) => void;
   onConfirm: (item: InboxItemView) => void;
   onDismiss: (item: InboxItemView) => void;
-  onOpenFlag: (item: InboxItemView, flag: { kind: DupCandidate['kind']; id: string }) => void;
+  onOpenFlag: (item: InboxItemView, flag: InboxFlagView) => void;
   onFocus?: (item: InboxItemView) => void;
   hintable?: boolean;
 }
