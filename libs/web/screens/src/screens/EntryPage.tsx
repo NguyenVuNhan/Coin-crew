@@ -44,6 +44,12 @@ import {
   useUpdateRule,
 } from '@cc/web-data-access/recurring';
 import {
+  PERSONAL_INBOX_KEY,
+  useDismissedMatch,
+  useInbox,
+  useRestoreInboxItem,
+} from '@cc/web-data-access/inbox';
+import {
   PERSONAL_LIST_KEY,
   readLastWallet,
   useAssets,
@@ -79,7 +85,15 @@ import { categoryIconName } from '../components/categoryIcon';
 import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
 import { draftTitle } from '../components/PlannedItemCard';
 import { RepeatField, type RepeatValue } from '../components/RepeatField';
-import { defaultMonthlySchedule } from '../lib/scheduleWords';
+import { defaultMonthlySchedule, formatDayMonth } from '../lib/scheduleWords';
+import {
+  CaptureClue,
+  CaptureRawSheet,
+  appendForeignNote,
+  estimateForeignToWallet,
+  formatForeignOriginal,
+  isoToVnDateTime,
+} from '../components/inbox/CaptureClue';
 import { useEntryFold } from '../components/entryFold';
 import { FoldLine } from '../components/FoldLine';
 import { runFoldTransition } from '../components/foldTransition';
@@ -369,6 +383,7 @@ export function EntryPage(): JSX.Element {
     [isRuleEdit, id, rulesQuery.data?.rules],
   );
   const plannedQuery = usePlannedItems({ enabled: isPlannedConfirm });
+  const inboxQuery = useInbox({ enabled: isPlannedConfirm });
   const plannedItem = useMemo(() => {
     if (!isPlannedConfirm || !plannedId) return null;
     const found = plannedQuery.data?.items.find((it) => it.id === plannedId) ?? null;
@@ -377,6 +392,19 @@ export function EntryPage(): JSX.Element {
     }
     return found;
   }, [isPlannedConfirm, plannedId, plannedQuery.data?.items]);
+  const captureItem = useMemo(() => {
+    if (!isPlannedConfirm || !plannedId || !inboxQuery.data) return null;
+    const all = [
+      ...inboxQuery.data.days.flatMap((d) => d.items),
+      ...inboxQuery.data.notPayment,
+    ];
+    const found = all.find((it) => it.id === plannedId) ?? null;
+    if (!found || found.kind !== 'capture' || found.status !== 'waiting' || !found.capture) {
+      return null;
+    }
+    return found;
+  }, [isPlannedConfirm, plannedId, inboxQuery.data]);
+  const isCaptureConfirm = Boolean(captureItem);
 
   const directGroupRow = useMemo(() => {
     if (!isDirectEdit) return null;
@@ -421,6 +449,7 @@ export function EntryPage(): JSX.Element {
   const createRule = useCreateRule();
   const updateRule = useUpdateRule();
   const confirmPlanned = useConfirmPlanned();
+  const restoreInboxItem = useRestoreInboxItem();
 
   const allWallets = useMemo(
     () => walletsQuery.data?.wallets ?? [],
@@ -483,6 +512,9 @@ export function EntryPage(): JSX.Element {
   const [walletSheetTarget, setWalletSheetTarget] = useState<'single' | 'other' | null>(null);
   const [validationError, setValidationError] = useState<unknown>(null);
   const [plannedAlreadyResolved, setPlannedAlreadyResolved] = useState(false);
+  const [captureRawOpen, setCaptureRawOpen] = useState(false);
+  const [restoredDismissedId, setRestoredDismissedId] = useState<string | null>(null);
+  const fxAmountAppliedRef = useRef(false);
   const [categoryError, setCategoryError] = useState(false);
   const [categoryRingActive, setCategoryRingActive] = useState(false);
   const [smallAmountConfirm, setSmallAmountConfirm] = useState<{
@@ -805,6 +837,78 @@ export function EntryPage(): JSX.Element {
     setInitializedId(plannedItem.id);
   }, [isPlannedConfirm, plannedItem, walletsQuery.isPending, allWallets, initializedId]);
 
+  // Initialize form from loaded capture item in confirm mode (/entries/new?planned=<id>)
+  useEffect(() => {
+    if (
+      !isCaptureConfirm ||
+      !captureItem?.capture ||
+      walletsQuery.isPending ||
+      initializedId === captureItem.id
+    ) {
+      return;
+    }
+    const d = captureItem.capture.draft;
+    const m = captureItem.capture.meta;
+    const nextType: FormEntryType = d.type === 'income' ? 'income' : 'expense';
+    const resolvedWalletId =
+      d.walletId && allWallets.some((w) => w.id === d.walletId)
+        ? d.walletId
+        : pickDefaultWallet(activeWallets);
+    const resolvedWallet = allWallets.find((w) => w.id === resolvedWalletId);
+    const wCurrency: CurrencyCode = resolvedWallet?.currency ?? 'VND';
+    const foreignToWallet = Boolean(
+      d.currency && resolvedWallet && d.currency !== resolvedWallet.currency,
+    );
+
+    setIsTradeMode(false);
+    setIsTransferMode(false);
+    setEntryType(nextType);
+    setActiveTab(nextType);
+    setWalletId(resolvedWalletId);
+    setCategoryId(d.categoryId ?? null);
+    setCategoryPicked(Boolean(d.categoryId));
+
+    if (foreignToWallet) {
+      setPrimaryExpr('');
+    } else if (d.amount !== null && d.amount > 0) {
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+    } else {
+      setPrimaryExpr('');
+    }
+
+    const { dateTime: vnDt } = isoToVnDateTime(d.occurredAt, captureItem.dueOn);
+    setDateTime(vnDt);
+
+    const baseNote = d.note ?? d.merchant ?? '';
+    if (foreignToWallet && d.amount !== null && d.amount > 0 && d.currency) {
+      const orig = formatForeignOriginal(d.amount, d.currency);
+      setNote(appendForeignNote(baseNote, orig));
+    } else {
+      setNote(baseNote);
+    }
+
+    setTags(d.tags ?? []);
+    setExcludeFromReports(false);
+    setExcludeTouched(true);
+    fxAmountAppliedRef.current = false;
+
+    if (m.needsAmount || d.amount === null) {
+      fold.open('amount');
+      setKeypadOpen(true);
+      setKeypadFocusToken((n) => n + 1);
+    }
+
+    setInitializedId(captureItem.id);
+  }, [
+    isCaptureConfirm,
+    captureItem,
+    walletsQuery.isPending,
+    allWallets,
+    activeWallets,
+    initializedId,
+    fold.open,
+  ]);
+
   const selectedWallet = useMemo(() => {
     if (isEdit || isPlannedConfirm) return allWallets.find((w) => w.id === walletId);
     if (isLoanDebt) {
@@ -947,6 +1051,61 @@ export function EntryPage(): JSX.Element {
       ? secondaryMinor
       : primaryMinor
     : null;
+
+  const captureDraft = captureItem?.capture?.draft ?? null;
+  const isCaptureForeign = Boolean(
+    isCaptureConfirm &&
+      captureDraft?.currency &&
+      selectedWallet &&
+      captureDraft.currency !== selectedWallet.currency,
+  );
+  const captureFxHistoryQuery = usePersonalList(
+    { walletId: selectedWallet?.id, recent: 20 },
+    { enabled: isCaptureForeign && Boolean(selectedWallet?.id) },
+  );
+  const captureFxEstimate = useMemo(() => {
+    if (!isCaptureForeign || !captureDraft || !selectedWallet) return null;
+    return estimateForeignToWallet({
+      foreignMinor: captureDraft.amount,
+      fromCurrency: captureDraft.currency,
+      toCurrency: selectedWallet.currency,
+      recentRows: captureFxHistoryQuery.data?.rows,
+      wallets: allWallets,
+    });
+  }, [isCaptureForeign, captureDraft, selectedWallet, captureFxHistoryQuery.data?.rows, allWallets]);
+  const captureForeignOriginal =
+    isCaptureForeign && captureDraft?.amount && captureDraft.currency
+      ? formatForeignOriginal(captureDraft.amount, captureDraft.currency)
+      : null;
+
+  useEffect(() => {
+    if (
+      !isCaptureForeign ||
+      !captureFxEstimate ||
+      !selectedWallet ||
+      fxAmountAppliedRef.current ||
+      primaryExpr !== ''
+    ) {
+      return;
+    }
+    setPrimaryExpr(formatKeypadValue(captureFxEstimate.estimatedMinor, selectedWallet.currency));
+    fxAmountAppliedRef.current = true;
+  }, [isCaptureForeign, captureFxEstimate, selectedWallet, primaryExpr]);
+
+  const isPlainNewEntry =
+    !isEdit && !isPlannedConfirm && !isLoanDebt && !isTransferMode && !isTradeMode;
+  const dismissedMatchDate = dateTime.split('T')[0] || todayLocal();
+  const dismissedMatchQuery = useDismissedMatch(
+    isPlainNewEntry && primaryMinor !== null && primaryMinor > 0
+      ? { amount: primaryMinor, currency: primaryCurrency, at: dismissedMatchDate }
+      : null,
+    { enabled: isPlainNewEntry && primaryMinor !== null && primaryMinor > 0 },
+  );
+  const dismissedMatchItem =
+    dismissedMatchQuery.data?.item &&
+    dismissedMatchQuery.data.item.id !== restoredDismissedId
+      ? dismissedMatchQuery.data.item
+      : null;
 
   const isBuyMode = isTradeMode && entryType === 'expense';
   const isSellMode = isTradeMode && entryType === 'income';
@@ -2146,21 +2305,32 @@ export function EntryPage(): JSX.Element {
         return;
       }
       if (!input) return;
-      if (isPlannedConfirm && plannedItem) {
+      if (isPlannedConfirm && (plannedItem || captureItem)) {
+        const targetId = plannedItem?.id ?? captureItem!.id;
         await confirmPlanned.mutateAsync({
-          id: plannedItem.id,
+          id: targetId,
           input: { entry: input },
         });
         if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
-        const categoriesById = new Map((categoriesQuery.data?.categories ?? []).map((c) => [c.id, c]));
-        const assetsById = new Map(allAssets.map((a) => [a.id, a]));
-        const confirmName = draftTitle(plannedItem.draft, categoriesById, assetsById, t);
-        showUndo({
-          message: t('recurring.toastRecorded', { name: confirmName }),
-          actionLabel: t('common.close'),
-          onAction: () => {},
-        });
-        navigate('/recurring', { replace: true });
+        if (captureItem) {
+          await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
+          showUndo({
+            message: t('inbox.toastConfirmed'),
+            actionLabel: t('common.close'),
+            onAction: () => {},
+          });
+          navigate('/inbox', { replace: true });
+        } else if (plannedItem) {
+          const categoriesById = new Map((categoriesQuery.data?.categories ?? []).map((c) => [c.id, c]));
+          const assetsById = new Map(allAssets.map((a) => [a.id, a]));
+          const confirmName = draftTitle(plannedItem.draft, categoriesById, assetsById, t);
+          showUndo({
+            message: t('recurring.toastRecorded', { name: confirmName }),
+            actionLabel: t('common.close'),
+            onAction: () => {},
+          });
+          navigate('/recurring', { replace: true });
+        }
         return;
       }
       if (isDirectEdit && ledger && directExpense) {
@@ -2402,7 +2572,7 @@ export function EntryPage(): JSX.Element {
     walletsQuery.isPending ||
     (isEntryEdit && !isDirectEdit && !entry && listQuery.isPending) ||
     (isRuleEdit && !editingRule && rulesQuery.isPending) ||
-    (isPlannedConfirm && !plannedItem && plannedQuery.isPending) ||
+    (isPlannedConfirm && !plannedItem && !captureItem && (plannedQuery.isPending || inboxQuery.isPending)) ||
     isDirectEditLoading;
   const isLoanLoading =
     isLoanDebt && (ledgerLoading || (Boolean(ledger) && directViewLoading && !directView));
@@ -2411,7 +2581,7 @@ export function EntryPage(): JSX.Element {
     (isLoanDebt || isDirectEdit) && Boolean(ledger) && !directViewLoading && !directView;
   const isEditMissing = isEntryEdit && (isDirectEdit ? !directExpense : !entry);
   const isRuleMissing = isRuleEdit && !editingRule;
-  const isPlannedMissing = isPlannedConfirm && !plannedItem;
+  const isPlannedMissing = isPlannedConfirm && !plannedItem && !captureItem;
   const noActiveWallet = !isEdit && !isPlannedConfirm && !isLoading && !walletsQuery.isError && activeWallets.length === 0;
 
   useEffect(() => {
@@ -2471,7 +2641,7 @@ export function EntryPage(): JSX.Element {
               data-testid="planned-confirm-title"
               className="m-0 flex-1 text-lg font-semibold text-foreground truncate"
             >
-              {t('recurring.confirmTitle')}
+              {isCaptureConfirm ? t('inbox.confirmTitle') : t('recurring.confirmTitle')}
             </h1>
           ) : (
             <Tabs
@@ -2549,8 +2719,8 @@ export function EntryPage(): JSX.Element {
               }
             />
           </div>
-        ) : isPlannedMissing && plannedQuery.isError ? (
-          <InlineError error={plannedQuery.error} onRetry={() => plannedQuery.refetch()} />
+        ) : isPlannedMissing && plannedQuery.isError && inboxQuery.isError ? (
+          <InlineError error={plannedQuery.error} onRetry={() => { void plannedQuery.refetch(); void inboxQuery.refetch(); }} />
         ) : isPlannedMissing ? (
           <div data-testid="planned-confirm-not-found">
             <EmptyState
@@ -2589,12 +2759,12 @@ export function EntryPage(): JSX.Element {
               <div data-testid="planned-already-resolved" className="flex flex-col gap-2">
                 <InlineError error={ownError(t('recurring.alreadyResolvedError'))} />
                 <Button
-                  href="/recurring"
+                  href={isCaptureConfirm ? '/inbox' : '/recurring'}
                   variant="secondary"
                   block
                   data-testid="planned-already-resolved-back"
                 >
-                  {t('recurring.backToRecurring')}
+                  {isCaptureConfirm ? t('inbox.backToInbox') : t('recurring.backToRecurring')}
                 </Button>
               </div>
             )}
@@ -2814,6 +2984,90 @@ export function EntryPage(): JSX.Element {
                   {impliedRate}
                 </p>
               )}
+              </div>
+            )}
+
+            {isCaptureForeign && captureForeignOriginal && selectedWallet && (
+              <div
+                data-testid="capture-fx-estimate"
+                className="fsl-capture-fx rounded-xl bg-warning-soft text-warning-foreground px-3.5 py-2.5 text-sm flex flex-col gap-1"
+              >
+                {captureFxEstimate ? (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span>{t('inbox.fxEstimate', { original: captureForeignOriginal })}:</span>
+                    <Amount
+                      value={captureFxEstimate.estimatedMinor}
+                      currency={selectedWallet.currency}
+                      size="sm"
+                      tone="neutral"
+                      className="text-warning-foreground"
+                    />
+                  </span>
+                ) : (
+                  <span>
+                    {t('inbox.fxNoRate', {
+                      original: captureForeignOriginal,
+                      currency: selectedWallet.currency,
+                    })}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isCaptureConfirm && captureItem?.capture && (
+              <CaptureClue
+                clue={captureItem.capture.meta.clue}
+                merchantKey={captureItem.capture.meta.merchantKey}
+                occurredAt={captureItem.capture.draft.occurredAt}
+                categories={categoriesQuery.data?.categories ?? []}
+              />
+            )}
+
+            {isPlainNewEntry && dismissedMatchItem && (
+              <div
+                data-testid="entry-dismissed-match"
+                className="fsl-entry-dismissed-match rounded-xl bg-secondary text-secondary-foreground px-3.5 py-2 text-sm flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>
+                  {t('inbox.dismissedMatchHint', {
+                    date: formatDayMonth(dismissedMatchItem.dueOn),
+                  })}
+                </span>
+                <button
+                  type="button"
+                  data-testid="entry-dismissed-match-restore"
+                  disabled={restoreInboxItem.isPending}
+                  onClick={async () => {
+                    try {
+                      await restoreInboxItem.mutateAsync(dismissedMatchItem.id);
+                      setRestoredDismissedId(dismissedMatchItem.id);
+                      showUndo({
+                        message: t('inbox.toastRestored'),
+                        actionLabel: t('common.close'),
+                        onAction: () => {},
+                      });
+                    } catch (err) {
+                      setValidationError(err);
+                    }
+                  }}
+                  className="min-h-11 px-2 -my-1.5 font-semibold text-primary underline bg-transparent border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                >
+                  {t('inbox.dismissedMatchRestore')}
+                </button>
+              </div>
+            )}
+
+            {isCaptureConfirm && captureItem?.capture?.hasRaw && (
+              <div className="flex justify-start">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-testid="capture-raw-link"
+                  onClick={() => setCaptureRawOpen(true)}
+                  className="min-h-11 px-2 text-primary"
+                >
+                  {t('inbox.viewRaw')}
+                </Button>
               </div>
             )}
 
@@ -3459,8 +3713,9 @@ export function EntryPage(): JSX.Element {
                         : (categoriesQuery.data?.categories ?? []).find(
                             (c) => c.id === effectiveCategoryId,
                           )?.name ?? null;
-                const saveLabel =
-                  !isMousePointer && activeMinor !== null && saveWhat
+                const saveLabel = isCaptureConfirm
+                  ? t('inbox.confirmOne')
+                  : !isMousePointer && activeMinor !== null && saveWhat
                     ? t('personalEntry.saveSummary', {
                         amount: formatMoney(activeMinor, activeCurrency),
                         what: saveWhat,
@@ -3666,6 +3921,14 @@ export function EntryPage(): JSX.Element {
           </div>
         </div>
       </Modal>
+
+      {isCaptureConfirm && captureItem && (
+        <CaptureRawSheet
+          itemId={captureItem.id}
+          open={captureRawOpen}
+          onClose={() => setCaptureRawOpen(false)}
+        />
+      )}
     </div>
   );
 }

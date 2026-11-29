@@ -27,6 +27,7 @@ import { parseEntryInput } from './entryInput';
 import { prepareEntryWrite } from './entryWrite';
 import { resumeRuleStmts } from './recurring';
 import { draftToEntryInput } from './recurringApply';
+import { captureKindHandler } from './inbox';
 
 export type PlannedItemRow = typeof personalPlannedItems.$inferSelect;
 
@@ -135,6 +136,8 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
       return { transactionId: null, extra: [] };
     },
   },
+
+  capture: captureKindHandler,
 };
 
 function toPlannedItemView(row: PlannedItemRow): PlannedItemView {

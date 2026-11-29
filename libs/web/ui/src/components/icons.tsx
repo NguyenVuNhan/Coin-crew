@@ -1,6 +1,8 @@
 // Icon shapes are from Lucide (https://lucide.dev), ISC licence.
 import type { LucideIcon } from 'lucide-react';
 import {
+  GalleryVerticalEnd,
+  List,
   AlarmClock,
   ArrowDownLeft,
   ArrowLeft,
@@ -121,6 +123,7 @@ import {
 } from 'lucide-react';
 
 export type IconName =
+  | 'list' | 'cards'
   | 'back' | 'settings' | 'userPlus' | 'userCheck' | 'share' | 'copy' | 'download' | 'check' | 'circleCheck'
   | 'x' | 'chevronLeft' | 'chevronRight' | 'chevronDown' | 'chevronUp' | 'info' | 'receipt' | 'suitcase' | 'map' | 'link'
   | 'qr' | 'clock' | 'users' | 'history' | 'bank' | 'language' | 'search' | 'edit' | 'ban' | 'merge'
@@ -261,6 +264,8 @@ const SHAPES: Record<IconName, LucideIcon> = {
   tag: Tag,
   'hand-coins': HandCoins,
   handshake: Handshake,
+  list: List,
+  cards: GalleryVerticalEnd,
 };
 
 /** Decorative icon (aria-hidden); a button that holds only an icon must carry its own aria-label and title. */
