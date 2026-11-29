@@ -266,17 +266,20 @@ Flow (spec K3–K7, D1–D2, I2, I11, I12): validate body (≤ 8 KB → 413; `ra
 
 Home row (I1/I8, `recurring-home-row.test.tsx` unchanged): keep `book-recurring-row` and `book-recurring-count` as they are (the pill already counts every waiting item from `GET /planned`). The pill turns to the stronger `bg-warning-soft` style when any item waits more than 3 days. The row's `href` is `/inbox` when any `kind 'capture'` item waits, else `/recurring` (a pill cannot be its own link inside the row link: nested links are invalid HTML); the inbox header links to `/recurring`.
 
-Inbox screen (spec §4.2): `fsl-inbox` root; per day `data-testid="inbox-day-<date>"` with `inbox-day-confirm-<date>` ("Xác nhận K khoản ổn", hidden at K = 0); rows `inbox-row-<id>` with source, merchant, time, guess, `Pill` flags, "chờ N ngày" after 3 days; select mode (`inbox-select-toggle`, `inbox-select-confirm`, chunked by 15); swipe or menu dismiss with reason; folded `inbox-not-payment` and `inbox-dismissed` sections with restore; tapping a row opens `/entries/new?planned=<id>`; tapping a flag opens `DuplicateSheet` (side by side, "Cùng một khoản" / "Khác"). Group by `days` from the API (Vietnam dates computed server side).
+Inbox screen (spec §4.2 and §4a — follow §4a's layout exactly; computer ≥1024px is list + side panel with ↑/↓ and Enter; row actions use the existing swipe/hover row-actions component the other lists use; the side panel renders `<InboxItemPanel>` from Task 11, so in this task render a placeholder panel component file `components/inbox/InboxItemPanel.tsx` exporting `InboxItemPanel({ item }: { item: InboxItemView })` that shows the amount and a confirm button; Task 11 fills it in): `fsl-inbox` root; per day `data-testid="inbox-day-<date>"` with `inbox-day-confirm-<date>` ("Xác nhận K khoản ổn", hidden at K = 0); rows `inbox-row-<id>` with source, merchant, time, guess, `Pill` flags, "chờ N ngày" after 3 days; select mode (`inbox-select-toggle`, `inbox-select-confirm`, chunked by 15); swipe or menu dismiss with reason; folded `inbox-not-payment` and `inbox-dismissed` sections with restore; tapping a row opens `InboxItemSheet` (a `Sheet` wrapping `InboxItemPanel`) on phones, and selects the row into the side panel on computers; tapping a flag opens `DuplicateSheet` (side by side, "Cùng một khoản" / "Khác"). Group by `days` from the API (Vietnam dates computed server side).
 
 - [ ] **Step 1: Write failing tests** (mock API like `recurring-home-row.test.tsx`): two days render newest first; "Xác nhận 3 khoản ổn" posts `confirm-batch` with only the fine ids; a flagged row has no tick; select 16 items → two requests (15 + 1); dismiss → item moves to dismissed; restore → back; DuplicateSheet "Cùng một khoản" posts `resolve` with `same: true`; home row href is `/inbox` with a capture item and `/recurring` without; with the personal switch off, `/inbox` shows nothing new (same as other personal routes).
 - [ ] **Step 2: Run** `npm test -w @cc/web-screens -- inbox` → FAIL. **Step 3: Implement** (run `/impeccable` shaping first, per issue; real wrappers only). **Step 4: Run** → PASS, and `npm test -w @cc/web-screens -- recurring-home-row recurring-screen` → PASS unchanged.
 - [ ] **Step 5: Commit** `feat(web): review inbox screen (#118)`.
 
-### Task 11: Web — entry form for capture items
+### Task 11: Web — quick sheet / panel for an item, and the entry form for "Sửa thêm"
+
+(Spec §4a quick sheet: implement `InboxItemPanel` fully — big editable amount, clue line, wallet and category chips reusing the entry form's pickers, "Xác nhận" posting `/planned/:id/confirm` with `entry`, links "Sửa thêm" → `/entries/new?planned=<id>`, "Xem tin gốc", "Bỏ qua"; duplicate variant with two stacked cards and "Cùng một khoản" / "Khác, giữ cả hai"; foreign-currency estimate note. Then the entry-form behaviour below for "Sửa thêm".)
 
 **Files:**
 - Modify: `libs/web/screens/src/screens/EntryPage.tsx` (the `?planned=` path), `libs/web/screens/src/components/PlannedItemCard.tsx` (only if a shared helper needs exporting), i18n files
-- Create: `libs/web/screens/src/components/inbox/CaptureClue.tsx`
+- Create: `libs/web/screens/src/components/inbox/CaptureClue.tsx`, `libs/web/screens/src/components/inbox/InboxItemSheet.tsx`
+- Modify: `libs/web/screens/src/components/inbox/InboxItemPanel.tsx` (from Task 10)
 - Test: `libs/web/screens/src/screens/__tests__/entry-capture-confirm.test.tsx`
 
 **Interfaces:**

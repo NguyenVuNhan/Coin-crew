@@ -117,6 +117,18 @@ All screens are phones first at 375px, Vietnamese first, English second; new Vie
 
 Tests select by `fsl-*` classes and `data-testid`. The owner must be able to clear ten waiting items in well under a minute (issue "done when"): ten fine items in one day is one tap plus undo time.
 
+
+### 4a. Screen brief (shaped with /impeccable, owner-confirmed 2026-11-29)
+
+Mockup (throwaway): `.superpowers/brainstorm/753-1795948377/content/inbox-screens-v1.html`. Mode: Operate.
+
+- **Phone:** header "Chờ xác nhận" with "Quy tắc định kỳ ›" link and a line "N khoản · cũ nhất D ngày". One white `rounded-xl` group per Vietnam day, newest first; day header "Hôm nay · 29/11 · N khoản" with a primary pill "Xác nhận K khoản ổn" on the right (hidden at K = 0).
+- **Row:** category icon circle, merchant as received (one line, ellipsis), sub line "19:40 · VCB · <wallet> · <category>", amount `tabular-nums` (Lychee out, Leaf in), flag pills under the text (Turmeric `bg-warning-soft` for "Có thể trùng", "Ngoại tệ · cần số VND", "chờ N ngày"; Muted for "Chưa quen · kiểm tra"). Row actions per DESIGN.md (swipe on touch, hover tools with a mouse): "Bỏ qua", "Xác nhận".
+- **Quick sheet** (tap a row; `Sheet` wrapper) **(owner)**: big amount (editable), date-time and source, the clue line in a Jade Mist block, wallet and category as tappable chips (pickers reuse the entry form's), full-width "Xác nhận", links "Sửa thêm" (opens `/entries/new?planned=<id>`), "Xem tin gốc", "Bỏ qua". Duplicate items: two stacked cards (new item; existing transaction or group expense) with "Cùng một khoản" (primary) and "Khác, giữ cả hai" (secondary) instead of the chips. Foreign currency: a Turmeric note with the estimated VND amount, editable.
+- **Computer ≥1024px** **(owner: list + side panel)**: days list left (~440px), the selected item's sheet content in the right panel; ↑/↓ move, Enter confirms, after confirm the next item is selected.
+- **Below the days:** folded "Có thể không phải giao dịch · N" and "Đã bỏ qua · 30 ngày · N", rows with "Khôi phục".
+- **States:** EmptyState "Chưa có khoản nào chờ" with a link to capture-key settings; Skeleton rows while loading; InlineError on failure; batch results in a Snackbar ("Đã xác nhận 8 khoản, 1 khoản lỗi").
+
 ## 5. Merchant memory and wallet guess
 
 - **Merchant key:** the merchant text upper-cased, ASCII-folded, with digit runs, `*` and trailing city or branch words removed (`GRAB*FOOD 8821 HCM` → `GRAB FOOD`). **(my call)**
