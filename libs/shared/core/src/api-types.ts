@@ -721,6 +721,8 @@ export interface WalletDetailView extends WalletView {
   archived: boolean;
   entryCount: number;
   excludeFromReports?: boolean;
+  /** Bank this wallet is linked to (#118), e.g. 'VCB'. */
+  linkedBankCode?: string | null;
 }
 
 export interface WalletsResponse {
@@ -1224,5 +1226,31 @@ export interface BatchConfirmResult {
   results: { id: string; ok: boolean; code?: string }[];
 }
 
+export interface LearnedResponse {
+  templates: {
+    id: string;
+    source: string;
+    kind: 'payment' | 'incoming' | 'not_payment';
+    uses: number;
+    trusted: boolean;
+    lastUsedAt: string;
+  }[];
+  accounts: {
+    source: string;
+    last4: string;
+    walletId: string;
+  }[];
+  merchants: {
+    merchantKey: string;
+    categoryId: string | null;
+    walletId: string | null;
+    count: number;
+  }[];
+}
 
-
+export interface CreditCheckView {
+  show: boolean;
+  reported: number | null;
+  computed: number | null;
+  reportedAt: string | null;
+}

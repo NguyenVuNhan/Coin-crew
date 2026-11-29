@@ -1,31 +1,37 @@
-import { Hono } from 'hono';
-import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { Hono, type Context } from 'hono';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  participants,
   personalCaptureAccounts,
   personalCaptureFlags,
   personalCaptureRaw,
   personalCaptureTemplates,
   personalCategories,
+  personalGroupLinks,
   personalMerchantMemory,
   personalPlannedItems,
   personalTransactions,
   personalWalletCredit,
   personalWalletSettings,
   personalWallets,
+  transactions,
+  trips,
 } from '@cc/api-db/schema';
-import { personalBumpStatement, personalVersionExpr } from '@cc/api-db/personalSync';
+import { commitPersonalWrite, personalBumpStatement, personalVersionExpr } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
 import {
+  TRUST_STREAK,
   fingerprintOf,
   isLikelyDuplicate,
   isValidAmount,
   learnCapture,
+  learnNotPayment,
   looksFine,
   merchantKey,
   normaliseCaptureText,
@@ -44,11 +50,14 @@ import {
   type EntryInput,
   type InboxItemView,
   type InboxResponse,
+  type LearnedResponse,
+  type PersonalEntryType,
   type PlannedItemView,
   type RecurringDraft,
   type TimeBucket,
   type WalletKind,
 } from '@cc/core';
+import { parseOccurredAt } from '../capture/ingest';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { prepareEntryWrite, walletNeedsReplay } from './entryWrite';
 import { loadGroupRows } from './groupShares';
@@ -485,6 +494,27 @@ export const captureKindHandler: PlannedKindHandler = {
       ...learningStmts,
     ];
 
+    // C2: remember the bank's reported balance / available credit for the wallet the owner confirmed onto.
+    if (meta?.balance !== null && meta?.balance !== undefined && !meta.notPayment) {
+      const reportedAt = draft?.occurredAt ?? now;
+      extra.push(
+        db
+          .insert(personalWalletCredit)
+          .values({
+            walletId: confirmed.walletId,
+            userId,
+            creditLimit: null,
+            reportedValue: meta.balance,
+            reportedAt,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: personalWalletCredit.walletId,
+            set: { reportedValue: meta.balance, reportedAt, updatedAt: now },
+          }) as unknown as BatchItem<'sqlite'>,
+      );
+    }
+
     return { transactionId: primaryEntry.id, extra };
   },
 };
@@ -536,6 +566,32 @@ function sortKeyForItem(item: InboxItemView): string {
   return `${item.createdOn}T00:00:00.000Z`;
 }
 
+type StoredCaptureMeta = CaptureMeta & {
+  ignoredFlags?: string[];
+  alreadyInGroup?: boolean;
+  dismissReason?: string;
+};
+
+function getIgnoredFlags(meta: CaptureMeta | null): Set<string> {
+  const list = (meta as StoredCaptureMeta | null)?.ignoredFlags;
+  return Array.isArray(list) ? new Set(list) : new Set();
+}
+
+async function parseOptionalJson(c: Context): Promise<Record<string, unknown>> {
+  const text = await c.req.text();
+  if (!text.trim()) return {};
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid request');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError('VALIDATION', 422, 'Invalid request');
+  }
+}
+
 export function inboxRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
@@ -559,6 +615,7 @@ export function inboxRoutes(): Hono<AppBindings> {
           or(
             eq(personalPlannedItems.status, 'waiting'),
             and(
+              eq(personalPlannedItems.kind, 'capture'),
               eq(personalPlannedItems.status, 'dismissed'),
               gte(personalPlannedItems.resolvedAt, thirtyDaysAgoIso),
             ),
@@ -728,6 +785,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       if (meta.notPayment || draft.amount === null || draft.type === null) {
         continue;
       }
+      const ignored = getIgnoredFlags(meta);
 
       const occurredDate = new Date(draft.occurredAt);
       const itemVnTime = !Number.isNaN(occurredDate.getTime())
@@ -743,6 +801,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       };
 
       for (const tx of txCandidates) {
+        if (ignored.has(`transaction:${tx.id}`)) continue;
         const txCreatedVn = vnDate(new Date(tx.createdAt));
         if (txCreatedVn < r.createdOn) continue;
 
@@ -782,6 +841,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         if (g.createdAt && vnDate(new Date(g.createdAt)) < r.createdOn) continue;
 
         if (g.source === 'expense' && g.iPaid) {
+          if (ignored.has(`group_expense:${g.rootId}`)) continue;
           const cand: DupCandidate = {
             kind: 'group_expense',
             id: g.rootId,
@@ -807,6 +867,7 @@ export function inboxRoutes(): Hono<AppBindings> {
             }
           }
         } else if (g.source === 'payment' && !g.iPaid) {
+          if (ignored.has(`group_payment:${g.rootId}`)) continue;
           const cand: DupCandidate = {
             kind: 'group_payment',
             id: g.rootId,
@@ -915,7 +976,9 @@ export function inboxRoutes(): Hono<AppBindings> {
     for (const row of rows) {
       const view = toInboxItemView(row);
       if (row.status === 'dismissed') {
-        dismissedRows.push({ row, view });
+        if (row.kind === 'capture') {
+          dismissedRows.push({ row, view });
+        }
         continue;
       }
 
@@ -1279,13 +1342,12 @@ export function inboxRoutes(): Hono<AppBindings> {
             now,
           );
 
-          await db.batch([
+          await commitPersonalWrite(db, user.id, () => [
             updateItemStmt,
-            personalBumpStatement(db, user.id),
             insertTxStmt,
             ...balanceStmts,
             ...learningStmts,
-          ] as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+          ]);
 
           item.status = 'confirmed';
           if (learnedTemplate) {
@@ -1363,6 +1425,1092 @@ export function inboxRoutes(): Hono<AppBindings> {
 
     const response: BatchConfirmResult = { results };
     return c.json(response, 200);
+  });
+
+  // Query cost: 3
+  app.get('/me/personal/inbox/learned', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const db = getDb(c.env);
+
+    const [templateRows, accountRows, memoryRows] = await Promise.all([
+      db
+        .select({
+          id: personalCaptureTemplates.id,
+          source: personalCaptureTemplates.source,
+          kind: personalCaptureTemplates.kind,
+          uses: personalCaptureTemplates.uses,
+          streak: personalCaptureTemplates.streak,
+          lastUsedAt: personalCaptureTemplates.lastUsedAt,
+        })
+        .from(personalCaptureTemplates)
+        .where(eq(personalCaptureTemplates.userId, user.id))
+        .orderBy(desc(personalCaptureTemplates.lastUsedAt))
+        .all(),
+      db
+        .select({
+          source: personalCaptureAccounts.source,
+          last4: personalCaptureAccounts.last4,
+          walletId: personalCaptureAccounts.walletId,
+        })
+        .from(personalCaptureAccounts)
+        .where(eq(personalCaptureAccounts.userId, user.id))
+        .orderBy(
+          asc(personalCaptureAccounts.source),
+          asc(personalCaptureAccounts.last4),
+        )
+        .all(),
+      db
+        .select({
+          merchantKey: personalMerchantMemory.merchantKey,
+          categoryId: personalMerchantMemory.categoryId,
+          walletId: personalMerchantMemory.walletId,
+          count: personalMerchantMemory.count,
+        })
+        .from(personalMerchantMemory)
+        .where(eq(personalMerchantMemory.userId, user.id))
+        .all(),
+    ]);
+
+    const merchantTotals = new Map<
+      string,
+      {
+        merchantKey: string;
+        categoryId: string | null;
+        walletId: string | null;
+        count: number;
+      }
+    >();
+    for (const r of memoryRows) {
+      const cat = r.categoryId || null;
+      const wal = r.walletId || null;
+      const mapKey = `${r.merchantKey}\0${cat ?? ''}\0${wal ?? ''}`;
+      const existing = merchantTotals.get(mapKey);
+      if (existing) {
+        existing.count += r.count;
+      } else {
+        merchantTotals.set(mapKey, {
+          merchantKey: r.merchantKey,
+          categoryId: cat,
+          walletId: wal,
+          count: r.count,
+        });
+      }
+    }
+
+    const merchants = [...merchantTotals.values()].sort((a, b) => {
+      if (a.count !== b.count) return b.count - a.count;
+      return a.merchantKey.localeCompare(b.merchantKey);
+    });
+
+    const response: LearnedResponse = {
+      templates: templateRows.map((r) => ({
+        id: r.id,
+        source: r.source,
+        kind: r.kind,
+        uses: r.uses,
+        trusted: r.streak >= TRUST_STREAK,
+        lastUsedAt: r.lastUsedAt,
+      })),
+      accounts: accountRows,
+      merchants,
+    };
+
+    return c.json(response, 200);
+  });
+
+  // Query cost: 1
+  app.delete('/me/personal/inbox/learned/templates/:id', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const id = c.req.param('id');
+    const db = getDb(c.env);
+
+    const deleted = await db
+      .delete(personalCaptureTemplates)
+      .where(
+        and(
+          eq(personalCaptureTemplates.id, id),
+          eq(personalCaptureTemplates.userId, user.id),
+        ),
+      )
+      .returning({ id: personalCaptureTemplates.id })
+      .get();
+
+    if (!deleted) {
+      throw new ApiError('NOT_FOUND', 404, 'Template not found');
+    }
+
+    return c.body(null, 204);
+  });
+
+  // Query cost: 1
+  app.delete(
+    '/me/personal/inbox/learned/accounts/:source/:last4',
+    requirePersonal,
+    async (c) => {
+      const user = (await getSessionUser(c))!;
+      const source = c.req.param('source');
+      const last4 = c.req.param('last4');
+      const db = getDb(c.env);
+
+      const deleted = await db
+        .delete(personalCaptureAccounts)
+        .where(
+          and(
+            eq(personalCaptureAccounts.userId, user.id),
+            eq(personalCaptureAccounts.source, source),
+            eq(personalCaptureAccounts.last4, last4),
+          ),
+        )
+        .returning({ last4: personalCaptureAccounts.last4 })
+        .get();
+
+      if (!deleted) {
+        throw new ApiError('NOT_FOUND', 404, 'Account hint not found');
+      }
+
+      return c.body(null, 204);
+    },
+  );
+
+  // Query cost: 1
+  app.delete(
+    '/me/personal/inbox/learned/merchants/:merchantKey',
+    requirePersonal,
+    async (c) => {
+      const user = (await getSessionUser(c))!;
+      const mKey = c.req.param('merchantKey');
+      const db = getDb(c.env);
+
+      const deleted = await db
+        .delete(personalMerchantMemory)
+        .where(
+          and(
+            eq(personalMerchantMemory.userId, user.id),
+            eq(personalMerchantMemory.merchantKey, mKey),
+          ),
+        )
+        .returning({ merchantKey: personalMerchantMemory.merchantKey })
+        .all();
+
+      if (deleted.length === 0) {
+        throw new ApiError('NOT_FOUND', 404, 'Merchant memory not found');
+      }
+
+      return c.body(null, 204);
+    },
+  );
+
+  // Query cost: 1
+  app.get('/me/personal/inbox/dismissed-match', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const amountParam = c.req.query('amount');
+    const currencyParam = c.req.query('currency');
+    const atParam = c.req.query('at');
+
+    if (!amountParam || !/^\d+$/.test(amountParam.trim())) {
+      throw new ApiError('VALIDATION', 422, 'Invalid amount');
+    }
+    const amount = Number(amountParam.trim());
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid amount');
+    }
+
+    if (!atParam || atParam.trim().length === 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid at');
+    }
+    const parsedAt = parseOccurredAt(atParam);
+    if (!parsedAt) {
+      throw new ApiError('VALIDATION', 422, 'Invalid at');
+    }
+
+    const currency = (currencyParam?.trim() || 'VND').toUpperCase();
+    const db = getDb(c.env);
+    const now = new Date();
+    const todayVn = vnDate(now);
+    const thirtyDaysAgoIso = new Date(
+      now.getTime() - DISMISSED_RETENTION_DAYS * DAY_MS,
+    ).toISOString();
+
+    const targetDate = vnDate(parsedAt.date);
+    const sqlFrom = addDaysYmd(targetDate, -2);
+    const sqlTo = addDaysYmd(targetDate, 2);
+    const dayFrom = addDaysYmd(targetDate, -1);
+    const dayTo = addDaysYmd(targetDate, 1);
+    const atMs = parsedAt.date.getTime();
+
+    const rows = await db
+      .select()
+      .from(personalPlannedItems)
+      .where(
+        and(
+          eq(personalPlannedItems.userId, user.id),
+          eq(personalPlannedItems.kind, 'capture'),
+          eq(personalPlannedItems.status, 'dismissed'),
+          gte(personalPlannedItems.resolvedAt, thirtyDaysAgoIso),
+          gte(personalPlannedItems.dueOn, sqlFrom),
+          lte(personalPlannedItems.dueOn, sqlTo),
+        ),
+      )
+      .orderBy(desc(personalPlannedItems.resolvedAt))
+      .all();
+
+    for (const row of rows) {
+      if (!row.draft || !row.meta) continue;
+      const draft = JSON.parse(row.draft) as CaptureDraft;
+      const meta = JSON.parse(row.meta) as CaptureMeta;
+
+      if (draft.amount !== amount) continue;
+      if ((draft.currency ?? 'VND').toUpperCase() !== currency) continue;
+
+      let withinWindow: boolean;
+      if (parsedAt.hasTime) {
+        const itemMs = Date.parse(draft.occurredAt);
+        withinWindow = !Number.isNaN(itemMs) && Math.abs(atMs - itemMs) <= DAY_MS;
+      } else {
+        withinWindow = row.dueOn >= dayFrom && row.dueOn <= dayTo;
+      }
+
+      if (!withinWindow) continue;
+
+      const item: InboxItemView = {
+        id: row.id,
+        kind: row.kind as PlannedItemView['kind'],
+        ruleId: row.ruleId ?? null,
+        dueOn: row.dueOn,
+        draft: JSON.parse(row.draft) as RecurringDraft,
+        status: row.status as PlannedItemView['status'],
+        meta: JSON.parse(row.meta) as Record<string, unknown>,
+        createdOn: row.createdOn,
+        capture: {
+          draft,
+          meta,
+          hasRaw: false,
+          flags: [],
+          looksFine: false,
+        },
+        waitingDays: daysBetweenYmd(row.createdOn, todayVn),
+      };
+      return c.json({ item }, 200);
+    }
+
+    return c.json({ item: null }, 200);
+  });
+
+  // Query cost: <= 5
+  app.post('/me/personal/inbox/:id/dismiss', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const id = c.req.param('id');
+    const body = await parseOptionalJson(c);
+
+    let reason: 'not_payment' | 'duplicate' | undefined;
+    if (body.reason !== undefined && body.reason !== null) {
+      if (body.reason !== 'not_payment' && body.reason !== 'duplicate') {
+        throw new ApiError('VALIDATION', 422, 'Invalid reason');
+      }
+      reason = body.reason;
+    }
+
+    const db = getDb(c.env);
+    const item = await db
+      .select()
+      .from(personalPlannedItems)
+      .where(
+        and(
+          eq(personalPlannedItems.id, id),
+          eq(personalPlannedItems.userId, user.id),
+        ),
+      )
+      .get();
+
+    if (!item) {
+      throw new ApiError('NOT_FOUND', 404, 'Inbox item not found');
+    }
+    if (item.kind !== 'capture') {
+      throw new ApiError('VALIDATION', 422, 'Only capture items can be dismissed here');
+    }
+    if (item.status !== 'waiting') {
+      throw new ApiError('ALREADY_RESOLVED', 409, 'Inbox item already resolved');
+    }
+
+    const now = new Date().toISOString();
+    const meta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
+    const stmts: BatchItem<'sqlite'>[] = [];
+
+    if (reason === 'not_payment' && meta?.source) {
+      const [rawRow, tplById] = await Promise.all([
+        db
+          .select({ rawText: personalCaptureRaw.rawText })
+          .from(personalCaptureRaw)
+          .where(
+            and(
+              eq(personalCaptureRaw.itemId, item.id),
+              eq(personalCaptureRaw.userId, user.id),
+            ),
+          )
+          .get(),
+        meta.templateId
+          ? db
+              .select()
+              .from(personalCaptureTemplates)
+              .where(
+                and(
+                  eq(personalCaptureTemplates.id, meta.templateId),
+                  eq(personalCaptureTemplates.userId, user.id),
+                ),
+              )
+              .get()
+          : Promise.resolve(undefined),
+      ]);
+
+      if (rawRow) {
+        const normText = normaliseCaptureText(null, rawRow.rawText);
+        let existingTemplate: CaptureTemplate | null = tplById
+          ? parseTemplateRow(tplById)
+          : null;
+
+        if (existingTemplate === null) {
+          const rawFp = fingerprintOf(
+            meta.source,
+            skeletonOf(tokenizeCapture(normText)),
+          );
+          const tplByFp = await db
+            .select()
+            .from(personalCaptureTemplates)
+            .where(
+              and(
+                eq(personalCaptureTemplates.userId, user.id),
+                eq(personalCaptureTemplates.source, meta.source),
+                eq(personalCaptureTemplates.fingerprint, rawFp),
+              ),
+            )
+            .get();
+          if (tplByFp) {
+            existingTemplate = parseTemplateRow(tplByFp);
+          }
+        }
+
+        const tpl = learnNotPayment(meta.source, normText, existingTemplate);
+
+        if (existingTemplate !== null) {
+          stmts.push(
+            db
+              .update(personalCaptureTemplates)
+              .set({
+                fingerprint: tpl.fingerprint,
+                slots: JSON.stringify(tpl.slots),
+                kind: tpl.kind,
+                uses: tpl.uses,
+                corrections: tpl.corrections,
+                streak: tpl.streak,
+                lastUsedAt: now,
+              })
+              .where(
+                and(
+                  eq(personalCaptureTemplates.id, existingTemplate.id),
+                  eq(personalCaptureTemplates.userId, user.id),
+                ),
+              ) as unknown as BatchItem<'sqlite'>,
+          );
+        } else {
+          stmts.push(
+            db
+              .insert(personalCaptureTemplates)
+              .values({
+                id: newId(),
+                userId: user.id,
+                source: tpl.source,
+                fingerprint: tpl.fingerprint,
+                slots: JSON.stringify(tpl.slots),
+                kind: tpl.kind,
+                uses: tpl.uses,
+                corrections: tpl.corrections,
+                streak: tpl.streak,
+                lastUsedAt: now,
+              })
+              .onConflictDoUpdate({
+                target: [
+                  personalCaptureTemplates.userId,
+                  personalCaptureTemplates.source,
+                  personalCaptureTemplates.fingerprint,
+                ],
+                set: {
+                  slots: JSON.stringify(tpl.slots),
+                  kind: 'not_payment',
+                  uses: sql`${personalCaptureTemplates.uses} + 1`,
+                  streak: sql`${personalCaptureTemplates.streak} + 1`,
+                  lastUsedAt: now,
+                },
+              }) as unknown as BatchItem<'sqlite'>,
+          );
+        }
+      }
+    }
+
+    const nextMeta =
+      meta && reason ? JSON.stringify({ ...meta, dismissReason: reason }) : item.meta;
+
+    stmts.push(
+      db
+        .update(personalPlannedItems)
+        .set({
+          status: 'dismissed',
+          resolvedAt: now,
+          meta: nextMeta,
+        })
+        .where(
+          and(
+            eq(personalPlannedItems.id, item.id),
+            eq(personalPlannedItems.userId, user.id),
+            eq(personalPlannedItems.status, 'waiting'),
+          ),
+        ) as unknown as BatchItem<'sqlite'>,
+      db
+        .delete(personalCaptureRaw)
+        .where(
+          and(
+            eq(personalCaptureRaw.itemId, item.id),
+            eq(personalCaptureRaw.userId, user.id),
+          ),
+        ) as unknown as BatchItem<'sqlite'>,
+      db
+        .delete(personalCaptureFlags)
+        .where(eq(personalCaptureFlags.itemId, item.id)) as unknown as BatchItem<'sqlite'>,
+    );
+
+    await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+
+    return c.json({ ok: true }, 200);
+  });
+
+  // Query cost: 2
+  app.post('/me/personal/inbox/:id/restore', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const id = c.req.param('id');
+    const db = getDb(c.env);
+
+    const item = await db
+      .select()
+      .from(personalPlannedItems)
+      .where(
+        and(
+          eq(personalPlannedItems.id, id),
+          eq(personalPlannedItems.userId, user.id),
+        ),
+      )
+      .get();
+
+    if (!item) {
+      throw new ApiError('NOT_FOUND', 404, 'Inbox item not found');
+    }
+    if (item.kind !== 'capture') {
+      throw new ApiError('VALIDATION', 422, 'Only capture items can be restored');
+    }
+    if (item.status !== 'dismissed') {
+      throw new ApiError('ALREADY_RESOLVED', 409, 'Inbox item is not dismissed');
+    }
+
+    const thirtyDaysAgoIso = new Date(
+      Date.now() - DISMISSED_RETENTION_DAYS * DAY_MS,
+    ).toISOString();
+    if (!item.resolvedAt || item.resolvedAt < thirtyDaysAgoIso) {
+      throw new ApiError(
+        'VALIDATION',
+        422,
+        'Dismissed item can no longer be restored',
+      );
+    }
+
+    let nextMeta = item.meta;
+    if (item.meta) {
+      const parsedMeta = JSON.parse(item.meta) as StoredCaptureMeta;
+      if (parsedMeta.alreadyInGroup !== undefined || parsedMeta.dismissReason !== undefined) {
+        const cleaned = { ...parsedMeta };
+        delete cleaned.alreadyInGroup;
+        delete cleaned.dismissReason;
+        nextMeta = JSON.stringify(cleaned);
+      }
+    }
+
+    await db
+      .update(personalPlannedItems)
+      .set({
+        status: 'waiting',
+        resolvedAt: null,
+        meta: nextMeta,
+      })
+      .where(
+        and(
+          eq(personalPlannedItems.id, item.id),
+          eq(personalPlannedItems.userId, user.id),
+          eq(personalPlannedItems.status, 'dismissed'),
+        ),
+      )
+      .run();
+
+    return c.json({ ok: true }, 200);
+  });
+
+  // Query cost: <= 7
+  app.post('/me/personal/inbox/:id/resolve', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const id = c.req.param('id');
+    const body = await parseJson<Record<string, unknown>>(c);
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid request');
+    }
+
+    const matchKind = body.matchKind;
+    if (
+      matchKind !== 'transaction' &&
+      matchKind !== 'item' &&
+      matchKind !== 'group_expense' &&
+      matchKind !== 'group_payment'
+    ) {
+      throw new ApiError('VALIDATION', 422, 'Invalid matchKind');
+    }
+
+    const matchId = body.matchId;
+    if (typeof matchId !== 'string' || matchId.trim().length === 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid matchId');
+    }
+
+    if (typeof body.same !== 'boolean') {
+      throw new ApiError('VALIDATION', 422, 'same must be a boolean');
+    }
+    const same = body.same;
+
+    const db = getDb(c.env);
+    const item = await db
+      .select()
+      .from(personalPlannedItems)
+      .where(
+        and(
+          eq(personalPlannedItems.id, id),
+          eq(personalPlannedItems.userId, user.id),
+        ),
+      )
+      .get();
+
+    if (!item) {
+      throw new ApiError('NOT_FOUND', 404, 'Inbox item not found');
+    }
+    if (item.kind !== 'capture') {
+      throw new ApiError('VALIDATION', 422, 'Only capture items can be resolved');
+    }
+    if (item.status !== 'waiting') {
+      throw new ApiError('ALREADY_RESOLVED', 409, 'Inbox item already resolved');
+    }
+
+    const itemDraft = item.draft ? (JSON.parse(item.draft) as CaptureDraft) : null;
+    const itemMeta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
+    const now = new Date().toISOString();
+
+    // "Different": delete that flag only (and remember it so D3 does not re-add it)
+    if (!same) {
+      const flagKey = `${matchKind}:${matchId}`;
+      const ignoredSet = getIgnoredFlags(itemMeta);
+      ignoredSet.add(flagKey);
+      const nextMeta = itemMeta
+        ? JSON.stringify({ ...itemMeta, ignoredFlags: [...ignoredSet] })
+        : item.meta;
+
+      const stmts: BatchItem<'sqlite'>[] = [
+        db
+          .delete(personalCaptureFlags)
+          .where(
+            and(
+              eq(personalCaptureFlags.itemId, item.id),
+              eq(personalCaptureFlags.matchKind, matchKind),
+              eq(personalCaptureFlags.matchId, matchId),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+        db
+          .update(personalPlannedItems)
+          .set({ meta: nextMeta })
+          .where(
+            and(
+              eq(personalPlannedItems.id, item.id),
+              eq(personalPlannedItems.userId, user.id),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+      ];
+
+      if (matchKind === 'item') {
+        stmts.push(
+          db
+            .delete(personalCaptureFlags)
+            .where(
+              and(
+                eq(personalCaptureFlags.itemId, matchId),
+                eq(personalCaptureFlags.matchKind, 'item'),
+                eq(personalCaptureFlags.matchId, item.id),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+        );
+      }
+
+      await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+      return c.json({ ok: true }, 200);
+    }
+
+    // "Same" — D4 / D5
+    if (matchKind === 'transaction') {
+      const tx = await db
+        .select({
+          id: personalTransactions.id,
+          walletId: personalTransactions.walletId,
+          type: personalTransactions.type,
+          amount: personalTransactions.amount,
+          time: personalTransactions.time,
+          note: personalTransactions.note,
+        })
+        .from(personalTransactions)
+        .where(
+          and(
+            eq(personalTransactions.id, matchId),
+            eq(personalTransactions.userId, user.id),
+          ),
+        )
+        .get();
+
+      if (!tx) {
+        throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
+      }
+
+      const walletIdsToLoad = [tx.walletId];
+      if (itemDraft?.walletId && itemDraft.walletId !== tx.walletId) {
+        walletIdsToLoad.push(itemDraft.walletId);
+      }
+
+      const walletRows = await db
+        .select({
+          id: personalWallets.id,
+          currency: personalWallets.currency,
+          isDefault: personalWallets.isDefault,
+          kind: personalWalletSettings.kind,
+          archivedAt: personalWalletSettings.archivedAt,
+        })
+        .from(personalWallets)
+        .leftJoin(
+          personalWalletSettings,
+          eq(personalWalletSettings.walletId, personalWallets.id),
+        )
+        .where(
+          and(
+            eq(personalWallets.userId, user.id),
+            inArray(personalWallets.id, walletIdsToLoad),
+          ),
+        )
+        .all();
+
+      const walletById = new Map(walletRows.map((w) => [w.id, w]));
+      const oldWallet = walletById.get(tx.walletId);
+
+      let nextTime = tx.time;
+      if ((!tx.time || tx.time.trim().length === 0) && itemDraft?.occurredAt) {
+        const dt = new Date(itemDraft.occurredAt);
+        if (!Number.isNaN(dt.getTime())) {
+          nextTime = vnTimeHHMM(dt);
+        }
+      }
+
+      let nextNote = tx.note;
+      if (
+        (!tx.note || tx.note.trim().length === 0) &&
+        itemDraft?.merchant &&
+        itemDraft.merchant.trim().length > 0
+      ) {
+        nextNote = itemDraft.merchant.trim();
+      }
+
+      let nextWalletId = tx.walletId;
+      let moveWallet = false;
+      const targetWallet =
+        itemDraft?.walletId && itemDraft.walletId !== tx.walletId
+          ? walletById.get(itemDraft.walletId)
+          : undefined;
+      if (
+        oldWallet?.isDefault === 1 &&
+        targetWallet &&
+        !targetWallet.archivedAt &&
+        targetWallet.currency === oldWallet.currency
+      ) {
+        nextWalletId = targetWallet.id;
+        moveWallet = true;
+      }
+
+      const txChanged =
+        nextTime !== tx.time ||
+        nextNote !== tx.note ||
+        nextWalletId !== tx.walletId;
+
+      const stmts: BatchItem<'sqlite'>[] = [];
+      if (txChanged) {
+        const v = personalVersionExpr(user.id);
+        stmts.push(
+          db
+            .update(personalTransactions)
+            .set({
+              time: nextTime,
+              note: nextNote,
+              walletId: nextWalletId,
+              updatedAt: now,
+              syncVersion: v,
+            })
+            .where(
+              and(
+                eq(personalTransactions.id, tx.id),
+                eq(personalTransactions.userId, user.id),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+        );
+
+        if (moveWallet && oldWallet && targetWallet) {
+          stmts.push(
+            ...walletBalanceDeltaStmts(
+              db,
+              user.id,
+              [
+                {
+                  walletId: oldWallet.id,
+                  netDelta: -signedPersonalAmount(
+                    tx.type as PersonalEntryType,
+                    tx.amount,
+                  ),
+                  countDelta: -1,
+                  needsReplay: walletNeedsReplay({
+                    currency: oldWallet.currency as CurrencyCode,
+                    kind: (oldWallet.kind ?? 'everyday') as WalletKind,
+                  }),
+                },
+                {
+                  walletId: targetWallet.id,
+                  netDelta: signedPersonalAmount(
+                    tx.type as PersonalEntryType,
+                    tx.amount,
+                  ),
+                  countDelta: 1,
+                  needsReplay: walletNeedsReplay({
+                    currency: targetWallet.currency as CurrencyCode,
+                    kind: (targetWallet.kind ?? 'everyday') as WalletKind,
+                  }),
+                },
+              ],
+              now,
+            ),
+          );
+        }
+      }
+
+      const nextMeta = itemMeta
+        ? JSON.stringify({ ...itemMeta, dismissReason: 'same' })
+        : item.meta;
+      stmts.push(
+        db
+          .update(personalPlannedItems)
+          .set({
+            status: 'dismissed',
+            resolvedAt: now,
+            meta: nextMeta,
+          })
+          .where(
+            and(
+              eq(personalPlannedItems.id, item.id),
+              eq(personalPlannedItems.userId, user.id),
+              eq(personalPlannedItems.status, 'waiting'),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+        db
+          .delete(personalCaptureRaw)
+          .where(
+            and(
+              eq(personalCaptureRaw.itemId, item.id),
+              eq(personalCaptureRaw.userId, user.id),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+        db
+          .delete(personalCaptureFlags)
+          .where(eq(personalCaptureFlags.itemId, item.id)) as unknown as BatchItem<'sqlite'>,
+      );
+
+      await commitPersonalWrite(db, user.id, () => stmts);
+      return c.json({ ok: true }, 200);
+    }
+
+    if (matchKind === 'item') {
+      if (matchId === item.id) {
+        throw new ApiError('VALIDATION', 422, 'Cannot resolve an item against itself');
+      }
+
+      const other = await db
+        .select()
+        .from(personalPlannedItems)
+        .where(
+          and(
+            eq(personalPlannedItems.id, matchId),
+            eq(personalPlannedItems.userId, user.id),
+          ),
+        )
+        .get();
+
+      if (!other) {
+        throw new ApiError('NOT_FOUND', 404, 'Matched item not found');
+      }
+      if (other.kind !== 'capture') {
+        throw new ApiError('VALIDATION', 422, 'Matched item is not a capture item');
+      }
+      if (other.status !== 'waiting') {
+        throw new ApiError('ALREADY_RESOLVED', 409, 'Matched item already resolved');
+      }
+
+      const otherDraft = other.draft
+        ? (JSON.parse(other.draft) as CaptureDraft)
+        : null;
+      const itemTs = itemDraft?.occurredAt ? Date.parse(itemDraft.occurredAt) : NaN;
+      const otherTs = otherDraft?.occurredAt
+        ? Date.parse(otherDraft.occurredAt)
+        : NaN;
+
+      let keeper = other;
+      let dismissed = item;
+      if (!Number.isNaN(itemTs) && !Number.isNaN(otherTs)) {
+        if (itemTs < otherTs) {
+          keeper = item;
+          dismissed = other;
+        }
+      } else if (item.createdOn < other.createdOn) {
+        keeper = item;
+        dismissed = other;
+      }
+
+      const keeperDraft = keeper.draft
+        ? (JSON.parse(keeper.draft) as CaptureDraft)
+        : null;
+      const dismissedDraft = dismissed.draft
+        ? (JSON.parse(dismissed.draft) as CaptureDraft)
+        : null;
+      const dismissedMeta = dismissed.meta
+        ? (JSON.parse(dismissed.meta) as StoredCaptureMeta)
+        : null;
+
+      let keeperDraftChanged = false;
+      if (keeperDraft && dismissedDraft) {
+        if (!keeperDraft.merchant && dismissedDraft.merchant) {
+          keeperDraft.merchant = dismissedDraft.merchant;
+          keeperDraftChanged = true;
+        }
+        if (!keeperDraft.categoryId && dismissedDraft.categoryId) {
+          keeperDraft.categoryId = dismissedDraft.categoryId;
+          keeperDraftChanged = true;
+        }
+        if (dismissedDraft.walletId && dismissedDraft.walletId !== keeperDraft.walletId) {
+          if (!keeperDraft.walletId) {
+            keeperDraft.walletId = dismissedDraft.walletId;
+            keeperDraftChanged = true;
+          } else {
+            const kw = await db
+              .select({ isDefault: personalWallets.isDefault })
+              .from(personalWallets)
+              .where(
+                and(
+                  eq(personalWallets.id, keeperDraft.walletId),
+                  eq(personalWallets.userId, user.id),
+                ),
+              )
+              .get();
+            if (kw?.isDefault === 1) {
+              keeperDraft.walletId = dismissedDraft.walletId;
+              keeperDraftChanged = true;
+            }
+          }
+        }
+      }
+
+      const nextDismissedMeta = dismissedMeta
+        ? JSON.stringify({ ...dismissedMeta, dismissReason: 'same' })
+        : dismissed.meta;
+
+      const stmts: BatchItem<'sqlite'>[] = [];
+      if (keeperDraftChanged && keeperDraft) {
+        stmts.push(
+          db
+            .update(personalPlannedItems)
+            .set({ draft: JSON.stringify(keeperDraft) })
+            .where(
+              and(
+                eq(personalPlannedItems.id, keeper.id),
+                eq(personalPlannedItems.userId, user.id),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+        );
+      }
+
+      stmts.push(
+        db
+          .update(personalPlannedItems)
+          .set({
+            status: 'dismissed',
+            resolvedAt: now,
+            meta: nextDismissedMeta,
+          })
+          .where(
+            and(
+              eq(personalPlannedItems.id, dismissed.id),
+              eq(personalPlannedItems.userId, user.id),
+              eq(personalPlannedItems.status, 'waiting'),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+        db
+          .delete(personalCaptureRaw)
+          .where(
+            and(
+              eq(personalCaptureRaw.itemId, dismissed.id),
+              eq(personalCaptureRaw.userId, user.id),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+        db
+          .delete(personalCaptureFlags)
+          .where(
+            eq(personalCaptureFlags.itemId, dismissed.id),
+          ) as unknown as BatchItem<'sqlite'>,
+        db
+          .delete(personalCaptureFlags)
+          .where(
+            and(
+              eq(personalCaptureFlags.itemId, keeper.id),
+              eq(personalCaptureFlags.matchKind, 'item'),
+              eq(personalCaptureFlags.matchId, dismissed.id),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+      );
+
+      await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+      return c.json({ ok: true }, 200);
+    }
+
+    // matchKind === 'group_expense' | 'group_payment' (D5)
+    const ownedTx = await db
+      .select({ tripId: transactions.tripId })
+      .from(transactions)
+      .innerJoin(participants, eq(participants.tripId, transactions.tripId))
+      .innerJoin(trips, eq(trips.id, transactions.tripId))
+      .where(
+        and(
+          eq(transactions.rootId, matchId),
+          eq(participants.userId, user.id),
+          eq(participants.status, 'active'),
+          isNull(trips.deleteAfter),
+        ),
+      )
+      .orderBy(desc(transactions.isLatest))
+      .limit(1)
+      .get();
+
+    if (!ownedTx) {
+      throw new ApiError('NOT_FOUND', 404, 'Group transaction not found');
+    }
+
+    const stmts: BatchItem<'sqlite'>[] = [];
+    if (itemDraft?.walletId) {
+      const [wallet, existingLink] = await Promise.all([
+        db
+          .select({
+            id: personalWallets.id,
+            currency: personalWallets.currency,
+          })
+          .from(personalWallets)
+          .where(
+            and(
+              eq(personalWallets.id, itemDraft.walletId),
+              eq(personalWallets.userId, user.id),
+            ),
+          )
+          .get(),
+        db
+          .select({
+            categoryId: personalGroupLinks.categoryId,
+            intent: personalGroupLinks.intent,
+            excludeFromReports: personalGroupLinks.excludeFromReports,
+          })
+          .from(personalGroupLinks)
+          .where(
+            and(
+              eq(personalGroupLinks.userId, user.id),
+              eq(personalGroupLinks.rootId, matchId),
+            ),
+          )
+          .get(),
+      ]);
+
+      if (wallet && wallet.currency === 'VND') {
+        const v = personalVersionExpr(user.id);
+        stmts.push(
+          personalBumpStatement(db, user.id),
+          db
+            .insert(personalGroupLinks)
+            .values({
+              userId: user.id,
+              rootId: matchId,
+              tripId: ownedTx.tripId,
+              walletId: wallet.id,
+              categoryId: existingLink?.categoryId ?? null,
+              intent:
+                existingLink?.intent === 'shared' || existingLink?.intent === 'loan'
+                  ? existingLink.intent
+                  : null,
+              excludeFromReports: existingLink?.excludeFromReports ?? 0,
+              createdAt: now,
+              updatedAt: now,
+              syncVersion: v as unknown as number,
+            })
+            .onConflictDoUpdate({
+              target: [personalGroupLinks.userId, personalGroupLinks.rootId],
+              set: {
+                tripId: ownedTx.tripId,
+                walletId: wallet.id,
+                updatedAt: now,
+                syncVersion: v as unknown as number,
+              },
+            }) as unknown as BatchItem<'sqlite'>,
+        );
+      }
+    }
+
+    const nextMeta = JSON.stringify({
+      ...(itemMeta ?? {}),
+      alreadyInGroup: true,
+    });
+    stmts.push(
+      db
+        .update(personalPlannedItems)
+        .set({
+          status: 'dismissed',
+          resolvedAt: now,
+          meta: nextMeta,
+        })
+        .where(
+          and(
+            eq(personalPlannedItems.id, item.id),
+            eq(personalPlannedItems.userId, user.id),
+            eq(personalPlannedItems.status, 'waiting'),
+          ),
+        ) as unknown as BatchItem<'sqlite'>,
+      db
+        .delete(personalCaptureRaw)
+        .where(
+          and(
+            eq(personalCaptureRaw.itemId, item.id),
+            eq(personalCaptureRaw.userId, user.id),
+          ),
+        ) as unknown as BatchItem<'sqlite'>,
+      db
+        .delete(personalCaptureFlags)
+        .where(eq(personalCaptureFlags.itemId, item.id)) as unknown as BatchItem<'sqlite'>,
+    );
+
+    await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+    return c.json({ ok: true }, 200);
   });
 
   return app;

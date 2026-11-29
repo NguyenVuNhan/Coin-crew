@@ -26,6 +26,7 @@ import { recurringRoutes } from './recurring';
 import { plannedRoutes } from './planned';
 import { captureKeyRoutes } from './captureKeys';
 import { inboxRoutes } from './inbox';
+import { walletCreditRoutes } from './walletCredit';
 
 export function personalRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -135,6 +136,7 @@ export function personalRoutes(): Hono<AppBindings> {
   app.route('/', plannedRoutes());
   app.route('/', captureKeyRoutes());
   app.route('/', inboxRoutes());
+  app.route('/', walletCreditRoutes());
 
   return app;
 }

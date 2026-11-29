@@ -12,6 +12,7 @@ import {
   personalMerchantMemory,
   personalPlannedItems,
   personalTransactions,
+  personalWalletCredit,
   personalWalletOptions,
   personalWalletSettings,
   personalWallets,
@@ -768,6 +769,29 @@ export async function ingestCapture(
           })),
         )
         .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
+    );
+  }
+
+  if (parsed?.balance !== null && parsed?.balance !== undefined && guessedWalletId !== null && !notPayment) {
+    sideEffects.push(
+      db
+        .insert(personalWalletCredit)
+        .values({
+          walletId: guessedWalletId,
+          userId: owner.userId,
+          creditLimit: null,
+          reportedValue: parsed.balance,
+          reportedAt: occurredAtIso,
+          updatedAt: nowIsoStr,
+        })
+        .onConflictDoUpdate({
+          target: personalWalletCredit.walletId,
+          set: {
+            reportedValue: parsed.balance,
+            reportedAt: occurredAtIso,
+            updatedAt: nowIsoStr,
+          },
+        }) as unknown as BatchItem<'sqlite'>,
     );
   }
 

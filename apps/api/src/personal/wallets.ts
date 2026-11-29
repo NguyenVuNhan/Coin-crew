@@ -51,8 +51,22 @@ export interface LoadedCalcWallet extends CalcWallet {
   sortOrder: number;
   archivedAt: string | null;
   excludeFromReports: boolean;
+  linkedBankCode: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+function parseOptionalLinkedBankCode(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new ApiError('VALIDATION', 422, 'Invalid linkedBankCode');
+  }
+  const trimmed = value.trim().toUpperCase();
+  if (trimmed.length === 0) return null;
+  if (trimmed.length > 20) {
+    throw new ApiError('VALIDATION', 422, 'Invalid linkedBankCode');
+  }
+  return trimmed;
 }
 
 export async function loadCalc(
@@ -76,6 +90,7 @@ export async function loadCalc(
       sortOrder: personalWalletSettings.sortOrder,
       archivedAt: personalWalletSettings.archivedAt,
       excludeFromReports: personalWalletOptions.excludeFromReports,
+      linkedBankCode: personalWalletOptions.linkedBankCode,
     })
     .from(personalWallets)
     .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
@@ -117,6 +132,7 @@ export async function loadCalc(
     archived: r.archivedAt !== null && r.archivedAt !== undefined,
     archivedAt: r.archivedAt ?? null,
     excludeFromReports: Boolean(r.excludeFromReports),
+    linkedBankCode: r.linkedBankCode ?? null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   }));
@@ -179,6 +195,7 @@ export async function loadCachedWalletsSummary(
         sortOrder: personalWalletSettings.sortOrder,
         archivedAt: personalWalletSettings.archivedAt,
         excludeFromReports: personalWalletOptions.excludeFromReports,
+        linkedBankCode: personalWalletOptions.linkedBankCode,
         balWalletId: personalWalletBalances.walletId,
         personalNet: personalWalletBalances.personalNet,
         entryCount: personalWalletBalances.entryCount,
@@ -212,6 +229,7 @@ export async function loadCachedWalletsSummary(
     archived: r.archivedAt !== null && r.archivedAt !== undefined,
     archivedAt: r.archivedAt ?? null,
     excludeFromReports: Boolean(r.excludeFromReports),
+    linkedBankCode: r.linkedBankCode ?? null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     entryCount: Number(r.entryCount ?? 0),
@@ -394,6 +412,7 @@ function validateCreateWallet(
   startCostVnd: number | null;
   icon: string | null;
   excludeFromReports: boolean;
+  linkedBankCode: string | null;
 } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new ApiError('VALIDATION', 422, 'Invalid request');
@@ -446,7 +465,9 @@ function validateCreateWallet(
     excludeFromReports = input.excludeFromReports;
   }
 
-  return { name, currency, kind, startAmount, startDate, startCostVnd, icon, excludeFromReports };
+  const linkedBankCode = parseOptionalLinkedBankCode(input.linkedBankCode);
+
+  return { name, currency, kind, startAmount, startDate, startCostVnd, icon, excludeFromReports, linkedBankCode };
 }
 
 function toWalletView(
@@ -471,6 +492,7 @@ function toWalletView(
     archived: w.archived,
     entryCount,
     excludeFromReports: Boolean(w.excludeFromReports),
+    linkedBankCode: w.linkedBankCode,
   };
 }
 
@@ -502,6 +524,7 @@ export function walletRoutes(): Hono<AppBindings> {
       archived: w.archived,
       entryCount: w.entryCount,
       excludeFromReports: Boolean(w.excludeFromReports),
+      linkedBankCode: w.linkedBankCode,
     }));
 
     return c.json({ wallets }, 200);
@@ -558,6 +581,7 @@ export function walletRoutes(): Hono<AppBindings> {
           walletId,
           userId: user.id,
           excludeFromReports: validated.excludeFromReports ? 1 : 0,
+          linkedBankCode: validated.linkedBankCode,
           updatedAt: now,
         }),
         initWalletBalanceStmt(db, user.id, walletId, now, {
@@ -587,6 +611,7 @@ export function walletRoutes(): Hono<AppBindings> {
       archived: false,
       archivedAt: null,
       excludeFromReports: validated.excludeFromReports,
+      linkedBankCode: validated.linkedBankCode,
       createdAt: now,
       updatedAt: now,
     };
@@ -654,6 +679,7 @@ export function walletRoutes(): Hono<AppBindings> {
           walletId,
           userId: user.id,
           excludeFromReports: validated.excludeFromReports ? 1 : 0,
+          linkedBankCode: validated.linkedBankCode,
           updatedAt: now,
         }),
         initWalletBalanceStmt(db, user.id, walletId, now, {
@@ -683,6 +709,7 @@ export function walletRoutes(): Hono<AppBindings> {
       archived: false,
       archivedAt: null,
       excludeFromReports: validated.excludeFromReports,
+      linkedBankCode: validated.linkedBankCode,
       createdAt: now,
       updatedAt: now,
     };
@@ -786,6 +813,7 @@ export function walletRoutes(): Hono<AppBindings> {
         sortOrder: personalWalletSettings.sortOrder,
         archivedAt: personalWalletSettings.archivedAt,
         excludeFromReports: personalWalletOptions.excludeFromReports,
+        linkedBankCode: personalWalletOptions.linkedBankCode,
       })
       .from(personalWallets)
       .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
@@ -807,6 +835,7 @@ export function walletRoutes(): Hono<AppBindings> {
     const currentArchivedAt = existing.archivedAt ?? null;
     const currentIsDefault = Boolean(existing.isDefault);
     const currentExcludeFromReports = Boolean(existing.excludeFromReports);
+    const currentLinkedBankCode = existing.linkedBankCode ?? null;
 
     const nextName = body.name !== undefined ? name1to40(body.name) : existing.name;
 
@@ -869,6 +898,11 @@ export function walletRoutes(): Hono<AppBindings> {
       }
       nextExcludeFromReports = body.excludeFromReports;
     }
+
+    const nextLinkedBankCode =
+      body.linkedBankCode !== undefined
+        ? parseOptionalLinkedBankCode(body.linkedBankCode)
+        : currentLinkedBankCode;
 
     if (body.isDefault !== undefined && body.isDefault !== true) {
       throw new ApiError('VALIDATION', 422, 'Invalid isDefault');
@@ -1001,12 +1035,14 @@ export function walletRoutes(): Hono<AppBindings> {
           walletId,
           userId: user.id,
           excludeFromReports: nextExcludeFromReports ? 1 : 0,
+          linkedBankCode: nextLinkedBankCode,
           updatedAt: now,
         })
         .onConflictDoUpdate({
           target: personalWalletOptions.walletId,
           set: {
             excludeFromReports: nextExcludeFromReports ? 1 : 0,
+            linkedBankCode: nextLinkedBankCode,
             updatedAt: now,
           },
         }),
@@ -1063,6 +1099,7 @@ export function walletRoutes(): Hono<AppBindings> {
       archived: updated.archived,
       entryCount,
       excludeFromReports: Boolean(updated.excludeFromReports),
+      linkedBankCode: updated.linkedBankCode,
     };
 
     return c.json({ wallet }, 200);
