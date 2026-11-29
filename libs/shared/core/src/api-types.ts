@@ -853,7 +853,7 @@ export interface EntryView {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source: 'manual' | 'adjustment' | 'recurring';
+  source: 'manual' | 'adjustment' | 'recurring' | 'capture';
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;
@@ -1194,6 +1194,34 @@ export interface CaptureMeta {
   merchantKey: string | null;
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
+}
+
+import type { DupCandidate } from './capture/match';
+
+export type InboxItemView = PlannedItemView & {
+  capture: {
+    draft: CaptureDraft;
+    meta: CaptureMeta;
+    hasRaw: boolean;
+    flags: { kind: DupCandidate['kind']; id: string }[];
+    looksFine: boolean;
+  } | null;
+  waitingDays: number;
+};
+
+export interface InboxResponse {
+  days: { date: string; items: InboxItemView[]; fineCount: number }[];
+  dismissed: InboxItemView[];
+  notPayment: InboxItemView[];
+  oldestWaitingDays: number;
+}
+
+export interface BatchConfirmInput {
+  ids: string[];
+}
+
+export interface BatchConfirmResult {
+  results: { id: string; ok: boolean; code?: string }[];
 }
 
 
