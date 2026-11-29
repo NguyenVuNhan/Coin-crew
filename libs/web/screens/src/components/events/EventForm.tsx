@@ -239,6 +239,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
   const isPending = createEvent.isPending || updateEvent.isPending;
   const activeError = isEdit ? updateEvent.error : createEvent.error;
   const isStopped = Boolean(isEdit && event && event.stoppedAt !== null);
+  const stoppedHintId = useId();
 
   const willDropLimit = Boolean(
     isEdit && event && event.budgetId !== null && event.end !== null && !hasEnd,
@@ -357,7 +358,8 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                 value={start}
                 emptyLabel={t('entryDate.today')}
                 testId="event-form-start"
-                allowClear
+                // Once the event has started, clearing would quietly move its start to today.
+                allowClear={!(isEdit && event && event.start <= today)}
                 onChange={(nextStart) => {
                   setStart(nextStart);
                   if (
@@ -379,9 +381,18 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                 disabled={isStopped}
                 allowClear
                 invalid={showRangeError}
-                describedBy={showRangeError ? rangeErrorId : undefined}
+                describedBy={isStopped ? stoppedHintId : showRangeError ? rangeErrorId : undefined}
                 onChange={(nextEnd) => setEnd(nextEnd)}
               />
+              {isStopped && (
+                <p
+                  id={stoppedHintId}
+                  data-testid="event-form-stopped-hint"
+                  className="px-3.5 py-2.5 text-xs text-muted-foreground"
+                >
+                  {t('events.stoppedEndHint')}
+                </p>
+              )}
               {!hasEnd && (
                 <p
                   data-testid="event-form-limit-needs-end"

@@ -131,8 +131,9 @@ export function EventDateRow({
             hasValue
               ? "sm:font-semibold sm:text-foreground"
               : "sm:text-muted-foreground",
+            // Input's own disabled:opacity-50 would show the native field through on phones.
             disabled
-              ? "cursor-not-allowed pointer-events-none"
+              ? "cursor-not-allowed pointer-events-none disabled:opacity-0 sm:disabled:opacity-100"
               : "cursor-pointer",
           )}
         />

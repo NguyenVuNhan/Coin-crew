@@ -2028,6 +2028,7 @@ export const vi: Record<MessageKey, string> = {
   'events.startLabel': 'Bắt đầu', // REVIEW
   'events.endLabel': 'Kết thúc', // REVIEW
   'events.noEndDate': 'Đến khi bạn dừng', // REVIEW
+  'events.stoppedEndHint': 'Đã dừng · bấm Tiếp tục để đổi ngày kết thúc', // REVIEW
   'events.openRange': 'Từ {date} · chưa có ngày kết thúc', // REVIEW
   'events.pickedDate': '{weekday}, {day}/{month}/{year}', // REVIEW
   'events.wd.0': 'CN', // REVIEW

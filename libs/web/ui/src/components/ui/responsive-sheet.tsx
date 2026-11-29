@@ -42,8 +42,8 @@ function getServerSnapshot(): boolean {
   return true
 }
 
-/** A keyboard shrinks the visual viewport by far more than browser chrome does. */
-const KEYBOARD_MIN_PX = 60
+/** A keyboard shrinks the visual viewport by far more than browser chrome (a bottom address bar is ~60-80px). */
+const KEYBOARD_MIN_PX = 150
 
 /**
  * Tracks the on-screen keyboard for an open phone drawer and undoes vaul's keyboard sizing once it closes.
@@ -57,7 +57,12 @@ function useDrawerKeyboard(active: boolean, contentRef: RefObject<HTMLElement | 
     if (!active || !vv) return
     let frame = 0
     const onResize = () => {
-      const isOpen = window.innerHeight - vv.height > KEYBOARD_MIN_PX
+      const el = document.activeElement
+      const typing =
+        el instanceof HTMLTextAreaElement ||
+        (el instanceof HTMLElement && el.isContentEditable) ||
+        (el instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit", "reset", "file", "range", "color"].includes(el.type))
+      const isOpen = typing && window.innerHeight - vv.height > KEYBOARD_MIN_PX
       setKeyboardOpen(isOpen)
       if (isOpen) return
       // Run after vaul's own resize handler has written its stale height.

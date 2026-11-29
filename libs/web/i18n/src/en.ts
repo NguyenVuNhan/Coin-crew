@@ -2027,6 +2027,7 @@ export const en = {
   'events.startLabel': 'Starts',
   'events.endLabel': 'Ends',
   'events.noEndDate': 'Until you stop it',
+  'events.stoppedEndHint': 'Stopped · tap Resume to change the end date',
   'events.openRange': 'From {date} · no end date',
   'events.pickedDate': '{weekday}, {day} {month} {year}',
   'events.wd.0': 'Sun',
