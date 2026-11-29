@@ -14,7 +14,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
-import { cn } from '@cc/web-ui/lib/utils';
+import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Screen } from '../components/Screen';
 import { DistributionTab } from '../components/allocation/DistributionTab';
 import { ReportPeriodBar } from '../components/reports/ReportPeriodBar';
@@ -51,38 +51,21 @@ export function ReportsScreen(): JSX.Element {
   return (
     <Screen title={t('reports.title')} back="/trips" wide>
       <div className="flex flex-col gap-4 w-full">
-        {/* Thu chi | Phân bổ segmented switch */}
-        <div role="tablist" className="flex bg-muted rounded-full p-1 gap-1 w-full">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isAllocView}
-            onClick={() => switchView('income')}
-            className={cn(
-              'flex-1 min-h-11 rounded-full text-sm font-semibold transition-colors cursor-pointer border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              !isAllocView
-                ? 'bg-card text-foreground shadow-xs'
-                : 'bg-transparent text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t('alloc.tabIncome')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            data-testid="alloc-tab"
-            aria-selected={isAllocView}
-            onClick={() => switchView('alloc')}
-            className={cn(
-              'flex-1 min-h-11 rounded-full text-sm font-semibold transition-colors cursor-pointer border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              isAllocView
-                ? 'bg-card text-foreground shadow-xs'
-                : 'bg-transparent text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t('alloc.tabAlloc')}
-          </button>
-        </div>
+        {/* Thu chi | Phân bổ switch */}
+        <Tabs
+          value={isAllocView ? 'alloc' : 'income'}
+          onValueChange={(v) => switchView(v === 'alloc' ? 'alloc' : 'income')}
+          className="w-full"
+        >
+          <TabsList className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto min-h-11 p-1">
+            <TabsTrigger value="income" className="min-h-11 text-sm">
+              {t('alloc.tabIncome')}
+            </TabsTrigger>
+            <TabsTrigger value="alloc" data-testid="alloc-tab" className="min-h-11 text-sm">
+              {t('alloc.tabAlloc')}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {isAllocView ? <DistributionTab /> : <IncomeSpendingReport />}
       </div>

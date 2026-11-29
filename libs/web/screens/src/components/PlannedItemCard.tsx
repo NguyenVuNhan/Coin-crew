@@ -17,6 +17,7 @@ import {
   useCreateRule,
   useSkipPlanned,
 } from '@cc/web-data-access/recurring';
+import { useAllocKinds } from '@cc/web-data-access/allocation';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -33,6 +34,8 @@ export const KNOWN_PLANNED_KINDS = new Set([
   'recurring_checkin',
   'recurring_paused',
   'rule_suggestion',
+  'alloc_suggestion',
+  'alloc_transfer',
 ]);
 
 export function isKnownPlannedKind(kind: string): boolean {
@@ -168,6 +171,7 @@ export function PlannedItemCard({
   const confirmPlanned = useConfirmPlanned();
   const skipPlanned = useSkipPlanned();
   const createRule = useCreateRule();
+  const allocKindsQuery = useAllocKinds({ enabled: item.kind === 'alloc_transfer' });
   const [error, setError] = useState<unknown>(null);
 
   if (!isKnownPlannedKind(item.kind)) {
@@ -175,6 +179,201 @@ export function PlannedItemCard({
   }
 
   const busy = confirmPlanned.isPending || skipPlanned.isPending || createRule.isPending;
+
+  if (item.kind === 'alloc_suggestion') {
+    const meta = (item.meta ?? {}) as Record<string, unknown>;
+    const amount = typeof meta.amount === 'number' && Number.isFinite(meta.amount) ? meta.amount : 0;
+    const dueDate = formatDayMonth(item.dueOn);
+    const suggestHref = `/allocation/suggest?itemId=${encodeURIComponent(item.id)}`;
+
+    const handleSkip = async () => {
+      setError(null);
+      try {
+        await skipPlanned.mutateAsync(item.id);
+        onFeedback(t('recurring.toastSkipped'));
+      } catch (err) {
+        setError(err);
+      }
+    };
+
+    return (
+      <div
+        data-testid={`planned-item-${item.id}`}
+        className="fsl-planned-item px-4 py-3 flex flex-col gap-2.5"
+      >
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="size-9 rounded-full bg-warning-soft text-warning-foreground grid place-items-center shrink-0"
+          >
+            <Icon name="wallet" size={18} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-foreground truncate">
+              {t('alloc.plannedSuggestionTitle')}
+            </div>
+            <div className="text-xs text-muted-foreground leading-snug">{dueDate}</div>
+          </div>
+          {amount > 0 && (
+            <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap shrink-0">
+              {formatMoney(amount, 'VND')}
+            </span>
+          )}
+        </div>
+        {error !== null && <InlineError error={error} />}
+        <div className="flex flex-wrap items-center gap-2 pl-12">
+          <Button
+            variant="primary"
+            href={suggestHref}
+            data-testid="planned-open-suggest"
+            className="flex-1 min-h-11 px-3"
+          >
+            {amount > 0
+              ? t('alloc.paydayAction', { amount: formatMoney(amount, 'VND') })
+              : t('alloc.plannedSuggestionTitle')}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={handleSkip}
+            disabled={busy}
+            loading={skipPlanned.isPending}
+            data-testid="planned-skip"
+            className="min-h-11 px-3"
+          >
+            {t('recurring.skip')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (item.kind === 'alloc_transfer') {
+    const draft = item.draft ?? null;
+    const fromWallet = draft?.walletId ? walletsById.get(draft.walletId) : undefined;
+    const toWallet = draft?.toWalletId ? walletsById.get(draft.toWalletId) : undefined;
+    const currency = fromWallet?.currency ?? 'VND';
+    const amountText = formatMoney(draft?.amount ?? 0, currency);
+    const walletName = toWallet?.name ?? draft?.toWalletId ?? '';
+    const title = t('alloc.plannedTransferTitle', { amount: amountText, wallet: walletName });
+    const isCrossCurrency =
+      fromWallet !== undefined &&
+      toWallet !== undefined &&
+      fromWallet.currency !== toWallet.currency;
+
+    const kindsById = new Map((allocKindsQuery.data?.kinds ?? []).map((k) => [k.id, k.name]));
+    const rawParts = Array.isArray(item.meta?.parts)
+      ? (item.meta.parts as Array<{ kindId?: string | null; amount?: number }>)
+      : [];
+    const kindLabels: string[] = [];
+    for (const p of rawParts) {
+      if (typeof p.kindId === 'string' && p.kindId.length > 0) {
+        const label = kindsById.get(p.kindId) ?? p.kindId;
+        if (!kindLabels.includes(label)) kindLabels.push(label);
+      }
+    }
+    const dueDate = formatDayMonth(item.dueOn);
+    const metaText =
+      kindLabels.length > 0 ? `${kindLabels.join(' · ')} · ${dueDate}` : dueDate;
+    const editHref = `/entries/new?planned=${encodeURIComponent(item.id)}`;
+
+    const handleConfirm = async () => {
+      setError(null);
+      try {
+        await confirmPlanned.mutateAsync({ id: item.id });
+        onFeedback(t('recurring.toastRecorded', { name: title }));
+      } catch (err) {
+        setError(err);
+      }
+    };
+
+    const handleSkip = async () => {
+      setError(null);
+      try {
+        await skipPlanned.mutateAsync(item.id);
+        onFeedback(t('recurring.toastSkipped'));
+      } catch (err) {
+        setError(err);
+      }
+    };
+
+    return (
+      <div
+        data-testid={`planned-item-${item.id}`}
+        className="fsl-planned-item px-4 py-3 flex flex-col gap-2.5"
+      >
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="size-9 rounded-full bg-warning-soft text-warning-foreground grid place-items-center shrink-0"
+          >
+            <Icon name="swap" size={18} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-foreground truncate tabular-nums">
+              {title}
+            </div>
+            <div className="text-xs text-muted-foreground leading-snug">{metaText}</div>
+          </div>
+        </div>
+        {error !== null && <InlineError error={error} />}
+        <div className="flex flex-wrap items-center gap-2 pl-12">
+          {isCrossCurrency ? (
+            <>
+              <Button
+                variant="primary"
+                href={editHref}
+                data-testid="planned-edit"
+                className="flex-1 min-h-11 px-3"
+              >
+                {t('recurring.enterAndConfirm')}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={handleSkip}
+                disabled={busy}
+                loading={skipPlanned.isPending}
+                data-testid="planned-skip"
+                className="min-h-11 px-3"
+              >
+                {t('recurring.skip')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                onClick={handleConfirm}
+                disabled={busy}
+                loading={confirmPlanned.isPending}
+                data-testid="planned-confirm"
+                className="flex-1 min-h-11 px-3"
+              >
+                {t('recurring.confirm')}
+              </Button>
+              <Button
+                variant="secondary"
+                href={editHref}
+                data-testid="planned-edit"
+                className="flex-1 min-h-11 px-3"
+              >
+                {t('recurring.edit')}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={handleSkip}
+                disabled={busy}
+                loading={skipPlanned.isPending}
+                data-testid="planned-skip"
+                className="min-h-11 px-3"
+              >
+                {t('recurring.skip')}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (item.kind === 'recurring_occurrence') {
     const draft = item.draft ?? rule?.draft ?? null;
