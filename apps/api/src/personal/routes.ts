@@ -24,6 +24,7 @@ import { eventRoutes } from './events';
 
 import { recurringRoutes } from './recurring';
 import { plannedRoutes } from './planned';
+import { captureKeyRoutes } from './captureKeys';
 
 export function personalRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -131,6 +132,7 @@ export function personalRoutes(): Hono<AppBindings> {
 
   app.route('/', recurringRoutes());
   app.route('/', plannedRoutes());
+  app.route('/', captureKeyRoutes());
 
   return app;
 }

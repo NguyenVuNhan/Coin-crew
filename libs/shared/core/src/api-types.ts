@@ -1,5 +1,11 @@
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
+  | 'BAD_KEY'
+  | 'TOO_MANY_KEYS'
+  | 'PERSONAL_OFF'
+  | 'BAD_INPUT'
+  | 'TOO_LARGE'
+  | 'NEEDS_AMOUNT'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'LINK_DEAD'
@@ -1130,4 +1136,65 @@ export interface ApplyEventExistingInput {
   ownIds?: string[];
   shareRootIds?: string[];
 }
+
+export interface CaptureKeyView {
+  id: string;
+  name: string;
+  last4: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface CaptureKeysResponse {
+  keys: CaptureKeyView[];
+}
+
+export interface CaptureKeyCreated {
+  key: CaptureKeyView;
+  secret: string;
+}
+
+export interface CaptureItemInput {
+  source: string;
+  rawText?: string;
+  externalRef?: string;
+  amount?: string | number;
+  currency?: string;
+  occurredAt?: string;
+  merchant?: string;
+  walletHint?: string;
+  direction?: 'out' | 'in';
+}
+
+export interface CaptureItemResult {
+  id: string;
+  duplicate: boolean;
+}
+
+export interface CaptureDraft {
+  type: 'expense' | 'income' | null;
+  amount: number | null;
+  currency: string | null;
+  walletId: string | null;
+  categoryId: string | null;
+  merchant: string | null;
+  occurredAt: string;
+  note: null;
+  tags: [];
+}
+
+export interface CaptureMeta {
+  source: string;
+  templateId: string | null;
+  trusted: boolean;
+  explicitFields: boolean;
+  notPayment: boolean;
+  accountLast4: string | null;
+  balance: number | null;
+  merchantKey: string | null;
+  clue: { total: number; categoryId: string; byBucket: boolean } | null;
+  needsAmount: boolean;
+}
+
+
 
