@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
@@ -13,11 +14,12 @@ import {
   personalRecurringRules,
   personalTransactions,
   personalWalletRates,
+  personalWallets,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
-import { newId } from '@cc/api-util/ids';
+import { newId, nowIso } from '@cc/api-util/ids';
 import {
   AllocLockError,
   buildSuggestion,
@@ -28,6 +30,7 @@ import {
   replayEntryVndAmounts,
   vnDate,
   yearlyFundNeed,
+  type AcceptResponse,
   type AllocPlanFixedLineView,
   type AllocPlanKindLineView,
   type AllocPlanServiceView,
@@ -39,8 +42,10 @@ import {
   type DistributionResponse,
   type DistributionRowView,
   type Earmark,
+  type EntryView,
   type LeanPreset,
   type PersonalEntryType,
+  type PlannedItemView,
   type RecurringDraft,
   type RecurringSchedule,
   type SuggestInput,
@@ -1317,5 +1322,349 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     return c.json(resBody, 200);
   });
 
+  app.post('/me/personal/allocation/accept', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const body = await parseJson<Record<string, unknown>>(c);
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid request');
+    }
+
+    if (
+      typeof body.amount !== 'number' ||
+      !Number.isSafeInteger(body.amount) ||
+      body.amount < 0
+    ) {
+      throw new ApiError('VALIDATION', 422, 'Invalid amount');
+    }
+
+    if (typeof body.planId !== 'string' || body.planId.trim().length === 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid planId');
+    }
+    const planId = body.planId.trim();
+
+    if (typeof body.sourceWalletId !== 'string' || body.sourceWalletId.trim().length === 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid sourceWalletId');
+    }
+    const sourceWalletId = body.sourceWalletId.trim();
+
+    let suggestionItemId: string | null = null;
+    if (body.suggestionItemId !== undefined && body.suggestionItemId !== null) {
+      if (typeof body.suggestionItemId !== 'string' || body.suggestionItemId.trim().length === 0) {
+        throw new ApiError('VALIDATION', 422, 'Invalid suggestionItemId');
+      }
+      suggestionItemId = body.suggestionItemId.trim();
+    }
+
+    if (!Array.isArray(body.lines)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid lines');
+    }
+
+    interface ParsedAcceptLine {
+      walletId: string;
+      amount: number;
+      parts: { kindId: string | null; amount: number }[];
+    }
+    const parsedLines: ParsedAcceptLine[] = [];
+    for (const rawLine of body.lines) {
+      if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid line');
+      }
+      const lineObj = rawLine as Record<string, unknown>;
+      if (typeof lineObj.walletId !== 'string' || lineObj.walletId.trim().length === 0) {
+        throw new ApiError('VALIDATION', 422, 'Invalid line.walletId');
+      }
+      if (
+        typeof lineObj.amount !== 'number' ||
+        !Number.isSafeInteger(lineObj.amount) ||
+        lineObj.amount < 0
+      ) {
+        throw new ApiError('VALIDATION', 422, 'Invalid line.amount');
+      }
+      const parts: { kindId: string | null; amount: number }[] = [];
+      if (lineObj.parts !== undefined) {
+        if (!Array.isArray(lineObj.parts)) {
+          throw new ApiError('VALIDATION', 422, 'Invalid line.parts');
+        }
+        for (const rawPart of lineObj.parts) {
+          if (!rawPart || typeof rawPart !== 'object' || Array.isArray(rawPart)) {
+            throw new ApiError('VALIDATION', 422, 'Invalid part');
+          }
+          const partObj = rawPart as Record<string, unknown>;
+          let kindId: string | null = null;
+          if (partObj.kindId !== undefined && partObj.kindId !== null) {
+            if (typeof partObj.kindId !== 'string' || partObj.kindId.trim().length === 0) {
+              throw new ApiError('VALIDATION', 422, 'Invalid part.kindId');
+            }
+            kindId = partObj.kindId.trim();
+          }
+          if (
+            typeof partObj.amount !== 'number' ||
+            !Number.isSafeInteger(partObj.amount) ||
+            partObj.amount < 0
+          ) {
+            throw new ApiError('VALIDATION', 422, 'Invalid part.amount');
+          }
+          parts.push({ kindId, amount: partObj.amount });
+        }
+      }
+      parsedLines.push({
+        walletId: lineObj.walletId.trim(),
+        amount: lineObj.amount,
+        parts,
+      });
+    }
+
+    const allWalletIds = [...new Set([sourceWalletId, ...parsedLines.map((l) => l.walletId)])];
+    const db = getDb(c.env);
+
+    const [planRow, walletRows, suggestionItem] = await Promise.all([
+      db
+        .select({ id: personalAllocPlans.id })
+        .from(personalAllocPlans)
+        .where(and(eq(personalAllocPlans.id, planId), eq(personalAllocPlans.userId, user.id)))
+        .get(),
+      db
+        .select({ id: personalWallets.id, currency: personalWallets.currency })
+        .from(personalWallets)
+        .where(and(eq(personalWallets.userId, user.id), inArray(personalWallets.id, allWalletIds)))
+        .all(),
+      suggestionItemId !== null
+        ? db
+            .select({
+              id: personalPlannedItems.id,
+              status: personalPlannedItems.status,
+              dueOn: personalPlannedItems.dueOn,
+            })
+            .from(personalPlannedItems)
+            .where(
+              and(
+                eq(personalPlannedItems.id, suggestionItemId),
+                eq(personalPlannedItems.userId, user.id),
+                eq(personalPlannedItems.kind, 'alloc_suggestion'),
+              ),
+            )
+            .get()
+        : Promise.resolve(undefined),
+    ]);
+
+    if (!planRow) {
+      throw new ApiError('NOT_FOUND', 404, 'Plan not found');
+    }
+
+    const ownedWalletIds = new Set(walletRows.map((w) => w.id));
+    for (const wid of allWalletIds) {
+      if (!ownedWalletIds.has(wid)) {
+        throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+      }
+    }
+
+    if (suggestionItemId !== null) {
+      if (!suggestionItem) {
+        throw new ApiError('NOT_FOUND', 404, 'Planned item not found');
+      }
+      if (suggestionItem.status === 'confirmed') {
+        const resBody: AcceptResponse = { items: [], created: 0 };
+        return c.json(resBody, 200);
+      }
+      if (suggestionItem.status !== 'waiting') {
+        throw new ApiError('ALREADY_RESOLVED', 409, 'Planned item already resolved');
+      }
+    }
+
+    // Merge lines by destination wallet; skip lines back into sourceWalletId or with amount <= 0
+    const mergedByWallet = new Map<
+      string,
+      { walletId: string; amount: number; partsByKind: Map<string | null, number> }
+    >();
+    const walletOrder: string[] = [];
+
+    for (const line of parsedLines) {
+      if (line.walletId === sourceWalletId || line.amount <= 0) continue;
+      let entry = mergedByWallet.get(line.walletId);
+      if (!entry) {
+        entry = { walletId: line.walletId, amount: 0, partsByKind: new Map() };
+        mergedByWallet.set(line.walletId, entry);
+        walletOrder.push(line.walletId);
+      }
+      entry.amount += line.amount;
+      for (const p of line.parts) {
+        if (p.amount <= 0) continue;
+        entry.partsByKind.set(p.kindId, (entry.partsByKind.get(p.kindId) ?? 0) + p.amount);
+      }
+    }
+
+    const today = vnDate(new Date());
+    const now = nowIso();
+    const refPrefix = suggestionItemId ?? newId();
+    const dueOn = suggestionItem?.dueOn ?? today;
+
+    const stmts: BatchItem<'sqlite'>[] = [];
+    const createdItems: PlannedItemView[] = [];
+
+    for (const walletId of walletOrder) {
+      const merged = mergedByWallet.get(walletId)!;
+      const parts = [...merged.partsByKind.entries()].map(([kindId, amount]) => ({
+        kindId,
+        amount,
+      }));
+
+      const draft: RecurringDraft = {
+        type: 'transfer',
+        walletId: sourceWalletId,
+        toWalletId: walletId,
+        amount: merged.amount,
+        tags: [],
+        note: null,
+        excludeFromReports: true,
+      };
+      const meta: Record<string, unknown> = {
+        planId,
+        suggestionItemId,
+        sourceWalletId,
+        parts,
+      };
+
+      const itemId = newId();
+      const refKey = `${refPrefix}:${walletId}`;
+
+      stmts.push(
+        db
+          .insert(personalPlannedItems)
+          .values({
+            id: itemId,
+            userId: user.id,
+            kind: 'alloc_transfer',
+            refKey,
+            ruleId: null,
+            dueOn,
+            draft: JSON.stringify(draft),
+            meta: JSON.stringify(meta),
+            status: 'waiting',
+            transactionId: null,
+            createdOn: today,
+            resolvedAt: null,
+          })
+          .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
+      );
+
+      createdItems.push({
+        id: itemId,
+        kind: 'alloc_transfer',
+        ruleId: null,
+        dueOn,
+        draft,
+        status: 'waiting',
+        meta,
+        createdOn: today,
+      });
+    }
+
+    if (suggestionItemId !== null) {
+      stmts.push(
+        db
+          .update(personalPlannedItems)
+          .set({
+            status: 'confirmed',
+            resolvedAt: now,
+          })
+          .where(
+            and(
+              eq(personalPlannedItems.id, suggestionItemId),
+              eq(personalPlannedItems.userId, user.id),
+              eq(personalPlannedItems.status, 'waiting'),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+      );
+    }
+
+    if (stmts.length > 0) {
+      await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+    }
+
+    const resBody: AcceptResponse = {
+      items: createdItems,
+      created: createdItems.length,
+    };
+    return c.json(resBody, 200);
+  });
+
   return app;
+}
+
+/**
+ * Query cost: <= 2. Queues one `alloc_suggestion` planned item when an income entry matches
+ * a plan trigger (recurring rule id, or category + optional wallet).
+ */
+export async function maybeQueueAllocSuggestion(
+  db: Db,
+  userId: string,
+  entry: EntryView,
+  today: string,
+): Promise<void> {
+  if (entry.type !== 'income' || entry.amount <= 0) {
+    return;
+  }
+
+  const plans = await db
+    .select({
+      id: personalAllocPlans.id,
+      isCurrent: personalAllocPlans.isCurrent,
+      triggerRuleId: personalAllocPlans.triggerRuleId,
+      triggerCategoryId: personalAllocPlans.triggerCategoryId,
+      triggerWalletId: personalAllocPlans.triggerWalletId,
+    })
+    .from(personalAllocPlans)
+    .where(eq(personalAllocPlans.userId, userId))
+    .orderBy(desc(personalAllocPlans.isCurrent), asc(personalAllocPlans.sortOrder))
+    .all();
+
+  if (plans.length === 0) {
+    return;
+  }
+
+  const matched = plans.find((p) => {
+    if (p.triggerRuleId !== null) {
+      if (entry.source === 'recurring' && entry.ruleId === p.triggerRuleId) {
+        return true;
+      }
+    }
+    if (p.triggerCategoryId !== null && entry.categoryId === p.triggerCategoryId) {
+      if (p.triggerWalletId === null || entry.walletId === p.triggerWalletId) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  if (!matched) {
+    return;
+  }
+
+  const refKey = `${matched.id}:${entry.id}`;
+  const meta = {
+    planId: matched.id,
+    amount: entry.amount,
+    sourceWalletId: entry.walletId,
+    transactionId: entry.id,
+  };
+
+  await db
+    .insert(personalPlannedItems)
+    .values({
+      id: newId(),
+      userId,
+      kind: 'alloc_suggestion',
+      refKey,
+      ruleId: entry.ruleId ?? null,
+      dueOn: entry.date,
+      draft: null,
+      meta: JSON.stringify(meta),
+      status: 'waiting',
+      transactionId: null,
+      createdOn: today,
+      resolvedAt: null,
+    })
+    .onConflictDoNothing()
+    .run();
 }

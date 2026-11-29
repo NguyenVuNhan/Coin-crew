@@ -850,7 +850,7 @@ export interface EntryView {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source: 'manual' | 'adjustment' | 'recurring';
+  source: 'manual' | 'adjustment' | 'recurring' | 'allocation';
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;
@@ -1037,7 +1037,9 @@ export type PlannedKind =
   | 'recurring_occurrence'
   | 'recurring_checkin'
   | 'recurring_paused'
-  | 'rule_suggestion';
+  | 'rule_suggestion'
+  | 'alloc_suggestion'
+  | 'alloc_transfer';
 
 export interface PlannedItemView {
   id: string;
@@ -1309,6 +1311,30 @@ export interface SuggestRequest {
 export interface SuggestResponse extends Suggestion {
   plan: AllocPlanView;
   billsWindowEnd: string;
+}
+
+export interface AcceptLinePart {
+  kindId: string | null;
+  amount: number;
+}
+
+export interface AcceptLineInput {
+  walletId: string;
+  amount: number;
+  parts: AcceptLinePart[];
+}
+
+export interface AcceptRequest {
+  suggestionItemId?: string | null;
+  amount: number;
+  planId: string;
+  sourceWalletId: string;
+  lines: AcceptLineInput[];
+}
+
+export interface AcceptResponse {
+  items: PlannedItemView[];
+  created: number;
 }
 
 

@@ -34,7 +34,7 @@ import {
 } from './balanceCache';
 
 export interface EntryWriteOptions {
-  source: 'manual' | 'recurring';
+  source: 'manual' | 'recurring' | 'allocation';
   externalRef: string | null;
   now: string;
 }
@@ -380,7 +380,7 @@ export function buildEntryView(params: {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source?: 'manual' | 'adjustment' | 'recurring';
+  source?: 'manual' | 'adjustment' | 'recurring' | 'allocation';
   externalRef?: string | null;
   createdAt: string;
 }): EntryView {
