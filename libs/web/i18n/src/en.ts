@@ -2289,6 +2289,23 @@ export const en = {
   'inbox.toastRestored': 'Restored to inbox',
   'inbox.toastDupSame': 'Merged duplicate',
   'inbox.toastDupDifferent': 'Kept both items',
+  'inbox.confirmTitle': 'Confirm transaction',
+  'inbox.backToInbox': 'Back to To confirm',
+  'inbox.viewRaw': 'View original message',
+  'inbox.rawSheetTitle': 'Original message',
+  'inbox.rawUnavailable': 'Original message is no longer available.',
+  'inbox.clueLine': 'Last {total} times at {merchant}: {category}',
+  'inbox.clueLineBucket': 'Last {total} times ({bucket}) at {merchant}: {category}',
+  'inbox.bucket.morning': 'morning',
+  'inbox.bucket.midday': 'midday',
+  'inbox.bucket.evening': 'evening',
+  'inbox.bucket.night': 'night',
+  'inbox.pickWallet': 'Pick wallet',
+  'inbox.pickCategory': 'Pick category',
+  'inbox.fxEstimate': 'Estimated from your last rate for {original}',
+  'inbox.fxNoRate': 'Foreign currency {original} — enter the {currency} amount',
+  'inbox.dismissedMatchHint': 'You dismissed a similar item on {date},',
+  'inbox.dismissedMatchRestore': 'restore?',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -2290,4 +2290,21 @@ export const vi: Record<MessageKey, string> = {
   'inbox.toastRestored': 'Đã khôi phục về danh sách chờ', // REVIEW
   'inbox.toastDupSame': 'Đã gộp khoản trùng', // REVIEW
   'inbox.toastDupDifferent': 'Đã giữ cả hai khoản', // REVIEW
+  'inbox.confirmTitle': 'Xác nhận giao dịch', // REVIEW
+  'inbox.backToInbox': 'Về Chờ xác nhận', // REVIEW
+  'inbox.viewRaw': 'Xem tin gốc', // REVIEW
+  'inbox.rawSheetTitle': 'Tin nhắn gốc', // REVIEW
+  'inbox.rawUnavailable': 'Không còn nội dung tin gốc.', // REVIEW
+  'inbox.clueLine': '{total} lần gần nhất ở {merchant}: {category}', // REVIEW
+  'inbox.clueLineBucket': '{total} lần gần nhất {bucket} ở {merchant}: {category}', // REVIEW
+  'inbox.bucket.morning': 'buổi sáng', // REVIEW
+  'inbox.bucket.midday': 'buổi trưa', // REVIEW
+  'inbox.bucket.evening': 'buổi tối', // REVIEW
+  'inbox.bucket.night': 'ban đêm', // REVIEW
+  'inbox.pickWallet': 'Chọn ví', // REVIEW
+  'inbox.pickCategory': 'Chọn danh mục', // REVIEW
+  'inbox.fxEstimate': 'Ước tính từ tỷ giá gần nhất cho {original}', // REVIEW
+  'inbox.fxNoRate': 'Khoản ngoại tệ {original} — nhập số tiền theo ví {currency}', // REVIEW
+  'inbox.dismissedMatchHint': 'Bạn đã bỏ qua một khoản giống vậy ngày {date},', // REVIEW
+  'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
 };

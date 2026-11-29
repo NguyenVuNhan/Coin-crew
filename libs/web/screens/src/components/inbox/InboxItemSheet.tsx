@@ -26,6 +26,7 @@ export function InboxItemSheet({
       {item && (
         <InboxItemPanel
           item={item}
+          onDone={onClose}
           onConfirmed={() => {
             onClose();
             onConfirmed?.();
