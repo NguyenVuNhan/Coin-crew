@@ -1,0 +1,308 @@
+import type { JSX } from 'react';
+import {
+  formatMoney,
+  type AssetView,
+  type CategoryView,
+  type CurrencyCode,
+  type DupCandidate,
+  type InboxItemView,
+  type WalletDetailView,
+} from '@cc/core';
+import { useT } from '@cc/web-i18n';
+import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
+import { Icon, type IconName } from '@cc/web-ui/components/icons';
+import { Pill } from '@cc/web-ui/components/Pill';
+import { cn } from '@cc/web-ui/lib/utils';
+import { categoryIconName } from '../categoryIcon';
+import { draftCurrency, draftIcon, draftTitle } from '../PlannedItemCard';
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function formatInboxVnTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  const vn = new Date(ms + VN_OFFSET_MS);
+  return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+export function formatInboxSource(source: string | null | undefined, recurringLabel: string): string {
+  if (!source) return recurringLabel;
+  switch (source) {
+    case 'apple_pay':
+      return 'Apple Pay';
+    case 'google_wallet':
+      return 'Google Wallet';
+    case 'sheet':
+      return 'Sheet';
+    case 'shortcut':
+      return 'Shortcut';
+    default:
+      return source.startsWith('android:') ? source.slice('android:'.length) : source;
+  }
+}
+
+export function isInboxItemFine(item: InboxItemView): boolean {
+  if (item.capture) {
+    return item.capture.looksFine;
+  }
+  return (
+    item.kind === 'recurring_occurrence' &&
+    Boolean(item.draft) &&
+    item.draft?.type !== 'buy'
+  );
+}
+
+export interface InboxRowProps {
+  item: InboxItemView;
+  walletsById: Map<string, WalletDetailView>;
+  categoriesById: Map<string, CategoryView>;
+  assetsById: Map<string, AssetView>;
+  selected?: boolean;
+  selectMode?: boolean;
+  checked?: boolean;
+  onToggleCheck?: (id: string) => void;
+  onOpen: (item: InboxItemView) => void;
+  onConfirm: (item: InboxItemView) => void;
+  onDismiss: (item: InboxItemView) => void;
+  onOpenFlag: (item: InboxItemView, flag: { kind: DupCandidate['kind']; id: string }) => void;
+  hintable?: boolean;
+}
+
+export function InboxRow({
+  item,
+  walletsById,
+  categoriesById,
+  assetsById,
+  selected = false,
+  selectMode = false,
+  checked = false,
+  onToggleCheck,
+  onOpen,
+  onConfirm,
+  onDismiss,
+  onOpenFlag,
+  hintable = false,
+}: InboxRowProps): JSX.Element {
+  const t = useT();
+  const capture = item.capture;
+  const fine = isInboxItemFine(item);
+
+  let title: string;
+  let icon: IconName;
+  let amount: number | null;
+  let currency: CurrencyCode;
+  let isIncome: boolean;
+  let subLine: string;
+
+  if (capture) {
+    const wallet = capture.draft.walletId
+      ? walletsById.get(capture.draft.walletId)
+      : undefined;
+    const category = capture.draft.categoryId
+      ? categoriesById.get(capture.draft.categoryId)
+      : undefined;
+    title =
+      capture.draft.merchant?.trim() ||
+      category?.name ||
+      t('inbox.unknownMerchant');
+    isIncome = capture.draft.type === 'income';
+    icon = categoryIconName(category?.icon, isIncome ? 'income' : 'expense');
+    amount = capture.draft.amount;
+    currency = (capture.draft.currency ?? wallet?.currency ?? 'VND') as CurrencyCode;
+    const time = formatInboxVnTime(capture.draft.occurredAt);
+    const src = formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'));
+    subLine = [time, src, wallet?.name, category?.name].filter(Boolean).join(' · ');
+  } else {
+    title = draftTitle(item.draft, categoriesById, assetsById, t);
+    icon = draftIcon(item.draft, categoriesById);
+    amount = item.draft?.amount ?? null;
+    currency = draftCurrency(item.draft, walletsById);
+    isIncome = item.draft?.type === 'income';
+    const walletName = item.draft?.walletId
+      ? walletsById.get(item.draft.walletId)?.name
+      : undefined;
+    const categoryName = item.draft?.categoryId
+      ? categoriesById.get(item.draft.categoryId)?.name
+      : undefined;
+    subLine = [t('inbox.sourceRecurring'), walletName, categoryName]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  const walletCurrency = capture?.draft.walletId
+    ? walletsById.get(capture.draft.walletId)?.currency
+    : undefined;
+  const isForeign = Boolean(
+    capture?.draft.currency &&
+      ((walletCurrency && capture.draft.currency !== walletCurrency) ||
+        (!walletCurrency && capture.draft.currency !== 'VND')),
+  );
+  const needsAmount = Boolean(
+    capture && (capture.meta.needsAmount || capture.draft.amount === null),
+  );
+  const isUnfamiliar = Boolean(
+    capture && !capture.meta.trusted && !capture.meta.explicitFields,
+  );
+  const flags = capture?.flags ?? [];
+  const hasWarningState = flags.length > 0 || isForeign || needsAmount || item.waitingDays > 3;
+
+  const canQuickConfirm = amount !== null && amount > 0;
+  const actions: RowAction[] = selectMode
+    ? []
+    : [
+        ...(canQuickConfirm
+          ? [
+              {
+                id: 'confirm',
+                label: t('inbox.confirmOne'),
+                icon: 'check' as const,
+                tone: 'success' as const,
+                testId: `inbox-row-confirm-${item.id}`,
+                onSelect: () => onConfirm(item),
+              },
+            ]
+          : []),
+        {
+          id: 'dismiss',
+          label: t('inbox.dismiss'),
+          icon: 'x' as const,
+          tone: 'danger' as const,
+          testId: `inbox-row-dismiss-${item.id}`,
+          onSelect: () => onDismiss(item),
+        },
+      ];
+
+  const amountText =
+    amount !== null
+      ? `${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
+      : '—';
+
+  const hasFlagBar =
+    flags.length > 0 || isForeign || needsAmount || isUnfamiliar || item.waitingDays > 3;
+
+  const leadingCheck = selectMode ? (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={title}
+      data-testid={`inbox-row-check-${item.id}`}
+      onClick={() => onToggleCheck?.(item.id)}
+      className="size-11 -ml-2 grid place-items-center bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
+    >
+      <span
+        className={cn(
+          'size-5 rounded-full border-2 grid place-items-center transition-colors',
+          checked
+            ? 'bg-primary border-primary text-primary-foreground'
+            : 'border-input bg-card',
+        )}
+      >
+        {checked && <Icon name="check" size={13} />}
+      </span>
+    </button>
+  ) : undefined;
+
+  return (
+    <div
+      data-testid={`inbox-row-${item.id}`}
+      className={cn(
+        'fsl-inbox-row flex flex-col',
+        selected && 'fsl-inbox-row--selected bg-accent',
+      )}
+    >
+      <ActionRow
+        label={title}
+        actions={actions}
+        selected={selected}
+        leading={leadingCheck}
+        openTestId={`inbox-row-open-${item.id}`}
+        hintable={hintable}
+        onOpen={() => {
+          if (selectMode) {
+            onToggleCheck?.(item.id);
+          } else {
+            onOpen(item);
+          }
+        }}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-9 rounded-full grid place-items-center shrink-0',
+            hasWarningState
+              ? 'bg-warning-soft text-warning-foreground'
+              : 'bg-secondary text-secondary-foreground',
+          )}
+        >
+          <Icon name={icon} size={18} />
+        </span>
+
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-foreground truncate">{title}</div>
+          {subLine && (
+            <div className="text-xs text-muted-foreground truncate tabular-nums">
+              {subLine}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={cn(
+              'text-sm font-semibold tabular-nums whitespace-nowrap',
+              amount === null
+                ? 'text-muted-foreground'
+                : isIncome
+                  ? 'text-success'
+                  : 'text-danger',
+            )}
+          >
+            {amountText}
+          </span>
+          {fine && !selectMode && (
+            <span
+              data-testid={`inbox-row-tick-${item.id}`}
+              aria-label={t('inbox.looksFine')}
+              title={t('inbox.looksFine')}
+              className="fsl-inbox-row__tick text-success shrink-0 inline-flex items-center"
+            >
+              <Icon name="circleCheck" size={16} />
+            </span>
+          )}
+        </div>
+      </ActionRow>
+
+      {hasFlagBar && (
+        <div className="fsl-inbox-row__flags flex flex-wrap items-center gap-1.5 pl-16 pr-4 pb-2.5 -mt-1">
+          {flags.map((flag) => {
+            const isGroup =
+              flag.kind === 'group_expense' || flag.kind === 'group_payment';
+            return (
+              <button
+                key={`${flag.kind}:${flag.id}`}
+                type="button"
+                data-testid={`inbox-flag-${item.id}`}
+                onClick={() => onOpenFlag(item, flag)}
+                className="fsl-inbox-row__flag-btn inline-flex items-center min-h-11 -my-2 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
+              >
+                <Pill tone="warning">
+                  {isGroup ? t('inbox.flagGroupDup') : t('inbox.flagDup')}
+                </Pill>
+              </button>
+            );
+          })}
+          {isForeign && <Pill tone="warning">{t('inbox.flagForeign')}</Pill>}
+          {needsAmount && <Pill tone="warning">{t('inbox.flagNeedsAmount')}</Pill>}
+          {isUnfamiliar && <Pill tone="neutral">{t('inbox.flagUnfamiliar')}</Pill>}
+          {item.waitingDays > 3 && (
+            <Pill tone="warning" data-testid={`inbox-row-age-${item.id}`}>
+              {t('inbox.waitingDays', { days: item.waitingDays })}
+            </Pill>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
