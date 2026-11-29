@@ -897,10 +897,12 @@ export function InboxScreen(): JSX.Element {
     <Button
       variant="ghost"
       data-testid="inbox-view-toggle"
+      aria-label={t('inbox.viewList')}
+      title={t('inbox.viewList')}
       onClick={() => handleSwitchPhoneView('list')}
-      className="min-h-11 px-2 text-primary text-sm whitespace-nowrap"
+      className="min-h-11 min-w-11 px-0 text-primary"
     >
-      {t('inbox.viewList')}
+      <Icon name="list" size={20} />
     </Button>
   ) : totalWaiting > 0 ? (
     !isWide && !selectMode ? (
@@ -908,10 +910,12 @@ export function InboxScreen(): JSX.Element {
         <Button
           variant="ghost"
           data-testid="inbox-view-toggle"
+          aria-label={t('inbox.viewCards')}
+          title={t('inbox.viewCards')}
           onClick={() => handleSwitchPhoneView('card')}
-          className="min-h-11 px-2 text-primary text-sm whitespace-nowrap"
+          className="min-h-11 min-w-11 px-0 text-primary"
         >
-          {t('inbox.viewCards')}
+          <Icon name="cards" size={20} />
         </Button>
         <Button
           variant="ghost"

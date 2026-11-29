@@ -315,7 +315,7 @@ describe('InboxCardReview (phone <1024px)', () => {
     const first = renderInboxVi();
 
     const toListBtn = await screen.findByTestId('inbox-view-toggle');
-    expect(toListBtn).toHaveTextContent('Xem danh sách');
+    expect(toListBtn).toHaveAccessibleName('Xem danh sách');
     fireEvent.click(toListBtn);
 
     expect(await screen.findByTestId('inbox-day-2026-11-29')).toBeInTheDocument();
@@ -332,7 +332,7 @@ describe('InboxCardReview (phone <1024px)', () => {
 
     // Toggle back to card mode
     const toCardBtn = screen.getByTestId('inbox-view-toggle');
-    expect(toCardBtn).toHaveTextContent('Xem từng khoản');
+    expect(toCardBtn).toHaveAccessibleName('Xem từng khoản');
     fireEvent.click(toCardBtn);
     expect(await screen.findByTestId('inbox-card-review')).toBeInTheDocument();
     expect(localStorage.getItem('cc.inbox.view')).toBe('card');
