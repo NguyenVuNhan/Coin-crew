@@ -22,6 +22,8 @@ import {
   type EntryView,
   type EventMatch,
   type ListResponse,
+  type RecurringDraft,
+  type RecurringSchedule,
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -34,6 +36,13 @@ import { useLedger } from '@cc/web-data-access/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
 import { useBudgetImpacts } from '@cc/web-data-access/budgets';
 import { useEvents } from '@cc/web-data-access/events';
+import {
+  useConfirmPlanned,
+  useCreateRule,
+  usePlannedItems,
+  useRecurringRules,
+  useUpdateRule,
+} from '@cc/web-data-access/recurring';
 import {
   PERSONAL_LIST_KEY,
   readLastWallet,
@@ -68,6 +77,9 @@ import { AssetPicker } from '../components/AssetPicker';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { categoryIconName } from '../components/categoryIcon';
 import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
+import { draftTitle } from '../components/PlannedItemCard';
+import { RepeatField, type RepeatValue } from '../components/RepeatField';
+import { defaultMonthlySchedule } from '../lib/scheduleWords';
 import { useEntryFold } from '../components/entryFold';
 import { FoldLine } from '../components/FoldLine';
 import { runFoldTransition } from '../components/foldTransition';
@@ -255,10 +267,15 @@ export function applyEventTagNames({
 export function EntryPage(): JSX.Element {
   const t = useT();
   const { id } = useParams<{ id: string }>();
-  const isEdit = Boolean(id);
   const location = useLocation();
+  const isRuleEdit = Boolean(id) && location.pathname.startsWith('/recurring/');
+  const isEntryEdit = Boolean(id) && !isRuleEdit;
+  const isEdit = Boolean(id);
   const [searchParams, setSearchParams] = useSearchParams();
-  const isDirectEdit = isEdit && searchParams.get('group') === '1';
+  const isDirectEdit = isEntryEdit && searchParams.get('group') === '1';
+  const plannedId = !isEdit ? searchParams.get('planned') : null;
+  const isPlannedConfirm = Boolean(plannedId);
+  const isRepeatPreset = !isEdit && !isPlannedConfirm && searchParams.get('repeat') === '1';
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { goBack } = useBack('/trips');
@@ -276,7 +293,7 @@ export function EntryPage(): JSX.Element {
   const stateEntry = (location.state as { entry?: EntryView } | null)?.entry;
 
   const cachedEntry = useMemo(() => {
-    if (!id || isDirectEdit || stateEntry) return stateEntry ?? null;
+    if (!id || !isEntryEdit || isDirectEdit || stateEntry) return stateEntry ?? null;
     const cachedLists = queryClient.getQueriesData<ListResponse>({ queryKey: PERSONAL_LIST_KEY });
     for (const [, data] of cachedLists) {
       if (!data) continue;
@@ -287,7 +304,7 @@ export function EntryPage(): JSX.Element {
       }
     }
     return null;
-  }, [id, isDirectEdit, stateEntry, queryClient]);
+  }, [id, isEntryEdit, isDirectEdit, stateEntry, queryClient]);
 
   const cachedGroupRow = useMemo(() => {
     if (!id || !isDirectEdit) return null;
@@ -337,15 +354,29 @@ export function EntryPage(): JSX.Element {
     directExpense?.spentOn.slice(0, 7) ??
     searchParams.get('month') ??
     currentMonthLocal();
-  const needsCounterpartFetch = isEdit && !isDirectEdit && Boolean(preEntry?.transferId) && !cachedCounterpart;
+  const needsCounterpartFetch = isEntryEdit && !isDirectEdit && Boolean(preEntry?.transferId) && !cachedCounterpart;
   const listQuery = usePersonalList(
     { month: monthParam, ...(isDirectEdit ? { groups: 'show' as const } : {}) },
     {
       enabled:
-        isEdit &&
+        isEntryEdit &&
         (isDirectEdit ? !cachedGroupRow : !cachedEntry || needsCounterpartFetch),
     },
   );
+  const rulesQuery = useRecurringRules({ enabled: isRuleEdit });
+  const editingRule = useMemo(
+    () => (isRuleEdit && id ? (rulesQuery.data?.rules.find((r) => r.id === id) ?? null) : null),
+    [isRuleEdit, id, rulesQuery.data?.rules],
+  );
+  const plannedQuery = usePlannedItems({ enabled: isPlannedConfirm });
+  const plannedItem = useMemo(() => {
+    if (!isPlannedConfirm || !plannedId) return null;
+    const found = plannedQuery.data?.items.find((it) => it.id === plannedId) ?? null;
+    if (!found || found.kind !== 'recurring_occurrence' || found.status !== 'waiting' || !found.draft) {
+      return null;
+    }
+    return found;
+  }, [isPlannedConfirm, plannedId, plannedQuery.data?.items]);
 
   const directGroupRow = useMemo(() => {
     if (!isDirectEdit) return null;
@@ -387,6 +418,9 @@ export function EntryPage(): JSX.Element {
   const createEntry = useCreateEntry();
   const updateEntry = useUpdateEntry();
   const deleteEntry = useDeleteEntry();
+  const createRule = useCreateRule();
+  const updateRule = useUpdateRule();
+  const confirmPlanned = useConfirmPlanned();
 
   const allWallets = useMemo(
     () => walletsQuery.data?.wallets ?? [],
@@ -426,6 +460,14 @@ export function EntryPage(): JSX.Element {
   const [secondaryExpr, setSecondaryExpr] = useState('');
   const [activeTransferField, setActiveTransferField] = useState<'primary' | 'secondary'>('primary');
   const [dateTime, setDateTime] = useState(() => nowDatetimeLocal());
+  const [repeatValue, setRepeatValue] = useState<RepeatValue | null>(() => {
+    if (!isRepeatPreset) return null;
+    const initDate = nowDatetimeLocal().split('T')[0] || todayLocal();
+    return {
+      schedule: defaultMonthlySchedule(initDate),
+      askMe: initial.trade && initial.type === 'expense',
+    };
+  });
   const [note, setNote] = useState('');
   const [loanNote, setLoanNote] = useState('');
   const [loanCategory, setLoanCategory] = useState<DanhMucValue>(null);
@@ -437,9 +479,10 @@ export function EntryPage(): JSX.Element {
   const [excludeFromReports, setExcludeFromReports] = useState(initial.transfer);
   const [excludeTouched, setExcludeTouched] = useState(false);
   const [showMore, setShowMore] = useState(false);
-  const [keypadOpen, setKeypadOpen] = useState(!isEdit);
+  const [keypadOpen, setKeypadOpen] = useState(!isEdit && !isPlannedConfirm);
   const [walletSheetTarget, setWalletSheetTarget] = useState<'single' | 'other' | null>(null);
   const [validationError, setValidationError] = useState<unknown>(null);
+  const [plannedAlreadyResolved, setPlannedAlreadyResolved] = useState(false);
   const [categoryError, setCategoryError] = useState(false);
   const [categoryRingActive, setCategoryRingActive] = useState(false);
   const [smallAmountConfirm, setSmallAmountConfirm] = useState<{
@@ -479,7 +522,7 @@ export function EntryPage(): JSX.Element {
   const wasKeypadOpenBeforeGuardRef = useRef(false);
   const didAutoFocusRef = useRef(false);
   const isMousePointer = useIsMousePointer();
-  const fold = useEntryFold({ enabled: !isMousePointer, isEdit });
+  const fold = useEntryFold({ enabled: !isMousePointer, isEdit: isEdit || isPlannedConfirm });
   const foldAmountOpen = fold.isOpen('amount');
   const foldCategoryOpen = fold.isOpen('category');
   const foldDetailsOpen = fold.isOpen('details');
@@ -559,7 +602,7 @@ export function EntryPage(): JSX.Element {
 
   const typeParam = searchParams.get('type');
   useEffect(() => {
-    if (isEdit) return;
+    if (isEdit || isPlannedConfirm) return;
     if (typeParam === 'loan-debt') {
       setActiveTab((prev) => (prev === 'loan-debt' ? prev : 'loan-debt'));
     } else if (typeParam === 'income') {
@@ -569,11 +612,11 @@ export function EntryPage(): JSX.Element {
       setActiveTab((prev) => (prev === 'expense' ? prev : 'expense'));
       setEntryType((prev) => (prev === 'expense' ? prev : 'expense'));
     }
-  }, [isEdit, typeParam]);
+  }, [isEdit, isPlannedConfirm, typeParam]);
 
   // Initialize default wallets in new mode
   useEffect(() => {
-    if (isEdit || walletDefaultsApplied || activeWallets.length === 0) return;
+    if (isEdit || isPlannedConfirm || walletDefaultsApplied || activeWallets.length === 0) return;
     const urlWalletId = searchParams.get('wallet');
     const validUrlWallet =
       urlWalletId && activeWallets.some((w) => w.id === urlWalletId) ? urlWalletId : null;
@@ -586,7 +629,7 @@ export function EntryPage(): JSX.Element {
       setIsTradeMode(false);
     }
     setWalletDefaultsApplied(true);
-  }, [isEdit, walletDefaultsApplied, activeWallets, searchParams]);
+  }, [isEdit, isPlannedConfirm, walletDefaultsApplied, activeWallets, searchParams]);
 
   // Initialize form from loaded entry in edit mode
   useEffect(() => {
@@ -651,22 +694,133 @@ export function EntryPage(): JSX.Element {
     setCounterpartAppliedId(entry.id);
   }, [isEdit, entry, counterpartEntry, counterpartAppliedId]);
 
+  // Initialize form from loaded rule in rule edit mode (/recurring/:id/edit)
+  useEffect(() => {
+    if (!isRuleEdit || !editingRule || walletsQuery.isPending || initializedId === editingRule.id) {
+      return;
+    }
+    const d = editingRule.draft;
+    const wCurrency = allWallets.find((w) => w.id === d.walletId)?.currency ?? 'VND';
+    if (d.type === 'transfer') {
+      setIsTransferMode(true);
+      setIsTradeMode(false);
+      setEntryType('expense');
+      setActiveTab('expense');
+      setWalletId(d.walletId);
+      setOtherWalletId(d.toWalletId ?? '');
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+      if (d.amountReceived != null) {
+        const toCur = allWallets.find((w) => w.id === d.toWalletId)?.currency ?? 'VND';
+        setSecondaryExpr(formatKeypadValue(d.amountReceived, toCur));
+      }
+    } else if (d.type === 'buy') {
+      setIsTradeMode(true);
+      setIsTransferMode(false);
+      setEntryType('expense');
+      setActiveTab('expense');
+      setWalletId(d.walletId);
+      setCategoryId(null);
+      setAssetId(d.assetId ?? null);
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+    } else {
+      setIsTradeMode(false);
+      setIsTransferMode(false);
+      setEntryType(d.type);
+      setActiveTab(d.type);
+      setWalletId(d.walletId);
+      setCategoryId(d.categoryId ?? null);
+      setCategoryPicked(Boolean(d.categoryId));
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+    }
+
+    setDateTime(`${editingRule.schedule.startDate}T00:00`);
+    setNote(d.note ?? '');
+    setTags(d.tags ?? []);
+    setExcludeFromReports(Boolean(d.excludeFromReports));
+    setExcludeTouched(true);
+    if (Boolean(d.excludeFromReports) !== (d.type === 'transfer')) {
+      setShowMore(true);
+    }
+    setRepeatValue({
+      schedule: editingRule.schedule,
+      askMe: d.type === 'buy' ? true : editingRule.askMe,
+    });
+    setInitializedId(editingRule.id);
+  }, [isRuleEdit, editingRule, walletsQuery.isPending, allWallets, initializedId]);
+
+  // Initialize form from loaded planned item in confirm mode (/entries/new?planned=<id>)
+  useEffect(() => {
+    if (
+      !isPlannedConfirm ||
+      !plannedItem?.draft ||
+      walletsQuery.isPending ||
+      initializedId === plannedItem.id
+    ) {
+      return;
+    }
+    const d = plannedItem.draft;
+    const wCurrency = allWallets.find((w) => w.id === d.walletId)?.currency ?? 'VND';
+    if (d.type === 'transfer') {
+      setIsTransferMode(true);
+      setIsTradeMode(false);
+      setEntryType('expense');
+      setActiveTab('expense');
+      setWalletId(d.walletId);
+      setOtherWalletId(d.toWalletId ?? '');
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+      if (d.amountReceived != null) {
+        const toCur = allWallets.find((w) => w.id === d.toWalletId)?.currency ?? 'VND';
+        setSecondaryExpr(formatKeypadValue(d.amountReceived, toCur));
+      }
+    } else if (d.type === 'buy') {
+      setIsTradeMode(true);
+      setIsTransferMode(false);
+      setEntryType('expense');
+      setActiveTab('expense');
+      setWalletId(d.walletId);
+      setCategoryId(null);
+      setCategoryPicked(false);
+      setAssetId(d.assetId ?? null);
+      setQuantityText('');
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+    } else {
+      setIsTradeMode(false);
+      setIsTransferMode(false);
+      setEntryType(d.type);
+      setActiveTab(d.type);
+      setWalletId(d.walletId);
+      setCategoryId(d.categoryId ?? null);
+      setCategoryPicked(Boolean(d.categoryId));
+      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+    }
+
+    setDateTime(`${plannedItem.dueOn}T00:00`);
+    setNote(d.note ?? '');
+    setTags(d.tags ?? []);
+    setExcludeFromReports(Boolean(d.excludeFromReports));
+    setExcludeTouched(true);
+    if (Boolean(d.excludeFromReports) !== (d.type === 'transfer')) {
+      setShowMore(true);
+    }
+    setInitializedId(plannedItem.id);
+  }, [isPlannedConfirm, plannedItem, walletsQuery.isPending, allWallets, initializedId]);
+
   const selectedWallet = useMemo(() => {
-    if (isEdit) return allWallets.find((w) => w.id === walletId);
+    if (isEdit || isPlannedConfirm) return allWallets.find((w) => w.id === walletId);
     if (isLoanDebt) {
       const current = vndWallets.find((w) => w.id === walletId);
       if (current) return current;
       return vndWallets.find((w) => w.isDefault) ?? vndWallets[0];
     }
     return activeWallets.find((w) => w.id === walletId) ?? activeWallets[0];
-  }, [isEdit, isLoanDebt, allWallets, activeWallets, vndWallets, walletId]);
+  }, [isEdit, isPlannedConfirm, isLoanDebt, allWallets, activeWallets, vndWallets, walletId]);
   const otherWallet = useMemo(
     () =>
-      isEdit
+      isEdit || isPlannedConfirm
         ? allWallets.find((w) => w.id === otherWalletId)
         : (activeWallets.find((w) => w.id === otherWalletId) ??
           activeWallets.find((w) => w.id !== selectedWallet?.id)),
-    [isEdit, allWallets, activeWallets, otherWalletId, selectedWallet?.id],
+    [isEdit, isPlannedConfirm, allWallets, activeWallets, otherWalletId, selectedWallet?.id],
   );
 
   const isInvestmentWallet = selectedWallet?.kind === 'investment';
@@ -737,7 +891,7 @@ export function EntryPage(): JSX.Element {
     : undefined;
 
   const hasArchivedWallet =
-    isEdit &&
+    isEntryEdit &&
     (isTransferMode
       ? Boolean(fromWallet?.archived || toWallet?.archived)
       : Boolean(selectedWallet?.archived));
@@ -794,7 +948,14 @@ export function EntryPage(): JSX.Element {
       : primaryMinor
     : null;
 
+  const isBuyMode = isTradeMode && entryType === 'expense';
+  const isSellMode = isTradeMode && entryType === 'income';
+  const canRepeat = !isLoanDebt && !isSellMode && !isPlannedConfirm && (!isEdit || isRuleEdit);
+  const isRecurringSave = canRepeat && (isRuleEdit || repeatValue !== null);
+
   const canShareChi =
+    !isRuleEdit &&
+    !repeatValue &&
     activeTab === 'expense' &&
     !isTransferMode &&
     !isTradeMode &&
@@ -949,6 +1110,7 @@ export function EntryPage(): JSX.Element {
 
   const guessEnabled =
     !isEdit &&
+    !isPlannedConfirm &&
     activeTab === 'expense' &&
     !isTransferMode &&
     !isTradeMode &&
@@ -1085,6 +1247,7 @@ export function EntryPage(): JSX.Element {
 
   const budgetDraft = useMemo<BudgetDraft | null>(() => {
     if (
+      isRuleEdit ||
       isLoanDebt ||
       entryType !== 'expense' ||
       isTransferMode ||
@@ -1477,7 +1640,13 @@ export function EntryPage(): JSX.Element {
     (activeIsSecondary ? secondaryButtonRef : primaryButtonRef).current?.focus();
   };
 
-  const isSaving = createEntry.isPending || updateEntry.isPending || quickShare.isSaving;
+  const isSaving =
+    createEntry.isPending ||
+    updateEntry.isPending ||
+    quickShare.isSaving ||
+    createRule.isPending ||
+    updateRule.isPending ||
+    confirmPlanned.isPending;
 
   const handleRetryQuickShareLink = async () => {
     if (isSaving || savingRef.current) return;
@@ -1513,7 +1682,8 @@ export function EntryPage(): JSX.Element {
     const date = rawDate || todayLocal();
     const time = rawTime ? rawTime.slice(0, 5) : null;
 
-    let input: EntryInput;
+    let input: EntryInput | null = null;
+    let ruleDraft: RecurringDraft | null = null;
     let lastUsedWalletId: string | null;
     let savedMessage: string;
 
@@ -1720,25 +1890,39 @@ export function EntryPage(): JSX.Element {
         }
       }
 
-      input = {
-        type: 'transfer',
-        fromWalletId: fromWallet.id,
-        toWalletId: toWallet.id,
-        amountSent: sent,
-        ...(received !== undefined ? { amountReceived: received } : {}),
-        date,
-        time,
-        note: note.trim() ? note.trim() : null,
-        ...(isEdit ? { tags } : {}),
-        excludeFromReports,
-      };
+      if (isRecurringSave) {
+        ruleDraft = {
+          type: 'transfer',
+          walletId: fromWallet.id,
+          toWalletId: toWallet.id,
+          amount: sent,
+          ...(received !== undefined ? { amountReceived: received } : {}),
+          tags: isRuleEdit ? tags : [],
+          note: note.trim() ? note.trim() : null,
+          excludeFromReports,
+        };
+      } else {
+        input = {
+          type: 'transfer',
+          fromWalletId: fromWallet.id,
+          toWalletId: toWallet.id,
+          amountSent: sent,
+          ...(received !== undefined ? { amountReceived: received } : {}),
+          date,
+          time,
+          note: note.trim() ? note.trim() : null,
+          ...(isEdit || isPlannedConfirm ? { tags } : {}),
+          excludeFromReports,
+        };
+      }
       lastUsedWalletId = null; // transfers never change the remembered wallet
       savedMessage = t('personalEntry.savedTransfer', {
         amount: formatMoney(sent, fromWallet.currency),
         wallet: toWallet.name,
       });
     } else if (isTradeMode) {
-      if (!selectedWallet || !selectedAsset || parsedQuantity === null || isClientOversell) return;
+      const isBuyRule = isBuyMode && isRecurringSave;
+      if (!selectedWallet || !selectedAsset || (!isBuyRule && (parsedQuantity === null || isClientOversell))) return;
       const amountToSave =
         confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
       if (!confirmedOverride && selectedWallet.currency === 'VND' && amountToSave >= 1 && amountToSave <= 999) {
@@ -1747,6 +1931,7 @@ export function EntryPage(): JSX.Element {
       }
       if (
         !isEdit &&
+        !isPlannedConfirm &&
         !confirmedOverride &&
         selectedWallet.currency !== 'VND' &&
         !foreignConfirmedRef.current
@@ -1759,25 +1944,38 @@ export function EntryPage(): JSX.Element {
         return;
       }
 
-      input = {
-        type: entryType === 'expense' ? 'buy' : 'sell',
-        walletId: selectedWallet.id,
-        assetId: selectedAsset.id,
-        quantity: parsedQuantity,
-        amount: amountToSave,
-        date,
-        time,
-        note: note.trim() ? note.trim() : null,
-        ...(isEdit ? { tags } : {}),
-      };
-      lastUsedWalletId = selectedWallet.id;
-      savedMessage = t(
-        entryType === 'expense' ? 'personalEntry.savedBuy' : 'personalEntry.savedSell',
-        {
-          qty: formatQuantity(parsedQuantity, selectedAsset.decimals),
-          asset: selectedAsset.name,
-        },
-      );
+      if (isBuyRule) {
+        ruleDraft = {
+          type: 'buy',
+          walletId: selectedWallet.id,
+          assetId: selectedAsset.id,
+          amount: amountToSave,
+          tags: isRuleEdit ? tags : [],
+          note: note.trim() ? note.trim() : null,
+        };
+        lastUsedWalletId = selectedWallet.id;
+        savedMessage = t('recurring.toastRuleCreated');
+      } else {
+        input = {
+          type: entryType === 'expense' ? 'buy' : 'sell',
+          walletId: selectedWallet.id,
+          assetId: selectedAsset.id,
+          quantity: parsedQuantity!,
+          amount: amountToSave,
+          date,
+          time,
+          note: note.trim() ? note.trim() : null,
+          ...(isEdit || isPlannedConfirm ? { tags } : {}),
+        };
+        lastUsedWalletId = selectedWallet.id;
+        savedMessage = t(
+          entryType === 'expense' ? 'personalEntry.savedBuy' : 'personalEntry.savedSell',
+          {
+            qty: formatQuantity(parsedQuantity!, selectedAsset.decimals),
+            asset: selectedAsset.name,
+          },
+        );
+      }
     } else {
       if (!selectedWallet) return;
       if (!effectiveCategoryId) {
@@ -1792,6 +1990,7 @@ export function EntryPage(): JSX.Element {
       }
       if (
         !isEdit &&
+        !isPlannedConfirm &&
         !confirmedOverride &&
         selectedWallet.currency !== 'VND' &&
         !foreignConfirmedRef.current
@@ -1873,7 +2072,9 @@ export function EntryPage(): JSX.Element {
       const tagNameById = new Map((tagsQuery.data?.tags ?? []).map((tg) => [tg.id, tg.name]));
       const baseEntryTags = isDirectEdit
         ? tags.map((tid) => tagNameById.get(tid)).filter((n): n is string => Boolean(n))
-        : tags;
+        : isEdit || isPlannedConfirm
+          ? tags
+          : [];
       const resolvedEntryTags = supportsEventTags
         ? applyEventTagNames({
             baseTagNames: baseEntryTags,
@@ -1884,22 +2085,84 @@ export function EntryPage(): JSX.Element {
           })
         : baseEntryTags;
 
-      input = {
-        type: entryType,
-        walletId: selectedWallet.id,
-        amount: amountToSave,
-        categoryId: effectiveCategoryId,
-        date,
-        time,
-        note: note.trim() ? note.trim() : null,
-        tags: resolvedEntryTags,
-        excludeFromReports,
-      };
+      if (isRecurringSave) {
+        ruleDraft = {
+          type: entryType,
+          walletId: selectedWallet.id,
+          amount: amountToSave,
+          categoryId: effectiveCategoryId,
+          tags: resolvedEntryTags,
+          note: note.trim() ? note.trim() : null,
+          excludeFromReports,
+        };
+      } else {
+        input = {
+          type: entryType,
+          walletId: selectedWallet.id,
+          amount: amountToSave,
+          categoryId: effectiveCategoryId,
+          date,
+          time,
+          note: note.trim() ? note.trim() : null,
+          tags: resolvedEntryTags,
+          excludeFromReports,
+        };
+      }
       lastUsedWalletId = selectedWallet.id;
     }
 
     savingRef.current = true;
     try {
+      if (isRecurringSave && ruleDraft && repeatValue) {
+        const schedule: RecurringSchedule = isRuleEdit
+          ? repeatValue.schedule
+          : { ...repeatValue.schedule, startDate: date };
+        const askMe = isBuyMode ? true : repeatValue.askMe;
+        if (isRuleEdit && editingRule) {
+          await updateRule.mutateAsync({
+            id: editingRule.id,
+            input: { draft: ruleDraft, schedule, askMe },
+          });
+          showUndo({
+            message: t('recurring.toastRuleUpdated'),
+            actionLabel: t('common.close'),
+            onAction: () => {},
+          });
+          navigate(`/recurring/${encodeURIComponent(editingRule.id)}`, { replace: true });
+        } else {
+          const created = await createRule.mutateAsync({
+            draft: ruleDraft,
+            schedule,
+            askMe,
+          });
+          if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+          showUndo({
+            message: t('recurring.toastRuleCreated'),
+            actionLabel: t('common.close'),
+            onAction: () => {},
+          });
+          navigate(`/recurring/${encodeURIComponent(created.rule.id)}`, { replace: true });
+        }
+        return;
+      }
+      if (!input) return;
+      if (isPlannedConfirm && plannedItem) {
+        await confirmPlanned.mutateAsync({
+          id: plannedItem.id,
+          input: { entry: input },
+        });
+        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        const categoriesById = new Map((categoriesQuery.data?.categories ?? []).map((c) => [c.id, c]));
+        const assetsById = new Map(allAssets.map((a) => [a.id, a]));
+        const confirmName = draftTitle(plannedItem.draft, categoriesById, assetsById, t);
+        showUndo({
+          message: t('recurring.toastRecorded', { name: confirmName }),
+          actionLabel: t('common.close'),
+          onAction: () => {},
+        });
+        navigate('/recurring', { replace: true });
+        return;
+      }
       if (isDirectEdit && ledger && directExpense) {
         await createEntry.mutateAsync(input);
         await quickShare.deleteExpense({
@@ -1949,7 +2212,15 @@ export function EntryPage(): JSX.Element {
           : err && typeof err === 'object' && 'code' in err
             ? String((err as { code: unknown }).code)
             : undefined;
-      if (code === 'OVERSELL') {
+      const status =
+        err instanceof ApiClientError
+          ? err.status
+          : err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status: unknown }).status)
+            : undefined;
+      if (isPlannedConfirm && (code === 'ALREADY_RESOLVED' || status === 409)) {
+        setPlannedAlreadyResolved(true);
+      } else if (code === 'OVERSELL') {
         setServerOversellError(err);
       } else {
         setValidationError(err);
@@ -1961,6 +2232,7 @@ export function EntryPage(): JSX.Element {
 
   const hasUnsavedAmount =
     !isEdit &&
+    !isPlannedConfirm &&
     (primaryExpr.trim().length > 0 ||
       (isDiffCurrencyTransfer && secondaryExpr.trim().length > 0) ||
       (isTradeMode && quantityText.trim().length > 0) ||
@@ -2128,20 +2400,25 @@ export function EntryPage(): JSX.Element {
       (!cachedGroupRow && listQuery.isPending));
   const isLoading =
     walletsQuery.isPending ||
-    (isEdit && !isDirectEdit && !entry && listQuery.isPending) ||
+    (isEntryEdit && !isDirectEdit && !entry && listQuery.isPending) ||
+    (isRuleEdit && !editingRule && rulesQuery.isPending) ||
+    (isPlannedConfirm && !plannedItem && plannedQuery.isPending) ||
     isDirectEditLoading;
   const isLoanLoading =
     isLoanDebt && (ledgerLoading || (Boolean(ledger) && directViewLoading && !directView));
   const isLoanLedgerError = (isLoanDebt || isDirectEdit) && !ledgerLoading && !ledger;
   const isLoanViewError =
     (isLoanDebt || isDirectEdit) && Boolean(ledger) && !directViewLoading && !directView;
-  const isEditMissing = isEdit && (isDirectEdit ? !directExpense : !entry);
-  const noActiveWallet = !isEdit && !isLoading && !walletsQuery.isError && activeWallets.length === 0;
+  const isEditMissing = isEntryEdit && (isDirectEdit ? !directExpense : !entry);
+  const isRuleMissing = isRuleEdit && !editingRule;
+  const isPlannedMissing = isPlannedConfirm && !plannedItem;
+  const noActiveWallet = !isEdit && !isPlannedConfirm && !isLoading && !walletsQuery.isError && activeWallets.length === 0;
 
   useEffect(() => {
     if (
       !isMousePointer ||
       isEdit ||
+      isPlannedConfirm ||
       isLoading ||
       isLoanLoading ||
       walletsQuery.isError ||
@@ -2157,6 +2434,7 @@ export function EntryPage(): JSX.Element {
   }, [
     isMousePointer,
     isEdit,
+    isPlannedConfirm,
     isLoading,
     isLoanLoading,
     walletsQuery.isError,
@@ -2181,44 +2459,60 @@ export function EntryPage(): JSX.Element {
             <Icon name="back" size={24} />
           </button>
 
-          <Tabs
-            value={isEdit && !isDirectEdit ? entryType : activeTab}
-            onValueChange={(v) => handleTabChange(v as TabValue)}
-            className="flex-1 min-w-0 gap-0"
-          >
-            <TabsList
-              aria-label={t('personalEntry.tabs')}
-              className="flex bg-muted rounded-full p-1 gap-1 h-auto w-full"
+          {isRuleEdit ? (
+            <h1
+              data-testid="rule-edit-title"
+              className="m-0 flex-1 text-lg font-semibold text-foreground truncate"
             >
-              <TabsTrigger
-                value="expense"
-                disabled={editLockedTrade && entryType !== 'expense'}
-                data-testid="entry-tab-expense"
-                style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'expense' ? { viewTransitionName: 'entry-tab' } : undefined}
-                className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
+              {t('recurring.editRuleTitle')}
+            </h1>
+          ) : isPlannedConfirm ? (
+            <h1
+              data-testid="planned-confirm-title"
+              className="m-0 flex-1 text-lg font-semibold text-foreground truncate"
+            >
+              {t('recurring.confirmTitle')}
+            </h1>
+          ) : (
+            <Tabs
+              value={isEdit && !isDirectEdit ? entryType : activeTab}
+              onValueChange={(v) => handleTabChange(v as TabValue)}
+              className="flex-1 min-w-0 gap-0"
+            >
+              <TabsList
+                aria-label={t('personalEntry.tabs')}
+                className="flex bg-muted rounded-full p-1 gap-1 h-auto w-full"
               >
-                {t('personalEntry.expense')}
-              </TabsTrigger>
-              <TabsTrigger
-                value="income"
-                disabled={isDirectEdit || editLockedTransfer || (editLockedTrade && entryType !== 'income')}
-                data-testid="entry-tab-income"
-                style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'income' ? { viewTransitionName: 'entry-tab' } : undefined}
-                className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
-              >
-                {t('personalEntry.income')}
-              </TabsTrigger>
-              <TabsTrigger
-                value="loan-debt"
-                disabled={isEdit && !isDirectEdit}
-                data-testid="entry-tab-loan-debt"
-                style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'loan-debt' ? { viewTransitionName: 'entry-tab' } : undefined}
-                className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
-              >
-                {t('personalEntry.loanDebt')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+                <TabsTrigger
+                  value="expense"
+                  disabled={editLockedTrade && entryType !== 'expense'}
+                  data-testid="entry-tab-expense"
+                  style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'expense' ? { viewTransitionName: 'entry-tab' } : undefined}
+                  className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
+                >
+                  {t('personalEntry.expense')}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="income"
+                  disabled={isDirectEdit || editLockedTransfer || (editLockedTrade && entryType !== 'income')}
+                  data-testid="entry-tab-income"
+                  style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'income' ? { viewTransitionName: 'entry-tab' } : undefined}
+                  className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
+                >
+                  {t('personalEntry.income')}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="loan-debt"
+                  disabled={isEdit && !isDirectEdit}
+                  data-testid="entry-tab-loan-debt"
+                  style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'loan-debt' ? { viewTransitionName: 'entry-tab' } : undefined}
+                  className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
+                >
+                  {t('personalEntry.loanDebt')}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
         </div>
       </header>
 
@@ -2240,6 +2534,36 @@ export function EntryPage(): JSX.Element {
             error={directViewError ?? { code: 'UNKNOWN' }}
             onRetry={() => refetchDirectView()}
           />
+        ) : isRuleMissing && rulesQuery.isError ? (
+          <InlineError error={rulesQuery.error} onRetry={() => rulesQuery.refetch()} />
+        ) : isRuleMissing ? (
+          <div data-testid="rule-edit-not-found">
+            <EmptyState
+              icon="repeat"
+              title={t('recurring.notFoundTitle')}
+              body={t('recurring.notFoundBody')}
+              action={
+                <Button href="/recurring" variant="primary" block data-testid="rule-edit-back-recurring">
+                  {t('recurring.title')}
+                </Button>
+              }
+            />
+          </div>
+        ) : isPlannedMissing && plannedQuery.isError ? (
+          <InlineError error={plannedQuery.error} onRetry={() => plannedQuery.refetch()} />
+        ) : isPlannedMissing ? (
+          <div data-testid="planned-confirm-not-found">
+            <EmptyState
+              icon="repeat"
+              title={t('recurring.plannedNotFoundTitle')}
+              body={t('recurring.plannedNotFoundBody')}
+              action={
+                <Button href="/recurring" variant="primary" block data-testid="planned-confirm-back-recurring">
+                  {t('recurring.title')}
+                </Button>
+              }
+            />
+          </div>
         ) : isEditMissing && listQuery.isError ? (
           <InlineError error={listQuery.error} onRetry={() => listQuery.refetch()} />
         ) : isEditMissing ? (
@@ -2259,6 +2583,19 @@ export function EntryPage(): JSX.Element {
             {hasArchivedWallet && (
               <div data-testid="archived-wallet-notice">
                 <InlineError error={ownError(t('personalEntry.archivedWalletNotice'))} />
+              </div>
+            )}
+            {plannedAlreadyResolved && (
+              <div data-testid="planned-already-resolved" className="flex flex-col gap-2">
+                <InlineError error={ownError(t('recurring.alreadyResolvedError'))} />
+                <Button
+                  href="/recurring"
+                  variant="secondary"
+                  block
+                  data-testid="planned-already-resolved-back"
+                >
+                  {t('recurring.backToRecurring')}
+                </Button>
               </div>
             )}
             {validationError !== null && (
@@ -2802,88 +3139,90 @@ export function EntryPage(): JSX.Element {
                       </span>
                     </button>
 
-                    <div className="w-full px-4 py-2 flex flex-col gap-1">
-                      <div className="min-h-11 flex items-center justify-between gap-3">
-                        <Label
-                          htmlFor="entry-quantity-input"
-                          className="text-sm font-medium text-muted-foreground shrink-0"
-                        >
-                          {t('personalEntry.quantity')}
-                        </Label>
-                        <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
-                          <Input
-                            id="entry-quantity-input"
-                            ref={quantityInputRef}
-                            type="text"
-                            inputMode={
-                              selectedAsset && isLotAsset(selectedAsset) ? 'numeric' : 'decimal'
-                            }
-                            value={quantityText}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              const next =
-                                selectedAsset && quantityInputDecimals(selectedAsset) > 0
-                                  ? raw.replace(/\./g, ',')
-                                  : raw;
-                              setQuantityText(next);
-                              setServerOversellError(null);
-                              setValidationError(null);
-                            }}
-                            placeholder="0"
-                            data-testid="entry-quantity"
-                            className="text-base border-0 shadow-none text-right px-0 focus-visible:ring-0 min-h-11 tabular-nums"
-                          />
-                          {selectedAsset && (
-                            <span
-                              data-testid="entry-quantity-unit"
-                              className="text-sm font-medium text-muted-foreground shrink-0"
-                            >
-                              {isLotAsset(selectedAsset)
-                                ? `× ${assetUnitText(selectedAsset)} ${selectedAsset.name}`
-                                : selectedAsset.unit}
-                            </span>
-                          )}
+                    {!(isBuyMode && isRecurringSave) && (
+                      <div className="w-full px-4 py-2 flex flex-col gap-1">
+                        <div className="min-h-11 flex items-center justify-between gap-3">
+                          <Label
+                            htmlFor="entry-quantity-input"
+                            className="text-sm font-medium text-muted-foreground shrink-0"
+                          >
+                            {t('personalEntry.quantity')}
+                          </Label>
+                          <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+                            <Input
+                              id="entry-quantity-input"
+                              ref={quantityInputRef}
+                              type="text"
+                              inputMode={
+                                selectedAsset && isLotAsset(selectedAsset) ? 'numeric' : 'decimal'
+                              }
+                              value={quantityText}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const next =
+                                  selectedAsset && quantityInputDecimals(selectedAsset) > 0
+                                    ? raw.replace(/\./g, ',')
+                                    : raw;
+                                setQuantityText(next);
+                                setServerOversellError(null);
+                                setValidationError(null);
+                              }}
+                              placeholder="0"
+                              data-testid="entry-quantity"
+                              className="text-base border-0 shadow-none text-right px-0 focus-visible:ring-0 min-h-11 tabular-nums"
+                            />
+                            {selectedAsset && (
+                              <span
+                                data-testid="entry-quantity-unit"
+                                className="text-sm font-medium text-muted-foreground shrink-0"
+                              >
+                                {isLotAsset(selectedAsset)
+                                  ? `× ${assetUnitText(selectedAsset)} ${selectedAsset.name}`
+                                  : selectedAsset.unit}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      {selectedAsset &&
-                        isLotAsset(selectedAsset) &&
-                        selectedAsset.decimals > 0 &&
-                        parsedQuantity !== null && (
+                        {selectedAsset &&
+                          isLotAsset(selectedAsset) &&
+                          selectedAsset.decimals > 0 &&
+                          parsedQuantity !== null && (
+                            <p
+                              data-testid="entry-quantity-total"
+                              className="m-0 text-xs text-muted-foreground text-right tabular-nums"
+                            >
+                              = {assetQuantityLabel(parsedQuantity, selectedAsset)}
+                            </p>
+                          )}
+                        {entryType === 'income' && selectedAsset && heldQuantity !== null && (
                           <p
-                            data-testid="entry-quantity-total"
+                            data-testid="entry-held"
                             className="m-0 text-xs text-muted-foreground text-right tabular-nums"
                           >
-                            = {assetQuantityLabel(parsedQuantity, selectedAsset)}
+                            {t('personalEntry.heldQuantity', {
+                              qty: formatQuantity(heldQuantity, selectedAsset.decimals),
+                              unit: selectedAsset.unit || selectedAsset.name,
+                            })}
                           </p>
                         )}
-                      {entryType === 'income' && selectedAsset && heldQuantity !== null && (
-                        <p
-                          data-testid="entry-held"
-                          className="m-0 text-xs text-muted-foreground text-right tabular-nums"
-                        >
-                          {t('personalEntry.heldQuantity', {
-                            qty: formatQuantity(heldQuantity, selectedAsset.decimals),
-                            unit: selectedAsset.unit || selectedAsset.name,
-                          })}
-                        </p>
-                      )}
-                      {showOversellError && (
-                        <div data-testid="entry-quantity-error">
-                          <InlineError
-                            error={
-                              isClientOversell && selectedAsset && heldQuantity !== null
-                                ? ownError(
-                                    t('personalEntry.oversellError', {
-                                      qty: formatQuantity(heldQuantity, selectedAsset.decimals),
-                                      unit: selectedAsset.unit || selectedAsset.name,
-                                    }),
-                                  )
-                                : serverOversellError
-                            }
-                          />
-                        </div>
-                      )}
-                    </div>
+                        {showOversellError && (
+                          <div data-testid="entry-quantity-error">
+                            <InlineError
+                              error={
+                                isClientOversell && selectedAsset && heldQuantity !== null
+                                  ? ownError(
+                                      t('personalEntry.oversellError', {
+                                        qty: formatQuantity(heldQuantity, selectedAsset.decimals),
+                                        unit: selectedAsset.unit || selectedAsset.name,
+                                      }),
+                                    )
+                                  : serverOversellError
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </>
                 );
 
@@ -2944,15 +3283,51 @@ export function EntryPage(): JSX.Element {
                       {otherWalletRow}
                       {tradeRows}
 
-                      <EntryDateRow
-                        date={dateTime.split('T')[0] ?? ''}
-                        time={dateTime.split('T')[1]?.slice(0, 5) || null}
-                        showTime={!isLoanDebt}
-                        onChange={(next) => setDateTime(`${next.date}T${next.time ?? '00:00'}`)}
-                      />
+                      {isRuleEdit ? (
+                        <div
+                          className="w-full px-4 py-3 min-h-11 flex items-center justify-between gap-3"
+                          data-testid="entry-date-row"
+                        >
+                          <span className="text-sm font-medium text-muted-foreground shrink-0">
+                            {t('personalEntry.date')}
+                          </span>
+                          <span
+                            data-testid="entry-date-value"
+                            className="text-base font-medium text-muted-foreground"
+                          >
+                            {formatEntryDayLabel(dateTime.split('T')[0] ?? '', t)}
+                          </span>
+                        </div>
+                      ) : (
+                        <EntryDateRow
+                          date={dateTime.split('T')[0] ?? ''}
+                          time={dateTime.split('T')[1]?.slice(0, 5) || null}
+                          showTime={!isLoanDebt}
+                          onChange={(next) => setDateTime(`${next.date}T${next.time ?? '00:00'}`)}
+                        />
+                      )}
+
+                      {canRepeat && (
+                        <RepeatField
+                          date={dateTime.split('T')[0] || todayLocal()}
+                          value={repeatValue}
+                          onChange={setRepeatValue}
+                          isBuy={isBuyMode}
+                          allowNone={!isRuleEdit}
+                        />
+                      )}
 
                       {isTransferMode && excludeRow}
                     </div>
+
+                    {isRuleEdit && (
+                      <p
+                        data-testid="rule-edit-hint"
+                        className="m-0 px-1 text-xs text-muted-foreground"
+                      >
+                        {t('recurring.editRuleHint')}
+                      </p>
+                    )}
 
                     {/* More details toggle (not for transfers or trades) */}
                     {!isTransferMode && !isTradeMode && (
@@ -2988,6 +3363,8 @@ export function EntryPage(): JSX.Element {
         !isLoanLedgerError &&
         !isLoanViewError &&
         !isEditMissing &&
+        !isRuleMissing &&
+        !isPlannedMissing &&
         !noActiveWallet && (
         effectiveKeypadOpen ? (
           <DockedAmountKeypad
@@ -3026,9 +3403,9 @@ export function EntryPage(): JSX.Element {
                   ? null
                   : !selectedAsset
                     ? t('personalEntry.chooseAsset')
-                    : parsedQuantity === null
+                    : !(isBuyMode && isRecurringSave) && parsedQuantity === null
                       ? t('personalEntry.enterQuantity')
-                      : isClientOversell
+                      : !(isBuyMode && isRecurringSave) && isClientOversell
                         ? t('personalEntry.fixQuantity')
                         : primaryMinor === null
                           ? t('loanDebt.enterAmount')

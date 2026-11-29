@@ -80,6 +80,24 @@
         ],
         "createdAt": "2026-11-26T19:23:51.961Z",
         "reason": "Claude: brainstorm wireframe kept as design reference, not shipped UI"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "docs/superpowers/mockups/recurring/1-placement-options.html"
+        ],
+        "createdAt": "2026-11-27T15:25:27.058Z",
+        "reason": "Claude: throwaway brainstorm wireframes scaled down so phones fit side by side; spec notes the small text"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "docs/superpowers/mockups/recurring/2-recurring-combined.html"
+        ],
+        "createdAt": "2026-11-27T15:25:27.732Z",
+        "reason": "Claude: throwaway brainstorm wireframes scaled down so phones fit side by side; spec notes the small text"
       }
     ]
   }

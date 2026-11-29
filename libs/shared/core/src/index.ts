@@ -29,3 +29,5 @@ export * from './reports';
 export * from './fixedCategories';
 export * from './budgets';
 export * from './events';
+
+export * from './recurring';
