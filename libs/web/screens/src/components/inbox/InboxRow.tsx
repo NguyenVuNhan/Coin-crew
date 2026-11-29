@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { BANKS } from '@cc/core';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import {
   formatMoney,
@@ -27,6 +28,17 @@ export function formatInboxVnTime(iso: string | null | undefined): string | null
   return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+/** "com.VCB" → "Vietcombank", "com.mbmobile" → "MBBank"; else the last package segment. */
+function androidSourceLabel(pkg: string): string {
+  const segs = pkg.split('.').filter((s) => s && !['com', 'vn', 'android', 'app', 'mobile'].includes(s.toLowerCase()));
+  for (const seg of segs) {
+    const up = seg.toUpperCase();
+    const bank = BANKS.find((b) => b.code.length >= 2 && (up === b.code.toUpperCase() || up.startsWith(b.code.toUpperCase())));
+    if (bank) return bank.shortName;
+  }
+  return segs[segs.length - 1] ?? pkg;
+}
+
 export function formatInboxSource(source: string | null | undefined, recurringLabel: string): string {
   if (!source) return recurringLabel;
   switch (source) {
@@ -39,7 +51,7 @@ export function formatInboxSource(source: string | null | undefined, recurringLa
     case 'shortcut':
       return 'Shortcut';
     default:
-      return source.startsWith('android:') ? source.slice('android:'.length) : source;
+      return source.startsWith('android:') ? androidSourceLabel(source.slice('android:'.length)) : source;
   }
 }
 

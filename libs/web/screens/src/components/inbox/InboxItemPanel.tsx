@@ -10,6 +10,7 @@ import { useT } from '@cc/web-i18n';
 import {
   PERSONAL_INBOX_KEY,
   useDismissInboxItem,
+  useInbox,
   useResolveDuplicate,
 } from '@cc/web-data-access/inbox';
 import {
@@ -64,6 +65,7 @@ export function InboxItemPanel({
   const resolveDuplicate = useResolveDuplicate();
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
+  const inboxQuery = useInbox();
 
   const allWallets = useMemo(
     () => walletsQuery.data?.wallets ?? [],
@@ -288,6 +290,20 @@ export function InboxItemPanel({
 
   const rawAmount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
 
+  const matchedItem =
+    primaryFlag?.kind === 'item'
+      ? inboxQuery.data?.days.flatMap((d) => d.items).find((i) => i.id === primaryFlag.id)
+      : undefined;
+  const matchedLine = matchedItem?.capture
+    ? [
+        matchedItem.capture.draft.merchant,
+        formatInboxVnTime(matchedItem.capture.draft.occurredAt),
+        formatInboxSource(matchedItem.capture.meta.source, t('inbox.sourceRecurring')),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+
   return (
     <div
       data-testid={`inbox-panel-${item.id}`}
@@ -333,6 +349,9 @@ export function InboxItemPanel({
               />
             ) : (
               <span className="text-lg font-semibold text-muted-foreground tabular-nums">—</span>
+            )}
+            {matchedLine && (
+              <span className="text-sm font-semibold text-foreground truncate">{matchedLine}</span>
             )}
             <span className="text-xs text-muted-foreground leading-snug">
               {matchedHint}
