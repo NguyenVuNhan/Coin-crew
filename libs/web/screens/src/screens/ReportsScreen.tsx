@@ -14,7 +14,9 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
+import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
+import { DistributionTab } from '../components/allocation/DistributionTab';
 import { ReportPeriodBar } from '../components/reports/ReportPeriodBar';
 import { ReportFilterRow } from '../components/reports/ReportFilterRow';
 import { ReportSummaryCard } from '../components/reports/ReportSummaryCard';
@@ -29,6 +31,66 @@ import {
 } from '../components/reports/reportUrl';
 
 export function ReportsScreen(): JSX.Element {
+  const t = useT();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const isAllocView = useMemo(
+    () => new URLSearchParams(location.search).get('view') === 'alloc',
+    [location.search],
+  );
+
+  const switchView = (next: 'income' | 'alloc') => {
+    if (next === 'alloc') {
+      navigate('/reports?view=alloc', { replace: true });
+    } else {
+      navigate('/reports', { replace: true });
+    }
+  };
+
+  return (
+    <Screen title={t('reports.title')} back="/trips" wide>
+      <div className="flex flex-col gap-4 w-full">
+        {/* Thu chi | Phân bổ segmented switch */}
+        <div role="tablist" className="flex bg-muted rounded-full p-1 gap-1 w-full">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isAllocView}
+            onClick={() => switchView('income')}
+            className={cn(
+              'flex-1 min-h-11 rounded-full text-sm font-semibold transition-colors cursor-pointer border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !isAllocView
+                ? 'bg-card text-foreground shadow-xs'
+                : 'bg-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t('alloc.tabIncome')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="alloc-tab"
+            aria-selected={isAllocView}
+            onClick={() => switchView('alloc')}
+            className={cn(
+              'flex-1 min-h-11 rounded-full text-sm font-semibold transition-colors cursor-pointer border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              isAllocView
+                ? 'bg-card text-foreground shadow-xs'
+                : 'bg-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t('alloc.tabAlloc')}
+          </button>
+        </div>
+
+        {isAllocView ? <DistributionTab /> : <IncomeSpendingReport />}
+      </div>
+    </Screen>
+  );
+}
+
+function IncomeSpendingReport(): JSX.Element {
   const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
@@ -72,8 +134,7 @@ export function ReportsScreen(): JSX.Element {
     Boolean(query.walletId) || !query.includeGroups || isTagMode;
 
   return (
-    <Screen title={t('reports.title')} back="/trips" wide>
-      <div className="flex flex-col gap-4 w-full">
+    <>
         {/* Tag filter header line under title */}
         {query.tagId && (
           <div className="flex items-center gap-2">
@@ -285,7 +346,6 @@ export function ReportsScreen(): JSX.Element {
             )}
           </>
         )}
-      </div>
-    </Screen>
+    </>
   );
 }
