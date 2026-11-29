@@ -2047,6 +2047,7 @@ export const vi: Record<MessageKey, string> = {
   'events.leftGroup': 'Nhóm đã rời', // REVIEW
   'events.limitLabel': 'Hạn mức (tùy chọn)', // REVIEW
   'events.save': 'Lưu sự kiện', // REVIEW
+  'events.nameNeeded': 'Đặt tên để lưu', // REVIEW
   'events.stop': 'Dừng', // REVIEW
   'events.stopTitle': 'Dừng {name}?', // REVIEW
   'events.stopConfirm': 'Khoản chi mới sẽ không còn tự vào {name}. Bấm Tiếp tục bất cứ lúc nào.', // REVIEW

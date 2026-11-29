@@ -168,6 +168,61 @@ function stubApis(opts: { events?: EventView[]; rows?: CountedSpendRow[] } = {})
     'GET /api/me/personal/budgets/progress': { today: '2026-11-28', rows },
     'GET /api/me/personal/events': { events },
     'GET /api/me/personal/events/ev-open/rows': { rows },
+    'GET /api/me/personal/report': (() => {
+      const total = rows.reduce((sum, r) => sum + r.amount, 0);
+      const byCat = new Map<string, number>();
+      for (const r of rows) {
+        const cid = r.categoryId ?? 'uncategorized';
+        byCat.set(cid, (byCat.get(cid) ?? 0) + r.amount);
+      }
+      const spendingByCategory = Array.from(byCat.entries()).map(([categoryId, amount]) => {
+        const cat = categories.find((c) => c.id === categoryId);
+        return {
+          categoryId,
+          name: cat?.name ?? 'Khác',
+          icon: cat?.icon ?? null,
+          type: 'expense' as const,
+          amount,
+          percent: total > 0 ? Math.round((amount / total) * 100) : 0,
+          subCategories: [],
+        };
+      });
+      return {
+        period: {
+          mode: 'custom',
+          from: '2026-11-28',
+          to: '2026-11-28',
+          effectiveTo: '2026-11-28',
+          inProgress: true,
+          granularity: 'day',
+          previous: { from: '2026-11-27', to: '2026-11-27', effectiveTo: '2026-11-27' },
+          baselines: [],
+        },
+        currency: 'VND',
+        approximate: false,
+        singleWallet: null,
+        totals: { spent: total, income: 0, net: -total },
+        perCurrency: total > 0 ? [{ currency: 'VND', spent: total, income: 0 }] : [],
+        previousDelta: {
+          previousSpent: 0,
+          previousIncome: 0,
+          spentDiff: total,
+          incomeDiff: 0,
+          spentPct: null,
+          incomePct: null,
+        },
+        baseline3m: null,
+        unratedWallets: [],
+        countedCount: rows.length,
+        hasAnyUnratedOnly: false,
+        healthSeries: [],
+        spendingByCategory,
+        incomeByCategory: [],
+        tags: { expense: [], income: [], hasMultiTagOverlap: false },
+        walletBalance: null,
+        countedRows: [],
+      };
+    })(),
     'POST /api/me/personal/events/tag-shares': { tagged: 0 },
   });
 }

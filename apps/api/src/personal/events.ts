@@ -36,9 +36,11 @@ import {
   isCurrencyCode,
   listCountedSpending,
   uniqueTagName,
+  type CountedSpendRow,
   type CurrencyCode,
   type EventExisting,
   type EventLimitInput,
+  type EventRowsBatchResponse,
   type EventRowsResponse,
   type EventView,
 } from '@cc/core';
@@ -57,6 +59,7 @@ const TX_UPDATE_CHUNK = 50;
 const ID_LOOKUP_CHUNK = 80;
 const TAG_SHARES_LIMIT = 100;
 const EXISTING_APPLY_MAX_IDS = 200;
+const BATCH_ROWS_MAX_IDS = 50;
 
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -552,6 +555,50 @@ export function eventRoutes(): Hono<AppBindings> {
     const db = getDb(c.env);
     const events = await loadUserEvents(db, user.id);
     return c.json({ events }, 200);
+  });
+
+  app.get('/me/personal/events/rows', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const raw = c.req.query('ids') ?? '';
+    const parsed = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    if (parsed.length > BATCH_ROWS_MAX_IDS) {
+      throw new ApiError('VALIDATION', 400, `At most ${BATCH_ROWS_MAX_IDS} ids allowed`);
+    }
+    const uniqueIds = Array.from(new Set(parsed));
+    if (uniqueIds.length === 0) {
+      return c.json({ rows: {} } satisfies EventRowsBatchResponse, 200);
+    }
+
+    const db = getDb(c.env);
+    const events = await db
+      .select({
+        id: personalEvents.id,
+        tagId: personalEvents.tagId,
+      })
+      .from(personalEvents)
+      .where(and(eq(personalEvents.userId, user.id), inArray(personalEvents.id, uniqueIds)))
+      .all();
+
+    const rowsByEvent: Record<string, CountedSpendRow[]> = {};
+    const taggedEvents: { id: string; tagId: string }[] = [];
+    for (const ev of events) {
+      rowsByEvent[ev.id] = [];
+      if (ev.tagId) {
+        taggedEvents.push({ id: ev.id, tagId: ev.tagId });
+      }
+    }
+
+    if (taggedEvents.length > 0) {
+      const allRows = listCountedSpending(await loadReportInput(db, user.id));
+      for (const ev of taggedEvents) {
+        rowsByEvent[ev.id] = allRows.filter((r) => r.tagIds.includes(ev.tagId));
+      }
+    }
+
+    return c.json({ rows: rowsByEvent } satisfies EventRowsBatchResponse, 200);
   });
 
   app.get('/me/personal/events/:id/rows', requirePersonal, async (c) => {

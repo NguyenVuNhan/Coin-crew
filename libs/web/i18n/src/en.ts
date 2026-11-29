@@ -2046,6 +2046,7 @@ export const en = {
   'events.leftGroup': 'Left group',
   'events.limitLabel': 'Limit (optional)',
   'events.save': 'Save event',
+  'events.nameNeeded': 'Name it to save',
   'events.stop': 'Stop',
   'events.stopTitle': 'Stop {name}?',
   'events.stopConfirm': "New expenses won't go into {name} automatically. Tap Resume any time.",

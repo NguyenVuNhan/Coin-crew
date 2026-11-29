@@ -97,6 +97,7 @@ export function EventExistingSheet({
                   {t('events.existingShares', { n: existing.shares.count })}
                 </span>
                 <span className="text-sm font-semibold text-foreground tabular-nums shrink-0">
+                  {/* Group shares are VND-only in CoinCrew (trips and EventExisting.shares carry no currency). */}
                   {formatMoney(existing.shares.total, 'VND')}
                 </span>
               </div>

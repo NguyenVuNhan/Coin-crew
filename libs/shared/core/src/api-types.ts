@@ -1020,6 +1020,10 @@ export interface EventRowsResponse {
   rows: CountedSpendRow[];
 }
 
+export interface EventRowsBatchResponse {
+  rows: Record<string, CountedSpendRow[]>;
+}
+
 export interface EventLimitInput {
   amount: number;
   currency: CurrencyCode;

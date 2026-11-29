@@ -15,14 +15,11 @@ import { useT } from '@cc/web-i18n';
 import { todayLocal } from '@cc/web-util/localDate';
 import { useBudgets } from '@cc/web-data-access/budgets';
 import { useMyGroups } from '@cc/web-data-access/groups';
-import { useCategories } from '@cc/web-data-access/personalMoney';
 import { usePersonalReport } from '@cc/web-data-access/reports';
 import {
-  useEvents,
   useEventSummary,
   useResumeEvent,
   useStartEventNow,
-  useStopEvent,
 } from '@cc/web-data-access/events';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
@@ -40,7 +37,10 @@ import {
   type EventCategoryRow,
 } from '../components/events/EventCategoryBreakdown';
 import { EventExistingSheet } from '../components/events/EventExistingSheet';
-import { formatEventDate, formatEventRange, EventForm } from '../components/events/EventForm';
+import { EventForm } from '../components/events/EventForm';
+import { formatEventDate, formatEventRange } from '../components/events/eventDates';
+import { StopEventModal } from '../components/events/StopEventModal';
+import { budgetUsedPercent, existingItemsCount } from '../components/events/eventMath';
 
 const STATE_PILL_TONE = {
   on: 'accent',
@@ -55,13 +55,18 @@ export function EventDetailScreen(): JSX.Element {
   const t = useT();
   const today = todayLocal();
 
-  const eventsQuery = useEvents({ enabled: Boolean(eventId) });
-  const { event, summary, rows: eventSummaryRows, progress, isPending, error } = useEventSummary(eventId);
+  const {
+    event,
+    summary,
+    rows: eventSummaryRows,
+    progress,
+    isPending,
+    error,
+    refetch: refetchSummary,
+  } = useEventSummary(eventId);
   const budgetsQuery = useBudgets({ enabled: Boolean(event?.budgetId) });
-  const categoriesQuery = useCategories();
   const groupsQuery = useMyGroups({ enabled: Boolean(event && event.groupIds.length > 0) });
 
-  const stopEvent = useStopEvent();
   const resumeEvent = useResumeEvent();
   const startEventNow = useStartEventNow();
 
@@ -73,11 +78,6 @@ export function EventDetailScreen(): JSX.Element {
     eventId: string;
     existing: EventExisting;
   } | null>(null);
-
-  const categoryById = useMemo(
-    () => new Map((categoriesQuery.data?.categories ?? []).map((c) => [c.id, c])),
-    [categoriesQuery.data?.categories],
-  );
 
   const groupNameById = useMemo(
     () => new Map((groupsQuery.data?.items ?? []).map((g) => [g.id, g.name])),
@@ -102,11 +102,7 @@ export function EventDetailScreen(): JSX.Element {
 
   const handleSaved = (res: EventSavedResponse) => {
     setFormOpen(false);
-    const existingCount =
-      res.existing.ownIds !== undefined || res.existing.shareRootIds !== undefined
-        ? (res.existing.ownIds?.length ?? 0) + (res.existing.shareRootIds?.length ?? 0)
-        : res.existing.own.count + res.existing.shares.count;
-    if (existingCount > 0) {
+    if (existingItemsCount(res.existing) > 0) {
       setPendingExisting({ eventId: res.event.id, existing: res.existing });
     }
   };
@@ -156,48 +152,29 @@ export function EventDetailScreen(): JSX.Element {
     [linkFrom, linkTo, event?.tagId],
   );
 
+  const hasTag = Boolean(event?.tagId);
   const reportQuery = usePersonalReport(reportQueryParams, {
-    enabled: Boolean(event?.tagId),
+    enabled: hasTag,
     retryOnFallback: false,
     skipWalletsIfCached: true,
   });
-  const report = event?.tagId ? reportQuery.data : undefined;
+  const report = hasTag ? reportQuery.data : undefined;
   const hasIncome = Boolean(report && report.totals.income > 0);
-  const totalCount = Math.max(summary?.rowIds.length ?? 0, report?.countedCount ?? 0);
-
-  const useReportSpendingCategories = Boolean(
-    report && currencies.length <= 1 && report.spendingByCategory.length > 0,
-  );
+  const totalCount = hasTag ? (report?.countedCount ?? 0) : 0;
 
   const spendingCategoryRows = useMemo<EventCategoryRow[]>(() => {
-    if (useReportSpendingCategories && report) {
-      return report.spendingByCategory.map((item) => ({
-        categoryId: item.categoryId,
-        name:
-          item.categoryId === UNCATEGORIZED_CATEGORY_ID
-            ? t('reports.uncategorized')
-            : item.name,
-        icon: item.icon,
-        amount: item.amount,
-        percent: item.percent,
-      }));
-    }
-    if (!activeSummary) return [];
-    return activeSummary.byCategory.map((item) => {
-      const cat = categoryById.get(item.categoryId);
-      const percent =
-        activeSummary.total > 0
-          ? Math.min(100, Math.round((item.amount / activeSummary.total) * 100))
-          : 0;
-      return {
-        categoryId: item.categoryId,
-        name: cat?.name ?? t('reports.uncategorized'),
-        icon: cat?.icon,
-        amount: item.amount,
-        percent,
-      };
-    });
-  }, [useReportSpendingCategories, report, activeSummary, categoryById, t]);
+    if (!report) return [];
+    return report.spendingByCategory.map((item) => ({
+      categoryId: item.categoryId,
+      name:
+        item.categoryId === UNCATEGORIZED_CATEGORY_ID
+          ? t('reports.uncategorized')
+          : item.name,
+      icon: item.icon,
+      amount: item.amount,
+      percent: item.percent,
+    }));
+  }, [report, t]);
 
   const incomeCategoryRows = useMemo<EventCategoryRow[]>(() => {
     if (!report) return [];
@@ -213,13 +190,8 @@ export function EventDetailScreen(): JSX.Element {
     }));
   }, [report, t]);
 
-  const spendingCategoryCurrency: CurrencyCode =
-    useReportSpendingCategories && report
-      ? report.currency
-      : activeSummary?.currency ?? report?.currency ?? budgetCurrency;
-  const spendingCategoryApproximate = Boolean(useReportSpendingCategories && report?.approximate);
-  const incomeCategoryCurrency: CurrencyCode = report?.currency ?? budgetCurrency;
-  const incomeCategoryApproximate = Boolean(report?.approximate);
+  const reportCurrency: CurrencyCode = report?.currency ?? budgetCurrency;
+  const reportApproximate = Boolean(report?.approximate);
 
   const txHref =
     event && event.tagId
@@ -228,22 +200,17 @@ export function EventDetailScreen(): JSX.Element {
 
   const currentYear = Number(today.slice(0, 4));
 
-  const usedPct =
-    progress && progress.limit > 0
-      ? Math.min(100, Math.round((progress.spent / progress.limit) * 100))
-      : 0;
+  const usedPct = budgetUsedPercent(progress);
   const todayPct =
     progress && state === 'on' ? Math.round(progress.elapsed * 100) : undefined;
   const isOver = Boolean(progress && progress.spent > progress.limit);
   const budgetDiff = progress ? Math.abs(progress.limit - progress.spent) : 0;
 
-  const handleConfirmStop = () => {
-    if (!event || stopEvent.isPending) return;
-    stopEvent.mutate(event.id, {
-      onSuccess: () => {
-        setConfirmStopOpen(false);
-      },
-    });
+  const handleRetry = () => {
+    refetchSummary();
+    if (hasTag) {
+      reportQuery.refetch();
+    }
   };
 
   const handleConfirmResume = () => {
@@ -272,10 +239,7 @@ export function EventDetailScreen(): JSX.Element {
         variant="secondary"
         block
         data-testid="event-stop-button"
-        onClick={() => {
-          stopEvent.reset();
-          setConfirmStopOpen(true);
-        }}
+        onClick={() => setConfirmStopOpen(true)}
       >
         {t('events.stop')}
       </Button>
@@ -329,7 +293,7 @@ export function EventDetailScreen(): JSX.Element {
         {isPending && !event ? (
           <SkeletonList rows={3} />
         ) : error && !event ? (
-          <InlineError error={error} onRetry={() => eventsQuery.refetch()} />
+          <InlineError error={error} onRetry={handleRetry} />
         ) : !event || !state ? (
           <div data-testid="event-not-found">
             <EmptyState
@@ -380,10 +344,10 @@ export function EventDetailScreen(): JSX.Element {
               )}
             </div>
 
-            {isPending && !summary ? (
+            {(isPending && !summary) || (hasTag && reportQuery.isPending && !report) ? (
               <SkeletonList rows={3} />
-            ) : error && !summary ? (
-              <InlineError error={error} onRetry={() => eventsQuery.refetch()} />
+            ) : (error && !summary) || (hasTag && reportQuery.error && !report) ? (
+              <InlineError error={error ?? reportQuery.error} onRetry={handleRetry} />
             ) : totalCount === 0 && !hasIncome ? (
               <>
                 <div
@@ -427,54 +391,20 @@ export function EventDetailScreen(): JSX.Element {
                       {hasIncome ? t('reports.spent') : t('events.total')}
                     </span>
                     <div className="flex flex-col gap-0.5">
-                      {hasIncome && report ? (
-                        currencies.length > 1 ? (
-                          currencies.map((c) => (
-                            <Amount
-                              key={c.currency}
-                              value={c.total}
-                              currency={c.currency}
-                              tone={c.total > 0 ? 'danger' : 'neutral'}
-                              size="xl"
-                            />
-                          ))
-                        ) : (
-                          <Amount
-                            value={report.totals.spent}
-                            currency={report.currency}
-                            approximate={report.approximate}
-                            tone={report.totals.spent > 0 ? 'danger' : 'neutral'}
-                            size="xl"
-                          />
-                        )
-                      ) : currencies.length > 0 ? (
-                        currencies.map((c) => (
-                          <Amount
-                            key={c.currency}
-                            value={c.total}
-                            currency={c.currency}
-                            size="xl"
-                          />
-                        ))
-                      ) : (
-                        <Amount
-                          value={report?.totals.spent ?? 0}
-                          currency={report?.currency ?? budgetCurrency}
-                          approximate={Boolean(report?.approximate)}
-                          size="xl"
-                        />
-                      )}
+                      <Amount
+                        value={report?.totals.spent ?? 0}
+                        currency={reportCurrency}
+                        approximate={reportApproximate}
+                        tone={
+                          hasIncome
+                            ? (report?.totals.spent ?? 0) > 0
+                              ? 'danger'
+                              : 'neutral'
+                            : undefined
+                        }
+                        size="xl"
+                      />
                     </div>
-                    {summary?.approxVnd !== null && summary?.approxVnd !== undefined && (
-                      <p
-                        data-testid="event-approx"
-                        className="m-0 text-sm text-muted-foreground tabular-nums"
-                      >
-                        {t('events.approx', {
-                          amount: formatMoney(summary.approxVnd, 'VND'),
-                        })}
-                      </p>
-                    )}
                     {hasIncome && report && (
                       <div
                         data-testid="event-income-net"
@@ -608,15 +538,10 @@ export function EventDetailScreen(): JSX.Element {
                   spending={spendingCategoryRows}
                   income={incomeCategoryRows}
                   hasIncome={hasIncome}
-                  spendingCurrency={spendingCategoryCurrency}
-                  incomeCurrency={incomeCategoryCurrency}
-                  spendingApproximate={spendingCategoryApproximate}
-                  incomeApproximate={incomeCategoryApproximate}
-                  currencySymbolSuffix={
-                    currencies.length > 1 && activeSummary
-                      ? CURRENCIES[activeSummary.currency].symbol
-                      : undefined
-                  }
+                  spendingCurrency={reportCurrency}
+                  incomeCurrency={reportCurrency}
+                  spendingApproximate={reportApproximate}
+                  incomeApproximate={reportApproximate}
                 />
 
                 {/* Breakdown: By day */}
@@ -672,41 +597,11 @@ export function EventDetailScreen(): JSX.Element {
         />
       )}
 
-      {event && state === 'on' && (
-        <Modal
-          open={confirmStopOpen}
-          onClose={() => setConfirmStopOpen(false)}
-          title={t('events.stopTitle', { name: event.name })}
-        >
-          <div className="flex flex-col gap-4" data-testid="event-stop-confirm-modal">
-            <p className="m-0 text-sm text-foreground">
-              {t('events.stopConfirm', { name: event.name })}
-            </p>
-            {stopEvent.error && <InlineError error={stopEvent.error} />}
-            <div className="flex flex-col gap-2">
-              <Button
-                type="button"
-                variant="primary"
-                block
-                loading={stopEvent.isPending}
-                data-testid="event-stop-confirm"
-                onClick={handleConfirmStop}
-              >
-                {t('events.stopAction')}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                block
-                disabled={stopEvent.isPending}
-                onClick={() => setConfirmStopOpen(false)}
-              >
-                {t('common.cancel')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      <StopEventModal
+        open={confirmStopOpen}
+        event={event && state === 'on' ? event : null}
+        onClose={() => setConfirmStopOpen(false)}
+      />
 
       {event && canResume && (
         <Modal

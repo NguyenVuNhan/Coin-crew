@@ -11,13 +11,13 @@ import {
 import { todayLocal } from '@cc/web-util/localDate';
 import { useT } from '@cc/web-i18n';
 import { useBudgetsProgress } from '@cc/web-data-access/budgets';
-import { useEvents, useEventSummary, useStopEvent } from '@cc/web-data-access/events';
+import { useEvents, useEventSummary } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
-import { InlineError } from '@cc/web-ui/components/InlineError';
-import { Modal } from '@cc/web-ui/components/Modal';
 import { cn } from '@cc/web-ui/lib/utils';
 import { BudgetBar } from '../budgets/BudgetBar';
+import { StopEventModal } from './StopEventModal';
+import { budgetUsedPercent } from './eventMath';
 
 type FeaturedEvents =
   | { kind: 'many'; events: EventView[] }
@@ -73,17 +73,7 @@ export function BookEventRow(): JSX.Element {
   const activeState = activeEvent && singleFeatured ? singleFeatured.state : null;
   const canStop = Boolean(activeEvent && activeState === 'on');
 
-  const stopEvent = useStopEvent();
   const [confirmStopOpen, setConfirmStopOpen] = useState(false);
-
-  const handleConfirmStop = () => {
-    if (!activeEvent || stopEvent.isPending) return;
-    stopEvent.mutate(activeEvent.id, {
-      onSuccess: () => {
-        setConfirmStopOpen(false);
-      },
-    });
-  };
 
   const hasBudget = Boolean(activeEvent?.budgetId);
   const budgetsProgress = useBudgetsProgress({ enabled: hasBudget });
@@ -166,14 +156,7 @@ export function BookEventRow(): JSX.Element {
   }
 
   const showBar = activeState === 'on' && activeEvent?.budgetId !== null && progress !== null;
-  const usedPct =
-    showBar && progress
-      ? progress.limit > 0
-        ? Math.min(100, Math.round((progress.spent / progress.limit) * 100))
-        : progress.spent > 0
-          ? 100
-          : 0
-      : 0;
+  const usedPct = showBar ? budgetUsedPercent(progress) : 0;
   const todayPct = showBar && progress ? Math.round(progress.elapsed * 100) : undefined;
   const isOver = Boolean(showBar && progress && progress.spent > progress.limit);
 
@@ -227,47 +210,16 @@ export function BookEventRow(): JSX.Element {
             variant="secondary"
             data-testid="book-event-stop"
             aria-label={`${t('events.stop')} ${activeEvent.name}`}
-            onClick={() => {
-              stopEvent.reset();
-              setConfirmStopOpen(true);
-            }}
+            onClick={() => setConfirmStopOpen(true)}
             className="min-h-11 shrink-0 rounded-full px-4 text-xs"
           >
             {t('events.stop')}
           </Button>
-          <Modal
+          <StopEventModal
             open={confirmStopOpen}
+            event={activeEvent}
             onClose={() => setConfirmStopOpen(false)}
-            title={t('events.stopTitle', { name: activeEvent.name })}
-          >
-            <div className="flex flex-col gap-4" data-testid="event-stop-confirm-modal">
-              <p className="m-0 text-sm text-foreground">
-                {t('events.stopConfirm', { name: activeEvent.name })}
-              </p>
-              {stopEvent.error && <InlineError error={stopEvent.error} />}
-              <div className="flex flex-col gap-2">
-                <Button
-                  type="button"
-                  variant="primary"
-                  block
-                  loading={stopEvent.isPending}
-                  data-testid="event-stop-confirm"
-                  onClick={handleConfirmStop}
-                >
-                  {t('events.stopAction')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  block
-                  disabled={stopEvent.isPending}
-                  onClick={() => setConfirmStopOpen(false)}
-                >
-                  {t('common.cancel')}
-                </Button>
-              </div>
-            </div>
-          </Modal>
+          />
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { type JSX } from "react";
+import { useRef, type JSX } from "react";
 import { useT } from "@cc/web-i18n";
 import type { MessageKey } from "@cc/web-i18n/en";
 import { Icon } from "@cc/web-ui/components/icons";
@@ -39,13 +39,16 @@ export interface EventDateRowProps {
   disabled?: boolean;
   max?: string;
   allowClear?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
   onChange: (next: string) => void;
 }
 
 /**
  * One-line date row: label on the left, the date (or what an empty date means) on the right.
- * The whole row is the tap target: a transparent native date input covers it, so phones open
- * their own picker and tests can fill it. A set date gets a 44px clear button; an empty one a chevron.
+ * On phones (<640px) the whole row is the tap target with a transparent native date input so mobile
+ * opens its picker. From sm (640px) up, the native date input is visible and directly editable.
+ * A set date gets a 44px clear button after the input in DOM order; an empty one a chevron on phones.
  */
 export function EventDateRow({
   id,
@@ -56,9 +59,12 @@ export function EventDateRow({
   disabled = false,
   max,
   allowClear = false,
+  invalid = false,
+  describedBy,
   onChange,
 }: EventDateRowProps): JSX.Element {
   const t = useT();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const hasValue = YMD_RE.test(value);
   const showClear = allowClear && hasValue && !disabled;
 
@@ -83,7 +89,7 @@ export function EventDateRow({
         <span
           data-testid={`${testId}-display`}
           className={cn(
-            "text-sm tabular-nums truncate",
+            "text-sm tabular-nums truncate sm:hidden",
             hasValue
               ? "font-semibold text-foreground"
               : "text-muted-foreground",
@@ -95,46 +101,57 @@ export function EventDateRow({
           <Icon
             name="chevronRight"
             size={16}
-            className="text-muted-foreground shrink-0"
+            className="text-muted-foreground shrink-0 sm:hidden"
           />
         )}
+
+        <Input
+          ref={inputRef}
+          id={id}
+          type="date"
+          data-testid={testId}
+          disabled={disabled}
+          max={max}
+          aria-label={label}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          value={value}
+          onClick={(e) => {
+            if (disabled) return;
+            try {
+              e.currentTarget.showPicker?.();
+            } catch {
+              /* iOS opens it natively from the tap */
+            }
+          }}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(
+            "absolute inset-0 h-full w-full min-w-0 opacity-0 appearance-none border-0 rounded-none p-0 m-0 text-base shadow-none",
+            "sm:static sm:inset-auto sm:h-11 sm:w-auto sm:opacity-100 sm:appearance-auto sm:bg-transparent sm:px-2 sm:text-sm sm:tabular-nums sm:text-right sm:focus-visible:ring-0",
+            hasValue
+              ? "sm:font-semibold sm:text-foreground"
+              : "sm:text-muted-foreground",
+            disabled
+              ? "cursor-not-allowed pointer-events-none"
+              : "cursor-pointer",
+          )}
+        />
+
         {showClear && (
           <button
             type="button"
             data-testid={`${testId}-clear`}
-            aria-label={t("events.clearDate")}
-            onClick={() => onChange("")}
+            aria-label={`${t("events.clearDate")} ${label}`}
+            onClick={() => {
+              onChange("");
+              inputRef.current?.focus();
+            }}
             className="relative z-10 size-11 shrink-0 inline-flex items-center justify-center rounded-full bg-transparent border-0 text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icon name="x" size={16} />
           </button>
         )}
       </span>
-
-      <Input
-        id={id}
-        type="date"
-        data-testid={testId}
-        disabled={disabled}
-        max={max}
-        aria-label={label}
-        value={value}
-        onClick={(e) => {
-          if (disabled) return;
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {
-            /* iOS opens it natively from the tap */
-          }
-        }}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          "absolute inset-0 h-full w-full min-w-0 opacity-0 appearance-none border-0 rounded-none p-0 m-0 text-base shadow-none",
-          disabled
-            ? "cursor-not-allowed pointer-events-none"
-            : "cursor-pointer",
-        )}
-      />
     </div>
   );
 }

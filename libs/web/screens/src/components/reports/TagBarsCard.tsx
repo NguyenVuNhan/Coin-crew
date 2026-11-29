@@ -15,12 +15,12 @@ import { useEvents } from '@cc/web-data-access/events';
 import { todayLocal } from '@cc/web-util/localDate';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Card } from '@cc/web-ui/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Button } from '@cc/web-ui/components/ui/button';
 import { cn } from '@cc/web-ui/lib/utils';
 import { buildTagReportUrl, buildTransactionsTagUrl } from './reportUrl';
-import { formatEventShortDates } from '../events/EventForm';
+import { formatEventShortDates } from '../events/eventDates';
 
 export interface TagBarsCardProps {
   tags: ReportData['tags'];
@@ -85,31 +85,8 @@ function TagBarsCardContent({
   const maxAmount = Math.max(1, ...filtered.map((item) => item.amount));
   const approxPrefix = approximate ? '≈ ' : '';
 
-  return (
-    <Card className="p-4 rounded-xl bg-card border border-border shadow-none ring-0 flex flex-col gap-3 w-full text-card-foreground">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-heading text-base font-semibold text-foreground">
-          {t('reports.tagsTitle')}
-        </h3>
-        <Tabs
-          value={side}
-          onValueChange={(v) => {
-            setSide(v as 'expense' | 'income');
-            setExpanded(false);
-            setSearch('');
-          }}
-        >
-          <TabsList className="group-data-horizontal/tabs:h-auto min-h-11 p-1">
-            <TabsTrigger value="expense" className="min-h-11 px-3">
-              {t('reports.tabExpense')}
-            </TabsTrigger>
-            <TabsTrigger value="income" className="min-h-11 px-3">
-              {t('reports.tabIncome')}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-
+  const panelContent = (
+    <>
       {activeList.length > 6 && (
         <div className="pt-1">
           <Input
@@ -215,6 +192,51 @@ function TagBarsCardContent({
           {t('reports.tagsMultiOverlapNote')}
         </p>
       )}
+    </>
+  );
+
+  return (
+    <Card className="p-4 rounded-xl bg-card border border-border shadow-none ring-0 flex flex-col gap-3 w-full text-card-foreground">
+      <Tabs
+        value={side}
+        onValueChange={(v) => {
+          setSide(v as 'expense' | 'income');
+          setExpanded(false);
+          setSearch('');
+        }}
+        className="flex flex-col gap-3 w-full"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-heading text-base font-semibold text-foreground">
+            {t('reports.tagsTitle')}
+          </h3>
+          <TabsList className="group-data-horizontal/tabs:h-auto min-h-11 p-1">
+            <TabsTrigger value="expense" className="min-h-11 min-w-11 px-3">
+              {t('reports.tabExpense')}
+            </TabsTrigger>
+            <TabsTrigger value="income" className="min-h-11 min-w-11 px-3">
+              {t('reports.tabIncome')}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent
+          value="expense"
+          forceMount
+          hidden={side !== 'expense'}
+          className="flex flex-col gap-3"
+        >
+          {side === 'expense' && panelContent}
+        </TabsContent>
+        <TabsContent
+          value="income"
+          forceMount
+          hidden={side !== 'income'}
+          className="flex flex-col gap-3"
+        >
+          {side === 'income' && panelContent}
+        </TabsContent>
+      </Tabs>
     </Card>
   );
 }

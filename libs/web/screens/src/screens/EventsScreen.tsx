@@ -9,12 +9,13 @@ import {
   type EventExisting,
   type EventSavedResponse,
   type EventState,
+  type EventSummary,
   type EventView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { todayLocal } from '@cc/web-util/localDate';
 import { useBudgetsProgress } from '@cc/web-data-access/budgets';
-import { useEvents, useEventSummary } from '@cc/web-data-access/events';
+import { useEvents, useEventSummaries } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -23,13 +24,16 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
 import { BudgetBar } from '../components/budgets/BudgetBar';
 import { EventExistingSheet } from '../components/events/EventExistingSheet';
-import { formatEventRange, EventForm } from '../components/events/EventForm';
+import { EventForm } from '../components/events/EventForm';
+import { formatEventRange } from '../components/events/eventDates';
+import { budgetUsedPercent, existingItemsCount } from '../components/events/eventMath';
 
 interface EventRowItem {
   event: EventView;
   state: EventState;
   progress: BudgetProgress | null;
   budgetDef: BudgetDef | null;
+  summary: EventSummary | null;
 }
 
 function EventRow({
@@ -37,10 +41,11 @@ function EventRow({
   state,
   progress,
   budgetDef,
+  summary,
+  isPending,
   today,
-}: EventRowItem & { today: string }): JSX.Element {
+}: EventRowItem & { isPending: boolean; today: string }): JSX.Element {
   const t = useT();
-  const { summary, isPending } = useEventSummary(event.id);
 
   const firstCurrency = summary?.currencies[0] ?? null;
   const totalText = firstCurrency
@@ -49,10 +54,7 @@ function EventRow({
   const currentYear = Number(today.slice(0, 4));
   const rangeText = formatEventRange(event.start, event.end, { currentYear, t });
 
-  const usedPct =
-    progress && progress.limit > 0
-      ? Math.min(100, Math.round((progress.spent / progress.limit) * 100))
-      : 0;
+  const usedPct = budgetUsedPercent(progress);
   const todayPct = progress ? Math.round(progress.elapsed * 100) : undefined;
 
   let endingNode: JSX.Element | null = null;
@@ -120,11 +122,13 @@ function EventSection({
   testId,
   heading,
   items,
+  isPending,
   today,
 }: {
   testId: string;
   heading: string;
   items: EventRowItem[];
+  isPending: boolean;
   today: string;
 }): JSX.Element | null {
   if (items.length === 0) return null;
@@ -136,7 +140,7 @@ function EventSection({
       </div>
       <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
         {items.map((item) => (
-          <EventRow key={item.event.id} {...item} today={today} />
+          <EventRow key={item.event.id} {...item} isPending={isPending} today={today} />
         ))}
       </div>
     </section>
@@ -158,6 +162,8 @@ export function EventsScreen(): JSX.Element {
   } | null>(null);
 
   const events = eventsQuery.data?.events ?? [];
+  const eventIds = useMemo(() => events.map((e) => e.id), [events]);
+  const { summaries, isPending: summariesPending } = useEventSummaries(eventIds);
 
   const progressByBudgetId = useMemo(() => {
     const map = new Map<string, BudgetProgress>();
@@ -190,8 +196,9 @@ export function EventsScreen(): JSX.Element {
       const state = eventState(event, today);
       const progress = event.budgetId ? progressByBudgetId.get(event.budgetId) ?? null : null;
       const budgetDef = event.budgetId ? budgetDefById.get(event.budgetId) ?? null : null;
+      const summary = summaries[event.id] ?? null;
 
-      const item: EventRowItem = { event, state, progress, budgetDef };
+      const item: EventRowItem = { event, state, progress, budgetDef, summary };
       if (state === 'on') on.push(item);
       else if (state === 'upcoming') upcoming.push(item);
       else done.push(item);
@@ -203,15 +210,11 @@ export function EventsScreen(): JSX.Element {
     );
 
     return { on, upcoming, done };
-  }, [events, today, progressByBudgetId, budgetDefById]);
+  }, [events, today, progressByBudgetId, budgetDefById, summaries]);
 
   const handleSaved = (res: EventSavedResponse) => {
     setFormOpen(false);
-    const totalExisting =
-      res.existing.ownIds !== undefined || res.existing.shareRootIds !== undefined
-        ? (res.existing.ownIds?.length ?? 0) + (res.existing.shareRootIds?.length ?? 0)
-        : res.existing.own.count + res.existing.shares.count;
-    if (totalExisting > 0) {
+    if (existingItemsCount(res.existing) > 0) {
       setPendingExisting({ eventId: res.event.id, existing: res.existing });
     } else {
       navigate(`/events/${encodeURIComponent(res.event.id)}`);
@@ -275,18 +278,21 @@ export function EventsScreen(): JSX.Element {
               testId="events-section-on"
               heading={t('events.sectionOn')}
               items={sections.on}
+              isPending={summariesPending}
               today={today}
             />
             <EventSection
               testId="events-section-upcoming"
               heading={t('events.sectionUpcoming')}
               items={sections.upcoming}
+              isPending={summariesPending}
               today={today}
             />
             <EventSection
               testId="events-section-done"
               heading={t('events.sectionDone')}
               items={sections.done}
+              isPending={summariesPending}
               today={today}
             />
           </>

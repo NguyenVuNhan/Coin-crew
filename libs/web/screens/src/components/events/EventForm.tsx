@@ -35,6 +35,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CurrencyBadge } from '../CurrencyBadge';
 import { parseYmd } from '../budgets/budgetLabels';
+import { formatEventDate } from './eventDates';
 import { EventDateRow } from './EventDateRow';
 import { EventGroupPicker } from './EventGroupPicker';
 
@@ -54,38 +55,6 @@ function formatMinorInput(minor: number, currency: CurrencyCode): string {
   const whole = Math.floor(abs / 100);
   const frac = abs % 100;
   return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, '0')}`;
-}
-
-export function formatEventDate(ymd: string, currentYear: number): string {
-  const [y, m, d] = parseYmd(ymd);
-  return y === currentYear ? `${d}/${m}` : `${d}/${m}/${y}`;
-}
-
-export function formatEventShortDates(
-  start: string,
-  end: string | null,
-  currentYear: number,
-): string {
-  const startText = formatEventDate(start, currentYear);
-  if (end === null || end === start) {
-    return startText;
-  }
-  return `${startText} \u2013 ${formatEventDate(end, currentYear)}`;
-}
-
-export function formatEventRange(
-  start: string,
-  end: string | null,
-  opts: { currentYear: number; t: ReturnType<typeof useT> },
-): string {
-  const startText = formatEventDate(start, opts.currentYear);
-  if (end === null) {
-    return opts.t('events.openRange', { date: startText });
-  }
-  if (end === start) {
-    return startText;
-  }
-  return `${startText} \u2013 ${formatEventDate(end, opts.currentYear)}`;
 }
 
 export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JSX.Element {
@@ -137,11 +106,15 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
   }, [event?.budgetId, budgetsQuery.data?.budgets]);
 
   const nameId = useId();
+  const nameNeededId = useId();
   const startId = useId();
   const endId = useId();
+  const rangeErrorId = useId();
   const countsFromId = useId();
+  const groupsLabelId = useId();
   const limitId = useId();
   const limitErrorId = useId();
+  const currencyLabelId = useId();
 
   const [name, setName] = useState(() => event?.name ?? '');
   const [start, setStart] = useState(() => event?.start ?? '');
@@ -243,6 +216,10 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
   }, [countsFromTouched, countsFrom, effectiveStart, today]);
 
   const trimmedName = name.trim();
+  const showNameNeeded = trimmedName.length === 0;
+  const countsFromLineText = t('events.countsFromLine', {
+    date: formatEventDate(effectiveCountsFrom, Number(today.slice(0, 4))),
+  });
   const datesOrderValid = !hasEnd || effectiveStart <= end;
   const showRangeError = hasEnd && effectiveStart > end;
   const countsFromValid =
@@ -401,6 +378,8 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                 testId="event-form-end"
                 disabled={isStopped}
                 allowClear
+                invalid={showRangeError}
+                describedBy={showRangeError ? rangeErrorId : undefined}
                 onChange={(nextEnd) => setEnd(nextEnd)}
               />
               {!hasEnd && (
@@ -415,6 +394,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
 
             {showRangeError && (
               <div
+                id={rangeErrorId}
                 role="alert"
                 data-testid="event-form-range-error"
                 className="text-sm text-danger"
@@ -430,14 +410,11 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                   type="button"
                   data-testid="event-form-counts-from-toggle"
                   aria-expanded={countsFromOpen}
+                  aria-controls={countsFromOpen ? countsFromId : undefined}
                   onClick={() => setCountsFromOpen((v) => !v)}
                   className="min-h-11 px-1 flex items-center gap-1.5 text-left text-xs text-muted-foreground bg-transparent border-0 cursor-pointer rounded-xl hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span>
-                    {t('events.countsFromLine', {
-                      date: formatEventDate(effectiveCountsFrom, Number(today.slice(0, 4))),
-                    })}
-                  </span>
+                  <span>{countsFromLineText}</span>
                   <Icon name="edit" size={14} className="text-primary shrink-0" />
                 </button>
 
@@ -448,6 +425,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                       data-testid="event-form-counts-from"
                       type="date"
                       max={start}
+                      aria-label={countsFromLineText}
                       className="fsl-input text-base min-h-11 tabular-nums"
                       value={effectiveCountsFrom}
                       onChange={(e) => {
@@ -463,10 +441,14 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
 
           {/* Groups */}
           <div className="fsl-field flex flex-col gap-1.5">
-            <Label className="text-sm font-semibold text-muted-foreground">
+            <Label id={groupsLabelId} className="text-sm font-semibold text-muted-foreground">
               {t('events.groupsLabel')}
             </Label>
-            <div className="rounded-xl border border-border bg-card px-3 py-2 flex flex-wrap items-center gap-2 min-h-11">
+            <div
+              role="group"
+              aria-labelledby={groupsLabelId}
+              className="rounded-xl border border-border bg-card px-3 py-2 flex flex-wrap items-center gap-2 min-h-11"
+            >
               {groupIds.map((gid) => {
                 const knownName = groupNameById.get(gid);
                 const groupsLoading = groupsQuery.isPending && !groupsQuery.data;
@@ -476,7 +458,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                     key={gid}
                     tone="accent"
                     data-testid={`event-form-group-chip-${gid}`}
-                    className="gap-0.5 py-0 pl-3 pr-0"
+                    className="gap-0.5 py-0 pl-3 pr-0 overflow-visible"
                   >
                     {knownName ? (
                       <span>{knownName}</span>
@@ -524,6 +506,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                   inputMode="text"
                   autoComplete="off"
                   className="fsl-input fsl-input--amount text-base min-h-11 font-semibold tabular-nums"
+                  aria-invalid={showLimitError || undefined}
                   aria-describedby={showLimitError ? limitErrorId : undefined}
                   value={limitText}
                   onChange={(e) => {
@@ -548,10 +531,14 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
 
               {showCurrencyPicker && (
                 <div className="fsl-field flex flex-col gap-1.5" data-testid="event-form-currency">
-                  <Label className="text-sm font-semibold text-muted-foreground">
+                  <Label id={currencyLabelId} className="text-sm font-semibold text-muted-foreground">
                     {t('budgets.formCurrency')}
                   </Label>
-                  <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+                  <div
+                    role="group"
+                    aria-labelledby={currencyLabelId}
+                    className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden"
+                  >
                     {availableCurrencies.map((code) => {
                       const info = CURRENCIES[code];
                       const selected = effectiveCurrency === code;
@@ -602,10 +589,20 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
               block
               loading={isPending}
               disabled={!canSubmit || isPending}
+              aria-describedby={showNameNeeded ? nameNeededId : undefined}
               data-testid="event-form-submit"
             >
               {t('events.save')}
             </Button>
+            {showNameNeeded && (
+              <p
+                id={nameNeededId}
+                data-testid="event-form-name-needed"
+                className="m-0 mt-1.5 text-center text-xs text-muted-foreground"
+              >
+                {t('events.nameNeeded')}
+              </p>
+            )}
           </div>
 
           {isEdit && (

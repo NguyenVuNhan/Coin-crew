@@ -124,7 +124,7 @@ export function ResponsiveSheet({
             {dismissible && (
               <Button
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label={t("common.close")}
                 onClick={() => onOpenChange(false)}
               >
@@ -160,7 +160,7 @@ export function ResponsiveSheet({
           {dismissible && (
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label={t("common.close")}
               onClick={() => onOpenChange(false)}
             >

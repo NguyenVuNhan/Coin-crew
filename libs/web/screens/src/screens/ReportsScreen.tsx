@@ -22,7 +22,7 @@ import { HealthTrendCard } from '../components/reports/HealthTrendCard';
 import { CategoryPiesCard } from '../components/reports/CategoryPiesCard';
 import { TagBarsCard } from '../components/reports/TagBarsCard';
 import { WalletBalanceCard } from '../components/reports/WalletBalanceCard';
-import { formatEventShortDates } from '../components/events/EventForm';
+import { formatEventShortDates } from '../components/events/eventDates';
 import {
   buildReportSearch,
   parseReportQueryFromSearch,
@@ -80,13 +80,13 @@ export function ReportsScreen(): JSX.Element {
             <Pill
               tone="accent"
               data-testid="reports-tag-filter-pill"
-              className="gap-0.5 py-0 pl-3 pr-0"
+              className="gap-0.5 py-0 pl-3 pr-0 overflow-visible"
             >
               {activeEvent ? (
                 <span className="inline-flex items-center gap-1.5 min-w-0">
                   <Icon name="calendar" size={14} className="shrink-0" />
                   <span className="truncate">{activeEvent.name}</span>
-                  <span className="text-secondary-foreground/75 font-normal tabular-nums shrink-0">
+                  <span className="text-secondary-foreground font-normal tabular-nums shrink-0">
                     {`· ${formatEventShortDates(activeEvent.start, activeEvent.end, currentYear)}`}
                   </span>
                 </span>
@@ -101,7 +101,7 @@ export function ReportsScreen(): JSX.Element {
                 type="button"
                 aria-label={t('reports.tagFilterClear')}
                 onClick={() => updateQuery({ ...query, tagId: undefined })}
-                className="inline-flex items-center justify-center min-h-11 min-w-11 -my-2 rounded-full bg-transparent border-0 text-secondary-foreground hover:bg-muted cursor-pointer p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex items-center justify-center size-11 -my-2 rounded-full bg-transparent border-0 text-secondary-foreground hover:bg-muted cursor-pointer p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon name="x" size={14} />
               </button>

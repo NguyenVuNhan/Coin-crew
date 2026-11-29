@@ -129,7 +129,7 @@ describe('trip mode final fixes (screens)', () => {
 
     globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith('/api/me/personal/events/tr-done/rows')) {
+      if (url.includes('/api/me/personal/events/rows?')) {
         return rowsPromise;
       }
       if (url.endsWith('/api/me/personal/events')) {
@@ -166,8 +166,8 @@ describe('trip mode final fixes (screens)', () => {
     expect(row.querySelector('.fsl-skeleton')).not.toBeNull();
     expect(row.textContent).not.toContain('0₫');
 
-    // Resolve /events/tr-done/rows with real total
-    resolveRows(jsonRes({ rows: serverRows }));
+    // Resolve /events/rows with real total
+    resolveRows(jsonRes({ rows: { 'tr-done': serverRows } }));
 
     await waitFor(() => {
       expect(row.querySelector('.fsl-skeleton')).toBeNull();

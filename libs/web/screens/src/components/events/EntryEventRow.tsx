@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useEffect, useRef, type JSX } from 'react';
 import type { EventMatch } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -21,6 +21,23 @@ export function EntryEventRow({
   testId = 'entry-event-row',
 }: EntryEventRowProps): JSX.Element | null {
   const t = useT();
+  const removeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const addBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocusRef = useRef<'on' | 'off' | null>(null);
+
+  useEffect(() => {
+    if (!match) {
+      pendingFocusRef.current = null;
+      return;
+    }
+    if (pendingFocusRef.current === 'on' && on) {
+      pendingFocusRef.current = null;
+      removeBtnRef.current?.focus();
+    } else if (pendingFocusRef.current === 'off' && !on) {
+      pendingFocusRef.current = null;
+      addBtnRef.current?.focus();
+    }
+  }, [match, on]);
 
   if (!match) return null;
 
@@ -44,9 +61,13 @@ export function EntryEventRow({
           </span>
         </span>
         <button
+          ref={removeBtnRef}
           type="button"
           aria-label={t('events.entryRemove', { name })}
-          onClick={() => onToggle(false)}
+          onClick={() => {
+            pendingFocusRef.current = 'off';
+            onToggle(false);
+          }}
           className="size-11 -mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 cursor-pointer border-0 bg-transparent transition-colors motion-reduce:transition-none"
         >
           <span
@@ -62,9 +83,13 @@ export function EntryEventRow({
 
   return (
     <button
+      ref={addBtnRef}
       type="button"
       data-testid={testId}
-      onClick={() => onToggle(true)}
+      onClick={() => {
+        pendingFocusRef.current = 'on';
+        onToggle(true);
+      }}
       className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 bg-card text-left text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset border-0 cursor-pointer transition-colors motion-reduce:transition-none"
     >
       <span className="flex items-center gap-2.5 min-w-0">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   useMutation,
   useQuery,
@@ -14,6 +14,7 @@ import {
   type BudgetProgress,
   type CountedSpendRow,
   type CreateEventInput,
+  type EventRowsBatchResponse,
   type EventRowsResponse,
   type EventSavedResponse,
   type EventsResponse,
@@ -281,6 +282,7 @@ export function useEventShareSync(): void {
 }
 
 const EMPTY_ROWS: CountedSpendRow[] = [];
+const BATCH_ROWS_MAX_IDS = 50;
 
 /** Computes a trip's spending summary from local copy (or server fallback) and linked budget progress. */
 export function useEventSummary(id: string): {
@@ -290,7 +292,9 @@ export function useEventSummary(id: string): {
   progress: BudgetProgress | null;
   isPending: boolean;
   error: unknown;
+  refetch: () => void;
 } {
+  const queryClient = useQueryClient();
   const enabled = Boolean(id);
   const eventsQuery = useEvents({ enabled });
   const event = useMemo(
@@ -316,7 +320,6 @@ export function useEventSummary(id: string): {
     queryFn: () =>
       apiFetch<EventRowsResponse>(`/api/me/personal/events/${encodeURIComponent(id)}/rows`),
     enabled: eventRowsEnabled,
-    retry: false,
   });
 
   let rows: CountedSpendRow[];
@@ -395,6 +398,15 @@ export function useEventSummary(id: string): {
     (hasBudget ? budgetsProgress.error : null) ??
     null;
 
+  const refetch = useCallback(() => {
+    void eventsQuery.refetch();
+    if (eventRowsEnabled) {
+      void eventRowsQuery.refetch();
+    }
+    void walletsQuery.refetch();
+    void queryClient.refetchQueries({ queryKey: PERSONAL_BUDGETS_KEY });
+  }, [eventsQuery, eventRowsEnabled, eventRowsQuery, walletsQuery, queryClient]);
+
   return {
     event,
     summary,
@@ -402,5 +414,156 @@ export function useEventSummary(id: string): {
     progress,
     isPending,
     error,
+    refetch,
+  };
+}
+
+/** Computes spending summaries for multiple events in one batched rows request (or locally in copy mode). */
+export function useEventSummaries(ids: string[]): {
+  summaries: Record<string, EventSummary>;
+  isPending: boolean;
+  error: unknown;
+  refetch: () => void;
+} {
+  const queryClient = useQueryClient();
+  const uniqueIds = useMemo(() => Array.from(new Set(ids.filter(Boolean))), [ids]);
+  const enabled = uniqueIds.length > 0;
+
+  const eventsQuery = useEvents({ enabled });
+  const matchedEvents = useMemo(() => {
+    const list = eventsQuery.data?.events;
+    if (!list || uniqueIds.length === 0) return [];
+    const byId = new Map(list.map((e) => [e.id, e]));
+    const out: EventView[] = [];
+    for (const id of uniqueIds) {
+      const ev = byId.get(id);
+      if (ev) out.push(ev);
+    }
+    return out;
+  }, [eventsQuery.data, uniqueIds]);
+
+  const taggedIds = useMemo(
+    () => matchedEvents.filter((e) => e.tagId !== null).map((e) => e.id),
+    [matchedEvents],
+  );
+  const taggedIdsKey = useMemo(() => [...taggedIds].sort().join(','), [taggedIds]);
+
+  const {
+    source,
+    rows: sourceRows,
+    categories,
+    isPending: sourcePending,
+    error: sourceError,
+  } = useBudgetsSource({
+    enabled,
+    allowServerFallback: true,
+  });
+
+  const batchRowsEnabled = enabled && source === 'server' && taggedIds.length > 0;
+  const batchRowsQuery = useQuery<EventRowsBatchResponse, ApiClientError>({
+    queryKey: [...PERSONAL_EVENTS_KEY, 'rows', taggedIdsKey],
+    queryFn: async () => {
+      if (taggedIds.length <= BATCH_ROWS_MAX_IDS) {
+        const qs = taggedIds.map((id) => encodeURIComponent(id)).join(',');
+        return apiFetch<EventRowsBatchResponse>(`/api/me/personal/events/rows?ids=${qs}`);
+      }
+      const merged: Record<string, CountedSpendRow[]> = {};
+      for (let i = 0; i < taggedIds.length; i += BATCH_ROWS_MAX_IDS) {
+        const chunkIds = taggedIds.slice(i, i + BATCH_ROWS_MAX_IDS);
+        const qs = chunkIds.map((id) => encodeURIComponent(id)).join(',');
+        const res = await apiFetch<EventRowsBatchResponse>(
+          `/api/me/personal/events/rows?ids=${qs}`,
+        );
+        Object.assign(merged, res.rows);
+      }
+      return { rows: merged };
+    },
+    enabled: batchRowsEnabled,
+  });
+
+  const walletsQuery = useWalletDetails({ enabled });
+  const wallets = walletsQuery.data?.wallets;
+
+  let rowsByEvent: Record<string, CountedSpendRow[]> | null = null;
+  let sharedRows: CountedSpendRow[] | null = null;
+  let rowsPending: boolean;
+  let rowsError: ApiClientError | null;
+
+  if (!enabled) {
+    sharedRows = EMPTY_ROWS;
+    rowsPending = false;
+    rowsError = null;
+  } else if (source === 'copy') {
+    sharedRows = sourceRows;
+    rowsPending = sourcePending;
+    rowsError = sourceError;
+  } else if (source === 'pending') {
+    sharedRows = EMPTY_ROWS;
+    rowsPending = true;
+    rowsError = sourceError;
+  } else if (eventsQuery.isPending) {
+    sharedRows = EMPTY_ROWS;
+    rowsPending = true;
+    rowsError = null;
+  } else if (taggedIds.length === 0) {
+    sharedRows = EMPTY_ROWS;
+    rowsPending = false;
+    rowsError = null;
+  } else if (batchRowsQuery.isSuccess) {
+    rowsByEvent = batchRowsQuery.data.rows;
+    rowsPending = false;
+    rowsError = null;
+  } else if (batchRowsQuery.isError) {
+    if (sourceError) {
+      sharedRows = EMPTY_ROWS;
+      rowsPending = false;
+      rowsError = batchRowsQuery.error;
+    } else {
+      sharedRows = sourceRows;
+      rowsPending = sourcePending;
+      rowsError = null;
+    }
+  } else {
+    sharedRows = EMPTY_ROWS;
+    rowsPending = true;
+    rowsError = null;
+  }
+
+  const summaries = useMemo(() => {
+    const out: Record<string, EventSummary> = {};
+    if (!enabled || !wallets || rowsPending || rowsError) return out;
+    for (const ev of matchedEvents) {
+      const evRows =
+        ev.tagId === null
+          ? EMPTY_ROWS
+          : rowsByEvent
+            ? (rowsByEvent[ev.id] ?? EMPTY_ROWS)
+            : (sharedRows ?? EMPTY_ROWS);
+      out[ev.id] = summarizeEvent(ev, evRows, wallets, categories);
+    }
+    return out;
+  }, [enabled, wallets, rowsPending, rowsError, matchedEvents, rowsByEvent, sharedRows, categories]);
+
+  const isPending =
+    enabled && (eventsQuery.isPending || rowsPending || walletsQuery.isPending);
+
+  const error = enabled
+    ? (eventsQuery.error ?? rowsError ?? walletsQuery.error ?? null)
+    : null;
+
+  const refetch = useCallback(() => {
+    void eventsQuery.refetch();
+    if (batchRowsEnabled) {
+      void batchRowsQuery.refetch();
+    }
+    void walletsQuery.refetch();
+    void queryClient.refetchQueries({ queryKey: PERSONAL_BUDGETS_KEY });
+  }, [eventsQuery, batchRowsEnabled, batchRowsQuery, walletsQuery, queryClient]);
+
+  return {
+    summaries,
+    isPending,
+    error,
+    refetch,
   };
 }

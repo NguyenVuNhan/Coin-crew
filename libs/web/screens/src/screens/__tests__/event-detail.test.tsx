@@ -205,6 +205,65 @@ function stubApis(opts: {
     'GET /api/me/personal/events': { events },
     'GET /api/me/personal/budgets': { budgets },
     'GET /api/me/personal/budgets/progress': { today: '2026-11-13', rows },
+    'GET /api/me/personal/report': (() => {
+      const hasForeign = rows.some((r) => r.currency !== 'VND');
+      const total = rows.reduce((sum, r) => sum + (r.vnd ?? (r.currency === 'VND' ? r.amount : 0)), 0);
+      const byCat = new Map<string, number>();
+      for (const r of rows) {
+        const cid = r.categoryId ?? 'uncategorized';
+        const vnd = r.vnd ?? (r.currency === 'VND' ? r.amount : 0);
+        byCat.set(cid, (byCat.get(cid) ?? 0) + vnd);
+      }
+      const spendingByCategory = Array.from(byCat.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([categoryId, amount]) => {
+          const cat = categories.find((c) => c.id === categoryId);
+          return {
+            categoryId,
+            name: cat?.name ?? 'Khác',
+            icon: cat?.icon ?? null,
+            type: 'expense' as const,
+            amount,
+            percent: total > 0 ? Math.round((amount / total) * 100) : 0,
+            subCategories: [],
+          };
+        });
+      return {
+        period: {
+          mode: 'custom',
+          from: '2026-11-05',
+          to: '2026-11-13',
+          effectiveTo: '2026-11-13',
+          inProgress: true,
+          granularity: 'day',
+          previous: { from: '2026-10-27', to: '2026-11-04', effectiveTo: '2026-11-04' },
+          baselines: [],
+        },
+        currency: 'VND',
+        approximate: hasForeign,
+        singleWallet: null,
+        totals: { spent: total, income: 0, net: -total },
+        perCurrency: total > 0 ? [{ currency: 'VND', spent: total, income: 0 }] : [],
+        previousDelta: {
+          previousSpent: 0,
+          previousIncome: 0,
+          spentDiff: total,
+          incomeDiff: 0,
+          spentPct: null,
+          incomePct: null,
+        },
+        baseline3m: null,
+        unratedWallets: [],
+        countedCount: rows.length,
+        hasAnyUnratedOnly: false,
+        healthSeries: [],
+        spendingByCategory,
+        incomeByCategory: [],
+        tags: { expense: [], income: [], hasMultiTagOverlap: false },
+        walletBalance: null,
+        countedRows: [],
+      };
+    })(),
     'GET /api/me/personal/wallets': { wallets },
     'GET /api/me/personal/categories': { categories },
     'GET /api/me/personal/tags': { tags },
@@ -272,7 +331,7 @@ describe('EventDetailScreen', () => {
     expect(cardNoLimit).not.toHaveTextContent('Còn');
   });
 
-  it('two currencies show two totals, the approx line, and a currency switch', async () => {
+  it('two currencies show report total and categories, plus currency switch for own/group and by-day', async () => {
     const user = userEvent.setup();
     const rows: CountedSpendRow[] = [
       spendRow('r-thb-1', '2026-11-11', 2_100_00, ['tag-bkk'], {
@@ -298,26 +357,28 @@ describe('EventDetailScreen', () => {
     renderDetailVi('/events/tr-bkk');
 
     const card = await screen.findByTestId('event-summary-card');
+    // Totals card comes from report (5.864.000₫)
+    expect(screen.getByTestId('event-spent-figure')).toHaveTextContent('5.864.000₫');
+    // Own/group split defaults to VND (3.200.000₫)
     expect(card).toHaveTextContent('3.200.000₫');
-    expect(card).toHaveTextContent('3.700');
-    expect(screen.getByTestId('event-approx')).toHaveTextContent('5.864.000₫');
+
+    // Category breakdown comes from report (all categories in VND)
+    expect(screen.getByTestId('event-by-category')).toHaveTextContent('Lưu trú');
+    expect(screen.getByTestId('event-by-category')).toHaveTextContent('Ăn uống');
+    expect(screen.getByTestId('event-by-category')).toHaveTextContent('Mua sắm');
 
     const switchEl = screen.getByTestId('event-currency-switch');
     expect(within(switchEl).getByRole('button', { name: /VND/i })).toBeInTheDocument();
     const thbBtn = within(switchEl).getByRole('button', { name: /THB/i });
     expect(thbBtn).toBeInTheDocument();
 
-    // Default VND selected -> Lưu trú in category breakdown
-    expect(screen.getByTestId('event-by-category')).toHaveTextContent('Lưu trú');
-    expect(screen.getByTestId('event-by-category')).not.toHaveTextContent('Mua sắm');
-
-    // Switch to THB -> Ăn uống and Mua sắm in category breakdown
+    // Switch to THB -> own/group and by-day switch to THB (3.700)
     await user.click(thbBtn);
-    expect(screen.getByTestId('event-by-category')).toHaveTextContent('Ăn uống');
-    expect(screen.getByTestId('event-by-category')).toHaveTextContent('Mua sắm');
+    expect(card).toHaveTextContent('3.700');
+    expect(screen.getByTestId('event-by-day')).toHaveTextContent('11/11');
   });
 
-  it('approx line hidden when approxVnd is null', async () => {
+  it('approx line from summary is not rendered in totals card', async () => {
     const rows: CountedSpendRow[] = [
       spendRow('r-thb-1', '2026-11-11', 2_100_00, ['tag-bkk'], {
         currency: 'THB',
