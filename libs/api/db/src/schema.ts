@@ -1155,3 +1155,157 @@ export const personalEventShareMarks = sqliteTable(
     check('personal_event_share_marks_state_check', sql`${t.state} IN ('tagged', 'skipped')`),
   ],
 );
+
+/** Personal allocation kinds with stable ids (0041, #122). */
+export const personalAllocKinds = sqliteTable(
+  'personal_alloc_kinds',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    assetGroupName: text('asset_group_name'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('personal_alloc_kinds_user_name_uq').on(t.userId, sql`lower(${t.name})`),
+    index('personal_alloc_kinds_user_idx').on(t.userId, t.sortOrder),
+  ],
+);
+
+/** Allocation kind and fund settings per personal wallet (0041, #122). */
+export const personalAllocWallets = sqliteTable(
+  'personal_alloc_wallets',
+  {
+    walletId: text('wallet_id')
+      .primaryKey()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kindId: text('kind_id').references(() => personalAllocKinds.id, { onDelete: 'set null' }),
+    fundTarget: integer('fund_target'),
+    fundTargetCurrency: text('fund_target_currency'),
+    fundDueMmdd: text('fund_due_mmdd'),
+    fundPriority: integer('fund_priority').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_alloc_wallets_user_idx').on(t.userId),
+    check('personal_alloc_wallets_fund_priority_check', sql`${t.fundPriority} IN (0, 1)`),
+  ],
+);
+
+/** Saved personal allocation plans (0041, #122). */
+export const personalAllocPlans = sqliteTable(
+  'personal_alloc_plans',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    isCurrent: integer('is_current').notNull().default(0),
+    leanPreset: text('lean_preset', { enum: ['none', 'gentle', 'normal', 'strong', 'fastest'] })
+      .notNull()
+      .default('normal'),
+    roundStep: integer('round_step').notNull().default(10000),
+    priorityCapPct: integer('priority_cap_pct').notNull().default(50),
+    triggerRuleId: text('trigger_rule_id').references(() => personalRecurringRules.id, {
+      onDelete: 'set null',
+    }),
+    triggerCategoryId: text('trigger_category_id').references(() => personalCategories.id, {
+      onDelete: 'set null',
+    }),
+    triggerWalletId: text('trigger_wallet_id').references(() => personalWallets.id, {
+      onDelete: 'set null',
+    }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_alloc_plans_user_idx').on(t.userId),
+    uniqueIndex('personal_alloc_plans_current_uq')
+      .on(t.userId)
+      .where(sql`${t.isCurrent} = 1`),
+    check('personal_alloc_plans_is_current_check', sql`${t.isCurrent} IN (0, 1)`),
+    check(
+      'personal_alloc_plans_lean_preset_check',
+      sql`${t.leanPreset} IN ('none', 'gentle', 'normal', 'strong', 'fastest')`,
+    ),
+  ],
+);
+
+/** Fixed and kind-percentage lines inside an allocation plan (0041, #122). */
+export const personalAllocPlanLines = sqliteTable(
+  'personal_alloc_plan_lines',
+  {
+    id: text('id').primaryKey(),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => personalAllocPlans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    lineType: text('line_type', { enum: ['fixed', 'kind'] }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    kindId: text('kind_id').references(() => personalAllocKinds.id, { onDelete: 'cascade' }),
+    walletId: text('wallet_id').references(() => personalWallets.id, { onDelete: 'cascade' }),
+    ruleId: text('rule_id').references(() => personalRecurringRules.id, { onDelete: 'set null' }),
+    amount: integer('amount'),
+    bps: integer('bps'),
+  },
+  (t) => [
+    index('personal_alloc_plan_lines_plan_idx').on(t.planId, t.sortOrder),
+    index('personal_alloc_plan_lines_user_idx').on(t.userId),
+    check('personal_alloc_plan_lines_line_type_check', sql`${t.lineType} IN ('fixed', 'kind')`),
+    check(
+      'personal_alloc_plan_lines_bps_check',
+      sql`${t.bps} IS NULL OR ${t.bps} BETWEEN 0 AND 10000`,
+    ),
+  ],
+);
+
+/** Per-kind service (wallet) splits inside an allocation plan (0041, #122). */
+export const personalAllocPlanServices = sqliteTable(
+  'personal_alloc_plan_services',
+  {
+    planId: text('plan_id')
+      .notNull()
+      .references(() => personalAllocPlans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kindId: text('kind_id')
+      .notNull()
+      .references(() => personalAllocKinds.id, { onDelete: 'cascade' }),
+    walletId: text('wallet_id')
+      .notNull()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    bps: integer('bps').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.planId, t.kindId, t.walletId] }),
+    index('personal_alloc_plan_services_user_idx').on(t.userId),
+    check('personal_alloc_plan_services_bps_check', sql`${t.bps} BETWEEN 0 AND 10000`),
+  ],
+);
+
+/** Manual VND conversion rate for a non-VND wallet that had none (0041, #122). */
+export const personalWalletRates = sqliteTable(
+  'personal_wallet_rates',
+  {
+    walletId: text('wallet_id')
+      .primaryKey()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    forAmount: integer('for_amount').notNull(),
+    vndAmount: integer('vnd_amount').notNull(),
+    setOn: text('set_on').notNull(),
+  },
+  (t) => [index('personal_wallet_rates_user_idx').on(t.userId)],
+);
