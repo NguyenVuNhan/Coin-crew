@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  type CategoryView,
   type CurrencyCode,
   type EntryInput,
   type InboxItemView,
@@ -47,17 +48,23 @@ import { formatInboxSource, formatInboxVnTime } from './InboxRow';
 
 export interface InboxItemPanelProps {
   item: InboxItemView;
+  variant?: 'panel' | 'card';
   onDone?: () => void;
   onConfirmed?: () => void;
   onDismiss?: () => void;
+  onLater?: () => void;
   onOpenDuplicate?: () => void;
+  onDuplicateResolved?: (same: boolean) => void;
 }
 
 export function InboxItemPanel({
   item,
+  variant = 'panel',
   onDone,
   onConfirmed,
   onDismiss,
+  onLater,
+  onDuplicateResolved,
 }: InboxItemPanelProps): JSX.Element {
   const t = useT();
   const queryClient = useQueryClient();
@@ -198,6 +205,18 @@ export function InboxItemPanel({
       ? formatForeignOriginal(capture.draft.amount, capture.draft.currency)
       : null;
 
+  const recentCategories = useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const result: CategoryView[] = [];
+    for (const id of recentIds) {
+      const cat = byId.get(id);
+      if (!cat || cat.hidden || cat.type !== entryType) continue;
+      result.push(cat);
+      if (result.length >= 4) break;
+    }
+    return result;
+  }, [categories, recentIds, entryType]);
+
   const effectiveWalletId = selectedWallet?.id ?? '';
   const canConfirm = capture
     ? evaluatedAmount !== null &&
@@ -205,6 +224,21 @@ export function InboxItemPanel({
       Boolean(effectiveWalletId) &&
       Boolean(categoryId)
     : evaluatedAmount !== null && evaluatedAmount > 0;
+
+  let confirmBlockReason: string | null = null;
+  if (hasDuplicateFlag) {
+    confirmBlockReason = t('inbox.reasonCheckDuplicate');
+  } else if (!canConfirm) {
+    if (evaluatedAmount === null || evaluatedAmount <= 0) {
+      confirmBlockReason = isForeignToWallet
+        ? t('inbox.reasonNeedForeignAmount', { currency: walletCurrency })
+        : t('inbox.reasonNeedAmount');
+    } else if (capture && !effectiveWalletId) {
+      confirmBlockReason = t('inbox.reasonNeedWallet');
+    } else if (capture && !categoryId) {
+      confirmBlockReason = t('inbox.reasonNeedCategory');
+    }
+  }
 
   const handleConfirm = async () => {
     if (!canConfirm || evaluatedAmount === null) return;
@@ -263,6 +297,7 @@ export function InboxItemPanel({
         matchId: primaryFlag.id,
         same,
       });
+      onDuplicateResolved?.(same);
       onDone?.();
     } catch (err) {
       setError(err);
@@ -285,12 +320,59 @@ export function InboxItemPanel({
     return map;
   }, [inboxQuery.data]);
 
-  return (
-    <div
-      data-testid={`inbox-panel-${item.id}`}
-      className="fsl-inbox-panel flex flex-col gap-4"
-    >
-      {hasDuplicateFlag && primaryFlag ? (
+  const isCard = variant === 'card';
+
+  const recentChipsRow =
+    recentCategories.length > 0 ? (
+      <div
+        data-testid="inbox-recent-categories"
+        className="fsl-inbox-panel__recent-cats flex flex-wrap items-center gap-2"
+      >
+        {recentCategories.map((cat) => {
+          const active = categoryId === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              data-testid={`inbox-recent-cat-${cat.id}`}
+              aria-pressed={active}
+              onClick={() => {
+                setCategoryId(cat.id);
+                setError(null);
+              }}
+              className={cn(
+                'min-h-11 px-3 rounded-full text-sm font-medium inline-flex items-center gap-1.5 border cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active
+                  ? 'bg-secondary text-secondary-foreground border-primary/30 font-semibold'
+                  : 'bg-card text-foreground border-border hover:bg-muted',
+              )}
+            >
+              <Icon
+                name={categoryIconName(cat.icon, entryType)}
+                size={15}
+                className={cn(
+                  'shrink-0',
+                  active ? 'text-secondary-foreground' : 'text-muted-foreground',
+                )}
+              />
+              <span className="truncate max-w-[140px]">{cat.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
+  const mainBody =
+    hasDuplicateFlag && primaryFlag ? (
+      <div className="flex flex-col gap-3">
+        {confirmBlockReason && (
+          <p
+            data-testid="inbox-panel-confirm-reason"
+            className="m-0 text-xs font-medium text-warning-foreground"
+          >
+            {confirmBlockReason}
+          </p>
+        )}
         <DuplicateCompare
           item={item}
           flag={primaryFlag}
@@ -303,8 +385,37 @@ export function InboxItemPanel({
           sameTestId="inbox-panel-dup-same"
           differentTestId="inbox-panel-dup-different"
         />
-      ) : (
-        <>
+      </div>
+    ) : (
+      <>
+        {isCard ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-0.5">
+              {metaLine && (
+                <div className="text-xs text-muted-foreground tabular-nums">{metaLine}</div>
+              )}
+              <div
+                data-testid="inbox-card-title"
+                className="text-lg font-semibold text-foreground leading-snug break-words"
+              >
+                {title}
+              </div>
+            </div>
+            <AmountField
+              label={t('personalEntry.amountBoxLabel')}
+              value={amountExpr}
+              currency={walletCurrency}
+              tone={isIncome ? 'success' : 'danger'}
+              testId="inbox-panel-amount"
+              inputTestId="inbox-panel-amount-input"
+              onChange={(next) => {
+                setAmountExpr(next);
+                setAmountTouched(true);
+                setError(null);
+              }}
+            />
+          </div>
+        ) : (
           <div className="flex flex-col gap-2">
             <AmountField
               label={t('personalEntry.amountBoxLabel')}
@@ -326,137 +437,208 @@ export function InboxItemPanel({
               )}
             </div>
           </div>
+        )}
 
-          {isForeignToWallet && foreignOriginal && (
-            <div
-              data-testid="capture-fx-estimate"
-              className="fsl-capture-fx rounded-xl bg-warning-soft text-warning-foreground px-3.5 py-2.5 text-sm flex flex-col gap-1"
-            >
-              {fxEstimate ? (
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span>{t('inbox.fxEstimate', { original: foreignOriginal })}:</span>
-                  <Amount
-                    value={fxEstimate.estimatedMinor}
-                    currency={walletCurrency}
-                    size="sm"
-                    tone="neutral"
-                    className="text-warning-foreground"
-                  />
-                </span>
-              ) : (
-                <span>
-                  {t('inbox.fxNoRate', {
-                    original: foreignOriginal,
-                    currency: walletCurrency,
-                  })}
-                </span>
-              )}
-            </div>
-          )}
-
-          {capture && (
-            <CaptureClue
-              clue={capture.meta.clue}
-              merchantKey={capture.meta.merchantKey}
-              occurredAt={capture.draft.occurredAt}
-              categories={categories}
-            />
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-testid="inbox-panel-wallet-chip"
-              onClick={() => setWalletSheetOpen(true)}
-              className={cn(
-                'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                !selectedWallet && 'text-muted-foreground',
-              )}
-            >
-              {selectedWallet ? (
-                <WalletIcon icon={selectedWallet.icon} size="xs" />
-              ) : (
-                <Icon name="wallet" size={16} className="text-muted-foreground" />
-              )}
-              <span className="truncate max-w-[160px]">
-                {selectedWallet ? selectedWallet.name : t('inbox.pickWallet')}
-              </span>
-              <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              data-testid="inbox-panel-category-chip"
-              onClick={() => setCategorySheetOpen(true)}
-              className={cn(
-                'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                !selectedCategory && 'text-muted-foreground',
-              )}
-            >
-              <Icon
-                name={
-                  selectedCategory
-                    ? categoryIconName(selectedCategory.icon, entryType)
-                    : 'tag'
-                }
-                size={16}
-                className="text-muted-foreground shrink-0"
-              />
-              <span className="truncate max-w-[160px]">
-                {selectedCategory ? selectedCategory.name : t('inbox.pickCategory')}
-              </span>
-              <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
-            </button>
-          </div>
-
-          {error !== null && <InlineError error={error} />}
-
-          <Button
-            variant="primary"
-            block
-            data-testid="inbox-panel-confirm"
-            disabled={!canConfirm || confirmPlanned.isPending}
-            loading={confirmPlanned.isPending}
-            onClick={() => void handleConfirm()}
+        {isForeignToWallet && foreignOriginal && (
+          <div
+            data-testid="capture-fx-estimate"
+            className="fsl-capture-fx rounded-xl bg-warning-soft text-warning-foreground px-3.5 py-2.5 text-sm flex flex-col gap-1"
           >
-            {t('inbox.confirmOne')}
-          </Button>
-        </>
-      )}
+            {fxEstimate ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span>{t('inbox.fxEstimate', { original: foreignOriginal })}:</span>
+                <Amount
+                  value={fxEstimate.estimatedMinor}
+                  currency={walletCurrency}
+                  size="sm"
+                  tone="neutral"
+                  className="text-warning-foreground"
+                />
+              </span>
+            ) : (
+              <span>
+                {t('inbox.fxNoRate', {
+                  original: foreignOriginal,
+                  currency: walletCurrency,
+                })}
+              </span>
+            )}
+          </div>
+        )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        {capture && (
+          <CaptureClue
+            clue={capture.meta.clue}
+            merchantKey={capture.meta.merchantKey}
+            occurredAt={capture.draft.occurredAt}
+            categories={categories}
+          />
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="inbox-panel-wallet-chip"
+            onClick={() => setWalletSheetOpen(true)}
+            className={cn(
+              'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !selectedWallet && 'text-muted-foreground',
+            )}
+          >
+            {selectedWallet ? (
+              <WalletIcon icon={selectedWallet.icon} size="xs" />
+            ) : (
+              <Icon name="wallet" size={16} className="text-muted-foreground" />
+            )}
+            <span className="truncate max-w-[160px]">
+              {selectedWallet ? selectedWallet.name : t('inbox.pickWallet')}
+            </span>
+            <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="inbox-panel-category-chip"
+            onClick={() => setCategorySheetOpen(true)}
+            className={cn(
+              'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !selectedCategory && 'text-muted-foreground',
+            )}
+          >
+            <Icon
+              name={
+                selectedCategory
+                  ? categoryIconName(selectedCategory.icon, entryType)
+                  : 'tag'
+              }
+              size={16}
+              className="text-muted-foreground shrink-0"
+            />
+            <span className="truncate max-w-[160px]">
+              {selectedCategory ? selectedCategory.name : t('inbox.pickCategory')}
+            </span>
+            <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
+          </button>
+        </div>
+
+        {recentChipsRow}
+
+        {error !== null && <InlineError error={error} />}
+      </>
+    );
+
+  const confirmActionBlock = !hasDuplicateFlag ? (
+    <div className="flex flex-col gap-1.5">
+      {confirmBlockReason && (
+        <p
+          data-testid="inbox-panel-confirm-reason"
+          className="m-0 text-xs text-muted-foreground text-center"
+        >
+          {confirmBlockReason}
+        </p>
+      )}
+      <Button
+        variant="primary"
+        block
+        data-testid="inbox-panel-confirm"
+        disabled={!canConfirm || confirmPlanned.isPending}
+        loading={confirmPlanned.isPending}
+        onClick={() => void handleConfirm()}
+      >
+        {t('inbox.confirmOne')}
+      </Button>
+    </div>
+  ) : null;
+
+  const secondaryLinks = (
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-2 pt-1',
+        isCard ? 'justify-center' : 'justify-between',
+      )}
+    >
+      {isCard && (onDismiss || capture) && (
         <Button
           variant="ghost"
-          href={editHref}
-          data-testid="inbox-panel-edit"
-          className="min-h-11 px-3 text-primary"
+          data-testid="inbox-panel-dismiss"
+          disabled={dismissItem.isPending}
+          className="min-h-11 px-3 text-muted-foreground"
+          onClick={() => void handleDismiss()}
         >
-          {t('inbox.editMore')}
+          {t('inbox.dismiss')}
         </Button>
+      )}
 
-        {capture?.hasRaw && (
-          <Button
-            variant="ghost"
-            data-testid="capture-raw-link"
-            className="min-h-11 px-3 text-muted-foreground"
-            onClick={() => setRawOpen(true)}
-          >
-            {t('inbox.viewRaw')}
-          </Button>
-        )}
+      <Button
+        variant="ghost"
+        href={editHref}
+        data-testid="inbox-panel-edit"
+        className="min-h-11 px-3 text-primary"
+      >
+        {t('inbox.editMore')}
+      </Button>
 
-        {(onDismiss || capture) && (
-          <Button
-            variant="ghost"
-            data-testid="inbox-panel-dismiss"
-            disabled={dismissItem.isPending}
-            className="min-h-11 px-3 text-danger"
-            onClick={() => void handleDismiss()}
+      {capture?.hasRaw && (
+        <Button
+          variant="ghost"
+          data-testid="capture-raw-link"
+          className="min-h-11 px-3 text-muted-foreground"
+          onClick={() => setRawOpen(true)}
+        >
+          {t('inbox.viewRaw')}
+        </Button>
+      )}
+
+      {!isCard && (onDismiss || capture) && (
+        <Button
+          variant="ghost"
+          data-testid="inbox-panel-dismiss"
+          disabled={dismissItem.isPending}
+          className="min-h-11 px-3 text-muted-foreground"
+          onClick={() => void handleDismiss()}
+        >
+          {t('inbox.dismiss')}
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      data-testid={`inbox-panel-${item.id}`}
+      className="fsl-inbox-panel flex flex-col gap-4"
+    >
+      {isCard ? (
+        <>
+          <div
+            data-testid={`inbox-card-${item.id}`}
+            className="fsl-inbox-card__surface rounded-xl bg-card border border-border p-5 flex flex-col gap-4"
           >
-            {t('inbox.dismiss')}
-          </Button>
-        )}
-      </div>
+            {mainBody}
+          </div>
+
+          <div className="fsl-inbox-card__actions flex flex-col gap-2.5">
+            {confirmActionBlock}
+            {onLater && (
+              <Button
+                variant="secondary"
+                block
+                data-testid="inbox-card-later"
+                onClick={onLater}
+              >
+                {t('inbox.later')}
+              </Button>
+            )}
+            {secondaryLinks}
+          </div>
+        </>
+      ) : (
+        <>
+          {mainBody}
+          {confirmActionBlock}
+          {secondaryLinks}
+        </>
+      )}
 
       {/* Wallet picker Sheet (same pattern as EntryPage) */}
       <Sheet

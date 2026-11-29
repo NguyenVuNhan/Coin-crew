@@ -36,6 +36,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Screen } from '../components/Screen';
 import { DuplicateSheet } from '../components/inbox/DuplicateSheet';
+import { InboxCardReview } from '../components/inbox/InboxCardReview';
 import { InboxItemPanel } from '../components/inbox/InboxItemPanel';
 import { InboxItemSheet } from '../components/inbox/InboxItemSheet';
 import {
@@ -53,6 +54,26 @@ const INTERACTIVE_OR_DIALOG_SELECTOR =
 const OPEN_DIALOG_SELECTOR =
   '[role="dialog"], [data-slot="dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]';
 
+const INBOX_VIEW_STORAGE_KEY = 'cc.inbox.view';
+type InboxPhoneView = 'card' | 'list';
+
+function readSavedPhoneView(): InboxPhoneView | null {
+  try {
+    const val = window.localStorage.getItem(INBOX_VIEW_STORAGE_KEY);
+    return val === 'card' || val === 'list' ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePhoneView(view: InboxPhoneView): void {
+  try {
+    window.localStorage.setItem(INBOX_VIEW_STORAGE_KEY, view);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function shiftYmd(ymd: string, deltaDays: number): string {
   const [y, m, d] = ymd.split('-').map(Number);
   const dt = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + deltaDays));
@@ -62,6 +83,9 @@ function shiftYmd(ymd: string, deltaDays: number): string {
 export function InboxScreen(): JSX.Element {
   const t = useT();
   const isWide = useIsWide();
+  const hasMatchMedia =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+  const isPhone = hasMatchMedia && !isWide;
   const queryClient = useQueryClient();
 
   const inboxQuery = useInbox();
@@ -74,6 +98,16 @@ export function InboxScreen(): JSX.Element {
   const skipPlanned = useSkipPlanned();
   const dismissItem = useDismissInboxItem();
   const restoreItem = useRestoreInboxItem();
+
+  const [savedPhoneView, setSavedPhoneView] = useState<InboxPhoneView | null>(
+    readSavedPhoneView,
+  );
+  const [hadWaitingThisSession, setHadWaitingThisSession] = useState(false);
+  const [sessionConfirmed, setSessionConfirmed] = useState(0);
+  const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
+  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => new Set());
+  const [passCompleted, setPassCompleted] = useState(0);
+  const [sheetCompleted, setSheetCompleted] = useState(0);
 
   const [toast, setToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -153,15 +187,56 @@ export function InboxScreen(): JSX.Element {
     [isWide, sheetItemId, allItemsById],
   );
 
-  const advanceSelectionAfter = useCallback(
-    (resolvedId: string) => {
+  const nextWaitingIdAfter = useCallback(
+    (resolvedId: string): string | null => {
       const idx = waitingFlat.findIndex((it) => it.id === resolvedId);
-      if (idx === -1) return;
+      if (idx === -1) return waitingFlat[0]?.id ?? null;
       const next = waitingFlat[idx + 1] ?? waitingFlat[idx - 1] ?? null;
-      setActiveItemId(next ? next.id : null);
+      return next ? next.id : null;
     },
     [waitingFlat],
   );
+
+  const advanceSelectionAfter = useCallback(
+    (resolvedId: string) => {
+      const nextId = nextWaitingIdAfter(resolvedId);
+      setActiveItemId(nextId);
+    },
+    [nextWaitingIdAfter],
+  );
+
+  const effectivePhoneView: InboxPhoneView =
+    savedPhoneView ?? (isPhone ? 'card' : 'list');
+
+  useEffect(() => {
+    if (waitingFlat.length > 0 && !hadWaitingThisSession) {
+      setHadWaitingThisSession(true);
+    }
+  }, [waitingFlat.length, hadWaitingThisSession]);
+
+  const cardActiveQueue = useMemo(
+    () =>
+      [...waitingFlat]
+        .reverse()
+        .filter((it) => !resolvedIds.has(it.id) && !skippedIds.has(it.id)),
+    [waitingFlat, resolvedIds, skippedIds],
+  );
+
+  const showCardMode =
+    !isWide &&
+    effectivePhoneView === 'card' &&
+    (waitingFlat.length > 0 || hadWaitingThisSession);
+
+  const handleSwitchPhoneView = (next: InboxPhoneView) => {
+    setSavedPhoneView(next);
+    savePhoneView(next);
+    if (next === 'card') {
+      setSelectMode(false);
+      setSelectedIds(new Set());
+      setSheetItemId(null);
+      setSheetCompleted(0);
+    }
+  };
 
   const handleConfirmSingle = useCallback(
     async (item: InboxItemView) => {
@@ -169,6 +244,8 @@ export function InboxScreen(): JSX.Element {
       try {
         await confirmPlanned.mutateAsync({ id: item.id });
         await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
+        setSessionConfirmed((n) => n + 1);
+        setResolvedIds((prev) => new Set(prev).add(item.id));
         advanceSelectionAfter(item.id);
         setToast(t('inbox.toastConfirmed'));
       } catch (err) {
@@ -231,8 +308,17 @@ export function InboxScreen(): JSX.Element {
     setConfirmingDay(day.date);
     try {
       const res = await confirmBatch.mutateAsync({ ids: fineIds });
-      const ok = res.results.filter((r) => r.ok).length;
+      const okIds = res.results.filter((r) => r.ok).map((r) => r.id);
+      const ok = okIds.length;
       const fail = res.results.length - ok;
+      if (ok > 0) {
+        setSessionConfirmed((n) => n + ok);
+        setResolvedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of okIds) next.add(id);
+          return next;
+        });
+      }
       setToast(
         fail > 0
           ? t(ok === 1 ? 'inbox.toastBatchPartial_one' : 'inbox.toastBatchPartial', {
@@ -245,6 +331,36 @@ export function InboxScreen(): JSX.Element {
       setActionError(err);
     } finally {
       setConfirmingDay(null);
+    }
+  };
+
+  const handleConfirmFineBatch = async (fineIds: string[]) => {
+    if (fineIds.length === 0) return;
+    setActionError(null);
+    try {
+      const res = await confirmBatch.mutateAsync({ ids: fineIds });
+      const okIds = res.results.filter((r) => r.ok).map((r) => r.id);
+      const ok = okIds.length;
+      const fail = res.results.length - ok;
+      if (ok > 0) {
+        setSessionConfirmed((n) => n + ok);
+        setPassCompleted((n) => n + ok);
+        setResolvedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of okIds) next.add(id);
+          return next;
+        });
+      }
+      setToast(
+        fail > 0
+          ? t(ok === 1 ? 'inbox.toastBatchPartial_one' : 'inbox.toastBatchPartial', {
+              ok,
+              fail,
+            })
+          : t(ok === 1 ? 'inbox.toastBatchOk_one' : 'inbox.toastBatchOk', { ok }),
+      );
+    } catch (err) {
+      setActionError(err);
     }
   };
 
@@ -265,8 +381,17 @@ export function InboxScreen(): JSX.Element {
     setActionError(null);
     try {
       const res = await confirmBatch.mutateAsync({ ids: confirmableIds });
-      const ok = res.results.filter((r) => r.ok).length;
+      const okIds = res.results.filter((r) => r.ok).map((r) => r.id);
+      const ok = okIds.length;
       const fail = res.results.length - ok;
+      if (ok > 0) {
+        setSessionConfirmed((n) => n + ok);
+        setResolvedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of okIds) next.add(id);
+          return next;
+        });
+      }
       const needLook = skipped + fail;
       setToast(
         skipped > 0
@@ -295,6 +420,14 @@ export function InboxScreen(): JSX.Element {
       try {
         await skipPlanned.mutateAsync(item.id);
         await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
+        setResolvedIds((prev) => new Set(prev).add(item.id));
+        if (showCardMode) {
+          setPassCompleted((n) => n + 1);
+        }
+        if (sheetItemId === item.id) {
+          setSheetCompleted((n) => n + 1);
+          setSheetItemId(nextWaitingIdAfter(item.id));
+        }
         advanceSelectionAfter(item.id);
         setToast(t('inbox.toastDismissed'));
       } catch (err) {
@@ -311,6 +444,14 @@ export function InboxScreen(): JSX.Element {
     setDismissingId(item.id);
     try {
       await dismissItem.mutateAsync({ id: item.id, reason });
+      setResolvedIds((prev) => new Set(prev).add(item.id));
+      if (showCardMode) {
+        setPassCompleted((n) => n + 1);
+      }
+      if (sheetItemId === item.id) {
+        setSheetCompleted((n) => n + 1);
+        setSheetItemId(nextWaitingIdAfter(item.id));
+      }
       advanceSelectionAfter(item.id);
       setToast(t('inbox.toastDismissed'));
     } catch (err) {
@@ -325,6 +466,18 @@ export function InboxScreen(): JSX.Element {
     setRestoringId(id);
     try {
       await restoreItem.mutateAsync(id);
+      setResolvedIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      setSkippedIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
       setToast(t('inbox.toastRestored'));
     } catch (err) {
       setActionError(err);
@@ -357,12 +510,66 @@ export function InboxScreen(): JSX.Element {
   };
 
   const totalWaiting = waitingFlat.length;
+  const isClearedThisSession =
+    !inboxQuery.isPending &&
+    !inboxQuery.error &&
+    totalWaiting === 0 &&
+    hadWaitingThisSession;
   const isEmpty =
     !inboxQuery.isPending &&
     !inboxQuery.error &&
     totalWaiting === 0 &&
+    !hadWaitingThisSession &&
     notPayment.length === 0 &&
     dismissed.length === 0;
+
+  const clearedCard = isClearedThisSession ? (
+    <div
+      data-testid="inbox-cleared-state"
+      className="fsl-inbox-cleared rounded-xl bg-card border border-border p-5 flex flex-col gap-4"
+    >
+      <div className="flex items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="size-12 rounded-2xl bg-success-soft text-success grid place-items-center shrink-0"
+        >
+          <Icon name="circleCheck" size={24} />
+        </span>
+        <div className="flex flex-col gap-1 min-w-0">
+          <h2 className="m-0 text-base font-semibold text-foreground">
+            {t('inbox.doneTitle')}
+          </h2>
+          <p className="m-0 text-sm text-muted-foreground tabular-nums">
+            {sessionConfirmed > 0
+              ? t(
+                  sessionConfirmed === 1
+                    ? 'inbox.doneConfirmed_one'
+                    : 'inbox.doneConfirmed',
+                  { count: sessionConfirmed },
+                )
+              : t('inbox.doneBody')}
+          </p>
+        </div>
+      </div>
+      <Button
+        variant="primary"
+        block
+        href="/"
+        data-testid="inbox-done-home"
+      >
+        {t('inbox.backToBook')}
+      </Button>
+    </div>
+  ) : null;
+
+  const sheetProgress = useMemo(() => {
+    if (isWide || !sheetItem) return null;
+    if (!waitingFlat.some((it) => it.id === sheetItem.id)) return null;
+    return {
+      current: sheetCompleted + 1,
+      total: sheetCompleted + waitingFlat.length,
+    };
+  }, [isWide, sheetItem, waitingFlat, sheetCompleted]);
 
   const formatDayLabel = (ymd: string): string => {
     const dm = formatDayMonth(ymd);
@@ -433,62 +640,82 @@ export function InboxScreen(): JSX.Element {
 
       {actionError !== null && <InlineError error={actionError} />}
 
-      {days.map((day, dayIndex) => (
-        <section
-          key={day.date}
-          data-testid={`inbox-day-${day.date}`}
-          className="fsl-inbox__day flex flex-col gap-2"
-        >
-          <div className="flex items-center justify-between gap-2 px-1 min-h-11">
-            <h2 className="m-0 text-sm font-semibold text-muted-foreground tabular-nums">
-              {t(day.items.length === 1 ? 'inbox.dayHeader_one' : 'inbox.dayHeader', {
-                label: formatDayLabel(day.date),
-                count: day.items.length,
-              })}
-            </h2>
-            {day.fineCount > 0 && !selectMode && (
-              <Button
-                variant="primary"
-                data-testid={`inbox-day-confirm-${day.date}`}
-                disabled={confirmBatch.isPending}
-                loading={confirmingDay === day.date}
-                onClick={() => handleConfirmDay(day)}
-                className="min-h-11 px-4 text-xs shrink-0"
-              >
-                {t('inbox.confirmFineCount', { count: day.fineCount })}
-              </Button>
-            )}
-          </div>
+      {clearedCard}
 
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-            {day.items.map((item, rowIndex) => (
-              <InboxRow
-                key={item.id}
-                item={item}
-                walletsById={walletsById}
-                categoriesById={categoriesById}
-                assetsById={assetsById}
-                selected={isWide && selectedPanelItem?.id === item.id}
-                selectMode={selectMode}
-                checked={selectedIds.has(item.id)}
-                onToggleCheck={toggleCheck}
-                onOpen={(target) => {
-                  if (isWide) {
-                    setActiveItemId(target.id);
-                  } else {
-                    setSheetItemId(target.id);
-                  }
-                }}
-                onConfirm={handleConfirmSingle}
-                onDismiss={handleRequestDismiss}
-                onOpenFlag={(target, flag) => setDupTarget({ item: target, flag })}
-                onFocus={isWide ? (target) => setActiveItemId(target.id) : undefined}
-                hintable={dayIndex === 0 && rowIndex === 0}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+      {days.map((day, dayIndex) => {
+        const showTrustHint =
+          day.fineCount === 0 &&
+          !selectMode &&
+          day.items.some((it) => Boolean(it.capture && !it.capture.meta.trusted));
+
+        return (
+          <section
+            key={day.date}
+            data-testid={`inbox-day-${day.date}`}
+            className="fsl-inbox__day flex flex-col gap-2"
+          >
+            <div className="flex flex-col gap-0.5 px-1">
+              <div className="flex items-center justify-between gap-2 min-h-11">
+                <h2 className="m-0 text-sm font-semibold text-muted-foreground tabular-nums">
+                  {t(day.items.length === 1 ? 'inbox.dayHeader_one' : 'inbox.dayHeader', {
+                    label: formatDayLabel(day.date),
+                    count: day.items.length,
+                  })}
+                </h2>
+                {day.fineCount > 0 && !selectMode && (
+                  <Button
+                    variant="primary"
+                    data-testid={`inbox-day-confirm-${day.date}`}
+                    disabled={confirmBatch.isPending}
+                    loading={confirmingDay === day.date}
+                    onClick={() => handleConfirmDay(day)}
+                    className="min-h-11 px-4 text-xs shrink-0"
+                  >
+                    {t('inbox.confirmFineCount', { count: day.fineCount })}
+                  </Button>
+                )}
+              </div>
+              {showTrustHint && (
+                <p
+                  data-testid={`inbox-day-trust-hint-${day.date}`}
+                  className="m-0 text-xs text-muted-foreground"
+                >
+                  {t('inbox.dayTrustHint')}
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              {day.items.map((item, rowIndex) => (
+                <InboxRow
+                  key={item.id}
+                  item={item}
+                  walletsById={walletsById}
+                  categoriesById={categoriesById}
+                  assetsById={assetsById}
+                  selected={isWide && selectedPanelItem?.id === item.id}
+                  selectMode={selectMode}
+                  checked={selectedIds.has(item.id)}
+                  onToggleCheck={toggleCheck}
+                  onOpen={(target) => {
+                    if (isWide) {
+                      setActiveItemId(target.id);
+                    } else {
+                      setSheetCompleted(0);
+                      setSheetItemId(target.id);
+                    }
+                  }}
+                  onConfirm={handleConfirmSingle}
+                  onDismiss={handleRequestDismiss}
+                  onOpenFlag={(target, flag) => setDupTarget({ item: target, flag })}
+                  onFocus={isWide ? (target) => setActiveItemId(target.id) : undefined}
+                  hintable={dayIndex === 0 && rowIndex === 0}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
 
       {notPayment.length > 0 && (
         <section
@@ -654,24 +881,61 @@ export function InboxScreen(): JSX.Element {
     </div>
   );
 
+  const cardCurrent = cardActiveQueue.length > 0 ? passCompleted + 1 : 0;
+  const cardTotal = passCompleted + cardActiveQueue.length;
+  const screenTitle =
+    showCardMode && cardActiveQueue.length > 0
+      ? t('inbox.cardHeader', { current: cardCurrent, total: cardTotal })
+      : t('inbox.title');
+
+  const headerRight = showCardMode ? (
+    <Button
+      variant="ghost"
+      data-testid="inbox-view-toggle"
+      onClick={() => handleSwitchPhoneView('list')}
+      className="min-h-11 px-2 text-primary text-sm whitespace-nowrap"
+    >
+      {t('inbox.viewList')}
+    </Button>
+  ) : totalWaiting > 0 ? (
+    !isWide && !selectMode ? (
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          data-testid="inbox-view-toggle"
+          onClick={() => handleSwitchPhoneView('card')}
+          className="min-h-11 px-2 text-primary text-sm whitespace-nowrap"
+        >
+          {t('inbox.viewCards')}
+        </Button>
+        <Button
+          variant="ghost"
+          data-testid="inbox-select-toggle"
+          onClick={toggleSelectMode}
+          className="min-h-11 px-2 text-primary text-sm whitespace-nowrap"
+        >
+          {t('inbox.select')}
+        </Button>
+      </div>
+    ) : (
+      <Button
+        variant="ghost"
+        data-testid="inbox-select-toggle"
+        onClick={toggleSelectMode}
+        className="min-h-11 px-3 text-primary"
+      >
+        {selectMode ? t('inbox.cancelSelect') : t('inbox.select')}
+      </Button>
+    )
+  ) : undefined;
+
   return (
     <Screen
-      title={t('inbox.title')}
+      title={screenTitle}
       back="/trips"
       wide
-      right={
-        totalWaiting > 0 ? (
-          <Button
-            variant="ghost"
-            data-testid="inbox-select-toggle"
-            onClick={toggleSelectMode}
-            className="min-h-11 px-3 text-primary"
-          >
-            {selectMode ? t('inbox.cancelSelect') : t('inbox.select')}
-          </Button>
-        ) : undefined
-      }
-      bottomBar={selectBottomBar}
+      right={headerRight}
+      bottomBar={showCardMode ? undefined : selectBottomBar}
     >
       <div className="fsl-inbox flex flex-col gap-5" data-testid="inbox-screen">
         {inboxQuery.isPending ? (
@@ -697,6 +961,44 @@ export function InboxScreen(): JSX.Element {
               </Button>
             }
           />
+        ) : showCardMode ? (
+          <>
+            {actionError !== null && <InlineError error={actionError} />}
+            <InboxCardReview
+              waitingItems={waitingFlat}
+              walletsById={walletsById}
+              sessionConfirmed={sessionConfirmed}
+              skippedIds={skippedIds}
+              resolvedIds={resolvedIds}
+              passCompleted={passCompleted}
+              batchPending={confirmBatch.isPending}
+              onConfirmedItem={(item) => {
+                setSessionConfirmed((n) => n + 1);
+                setPassCompleted((n) => n + 1);
+                setResolvedIds((prev) => new Set(prev).add(item.id));
+                setToast(t('inbox.toastConfirmed'));
+              }}
+              onLaterItem={(item) => {
+                setSkippedIds((prev) => new Set(prev).add(item.id));
+                setPassCompleted((n) => n + 1);
+              }}
+              onDismissItem={handleRequestDismiss}
+              onDuplicateResolved={(item, same) => {
+                if (same) {
+                  setPassCompleted((n) => n + 1);
+                  setResolvedIds((prev) => new Set(prev).add(item.id));
+                }
+                setToast(
+                  same ? t('inbox.toastDupSame') : t('inbox.toastDupDifferent'),
+                );
+              }}
+              onConfirmFineBatch={handleConfirmFineBatch}
+              onReviewSkipped={() => {
+                setSkippedIds(new Set());
+                setPassCompleted(0);
+              }}
+            />
+          </>
         ) : isWide ? (
           <div className="grid grid-cols-[minmax(0,440px)_minmax(0,1fr)] gap-6 items-start">
             {listColumn}
@@ -708,6 +1010,8 @@ export function InboxScreen(): JSX.Element {
                 <InboxItemPanel
                   item={selectedPanelItem}
                   onConfirmed={() => {
+                    setSessionConfirmed((n) => n + 1);
+                    setResolvedIds((prev) => new Set(prev).add(selectedPanelItem.id));
                     advanceSelectionAfter(selectedPanelItem.id);
                     setToast(t('inbox.toastConfirmed'));
                   }}
@@ -740,11 +1044,31 @@ export function InboxScreen(): JSX.Element {
 
       <InboxItemSheet
         item={sheetItem}
-        onClose={() => setSheetItemId(null)}
-        onConfirmed={() => setToast(t('inbox.toastConfirmed'))}
+        progress={sheetProgress}
+        onClose={() => {
+          setSheetItemId(null);
+          setSheetCompleted(0);
+        }}
+        onConfirmed={() => {
+          if (sheetItem) {
+            setSessionConfirmed((n) => n + 1);
+            setResolvedIds((prev) => new Set(prev).add(sheetItem.id));
+            setSheetCompleted((n) => n + 1);
+            setSheetItemId(nextWaitingIdAfter(sheetItem.id));
+          }
+          setToast(t('inbox.toastConfirmed'));
+        }}
         onDismiss={
-          sheetItem?.capture ? () => handleRequestDismiss(sheetItem) : undefined
+          sheetItem ? () => handleRequestDismiss(sheetItem) : undefined
         }
+        onDuplicateResolved={(same) => {
+          if (sheetItem && same) {
+            setResolvedIds((prev) => new Set(prev).add(sheetItem.id));
+            setSheetCompleted((n) => n + 1);
+            setSheetItemId(nextWaitingIdAfter(sheetItem.id));
+          }
+          setToast(same ? t('inbox.toastDupSame') : t('inbox.toastDupDifferent'));
+        }}
         onOpenDuplicate={
           sheetItem?.capture && sheetItem.capture.flags[0]
             ? () =>

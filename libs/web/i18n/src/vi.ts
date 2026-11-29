@@ -2320,6 +2320,26 @@ export const vi: Record<MessageKey, string> = {
   'inbox.fxNoRate': 'Khoản ngoại tệ {original} — nhập số tiền theo ví {currency}', // REVIEW
   'inbox.dismissedMatchHint': 'Bạn đã bỏ qua một khoản giống vậy ngày {date},', // REVIEW
   'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
+  'inbox.cardHeader': 'Chờ xác nhận · {current}/{total}', // REVIEW
+  'inbox.viewList': 'Xem danh sách', // REVIEW
+  'inbox.viewCards': 'Xem từng khoản', // REVIEW
+  'inbox.later': 'Để sau', // REVIEW
+  'inbox.fineBanner': '{count} khoản ổn · Xác nhận hết', // REVIEW
+  'inbox.fineBanner_one': '{count} khoản ổn · Xác nhận hết', // REVIEW
+  'inbox.reasonNeedCategory': 'Chọn danh mục để xác nhận', // REVIEW
+  'inbox.reasonNeedWallet': 'Chọn ví để xác nhận', // REVIEW
+  'inbox.reasonNeedAmount': 'Nhập số tiền để xác nhận', // REVIEW
+  'inbox.reasonNeedForeignAmount': 'Nhập số tiền {currency} để xác nhận', // REVIEW
+  'inbox.reasonCheckDuplicate': 'Kiểm tra khoản trùng trước', // REVIEW
+  'inbox.dayTrustHint': 'Xác nhận 3 lần để CoinCrew nhớ mẫu này', // REVIEW
+  'inbox.sheetTitleProgress': 'Xem nhanh · {current}/{total}', // REVIEW
+  'inbox.doneTitle': 'Xong hết!', // REVIEW
+  'inbox.doneConfirmed': 'Đã xác nhận {count} khoản trong phiên này.', // REVIEW
+  'inbox.doneConfirmed_one': 'Đã xác nhận {count} khoản trong phiên này.', // REVIEW
+  'inbox.doneBody': 'Không còn khoản nào đang chờ xác nhận.', // REVIEW
+  'inbox.reviewSkipped': '{count} khoản để sau · Xem lại', // REVIEW
+  'inbox.reviewSkipped_one': '{count} khoản để sau · Xem lại', // REVIEW
+  'inbox.backToBook': 'Về sổ chi tiêu', // REVIEW
   'personalSettings.captureKeys': 'Khóa nhập tự động', // REVIEW
   'captureKeys.title': 'Khóa nhập tự động', // REVIEW
   'captureKeys.explainer': 'Khóa cho phép app tự động như MacroDroid hay Phím tắt iPhone gửi giao dịch vào hộp chờ. Khóa chỉ thêm được khoản chờ, không đọc được gì.', // REVIEW

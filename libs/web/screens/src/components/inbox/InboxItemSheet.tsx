@@ -6,39 +6,57 @@ import { InboxItemPanel } from './InboxItemPanel';
 
 export interface InboxItemSheetProps {
   item: InboxItemView | null;
+  progress?: { current: number; total: number } | null;
   onClose: () => void;
   onConfirmed?: () => void;
   onDismiss?: () => void;
   onOpenDuplicate?: () => void;
+  onDuplicateResolved?: (same: boolean) => void;
 }
 
 export function InboxItemSheet({
   item,
+  progress = null,
   onClose,
   onConfirmed,
   onDismiss,
   onOpenDuplicate,
+  onDuplicateResolved,
 }: InboxItemSheetProps): JSX.Element {
   const t = useT();
+  const title = progress
+    ? t('inbox.sheetTitleProgress', {
+        current: progress.current,
+        total: progress.total,
+      })
+    : t('inbox.sheetTitle');
 
   return (
-    <Sheet open={Boolean(item)} onClose={onClose} title={t('inbox.sheetTitle')}>
+    <Sheet open={Boolean(item)} onClose={onClose} title={title}>
       {item && (
         <InboxItemPanel
           item={item}
-          onDone={onClose}
           onConfirmed={() => {
-            onClose();
-            onConfirmed?.();
+            if (onConfirmed) {
+              onConfirmed();
+            } else {
+              onClose();
+            }
           }}
           onDismiss={
             onDismiss
               ? () => {
-                  onClose();
                   onDismiss();
                 }
               : undefined
           }
+          onDuplicateResolved={(same) => {
+            if (onDuplicateResolved) {
+              onDuplicateResolved(same);
+            } else {
+              onClose();
+            }
+          }}
           onOpenDuplicate={
             onOpenDuplicate
               ? () => {
