@@ -5,7 +5,6 @@ import {
   formatMoney,
   parseVnd,
   type AcceptLineInput,
-  type CategoryView,
   type AllocPlanView,
   type LeanPreset,
   type RecurringRuleView,
@@ -21,7 +20,7 @@ import {
   useSuggestion,
 } from '@cc/web-data-access/allocation';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
+import { useAssets, useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { usePlannedItems, useRecurringRules } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
@@ -30,6 +29,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
 import { Screen } from '../components/Screen';
 import { showUndo } from '../components/UndoSnackbarHost';
 import { formatDayMonth, type TranslateFn } from '../lib/scheduleWords';
@@ -240,6 +240,7 @@ export function AllocSuggestScreen(): JSX.Element {
 
   const plansQuery = useAllocPlans();
   const categoriesQuery = useCategories();
+  const assetsQuery = useAssets();
   const walletsQuery = useWalletDetails();
   const rulesQuery = useRecurringRules();
   const plannedQuery = usePlannedItems({ enabled: Boolean(itemIdParam) });
@@ -311,11 +312,17 @@ export function AllocSuggestScreen(): JSX.Element {
     return map;
   }, [wallets]);
 
-  const kindsById = useMemo(() => {
-    const map = new Map<string, CategoryView>();
-    for (const k of kinds) map.set(k.id, k);
-    return map;
-  }, [kinds]);
+  const assets = assetsQuery.data?.assets;
+  /** Lines are labelled from their key type: category, asset or wallet (spec §11c). */
+  const targetLookup = useMemo<AllocTargetLookup>(
+    () => ({
+      categoriesById: new Map(kinds.map((k) => [k.id, k])),
+      assetsById: new Map((assets ?? []).map((a) => [a.id, a])),
+      walletsById,
+    }),
+    [kinds, assets, walletsById],
+  );
+  const kindName = (key: string): string => allocTargetName(key, targetLookup);
 
   const rulesById = useMemo(() => {
     const map = new Map<string, RecurringRuleView>();
@@ -716,7 +723,7 @@ export function AllocSuggestScreen(): JSX.Element {
                       const walletName =
                         walletsById.get(group.walletId)?.name ?? group.walletId;
                       const kindNames = group.lines.map((l) =>
-                        l.kindId ? kindsById.get(l.kindId)?.name ?? l.kindId : walletName,
+                        l.kindId ? kindName(l.kindId) : walletName,
                       );
                       const mergedTotal = group.lines.reduce((s, l) => s + l.amount, 0);
                       return (
@@ -737,9 +744,7 @@ export function AllocSuggestScreen(): JSX.Element {
                           </div>
                           <div className="flex flex-col gap-2 pl-3 border-l-2 border-border">
                             {group.lines.map((line) => {
-                              const label = line.kindId
-                                ? kindsById.get(line.kindId)?.name ?? line.kindId
-                                : walletName;
+                              const label = line.kindId ? kindName(line.kindId) : walletName;
                               const isLocked = line.locked || line.key in locks;
                               return (
                                 <div
@@ -779,8 +784,7 @@ export function AllocSuggestScreen(): JSX.Element {
                     }
 
                     if (group.kind === 'multi_wallet_kind') {
-                      const kindName =
-                        kindsById.get(group.kindId)?.name ?? group.kindId;
+                      const groupName = kindName(group.kindId);
                       const kindTotal = group.lines.reduce((s, l) => s + l.amount, 0);
                       const primaryLine =
                         group.lines.find((l) => l.reason !== 'not_in_plan') ?? group.lines[0]!;
@@ -791,7 +795,7 @@ export function AllocSuggestScreen(): JSX.Element {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-semibold text-foreground">
-                              {kindName}
+                              {groupName}
                             </span>
                             <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap">
                               {formatMoney(kindTotal, 'VND')}
@@ -804,7 +808,7 @@ export function AllocSuggestScreen(): JSX.Element {
                             {group.lines.map((line) => {
                               const walletName = line.walletId
                                 ? walletsById.get(line.walletId)?.name ?? line.walletId
-                                : kindName;
+                                : groupName;
                               const isLocked = line.locked || line.key in locks;
                               return (
                                 <div
@@ -831,7 +835,7 @@ export function AllocSuggestScreen(): JSX.Element {
                                     <SplitAmountField
                                       lineKey={line.key}
                                       amount={line.amount}
-                                      label={`${kindName} · ${walletName}`}
+                                      label={`${groupName} · ${walletName}`}
                                       locked={isLocked}
                                       onCommit={handleLockLine}
                                       onUnlock={handleUnlockLine}
@@ -849,7 +853,7 @@ export function AllocSuggestScreen(): JSX.Element {
                     // Single line
                     const line = group.line;
                     const label = line.kindId
-                      ? kindsById.get(line.kindId)?.name ?? line.kindId
+                      ? kindName(line.kindId)
                       : line.walletId
                         ? walletsById.get(line.walletId)?.name ?? line.walletId
                         : line.key;
@@ -898,8 +902,8 @@ export function AllocSuggestScreen(): JSX.Element {
               >
                 {displaySuggestion.advice.map((adv) => {
                   const rule = rulesById.get(adv.ruleId);
-                  const kindName = kindsById.get(adv.kindId)?.name ?? adv.kindId;
-                  const ruleLabel = rule?.draft.note?.trim() || kindName;
+                  const advKind = kindName(adv.kindId);
+                  const ruleLabel = rule?.draft.note?.trim() || advKind;
                   return (
                     <div key={`${adv.ruleId}:${adv.kindId}`} className="flex items-start gap-3">
                       <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
@@ -909,7 +913,7 @@ export function AllocSuggestScreen(): JSX.Element {
                         {t('alloc.adviceBody', {
                           label: ruleLabel,
                           current: formatMoney(adv.current, 'VND'),
-                          kind: kindName,
+                          kind: advKind,
                           suggested: formatMoney(adv.suggested, 'VND'),
                         })}{' '}
                         <Link

@@ -5,10 +5,6 @@ import {
   type QueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import {
-  INVEST_CATEGORY_KEY,
-  type CategoriesResponse,
-} from '@cc/core';
 import type {
   AcceptRequest,
   AcceptResponse,
@@ -27,7 +23,6 @@ import type {
 import { apiFetch, apiSend, type ApiClientError } from './client';
 import { WALLETS_KEY } from './personal';
 import {
-  PERSONAL_CATEGORIES_KEY,
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_PLANNED_KEY,
   PERSONAL_REPORT_KEY,
@@ -122,19 +117,9 @@ export function useSetWalletRate() {
 export function useAllocPlans(opts?: {
   enabled?: boolean;
 }): UseQueryResult<AllocPlansResponse, ApiClientError> {
-  const queryClient = useQueryClient();
   return useQuery<AllocPlansResponse, ApiClientError>({
     queryKey: ALLOC_PLANS_KEY,
-    queryFn: async () => {
-      const res = await apiFetch<AllocPlansResponse>('/api/me/personal/allocation/plans');
-      // Reading plans seeds the "Đầu tư" categories (spec §11b, A19): refresh a cached
-      // category list that predates them so the plan editor can offer its sub-categories.
-      const cached = queryClient.getQueryData<CategoriesResponse>(PERSONAL_CATEGORIES_KEY);
-      if (cached && !cached.categories.some((c) => c.systemKey === INVEST_CATEGORY_KEY)) {
-        void queryClient.invalidateQueries({ queryKey: PERSONAL_CATEGORIES_KEY });
-      }
-      return res;
-    },
+    queryFn: () => apiFetch<AllocPlansResponse>('/api/me/personal/allocation/plans'),
     enabled: opts?.enabled ?? true,
   });
 }

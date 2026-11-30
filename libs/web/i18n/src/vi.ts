@@ -2465,6 +2465,9 @@ export const vi: Record<MessageKey, string> = {
   'alloc.pctOver': 'thừa {pct}%', // REVIEW
   'alloc.addKind': 'Thêm danh mục đầu tư', // REVIEW
   'alloc.addKindToPlan': 'Thêm vào kế hoạch', // REVIEW
+  'alloc.addTabCategory': 'Danh mục', // REVIEW
+  'alloc.addTabAsset': 'Tài sản', // REVIEW
+  'alloc.addTabWallet': 'Ví', // REVIEW
   'alloc.newKindCategory': 'Tạo danh mục mới', // REVIEW
   'alloc.newKindNotOnHint': 'Bật danh mục này cho ví đang giữ nó trong Danh mục', // REVIEW
   'alloc.excludedKindNote': '{names} không có trong kế hoạch nên không được chia thêm.', // REVIEW

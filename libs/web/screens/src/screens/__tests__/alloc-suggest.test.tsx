@@ -198,10 +198,10 @@ const monthlyPlan: AllocPlanView = {
     { id: 'fix-house', kindId: null, walletId: 'w-house', ruleId: 'rule-house', amount: 40_000_000 },
   ],
   kinds: [
-    { kindId: 'k-sav', targetBps: 5000, services: [{ walletId: 'w-sav', bps: 10000 }] },
-    { kindId: 'k-stk', targetBps: 1200, services: [{ walletId: 'w-ssi', bps: 10000 }] },
-    { kindId: 'k-etf', targetBps: 800, services: [{ walletId: 'w-ssi', bps: 10000 }] },
-    { kindId: 'k-cry', targetBps: 3000, services: [{ walletId: 'w-binance', bps: 10000 }] },
+    { targetType: 'category', targetId: 'k-sav', targetBps: 5000, services: [{ walletId: 'w-sav', bps: 10000 }] },
+    { targetType: 'category', targetId: 'k-stk', targetBps: 1200, services: [{ walletId: 'w-ssi', bps: 10000 }] },
+    { targetType: 'category', targetId: 'k-etf', targetBps: 800, services: [{ walletId: 'w-ssi', bps: 10000 }] },
+    { targetType: 'category', targetId: 'k-cry', targetBps: 3000, services: [{ walletId: 'w-binance', bps: 10000 }] },
   ],
 };
 
@@ -277,7 +277,7 @@ function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestRespon
       {
         key: 'split:k-sav:w-sav',
         section: 'split',
-        kindId: 'k-sav',
+        kindId: 'category:k-sav',
         walletId: 'w-sav',
         amount: 5_010_000,
         reason: 'under',
@@ -287,7 +287,7 @@ function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestRespon
       {
         key: 'split:k-etf:w-ssi',
         section: 'split',
-        kindId: 'k-etf',
+        kindId: 'category:k-etf',
         walletId: 'w-ssi',
         amount: 1_200_000,
         reason: 'recurring',
@@ -296,7 +296,7 @@ function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestRespon
       {
         key: 'split:k-stk:w-ssi',
         section: 'split',
-        kindId: 'k-stk',
+        kindId: 'category:k-stk',
         walletId: 'w-ssi',
         amount: 800_000,
         reason: 'on_target',
@@ -305,7 +305,7 @@ function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestRespon
       {
         key: 'split:k-cry:w-binance',
         section: 'split',
-        kindId: 'k-cry',
+        kindId: 'category:k-cry',
         walletId: 'w-binance',
         amount: 590_000,
         reason: 'over',
@@ -315,7 +315,7 @@ function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestRespon
       {
         key: 'split:k-cry:w-okx',
         section: 'split',
-        kindId: 'k-cry',
+        kindId: 'category:k-cry',
         walletId: 'w-okx',
         amount: 0,
         reason: 'not_in_plan',
@@ -324,16 +324,16 @@ function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestRespon
     ],
     transfers: [
       { walletId: 'w-house', amount: 40_000_000, parts: [{ kindId: null, amount: 40_000_000 }] },
-      { walletId: 'w-sav', amount: 5_010_000, parts: [{ kindId: 'k-sav', amount: 5_010_000 }] },
+      { walletId: 'w-sav', amount: 5_010_000, parts: [{ kindId: 'category:k-sav', amount: 5_010_000 }] },
       {
         walletId: 'w-ssi',
         amount: 2_000_000,
         parts: [
-          { kindId: 'k-etf', amount: 1_200_000 },
-          { kindId: 'k-stk', amount: 800_000 },
+          { kindId: 'category:k-etf', amount: 1_200_000 },
+          { kindId: 'category:k-stk', amount: 800_000 },
         ],
       },
-      { walletId: 'w-binance', amount: 590_000, parts: [{ kindId: 'k-cry', amount: 590_000 }] },
+      { walletId: 'w-binance', amount: 590_000, parts: [{ kindId: 'category:k-cry', amount: 590_000 }] },
     ],
     advice: [],
     ...overrides,
@@ -376,8 +376,8 @@ const ssiTransferItem: PlannedItemView = {
     suggestionItemId: 'pi-payday-1',
     sourceWalletId: 'w-bank',
     parts: [
-      { kindId: 'k-stk', amount: 800_000 },
-      { kindId: 'k-etf', amount: 1_200_000 },
+      { kindId: 'category:k-stk', amount: 800_000 },
+      { kindId: 'category:k-etf', amount: 1_200_000 },
     ],
   },
   createdOn: '2026-11-30',
@@ -423,7 +423,7 @@ describe('AllocSuggestScreen', () => {
         {
           key: 'priority:w-sav',
           section: 'fixed',
-          kindId: 'k-sav',
+          kindId: 'category:k-sav',
           walletId: 'w-sav',
           amount: 5_000_000,
           reason: 'priority_fund',
@@ -450,7 +450,7 @@ describe('AllocSuggestScreen', () => {
         {
           key: 'split:k-sav:w-sav',
           section: 'split',
-          kindId: 'k-sav',
+          kindId: 'category:k-sav',
           walletId: 'w-sav',
           amount: 5_010_000,
           reason: 'under',
@@ -460,7 +460,7 @@ describe('AllocSuggestScreen', () => {
         {
           key: 'split:k-etf:w-ssi',
           section: 'split',
-          kindId: 'k-etf',
+          kindId: 'category:k-etf',
           walletId: 'w-ssi',
           amount: 1_200_000,
           reason: 'recurring',
@@ -469,7 +469,7 @@ describe('AllocSuggestScreen', () => {
         {
           key: 'split:k-stk:w-ssi',
           section: 'split',
-          kindId: 'k-stk',
+          kindId: 'category:k-stk',
           walletId: 'w-ssi',
           amount: 800_000,
           reason: 'on_target',
@@ -478,7 +478,7 @@ describe('AllocSuggestScreen', () => {
         {
           key: 'split:k-cry:w-binance',
           section: 'split',
-          kindId: 'k-cry',
+          kindId: 'category:k-cry',
           walletId: 'w-binance',
           amount: 590_000,
           reason: 'over',
@@ -488,7 +488,7 @@ describe('AllocSuggestScreen', () => {
         {
           key: 'split:k-cry:w-okx',
           section: 'split',
-          kindId: 'k-cry',
+          kindId: 'category:k-cry',
           walletId: 'w-okx',
           amount: 0,
           reason: 'not_in_plan',
@@ -572,17 +572,17 @@ describe('AllocSuggestScreen', () => {
                 {
                   walletId: 'w-sav',
                   amount: 5_010_000 - (lockedCry - 590_000),
-                  parts: [{ kindId: 'k-sav', amount: 5_010_000 - (lockedCry - 590_000) }],
+                  parts: [{ kindId: 'category:k-sav', amount: 5_010_000 - (lockedCry - 590_000) }],
                 },
                 {
                   walletId: 'w-ssi',
                   amount: 2_000_000,
                   parts: [
-                    { kindId: 'k-etf', amount: 1_200_000 },
-                    { kindId: 'k-stk', amount: 800_000 },
+                    { kindId: 'category:k-etf', amount: 1_200_000 },
+                    { kindId: 'category:k-stk', amount: 800_000 },
                   ],
                 },
-                { walletId: 'w-binance', amount: lockedCry, parts: [{ kindId: 'k-cry', amount: lockedCry }] },
+                { walletId: 'w-binance', amount: lockedCry, parts: [{ kindId: 'category:k-cry', amount: lockedCry }] },
               ],
             });
           }
@@ -652,7 +652,7 @@ describe('AllocSuggestScreen', () => {
           advice: [
             {
               ruleId: 'rule-etf',
-              kindId: 'k-etf',
+              kindId: 'category:k-etf',
               current: 2_000_000,
               suggested: 1_200_000,
             },
@@ -712,8 +712,8 @@ describe('AllocSuggestScreen', () => {
       walletId: 'w-ssi',
       amount: 2_000_000,
       parts: [
-        { kindId: 'k-etf', amount: 1_200_000 },
-        { kindId: 'k-stk', amount: 800_000 },
+        { kindId: 'category:k-etf', amount: 1_200_000 },
+        { kindId: 'category:k-stk', amount: 800_000 },
       ],
     });
 
@@ -751,6 +751,68 @@ describe('AllocSuggestScreen', () => {
       expect(suggestCalls.some((c) => c.planId === 'p-cautious')).toBe(true);
     });
     expect(screen.getByTestId('alloc-plan-switch')).toHaveTextContent('Thận trọng');
+  });
+
+  it('labels split lines and transfer parts from the key type: asset name, wallet name, category name', async () => {
+    const btc = { id: 'a-btc', name: 'BTC', unit: 'BTC', groupName: 'Crypto', decimals: 8, icon: null, hidden: false, sortOrder: 0, entryCount: 1 };
+    const typedSuggestion = makeSuggestion({
+      total: 3_000_000,
+      lines: [
+        { key: 'split:asset:a-btc:w-binance', section: 'split', kindId: 'asset:a-btc', walletId: 'w-binance', amount: 1_000_000, reason: 'on_target', locked: false },
+        { key: 'split:wallet:w-sav:w-sav', section: 'split', kindId: 'wallet:w-sav', walletId: 'w-sav', amount: 1_000_000, reason: 'on_target', locked: false },
+        { key: 'split:category:k-cry:w-okx', section: 'split', kindId: 'category:k-cry', walletId: 'w-okx', amount: 1_000_000, reason: 'on_target', locked: false },
+      ],
+      transfers: [],
+      advice: [],
+    });
+    const btcTransferItem: PlannedItemView = {
+      ...ssiTransferItem,
+      id: 'pi-transfer-binance',
+      draft: { ...ssiTransferItem.draft!, toWalletId: 'w-binance', amount: 1_000_000 },
+      meta: { ...ssiTransferItem.meta, parts: [{ kindId: 'asset:a-btc', amount: 1_000_000 }] },
+    };
+    mockApi(
+      baseHandlers({
+        'GET /api/me/personal/assets': { assets: [btc] },
+        'GET /api/me/personal/planned': { items: [paydayPlannedItem, btcTransferItem] },
+        'POST /api/me/personal/allocation/suggest': typedSuggestion,
+      }),
+    );
+
+    renderVi('/allocation/suggest?amount=3000000');
+
+    const split = await screen.findByTestId('alloc-section-split');
+    await waitFor(() => {
+      expect(within(split).getByTestId('alloc-line-split:asset:a-btc:w-binance')).toHaveTextContent('BTC');
+    });
+    expect(within(split).getByTestId('alloc-line-split:wallet:w-sav:w-sav')).toHaveTextContent(
+      wallets.find((w) => w.id === 'w-sav')!.name,
+    );
+    expect(within(split).getByTestId('alloc-line-split:category:k-cry:w-okx')).toHaveTextContent('Crypto');
+    expect(split).not.toHaveTextContent('asset:a-btc');
+    expect(split).not.toHaveTextContent('wallet:w-sav');
+  });
+
+  it('PlannedItemCard labels an asset part of an alloc_transfer by the asset name', async () => {
+    const btc = { id: 'a-btc', name: 'BTC', unit: 'BTC', groupName: 'Crypto', decimals: 8, icon: null, hidden: false, sortOrder: 0, entryCount: 1 };
+    const btcTransferItem: PlannedItemView = {
+      ...ssiTransferItem,
+      id: 'pi-transfer-binance',
+      draft: { ...ssiTransferItem.draft!, toWalletId: 'w-binance', amount: 1_000_000 },
+      meta: { ...ssiTransferItem.meta, parts: [{ kindId: 'asset:a-btc', amount: 1_000_000 }] },
+    };
+    mockApi(
+      baseHandlers({
+        'GET /api/me/personal/assets': { assets: [btc] },
+        'GET /api/me/personal/planned': { items: [btcTransferItem] },
+      }),
+    );
+
+    renderVi('/recurring');
+
+    const card = await screen.findByTestId('planned-item-pi-transfer-binance');
+    await waitFor(() => expect(card).toHaveTextContent('BTC'));
+    expect(card).not.toHaveTextContent('asset:a-btc');
   });
 
   it('PlannedItemCard renders alloc_suggestion as link to /allocation/suggest?itemId=... and alloc_transfer with wallet and kinds', async () => {

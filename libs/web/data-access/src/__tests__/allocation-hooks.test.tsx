@@ -93,9 +93,9 @@ const samplePlan: AllocPlanView = {
   trigger: { ruleId: null, categoryId: 'cat-salary', walletId: 'w-bank' },
   fixed: [],
   kinds: [
-    { kindId: 'kind-sav', targetBps: 5000, services: [] },
-    { kindId: 'kind-cry', targetBps: 3000, services: [] },
-    { kindId: 'kind-stk', targetBps: 2000, services: [] },
+    { targetType: 'category', targetId: 'kind-sav', targetBps: 5000, services: [] },
+    { targetType: 'asset', targetId: 'kind-cry', targetBps: 3000, services: [] },
+    { targetType: 'wallet', targetId: 'kind-stk', targetBps: 2000, services: [] },
   ],
 };
 
@@ -104,35 +104,26 @@ afterEach(() => {
 });
 
 describe('allocation data hooks', () => {
-  it('reading plans refreshes a cached category list that lacks Đầu tư, not one that has it', async () => {
+  it('reading plans leaves the cached category list alone (no Đầu tư seeding, spec §11c B4)', async () => {
     mockApi({ 'GET /api/me/personal/allocation/plans': { plans: [samplePlan] } });
 
-    const stale: CategoriesResponse = {
+    const cached: CategoriesResponse = {
       categories: [
         { id: 'c-food', parentId: null, type: 'expense', name: 'Ăn uống', icon: 'food', hidden: false, sortOrder: 0, systemKey: 'food' },
       ],
       recentIds: [],
     };
     const qc = makeQueryClient();
-    qc.setQueryData(PERSONAL_CATEGORIES_KEY, stale);
+    qc.setQueryData(PERSONAL_CATEGORIES_KEY, cached);
     const spy = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useAllocPlans(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(spy).toHaveBeenCalledWith({ queryKey: PERSONAL_CATEGORIES_KEY });
-
-    const fresh: CategoriesResponse = {
-      categories: [
-        ...stale.categories,
-        { id: 'u:invest', parentId: null, type: 'expense', name: 'Đầu tư', icon: 'trending-up', hidden: false, sortOrder: 1, systemKey: 'invest' },
-      ],
-      recentIds: [],
-    };
-    const qc2 = makeQueryClient();
-    qc2.setQueryData(PERSONAL_CATEGORIES_KEY, fresh);
-    const spy2 = vi.spyOn(qc2, 'invalidateQueries');
-    const { result: r2 } = renderHook(() => useAllocPlans(), { wrapper: makeWrapper(qc2) });
-    await waitFor(() => expect(r2.current.isSuccess).toBe(true));
-    expect(spy2).not.toHaveBeenCalledWith({ queryKey: PERSONAL_CATEGORIES_KEY });
+    expect(result.current.data?.plans[0]?.kinds.map((k) => k.targetType)).toEqual([
+      'category',
+      'asset',
+      'wallet',
+    ]);
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: PERSONAL_CATEGORIES_KEY });
   });
 
   it('fetches allocation wallets and saves wallet fund settings', async () => {
@@ -217,9 +208,9 @@ describe('allocation data hooks', () => {
       leanPreset: 'normal',
       roundStep: 10_000,
       kinds: [
-        { kindId: 'kind-sav', targetBps: 5000 },
-        { kindId: 'kind-cry', targetBps: 3000 },
-        { kindId: 'kind-stk', targetBps: 2000 },
+        { targetType: 'category', targetId: 'kind-sav', targetBps: 5000 },
+        { targetType: 'asset', targetId: 'kind-cry', targetBps: 3000 },
+        { targetType: 'wallet', targetId: 'kind-stk', targetBps: 2000 },
       ],
     };
 

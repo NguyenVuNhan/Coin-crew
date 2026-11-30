@@ -20,6 +20,7 @@ import {
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { allocTargetName } from './allocation/AllocTarget';
 import { categoryIconName } from './categoryIcon';
 import {
   formatDayMonth,
@@ -264,7 +265,7 @@ export function PlannedItemCard({
     const kindLabels: string[] = [];
     for (const p of rawParts) {
       if (typeof p.kindId === 'string' && p.kindId.length > 0) {
-        const label = categoriesById.get(p.kindId)?.name ?? p.kindId;
+        const label = allocTargetName(p.kindId, { categoriesById, assetsById, walletsById });
         if (!kindLabels.includes(label)) kindLabels.push(label);
       }
     }
