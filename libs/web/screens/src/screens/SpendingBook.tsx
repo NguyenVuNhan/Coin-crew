@@ -306,7 +306,14 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
   );
 
   const ruleCount = rulesQuery.data?.rules.length ?? 0;
-  const waitingCount = plannedQuery.data?.items.length ?? 0;
+  const plannedItems = plannedQuery.data?.items ?? [];
+  const waitingCount = plannedItems.length;
+  const hasCaptureWaiting = plannedItems.some((item) => item.kind === 'capture');
+  const todayMs = Date.parse(`${today}T00:00:00Z`);
+  const hasOldWaiting = plannedItems.some((item) => {
+    const createdMs = Date.parse(`${item.createdOn}T00:00:00Z`);
+    return !Number.isNaN(createdMs) && !Number.isNaN(todayMs) && Math.floor((todayMs - createdMs) / 86_400_000) > 3;
+  });
   const subLine =
     ruleCount > 0
       ? t('recurring.homeDesc', {
@@ -317,7 +324,7 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
 
   return (
     <Link
-      to="/recurring"
+      to={hasCaptureWaiting ? '/inbox' : '/recurring'}
       data-testid="book-recurring-row"
       className="fsl-book__recurring flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
     >
@@ -336,7 +343,11 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
         </span>
       </div>
       {waitingCount > 0 && (
-        <Pill tone="warning" data-testid="book-recurring-count" className="shrink-0 tabular-nums">
+        <Pill
+          tone={hasOldWaiting ? 'warning' : 'neutral'}
+          data-testid="book-recurring-count"
+          className="shrink-0 tabular-nums"
+        >
           {t('recurring.homeWaitingPill', { count: waitingCount })}
         </Pill>
       )}

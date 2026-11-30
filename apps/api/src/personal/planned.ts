@@ -28,6 +28,7 @@ import { parseEntryInput } from './entryInput';
 import { prepareEntryWrite } from './entryWrite';
 import { resumeRuleStmts } from './recurring';
 import { draftToEntryInput } from './recurringApply';
+import { captureKindHandler } from './inbox';
 
 export type PlannedItemRow = typeof personalPlannedItems.$inferSelect;
 
@@ -137,6 +138,7 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
     },
   },
 
+  capture: captureKindHandler,
   alloc_suggestion: {
     async confirm() {
       return { transactionId: null, extra: [] };

@@ -6,7 +6,7 @@ Builds on: `2026-11-13-phase-2-personal-money-breakdown-design.md` (D1–D9), `2
 
 Lines marked **(owner)** were decided or confirmed by the owner in the brainstorm on 2026-11-29. Lines marked **(my call)** were proposed by the writer and not objected to, or not asked; the owner may overrule them.
 
-> **The 11 Phase 2 rules in issue #122 apply unchanged.** In short: additive migrations only (new tables and indexes; never a column on an existing table); do not edit the group money code listed in the issue; never edit or delete an existing test; at most 50 queries per request and stay inside the daily row limits; nothing new is visible or reachable with the personal area off; personal data is private; hand-written SQL migrations (next free number is `0041`); money is whole numbers in the smallest unit; no push, SMS or email about personal money; do not use the name "ledger" (and not "fund" for code names either: `libs/shared/core/src/fund.ts` is the Phase 1 sport-group fund); same screens in `apps/web` and `apps/zalo`.
+> **The 11 Phase 2 rules in issue #122 apply unchanged.** In short: additive migrations only (new tables and indexes; never a column on an existing table); do not edit the group money code listed in the issue; never edit or delete an existing test; at most 50 queries per request and stay inside the daily row limits; nothing new is visible or reachable with the personal area off; personal data is private; hand-written SQL migrations (next free number is `0042`); money is whole numbers in the smallest unit; no push, SMS or email about personal money; do not use the name "ledger" (and not "fund" for code names either: `libs/shared/core/src/fund.ts` is the Phase 1 sport-group fund); same screens in `apps/web` and `apps/zalo`.
 
 ---
 
@@ -228,7 +228,7 @@ Mockup: `docs/superpowers/mockups/distribution/1-five-screens.html` (throwaway w
 - For now the owner **types** the year's target (principal + estimated interest). #123 should **fill that target in from the loan schedule** and keep it updated, with interest **recalculated each month on the remaining principal**.
 - #123 must not need any change to the #122 arithmetic: it only supplies the fund's target (and possibly the fixed monthly payment).
 
-## 13. Data (migration `0041`, new tables only)
+## 13. Data (migration `0042`, new tables only)
 
 Names are suggestions; the builder may adjust. All rows carry `user_id`; every query filters by it.
 

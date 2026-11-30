@@ -24,6 +24,9 @@ import { eventRoutes } from './events';
 
 import { recurringRoutes } from './recurring';
 import { plannedRoutes } from './planned';
+import { captureKeyRoutes } from './captureKeys';
+import { inboxRoutes } from './inbox';
+import { walletCreditRoutes } from './walletCredit';
 import { allocationSettingsRoutes } from './allocationSettings';
 import { allocationPlansRoutes } from './allocationPlans';
 import { allocationRunRoutes } from './allocationRun';
@@ -134,6 +137,9 @@ export function personalRoutes(): Hono<AppBindings> {
 
   app.route('/', recurringRoutes());
   app.route('/', plannedRoutes());
+  app.route('/', captureKeyRoutes());
+  app.route('/', inboxRoutes());
+  app.route('/', walletCreditRoutes());
   app.route('/', allocationSettingsRoutes());
   app.route('/', allocationPlansRoutes());
   app.route('/', allocationRunRoutes());

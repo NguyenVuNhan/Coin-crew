@@ -27,7 +27,7 @@ async function seedWallet(id: string, userId: string, name: string): Promise<voi
     .run();
 }
 
-describe('personal allocation tables (0041)', () => {
+describe('personal allocation tables (0042)', () => {
   it('all six tables exist with their columns in order', async () => {
     expect(personalAllocKinds.id).toBeDefined();
     expect(personalAllocWallets.walletId).toBeDefined();

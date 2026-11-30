@@ -3,6 +3,13 @@ import type { Suggestion } from './allocationSuggest';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
+  | 'BAD_KEY'
+  | 'TOO_MANY_KEYS'
+  | 'PERSONAL_OFF'
+  | 'BAD_INPUT'
+  | 'TOO_LARGE'
+  | 'NEEDS_AMOUNT'
+  | 'NEEDS_REVIEW'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'LINK_DEAD'
@@ -718,6 +725,8 @@ export interface WalletDetailView extends WalletView {
   archived: boolean;
   entryCount: number;
   excludeFromReports?: boolean;
+  /** Bank this wallet is linked to (#118), e.g. 'VCB'. */
+  linkedBankCode?: string | null;
 }
 
 export interface WalletsResponse {
@@ -737,6 +746,7 @@ export interface CreateWalletInput {
   startCostVnd?: number | null;
   icon?: string | null;
   excludeFromReports?: boolean;
+  linkedBankCode?: string | null;
 }
 
 export interface UpdateWalletInput {
@@ -750,6 +760,7 @@ export interface UpdateWalletInput {
   kind?: WalletKind;
   currency?: CurrencyCode;
   excludeFromReports?: boolean;
+  linkedBankCode?: string | null;
 }
 
 export interface CreateWalletResponse {
@@ -850,7 +861,7 @@ export interface EntryView {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source: 'manual' | 'adjustment' | 'recurring' | 'allocation';
+  source: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation';
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;
@@ -1136,6 +1147,136 @@ export interface ApplyEventExistingInput {
   shareRootIds?: string[];
 }
 
+export interface CaptureKeyView {
+  id: string;
+  name: string;
+  last4: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface CaptureKeysResponse {
+  keys: CaptureKeyView[];
+}
+
+export interface CaptureKeyCreated {
+  key: CaptureKeyView;
+  secret: string;
+}
+
+export interface CaptureItemInput {
+  source: string;
+  rawText?: string;
+  externalRef?: string;
+  amount?: string | number;
+  currency?: string;
+  occurredAt?: string;
+  merchant?: string;
+  walletHint?: string;
+  direction?: 'out' | 'in';
+}
+
+export interface CaptureItemResult {
+  id: string;
+  duplicate: boolean;
+}
+
+export interface CaptureDraft {
+  type: 'expense' | 'income' | null;
+  amount: number | null;
+  currency: string | null;
+  walletId: string | null;
+  categoryId: string | null;
+  merchant: string | null;
+  occurredAt: string;
+  note: null;
+  tags: [];
+}
+
+export interface CaptureMeta {
+  source: string;
+  templateId: string | null;
+  trusted: boolean;
+  explicitFields: boolean;
+  notPayment: boolean;
+  accountLast4: string | null;
+  balance: number | null;
+  merchantKey: string | null;
+  clue: { total: number; categoryId: string; byBucket: boolean } | null;
+  needsAmount: boolean;
+}
+
+import type { DupCandidate } from './capture/match';
+
+export interface InboxFlagSummary {
+  amount: number;
+  currency: string;
+  title: string | null;
+  at: string | null;
+  walletName: string | null;
+  groupName: string | null;
+}
+
+export interface InboxFlagView {
+  kind: DupCandidate['kind'];
+  id: string;
+  summary?: InboxFlagSummary | null;
+}
+
+export type InboxItemView = PlannedItemView & {
+  capture: {
+    draft: CaptureDraft;
+    meta: CaptureMeta;
+    hasRaw: boolean;
+    flags: InboxFlagView[];
+    looksFine: boolean;
+  } | null;
+  waitingDays: number;
+};
+
+export interface InboxResponse {
+  days: { date: string; items: InboxItemView[]; fineCount: number }[];
+  dismissed: InboxItemView[];
+  notPayment: InboxItemView[];
+  oldestWaitingDays: number;
+}
+
+export interface BatchConfirmInput {
+  ids: string[];
+}
+
+export interface BatchConfirmResult {
+  results: { id: string; ok: boolean; code?: string }[];
+}
+
+export interface LearnedResponse {
+  templates: {
+    id: string;
+    source: string;
+    kind: 'payment' | 'incoming' | 'not_payment';
+    uses: number;
+    trusted: boolean;
+    lastUsedAt: string;
+  }[];
+  accounts: {
+    source: string;
+    last4: string;
+    walletId: string;
+  }[];
+  merchants: {
+    merchantKey: string;
+    categoryId: string | null;
+    walletId: string | null;
+    count: number;
+  }[];
+}
+
+export interface CreditCheckView {
+  show: boolean;
+  reported: number | null;
+  computed: number | null;
+  reportedAt: string | null;
+}
 export interface AllocKindView {
   id: string;
   name: string;

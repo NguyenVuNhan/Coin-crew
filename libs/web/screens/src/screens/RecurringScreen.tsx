@@ -113,9 +113,14 @@ export function RecurringScreen(): JSX.Element {
   }, [toast]);
 
   const rules = rulesQuery.data?.rules ?? [];
+  const plannedItems = plannedQuery.data?.items ?? [];
   const waitingItems = useMemo(
-    () => (plannedQuery.data?.items ?? []).filter((item) => isKnownPlannedKind(item.kind)),
-    [plannedQuery.data?.items],
+    () => plannedItems.filter((item) => isKnownPlannedKind(item.kind)),
+    [plannedItems],
+  );
+  const captureWaitingCount = useMemo(
+    () => plannedItems.filter((item) => item.kind === 'capture').length,
+    [plannedItems],
   );
 
   const rulesById = useMemo(() => {
@@ -150,7 +155,12 @@ export function RecurringScreen(): JSX.Element {
 
   const isLoading = rulesQuery.isPending && plannedQuery.isPending;
   const loadError = rulesQuery.error ?? plannedQuery.error;
-  const isEmpty = !isLoading && !loadError && rules.length === 0 && waitingItems.length === 0;
+  const isEmpty =
+    !isLoading &&
+    !loadError &&
+    rules.length === 0 &&
+    waitingItems.length === 0 &&
+    captureWaitingCount === 0;
 
   const handleResume = async (rule: RecurringRuleView) => {
     setResumingId(rule.id);
@@ -216,20 +226,45 @@ export function RecurringScreen(): JSX.Element {
           />
         ) : (
           <>
-            {waitingItems.length > 0 && (
+            {(waitingItems.length > 0 || captureWaitingCount > 0) && (
               <section
                 data-testid="recurring-waiting"
                 className="fsl-recurring__waiting flex flex-col gap-2"
               >
                 <div className="flex items-baseline justify-between gap-2 px-1">
                   <h2 className="m-0 text-sm font-semibold text-muted-foreground">
-                    {t('recurring.waitingHeading', { count: waitingItems.length })}
+                    {t('recurring.waitingHeading', {
+                      count: waitingItems.length + captureWaitingCount,
+                    })}
                   </h2>
                   <span className="text-xs font-medium text-muted-foreground">
                     {t('recurring.notCountedNote')}
                   </span>
                 </div>
                 <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                  {captureWaitingCount > 0 && (
+                    <Link
+                      to="/inbox"
+                      data-testid="recurring-open-inbox"
+                      className="fsl-recurring__inbox-link flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
+                      >
+                        <Icon name="receipt" size={18} />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-foreground truncate">
+                          {t('inbox.openInbox')}
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">
+                          {t('inbox.captureWaitingCount', { count: captureWaitingCount })}
+                        </div>
+                      </div>
+                      <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
+                    </Link>
+                  )}
                   {waitingItems.map((item) => (
                     <PlannedItemCard
                       key={item.id}

@@ -94,6 +94,12 @@ export function PersonalSettingsMenu(): JSX.Element {
       count: budgetsCount > 0 ? budgetsCount : undefined,
     },
     {
+      id: 'capture',
+      label: t('personalSettings.captureKeys'),
+      icon: 'key-round',
+      to: '/settings/capture',
+    },
+    {
       id: 'alloc-plans',
       label: t('alloc.plansTitle'),
       icon: 'pie-chart',

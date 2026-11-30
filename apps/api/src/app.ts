@@ -36,6 +36,7 @@ import { feedbackRoutes } from './feedback/routes';
 import { notificationSettingsRoutes } from './notifications/settingsRoutes';
 import { pushRoutes } from './notifications/push/routes';
 import { adminNotificationRoutes } from './notifications/adminRoutes';
+import { captureRoutes } from './capture/routes';
 
 export function createApp(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -46,6 +47,8 @@ export function createApp(): Hono<AppBindings> {
   app.use('/api/*', corsMiddleware);
 
   app.get('/api/health', (c) => c.json({ ok: true }));
+
+  app.route('/api', captureRoutes());
 
   app.use('/api/*', deviceMiddleware);
   app.route('/api', authRoutes());

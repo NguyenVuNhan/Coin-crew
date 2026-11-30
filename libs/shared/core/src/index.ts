@@ -31,6 +31,7 @@ export * from './budgets';
 export * from './events';
 
 export * from './recurring';
+export * from './capture';
 export * from './allocation';
 export * from './allocationSuggest';
 export * from './allocationHeld';

@@ -8,6 +8,7 @@ import { sendDueReminders } from './notifications/push/cron';
 import { runRecurring } from './personal/recurringJob';
 import { purgeSyncDeletions } from './personal/syncPurge';
 import { purgeDeletedGroups } from './trips/purge';
+import { purgeCapture } from './capture/purge';
 
 const app = createApp();
 
@@ -32,5 +33,6 @@ export default {
     ctx.waitUntil(sendWeeklyLoanReminders(env, now));
     ctx.waitUntil(sendMonthlyNotices(env, now));
     ctx.waitUntil(purgeSyncDeletions(env, now));
+    ctx.waitUntil(purgeCapture(env, now));
   },
 } satisfies ExportedHandler<Env>;

@@ -4,7 +4,7 @@
 
 **Goal:** Show the owner how the money they paid for what they hold is spread across kinds and wallets against their targets, and turn any amount (or a payday) into an exact, explained split that lands in "Chờ xác nhận".
 
-**Architecture:** All arithmetic is pure functions in `@cc/core` (`libs/shared/core/src/allocation*.ts`), fed by the existing cached wallet summary and recurring rules. The API (`apps/api/src/personal/allocation*.ts`) stores kinds, wallet settings, plans and rates in new tables (migration `0041`) and reuses `personal_planned_items` with two new kinds. Screens live in `@cc/web-screens` as a new "Phân bổ" tab in Báo cáo, a suggestion route, a plans route, and a section in the wallet form.
+**Architecture:** All arithmetic is pure functions in `@cc/core` (`libs/shared/core/src/allocation*.ts`), fed by the existing cached wallet summary and recurring rules. The API (`apps/api/src/personal/allocation*.ts`) stores kinds, wallet settings, plans and rates in new tables (migration `0042`) and reuses `personal_planned_items` with two new kinds. Screens live in `@cc/web-screens` as a new "Phân bổ" tab in Báo cáo, a suggestion route, a plans route, and a section in the wallet form.
 
 **Tech Stack:** TypeScript 7, Hono on Cloudflare Workers + D1 (Drizzle), Vitest (`cloudflare:test` pool for the API), React + React Query, shadcn/ui + Tailwind v4, Playwright.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Additive only: new tables and indexes; never alter, drop, or add a column to an existing table. Next migration is `apps/api/migrations/0041_personal_allocation.sql`, hand-written; keep `libs/api/db/src/schema.ts` in step by hand. Never run `drizzle-kit generate`.
+- Additive only: new tables and indexes; never alter, drop, or add a column to an existing table. Next migration is `apps/api/migrations/0042_personal_allocation.sql`, hand-written; keep `libs/api/db/src/schema.ts` in step by hand. Never run `drizzle-kit generate`.
 - Do not edit: `libs/api/db/src/commit.ts`, `computeBalances`, `computeShares`, `suggestTransfers`, `apps/api/src/trips/snapshot.ts`, `apps/api/src/me/{balances,settle,ledger}.ts`, `libs/api/auth/src/device.ts`, expense/payment routes. Never name new code "ledger" or "fund" (`fund.ts` is the Phase 1 sport fund); use `alloc` / `allocation`.
 - Never edit or delete an existing test. Gemini workers may add tests, never run them.
 - Every new route is under `/me/personal/allocation/…` (plus `/me/personal/wallets/:id/rate`), behind `requirePersonal`, filters every query by the signed-in user's id; another user's id → 404.
@@ -41,7 +41,7 @@
 | `libs/shared/core/src/allocationHeld.ts` | "Already in" per kind × wallet, earmark replay (§4, §4.1); yearly-fund need (§6). |
 | `libs/shared/core/src/wallets.ts` | Additive: optional `rates` input to the replay (§10). |
 | `libs/shared/core/src/api-types.ts` | View/response types for the new routes. |
-| `apps/api/migrations/0041_personal_allocation.sql`, `libs/api/db/src/schema.ts` | New tables. |
+| `apps/api/migrations/0042_personal_allocation.sql`, `libs/api/db/src/schema.ts` | New tables. |
 | `apps/api/src/personal/allocationSettings.ts` | Kinds, wallet alloc settings, wallet rate routes. |
 | `apps/api/src/personal/allocationPlans.ts` | Plan CRUD. |
 | `apps/api/src/personal/allocationRun.ts` | Distribution read, suggestion compute, accept; planned-kind handlers; payday hook. |
@@ -157,9 +157,9 @@ export function nextDueDate(dueMmdd: string, today: string): string; // the day 
 - [ ] **Step 4: Run** the new tests and **all existing core tests** (`npx nx test core`) → PASS.
 - [ ] **Step 5: Commit** `feat(core): held amounts, earmarks, yearly funds and wallet rates (#122)`
 
-### Task 4: Migration 0041 and schema
+### Task 4: Migration 0042 and schema
 
-**Files:** Create `apps/api/migrations/0041_personal_allocation.sql`; Modify `libs/api/db/src/schema.ts` (append); Test `apps/api/test/schema-personal-allocation.test.ts`
+**Files:** Create `apps/api/migrations/0042_personal_allocation.sql`; Modify `libs/api/db/src/schema.ts` (append); Test `apps/api/test/schema-personal-allocation.test.ts`
 
 Tables exactly as spec §13 (`personal_alloc_kinds`, `personal_alloc_wallets`, `personal_alloc_plans`, `personal_alloc_plan_lines`, `personal_alloc_plan_services`, `personal_wallet_rates`), all with `user_id … REFERENCES users(id) ON DELETE CASCADE`, wallet refs `ON DELETE CASCADE`; `personal_alloc_kinds` unique `(user_id, lower(name))`; `personal_alloc_plans` partial unique `(user_id) WHERE is_current = 1`; `bps` integers with CHECK 0–10000; `line_type IN ('fixed','kind')`; `lean_preset IN ('none','gentle','normal','strong','fastest')` default `'normal'`; `round_step` default 10000; `priority_cap_pct` default 50.
 
@@ -167,7 +167,7 @@ Tables exactly as spec §13 (`personal_alloc_kinds`, `personal_alloc_wallets`, `
 - [ ] **Step 2: Run** `npx nx test api -- schema-personal-allocation` → FAIL.
 - [ ] **Step 3: Write the SQL and the Drizzle tables.**
 - [ ] **Step 4: Run** → PASS; also `npx nx test api -- migration-guard` → PASS.
-- [ ] **Step 5: Commit** `feat(db): personal allocation tables (0041) (#122)`
+- [ ] **Step 5: Commit** `feat(db): personal allocation tables (0042) (#122)`
 
 ### Task 5: Kinds, wallet settings and rate routes
 
