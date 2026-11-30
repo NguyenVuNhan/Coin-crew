@@ -222,6 +222,22 @@ Mockup: `docs/superpowers/mockups/distribution/1-five-screens.html` (throwaway w
 
 **Early principal payments** to the house loan are recorded as ordinary transactions out of the fund wallet; the owner lowers the fund's target by hand until #123 recalculates it. No helper prompt. **(owner)**
 
+## 11b. Kinds are "Đầu tư" sub-categories (owner, 2026-11-30)
+
+Supersedes A2 and the kinds table in §13 where they differ.
+
+| # | Decision | Source |
+|---|---|---|
+| A15 | **A kind is a sub-category of a fixed "Đầu tư" parent category.** ETF is one kind across every wallet that holds it. | owner |
+| A16 | **Asset "Nhóm" stays free text** and is matched to the sub-category by name (case- and diacritic-insensitive). Asset creation is unchanged. | owner |
+| A17 | **"Put in" for a kind** = holdings whose asset Nhóm matches, at cost, plus money recorded in that sub-category (expenses into it count as put in, income from it as taken out). | owner (counts); my call (sign) |
+| A18 | **"Thêm loại" is one step, like picking a category for an expense:** the shared `CategoryPicker` limited to Đầu tư sub-categories turned on in **at least one wallet** and not already in the plan (its "+" opens the existing new-category form with parent Đầu tư); primary "Thêm vào kế hoạch"; the new line lands with an empty, focused percentage. **No wallet step:** the wallets that hold a kind are the wallets where that sub-category is turned on (per-wallet category visibility, `isCategoryVisibleIn`). They become the line's wallet split (even at first, editable as today); turning the category on or off for a wallet later adds or drops that wallet from the split. | owner |
+| A19 | **"Đầu tư" is a fixed starter category** (like the others), sub-categories ETF, Crypto, Cổ phiếu, Vàng, Tiết kiệm; visible in investment wallets as well as everyday ones (added to `INVESTMENT_VISIBLE_ROOT_KEYS`). | my call (owner confirmed the brief) |
+| A21 | **Wording:** a kind is called a **danh mục (đầu tư)** everywhere, never "loại": the add action and its sheet title "Thêm danh mục đầu tư"; "Theo loại" → "Theo danh mục" (Phân bổ switch and breakdown sheet); the lean sentence says "danh mục nào…"; the wallet form's "Loại" → "Danh mục đầu tư". English: "Add investment category", "By category", "Investment category". | owner |
+| A20 | **`personal_alloc_kinds` goes away**: plan lines, plan services and wallet settings reference `personal_categories.id`. Migration 0042 has never run remotely, so it is rewritten in place (local DBs: drop the alloc tables and re-apply). The wallet form's "Loại" becomes the same sub-category picker. | my call (owner confirmed the brief) |
+
+Out of scope: renaming/deleting categories (stays in Danh mục), changing asset creation. Must not break: existing category lists and pickers, assets, recorded money, existing `fsl-*`/`data-testid`. Mockup: `docs/superpowers/mockups/distribution/2-add-kind.html`.
+
 ## 12. Note for #123 (post as a comment on #123 once this design is approved)
 
 - The house loan in #122 is a **fixed line** in a plan and/or a **yearly-due fund** (target + approximate due day, repeating each year).

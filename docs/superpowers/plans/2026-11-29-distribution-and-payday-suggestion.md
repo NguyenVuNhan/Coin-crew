@@ -273,3 +273,23 @@ Spec §11 items 4 and 5, mockup screens 4 and 5 (top).
 - [ ] **Step 3: Run the gate:** `npm test`, `npm run typecheck`, `npm run lint`, `npm run e2e -- golden-path`, `npm run e2e -- walkthrough` → all PASS.
 - [ ] **Step 4: Apply the migration locally** (`--local`) for the tunnel and browser-check at 375px.
 - [ ] **Step 5: Commit** `test(e2e): allocation flow (#122)`
+
+---
+
+## Follow-up: kinds are "Đầu tư" sub-categories (spec §11b, A15–A21)
+
+Workers: Claude Opus for Tasks 14–15, Claude Sonnet for Task 16 (Gemini quota out). Same Global Constraints. Migration 0042 is rewritten in place (it never ran remotely); local DBs drop the five alloc tables and the 0042 row from `d1_migrations`, then re-apply.
+
+### Task 14: "Đầu tư" category and category-based held amounts (core + seeding)
+**Files:** `libs/shared/core/src/fixedCategories.ts` (add parent `invest` "Đầu tư" with children ETF, Crypto, Cổ phiếu, Vàng, Tiết kiệm; follow how existing starters are lazily added for users who already have categories), `libs/shared/core/src/visibility.ts` (add `'invest'` to `INVESTMENT_VISIBLE_ROOT_KEYS`), `libs/shared/core/src/allocationHeld.ts` (kinds become category ids), tests in `libs/shared/core/test/` (new files; this branch's own allocation tests may be updated).
+**Produces:** `heldByKindAndWallet` takes `kindCategories: { id: string; name: string }[]` (Đầu tư children) and `entries` with `categoryId`; holdings map to the child whose name matches the asset's Nhóm (case/diacritic-insensitive, via the existing name-folding helper in `names.ts`); expenses in a child add to "put in", income in it subtracts; wallet set per kind = wallets where the child is visible (`isCategoryVisibleIn`).
+**Tests:** asset Nhóm "etf" counts to child "ETF"; expense in Tiết kiệm from wallet A counts for Tiết kiệm/A; income in it subtracts; a child hidden in wallet B never lists B; existing users get Đầu tư added once (idempotent).
+
+### Task 15: Rewrite 0042 and the API onto category ids
+**Files:** `apps/api/migrations/0042_personal_allocation.sql` (drop `personal_alloc_kinds`; `kind_id` columns become `category_id REFERENCES personal_categories(id) ON DELETE CASCADE`), `libs/api/db/src/schema.ts`, `apps/api/src/personal/allocationSettings.ts` (kinds routes go away; wallet settings keep fund fields; drop wallet "kind"), `allocationPlans.ts` (validate category ids are Đầu tư children owned by the user), `allocationRun.ts` (feed Task 14's inputs; services default to visibility wallets, even split, when a plan line has none saved), `libs/shared/core/src/api-types.ts`, this branch's API tests (update), new tests for: a non-Đầu-tư category in a plan → 422; switch-off and second-account still enforced.
+
+### Task 16: Screens and copy
+**Files:** `AllocPlansScreen.tsx` ("Thêm danh mục đầu tư" sheet = `CategoryPicker` limited to Đầu tư children visible in ≥1 wallet and not in the plan, "+" opens the existing new-category form with parent Đầu tư, primary "Thêm vào kế hoạch", focus the new % field; wallet split rows come from visibility), `WalletAllocSection.tsx` (drop the kind picker; keep fund fields), `DistributionTab.tsx`/`BreakdownSheet.tsx` labels, `libs/web/i18n/src/vi.ts`/`en.ts` (A21 renames), `libs/web/data-access/src/allocation.ts` (drop kinds hooks), this branch's screen tests (update) + a test that only visible Đầu tư children are offered.
+
+### Task 17: Gate and tunnel
+`npm test`, `npm run typecheck`, `npm run lint`, e2e `allocation`, `golden-path`, `walkthrough` (WALKTHROUGH=1); reset the main checkout's local alloc tables, re-apply 0042, restart the tunnel, browser-check.
