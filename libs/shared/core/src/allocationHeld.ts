@@ -1,18 +1,38 @@
-import { normalizeName } from './names';
-import type { WalletOverride } from './visibility';
 import type { CalcEntry, PersonalEntryType } from './wallets';
+
+/** What a plan line points at (spec §11c, B1): a category, an asset, or a whole wallet. */
+export type AllocTargetType = 'category' | 'asset' | 'wallet';
+
+export const ALLOC_TARGET_TYPES: readonly AllocTargetType[] = ['category', 'asset', 'wallet'];
+
+export interface AllocTarget {
+  type: AllocTargetType;
+  id: string;
+}
+
+/** The line's key wherever a "kind" id travels (suggestion lines, earmarks, rows): `type:id`. */
+export function allocTargetKey(t: AllocTarget): string {
+  return `${t.type}:${t.id}`;
+}
+
+export function parseAllocTargetKey(key: string): AllocTarget | null {
+  const i = key.indexOf(':');
+  if (i <= 0) return null;
+  const type = key.slice(0, i) as AllocTargetType;
+  const id = key.slice(i + 1);
+  if (!ALLOC_TARGET_TYPES.includes(type) || id.length === 0) return null;
+  return { type, id };
+}
 
 export interface Earmark {
   transactionId: string;
+  /** `kindId` is a target key (`allocTargetKey`). */
   parts: { kindId: string; vnd: number }[];
 }
 
-/** A kind is a sub-category of the fixed "Đầu tư" category (spec §11b, A15). */
-export interface KindCategory {
-  id: string;
-  name: string;
-  /** Per-wallet visibility overrides of this sub-category; only `visible: true` ones count. */
-  walletOverrides?: WalletOverride[];
+/** A plan line's target; a category also carries the wallets where it is visible (B3). */
+export interface HeldTarget extends AllocTarget {
+  walletIds?: string[];
 }
 
 /** A recorded entry, with the category it was recorded in (expenses and income). */
@@ -22,8 +42,6 @@ export interface HeldInput {
   wallets: {
     id: string;
     kind: 'everyday' | 'investment';
-    /** Legacy whole-wallet kind; the wallet's free cash counts to it. */
-    kindId?: string | null;
     cashVnd: number | null;
     archived: boolean;
   }[];
@@ -32,12 +50,7 @@ export interface HeldInput {
     assetId: string;
     costVnd: number | null;
   }[];
-  /** Pre-resolved asset → kind id; wins over `assetGroup`. */
-  assetKind?: Map<string, string>;
-  /** Asset → its free-text "Nhóm", matched by name to a `kindCategories` entry (A16). */
-  assetGroup?: Map<string, string | null>;
-  /** The Đầu tư sub-categories. */
-  kindCategories?: KindCategory[];
+  targets: HeldTarget[];
   entries: HeldEntry[];
   entryVnd: Map<string, number | null>;
   earmarks: Earmark[];
@@ -48,66 +61,12 @@ export interface KindWallets {
   walletIds: string[];
 }
 
+/** `kindId` is a target key, or null for an investment wallet's cash in no line. */
 export interface HeldRow {
   kindId: string | null;
   walletId: string;
   vnd: number;
   pending: number;
-}
-
-/** The kind whose name matches an asset's Nhóm, case- and diacritic-insensitive; null if none. */
-export function kindIdForGroup(
-  groupName: string | null | undefined,
-  kindCategories: readonly KindCategory[],
-): string | null {
-  if (!groupName) return null;
-  const key = normalizeName(groupName);
-  if (!key) return null;
-  return kindCategories.find((k) => normalizeName(k.name) === key)?.id ?? null;
-}
-
-/**
- * Wallets holding a kind: wallets where its Đầu tư sub-category is explicitly turned on
- * (a `visible: true` override; default visibility is ignored), plus wallets holding an
- * asset of that kind. Override wallets first, then holding wallets, no duplicates.
- */
-export function walletsHoldingKind(
-  kindId: string,
-  overrides: readonly WalletOverride[] | undefined,
-  holdings: readonly { walletId: string; kindId: string | null }[],
-): string[] {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  const add = (id: string): void => {
-    if (seen.has(id)) return;
-    seen.add(id);
-    ids.push(id);
-  };
-  for (const o of overrides ?? []) if (o.visible) add(o.walletId);
-  for (const h of holdings) if (h.kindId === kindId) add(h.walletId);
-  return ids;
-}
-
-/**
- * The kind a wallet's free cash counts toward when nothing else says so: the ONLY Đầu tư
- * sub-category explicitly turned on (a `visible: true` override) in that wallet, provided the
- * wallet holds no asset of another kind. A savings wallet with only "Tiết kiệm" on → Tiết kiệm;
- * SSI with ETF + Cổ phiếu on → null (its cash waits to be invested).
- */
-export function soleCashKind(
-  walletId: string,
-  kindCategories: readonly KindCategory[],
-  holdings: readonly { walletId: string; kindId: string | null }[],
-): string | null {
-  const on = kindCategories.filter((k) =>
-    (k.walletOverrides ?? []).some((o) => o.visible && o.walletId === walletId),
-  );
-  if (on.length !== 1) return null;
-  const kindId = on[0]!.id;
-  const otherHolding = holdings.some(
-    (h) => h.walletId === walletId && h.kindId !== null && h.kindId !== kindId,
-  );
-  return otherHolding ? null : kindId;
 }
 
 function entryOrderKey(t: PersonalEntryType): number {
@@ -221,137 +180,93 @@ function capEarmarksByCash(
   return list.filter((item) => item.vnd > 0);
 }
 
+/**
+ * What is already in each plan line, per wallet (B2): category = expenses recorded in it minus
+ * income; asset = holdings at cost; wallet = its whole VND value. Earmarked cash counts as
+ * "đang chờ mua" for its line; an investment wallet's other cash is "Tiền chờ đầu tư" (null).
+ */
 export function heldByKindAndWallet(input: HeldInput): {
   rows: HeldRow[];
   unratedWalletIds: string[];
   kindWallets: KindWallets[];
 } {
-  const kindCategories = input.kindCategories ?? [];
-  const groupKindCache = new Map<string, string | null>();
-  const kindOfAsset = (assetId: string): string | null => {
-    const direct = input.assetKind?.get(assetId);
-    if (direct !== undefined) return direct;
-    const group = input.assetGroup?.get(assetId) ?? null;
-    if (group === null) return null;
-    let id = groupKindCache.get(group);
-    if (id === undefined) {
-      id = kindIdForGroup(group, kindCategories);
-      groupKindCache.set(group, id);
-    }
-    return id;
-  };
-  const kindIds = new Set(kindCategories.map((k) => k.id));
-
   const earmarksByTxId = new Map<string, { kindId: string; vnd: number }[]>();
   for (const em of input.earmarks) {
     const existing = earmarksByTxId.get(em.transactionId) ?? [];
     for (const part of em.parts) {
-      if (part.vnd > 0) {
-        existing.push({ kindId: part.kindId, vnd: Math.round(part.vnd) });
-      }
+      if (part.vnd > 0) existing.push({ kindId: part.kindId, vnd: Math.round(part.vnd) });
     }
-    if (existing.length > 0) {
-      earmarksByTxId.set(em.transactionId, existing);
-    }
+    if (existing.length > 0) earmarksByTxId.set(em.transactionId, existing);
   }
 
   const walletEarmarks = new Map<string, Map<string, number>>();
   const carriedByTransferId = new Map<string, Map<string, number>>();
   const appliedEarmarkTxIds = new Set<string>();
+  const applyEarmark = (key: string, walletId: string): void => {
+    appliedEarmarkTxIds.add(key);
+    const destMap = getOrCreateKindMap(walletEarmarks, walletId);
+    for (const part of earmarksByTxId.get(key) ?? []) addToKindMap(destMap, part.kindId, part.vnd);
+  };
+  const unapplied = (key: string | null): key is string =>
+    key !== null && earmarksByTxId.has(key) && !appliedEarmarkTxIds.has(key);
 
-  const sorted = [...input.entries].sort(compareEntries);
-
-  for (const e of sorted) {
+  for (const e of [...input.entries].sort(compareEntries)) {
     if (e.type === 'transfer_out') {
       if (e.transferId === null) continue;
       const srcMap = walletEarmarks.get(e.walletId);
       if (!srcMap || srcMap.size === 0) continue;
       const movedVnd = input.entryVnd.get(e.id) ?? null;
       if (movedVnd === null || movedVnd <= 0) continue;
-
       let totalSrc = 0;
       for (const v of srcMap.values()) totalSrc += v;
       if (totalSrc <= 0) continue;
-
       const carried = splitProportionally(srcMap, totalSrc, Math.min(movedVnd, totalSrc));
       const destCarry = getOrCreateKindMap(carriedByTransferId, e.transferId);
       for (const [kindId, vnd] of carried.entries()) {
         addToKindMap(destCarry, kindId, vnd);
         const next = (srcMap.get(kindId) ?? 0) - vnd;
-        if (next <= 0) {
-          srcMap.delete(kindId);
-        } else {
-          srcMap.set(kindId, next);
-        }
+        if (next <= 0) srcMap.delete(kindId);
+        else srcMap.set(kindId, next);
       }
     } else if (e.type === 'transfer_in') {
       if (e.transferId !== null) {
         const carried = carriedByTransferId.get(e.transferId);
         if (carried) {
           const destMap = getOrCreateKindMap(walletEarmarks, e.walletId);
-          for (const [kindId, vnd] of carried.entries()) {
-            addToKindMap(destMap, kindId, vnd);
-          }
+          for (const [kindId, vnd] of carried.entries()) addToKindMap(destMap, kindId, vnd);
           carriedByTransferId.delete(e.transferId);
         }
       }
-
-      const matchedKey =
-        earmarksByTxId.has(e.id) && !appliedEarmarkTxIds.has(e.id)
-          ? e.id
-          : e.transferId !== null &&
-              earmarksByTxId.has(e.transferId) &&
-              !appliedEarmarkTxIds.has(e.transferId)
-            ? e.transferId
-            : null;
-      if (matchedKey !== null) {
-        appliedEarmarkTxIds.add(matchedKey);
-        const destMap = getOrCreateKindMap(walletEarmarks, e.walletId);
-        for (const part of earmarksByTxId.get(matchedKey) ?? []) {
-          addToKindMap(destMap, part.kindId, part.vnd);
-        }
-      }
+      if (unapplied(e.id)) applyEarmark(e.id, e.walletId);
+      else if (unapplied(e.transferId)) applyEarmark(e.transferId, e.walletId);
     } else if (e.type === 'income') {
-      if (earmarksByTxId.has(e.id) && !appliedEarmarkTxIds.has(e.id)) {
-        appliedEarmarkTxIds.add(e.id);
-        const destMap = getOrCreateKindMap(walletEarmarks, e.walletId);
-        for (const part of earmarksByTxId.get(e.id) ?? []) {
-          addToKindMap(destMap, part.kindId, part.vnd);
-        }
-      }
-    } else if (e.type === 'buy') {
-      const kindId = e.assetId ? kindOfAsset(e.assetId) : null;
-      if (!kindId) continue;
+      if (unapplied(e.id)) applyEarmark(e.id, e.walletId);
+    } else if (e.type === 'buy' && e.assetId) {
+      // A buy of an asset uses up that asset line's earmark in the wallet first.
+      const key = allocTargetKey({ type: 'asset', id: e.assetId });
       const buyVnd = input.entryVnd.get(e.id) ?? null;
-      if (buyVnd === null || buyVnd <= 0) continue;
       const wMap = walletEarmarks.get(e.walletId);
-      if (!wMap) continue;
-      const cur = wMap.get(kindId) ?? 0;
-      if (cur <= 0) continue;
+      const cur = wMap?.get(key) ?? 0;
+      if (!wMap || buyVnd === null || buyVnd <= 0 || cur <= 0) continue;
       const next = cur - Math.min(cur, buyVnd);
-      if (next <= 0) {
-        wMap.delete(kindId);
-      } else {
-        wMap.set(kindId, next);
-      }
+      if (next <= 0) wMap.delete(key);
+      else wMap.set(key, next);
     }
   }
 
   const unratedWalletIds: string[] = [];
-  const activeRatedIds = new Set<string>();
+  const rated = new Set<string>();
+  const active = new Set<string>();
   for (const w of input.wallets) {
     if (w.archived) continue;
-    if (w.cashVnd === null) {
-      unratedWalletIds.push(w.id);
-      continue;
-    }
-    activeRatedIds.add(w.id);
+    active.add(w.id);
+    if (w.cashVnd === null) unratedWalletIds.push(w.id);
+    else rated.add(w.id);
   }
 
   const rowMap = new Map<string, HeldRow>();
   const addRow = (walletId: string, kindId: string | null, vnd: number, pending: number): void => {
-    if (vnd <= 0) return;
-    const key = `${walletId}\0${kindId ?? ''}`;
+    const key = `${walletId} ${kindId ?? ''}`;
     const existing = rowMap.get(key);
     if (existing) {
       existing.vnd += vnd;
@@ -361,68 +276,61 @@ export function heldByKindAndWallet(input: HeldInput): {
     }
   };
 
+  const targetKeys = new Set(input.targets.map(allocTargetKey));
+  const idsOf = (type: AllocTargetType): Set<string> =>
+    new Set(input.targets.filter((t) => t.type === type).map((t) => t.id));
+  const assetTargets = idsOf('asset');
+  const categoryTargets = idsOf('category');
+  const walletTargets = idsOf('wallet');
+
+  const holdingsCost = new Map<string, number>();
   for (const h of input.holdings) {
-    if (!activeRatedIds.has(h.walletId)) continue;
-    if (h.costVnd === null || h.costVnd <= 0) continue;
-    addRow(h.walletId, kindOfAsset(h.assetId), h.costVnd, 0);
+    if (!rated.has(h.walletId) || h.costVnd === null || h.costVnd <= 0) continue;
+    holdingsCost.set(h.walletId, (holdingsCost.get(h.walletId) ?? 0) + h.costVnd);
+    if (assetTargets.has(h.assetId)) {
+      addRow(h.walletId, allocTargetKey({ type: 'asset', id: h.assetId }), h.costVnd, 0);
+    }
   }
 
-  // Money recorded in a kind's category: expenses put in, income takes out (A17).
-  const recorded = new Map<string, { walletId: string; kindId: string; vnd: number }>();
   for (const e of input.entries) {
     if (e.type !== 'expense' && e.type !== 'income') continue;
-    const kindId = e.categoryId ?? null;
-    if (kindId === null || !kindIds.has(kindId)) continue;
-    if (!activeRatedIds.has(e.walletId)) continue;
+    if (!e.categoryId || !categoryTargets.has(e.categoryId) || !rated.has(e.walletId)) continue;
     const vnd = input.entryVnd.get(e.id) ?? null;
     if (vnd === null) continue;
-    const key = `${e.walletId} ${kindId}`;
-    const cur = recorded.get(key) ?? { walletId: e.walletId, kindId, vnd: 0 };
-    cur.vnd += e.type === 'expense' ? vnd : -vnd;
-    recorded.set(key, cur);
+    const key = allocTargetKey({ type: 'category', id: e.categoryId });
+    addRow(e.walletId, key, e.type === 'expense' ? vnd : -vnd, 0);
   }
-
-  const holdingKinds = input.holdings.map((h) => ({ walletId: h.walletId, kindId: kindOfAsset(h.assetId) }));
 
   for (const w of input.wallets) {
-    if (!activeRatedIds.has(w.id)) continue;
+    if (!rated.has(w.id)) continue;
     const cash = Math.max(0, w.cashVnd!);
-    const rawEarmarks = walletEarmarks.get(w.id);
-    const capped = rawEarmarks ? capEarmarksByCash(rawEarmarks, cash) : [];
-
-    let earmarkedTotal = 0;
-    for (const item of capped) {
-      addRow(w.id, item.kindId, item.vnd, item.vnd);
-      earmarkedTotal += item.vnd;
+    const selfKey = allocTargetKey({ type: 'wallet', id: w.id });
+    let earmarked = 0;
+    let selfPending = 0;
+    for (const item of capEarmarksByCash(walletEarmarks.get(w.id) ?? new Map(), cash)) {
+      if (item.kindId === selfKey) selfPending += item.vnd;
+      else if (targetKeys.has(item.kindId)) addRow(w.id, item.kindId, item.vnd, item.vnd);
+      else continue;
+      earmarked += item.vnd;
     }
-
-    const remainingCash = Math.max(0, cash - earmarkedTotal);
-    if (remainingCash > 0) {
-      const cashKind = w.kindId ?? soleCashKind(w.id, kindCategories, holdingKinds);
-      if (cashKind != null) {
-        addRow(w.id, cashKind, remainingCash, 0);
-      } else if (w.kind === 'investment') {
-        addRow(w.id, null, remainingCash, 0);
-      }
+    if (walletTargets.has(w.id)) {
+      addRow(w.id, selfKey, cash + (holdingsCost.get(w.id) ?? 0), selfPending);
+    } else if (w.kind === 'investment') {
+      addRow(w.id, null, cash - earmarked, 0);
     }
   }
 
-  for (const r of recorded.values()) {
-    const key = `${r.walletId} ${r.kindId}`;
-    const existing = rowMap.get(key);
-    if (existing) {
-      existing.vnd += r.vnd;
-    } else if (r.vnd > 0) {
-      rowMap.set(key, { kindId: r.kindId, walletId: r.walletId, vnd: r.vnd, pending: 0 });
-    }
-  }
-
-  const activeWalletIds = new Set(input.wallets.filter((w) => !w.archived).map((w) => w.id));
-  const kindWallets: KindWallets[] = kindCategories.map((k) => ({
-    kindId: k.id,
-    walletIds: walletsHoldingKind(k.id, k.walletOverrides, holdingKinds).filter((id) =>
-      activeWalletIds.has(id),
-    ),
+  const holdingWallets = (assetId: string): string[] => [
+    ...new Set(input.holdings.filter((h) => h.assetId === assetId).map((h) => h.walletId)),
+  ];
+  const kindWallets: KindWallets[] = input.targets.map((t) => ({
+    kindId: allocTargetKey(t),
+    walletIds: (t.type === 'wallet'
+      ? [t.id]
+      : t.type === 'asset'
+        ? holdingWallets(t.id)
+        : (t.walletIds ?? [])
+    ).filter((id) => active.has(id)),
   }));
 
   return {

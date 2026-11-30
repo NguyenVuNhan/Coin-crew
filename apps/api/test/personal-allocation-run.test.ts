@@ -27,24 +27,14 @@ async function setupUser(userId: string, name: string) {
   return { sid };
 }
 
-/**
- * A kind is a Đầu tư sub-category (spec §11b). An allocation read seeds Đầu tư and its five
- * sub-categories; other names are created under it through the categories API.
- */
 async function createKind(sid: string, name: string): Promise<string> {
-  expect((await call('/api/me/personal/allocation/plans', as(sid))).status).toBe(200);
-  const cats = (
-    await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
-  ).categories;
-  const parent = cats.find((c) => c.systemKey === 'invest')!;
-  expect(parent).toBeDefined();
-  const found = cats.find((c) => c.parentId === parent.id && c.name === name);
-  if (found) return found.id;
+  // A plan line is any category (spec §11c, B1); top-level expense categories show in every
+  // everyday wallet by default.
   const res = await postJson('/api/me/personal/categories', sid, {
     type: 'expense',
     name,
     icon: 'tag',
-    parentId: parent.id,
+    parentId: null,
   });
   expect(res.status).toBe(201);
   return (await json<{ category: { id: string } }>(res)).category.id;
@@ -88,20 +78,7 @@ async function createWallet(
   return (await json<WalletDetailResponse>(res)).wallet.id;
 }
 
-/** Turns the kind's sub-category on in the wallet (an explicit visible = 1 override, A19). */
-async function setWalletKind(_sid: string, walletId: string, kindId: string | null) {
-  if (kindId === null) return;
-  const w = await env.DB.prepare('SELECT user_id FROM personal_wallets WHERE id = ?')
-    .bind(walletId)
-    .first<{ user_id: string }>();
-  await env.DB.prepare(
-    'INSERT OR REPLACE INTO personal_category_visibility (user_id, wallet_id, category_id, visible) VALUES (?, ?, ?, 1)',
-  )
-    .bind(w!.user_id, walletId, kindId)
-    .run();
-}
-
-/** Money recorded in a kind's sub-category: an expense into it counts as put in (A17). */
+/** Money recorded in a category line: an expense into it counts as put in (B2). */
 async function putInKind(sid: string, walletId: string, kindId: string, amount: number) {
   const res = await postJson('/api/me/personal/transactions', sid, {
     type: 'expense',
@@ -147,17 +124,16 @@ afterEach(async () => {
 });
 
 describe('personal allocation distribution, breakdown and live suggestion', () => {
-  it('returns distribution matching holdings at cost + money recorded in the sub-category, by=wallet sums equal by=kind sums, lists unrated wallets, and handles no plan', async () => {
+  it('returns distribution matching holdings at cost + money recorded in a category line, by=wallet sums equal by=kind sums, lists unrated wallets, and shows one row per wallet with no plan', async () => {
     setVnDate('2026-11-30');
     const { sid } = await setupUser('u-dist-1', 'DistUser');
 
-    // Everyday spending wallet without kind -> excluded from distribution
-    await createWallet(sid, { name: 'Ví chi tiêu', startAmount: 15_000_000 });
+    // Everyday spending wallet: in no plan line -> only in the no-plan rows
+    const wSpend = await createWallet(sid, { name: 'Ví chi tiêu', startAmount: 15_000_000 });
 
-    // Everyday savings wallet: 20M recorded in the "Tiết kiệm" sub-category -> 20M
+    // Everyday savings wallet: 20M recorded in the "Tiết kiệm" category -> category line 20M
     const wSavings = await createWallet(sid, { name: 'Tiết kiệm bank', startAmount: 20_000_000 });
     const kSavings = await createKind(sid, 'Tiết kiệm');
-    await setWalletKind(sid, wSavings, kSavings);
     await putInKind(sid, wSavings, kSavings, 20_000_000);
 
     // Investment wallet SSI with 25M start -> buy 20M of VNM (Cổ phiếu), leaving 5M waitingToInvest
@@ -202,24 +178,38 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
     });
     expect(incRes.status).toBe(201);
 
-    // No plan yet -> plan: null, targetPct: null, gap: null
+    // No plan yet -> one row per (rated) wallet at its whole VND value, no targets
+    const noPlanRes = await call('/api/me/personal/allocation/distribution?by=kind', as(sid));
+    expect(noPlanRes.status).toBe(200);
+    const noPlan = await json<DistributionResponse>(noPlanRes);
+    expect(noPlan.plan).toBeNull();
+    expect(noPlan.waitingSuggestionId).toBeNull();
+    expect(noPlan.waitingToInvest).toBe(0);
+    expect(noPlan.unrated).toEqual([
+      { walletId: wUnrated, name: 'Binance USDT', currency: 'USDT' },
+    ]);
+    expect(noPlan.rows.map((r) => [r.id, r.name, r.vnd, r.targetPct, r.gap])).toEqual([
+      [`wallet:${wSsi}`, 'SSI', 25_000_000, null, null],
+      [`wallet:${wSpend}`, 'Ví chi tiêu', 15_000_000, null, null],
+    ]);
+    // (Tiết kiệm bank spent its 20M into the category, so its value is 0 and it has no row.)
+
+    // Plan: Tiết kiệm = category line, VNM = asset line
+    await createPlan(sid, {
+      name: 'Main',
+      kinds: [
+        { targetType: 'category', targetId: kSavings, targetBps: 5000, services: [{ walletId: wSavings, bps: 10000 }] },
+        { targetType: 'asset', targetId: aVnm, targetBps: 5000 },
+      ],
+    });
     const byKindRes = await call('/api/me/personal/allocation/distribution?by=kind', as(sid));
     expect(byKindRes.status).toBe(200);
     const byKind = await json<DistributionResponse>(byKindRes);
-
-    expect(byKind.plan).toBeNull();
-    expect(byKind.waitingSuggestionId).toBeNull();
     expect(byKind.waitingToInvest).toBe(5_000_000);
-    expect(byKind.unrated).toEqual([
-      { walletId: wUnrated, name: 'Binance USDT', currency: 'USDT' },
+    expect(byKind.rows.map((r) => [r.id, r.vnd, r.pending, r.targetPct, r.gap])).toEqual([
+      [`category:${kSavings}`, 20_000_000, 0, 50, 0],
+      [`asset:${aVnm}`, 20_000_000, 0, 50, 0],
     ]);
-
-    expect(byKind.rows).toHaveLength(2);
-    for (const row of byKind.rows) {
-      expect(row.targetPct).toBeNull();
-      expect(row.gap).toBeNull();
-      expect(row.pending).toBe(0);
-    }
     const kindSum = byKind.rows.reduce((s, r) => s + r.vnd, 0);
     expect(kindSum).toBe(40_000_000);
 
@@ -232,7 +222,7 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
     expect(byWallet.waitingToInvest).toBe(5_000_000);
 
     // Breakdown by kindId and by walletId
-    const stockRow = byKind.rows.find((r) => r.name === 'Cổ phiếu')!;
+    const stockRow = byKind.rows.find((r) => r.name === 'VNM')!;
     const bkKindRes = await call(
       `/api/me/personal/allocation/breakdown?kindId=${stockRow.id}`,
       as(sid),
@@ -267,23 +257,13 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
 
     // Held: Tiết kiệm 20M, Crypto 60M, Cổ phiếu 20M (total 100M)
     const wSav = await createWallet(sid, { name: 'Tiết kiệm', startAmount: 20_000_000 });
-    const wCry = await createWallet(sid, {
-      name: 'Binance',
-      kind: 'investment',
-      startAmount: 60_000_000,
-    });
+    const wCry = await createWallet(sid, { name: 'Binance', startAmount: 60_000_000 });
     const wStk = await createWallet(sid, {
       name: 'SSI',
       kind: 'investment',
       startAmount: 20_000_000,
     });
 
-    const aBtc = await createAsset(sid, {
-      name: 'Bitcoin',
-      unit: 'BTC',
-      groupName: 'Crypto',
-      decimals: 8,
-    });
     const aVnm = await createAsset(sid, {
       name: 'VNM',
       unit: 'cp',
@@ -291,18 +271,6 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       decimals: 0,
     });
 
-    expect(
-      (
-        await postJson('/api/me/personal/transactions', sid, {
-          type: 'buy',
-          walletId: wCry,
-          assetId: aBtc,
-          quantity: 100_000_000,
-          amount: 60_000_000,
-          date: '2026-11-01',
-        })
-      ).status,
-    ).toBe(201);
     expect(
       (
         await postJson('/api/me/personal/transactions', sid, {
@@ -316,20 +284,20 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       ).status,
     ).toBe(201);
 
-    const kCry = await createKind(sid, 'Crypto');
-    const kStk = await createKind(sid, 'Cổ phiếu');
-    const kSav = await createKind(sid, 'Tiết kiệm');
-    await setWalletKind(sid, wSav, kSav);
-    await putInKind(sid, wSav, kSav, 20_000_000);
+    const cryCat = await createKind(sid, 'Crypto');
+    await putInKind(sid, wCry, cryCat, 60_000_000);
+    const kSav = `wallet:${wSav}`;
+    const kCry = `category:${cryCat}`;
+    const kStk = `asset:${aVnm}`;
 
     await createPlan(sid, {
       name: 'Kế hoạch chính',
       leanPreset: 'normal',
       roundStep: 10_000,
       kinds: [
-        { kindId: kSav, targetBps: 5000, services: [{ walletId: wSav, bps: 10000 }] },
-        { kindId: kCry, targetBps: 3000, services: [{ walletId: wCry, bps: 10000 }] },
-        { kindId: kStk, targetBps: 2000, services: [{ walletId: wStk, bps: 10000 }] },
+        { targetType: 'wallet', targetId: wSav, targetBps: 5000, services: [{ walletId: wSav, bps: 10000 }] },
+        { targetType: 'category', targetId: cryCat, targetBps: 3000, services: [{ walletId: wCry, bps: 10000 }] },
+        { targetType: 'asset', targetId: aVnm, targetBps: 2000, services: [{ walletId: wStk, bps: 10000 }] },
       ],
     });
 
@@ -391,8 +359,6 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
     const wArchived = await createWallet(sid, { name: 'Old Broker', startAmount: 5_000_000 });
     const wFixedArchived = await createWallet(sid, { name: 'Old Loan', startAmount: 0 });
     const kStk = await createKind(sid, 'Cổ phiếu');
-    await setWalletKind(sid, wActive, kStk);
-    await setWalletKind(sid, wArchived, kStk);
 
     await createPlan(sid, {
       name: 'With Archived',
@@ -401,7 +367,8 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       fixed: [{ walletId: wFixedArchived, amount: 2_000_000 }],
       kinds: [
         {
-          kindId: kStk,
+          targetType: 'category',
+          targetId: kStk,
           targetBps: 10000,
           services: [
             { walletId: wActive, bps: 5000 },
@@ -442,7 +409,7 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
     const activeLine = sug.lines.find((l) => l.walletId === wActive);
     expect(activeLine?.amount).toBe(10_000_000);
     expect(sug.transfers).toEqual([
-      { walletId: wActive, amount: 10_000_000, parts: [{ kindId: kStk, amount: 10_000_000 }] },
+      { walletId: wActive, amount: 10_000_000, parts: [{ kindId: `category:${kStk}`, amount: 10_000_000 }] },
     ]);
   });
 
@@ -465,9 +432,8 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       groupName: 'ETF',
       decimals: 2,
     });
-    const kEtf = await createKind(sid, 'ETF');
-    const kSav = await createKind(sid, 'Tiết kiệm');
-    await setWalletKind(sid, wSav, kSav);
+    const kEtf = `asset:${aEtf}`;
+    const kSav = `wallet:${wSav}`;
 
     // Seed active recurring rules:
     // 1. Trigger income rule on 28th of every month -> next trigger after 2026-11-30 is 2026-12-28
@@ -514,8 +480,8 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       roundStep: 10_000,
       trigger: { ruleId: 'rule-salary', walletId: wSalary },
       kinds: [
-        { kindId: kSav, targetBps: 5000, services: [{ walletId: wSav, bps: 10000 }] },
-        { kindId: kEtf, targetBps: 5000, services: [{ walletId: wSsi, bps: 10000 }] },
+        { targetType: 'wallet', targetId: wSav, targetBps: 5000, services: [{ walletId: wSav, bps: 10000 }] },
+        { targetType: 'asset', targetId: aEtf, targetBps: 5000, services: [{ walletId: wSsi, bps: 10000 }] },
       ],
     });
 
@@ -543,12 +509,9 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
 
     const wSav = await createWallet(sid, { name: 'Tiết kiệm', startAmount: 10_000_000 });
     const wStk = await createWallet(sid, { name: 'Cổ phiếu', startAmount: 10_000_000 });
-    const kSav = await createKind(sid, 'Tiết kiệm');
-    const kStk = await createKind(sid, 'Cổ phiếu');
-    await setWalletKind(sid, wSav, kSav);
-    await setWalletKind(sid, wStk, kStk);
-    await putInKind(sid, wSav, kSav, 10_000_000);
-    await putInKind(sid, wStk, kStk, 10_000_000);
+    // Both lines are whole wallets (10M each).
+    const kSav = `wallet:${wSav}`;
+    const kStk = `wallet:${wStk}`;
 
     // Both start at 10M held (50/50), target 50/50, normal lean.
     // Fixed line sends 20M to wSav (which belongs to kSav) -> effective held becomes kSav=30M, kStk=10M.
@@ -559,8 +522,8 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       roundStep: 10_000,
       fixed: [{ walletId: wSav, amount: 20_000_000 }],
       kinds: [
-        { kindId: kSav, targetBps: 5000, services: [{ walletId: wSav, bps: 10000 }] },
-        { kindId: kStk, targetBps: 5000, services: [{ walletId: wStk, bps: 10000 }] },
+        { targetType: 'wallet', targetId: wSav, targetBps: 5000, services: [{ walletId: wSav, bps: 10000 }] },
+        { targetType: 'wallet', targetId: wStk, targetBps: 5000, services: [{ walletId: wStk, bps: 10000 }] },
       ],
     });
 
@@ -591,16 +554,15 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
     expect(dist.waitingSuggestionId).toBe('sug-item-1');
   });
 
-  it('uses at most 16 D1 statements including auth for suggest', async () => {
+  it('uses at most 17 D1 statements including auth for suggest', async () => {
     setVnDate('2026-11-30');
     const { sid } = await setupUser('u-sug-qcount', 'QueryUser');
 
     const wSav = await createWallet(sid, { name: 'Tiết kiệm', startAmount: 20_000_000 });
     const kSav = await createKind(sid, 'Tiết kiệm');
-    await setWalletKind(sid, wSav, kSav);
     await createPlan(sid, {
       name: 'Budgeted',
-      kinds: [{ kindId: kSav, targetBps: 10000, services: [{ walletId: wSav, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kSav, targetBps: 10000, services: [{ walletId: wSav, bps: 10000 }] }],
     });
 
     // Warm wallet cache with one GET /wallets call
@@ -617,9 +579,10 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       amount: 5_000_000,
     } satisfies SuggestRequest);
     expect(sugRes.status).toBe(200);
-    // 16 measured after spec 11b: +1 seeding Đầu tư (no-op read), +1 replaying every entry so
-    // money recorded in a sub-category counts (A17). Well inside the 50-query rule.
-    expect(totalQueries).toBeLessThanOrEqual(16);
+    // 17 measured after spec 11c: categories + per-wallet visibility are read for category
+    // lines, and every entry is replayed so money recorded in a category counts (B2).
+    // Well inside the 50-query rule.
+    expect(totalQueries).toBeLessThanOrEqual(17);
   });
 
   it('returns 403 when personal switch is off and isolates second account with 404', async () => {
@@ -628,15 +591,14 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
 
     const wOwner = await createWallet(owner.sid, { name: 'Owner Wallet', startAmount: 10_000_000 });
     const kOwner = await createKind(owner.sid, 'Tiết kiệm');
-    await setWalletKind(owner.sid, wOwner, kOwner);
     const planOwner = await createPlan(owner.sid, {
       name: 'Owner Plan',
-      kinds: [{ kindId: kOwner, targetBps: 10000, services: [{ walletId: wOwner, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kOwner, targetBps: 10000, services: [{ walletId: wOwner, bps: 10000 }] }],
     });
 
     // Second account -> 404 on owner's kind, wallet, planId, sourceWalletId
     expect(
-      (await call(`/api/me/personal/allocation/breakdown?kindId=${kOwner}`, as(other.sid))).status,
+      (await call(`/api/me/personal/allocation/breakdown?kindId=category:${kOwner}`, as(other.sid))).status,
     ).toBe(404);
     expect(
       (await call(`/api/me/personal/allocation/breakdown?walletId=${wOwner}`, as(other.sid))).status,
@@ -664,7 +626,7 @@ describe('personal allocation distribution, breakdown and live suggestion', () =
       (await call('/api/me/personal/allocation/distribution', as(owner.sid))).status,
     ).toBe(403);
     expect(
-      (await call(`/api/me/personal/allocation/breakdown?kindId=${kOwner}`, as(owner.sid))).status,
+      (await call(`/api/me/personal/allocation/breakdown?kindId=category:${kOwner}`, as(owner.sid))).status,
     ).toBe(403);
     expect(
       (

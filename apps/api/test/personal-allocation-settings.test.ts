@@ -71,26 +71,6 @@ describe('personal allocation settings & wallet rate routes', () => {
     ).toBe(404);
   });
 
-  it('seeds the Đầu tư category and its five sub-categories once on the first allocation read', async () => {
-    const userId = 'u-alloc-seed';
-    const { sid } = await setupUser(userId, 'Seed');
-
-    for (let i = 0; i < 2; i++) {
-      const res = await call('/api/me/personal/allocation/plans', as(sid));
-      expect(res.status).toBe(200);
-      expect((await json<AllocPlansResponse>(res)).plans).toEqual([]);
-    }
-
-    const cats = (
-      await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
-    ).categories;
-    const invest = cats.filter((c) => c.id === `${userId}:invest`);
-    expect(invest).toHaveLength(1);
-    expect(invest[0]!.name).toBe('Đầu tư');
-    const children = cats.filter((c) => c.parentId === `${userId}:invest`).map((c) => c.name);
-    expect(children.sort()).toEqual(['Crypto', 'Cổ phiếu', 'ETF', 'Tiết kiệm', 'Vàng'].sort());
-  });
-
   it('saves and updates wallet fund settings; a legacy kindId in the body is ignored', async () => {
     const { sid } = await setupUser('u-alloc-wallet', 'AllocWallet');
 

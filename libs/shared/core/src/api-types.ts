@@ -1,4 +1,5 @@
 import type { LeanPreset } from './allocation';
+import type { AllocTargetType } from './allocationHeld';
 import type { Suggestion } from './allocationSuggest';
 
 export type ApiErrorCode =
@@ -1316,21 +1317,23 @@ export interface AllocPlanTriggerView {
 
 export interface AllocPlanFixedLineView {
   id: string;
+  /** The line this money counts toward, as a target key (`allocTargetKey`), or null. */
   kindId: string | null;
   walletId: string | null;
   ruleId: string | null;
   amount: number | null;
 }
 
-/** A wallet's share of a kind. When a plan line saves none, reads use the wallets holding the kind, split evenly. */
+/** A wallet's share of a line. When a line saves none, reads use the wallets that use its target, split evenly. */
 export interface AllocPlanServiceView {
   walletId: string;
   bps: number;
 }
 
-/** A plan's kind line; `kindId` is a Đầu tư sub-category id (`personal_categories.id`, spec §11b). */
+/** A plan's percentage line (spec §11c): a category, an asset or a whole wallet. Key: `allocTargetKey`. */
 export interface AllocPlanKindLineView {
-  kindId: string;
+  targetType: AllocTargetType;
+  targetId: string;
   targetBps: number;
   services: AllocPlanServiceView[];
 }
@@ -1374,7 +1377,8 @@ export interface AllocPlanInput {
     amount?: number | null;
   }[];
   kinds?: {
-    kindId: string;
+    targetType: AllocTargetType;
+    targetId: string;
     targetBps: number;
     services?: { walletId: string; bps: number }[];
   }[];

@@ -239,6 +239,17 @@ Supersedes A2 and the kinds table in §13 where they differ.
 
 Out of scope: renaming/deleting categories (stays in Danh mục), changing asset creation. Must not break: existing category lists and pickers, assets, recorded money, existing `fsl-*`/`data-testid`. Mockup: `docs/superpowers/mockups/distribution/2-add-kind.html`.
 
+## 11c. Simplified plan lines (owner, 2026-11-30) — supersedes §11b and A15–A22
+
+| # | Decision | Source |
+|---|---|---|
+| B1 | **A plan line is one of three things:** a **category** turned on in at least one wallet (any category, default per-wallet visibility counts; no "Đầu tư" parent), an **individual asset** (E1VFVN30, BTC…), or a **whole wallet**. Asset groups are not lines: a group is just a category. | owner |
+| B2 | **What a line counts:** category = money recorded in that category (expense adds, income subtracts); asset = holdings of that asset at cost; wallet = the wallet's whole VND value (cash + holdings at cost). | owner (lines); my call (sign for categories) |
+| B3 | **A line's wallet split** = the wallets that use it: where the category is visible (`isCategoryVisibleIn`), where the asset is held, or the wallet itself. Even at first, editable as before. | owner |
+| B4 | **Removed:** the "Đầu tư" starter list and its seeding/adoption, the "must be a Đầu tư sub-category" check, matching an asset's Nhóm to a category by name, the "only one kind turned on → whole balance" rule, `walletsHoldingKind`/`soleCashKind`. Wording stays "danh mục" (A21) where it means a category; the add action becomes **"Thêm vào kế hoạch"** with three tabs: Danh mục / Tài sản / Ví. | owner (removal); my call (tabs) |
+| B5 | **Data:** plan lines and services carry `target_type IN ('category','asset','wallet')` + `target_id` instead of `category_id`; 0042 is rewritten in place again (never ran remotely). | my call |
+| B6 | A future **goal wallet type** may replace whole-wallet lines for savings/funds; not built now. | owner (later) |
+
 ## 12. Note for #123 (post as a comment on #123 once this design is approved)
 
 - The house loan in #122 is a **fixed line** in a plan and/or a **yearly-due fund** (target + approximate due day, repeating each year).

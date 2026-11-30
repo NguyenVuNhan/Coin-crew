@@ -34,24 +34,14 @@ async function setupUser(userId: string, name: string) {
   return { sid, cats, incomeCats };
 }
 
-/**
- * A kind is a Đầu tư sub-category (spec §11b). An allocation read seeds Đầu tư and its five
- * sub-categories; other names are created under it through the categories API.
- */
 async function createKind(sid: string, name: string): Promise<string> {
-  expect((await call('/api/me/personal/allocation/plans', as(sid))).status).toBe(200);
-  const cats = (
-    await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
-  ).categories;
-  const parent = cats.find((c) => c.systemKey === 'invest')!;
-  expect(parent).toBeDefined();
-  const found = cats.find((c) => c.parentId === parent.id && c.name === name);
-  if (found) return found.id;
+  // A plan line is any category (spec §11c, B1); top-level expense categories show in every
+  // everyday wallet by default.
   const res = await postJson('/api/me/personal/categories', sid, {
     type: 'expense',
     name,
     icon: 'tag',
-    parentId: parent.id,
+    parentId: null,
   });
   expect(res.status).toBe(201);
   return (await json<{ category: { id: string } }>(res)).category.id;
@@ -81,6 +71,12 @@ async function createWallet(
 }
 
 /** Turns the kind's sub-category on in the wallet (an explicit visible = 1 override, A19). */
+async function createAsset(sid: string, name: string, groupName: string): Promise<string> {
+  const res = await postJson('/api/me/personal/assets', sid, { name, unit: 'cp', groupName, decimals: 0 });
+  expect(res.status).toBe(201);
+  return (await json<{ asset: { id: string } }>(res)).asset.id;
+}
+
 async function setWalletKind(_sid: string, walletId: string, kindId: string | null) {
   if (kindId === null) return;
   const w = await env.DB.prepare('SELECT user_id FROM personal_wallets WHERE id = ?')
@@ -141,7 +137,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
     const plan = await createPlan(sid, {
       name: 'Kế hoạch lương',
       trigger: { categoryId: salaryCat.id, walletId: wSalary },
-      kinds: [{ kindId: kSavings, targetBps: 10000, services: [{ walletId: wSavings, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kSavings, targetBps: 10000, services: [{ walletId: wSavings, bps: 10000 }] }],
     });
 
     // Non-matching wallet creates no suggestion
@@ -244,7 +240,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
     const plan = await createPlan(sid, {
       name: 'Kế hoạch định kỳ',
       trigger: { ruleId: rule.id },
-      kinds: [{ kindId: kSavings, targetBps: 10000, services: [{ walletId: wSavings, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kSavings, targetBps: 10000, services: [{ walletId: wSavings, bps: 10000 }] }],
     });
 
     vi.useRealTimers();
@@ -275,18 +271,20 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
       startAmount: 0,
     });
 
-    const kSavings = await createKind(sid, 'Tiết kiệm');
-    const kStock = await createKind(sid, 'Cổ phiếu');
-    const kEtf = await createKind(sid, 'ETF');
-    await setWalletKind(sid, wSavings, kSavings);
+    // Lines (spec §11c, B1): savings = the whole savings wallet, Cổ phiếu / ETF = one asset each.
+    const aVnm = await createAsset(sid, 'VNM', 'Cổ phiếu');
+    const aEtf = await createAsset(sid, 'E1VFVN30', 'ETF');
+    const kSavings = `wallet:${wSavings}`;
+    const kStock = `asset:${aVnm}`;
+    const kEtf = `asset:${aEtf}`;
 
     const plan = await createPlan(sid, {
       name: 'Kế hoạch chính',
       trigger: { categoryId: salaryCat.id, walletId: wSalary },
       kinds: [
-        { kindId: kSavings, targetBps: 5000, services: [{ walletId: wSavings, bps: 10000 }] },
-        { kindId: kStock, targetBps: 2500, services: [{ walletId: wSsi, bps: 10000 }] },
-        { kindId: kEtf, targetBps: 2500, services: [{ walletId: wSsi, bps: 10000 }] },
+        { targetType: 'wallet', targetId: wSavings, targetBps: 5000, services: [{ walletId: wSavings, bps: 10000 }] },
+        { targetType: 'asset', targetId: aVnm, targetBps: 2500, services: [{ walletId: wSsi, bps: 10000 }] },
+        { targetType: 'asset', targetId: aEtf, targetBps: 2500, services: [{ walletId: wSsi, bps: 10000 }] },
       ],
     });
 
@@ -432,7 +430,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
 
     const plan = await createPlan(sid, {
       name: 'Kế hoạch crypto',
-      kinds: [{ kindId: kCrypto, targetBps: 10000, services: [{ walletId: wUsdt, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kCrypto, targetBps: 10000, services: [{ walletId: wUsdt, bps: 10000 }] }],
     });
 
     const acceptRes = await postJson('/api/me/personal/allocation/accept', sid, {
@@ -443,7 +441,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
         {
           walletId: wUsdt,
           amount: 2_600_000,
-          parts: [{ kindId: kCrypto, amount: 2_600_000 }],
+          parts: [{ kindId: `category:${kCrypto}`, amount: 2_600_000 }],
         },
       ],
     });
@@ -491,7 +489,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
     const dist = await json<DistributionResponse>(
       await call('/api/me/personal/allocation/distribution?by=kind', as(sid)),
     );
-    const cryptoRow = dist.rows.find((r) => r.id === kCrypto)!;
+    const cryptoRow = dist.rows.find((r) => r.id === `category:${kCrypto}`)!;
     expect(cryptoRow.pending).toBe(2_600_000);
     expect(cryptoRow.vnd).toBe(2_600_000);
   });
@@ -509,7 +507,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
     await createPlan(sid, {
       name: 'Kế hoạch',
       trigger: { categoryId: salaryCat.id, walletId: wSalary },
-      kinds: [{ kindId: kSavings, targetBps: 10000, services: [{ walletId: wSavings, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kSavings, targetBps: 10000, services: [{ walletId: wSavings, bps: 10000 }] }],
     });
 
     await postJson('/api/me/personal/transactions', sid, {
@@ -544,7 +542,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
 
     const planA = await createPlan(sidA, {
       name: 'Plan A',
-      kinds: [{ kindId: kSavA, targetBps: 10000, services: [{ walletId: wDestA, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kSavA, targetBps: 10000, services: [{ walletId: wDestA, bps: 10000 }] }],
     });
 
     const wSalaryB = await createWallet(sidB, { name: 'Ví B', startAmount: 10_000_000 });
@@ -554,7 +552,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
 
     const planB = await createPlan(sidB, {
       name: 'Plan B',
-      kinds: [{ kindId: kSavB, targetBps: 10000, services: [{ walletId: wDestB, bps: 10000 }] }],
+      kinds: [{ targetType: 'category', targetId: kSavB, targetBps: 10000, services: [{ walletId: wDestB, bps: 10000 }] }],
     });
 
     // User A accepts one transfer item
@@ -566,7 +564,7 @@ describe('personal allocation accept, planned kinds, earmarks and payday trigger
         {
           walletId: wDestA,
           amount: 2_000_000,
-          parts: [{ kindId: kSavA, amount: 2_000_000 }],
+          parts: [{ kindId: `category:${kSavA}`, amount: 2_000_000 }],
         },
       ],
     });

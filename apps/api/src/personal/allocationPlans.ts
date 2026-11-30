@@ -12,17 +12,22 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
-import type {
-  AllocPlanFixedLineView,
-  AllocPlanKindLineView,
-  AllocPlanResponse,
-  AllocPlansResponse,
-  AllocPlanServiceView,
-  AllocPlanTriggerView,
-  AllocPlanView,
-  LeanPreset,
+import {
+  ALLOC_TARGET_TYPES,
+  allocTargetKey,
+  parseAllocTargetKey,
+  type AllocPlanFixedLineView,
+  type AllocPlanKindLineView,
+  type AllocPlanResponse,
+  type AllocPlansResponse,
+  type AllocPlanServiceView,
+  type AllocPlanTriggerView,
+  type AllocPlanView,
+  type AllocTarget,
+  type AllocTargetType,
+  type LeanPreset,
 } from '@cc/core';
-import { ensureInvestCategories, fixedCategoryId } from './fixedCategories';
+import { loadCategoryWallets, loadPlanViews } from './allocationRun';
 import { name1to40, parseJson } from './validate';
 
 const LEAN_PRESETS = new Set<LeanPreset>(['none', 'gentle', 'normal', 'strong', 'fastest']);
@@ -36,7 +41,8 @@ interface ParsedFixedLine {
 }
 
 interface ParsedKindLine {
-  kindId: string;
+  targetType: AllocTargetType;
+  targetId: string;
   targetBps: number;
   services: AllocPlanServiceView[];
 }
@@ -138,6 +144,9 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
       }
       const walletId = parseRequiredId(item.walletId, 'fixed.walletId');
       const kindId = parseOptionalId(item.kindId, 'fixed.kindId');
+      if (kindId !== null && parseAllocTargetKey(kindId) === null) {
+        throw new ApiError('VALIDATION', 422, 'Invalid fixed.kindId');
+      }
       const ruleId = parseOptionalId(item.ruleId, 'fixed.ruleId');
       let amount: number | null = null;
       if (item.amount !== undefined && item.amount !== null) {
@@ -161,11 +170,16 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
       if (!isPlainObject(item)) {
         throw new ApiError('VALIDATION', 422, 'Invalid kind line');
       }
-      const kindId = parseRequiredId(item.kindId, 'kinds.kindId');
-      if (seenKinds.has(kindId)) {
-        throw new ApiError('VALIDATION', 422, 'Duplicate kindId');
+      if (!ALLOC_TARGET_TYPES.includes(item.targetType as AllocTargetType)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid kinds.targetType');
       }
-      seenKinds.add(kindId);
+      const targetType = item.targetType as AllocTargetType;
+      const targetId = parseRequiredId(item.targetId, 'kinds.targetId');
+      const key = allocTargetKey({ type: targetType, id: targetId });
+      if (seenKinds.has(key)) {
+        throw new ApiError('VALIDATION', 422, 'Duplicate target');
+      }
+      seenKinds.add(key);
 
       const targetBps = parseIntInRange(item.targetBps, 0, 10000, 'kinds.targetBps');
       totalKindBps += targetBps;
@@ -197,7 +211,7 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
         }
       }
 
-      kinds.push({ kindId, targetBps, services });
+      kinds.push({ targetType, targetId, targetBps, services });
     }
 
     if (kinds.length > 0 && totalKindBps !== 10000) {
@@ -218,7 +232,7 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
 }
 
 function collectReferencedIds(input: ParsedPlanInput) {
-  const kindIds = new Set<string>();
+  const targets = new Map<string, AllocTarget>();
   const walletIds = new Set<string>();
   const ruleIds = new Set<string>();
   const categoryIds = new Set<string>();
@@ -229,19 +243,29 @@ function collectReferencedIds(input: ParsedPlanInput) {
 
   for (const f of input.fixed) {
     walletIds.add(f.walletId);
-    if (f.kindId) kindIds.add(f.kindId);
+    const target = f.kindId ? parseAllocTargetKey(f.kindId) : null;
+    if (target) targets.set(f.kindId!, target);
     if (f.ruleId) ruleIds.add(f.ruleId);
   }
 
   for (const k of input.kinds) {
-    kindIds.add(k.kindId);
+    targets.set(allocTargetKey({ type: k.targetType, id: k.targetId }), {
+      type: k.targetType,
+      id: k.targetId,
+    });
     for (const s of k.services) {
       walletIds.add(s.walletId);
     }
   }
 
+  const of = (type: AllocTargetType) =>
+    [...targets.values()].filter((t) => t.type === type).map((t) => t.id);
+  for (const id of of('wallet')) walletIds.add(id);
+  for (const id of of('category')) categoryIds.add(id);
+
   return {
-    kindIds: [...kindIds],
+    lineCategoryIds: of('category'),
+    assetIds: of('asset'),
     walletIds: [...walletIds],
     ruleIds: [...ruleIds],
     categoryIds: [...categoryIds],
@@ -257,8 +281,8 @@ function idInList(ids: string[]): SQL {
 
 /**
  * Loads plan metadata (user's plan count/maxSortOrder for create, or target plan row for update)
- * and verifies ownership of all referenced kinds (Đầu tư sub-categories), wallets, rules, and
- * categories in one query. Another user's id → 404; a category outside Đầu tư as a kind → 422.
+ * and verifies ownership of every referenced wallet, asset, rule and category in one query.
+ * Another user's id → 404; a category line visible in no wallet → 422 (spec §11c, B1).
  */
 async function loadMetaAndVerifyOwnership(
   db: Db,
@@ -279,11 +303,9 @@ async function loadMetaAndVerifyOwnership(
     );
   }
 
-  if (refs.kindIds.length > 0) {
-    // A kind is a Đầu tư sub-category (spec §11b, A15): `a` = 1 when its parent is Đầu tư.
-    const investId = fixedCategoryId(userId, 'invest');
+  if (refs.assetIds.length > 0) {
     branches.push(
-      sql`SELECT 'kind' AS t, id, CASE WHEN parent_id = ${investId} THEN 1 ELSE 0 END AS a, 0 AS b FROM personal_categories WHERE user_id = ${userId} AND id IN (${idInList(refs.kindIds)})`,
+      sql`SELECT 'asset' AS t, id, 0 AS a, 0 AS b FROM personal_assets WHERE user_id = ${userId} AND id IN (${idInList(refs.assetIds)})`,
     );
   }
   if (refs.walletIds.length > 0) {
@@ -302,9 +324,10 @@ async function loadMetaAndVerifyOwnership(
     );
   }
 
-  const rows = await db.all<{ t: string; id: string; a: number; b: number }>(
-    sql.join(branches, sql` UNION ALL `),
-  );
+  const [rows, categoryWallets] = await Promise.all([
+    db.all<{ t: string; id: string; a: number; b: number }>(sql.join(branches, sql` UNION ALL `)),
+    refs.lineCategoryIds.length > 0 ? loadCategoryWallets(db, userId) : Promise.resolve(null),
+  ]);
 
   let planCount = 0;
   let maxSortOrder = -1;
@@ -312,7 +335,7 @@ async function loadMetaAndVerifyOwnership(
   let existingIsCurrent = 0;
   let existingSortOrder = 0;
 
-  const ownedKinds = new Map<string, boolean>();
+  const ownedAssets = new Set<string>();
   const ownedWallets = new Set<string>();
   const ownedRules = new Set<string>();
   const ownedCategories = new Set<string>();
@@ -325,8 +348,8 @@ async function loadMetaAndVerifyOwnership(
       foundPlan = true;
       existingIsCurrent = Number(r.a);
       existingSortOrder = Number(r.b);
-    } else if (r.t === 'kind') {
-      ownedKinds.set(r.id, Number(r.a) === 1);
+    } else if (r.t === 'asset') {
+      ownedAssets.add(r.id);
     } else if (r.t === 'wallet') {
       ownedWallets.add(r.id);
     } else if (r.t === 'rule') {
@@ -339,13 +362,8 @@ async function loadMetaAndVerifyOwnership(
   if (existingPlanId !== undefined && !foundPlan) {
     throw new ApiError('NOT_FOUND', 404, 'Plan not found');
   }
-  for (const id of refs.kindIds) {
-    if (!ownedKinds.has(id)) throw new ApiError('NOT_FOUND', 404, 'Kind not found');
-  }
-  for (const id of refs.kindIds) {
-    if (!ownedKinds.get(id)) {
-      throw new ApiError('VALIDATION', 422, 'A kind must be a Đầu tư sub-category');
-    }
+  for (const id of refs.assetIds) {
+    if (!ownedAssets.has(id)) throw new ApiError('NOT_FOUND', 404, 'Asset not found');
   }
   for (const id of refs.walletIds) {
     if (!ownedWallets.has(id)) throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
@@ -355,6 +373,11 @@ async function loadMetaAndVerifyOwnership(
   }
   for (const id of refs.categoryIds) {
     if (!ownedCategories.has(id)) throw new ApiError('NOT_FOUND', 404, 'Category not found');
+  }
+  for (const id of refs.lineCategoryIds) {
+    if ((categoryWallets?.get(id)?.walletIds.length ?? 0) === 0) {
+      throw new ApiError('VALIDATION', 422, 'The category is turned off in every wallet');
+    }
   }
 
   return { planCount, maxSortOrder, existingIsCurrent, existingSortOrder };
@@ -368,7 +391,8 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
     userId: string;
     lineType: 'fixed' | 'kind';
     sortOrder: number;
-    categoryId: string | null;
+    targetType: AllocTargetType | null;
+    targetId: string | null;
     walletId: string | null;
     ruleId: string | null;
     amount: number | null;
@@ -377,13 +401,15 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
 
   input.fixed.forEach((f, idx) => {
     const id = newId();
+    const target = f.kindId ? parseAllocTargetKey(f.kindId) : null;
     lineRows.push({
       id,
       planId,
       userId,
       lineType: 'fixed',
       sortOrder: idx,
-      categoryId: f.kindId,
+      targetType: target?.type ?? null,
+      targetId: target?.id ?? null,
       walletId: f.walletId,
       ruleId: f.ruleId,
       amount: f.amount,
@@ -402,7 +428,8 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
   const serviceRows: {
     planId: string;
     userId: string;
-    categoryId: string;
+    targetType: AllocTargetType;
+    targetId: string;
     walletId: string;
     bps: number;
   }[] = [];
@@ -414,7 +441,8 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
       userId,
       lineType: 'kind',
       sortOrder: idx,
-      categoryId: k.kindId,
+      targetType: k.targetType,
+      targetId: k.targetId,
       walletId: null,
       ruleId: null,
       amount: null,
@@ -424,13 +452,15 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
       serviceRows.push({
         planId,
         userId,
-        categoryId: k.kindId,
+        targetType: k.targetType,
+        targetId: k.targetId,
         walletId: s.walletId,
         bps: s.bps,
       });
     }
     kindViews.push({
-      kindId: k.kindId,
+      targetType: k.targetType,
+      targetId: k.targetId,
       targetBps: k.targetBps,
       services: k.services,
     });
@@ -439,137 +469,8 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
   return { lineRows, serviceRows, fixedViews, kindViews };
 }
 
-function assemblePlanViews(
-  planRows: {
-    id: string;
-    name: string;
-    isCurrent: number;
-    sortOrder: number;
-    leanPreset: LeanPreset;
-    roundStep: number;
-    priorityCapPct: number;
-    triggerRuleId: string | null;
-    triggerCategoryId: string | null;
-    triggerWalletId: string | null;
-  }[],
-  lineRows: {
-    id: string;
-    planId: string;
-    lineType: 'fixed' | 'kind';
-    kindId: string | null;
-    walletId: string | null;
-    ruleId: string | null;
-    amount: number | null;
-    bps: number | null;
-  }[],
-  serviceRows: {
-    planId: string;
-    kindId: string;
-    walletId: string;
-    bps: number;
-  }[],
-): AllocPlanView[] {
-  const servicesByPlanKind = new Map<string, AllocPlanServiceView[]>();
-  for (const s of serviceRows) {
-    const key = `${s.planId}:${s.kindId}`;
-    const list = servicesByPlanKind.get(key) ?? [];
-    list.push({ walletId: s.walletId, bps: s.bps });
-    servicesByPlanKind.set(key, list);
-  }
-
-  const fixedByPlan = new Map<string, AllocPlanFixedLineView[]>();
-  const kindsByPlan = new Map<string, AllocPlanKindLineView[]>();
-
-  for (const l of lineRows) {
-    if (l.lineType === 'fixed') {
-      const list = fixedByPlan.get(l.planId) ?? [];
-      list.push({
-        id: l.id,
-        kindId: l.kindId ?? null,
-        walletId: l.walletId ?? null,
-        ruleId: l.ruleId ?? null,
-        amount: l.amount ?? null,
-      });
-      fixedByPlan.set(l.planId, list);
-    } else if (l.kindId !== null) {
-      const list = kindsByPlan.get(l.planId) ?? [];
-      list.push({
-        kindId: l.kindId,
-        targetBps: l.bps ?? 0,
-        services: servicesByPlanKind.get(`${l.planId}:${l.kindId}`) ?? [],
-      });
-      kindsByPlan.set(l.planId, list);
-    }
-  }
-
-  return planRows.map((p) => ({
-    id: p.id,
-    name: p.name,
-    isCurrent: Boolean(p.isCurrent),
-    sortOrder: p.sortOrder,
-    leanPreset: p.leanPreset,
-    roundStep: p.roundStep,
-    priorityCapPct: p.priorityCapPct,
-    trigger: {
-      ruleId: p.triggerRuleId ?? null,
-      categoryId: p.triggerCategoryId ?? null,
-      walletId: p.triggerWalletId ?? null,
-    },
-    fixed: fixedByPlan.get(p.id) ?? [],
-    kinds: kindsByPlan.get(p.id) ?? [],
-  }));
-}
-
 async function loadSinglePlanView(db: Db, userId: string, planId: string): Promise<AllocPlanView | null> {
-  const [planRows, lineRows, serviceRows] = await Promise.all([
-    db
-      .select({
-        id: personalAllocPlans.id,
-        name: personalAllocPlans.name,
-        isCurrent: personalAllocPlans.isCurrent,
-        sortOrder: personalAllocPlans.sortOrder,
-        leanPreset: personalAllocPlans.leanPreset,
-        roundStep: personalAllocPlans.roundStep,
-        priorityCapPct: personalAllocPlans.priorityCapPct,
-        triggerRuleId: personalAllocPlans.triggerRuleId,
-        triggerCategoryId: personalAllocPlans.triggerCategoryId,
-        triggerWalletId: personalAllocPlans.triggerWalletId,
-      })
-      .from(personalAllocPlans)
-      .where(and(eq(personalAllocPlans.id, planId), eq(personalAllocPlans.userId, userId)))
-      .all(),
-    db
-      .select({
-        id: personalAllocPlanLines.id,
-        planId: personalAllocPlanLines.planId,
-        lineType: personalAllocPlanLines.lineType,
-        kindId: personalAllocPlanLines.categoryId,
-        walletId: personalAllocPlanLines.walletId,
-        ruleId: personalAllocPlanLines.ruleId,
-        amount: personalAllocPlanLines.amount,
-        bps: personalAllocPlanLines.bps,
-      })
-      .from(personalAllocPlanLines)
-      .where(and(eq(personalAllocPlanLines.planId, planId), eq(personalAllocPlanLines.userId, userId)))
-      .orderBy(asc(personalAllocPlanLines.sortOrder))
-      .all(),
-    db
-      .select({
-        planId: personalAllocPlanServices.planId,
-        kindId: personalAllocPlanServices.categoryId,
-        walletId: personalAllocPlanServices.walletId,
-        bps: personalAllocPlanServices.bps,
-      })
-      .from(personalAllocPlanServices)
-      .where(
-        and(eq(personalAllocPlanServices.planId, planId), eq(personalAllocPlanServices.userId, userId)),
-      )
-      .orderBy(asc(personalAllocPlanServices.walletId))
-      .all(),
-  ]);
-
-  if (planRows.length === 0) return null;
-  return assemblePlanViews(planRows, lineRows, serviceRows)[0]!;
+  return (await loadPlanViews(db, userId, { planId }))[0] ?? null;
 }
 
 export function allocationPlansRoutes(): Hono<AppBindings> {
@@ -578,56 +479,9 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
   app.get('/me/personal/allocation/plans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
-    await ensureInvestCategories(db, user.id);
-
-    const [planRows, lineRows, serviceRows] = await Promise.all([
-      db
-        .select({
-          id: personalAllocPlans.id,
-          name: personalAllocPlans.name,
-          isCurrent: personalAllocPlans.isCurrent,
-          sortOrder: personalAllocPlans.sortOrder,
-          leanPreset: personalAllocPlans.leanPreset,
-          roundStep: personalAllocPlans.roundStep,
-          priorityCapPct: personalAllocPlans.priorityCapPct,
-          triggerRuleId: personalAllocPlans.triggerRuleId,
-          triggerCategoryId: personalAllocPlans.triggerCategoryId,
-          triggerWalletId: personalAllocPlans.triggerWalletId,
-        })
-        .from(personalAllocPlans)
-        .where(eq(personalAllocPlans.userId, user.id))
-        .orderBy(asc(personalAllocPlans.sortOrder), asc(personalAllocPlans.createdAt))
-        .all(),
-      db
-        .select({
-          id: personalAllocPlanLines.id,
-          planId: personalAllocPlanLines.planId,
-          lineType: personalAllocPlanLines.lineType,
-          kindId: personalAllocPlanLines.categoryId,
-          walletId: personalAllocPlanLines.walletId,
-          ruleId: personalAllocPlanLines.ruleId,
-          amount: personalAllocPlanLines.amount,
-          bps: personalAllocPlanLines.bps,
-        })
-        .from(personalAllocPlanLines)
-        .where(eq(personalAllocPlanLines.userId, user.id))
-        .orderBy(asc(personalAllocPlanLines.sortOrder))
-        .all(),
-      db
-        .select({
-          planId: personalAllocPlanServices.planId,
-          kindId: personalAllocPlanServices.categoryId,
-          walletId: personalAllocPlanServices.walletId,
-          bps: personalAllocPlanServices.bps,
-        })
-        .from(personalAllocPlanServices)
-        .where(eq(personalAllocPlanServices.userId, user.id))
-        .orderBy(asc(personalAllocPlanServices.walletId))
-        .all(),
-    ]);
 
     const body: AllocPlansResponse = {
-      plans: assemblePlanViews(planRows, lineRows, serviceRows),
+      plans: await loadPlanViews(db, user.id),
     };
     return c.json(body, 200);
   });

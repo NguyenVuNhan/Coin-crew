@@ -1380,7 +1380,7 @@ export const personalAllocPlans = sqliteTable(
   ],
 );
 
-/** Fixed and kind-percentage lines inside an allocation plan; a kind is a Đầu tư sub-category (0042, #122). */
+/** Fixed and percentage lines inside an allocation plan; a line targets a category, asset or wallet (0042, #122). */
 export const personalAllocPlanLines = sqliteTable(
   'personal_alloc_plan_lines',
   {
@@ -1393,7 +1393,8 @@ export const personalAllocPlanLines = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     lineType: text('line_type', { enum: ['fixed', 'kind'] }).notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
-    categoryId: text('category_id').references(() => personalCategories.id, { onDelete: 'cascade' }),
+    targetType: text('target_type', { enum: ['category', 'asset', 'wallet'] }),
+    targetId: text('target_id'),
     walletId: text('wallet_id').references(() => personalWallets.id, { onDelete: 'cascade' }),
     ruleId: text('rule_id').references(() => personalRecurringRules.id, { onDelete: 'set null' }),
     amount: integer('amount'),
@@ -1404,13 +1405,17 @@ export const personalAllocPlanLines = sqliteTable(
     index('personal_alloc_plan_lines_user_idx').on(t.userId),
     check('personal_alloc_plan_lines_line_type_check', sql`${t.lineType} IN ('fixed', 'kind')`),
     check(
+      'personal_alloc_plan_lines_target_type_check',
+      sql`${t.targetType} IS NULL OR ${t.targetType} IN ('category', 'asset', 'wallet')`,
+    ),
+    check(
       'personal_alloc_plan_lines_bps_check',
       sql`${t.bps} IS NULL OR ${t.bps} BETWEEN 0 AND 10000`,
     ),
   ],
 );
 
-/** Per-kind (Đầu tư sub-category) wallet splits inside an allocation plan (0042, #122). */
+/** Per-line wallet splits inside an allocation plan (0042, #122). */
 export const personalAllocPlanServices = sqliteTable(
   'personal_alloc_plan_services',
   {
@@ -1420,17 +1425,20 @@ export const personalAllocPlanServices = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    categoryId: text('category_id')
-      .notNull()
-      .references(() => personalCategories.id, { onDelete: 'cascade' }),
+    targetType: text('target_type', { enum: ['category', 'asset', 'wallet'] }).notNull(),
+    targetId: text('target_id').notNull(),
     walletId: text('wallet_id')
       .notNull()
       .references(() => personalWallets.id, { onDelete: 'cascade' }),
     bps: integer('bps').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.planId, t.categoryId, t.walletId] }),
+    primaryKey({ columns: [t.planId, t.targetType, t.targetId, t.walletId] }),
     index('personal_alloc_plan_services_user_idx').on(t.userId),
+    check(
+      'personal_alloc_plan_services_target_type_check',
+      sql`${t.targetType} IN ('category', 'asset', 'wallet')`,
+    ),
     check('personal_alloc_plan_services_bps_check', sql`${t.bps} BETWEEN 0 AND 10000`),
   ],
 );

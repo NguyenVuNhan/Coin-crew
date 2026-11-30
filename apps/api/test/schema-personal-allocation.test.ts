@@ -77,7 +77,8 @@ describe('personal allocation tables (0042)', () => {
       'user_id',
       'line_type',
       'sort_order',
-      'category_id',
+      'target_type',
+      'target_id',
       'wallet_id',
       'rule_id',
       'amount',
@@ -87,7 +88,8 @@ describe('personal allocation tables (0042)', () => {
     expect(await colsOf('personal_alloc_plan_services')).toEqual([
       'plan_id',
       'user_id',
-      'category_id',
+      'target_type',
+      'target_id',
       'wallet_id',
       'bps',
     ]);
@@ -174,34 +176,28 @@ describe('personal allocation tables (0042)', () => {
       .run();
   });
 
-  it('deleting a category cascades the plan lines and services that use it as a kind', async () => {
+  it('a line target is category, asset or wallet (spec §11c, B5)', async () => {
     await seedUser('u-alloc-k1', 'Alloc Kind 1');
-    await seedWallet('w-alloc-k1', 'u-alloc-k1', 'SSI');
-    await seedCategory('c-alloc-k1', 'u-alloc-k1', 'ETF');
-
     await env.DB.prepare(
       `INSERT INTO personal_alloc_plans (id, user_id, name, is_current, created_at, updated_at)
        VALUES ('pl-k1', 'u-alloc-k1', 'Main', 1, ?, ?)`,
     )
       .bind(NOW, NOW)
       .run();
-    await env.DB.prepare(
-      `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, category_id, bps)
-       VALUES ('ln-k1', 'pl-k1', 'u-alloc-k1', 'kind', 0, 'c-alloc-k1', 10000)`,
-    ).run();
-    await env.DB.prepare(
-      `INSERT INTO personal_alloc_plan_services (plan_id, user_id, category_id, wallet_id, bps)
-       VALUES ('pl-k1', 'u-alloc-k1', 'c-alloc-k1', 'w-alloc-k1', 10000)`,
-    ).run();
-
-    await env.DB.prepare("DELETE FROM personal_categories WHERE id = 'c-alloc-k1'").run();
-
-    for (const table of ['personal_alloc_plan_lines', 'personal_alloc_plan_services']) {
-      const row = await env.DB.prepare(
-        `SELECT count(*) AS n FROM ${table} WHERE category_id = 'c-alloc-k1'`,
-      ).first<{ n: number }>();
-      expect(row?.n, `${table} should cascade on category delete`).toBe(0);
+    for (const [i, type] of ['category', 'asset', 'wallet'].entries()) {
+      await env.DB.prepare(
+        `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, target_type, target_id, bps)
+         VALUES (?, 'pl-k1', 'u-alloc-k1', 'kind', ?, ?, 'x', 0)`,
+      )
+        .bind(`ln-k1-${type}`, i, type)
+        .run();
     }
+    await expect(
+      env.DB.prepare(
+        `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, target_type, target_id, bps)
+         VALUES ('ln-k1-bad', 'pl-k1', 'u-alloc-k1', 'kind', 9, 'group', 'x', 0)`,
+      ).run(),
+    ).rejects.toThrow(/CHECK constraint failed/);
   });
 
   it('enforces CHECK constraints on lean_preset, line_type and bps', async () => {
@@ -235,15 +231,15 @@ describe('personal allocation tables (0042)', () => {
 
     await expect(
       env.DB.prepare(
-        `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, category_id, bps)
-         VALUES ('ln-bad-bps', 'pl-chk-1', 'u-alloc-chk', 'kind', 0, 'k-chk-1', 10001)`,
+        `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, target_type, target_id, bps)
+         VALUES ('ln-bad-bps', 'pl-chk-1', 'u-alloc-chk', 'kind', 0, 'category', 'k-chk-1', 10001)`,
       ).run(),
     ).rejects.toThrow(/CHECK constraint failed/);
 
     await expect(
       env.DB.prepare(
-        `INSERT INTO personal_alloc_plan_services (plan_id, user_id, category_id, wallet_id, bps)
-         VALUES ('pl-chk-1', 'u-alloc-chk', 'k-chk-1', 'w-alloc-chk', -1)`,
+        `INSERT INTO personal_alloc_plan_services (plan_id, user_id, target_type, target_id, wallet_id, bps)
+         VALUES ('pl-chk-1', 'u-alloc-chk', 'category', 'k-chk-1', 'w-alloc-chk', -1)`,
       ).run(),
     ).rejects.toThrow(/CHECK constraint failed/);
   });
@@ -274,8 +270,8 @@ describe('personal allocation tables (0042)', () => {
     ).run();
 
     await env.DB.prepare(
-      `INSERT INTO personal_alloc_plan_services (plan_id, user_id, category_id, wallet_id, bps)
-       VALUES ('pl-cas-1', 'u-alloc-cas', 'k-cas-1', 'w-alloc-cas', 10000)`,
+      `INSERT INTO personal_alloc_plan_services (plan_id, user_id, target_type, target_id, wallet_id, bps)
+       VALUES ('pl-cas-1', 'u-alloc-cas', 'category', 'k-cas-1', 'w-alloc-cas', 10000)`,
     ).run();
 
     await env.DB.prepare(

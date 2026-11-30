@@ -35,7 +35,13 @@ function emptyInput(overrides?: Partial<HeldInput>): HeldInput {
   return {
     wallets: [],
     holdings: [],
-    assetKind: new Map(),
+    targets: [
+      { type: 'asset', id: 'fpt' },
+      { type: 'asset', id: 'e1vfvn30' },
+      { type: 'asset', id: 'btc' },
+      { type: 'asset', id: 'gold' },
+      { type: 'wallet', id: 'sav' },
+    ],
     entries: [],
     entryVnd: new Map(),
     earmarks: [],
@@ -48,24 +54,20 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'ssi', kind: 'investment', kindId: null, cashVnd: 1_000_000, archived: false },
+          { id: 'ssi', kind: 'investment', cashVnd: 1_000_000, archived: false },
         ],
         holdings: [
           { walletId: 'ssi', assetId: 'fpt', costVnd: 15_000_000 },
           { walletId: 'ssi', assetId: 'e1vfvn30', costVnd: 5_000_000 },
         ],
-        assetKind: new Map([
-          ['fpt', 'stock'],
-          ['e1vfvn30', 'etf'],
-        ]),
       }),
     );
 
     expect(res.unratedWalletIds).toEqual([]);
     expect(res.rows).toEqual(
       expect.arrayContaining([
-        { kindId: 'stock', walletId: 'ssi', vnd: 15_000_000, pending: 0 },
-        { kindId: 'etf', walletId: 'ssi', vnd: 5_000_000, pending: 0 },
+        { kindId: 'asset:fpt', walletId: 'ssi', vnd: 15_000_000, pending: 0 },
+        { kindId: 'asset:e1vfvn30', walletId: 'ssi', vnd: 5_000_000, pending: 0 },
         { kindId: null, walletId: 'ssi', vnd: 1_000_000, pending: 0 },
       ]),
     );
@@ -76,15 +78,15 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'salary', kind: 'everyday', kindId: null, cashVnd: 20_000_000, archived: false },
-          { id: 'sav', kind: 'everyday', kindId: 'saving', cashVnd: 30_000_000, archived: false },
+          { id: 'salary', kind: 'everyday', cashVnd: 20_000_000, archived: false },
+          { id: 'sav', kind: 'everyday', cashVnd: 30_000_000, archived: false },
         ],
       }),
     );
 
     expect(res.unratedWalletIds).toEqual([]);
     expect(res.rows).toEqual([
-      { kindId: 'saving', walletId: 'sav', vnd: 30_000_000, pending: 0 },
+      { kindId: 'wallet:sav', walletId: 'sav', vnd: 30_000_000, pending: 0 },
     ]);
   });
 
@@ -92,16 +94,15 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'sav', kind: 'everyday', kindId: 'saving', cashVnd: -500_000, archived: false },
-          { id: 'ssi', kind: 'investment', kindId: null, cashVnd: -200_000, archived: false },
+          { id: 'sav', kind: 'everyday', cashVnd: -500_000, archived: false },
+          { id: 'ssi', kind: 'investment', cashVnd: -200_000, archived: false },
         ],
         holdings: [{ walletId: 'ssi', assetId: 'fpt', costVnd: 10_000_000 }],
-        assetKind: new Map([['fpt', 'stock']]),
       }),
     );
 
     expect(res.rows).toEqual([
-      { kindId: 'stock', walletId: 'ssi', vnd: 10_000_000, pending: 0 },
+      { kindId: 'asset:fpt', walletId: 'ssi', vnd: 10_000_000, pending: 0 },
     ]);
   });
 
@@ -110,7 +111,7 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'ssi', kind: 'investment', kindId: null, cashVnd: 6_000_000, archived: false },
+          { id: 'ssi', kind: 'investment', cashVnd: 6_000_000, archived: false },
         ],
         entries: [tIn],
         entryVnd: new Map([[tIn.id, 5_000_000]]),
@@ -118,8 +119,8 @@ describe('heldByKindAndWallet', () => {
           {
             transactionId: tIn.id,
             parts: [
-              { kindId: 'stock', vnd: 3_000_000 },
-              { kindId: 'etf', vnd: 2_000_000 },
+              { kindId: 'asset:fpt', vnd: 3_000_000 },
+              { kindId: 'asset:e1vfvn30', vnd: 2_000_000 },
             ],
           },
         ],
@@ -128,8 +129,8 @@ describe('heldByKindAndWallet', () => {
 
     expect(res.rows).toEqual(
       expect.arrayContaining([
-        { kindId: 'stock', walletId: 'ssi', vnd: 3_000_000, pending: 3_000_000 },
-        { kindId: 'etf', walletId: 'ssi', vnd: 2_000_000, pending: 2_000_000 },
+        { kindId: 'asset:fpt', walletId: 'ssi', vnd: 3_000_000, pending: 3_000_000 },
+        { kindId: 'asset:e1vfvn30', walletId: 'ssi', vnd: 2_000_000, pending: 2_000_000 },
         { kindId: null, walletId: 'ssi', vnd: 1_000_000, pending: 0 },
       ]),
     );
@@ -145,10 +146,9 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'ssi', kind: 'investment', kindId: null, cashVnd: 3_000_000, archived: false },
+          { id: 'ssi', kind: 'investment', cashVnd: 3_000_000, archived: false },
         ],
         holdings: [{ walletId: 'ssi', assetId: 'fpt', costVnd: 2_000_000 }],
-        assetKind: new Map([['fpt', 'stock']]),
         entries: [tIn, buyStock],
         entryVnd: new Map([
           [tIn.id, 5_000_000],
@@ -158,8 +158,8 @@ describe('heldByKindAndWallet', () => {
           {
             transactionId: tIn.id,
             parts: [
-              { kindId: 'stock', vnd: 3_000_000 },
-              { kindId: 'etf', vnd: 2_000_000 },
+              { kindId: 'asset:fpt', vnd: 3_000_000 },
+              { kindId: 'asset:e1vfvn30', vnd: 2_000_000 },
             ],
           },
         ],
@@ -170,8 +170,8 @@ describe('heldByKindAndWallet', () => {
     // ETF: 2M pending untouched = 2M total, 2M pending
     expect(res.rows).toEqual(
       expect.arrayContaining([
-        { kindId: 'stock', walletId: 'ssi', vnd: 3_000_000, pending: 1_000_000 },
-        { kindId: 'etf', walletId: 'ssi', vnd: 2_000_000, pending: 2_000_000 },
+        { kindId: 'asset:fpt', walletId: 'ssi', vnd: 3_000_000, pending: 1_000_000 },
+        { kindId: 'asset:e1vfvn30', walletId: 'ssi', vnd: 2_000_000, pending: 2_000_000 },
       ]),
     );
     expect(res.rows).toHaveLength(2);
@@ -191,8 +191,8 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'vnd-hold', kind: 'everyday', kindId: null, cashVnd: 2_000_000, archived: false },
-          { id: 'binance', kind: 'investment', kindId: null, cashVnd: 3_000_000, archived: false },
+          { id: 'vnd-hold', kind: 'everyday', cashVnd: 2_000_000, archived: false },
+          { id: 'binance', kind: 'investment', cashVnd: 3_000_000, archived: false },
         ],
         entries: [tInVnd, tOutVnd, tInUsdt],
         entryVnd: new Map([
@@ -204,8 +204,8 @@ describe('heldByKindAndWallet', () => {
           {
             transactionId: tInVnd.id,
             parts: [
-              { kindId: 'crypto', vnd: 3_000_000 },
-              { kindId: 'gold', vnd: 2_000_000 },
+              { kindId: 'asset:btc', vnd: 3_000_000 },
+              { kindId: 'asset:gold', vnd: 2_000_000 },
             ],
           },
         ],
@@ -216,10 +216,10 @@ describe('heldByKindAndWallet', () => {
     // 40% stays in vnd-hold: crypto 1.2M, gold 0.8M
     expect(res.rows).toEqual(
       expect.arrayContaining([
-        { kindId: 'crypto', walletId: 'binance', vnd: 1_800_000, pending: 1_800_000 },
-        { kindId: 'gold', walletId: 'binance', vnd: 1_200_000, pending: 1_200_000 },
-        { kindId: 'crypto', walletId: 'vnd-hold', vnd: 1_200_000, pending: 1_200_000 },
-        { kindId: 'gold', walletId: 'vnd-hold', vnd: 800_000, pending: 800_000 },
+        { kindId: 'asset:btc', walletId: 'binance', vnd: 1_800_000, pending: 1_800_000 },
+        { kindId: 'asset:gold', walletId: 'binance', vnd: 1_200_000, pending: 1_200_000 },
+        { kindId: 'asset:btc', walletId: 'vnd-hold', vnd: 1_200_000, pending: 1_200_000 },
+        { kindId: 'asset:gold', walletId: 'vnd-hold', vnd: 800_000, pending: 800_000 },
       ]),
     );
     expect(res.rows).toHaveLength(4);
@@ -231,7 +231,7 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'ssi', kind: 'investment', kindId: null, cashVnd: 5_000_000, archived: false },
+          { id: 'ssi', kind: 'investment', cashVnd: 5_000_000, archived: false },
         ],
         entries: [tIn],
         entryVnd: new Map([[tIn.id, 9_000_000]]),
@@ -239,8 +239,8 @@ describe('heldByKindAndWallet', () => {
           {
             transactionId: tIn.id,
             parts: [
-              { kindId: 'stock', vnd: 6_000_000 },
-              { kindId: 'etf', vnd: 3_000_000 },
+              { kindId: 'asset:fpt', vnd: 6_000_000 },
+              { kindId: 'asset:e1vfvn30', vnd: 3_000_000 },
             ],
           },
         ],
@@ -250,8 +250,8 @@ describe('heldByKindAndWallet', () => {
     // Largest (stock 6M) shrinks by 4M → 2M; etf stays 3M; total 5M === cash
     expect(res.rows).toEqual(
       expect.arrayContaining([
-        { kindId: 'stock', walletId: 'ssi', vnd: 2_000_000, pending: 2_000_000 },
-        { kindId: 'etf', walletId: 'ssi', vnd: 3_000_000, pending: 3_000_000 },
+        { kindId: 'asset:fpt', walletId: 'ssi', vnd: 2_000_000, pending: 2_000_000 },
+        { kindId: 'asset:e1vfvn30', walletId: 'ssi', vnd: 3_000_000, pending: 3_000_000 },
       ]),
     );
     expect(res.rows).toHaveLength(2);
@@ -261,18 +261,17 @@ describe('heldByKindAndWallet', () => {
     const res = heldByKindAndWallet(
       emptyInput({
         wallets: [
-          { id: 'binance', kind: 'investment', kindId: null, cashVnd: null, archived: false },
-          { id: 'sav', kind: 'everyday', kindId: 'saving', cashVnd: 10_000_000, archived: false },
-          { id: 'old', kind: 'investment', kindId: null, cashVnd: null, archived: true },
+          { id: 'binance', kind: 'investment', cashVnd: null, archived: false },
+          { id: 'sav', kind: 'everyday', cashVnd: 10_000_000, archived: false },
+          { id: 'old', kind: 'investment', cashVnd: null, archived: true },
         ],
         holdings: [{ walletId: 'binance', assetId: 'btc', costVnd: null }],
-        assetKind: new Map([['btc', 'crypto']]),
       }),
     );
 
     expect(res.unratedWalletIds).toEqual(['binance']);
     expect(res.rows).toEqual([
-      { kindId: 'saving', walletId: 'sav', vnd: 10_000_000, pending: 0 },
+      { kindId: 'wallet:sav', walletId: 'sav', vnd: 10_000_000, pending: 0 },
     ]);
   });
 });

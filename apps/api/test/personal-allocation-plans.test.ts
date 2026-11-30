@@ -19,24 +19,14 @@ async function setupUser(userId: string, name: string) {
   return { sid };
 }
 
-/**
- * A kind is a Đầu tư sub-category (spec §11b). An allocation read seeds Đầu tư and its five
- * sub-categories; other names are created under it through the categories API.
- */
 async function createKind(sid: string, name: string): Promise<string> {
-  expect((await call('/api/me/personal/allocation/plans', as(sid))).status).toBe(200);
-  const cats = (
-    await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
-  ).categories;
-  const parent = cats.find((c) => c.systemKey === 'invest')!;
-  expect(parent).toBeDefined();
-  const found = cats.find((c) => c.parentId === parent.id && c.name === name);
-  if (found) return found.id;
+  // A plan line is any category (spec §11c, B1); top-level expense categories show in every
+  // everyday wallet by default.
   const res = await postJson('/api/me/personal/categories', sid, {
     type: 'expense',
     name,
     icon: 'tag',
-    parentId: parent.id,
+    parentId: null,
   });
   expect(res.status).toBe(201);
   return (await json<{ category: { id: string } }>(res)).category.id;
@@ -84,8 +74,8 @@ describe('personal allocation plans CRUD', () => {
     const bad: AllocPlanInput = {
       name: 'Bad Sum',
       kinds: [
-        { kindId: k1, targetBps: 5000 },
-        { kindId: k2, targetBps: 4000 },
+        { targetType: 'category', targetId: k1, targetBps: 5000 },
+        { targetType: 'category', targetId: k2, targetBps: 4000 },
       ],
     };
     const res = await postJson('/api/me/personal/allocation/plans', sid, bad);
@@ -107,7 +97,8 @@ describe('personal allocation plans CRUD', () => {
       name: 'Bad Services',
       kinds: [
         {
-          kindId: k1,
+          targetType: 'category',
+          targetId: k1,
           targetBps: 10000,
           services: [
             { walletId: w1, bps: 6000 },
@@ -131,7 +122,7 @@ describe('personal allocation plans CRUD', () => {
 
     const base = {
       name: 'Opts',
-      kinds: [{ kindId: k1, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: k1, targetBps: 10000 }],
     };
 
     const badLean = await postJson('/api/me/personal/allocation/plans', sid, {
@@ -170,13 +161,13 @@ describe('personal allocation plans CRUD', () => {
     const resFixed = await postJson('/api/me/personal/allocation/plans', owner.sid, {
       name: 'Cross Wallet',
       fixed: [{ walletId: otherWallet, amount: 1_000_000 }],
-      kinds: [{ kindId: ownerKind, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: ownerKind, targetBps: 10000 }],
     });
     expect(resFixed.status).toBe(404);
 
     const resKind = await postJson('/api/me/personal/allocation/plans', owner.sid, {
       name: 'Cross Kind',
-      kinds: [{ kindId: otherKind, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: otherKind, targetBps: 10000 }],
     });
     expect(resKind.status).toBe(404);
 
@@ -214,9 +205,9 @@ describe('personal allocation plans CRUD', () => {
       },
       fixed: [{ walletId: wHouse, amount: 40_000_000 }],
       kinds: [
-        { kindId: kStocks, targetBps: 5000, services: [{ walletId: wVps, bps: 10000 }] },
-        { kindId: kCrypto, targetBps: 3000, services: [{ walletId: wBinance, bps: 10000 }] },
-        { kindId: kEtf, targetBps: 2000 },
+        { targetType: 'category', targetId: kStocks, targetBps: 5000, services: [{ walletId: wVps, bps: 10000 }] },
+        { targetType: 'category', targetId: kCrypto, targetBps: 3000, services: [{ walletId: wBinance, bps: 10000 }] },
+        { targetType: 'category', targetId: kEtf, targetBps: 2000 },
       ],
     } satisfies AllocPlanInput);
     expect(p1Res.status).toBe(201);
@@ -242,7 +233,7 @@ describe('personal allocation plans CRUD', () => {
       leanPreset: 'strong',
       roundStep: 100000,
       priorityCapPct: 25,
-      kinds: [{ kindId: kEtf, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
     } satisfies AllocPlanInput);
     expect(p2Res.status).toBe(201);
     const p2 = (await json<AllocPlanResponse>(p2Res)).plan;
@@ -259,8 +250,8 @@ describe('personal allocation plans CRUD', () => {
         priorityCapPct: 40,
         fixed: [],
         kinds: [
-          { kindId: kStocks, targetBps: 6000, services: [{ walletId: wVps, bps: 10000 }] },
-          { kindId: kEtf, targetBps: 4000 },
+          { targetType: 'category', targetId: kStocks, targetBps: 6000, services: [{ walletId: wVps, bps: 10000 }] },
+          { targetType: 'category', targetId: kEtf, targetBps: 4000 },
         ],
       } satisfies AllocPlanInput,
       'PUT',
@@ -269,9 +260,9 @@ describe('personal allocation plans CRUD', () => {
     const p1Updated = (await json<AllocPlanResponse>(putRes)).plan;
     expect(p1Updated.name).toBe('Lương tháng v2');
     expect(p1Updated.fixed).toEqual([]);
-    expect(p1Updated.kinds.map((k) => ({ kindId: k.kindId, targetBps: k.targetBps }))).toEqual([
-      { kindId: kStocks, targetBps: 6000 },
-      { kindId: kEtf, targetBps: 4000 },
+    expect(p1Updated.kinds.map((k) => ({ targetType: k.targetType, targetId: k.targetId, targetBps: k.targetBps }))).toEqual([
+      { targetType: 'category', targetId: kStocks, targetBps: 6000 },
+      { targetType: 'category', targetId: kEtf, targetBps: 4000 },
     ]);
 
     // Switch current to p2
@@ -306,7 +297,7 @@ describe('personal allocation plans CRUD', () => {
     expect(listAfterDelete.plans[0]!.isCurrent).toBe(true);
   });
 
-  it('saves a plan in <= 6 D1 queries (excluding auth middleware)', async () => {
+  it('saves a plan in <= 8 D1 queries (excluding auth middleware)', async () => {
     const { sid } = await setupUser('u-plan-qcount', 'Owner');
     const k1 = await createKind(sid, 'ETF');
     const k2 = await createKind(sid, 'Crypto');
@@ -331,12 +322,12 @@ describe('personal allocation plans CRUD', () => {
       name: 'Budgeted Plan',
       fixed: [{ walletId: w1, amount: 5_000_000 }],
       kinds: [
-        { kindId: k1, targetBps: 7000, services: [{ walletId: w1, bps: 10000 }] },
-        { kindId: k2, targetBps: 3000, services: [{ walletId: w2, bps: 10000 }] },
+        { targetType: 'category', targetId: k1, targetBps: 7000, services: [{ walletId: w1, bps: 10000 }] },
+        { targetType: 'category', targetId: k2, targetBps: 3000, services: [{ walletId: w2, bps: 10000 }] },
       ],
     } satisfies AllocPlanInput);
     expect(postRes.status).toBe(201);
-    expect(handlerQueries).toBeLessThanOrEqual(6);
+    expect(handlerQueries).toBeLessThanOrEqual(8);
 
     const planId = (await json<AllocPlanResponse>(postRes)).plan.id;
     handlerQueries = 0;
@@ -348,24 +339,25 @@ describe('personal allocation plans CRUD', () => {
         name: 'Budgeted Plan v2',
         fixed: [{ walletId: w1, amount: 6_000_000 }],
         kinds: [
-          { kindId: k1, targetBps: 6000, services: [{ walletId: w1, bps: 10000 }] },
-          { kindId: k2, targetBps: 4000, services: [{ walletId: w2, bps: 10000 }] },
+          { targetType: 'category', targetId: k1, targetBps: 6000, services: [{ walletId: w1, bps: 10000 }] },
+          { targetType: 'category', targetId: k2, targetBps: 4000, services: [{ walletId: w2, bps: 10000 }] },
         ],
       } satisfies AllocPlanInput,
       'PUT',
     );
     expect(putRes.status).toBe(200);
-    expect(handlerQueries).toBeLessThanOrEqual(6);
+    expect(handlerQueries).toBeLessThanOrEqual(8);
   });
 
   it('returns 403 when personal switch is off and isolates second account with 404', async () => {
     const owner = await setupUser('u-plan-iso-1', 'Owner');
     const other = await setupUser('u-plan-iso-2', 'Other');
+    await createWallet(owner.sid, 'Bank');
     const k1 = await createKind(owner.sid, 'ETF');
 
     const created = await postJson('/api/me/personal/allocation/plans', owner.sid, {
       name: 'Private Plan',
-      kinds: [{ kindId: k1, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: k1, targetBps: 10000 }],
     } satisfies AllocPlanInput);
     expect(created.status).toBe(201);
     const planId = (await json<AllocPlanResponse>(created)).plan.id;

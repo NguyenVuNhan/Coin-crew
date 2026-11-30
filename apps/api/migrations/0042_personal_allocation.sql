@@ -1,6 +1,6 @@
 -- Personal allocation wallet settings, plans and wallet rates tables (#122).
--- A kind is a sub-category of the fixed "Đầu tư" category (spec §11b): plan lines and services
--- reference personal_categories(id).
+-- A plan line points at a category, an asset or a whole wallet (spec §11c, B5): `target_type`
+-- + `target_id`, no foreign key (reads skip targets the user no longer has).
 CREATE TABLE `personal_alloc_wallets` (
   `wallet_id` text PRIMARY KEY NOT NULL REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
   `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
@@ -39,7 +39,8 @@ CREATE TABLE `personal_alloc_plan_lines` (
   `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
   `line_type` text NOT NULL CHECK (`line_type` IN ('fixed', 'kind')),
   `sort_order` integer NOT NULL DEFAULT 0,
-  `category_id` text REFERENCES `personal_categories`(`id`) ON DELETE CASCADE,
+  `target_type` text CHECK (`target_type` IS NULL OR `target_type` IN ('category', 'asset', 'wallet')),
+  `target_id` text,
   `wallet_id` text REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
   `rule_id` text REFERENCES `personal_recurring_rules`(`id`) ON DELETE SET NULL,
   `amount` integer,
@@ -53,10 +54,11 @@ CREATE INDEX `personal_alloc_plan_lines_user_idx` ON `personal_alloc_plan_lines`
 CREATE TABLE `personal_alloc_plan_services` (
   `plan_id` text NOT NULL REFERENCES `personal_alloc_plans`(`id`) ON DELETE CASCADE,
   `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
-  `category_id` text NOT NULL REFERENCES `personal_categories`(`id`) ON DELETE CASCADE,
+  `target_type` text NOT NULL CHECK (`target_type` IN ('category', 'asset', 'wallet')),
+  `target_id` text NOT NULL,
   `wallet_id` text NOT NULL REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
   `bps` integer NOT NULL CHECK (`bps` BETWEEN 0 AND 10000),
-  PRIMARY KEY (`plan_id`, `category_id`, `wallet_id`)
+  PRIMARY KEY (`plan_id`, `target_type`, `target_id`, `wallet_id`)
 );
 --> statement-breakpoint
 CREATE INDEX `personal_alloc_plan_services_user_idx` ON `personal_alloc_plan_services` (`user_id`);
