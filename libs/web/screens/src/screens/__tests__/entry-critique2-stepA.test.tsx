@@ -174,6 +174,16 @@ describe('EntryPage critique 2 step A — never the wrong wallet or currency', (
     expect(screen.queryByTestId('wallet-picker-list')).toBeNull();
   });
 
+  it('keeps an everyday VND wallet visible on the folded amount line once the keypad closes', async () => {
+    writeLastWallet('w-vnd');
+    setup([]);
+    renderEntryPage('/entries/new?type=expense');
+    await screen.findByTestId('amount-keypad');
+    typeAmountAndCategory();
+    const folded = await screen.findByTestId('entry-fold-amount');
+    expect(folded).toHaveTextContent('Tiền mặt');
+  });
+
   it('non-VND first save asks; Đổi ví opens the picker and posts nothing; Lưu posts once', async () => {
     writeLastWallet('w-bin');
     const posts: unknown[] = [];

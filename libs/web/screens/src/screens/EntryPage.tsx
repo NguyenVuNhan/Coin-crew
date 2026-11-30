@@ -2835,10 +2835,12 @@ export function EntryPage(): JSX.Element {
                   </span>
                   {!isTransferMode &&
                     selectedWallet &&
-                    (selectedWallet.currency !== 'VND' || selectedWallet.kind === 'investment') && (
+                    (walletOptions.length > 1 ||
+                      selectedWallet.currency !== 'VND' ||
+                      selectedWallet.kind === 'investment') && (
                       <span
                         data-testid="amount-wallet-chip"
-                        className="text-sm font-medium text-muted-foreground"
+                        className="text-sm font-medium text-muted-foreground max-w-[10rem] truncate"
                       >
                         · {selectedWallet.name}
                       </span>
@@ -2904,7 +2906,7 @@ export function EntryPage(): JSX.Element {
                   data-testid="entry-wallet-chips"
                   role="group"
                   aria-label={t('personalEntry.wallet')}
-                  className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-0.5"
+                  className="flex flex-wrap gap-2"
                 >
                   {quickWallets.map((w) => {
                     const isSelected = w.id === selectedWallet.id;
@@ -2940,9 +2942,9 @@ export function EntryPage(): JSX.Element {
                       data-testid="wallet-chip-more"
                       aria-label={t('personalEntry.pickWallet')}
                       onClick={() => setWalletSheetTarget('single')}
-                      className="shrink-0 min-h-11 min-w-11 rounded-full px-3 text-sm font-medium border border-border bg-card text-foreground cursor-pointer hover:bg-muted"
+                      className="shrink-0 min-h-11 min-w-11 rounded-full px-3 inline-flex items-center justify-center border border-border bg-card text-foreground cursor-pointer hover:bg-muted"
                     >
-                      …
+                      <Icon name="ellipsis" size={18} />
                     </button>
                   )}
                 </div>
