@@ -1,3 +1,5 @@
+import { normalizeName } from './names';
+import type { WalletOverride } from './visibility';
 import type { CalcEntry, PersonalEntryType } from './wallets';
 
 export interface Earmark {
@@ -5,11 +7,23 @@ export interface Earmark {
   parts: { kindId: string; vnd: number }[];
 }
 
+/** A kind is a sub-category of the fixed "Đầu tư" category (spec §11b, A15). */
+export interface KindCategory {
+  id: string;
+  name: string;
+  /** Per-wallet visibility overrides of this sub-category; only `visible: true` ones count. */
+  walletOverrides?: WalletOverride[];
+}
+
+/** A recorded entry, with the category it was recorded in (expenses and income). */
+export type HeldEntry = CalcEntry & { categoryId?: string | null };
+
 export interface HeldInput {
   wallets: {
     id: string;
     kind: 'everyday' | 'investment';
-    kindId: string | null;
+    /** Legacy whole-wallet kind; the wallet's free cash counts to it. */
+    kindId?: string | null;
     cashVnd: number | null;
     archived: boolean;
   }[];
@@ -18,10 +32,20 @@ export interface HeldInput {
     assetId: string;
     costVnd: number | null;
   }[];
-  assetKind: Map<string, string>;
-  entries: CalcEntry[];
+  /** Pre-resolved asset → kind id; wins over `assetGroup`. */
+  assetKind?: Map<string, string>;
+  /** Asset → its free-text "Nhóm", matched by name to a `kindCategories` entry (A16). */
+  assetGroup?: Map<string, string | null>;
+  /** The Đầu tư sub-categories. */
+  kindCategories?: KindCategory[];
+  entries: HeldEntry[];
   entryVnd: Map<string, number | null>;
   earmarks: Earmark[];
+}
+
+export interface KindWallets {
+  kindId: string;
+  walletIds: string[];
 }
 
 export interface HeldRow {
@@ -29,6 +53,39 @@ export interface HeldRow {
   walletId: string;
   vnd: number;
   pending: number;
+}
+
+/** The kind whose name matches an asset's Nhóm, case- and diacritic-insensitive; null if none. */
+export function kindIdForGroup(
+  groupName: string | null | undefined,
+  kindCategories: readonly KindCategory[],
+): string | null {
+  if (!groupName) return null;
+  const key = normalizeName(groupName);
+  if (!key) return null;
+  return kindCategories.find((k) => normalizeName(k.name) === key)?.id ?? null;
+}
+
+/**
+ * Wallets holding a kind: wallets where its Đầu tư sub-category is explicitly turned on
+ * (a `visible: true` override; default visibility is ignored), plus wallets holding an
+ * asset of that kind. Override wallets first, then holding wallets, no duplicates.
+ */
+export function walletsHoldingKind(
+  kindId: string,
+  overrides: readonly WalletOverride[] | undefined,
+  holdings: readonly { walletId: string; kindId: string | null }[],
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const add = (id: string): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    ids.push(id);
+  };
+  for (const o of overrides ?? []) if (o.visible) add(o.walletId);
+  for (const h of holdings) if (h.kindId === kindId) add(h.walletId);
+  return ids;
 }
 
 function entryOrderKey(t: PersonalEntryType): number {
@@ -145,7 +202,24 @@ function capEarmarksByCash(
 export function heldByKindAndWallet(input: HeldInput): {
   rows: HeldRow[];
   unratedWalletIds: string[];
+  kindWallets: KindWallets[];
 } {
+  const kindCategories = input.kindCategories ?? [];
+  const groupKindCache = new Map<string, string | null>();
+  const kindOfAsset = (assetId: string): string | null => {
+    const direct = input.assetKind?.get(assetId);
+    if (direct !== undefined) return direct;
+    const group = input.assetGroup?.get(assetId) ?? null;
+    if (group === null) return null;
+    let id = groupKindCache.get(group);
+    if (id === undefined) {
+      id = kindIdForGroup(group, kindCategories);
+      groupKindCache.set(group, id);
+    }
+    return id;
+  };
+  const kindIds = new Set(kindCategories.map((k) => k.id));
+
   const earmarksByTxId = new Map<string, { kindId: string; vnd: number }[]>();
   for (const em of input.earmarks) {
     const existing = earmarksByTxId.get(em.transactionId) ?? [];
@@ -224,7 +298,7 @@ export function heldByKindAndWallet(input: HeldInput): {
         }
       }
     } else if (e.type === 'buy') {
-      const kindId = e.assetId ? input.assetKind.get(e.assetId) : undefined;
+      const kindId = e.assetId ? kindOfAsset(e.assetId) : null;
       if (!kindId) continue;
       const buyVnd = input.entryVnd.get(e.id) ?? null;
       if (buyVnd === null || buyVnd <= 0) continue;
@@ -268,8 +342,22 @@ export function heldByKindAndWallet(input: HeldInput): {
   for (const h of input.holdings) {
     if (!activeRatedIds.has(h.walletId)) continue;
     if (h.costVnd === null || h.costVnd <= 0) continue;
-    const kindId = input.assetKind.get(h.assetId) ?? null;
-    addRow(h.walletId, kindId, h.costVnd, 0);
+    addRow(h.walletId, kindOfAsset(h.assetId), h.costVnd, 0);
+  }
+
+  // Money recorded in a kind's category: expenses put in, income takes out (A17).
+  const recorded = new Map<string, { walletId: string; kindId: string; vnd: number }>();
+  for (const e of input.entries) {
+    if (e.type !== 'expense' && e.type !== 'income') continue;
+    const kindId = e.categoryId ?? null;
+    if (kindId === null || !kindIds.has(kindId)) continue;
+    if (!activeRatedIds.has(e.walletId)) continue;
+    const vnd = input.entryVnd.get(e.id) ?? null;
+    if (vnd === null) continue;
+    const key = `${e.walletId} ${kindId}`;
+    const cur = recorded.get(key) ?? { walletId: e.walletId, kindId, vnd: 0 };
+    cur.vnd += e.type === 'expense' ? vnd : -vnd;
+    recorded.set(key, cur);
   }
 
   for (const w of input.wallets) {
@@ -287,16 +375,38 @@ export function heldByKindAndWallet(input: HeldInput): {
     const remainingCash = Math.max(0, cash - earmarkedTotal);
     if (remainingCash > 0) {
       if (w.kind === 'investment') {
-        addRow(w.id, w.kindId, remainingCash, 0);
-      } else if (w.kindId !== null) {
+        addRow(w.id, w.kindId ?? null, remainingCash, 0);
+      } else if (w.kindId != null) {
         addRow(w.id, w.kindId, remainingCash, 0);
       }
     }
   }
 
+  for (const r of recorded.values()) {
+    const key = `${r.walletId} ${r.kindId}`;
+    const existing = rowMap.get(key);
+    if (existing) {
+      existing.vnd += r.vnd;
+    } else if (r.vnd > 0) {
+      rowMap.set(key, { kindId: r.kindId, walletId: r.walletId, vnd: r.vnd, pending: 0 });
+    }
+  }
+
+  const activeWalletIds = new Set(input.wallets.filter((w) => !w.archived).map((w) => w.id));
+  const holdingKinds = input.holdings.map((h) => ({ walletId: h.walletId, kindId: kindOfAsset(h.assetId) }));
+  const kindWallets: KindWallets[] = kindCategories.map((k) => ({
+    kindId: k.id,
+    walletIds: walletsHoldingKind(k.id, k.walletOverrides, holdingKinds).filter((id) =>
+      activeWalletIds.has(id),
+    ),
+  }));
+
   return {
-    rows: [...rowMap.values()].filter((r) => r.vnd > 0),
+    rows: [...rowMap.values()]
+      .filter((r) => r.vnd > 0)
+      .map((r) => (r.pending > r.vnd ? { ...r, pending: r.vnd } : r)),
     unratedWalletIds,
+    kindWallets,
   };
 }
 

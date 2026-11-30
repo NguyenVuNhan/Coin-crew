@@ -108,3 +108,27 @@ export const ADOPTED_STARTER_KEYS: ReadonlySet<string> = new Set([
   'interest',
   'other-income',
 ]);
+
+/** Key of the fixed "Đầu tư" parent; its children are the allocation kinds (spec §11b). */
+export const INVEST_CATEGORY_KEY = 'invest';
+
+/**
+ * The fixed "Đầu tư" category and its sub-categories, kept out of `FIXED_CATEGORIES`
+ * (which also feeds shared-expense categories). Personal only; seeded lazily by the
+ * allocation routes. Keys reuse the old starter keys so existing rows are adopted by id.
+ */
+const TOP_EXPENSE_COUNT = FIXED_CATEGORIES.filter(
+  (c) => c.parentKey === null && c.type === 'expense',
+).length;
+
+export const INVEST_CATEGORIES: readonly FixedCategory[] = assignSiblingSortOrder([
+  { key: 'invest', parentKey: null, type: 'expense', name: 'Đầu tư', icon: 'trending-up' },
+  { key: 'invest-etf', parentKey: 'invest', type: 'expense', name: 'ETF', icon: 'pie-chart' },
+  { key: 'invest-crypto', parentKey: 'invest', type: 'expense', name: 'Crypto', icon: 'coins' },
+  { key: 'invest-stock', parentKey: 'invest', type: 'expense', name: 'Cổ phiếu', icon: 'candlestick-chart' },
+  { key: 'invest-gold', parentKey: 'invest', type: 'expense', name: 'Vàng', icon: 'gem' },
+  { key: 'invest-saving', parentKey: 'invest', type: 'expense', name: 'Tiết kiệm', icon: 'piggy-bank' },
+]).map((c) =>
+  // The parent sorts after the other top-level expense categories.
+  c.parentKey === null ? { ...c, sortOrder: TOP_EXPENSE_COUNT } : c,
+);
