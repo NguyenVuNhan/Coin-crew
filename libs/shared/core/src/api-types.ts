@@ -1266,7 +1266,7 @@ export interface CaptureItemResult {
 }
 
 export interface CaptureDraft {
-  type: 'expense' | 'income' | null;
+  type: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
   amount: number | null;
   currency: string | null;
   walletId: string | null;
@@ -1274,7 +1274,15 @@ export interface CaptureDraft {
   merchant: string | null;
   occurredAt: string;
   note: null;
-  tags: [];
+  tags: string[];
+  /** Transfer destination wallet (sheet imports). */
+  toWalletId?: string | null;
+  /** Asset for buy/sell (sheet imports). */
+  assetId?: string | null;
+  /** Asset quantity in the asset's smallest unit (per `decimals`). */
+  quantity?: number | null;
+  /** HH:MM from the sheet, when given. */
+  time?: string | null;
 }
 
 export interface CaptureMeta {
@@ -1288,6 +1296,8 @@ export interface CaptureMeta {
   merchantKey: string | null;
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
+  importId?: string;
+  warnings?: ImportWarning[];
 }
 
 import type { DupCandidate } from './capture/match';
@@ -1305,6 +1315,8 @@ export interface InboxFlagView {
   kind: DupCandidate['kind'];
   id: string;
   summary?: InboxFlagSummary | null;
+  /** True when the item is transfer/buy/sell and the matched transaction is expense/income. */
+  conflict?: boolean;
 }
 
 export type InboxItemView = PlannedItemView & {
@@ -1323,6 +1335,19 @@ export interface InboxResponse {
   dismissed: InboxItemView[];
   notPayment: InboxItemView[];
   oldestWaitingDays: number;
+  /** Import groups among waiting items (always sent by the server; optional so older fixtures still type-check). */
+  imports?: InboxImportGroup[];
+}
+
+export interface InboxImportGroup {
+  id: string;
+  provider: 'gemini' | 'sheet';
+  firstDate: string | null;
+  lastDate: string | null;
+  waiting: number;
+  fineCount: number;
+  duplicateCount: number;
+  tags: string[];
 }
 
 export interface BatchConfirmInput {

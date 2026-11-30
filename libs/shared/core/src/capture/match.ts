@@ -168,7 +168,8 @@ export function isLikelyDuplicate(
   c: DupCandidate,
 ): boolean {
   if (c.kind === 'group_payment') {
-    if (item.direction !== 'in') return false;
+    // Payments received are built with direction 'in', payments made with 'out'.
+    if (item.direction !== c.direction) return false;
   } else if (c.kind === 'group_expense') {
     if (item.direction !== 'out') return false;
   } else if (item.direction !== c.direction) {
@@ -200,6 +201,9 @@ export function isLikelyDuplicate(
 
 /**
  * Determine whether a capture item qualifies as "looks fine" for one-tap batch confirm.
+ * Sheet imports (`source: 'sheet'`) count as explicit-field trusted; transfers need
+ * `toWalletId`, buy/sell need `assetId` and `quantity`, and only expense/income need
+ * `categoryId`. Never fine when flagged or when `warnings` is non-empty.
  */
 export function looksFine(i: {
   trusted: boolean;
@@ -210,11 +214,28 @@ export function looksFine(i: {
   currency: string;
   walletCurrency: string | null;
   amount: number | null;
+  source?: string;
+  type?: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
+  toWalletId?: string | null;
+  assetId?: string | null;
+  quantity?: number | null;
+  warnings?: readonly string[];
 }): boolean {
-  if (!i.trusted && !i.explicitFields) return false;
+  const sheet = i.source === 'sheet';
+  if (!i.trusted && !i.explicitFields && !sheet) return false;
   if (i.walletId === null || i.walletId.length === 0) return false;
-  if (i.categoryId === null || i.categoryId.length === 0) return false;
+  if (i.type === 'transfer') {
+    if (!i.toWalletId) return false;
+  } else if (i.type === 'buy' || i.type === 'sell') {
+    if (!i.assetId) return false;
+    if (i.quantity === null || i.quantity === undefined || i.quantity <= 0) {
+      return false;
+    }
+  } else if (i.categoryId === null || i.categoryId.length === 0) {
+    return false;
+  }
   if (i.flagged) return false;
+  if (i.warnings !== undefined && i.warnings.length > 0) return false;
   if (i.walletCurrency === null || i.currency !== i.walletCurrency) return false;
   if (i.amount === null || i.amount <= 0) return false;
   return true;
