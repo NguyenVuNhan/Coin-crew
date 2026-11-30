@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import {
   createActorContext,
+  createCategory,
+  createPersonalEntry,
   firstOfLastMonth,
   PHONE_VI,
   setBookEnabled,
@@ -82,38 +84,25 @@ test('allocation: switch on, 50/30/20 plan, Báo cáo → Phân bổ, Chia 1.000
     });
     expect(buyRes.ok(), `buy ETF failed: ${buyRes.status()}`).toBe(true);
 
-    // Kinds are Đầu tư sub-categories (spec §11b): the first allocation read seeds Đầu tư.
-    const plansReadRes = await page.request.get('/api/me/personal/allocation/plans');
-    expect(plansReadRes.ok(), `get plans failed: ${plansReadRes.status()}`).toBe(true);
+    // Plan lines are a category, an asset or a wallet (spec §11c, B1).
+    // Cổ phiếu: an expense category turned on in SSI, with one recorded expense.
+    const stocksCategory = await createCategory(page, { name: 'Cổ phiếu', type: 'expense' });
+    const visRes = await page.request.put(
+      `/api/me/personal/categories/${stocksCategory.id}/wallets`,
+      { data: { walletIds: [ssi.id] } },
+    );
+    expect(visRes.ok(), `turn on Cổ phiếu failed: ${visRes.status()}`).toBe(true);
+    await createPersonalEntry(page, {
+      type: 'expense',
+      walletId: ssi.id,
+      categoryId: stocksCategory.id,
+      amount: 500_000,
+      date: today,
+    });
 
-    const catsRes = await page.request.get('/api/me/personal/categories');
-    expect(catsRes.ok(), `get categories failed: ${catsRes.status()}`).toBe(true);
-    const { categories } = (await catsRes.json()) as {
-      categories: { id: string; name: string; parentId: string | null }[];
-    };
-    const investRoot = categories.find((c) => c.parentId === null && c.name === 'Đầu tư');
-    expect(investRoot, 'Đầu tư should be seeded by the allocation read').toBeDefined();
-    const investChild = (name: string) => {
-      const found = categories.find((c) => c.parentId === investRoot!.id && c.name === name);
-      expect(found, `Đầu tư child ${name} should exist`).toBeDefined();
-      return found!;
-    };
-    const savingsKind = investChild('Tiết kiệm');
-    const etfKind = investChild('ETF');
-    const stocksKind = investChild('Cổ phiếu');
-
-    // Turn each kind on for the wallets that hold it (per-wallet category visibility).
-    const visibility: [{ id: string }, string[]][] = [
-      [savingsKind, [savings.id]],
-      [etfKind, [ssi.id]],
-      [stocksKind, [ssi.id]],
-    ];
-    for (const [kind, walletIds] of visibility) {
-      const visRes = await page.request.put(`/api/me/personal/categories/${kind.id}/wallets`, {
-        data: { walletIds },
-      });
-      expect(visRes.ok(), `turn on ${kind.id} failed: ${visRes.status()}`).toBe(true);
-    }
+    const savingsKey = `wallet:${savings.id}`;
+    const etfKey = `asset:${etfAsset.id}`;
+    const stocksKey = `category:${stocksCategory.id}`;
 
     // Plan 50/30/20.
     const planRes = await page.request.post('/api/me/personal/allocation/plans', {
@@ -122,21 +111,39 @@ test('allocation: switch on, 50/30/20 plan, Báo cáo → Phân bổ, Chia 1.000
         leanPreset: 'normal',
         roundStep: 10000,
         kinds: [
-          { kindId: savingsKind.id, targetBps: 5000, services: [{ walletId: savings.id, bps: 10000 }] },
-          { kindId: etfKind.id, targetBps: 3000, services: [{ walletId: ssi.id, bps: 10000 }] },
-          { kindId: stocksKind.id, targetBps: 2000, services: [{ walletId: ssi.id, bps: 10000 }] },
+          {
+            targetType: 'wallet',
+            targetId: savings.id,
+            targetBps: 5000,
+            services: [{ walletId: savings.id, bps: 10000 }],
+          },
+          {
+            targetType: 'asset',
+            targetId: etfAsset.id,
+            targetBps: 3000,
+            services: [{ walletId: ssi.id, bps: 10000 }],
+          },
+          {
+            targetType: 'category',
+            targetId: stocksCategory.id,
+            targetBps: 2000,
+            services: [{ walletId: ssi.id, bps: 10000 }],
+          },
         ],
       },
     });
-    expect(planRes.ok(), `create plan failed: ${planRes.status()}`).toBe(true);
+    expect(
+      planRes.ok(),
+      `create plan failed: ${planRes.status()} ${planRes.ok() ? '' : await planRes.text()}`,
+    ).toBe(true);
 
     // Báo cáo → Phân bổ shows bars.
     await page.goto('/reports');
     await page.getByTestId('alloc-tab').click();
 
-    await expect(page.getByTestId(`alloc-bar-${savingsKind.id}`)).toBeVisible();
-    await expect(page.getByTestId(`alloc-bar-${etfKind.id}`)).toBeVisible();
-    await expect(page.getByTestId(`alloc-bar-${stocksKind.id}`)).toBeVisible();
+    await expect(page.getByTestId(`alloc-bar-${savingsKey}`)).toBeVisible();
+    await expect(page.getByTestId(`alloc-bar-${etfKey}`)).toBeVisible();
+    await expect(page.getByTestId(`alloc-bar-${stocksKey}`)).toBeVisible();
 
     // "Chia" 1.000.000 → suggestion lines sum 1.000.000.
     await page.getByTestId('alloc-free-amount').fill('1000000');
@@ -178,7 +185,7 @@ test('allocation: switch on, 50/30/20 plan, Báo cáo → Phân bổ, Chia 1.000
     await expect(ssiItem).toHaveCount(0);
 
     await page.goto('/reports?view=alloc');
-    await expect(page.getByTestId(`alloc-bar-${stocksKind.id}`)).toContainText('đang chờ mua');
+    await expect(page.getByTestId(`alloc-bar-${stocksKey}`)).toContainText('đang chờ mua');
   } finally {
     await context.close();
   }
