@@ -1317,25 +1317,7 @@ export const personalWalletCredit = sqliteTable('personal_wallet_credit', {
   updatedAt: text('updated_at').notNull(),
 });
 
-/** Personal allocation kinds with stable ids (0042, #122). */
-export const personalAllocKinds = sqliteTable(
-  'personal_alloc_kinds',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    assetGroupName: text('asset_group_name'),
-    sortOrder: integer('sort_order').notNull().default(0),
-  },
-  (t) => [
-    uniqueIndex('personal_alloc_kinds_user_name_uq').on(t.userId, sql`lower(${t.name})`),
-    index('personal_alloc_kinds_user_idx').on(t.userId, t.sortOrder),
-  ],
-);
-
-/** Allocation kind and fund settings per personal wallet (0042, #122). */
+/** Allocation fund settings per personal wallet (0042, #122). */
 export const personalAllocWallets = sqliteTable(
   'personal_alloc_wallets',
   {
@@ -1345,7 +1327,6 @@ export const personalAllocWallets = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kindId: text('kind_id').references(() => personalAllocKinds.id, { onDelete: 'set null' }),
     fundTarget: integer('fund_target'),
     fundTargetCurrency: text('fund_target_currency'),
     fundDueMmdd: text('fund_due_mmdd'),
@@ -1399,7 +1380,7 @@ export const personalAllocPlans = sqliteTable(
   ],
 );
 
-/** Fixed and kind-percentage lines inside an allocation plan (0042, #122). */
+/** Fixed and kind-percentage lines inside an allocation plan; a kind is a Đầu tư sub-category (0042, #122). */
 export const personalAllocPlanLines = sqliteTable(
   'personal_alloc_plan_lines',
   {
@@ -1412,7 +1393,7 @@ export const personalAllocPlanLines = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     lineType: text('line_type', { enum: ['fixed', 'kind'] }).notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
-    kindId: text('kind_id').references(() => personalAllocKinds.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id').references(() => personalCategories.id, { onDelete: 'cascade' }),
     walletId: text('wallet_id').references(() => personalWallets.id, { onDelete: 'cascade' }),
     ruleId: text('rule_id').references(() => personalRecurringRules.id, { onDelete: 'set null' }),
     amount: integer('amount'),
@@ -1429,7 +1410,7 @@ export const personalAllocPlanLines = sqliteTable(
   ],
 );
 
-/** Per-kind service (wallet) splits inside an allocation plan (0042, #122). */
+/** Per-kind (Đầu tư sub-category) wallet splits inside an allocation plan (0042, #122). */
 export const personalAllocPlanServices = sqliteTable(
   'personal_alloc_plan_services',
   {
@@ -1439,16 +1420,16 @@ export const personalAllocPlanServices = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kindId: text('kind_id')
+    categoryId: text('category_id')
       .notNull()
-      .references(() => personalAllocKinds.id, { onDelete: 'cascade' }),
+      .references(() => personalCategories.id, { onDelete: 'cascade' }),
     walletId: text('wallet_id')
       .notNull()
       .references(() => personalWallets.id, { onDelete: 'cascade' }),
     bps: integer('bps').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.planId, t.kindId, t.walletId] }),
+    primaryKey({ columns: [t.planId, t.categoryId, t.walletId] }),
     index('personal_alloc_plan_services_user_idx').on(t.userId),
     check('personal_alloc_plan_services_bps_check', sql`${t.bps} BETWEEN 0 AND 10000`),
   ],

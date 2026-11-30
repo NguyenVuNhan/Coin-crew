@@ -1277,20 +1277,6 @@ export interface CreditCheckView {
   computed: number | null;
   reportedAt: string | null;
 }
-export interface AllocKindView {
-  id: string;
-  name: string;
-  assetGroupName: string | null;
-}
-
-export interface AllocKindsResponse {
-  kinds: AllocKindView[];
-}
-
-export interface AllocKindResponse {
-  kind: AllocKindView;
-}
-
 export interface AllocWalletFundView {
   target: number;
   targetCurrency: CurrencyCode;
@@ -1300,7 +1286,6 @@ export interface AllocWalletFundView {
 
 export interface AllocWalletView {
   walletId: string;
-  kindId: string | null;
   fund: AllocWalletFundView | null;
 }
 
@@ -1337,11 +1322,13 @@ export interface AllocPlanFixedLineView {
   amount: number | null;
 }
 
+/** A wallet's share of a kind. When a plan line saves none, reads use the wallets holding the kind, split evenly. */
 export interface AllocPlanServiceView {
   walletId: string;
   bps: number;
 }
 
+/** A plan's kind line; `kindId` is a Đầu tư sub-category id (`personal_categories.id`, spec §11b). */
 export interface AllocPlanKindLineView {
   kindId: string;
   targetBps: number;

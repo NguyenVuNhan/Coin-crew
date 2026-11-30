@@ -4,13 +4,9 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
-  personalAllocKinds,
   personalAllocPlanLines,
   personalAllocPlanServices,
   personalAllocPlans,
-  personalCategories,
-  personalRecurringRules,
-  personalWallets,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
@@ -26,6 +22,7 @@ import type {
   AllocPlanView,
   LeanPreset,
 } from '@cc/core';
+import { ensureInvestCategories, fixedCategoryId } from './fixedCategories';
 import { name1to40, parseJson } from './validate';
 
 const LEAN_PRESETS = new Set<LeanPreset>(['none', 'gentle', 'normal', 'strong', 'fastest']);
@@ -260,7 +257,8 @@ function idInList(ids: string[]): SQL {
 
 /**
  * Loads plan metadata (user's plan count/maxSortOrder for create, or target plan row for update)
- * and verifies ownership of all referenced kinds, wallets, rules, and categories in one query.
+ * and verifies ownership of all referenced kinds (Đầu tư sub-categories), wallets, rules, and
+ * categories in one query. Another user's id → 404; a category outside Đầu tư as a kind → 422.
  */
 async function loadMetaAndVerifyOwnership(
   db: Db,
@@ -282,8 +280,10 @@ async function loadMetaAndVerifyOwnership(
   }
 
   if (refs.kindIds.length > 0) {
+    // A kind is a Đầu tư sub-category (spec §11b, A15): `a` = 1 when its parent is Đầu tư.
+    const investId = fixedCategoryId(userId, 'invest');
     branches.push(
-      sql`SELECT 'kind' AS t, id, 0 AS a, 0 AS b FROM personal_alloc_kinds WHERE user_id = ${userId} AND id IN (${idInList(refs.kindIds)})`,
+      sql`SELECT 'kind' AS t, id, CASE WHEN parent_id = ${investId} THEN 1 ELSE 0 END AS a, 0 AS b FROM personal_categories WHERE user_id = ${userId} AND id IN (${idInList(refs.kindIds)})`,
     );
   }
   if (refs.walletIds.length > 0) {
@@ -312,7 +312,7 @@ async function loadMetaAndVerifyOwnership(
   let existingIsCurrent = 0;
   let existingSortOrder = 0;
 
-  const ownedKinds = new Set<string>();
+  const ownedKinds = new Map<string, boolean>();
   const ownedWallets = new Set<string>();
   const ownedRules = new Set<string>();
   const ownedCategories = new Set<string>();
@@ -326,7 +326,7 @@ async function loadMetaAndVerifyOwnership(
       existingIsCurrent = Number(r.a);
       existingSortOrder = Number(r.b);
     } else if (r.t === 'kind') {
-      ownedKinds.add(r.id);
+      ownedKinds.set(r.id, Number(r.a) === 1);
     } else if (r.t === 'wallet') {
       ownedWallets.add(r.id);
     } else if (r.t === 'rule') {
@@ -341,6 +341,11 @@ async function loadMetaAndVerifyOwnership(
   }
   for (const id of refs.kindIds) {
     if (!ownedKinds.has(id)) throw new ApiError('NOT_FOUND', 404, 'Kind not found');
+  }
+  for (const id of refs.kindIds) {
+    if (!ownedKinds.get(id)) {
+      throw new ApiError('VALIDATION', 422, 'A kind must be a Đầu tư sub-category');
+    }
   }
   for (const id of refs.walletIds) {
     if (!ownedWallets.has(id)) throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
@@ -363,7 +368,7 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
     userId: string;
     lineType: 'fixed' | 'kind';
     sortOrder: number;
-    kindId: string | null;
+    categoryId: string | null;
     walletId: string | null;
     ruleId: string | null;
     amount: number | null;
@@ -378,7 +383,7 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
       userId,
       lineType: 'fixed',
       sortOrder: idx,
-      kindId: f.kindId,
+      categoryId: f.kindId,
       walletId: f.walletId,
       ruleId: f.ruleId,
       amount: f.amount,
@@ -397,7 +402,7 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
   const serviceRows: {
     planId: string;
     userId: string;
-    kindId: string;
+    categoryId: string;
     walletId: string;
     bps: number;
   }[] = [];
@@ -409,7 +414,7 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
       userId,
       lineType: 'kind',
       sortOrder: idx,
-      kindId: k.kindId,
+      categoryId: k.kindId,
       walletId: null,
       ruleId: null,
       amount: null,
@@ -419,7 +424,7 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
       serviceRows.push({
         planId,
         userId,
-        kindId: k.kindId,
+        categoryId: k.kindId,
         walletId: s.walletId,
         bps: s.bps,
       });
@@ -538,7 +543,7 @@ async function loadSinglePlanView(db: Db, userId: string, planId: string): Promi
         id: personalAllocPlanLines.id,
         planId: personalAllocPlanLines.planId,
         lineType: personalAllocPlanLines.lineType,
-        kindId: personalAllocPlanLines.kindId,
+        kindId: personalAllocPlanLines.categoryId,
         walletId: personalAllocPlanLines.walletId,
         ruleId: personalAllocPlanLines.ruleId,
         amount: personalAllocPlanLines.amount,
@@ -551,7 +556,7 @@ async function loadSinglePlanView(db: Db, userId: string, planId: string): Promi
     db
       .select({
         planId: personalAllocPlanServices.planId,
-        kindId: personalAllocPlanServices.kindId,
+        kindId: personalAllocPlanServices.categoryId,
         walletId: personalAllocPlanServices.walletId,
         bps: personalAllocPlanServices.bps,
       })
@@ -573,6 +578,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
   app.get('/me/personal/allocation/plans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
+    await ensureInvestCategories(db, user.id);
 
     const [planRows, lineRows, serviceRows] = await Promise.all([
       db
@@ -597,7 +603,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
           id: personalAllocPlanLines.id,
           planId: personalAllocPlanLines.planId,
           lineType: personalAllocPlanLines.lineType,
-          kindId: personalAllocPlanLines.kindId,
+          kindId: personalAllocPlanLines.categoryId,
           walletId: personalAllocPlanLines.walletId,
           ruleId: personalAllocPlanLines.ruleId,
           amount: personalAllocPlanLines.amount,
@@ -610,7 +616,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
       db
         .select({
           planId: personalAllocPlanServices.planId,
-          kindId: personalAllocPlanServices.kindId,
+          kindId: personalAllocPlanServices.categoryId,
           walletId: personalAllocPlanServices.walletId,
           bps: personalAllocPlanServices.bps,
         })

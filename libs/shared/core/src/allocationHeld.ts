@@ -88,6 +88,28 @@ export function walletsHoldingKind(
   return ids;
 }
 
+/**
+ * The kind a wallet's free cash counts toward when nothing else says so: the ONLY Đầu tư
+ * sub-category explicitly turned on (a `visible: true` override) in that wallet, provided the
+ * wallet holds no asset of another kind. A savings wallet with only "Tiết kiệm" on → Tiết kiệm;
+ * SSI with ETF + Cổ phiếu on → null (its cash waits to be invested).
+ */
+export function soleCashKind(
+  walletId: string,
+  kindCategories: readonly KindCategory[],
+  holdings: readonly { walletId: string; kindId: string | null }[],
+): string | null {
+  const on = kindCategories.filter((k) =>
+    (k.walletOverrides ?? []).some((o) => o.visible && o.walletId === walletId),
+  );
+  if (on.length !== 1) return null;
+  const kindId = on[0]!.id;
+  const otherHolding = holdings.some(
+    (h) => h.walletId === walletId && h.kindId !== null && h.kindId !== kindId,
+  );
+  return otherHolding ? null : kindId;
+}
+
 function entryOrderKey(t: PersonalEntryType): number {
   if (t === 'transfer_out') return 0;
   if (t === 'transfer_in') return 1;
@@ -360,6 +382,8 @@ export function heldByKindAndWallet(input: HeldInput): {
     recorded.set(key, cur);
   }
 
+  const holdingKinds = input.holdings.map((h) => ({ walletId: h.walletId, kindId: kindOfAsset(h.assetId) }));
+
   for (const w of input.wallets) {
     if (!activeRatedIds.has(w.id)) continue;
     const cash = Math.max(0, w.cashVnd!);
@@ -374,10 +398,11 @@ export function heldByKindAndWallet(input: HeldInput): {
 
     const remainingCash = Math.max(0, cash - earmarkedTotal);
     if (remainingCash > 0) {
-      if (w.kind === 'investment') {
-        addRow(w.id, w.kindId ?? null, remainingCash, 0);
-      } else if (w.kindId != null) {
-        addRow(w.id, w.kindId, remainingCash, 0);
+      const cashKind = w.kindId ?? soleCashKind(w.id, kindCategories, holdingKinds);
+      if (cashKind != null) {
+        addRow(w.id, cashKind, remainingCash, 0);
+      } else if (w.kind === 'investment') {
+        addRow(w.id, null, remainingCash, 0);
       }
     }
   }
@@ -393,7 +418,6 @@ export function heldByKindAndWallet(input: HeldInput): {
   }
 
   const activeWalletIds = new Set(input.wallets.filter((w) => !w.archived).map((w) => w.id));
-  const holdingKinds = input.holdings.map((h) => ({ walletId: h.walletId, kindId: kindOfAsset(h.assetId) }));
   const kindWallets: KindWallets[] = kindCategories.map((k) => ({
     kindId: k.id,
     walletIds: walletsHoldingKind(k.id, k.walletOverrides, holdingKinds).filter((id) =>

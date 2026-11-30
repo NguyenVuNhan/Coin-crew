@@ -1,8 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
-  AllocKindResponse,
-  AllocKindsResponse,
+  AllocPlansResponse,
   AllocWalletResponse,
   AllocWalletsResponse,
   CategoriesResponse,
@@ -48,7 +47,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
   await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
-  await env.DB.prepare('DELETE FROM personal_alloc_kinds').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
   await env.DB.prepare('DELETE FROM personal_tags').run();
@@ -65,101 +63,35 @@ afterEach(async () => {
 });
 
 describe('personal allocation settings & wallet rate routes', () => {
-  it('lazily creates kinds matching distinct personal_assets.group_name on first read and stays idempotent', async () => {
-    const { sid } = await setupUser('u-alloc-lazy', 'Lazy');
-    await createAsset(sid, { name: 'Bitcoin', unit: 'BTC', groupName: 'Crypto', decimals: 8 });
-    await createAsset(sid, { name: 'Ethereum', unit: 'ETH', groupName: 'Crypto', decimals: 8 });
-    await createAsset(sid, { name: 'VNM', unit: 'cp', groupName: 'Cổ phiếu', decimals: 0 });
-    await createAsset(sid, { name: 'E1VFVN30', unit: 'ccq', groupName: 'ETF', decimals: 2 });
-
-    const first = await call('/api/me/personal/allocation/kinds', as(sid));
-    expect(first.status).toBe(200);
-    const body1 = await json<AllocKindsResponse>(first);
-    expect(body1.kinds.map((k) => ({ name: k.name, assetGroupName: k.assetGroupName }))).toEqual([
-      { name: 'Crypto', assetGroupName: 'Crypto' },
-      { name: 'Cổ phiếu', assetGroupName: 'Cổ phiếu' },
-      { name: 'ETF', assetGroupName: 'ETF' },
-    ]);
-
-    const second = await call('/api/me/personal/allocation/kinds', as(sid));
-    expect(second.status).toBe(200);
-    const body2 = await json<AllocKindsResponse>(second);
-    expect(body2.kinds).toEqual(body1.kinds);
+  it('has no kinds routes any more: kinds are Đầu tư sub-categories (spec §11b, A20)', async () => {
+    const { sid } = await setupUser('u-alloc-nokinds', 'NoKinds');
+    expect((await call('/api/me/personal/allocation/kinds', as(sid))).status).toBe(404);
+    expect(
+      (await postJson('/api/me/personal/allocation/kinds', sid, { name: 'Tiết kiệm' })).status,
+    ).toBe(404);
   });
 
-  it('creates custom kind, renames keeping id without duplicating asset group, and refuses delete while a plan uses it', async () => {
-    const userId = 'u-alloc-crud';
-    const { sid } = await setupUser(userId, 'Crud');
-    await createAsset(sid, { name: 'Bitcoin', unit: 'BTC', groupName: 'Crypto', decimals: 8 });
+  it('seeds the Đầu tư category and its five sub-categories once on the first allocation read', async () => {
+    const userId = 'u-alloc-seed';
+    const { sid } = await setupUser(userId, 'Seed');
 
-    const initial = await json<AllocKindsResponse>(
-      await call('/api/me/personal/allocation/kinds', as(sid)),
-    );
-    const cryptoKind = initial.kinds.find((k) => k.assetGroupName === 'Crypto')!;
-    expect(cryptoKind).toBeDefined();
+    for (let i = 0; i < 2; i++) {
+      const res = await call('/api/me/personal/allocation/plans', as(sid));
+      expect(res.status).toBe(200);
+      expect((await json<AllocPlansResponse>(res)).plans).toEqual([]);
+    }
 
-    // Rename keeps id and assetGroupName; subsequent GET does not recreate 'Crypto'
-    const renameRes = await postJson(
-      `/api/me/personal/allocation/kinds/${cryptoKind.id}`,
-      sid,
-      { name: 'Tiền số' },
-      'PATCH',
-    );
-    expect(renameRes.status).toBe(200);
-    const renamed = (await json<AllocKindResponse>(renameRes)).kind;
-    expect(renamed.id).toBe(cryptoKind.id);
-    expect(renamed.name).toBe('Tiền số');
-    expect(renamed.assetGroupName).toBe('Crypto');
-
-    const afterRename = await json<AllocKindsResponse>(
-      await call('/api/me/personal/allocation/kinds', as(sid)),
-    );
-    expect(afterRename.kinds).toHaveLength(1);
-    expect(afterRename.kinds[0]!.id).toBe(cryptoKind.id);
-
-    // Create custom cash kind
-    const createRes = await postJson('/api/me/personal/allocation/kinds', sid, {
-      name: 'Tiết kiệm',
-    });
-    expect(createRes.status).toBe(201);
-    const savingsKind = (await json<AllocKindResponse>(createRes)).kind;
-    expect(savingsKind.name).toBe('Tiết kiệm');
-    expect(savingsKind.assetGroupName).toBeNull();
-
-    // Duplicate name (case-insensitive) -> 409
-    const dupRes = await postJson('/api/me/personal/allocation/kinds', sid, {
-      name: 'tiết kiệm',
-    });
-    expect(dupRes.status).toBe(409);
-
-    // Reference savingsKind in a plan line -> DELETE returns 409
-    const now = '2026-11-29T00:00:00.000Z';
-    await env.DB.prepare(
-      "INSERT INTO personal_alloc_plans (id, user_id, name, is_current, created_at, updated_at) VALUES ('plan-1', ?, 'Mặc định', 1, ?, ?)",
-    )
-      .bind(userId, now, now)
-      .run();
-    await env.DB.prepare(
-      "INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, kind_id, bps) VALUES ('line-1', 'plan-1', ?, 'kind', 0, ?, 10000)",
-    )
-      .bind(userId, savingsKind.id)
-      .run();
-
-    const delInUse = await call(`/api/me/personal/allocation/kinds/${savingsKind.id}`, {
-      method: 'DELETE',
-      ...as(sid),
-    });
-    expect(delInUse.status).toBe(409);
-
-    // Unused kind can be deleted
-    const delUnused = await call(`/api/me/personal/allocation/kinds/${cryptoKind.id}`, {
-      method: 'DELETE',
-      ...as(sid),
-    });
-    expect(delUnused.status).toBe(200);
+    const cats = (
+      await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
+    ).categories;
+    const invest = cats.filter((c) => c.id === `${userId}:invest`);
+    expect(invest).toHaveLength(1);
+    expect(invest[0]!.name).toBe('Đầu tư');
+    const children = cats.filter((c) => c.parentId === `${userId}:invest`).map((c) => c.name);
+    expect(children.sort()).toEqual(['Crypto', 'Cổ phiếu', 'ETF', 'Tiết kiệm', 'Vàng'].sort());
   });
 
-  it('saves and updates wallet allocation kind and fund settings', async () => {
+  it('saves and updates wallet fund settings; a legacy kindId in the body is ignored', async () => {
     const { sid } = await setupUser('u-alloc-wallet', 'AllocWallet');
 
     const wallet = (
@@ -173,17 +105,11 @@ describe('personal allocation settings & wallet rate routes', () => {
       )
     ).wallet;
 
-    const kind = (
-      await json<AllocKindResponse>(
-        await postJson('/api/me/personal/allocation/kinds', sid, { name: 'Tiết kiệm' }),
-      )
-    ).kind;
-
     const putRes = await postJson(
       `/api/me/personal/allocation/wallets/${wallet.id}`,
       sid,
       {
-        kindId: kind.id,
+        kindId: 'legacy-kind-id',
         fund: {
           target: 480_000_000,
           targetCurrency: 'VND',
@@ -197,7 +123,6 @@ describe('personal allocation settings & wallet rate routes', () => {
     const saved = (await json<AllocWalletResponse>(putRes)).wallet;
     expect(saved).toEqual({
       walletId: wallet.id,
-      kindId: kind.id,
       fund: {
         target: 480_000_000,
         targetCurrency: 'VND',
@@ -216,7 +141,6 @@ describe('personal allocation settings & wallet rate routes', () => {
       `/api/me/personal/allocation/wallets/${wallet.id}`,
       sid,
       {
-        kindId: kind.id,
         fund: {
           target: 60_000_000,
           targetCurrency: 'VND',
@@ -228,17 +152,16 @@ describe('personal allocation settings & wallet rate routes', () => {
     );
     expect(badDate.status).toBe(422);
 
-    // Clear fund and kind
+    // Clear fund
     const clearRes = await postJson(
       `/api/me/personal/allocation/wallets/${wallet.id}`,
       sid,
-      { kindId: null, fund: null },
+      { fund: null },
       'PUT',
     );
     expect(clearRes.status).toBe(200);
     expect((await json<AllocWalletResponse>(clearRes)).wallet).toEqual({
       walletId: wallet.id,
-      kindId: null,
       fund: null,
     });
   });
@@ -340,15 +263,11 @@ describe('personal allocation settings & wallet rate routes', () => {
     await switchOn('u-alloc-off', 0);
 
     const responses = await Promise.all([
-      call('/api/me/personal/allocation/kinds', as(sid)),
-      postJson('/api/me/personal/allocation/kinds', sid, { name: 'Tiết kiệm' }),
-      postJson('/api/me/personal/allocation/kinds/any-id', sid, { name: 'Sửa' }, 'PATCH'),
-      call('/api/me/personal/allocation/kinds/any-id', { method: 'DELETE', ...as(sid) }),
       call('/api/me/personal/allocation/wallets', as(sid)),
       postJson(
         '/api/me/personal/allocation/wallets/any-wallet',
         sid,
-        { kindId: null, fund: null },
+        { fund: null },
         'PUT',
       ),
       postJson('/api/me/personal/wallets/any-wallet/rate', sid, { vndAmount: 1_000_000 }, 'PUT'),
@@ -359,15 +278,9 @@ describe('personal allocation settings & wallet rate routes', () => {
     }
   });
 
-  it('returns 404 when a second account accesses another user kind, wallet setting, or rate (rule 6)', async () => {
+  it('returns 404 when a second account accesses another user wallet setting or rate (rule 6)', async () => {
     const { sid: sidA } = await setupUser('u-alloc-owner-a', 'OwnerA');
     const { sid: sidB } = await setupUser('u-alloc-other-b', 'OtherB');
-
-    const kindA = (
-      await json<AllocKindResponse>(
-        await postJson('/api/me/personal/allocation/kinds', sidA, { name: 'Quỹ A' }),
-      )
-    ).kind;
 
     const walletA = (
       await json<WalletDetailResponse>(
@@ -391,45 +304,33 @@ describe('personal allocation settings & wallet rate routes', () => {
       )
     ).wallet;
 
-    // B's kinds list does not include A's kind
-    const listB = await json<AllocKindsResponse>(
-      await call('/api/me/personal/allocation/kinds', as(sidB)),
-    );
-    expect(listB.kinds.some((k) => k.id === kindA.id)).toBe(false);
-
-    // B cannot PATCH or DELETE A's kind
-    expect(
-      (await postJson(`/api/me/personal/allocation/kinds/${kindA.id}`, sidB, { name: 'Hack' }, 'PATCH'))
-        .status,
-    ).toBe(404);
-    expect(
-      (await call(`/api/me/personal/allocation/kinds/${kindA.id}`, { method: 'DELETE', ...as(sidB) }))
-        .status,
-    ).toBe(404);
-
     // B cannot PUT allocation settings on A's wallet
     expect(
       (
         await postJson(
           `/api/me/personal/allocation/wallets/${walletA.id}`,
           sidB,
-          { kindId: null, fund: null },
+          { fund: null },
           'PUT',
         )
       ).status,
     ).toBe(404);
 
-    // B cannot assign A's kind to B's own wallet
+    // B's own wallet settings never list A's wallet
     expect(
       (
         await postJson(
           `/api/me/personal/allocation/wallets/${walletB.id}`,
           sidB,
-          { kindId: kindA.id, fund: null },
+          { fund: null },
           'PUT',
         )
       ).status,
-    ).toBe(404);
+    ).toBe(200);
+    const listB = await json<AllocWalletsResponse>(
+      await call('/api/me/personal/allocation/wallets', as(sidB)),
+    );
+    expect(listB.wallets.map((w) => w.walletId)).toEqual([walletB.id]);
 
     // B cannot set a rate on A's wallet
     expect(

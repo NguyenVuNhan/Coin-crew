@@ -4,12 +4,13 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
-  personalAllocKinds,
   personalAllocPlanLines,
   personalAllocPlanServices,
   personalAllocPlans,
   personalAllocWallets,
   personalAssets,
+  personalCategories,
+  personalCategoryVisibility,
   personalPlannedItems,
   personalRecurringRules,
   personalTransactions,
@@ -24,6 +25,7 @@ import {
   AllocLockError,
   buildSuggestion,
   heldByKindAndWallet,
+  kindIdForGroup,
   nextDueDate,
   nextOccurrenceAfter,
   occurrencesBetween,
@@ -43,6 +45,8 @@ import {
   type DistributionRowView,
   type Earmark,
   type EntryView,
+  type KindCategory,
+  type KindWallets,
   type LeanPreset,
   type PersonalEntryType,
   type PlannedItemView,
@@ -54,15 +58,9 @@ import {
   type SuggestResponse,
   type Suggestion,
 } from '@cc/core';
+import { ensureInvestCategories, fixedCategoryId } from './fixedCategories';
 import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
 import { parseJson } from './validate';
-
-interface KindRow {
-  id: string;
-  name: string;
-  assetGroupName: string | null;
-  sortOrder: number;
-}
 
 interface AssetRow {
   id: string;
@@ -72,7 +70,6 @@ interface AssetRow {
 
 interface AllocWalletRow {
   walletId: string;
-  kindId: string | null;
   fundTarget: number | null;
   fundTargetCurrency: string | null;
   fundDueMmdd: string | null;
@@ -181,88 +178,76 @@ function assemblePlans(rows: LoadedPlanRows): AllocPlanView[] {
   }));
 }
 
-async function ensureMissingAssetKinds(
-  db: Db,
-  userId: string,
-  existingRows: KindRow[],
-  assetRows: AssetRow[],
-): Promise<KindRow[]> {
-  const seenGroups = new Set<string>();
-  const seenNames = new Set<string>();
-  let maxSortOrder = -1;
-
-  for (const r of existingRows) {
-    if (r.assetGroupName !== null) {
-      seenGroups.add(r.assetGroupName.trim().toLowerCase());
-    }
-    seenNames.add(r.name.trim().toLowerCase());
-    if (r.sortOrder > maxSortOrder) {
-      maxSortOrder = r.sortOrder;
-    }
-  }
-
-  const toInsert: {
-    id: string;
-    userId: string;
-    name: string;
-    assetGroupName: string;
-    sortOrder: number;
-  }[] = [];
-
-  for (const r of assetRows) {
-    const trimmed = r.groupName.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seenGroups.has(key) || seenNames.has(key)) continue;
-    seenGroups.add(key);
-    seenNames.add(key);
-    maxSortOrder += 1;
-    toInsert.push({
-      id: newId(),
-      userId,
-      name: trimmed,
-      assetGroupName: trimmed,
-      sortOrder: maxSortOrder,
-    });
-  }
-
-  if (toInsert.length === 0) {
-    return existingRows;
-  }
-
-  await db.insert(personalAllocKinds).values(toInsert).onConflictDoNothing();
-
-  return db
+/**
+ * The kinds: the user's Đầu tư sub-categories (spec §11b, A15), each with its explicit
+ * `visible = 1` per-wallet overrides (A19). Seeds Đầu tư first (cheap no-op once present).
+ */
+async function loadKindCategories(db: Db, userId: string): Promise<KindCategory[]> {
+  await ensureInvestCategories(db, userId);
+  const investId = fixedCategoryId(userId, 'invest');
+  const rows = await db
     .select({
-      id: personalAllocKinds.id,
-      name: personalAllocKinds.name,
-      assetGroupName: personalAllocKinds.assetGroupName,
-      sortOrder: personalAllocKinds.sortOrder,
+      id: personalCategories.id,
+      name: personalCategories.name,
+      walletId: personalCategoryVisibility.walletId,
+      visible: personalCategoryVisibility.visible,
     })
-    .from(personalAllocKinds)
-    .where(eq(personalAllocKinds.userId, userId))
-    .orderBy(asc(personalAllocKinds.sortOrder), asc(personalAllocKinds.name))
+    .from(personalCategories)
+    .leftJoin(
+      personalCategoryVisibility,
+      and(
+        eq(personalCategoryVisibility.categoryId, personalCategories.id),
+        eq(personalCategoryVisibility.userId, userId),
+        eq(personalCategoryVisibility.visible, 1),
+      ),
+    )
+    .where(and(eq(personalCategories.userId, userId), eq(personalCategories.parentId, investId)))
+    .orderBy(asc(personalCategories.sortOrder), asc(personalCategories.name), asc(personalCategories.id))
     .all();
+
+  const byId = new Map<string, KindCategory>();
+  for (const r of rows) {
+    let k = byId.get(r.id);
+    if (!k) {
+      k = { id: r.id, name: r.name, walletOverrides: [] };
+      byId.set(r.id, k);
+    }
+    if (r.walletId !== null && r.visible === 1) {
+      k.walletOverrides!.push({ walletId: r.walletId, visible: true });
+    }
+  }
+  return [...byId.values()];
 }
 
-function buildAssetKindMap(kinds: KindRow[], assets: AssetRow[]): Map<string, string> {
-  const byGroup = new Map<string, string>();
-  const byName = new Map<string, string>();
-  for (const k of kinds) {
-    if (k.assetGroupName !== null) {
-      byGroup.set(k.assetGroupName.trim().toLowerCase(), k.id);
-    }
-    byName.set(k.name.trim().toLowerCase(), k.id);
-  }
+/** Asset → kind id, matching the asset's Nhóm to a kind's name (A16). */
+function buildAssetKindMap(kinds: KindCategory[], assets: AssetRow[]): Map<string, string> {
   const map = new Map<string, string>();
   for (const a of assets) {
-    const key = a.groupName.trim().toLowerCase();
-    const kindId = byGroup.get(key) ?? byName.get(key);
-    if (kindId) {
-      map.set(a.id, kindId);
-    }
+    const kindId = kindIdForGroup(a.groupName, kinds);
+    if (kindId) map.set(a.id, kindId);
   }
   return map;
+}
+
+/**
+ * A kind line's wallet split: the saved services, or — when none are saved — the wallets
+ * holding the kind (A18/A19), split evenly (remainder bps to the first wallets).
+ */
+function effectiveServices(
+  saved: AllocPlanServiceView[],
+  kindId: string,
+  kindWallets: KindWallets[],
+): AllocPlanServiceView[] {
+  if (saved.length > 0) return saved;
+  const walletIds = kindWallets.find((k) => k.kindId === kindId)?.walletIds ?? [];
+  if (walletIds.length === 0) return [];
+  const base = Math.floor(10000 / walletIds.length);
+  let rest = 10000 - base * walletIds.length;
+  return walletIds.map((walletId) => {
+    const extra = rest > 0 ? 1 : 0;
+    rest -= extra;
+    return { walletId, bps: base + extra };
+  });
 }
 
 function parseEarmarks(
@@ -298,63 +283,65 @@ async function computeHeld(
   db: Db,
   userId: string,
   summary: CachedWalletsSummary,
-  allocWallets: AllocWalletRow[],
+  kindCategories: KindCategory[],
   assetKind: Map<string, string>,
   earmarks: Earmark[],
 ) {
-  let entries: CalcEntry[] = [];
-  let entryVnd = new Map<string, number | null>();
+  // Every entry is replayed: earmarks follow transfers and buys, and money recorded in a
+  // kind's sub-category counts as put in (expense) or taken out (income) (A17).
+  const [txRows, rateRows] = await Promise.all([
+    db
+      .select({
+        id: personalTransactions.id,
+        walletId: personalTransactions.walletId,
+        type: personalTransactions.type,
+        amount: personalTransactions.amount,
+        date: personalTransactions.date,
+        time: personalTransactions.time,
+        createdAt: personalTransactions.createdAt,
+        transferId: personalTransactions.transferId,
+        excludeFromReports: personalTransactions.excludeFromReports,
+        assetId: personalTransactions.assetId,
+        quantity: personalTransactions.quantity,
+        categoryId: personalTransactions.categoryId,
+      })
+      .from(personalTransactions)
+      .where(eq(personalTransactions.userId, userId))
+      .all(),
+    // Rates only matter for non-VND wallets.
+    summary.wallets.some((w) => w.currency !== 'VND')
+      ? db
+          .select({
+            walletId: personalWalletRates.walletId,
+            forAmount: personalWalletRates.forAmount,
+            vndAmount: personalWalletRates.vndAmount,
+            setOn: personalWalletRates.setOn,
+          })
+          .from(personalWalletRates)
+          .where(eq(personalWalletRates.userId, userId))
+          .all()
+      : Promise.resolve([]),
+  ]);
 
-  if (earmarks.length > 0) {
-    const [txRows, rateRows] = await Promise.all([
-      db
-        .select({
-          id: personalTransactions.id,
-          walletId: personalTransactions.walletId,
-          type: personalTransactions.type,
-          amount: personalTransactions.amount,
-          date: personalTransactions.date,
-          time: personalTransactions.time,
-          createdAt: personalTransactions.createdAt,
-          transferId: personalTransactions.transferId,
-          excludeFromReports: personalTransactions.excludeFromReports,
-          assetId: personalTransactions.assetId,
-          quantity: personalTransactions.quantity,
-        })
-        .from(personalTransactions)
-        .where(eq(personalTransactions.userId, userId))
-        .all(),
-      db
-        .select({
-          walletId: personalWalletRates.walletId,
-          forAmount: personalWalletRates.forAmount,
-          vndAmount: personalWalletRates.vndAmount,
-          setOn: personalWalletRates.setOn,
-        })
-        .from(personalWalletRates)
-        .where(eq(personalWalletRates.userId, userId))
-        .all(),
-    ]);
+  const entries = txRows.map((e) => ({
+    id: e.id,
+    walletId: e.walletId,
+    type: e.type as PersonalEntryType,
+    amount: e.amount,
+    date: e.date,
+    time: e.time ?? null,
+    createdAt: e.createdAt,
+    transferId: e.transferId ?? null,
+    excludeFromReports: Boolean(e.excludeFromReports),
+    assetId: e.assetId ?? null,
+    quantity: e.quantity ?? null,
+    categoryId: e.categoryId ?? null,
+  }));
 
-    entries = txRows.map((e) => ({
-      id: e.id,
-      walletId: e.walletId,
-      type: e.type as PersonalEntryType,
-      amount: e.amount,
-      date: e.date,
-      time: e.time ?? null,
-      createdAt: e.createdAt,
-      transferId: e.transferId ?? null,
-      excludeFromReports: Boolean(e.excludeFromReports),
-      assetId: e.assetId ?? null,
-      quantity: e.quantity ?? null,
-    }));
-
-    const replay = replayEntryVndAmounts(summary.wallets, entries, { rates: rateRows });
-    entryVnd = replay.entryVnd;
-  }
-
-  const allocWalletById = new Map(allocWallets.map((w) => [w.walletId, w]));
+  const entryVnd: Map<string, number | null> =
+    entries.length > 0
+      ? replayEntryVndAmounts(summary.wallets, entries as CalcEntry[], { rates: rateRows }).entryVnd
+      : new Map();
 
   const heldWallets = summary.wallets.map((w) => {
     const vndValue = summary.vndValues.get(w.id) ?? null;
@@ -367,7 +354,6 @@ async function computeHeld(
     return {
       id: w.id,
       kind: w.kind,
-      kindId: allocWalletById.get(w.id)?.kindId ?? null,
       cashVnd,
       archived: w.archived,
     };
@@ -388,6 +374,7 @@ async function computeHeld(
     wallets: heldWallets,
     holdings: heldHoldings,
     assetKind,
+    kindCategories,
     entries,
     entryVnd,
     earmarks,
@@ -414,24 +401,13 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       summary,
       rawKinds,
       assetRows,
-      allocWallets,
       planRows,
       lineRows,
       serviceRows,
       plannedRows,
     ] = await Promise.all([
       loadCachedWalletsSummary(db, user.id),
-      db
-        .select({
-          id: personalAllocKinds.id,
-          name: personalAllocKinds.name,
-          assetGroupName: personalAllocKinds.assetGroupName,
-          sortOrder: personalAllocKinds.sortOrder,
-        })
-        .from(personalAllocKinds)
-        .where(eq(personalAllocKinds.userId, user.id))
-        .orderBy(asc(personalAllocKinds.sortOrder), asc(personalAllocKinds.name))
-        .all(),
+      loadKindCategories(db, user.id),
       db
         .select({
           id: personalAssets.id,
@@ -441,18 +417,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         .from(personalAssets)
         .where(eq(personalAssets.userId, user.id))
         .orderBy(asc(personalAssets.sortOrder), asc(personalAssets.createdAt))
-        .all(),
-      db
-        .select({
-          walletId: personalAllocWallets.walletId,
-          kindId: personalAllocWallets.kindId,
-          fundTarget: personalAllocWallets.fundTarget,
-          fundTargetCurrency: personalAllocWallets.fundTargetCurrency,
-          fundDueMmdd: personalAllocWallets.fundDueMmdd,
-          fundPriority: personalAllocWallets.fundPriority,
-        })
-        .from(personalAllocWallets)
-        .where(eq(personalAllocWallets.userId, user.id))
         .all(),
       db
         .select({
@@ -475,7 +439,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           id: personalAllocPlanLines.id,
           planId: personalAllocPlanLines.planId,
           lineType: personalAllocPlanLines.lineType,
-          kindId: personalAllocPlanLines.kindId,
+          kindId: personalAllocPlanLines.categoryId,
           walletId: personalAllocPlanLines.walletId,
           ruleId: personalAllocPlanLines.ruleId,
           amount: personalAllocPlanLines.amount,
@@ -488,7 +452,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       db
         .select({
           planId: personalAllocPlanServices.planId,
-          kindId: personalAllocPlanServices.kindId,
+          kindId: personalAllocPlanServices.categoryId,
           walletId: personalAllocPlanServices.walletId,
           bps: personalAllocPlanServices.bps,
         })
@@ -526,7 +490,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         .all(),
     ]);
 
-    const kinds = await ensureMissingAssetKinds(db, user.id, rawKinds, assetRows);
+    const kinds = rawKinds;
     const assetKind = buildAssetKindMap(kinds, assetRows);
 
     const earmarks = parseEarmarks(
@@ -536,7 +500,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       (r) => r.kind === 'alloc_suggestion' && r.status === 'waiting',
     );
 
-    const held = await computeHeld(db, user.id, summary, allocWallets, assetKind, earmarks);
+    const held = await computeHeld(db, user.id, summary, kinds, assetKind, earmarks);
 
     const plans = assemblePlans({ plans: planRows, lines: lineRows, services: serviceRows });
     const currentPlan = plans[0] ?? null;
@@ -620,7 +584,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       const targetBpsByWallet = new Map<string, number>();
       if (currentPlan) {
         for (const k of currentPlan.kinds) {
-          const activeSvcs = k.services.filter((s) => {
+          const activeSvcs = effectiveServices(k.services, k.kindId, held.kindWallets).filter((s) => {
             const w = walletById.get(s.walletId);
             return w !== undefined && !w.archived;
           });
@@ -689,19 +653,9 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
-    const [summary, rawKinds, assetRows, allocWallets, earmarkRows] = await Promise.all([
+    const [summary, rawKinds, assetRows, earmarkRows] = await Promise.all([
       loadCachedWalletsSummary(db, user.id),
-      db
-        .select({
-          id: personalAllocKinds.id,
-          name: personalAllocKinds.name,
-          assetGroupName: personalAllocKinds.assetGroupName,
-          sortOrder: personalAllocKinds.sortOrder,
-        })
-        .from(personalAllocKinds)
-        .where(eq(personalAllocKinds.userId, user.id))
-        .orderBy(asc(personalAllocKinds.sortOrder), asc(personalAllocKinds.name))
-        .all(),
+      loadKindCategories(db, user.id),
       db
         .select({
           id: personalAssets.id,
@@ -711,18 +665,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         .from(personalAssets)
         .where(eq(personalAssets.userId, user.id))
         .orderBy(asc(personalAssets.sortOrder), asc(personalAssets.createdAt))
-        .all(),
-      db
-        .select({
-          walletId: personalAllocWallets.walletId,
-          kindId: personalAllocWallets.kindId,
-          fundTarget: personalAllocWallets.fundTarget,
-          fundTargetCurrency: personalAllocWallets.fundTargetCurrency,
-          fundDueMmdd: personalAllocWallets.fundDueMmdd,
-          fundPriority: personalAllocWallets.fundPriority,
-        })
-        .from(personalAllocWallets)
-        .where(eq(personalAllocWallets.userId, user.id))
         .all(),
       db
         .select({
@@ -740,7 +682,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         .all(),
     ]);
 
-    const kinds = await ensureMissingAssetKinds(db, user.id, rawKinds, assetRows);
+    const kinds = rawKinds;
     const kindById = new Map(kinds.map((k) => [k.id, k]));
     const walletById = new Map(summary.wallets.map((w) => [w.id, w]));
     const assetById = new Map(assetRows.map((a) => [a.id, a]));
@@ -754,7 +696,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     const assetKind = buildAssetKindMap(kinds, assetRows);
     const earmarks = parseEarmarks(earmarkRows);
-    const held = await computeHeld(db, user.id, summary, allocWallets, assetKind, earmarks);
+    const held = await computeHeld(db, user.id, summary, kinds, assetKind, earmarks);
 
     const unratedSet = new Set(held.unratedWalletIds);
     const byWallet: BreakdownWalletRowView[] = [];
@@ -940,17 +882,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       activeRules,
     ] = await Promise.all([
       loadCachedWalletsSummary(db, user.id),
-      db
-        .select({
-          id: personalAllocKinds.id,
-          name: personalAllocKinds.name,
-          assetGroupName: personalAllocKinds.assetGroupName,
-          sortOrder: personalAllocKinds.sortOrder,
-        })
-        .from(personalAllocKinds)
-        .where(eq(personalAllocKinds.userId, user.id))
-        .orderBy(asc(personalAllocKinds.sortOrder), asc(personalAllocKinds.name))
-        .all(),
+      loadKindCategories(db, user.id),
       db
         .select({
           id: personalAssets.id,
@@ -964,7 +896,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       db
         .select({
           walletId: personalAllocWallets.walletId,
-          kindId: personalAllocWallets.kindId,
           fundTarget: personalAllocWallets.fundTarget,
           fundTargetCurrency: personalAllocWallets.fundTargetCurrency,
           fundDueMmdd: personalAllocWallets.fundDueMmdd,
@@ -998,7 +929,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           id: personalAllocPlanLines.id,
           planId: personalAllocPlanLines.planId,
           lineType: personalAllocPlanLines.lineType,
-          kindId: personalAllocPlanLines.kindId,
+          kindId: personalAllocPlanLines.categoryId,
           walletId: personalAllocPlanLines.walletId,
           ruleId: personalAllocPlanLines.ruleId,
           amount: personalAllocPlanLines.amount,
@@ -1011,7 +942,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       db
         .select({
           planId: personalAllocPlanServices.planId,
-          kindId: personalAllocPlanServices.kindId,
+          kindId: personalAllocPlanServices.categoryId,
           walletId: personalAllocPlanServices.walletId,
           bps: personalAllocPlanServices.bps,
         })
@@ -1061,14 +992,14 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       throw new ApiError('NOT_FOUND', 404, 'Source wallet not found');
     }
 
-    const kinds = await ensureMissingAssetKinds(db, user.id, rawKinds, assetRows);
+    const kinds = rawKinds;
     const kindById = new Map(kinds.map((k) => [k.id, k]));
     const assetById = new Map(assetRows.map((a) => [a.id, a]));
     const allocWalletById = new Map(allocWallets.map((w) => [w.walletId, w]));
     const assetKind = buildAssetKindMap(kinds, assetRows);
     const earmarks = parseEarmarks(earmarkRows);
 
-    const heldResult = await computeHeld(db, user.id, summary, allocWallets, assetKind, earmarks);
+    const heldResult = await computeHeld(db, user.id, summary, kinds, assetKind, earmarks);
 
     const today = vnDate(new Date());
     const parsedRules = activeRules.map((r) => ({
@@ -1149,7 +1080,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     const suggestKinds: SuggestPlan['kinds'] = selectedPlan.kinds.map((k) => {
       const activeServices: { walletId: string; bps: number }[] = [];
-      for (const s of k.services) {
+      for (const s of effectiveServices(k.services, k.kindId, heldResult.kindWallets)) {
         if (!isActiveWallet(s.walletId)) {
           skippedNoticeLines.push({
             key: `split:${k.kindId}:${s.walletId}`,
@@ -1174,6 +1105,14 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     const planKindIds = new Set(suggestKinds.map((k) => k.kindId));
 
+    // The plan kind a wallet holds, when it holds exactly one (the wallet's own kind is gone, A20).
+    const soleKindOfWallet = (walletId: string): string | null => {
+      const ids = heldResult.kindWallets
+        .filter((kw) => planKindIds.has(kw.kindId) && kw.walletIds.includes(walletId))
+        .map((kw) => kw.kindId);
+      return ids.length === 1 ? ids[0]! : null;
+    };
+
     // Held values for buildSuggestion (+ fixed lines into a wallet whose kind is in the plan)
     const suggestHeld: SuggestInput['held'] = heldResult.rows
       .filter((r): r is typeof r & { kindId: string } => r.kindId !== null)
@@ -1181,7 +1120,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     for (const f of activeFixed) {
       const planFixed = selectedPlan.fixed.find((pf) => pf.id === f.id);
-      const fixedKindId = planFixed?.kindId ?? allocWalletById.get(f.walletId)?.kindId ?? null;
+      const fixedKindId = planFixed?.kindId ?? soleKindOfWallet(f.walletId);
       const effectiveAmount = yearlyNeedByFixedId.get(f.id) ?? f.amount;
       if (fixedKindId !== null && planKindIds.has(fixedKindId) && effectiveAmount > 0) {
         suggestHeld.push({ kindId: fixedKindId, walletId: f.walletId, vnd: effectiveAmount });
@@ -1199,7 +1138,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       if (missing > 0) {
         priorityFunds.push({
           walletId: aw.walletId,
-          kindId: aw.kindId,
+          kindId: soleKindOfWallet(aw.walletId),
           missing,
         });
       }
@@ -1235,7 +1174,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         if (linkedRuleIds.has(r.id)) continue;
         const destWalletId = r.draft.toWalletId ?? null;
         const destKindId = isActiveWallet(destWalletId)
-          ? (allocWalletById.get(destWalletId)?.kindId ?? null)
+          ? soleKindOfWallet(destWalletId)
           : null;
         if (destKindId !== null && planKindIds.has(destKindId) && destWalletId !== null) {
           recurringToKinds.push({

@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
-  AllocKindResponse,
   AllocPlanInput,
+  CategoriesResponse,
   AllocPlanResponse,
   AllocPlansResponse,
   WalletDetailResponse,
@@ -19,11 +19,27 @@ async function setupUser(userId: string, name: string) {
   return { sid };
 }
 
+/**
+ * A kind is a Đầu tư sub-category (spec §11b). An allocation read seeds Đầu tư and its five
+ * sub-categories; other names are created under it through the categories API.
+ */
 async function createKind(sid: string, name: string): Promise<string> {
-  const res = await postJson('/api/me/personal/allocation/kinds', sid, { name });
+  expect((await call('/api/me/personal/allocation/plans', as(sid))).status).toBe(200);
+  const cats = (
+    await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
+  ).categories;
+  const parent = cats.find((c) => c.systemKey === 'invest')!;
+  expect(parent).toBeDefined();
+  const found = cats.find((c) => c.parentId === parent.id && c.name === name);
+  if (found) return found.id;
+  const res = await postJson('/api/me/personal/categories', sid, {
+    type: 'expense',
+    name,
+    icon: 'tag',
+    parentId: parent.id,
+  });
   expect(res.status).toBe(201);
-  const body = await json<AllocKindResponse>(res);
-  return body.kind.id;
+  return (await json<{ category: { id: string } }>(res)).category.id;
 }
 
 async function createWallet(sid: string, name: string): Promise<string> {
@@ -44,7 +60,7 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
   await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
-  await env.DB.prepare('DELETE FROM personal_alloc_kinds').run();
+  await env.DB.prepare('DELETE FROM personal_category_visibility').run();
   await env.DB.prepare('DELETE FROM personal_recurring_rules').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();

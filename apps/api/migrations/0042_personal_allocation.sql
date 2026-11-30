@@ -1,20 +1,9 @@
--- Personal allocation kinds, wallet settings, plans and wallet rates tables (#122).
-CREATE TABLE `personal_alloc_kinds` (
-  `id` text PRIMARY KEY NOT NULL,
-  `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
-  `name` text NOT NULL,
-  `asset_group_name` text,
-  `sort_order` integer NOT NULL DEFAULT 0
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `personal_alloc_kinds_user_name_uq` ON `personal_alloc_kinds` (`user_id`, lower(`name`));
---> statement-breakpoint
-CREATE INDEX `personal_alloc_kinds_user_idx` ON `personal_alloc_kinds` (`user_id`, `sort_order`);
---> statement-breakpoint
+-- Personal allocation wallet settings, plans and wallet rates tables (#122).
+-- A kind is a sub-category of the fixed "Đầu tư" category (spec §11b): plan lines and services
+-- reference personal_categories(id).
 CREATE TABLE `personal_alloc_wallets` (
   `wallet_id` text PRIMARY KEY NOT NULL REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
   `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
-  `kind_id` text REFERENCES `personal_alloc_kinds`(`id`) ON DELETE SET NULL,
   `fund_target` integer,
   `fund_target_currency` text,
   `fund_due_mmdd` text,
@@ -50,7 +39,7 @@ CREATE TABLE `personal_alloc_plan_lines` (
   `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
   `line_type` text NOT NULL CHECK (`line_type` IN ('fixed', 'kind')),
   `sort_order` integer NOT NULL DEFAULT 0,
-  `kind_id` text REFERENCES `personal_alloc_kinds`(`id`) ON DELETE CASCADE,
+  `category_id` text REFERENCES `personal_categories`(`id`) ON DELETE CASCADE,
   `wallet_id` text REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
   `rule_id` text REFERENCES `personal_recurring_rules`(`id`) ON DELETE SET NULL,
   `amount` integer,
@@ -64,10 +53,10 @@ CREATE INDEX `personal_alloc_plan_lines_user_idx` ON `personal_alloc_plan_lines`
 CREATE TABLE `personal_alloc_plan_services` (
   `plan_id` text NOT NULL REFERENCES `personal_alloc_plans`(`id`) ON DELETE CASCADE,
   `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
-  `kind_id` text NOT NULL REFERENCES `personal_alloc_kinds`(`id`) ON DELETE CASCADE,
+  `category_id` text NOT NULL REFERENCES `personal_categories`(`id`) ON DELETE CASCADE,
   `wallet_id` text NOT NULL REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
   `bps` integer NOT NULL CHECK (`bps` BETWEEN 0 AND 10000),
-  PRIMARY KEY (`plan_id`, `kind_id`, `wallet_id`)
+  PRIMARY KEY (`plan_id`, `category_id`, `wallet_id`)
 );
 --> statement-breakpoint
 CREATE INDEX `personal_alloc_plan_services_user_idx` ON `personal_alloc_plan_services` (`user_id`);

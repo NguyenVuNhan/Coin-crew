@@ -2,7 +2,6 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
   AcceptResponse,
-  AllocKindResponse,
   AllocPlanInput,
   AllocPlanResponse,
   CategoriesResponse,
@@ -35,10 +34,27 @@ async function setupUser(userId: string, name: string) {
   return { sid, cats, incomeCats };
 }
 
+/**
+ * A kind is a Đầu tư sub-category (spec §11b). An allocation read seeds Đầu tư and its five
+ * sub-categories; other names are created under it through the categories API.
+ */
 async function createKind(sid: string, name: string): Promise<string> {
-  const res = await postJson('/api/me/personal/allocation/kinds', sid, { name });
+  expect((await call('/api/me/personal/allocation/plans', as(sid))).status).toBe(200);
+  const cats = (
+    await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
+  ).categories;
+  const parent = cats.find((c) => c.systemKey === 'invest')!;
+  expect(parent).toBeDefined();
+  const found = cats.find((c) => c.parentId === parent.id && c.name === name);
+  if (found) return found.id;
+  const res = await postJson('/api/me/personal/categories', sid, {
+    type: 'expense',
+    name,
+    icon: 'tag',
+    parentId: parent.id,
+  });
   expect(res.status).toBe(201);
-  return (await json<AllocKindResponse>(res)).kind.id;
+  return (await json<{ category: { id: string } }>(res)).category.id;
 }
 
 async function createWallet(
@@ -64,14 +80,17 @@ async function createWallet(
   return (await json<WalletDetailResponse>(res)).wallet.id;
 }
 
-async function setWalletKind(sid: string, walletId: string, kindId: string | null) {
-  const res = await postJson(
-    `/api/me/personal/allocation/wallets/${walletId}`,
-    sid,
-    { kindId, fund: null },
-    'PUT',
-  );
-  expect(res.status).toBe(200);
+/** Turns the kind's sub-category on in the wallet (an explicit visible = 1 override, A19). */
+async function setWalletKind(_sid: string, walletId: string, kindId: string | null) {
+  if (kindId === null) return;
+  const w = await env.DB.prepare('SELECT user_id FROM personal_wallets WHERE id = ?')
+    .bind(walletId)
+    .first<{ user_id: string }>();
+  await env.DB.prepare(
+    'INSERT OR REPLACE INTO personal_category_visibility (user_id, wallet_id, category_id, visible) VALUES (?, ?, ?, 1)',
+  )
+    .bind(w!.user_id, walletId, kindId)
+    .run();
 }
 
 async function createPlan(sid: string, input: AllocPlanInput) {
@@ -91,7 +110,7 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
   await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
-  await env.DB.prepare('DELETE FROM personal_alloc_kinds').run();
+  await env.DB.prepare('DELETE FROM personal_category_visibility').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
   await env.DB.prepare('DELETE FROM personal_tags').run();

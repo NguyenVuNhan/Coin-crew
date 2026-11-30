@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
-  personalAllocKinds,
   personalAllocWallets,
   personalAllocPlans,
   personalAllocPlanLines,
@@ -17,6 +16,15 @@ async function colsOf(table: string): Promise<string[]> {
   return res.results.map((r) => r.name);
 }
 
+async function seedCategory(id: string, userId: string, name: string): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO personal_categories (id, user_id, parent_id, type, name, icon, hidden, sort_order, created_at, updated_at)
+     VALUES (?, ?, NULL, 'expense', ?, 'tag', 0, 0, ?, ?)`,
+  )
+    .bind(id, userId, name, NOW, NOW)
+    .run();
+}
+
 async function seedWallet(id: string, userId: string, name: string): Promise<void> {
   await env.DB.prepare(
     `INSERT INTO personal_wallets
@@ -28,26 +36,18 @@ async function seedWallet(id: string, userId: string, name: string): Promise<voi
 }
 
 describe('personal allocation tables (0042)', () => {
-  it('all six tables exist with their columns in order', async () => {
-    expect(personalAllocKinds.id).toBeDefined();
+  it('all five tables exist with their columns in order, and personal_alloc_kinds is gone', async () => {
     expect(personalAllocWallets.walletId).toBeDefined();
     expect(personalAllocPlans.id).toBeDefined();
     expect(personalAllocPlanLines.id).toBeDefined();
     expect(personalAllocPlanServices.planId).toBeDefined();
     expect(personalWalletRates.walletId).toBeDefined();
 
-    expect(await colsOf('personal_alloc_kinds')).toEqual([
-      'id',
-      'user_id',
-      'name',
-      'asset_group_name',
-      'sort_order',
-    ]);
+    expect(await colsOf('personal_alloc_kinds')).toEqual([]);
 
     expect(await colsOf('personal_alloc_wallets')).toEqual([
       'wallet_id',
       'user_id',
-      'kind_id',
       'fund_target',
       'fund_target_currency',
       'fund_due_mmdd',
@@ -77,7 +77,7 @@ describe('personal allocation tables (0042)', () => {
       'user_id',
       'line_type',
       'sort_order',
-      'kind_id',
+      'category_id',
       'wallet_id',
       'rule_id',
       'amount',
@@ -87,7 +87,7 @@ describe('personal allocation tables (0042)', () => {
     expect(await colsOf('personal_alloc_plan_services')).toEqual([
       'plan_id',
       'user_id',
-      'kind_id',
+      'category_id',
       'wallet_id',
       'bps',
     ]);
@@ -174,27 +174,34 @@ describe('personal allocation tables (0042)', () => {
       .run();
   });
 
-  it('rejects duplicate kind names differing only by case for the same user', async () => {
+  it('deleting a category cascades the plan lines and services that use it as a kind', async () => {
     await seedUser('u-alloc-k1', 'Alloc Kind 1');
-    await seedUser('u-alloc-k2', 'Alloc Kind 2');
+    await seedWallet('w-alloc-k1', 'u-alloc-k1', 'SSI');
+    await seedCategory('c-alloc-k1', 'u-alloc-k1', 'ETF');
 
     await env.DB.prepare(
-      `INSERT INTO personal_alloc_kinds (id, user_id, name, asset_group_name, sort_order)
-       VALUES ('k-1', 'u-alloc-k1', 'Crypto', 'Crypto', 0)`,
-    ).run();
-
-    await expect(
-      env.DB.prepare(
-        `INSERT INTO personal_alloc_kinds (id, user_id, name, asset_group_name, sort_order)
-         VALUES ('k-2', 'u-alloc-k1', 'crypto', NULL, 1)`,
-      ).run(),
-    ).rejects.toThrow();
-
-    // Another user may use the same name
+      `INSERT INTO personal_alloc_plans (id, user_id, name, is_current, created_at, updated_at)
+       VALUES ('pl-k1', 'u-alloc-k1', 'Main', 1, ?, ?)`,
+    )
+      .bind(NOW, NOW)
+      .run();
     await env.DB.prepare(
-      `INSERT INTO personal_alloc_kinds (id, user_id, name, asset_group_name, sort_order)
-       VALUES ('k-3', 'u-alloc-k2', 'crypto', NULL, 0)`,
+      `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, category_id, bps)
+       VALUES ('ln-k1', 'pl-k1', 'u-alloc-k1', 'kind', 0, 'c-alloc-k1', 10000)`,
     ).run();
+    await env.DB.prepare(
+      `INSERT INTO personal_alloc_plan_services (plan_id, user_id, category_id, wallet_id, bps)
+       VALUES ('pl-k1', 'u-alloc-k1', 'c-alloc-k1', 'w-alloc-k1', 10000)`,
+    ).run();
+
+    await env.DB.prepare("DELETE FROM personal_categories WHERE id = 'c-alloc-k1'").run();
+
+    for (const table of ['personal_alloc_plan_lines', 'personal_alloc_plan_services']) {
+      const row = await env.DB.prepare(
+        `SELECT count(*) AS n FROM ${table} WHERE category_id = 'c-alloc-k1'`,
+      ).first<{ n: number }>();
+      expect(row?.n, `${table} should cascade on category delete`).toBe(0);
+    }
   });
 
   it('enforces CHECK constraints on lean_preset, line_type and bps', async () => {
@@ -217,10 +224,7 @@ describe('personal allocation tables (0042)', () => {
       .bind(NOW, NOW)
       .run();
 
-    await env.DB.prepare(
-      `INSERT INTO personal_alloc_kinds (id, user_id, name, sort_order)
-       VALUES ('k-chk-1', 'u-alloc-chk', 'ETF', 0)`,
-    ).run();
+    await seedCategory('k-chk-1', 'u-alloc-chk', 'ETF');
 
     await expect(
       env.DB.prepare(
@@ -231,14 +235,14 @@ describe('personal allocation tables (0042)', () => {
 
     await expect(
       env.DB.prepare(
-        `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, kind_id, bps)
+        `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, category_id, bps)
          VALUES ('ln-bad-bps', 'pl-chk-1', 'u-alloc-chk', 'kind', 0, 'k-chk-1', 10001)`,
       ).run(),
     ).rejects.toThrow(/CHECK constraint failed/);
 
     await expect(
       env.DB.prepare(
-        `INSERT INTO personal_alloc_plan_services (plan_id, user_id, kind_id, wallet_id, bps)
+        `INSERT INTO personal_alloc_plan_services (plan_id, user_id, category_id, wallet_id, bps)
          VALUES ('pl-chk-1', 'u-alloc-chk', 'k-chk-1', 'w-alloc-chk', -1)`,
       ).run(),
     ).rejects.toThrow(/CHECK constraint failed/);
@@ -248,10 +252,7 @@ describe('personal allocation tables (0042)', () => {
     await seedUser('u-alloc-cas', 'Alloc Cascade User');
     await seedWallet('w-alloc-cas', 'u-alloc-cas', 'Savings');
 
-    await env.DB.prepare(
-      `INSERT INTO personal_alloc_kinds (id, user_id, name, sort_order)
-       VALUES ('k-cas-1', 'u-alloc-cas', 'Tiết kiệm', 0)`,
-    ).run();
+    await seedCategory('k-cas-1', 'u-alloc-cas', 'Tiết kiệm');
 
     await env.DB.prepare(
       `INSERT INTO personal_alloc_plans (id, user_id, name, is_current, created_at, updated_at)
@@ -261,8 +262,8 @@ describe('personal allocation tables (0042)', () => {
       .run();
 
     await env.DB.prepare(
-      `INSERT INTO personal_alloc_wallets (wallet_id, user_id, kind_id, fund_target, fund_target_currency, fund_priority, updated_at)
-       VALUES ('w-alloc-cas', 'u-alloc-cas', 'k-cas-1', 100000000, 'VND', 1, ?)`,
+      `INSERT INTO personal_alloc_wallets (wallet_id, user_id, fund_target, fund_target_currency, fund_priority, updated_at)
+       VALUES ('w-alloc-cas', 'u-alloc-cas', 100000000, 'VND', 1, ?)`,
     )
       .bind(NOW)
       .run();
@@ -273,7 +274,7 @@ describe('personal allocation tables (0042)', () => {
     ).run();
 
     await env.DB.prepare(
-      `INSERT INTO personal_alloc_plan_services (plan_id, user_id, kind_id, wallet_id, bps)
+      `INSERT INTO personal_alloc_plan_services (plan_id, user_id, category_id, wallet_id, bps)
        VALUES ('pl-cas-1', 'u-alloc-cas', 'k-cas-1', 'w-alloc-cas', 10000)`,
     ).run();
 
