@@ -151,7 +151,7 @@ describe('EntryPage critique 2 step A — never the wrong wallet or currency', (
     expect(readLastWallet()).toBe('w-vnd');
   });
 
-  it('wallet chip shows for USDT, not for everyday VND, and opens the picker', async () => {
+  it('wallet chips show for every wallet kind; the selected chip opens the picker, others switch in one tap', async () => {
     writeLastWallet('w-bin');
     setup([]);
     const a = renderEntryPage('/entries/new?type=expense');
@@ -166,7 +166,12 @@ describe('EntryPage critique 2 step A — never the wrong wallet or currency', (
     writeLastWallet('w-vnd');
     renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
-    expect(screen.queryByTestId('amount-wallet-chip')).toBeNull();
+    expect(await screen.findByTestId('amount-wallet-chip')).toHaveAccessibleName('Ví: Tiền mặt, VND');
+    fireEvent.click(screen.getByTestId('wallet-chip-w-bank'));
+    await waitFor(() =>
+      expect(screen.getByTestId('amount-wallet-chip')).toHaveAccessibleName('Ví: Ngân hàng, VND'),
+    );
+    expect(screen.queryByTestId('wallet-picker-list')).toBeNull();
   });
 
   it('non-VND first save asks; Đổi ví opens the picker and posts nothing; Lưu posts once', async () => {

@@ -928,6 +928,22 @@ export function EntryPage(): JSX.Element {
   );
 
   const isInvestmentWallet = selectedWallet?.kind === 'investment';
+
+  // One-tap wallet chips beside the amount: the 3 most-used wallets, always including the selected one,
+  // shown in the user's wallet order so chips never jump around while typing.
+  const walletOptions = isLoanDebt ? vndWallets : activeWallets;
+  const quickWallets = useMemo(() => {
+    const QUICK_COUNT = 3;
+    if (walletOptions.length <= QUICK_COUNT + 1) return walletOptions;
+    const top = [...walletOptions]
+      .sort((a, b) => b.entryCount - a.entryCount)
+      .slice(0, QUICK_COUNT);
+    if (selectedWallet && !top.some((w) => w.id === selectedWallet.id)) {
+      top[QUICK_COUNT - 1] = selectedWallet;
+    }
+    const ids = new Set(top.map((w) => w.id));
+    return walletOptions.filter((w) => ids.has(w.id));
+  }, [walletOptions, selectedWallet]);
   const assetsQuery = useAssets({ enabled: isInvestmentWallet || isTradeMode });
   const holdingsQuery = useHoldings(selectedWallet?.id, {
     enabled: isTradeMode && entryType === 'income' && Boolean(selectedWallet?.id),
@@ -2520,10 +2536,13 @@ export function EntryPage(): JSX.Element {
     </div>
   );
 
-  const handleWalletPick = (pickedId: string) => {
+  const handleWalletPick = (
+    pickedId: string,
+    target: 'single' | 'other' | null = walletSheetTarget,
+  ) => {
     let nextSelected = selectedWallet;
     let nextOther = otherWallet;
-    if (walletSheetTarget === 'single') {
+    if (target === 'single') {
       if (isTransferMode && pickedId === otherWallet?.id) {
         nextOther = selectedWallet;
         setOtherWalletId(selectedWallet?.id ?? '');
@@ -2535,7 +2554,7 @@ export function EntryPage(): JSX.Element {
       setServerOversellError(null);
       nextSelected = pickedWallet;
       setWalletId(pickedId);
-    } else if (walletSheetTarget === 'other') {
+    } else if (target === 'other') {
       if (pickedId === selectedWallet?.id) {
         nextSelected = otherWallet;
         setWalletId(otherWallet?.id ?? '');
@@ -2878,23 +2897,56 @@ export function EntryPage(): JSX.Element {
 
               {!isTransferMode &&
                 selectedWallet &&
-                (selectedWallet.currency !== 'VND' || selectedWallet.kind === 'investment') && (
-                  <button
-                    type="button"
-                    data-testid="amount-wallet-chip"
-                    aria-label={t('personalEntry.walletChip', {
-                      name: selectedWallet.name,
-                      currency: selectedWallet.currency,
-                    })}
-                    onClick={() => setWalletSheetTarget('single')}
-                    className="self-start min-h-11 rounded-full bg-muted text-foreground px-3.5 text-sm font-medium border-0 cursor-pointer"
-                  >
-                    {t('personalEntry.walletChipText', {
-                      name: selectedWallet.name,
-                      currency: selectedWallet.currency,
-                    })}
-                  </button>
-                )}
+                (walletOptions.length > 1 ||
+                  selectedWallet.currency !== 'VND' ||
+                  selectedWallet.kind === 'investment') && (
+                <div
+                  data-testid="entry-wallet-chips"
+                  role="group"
+                  aria-label={t('personalEntry.wallet')}
+                  className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-0.5"
+                >
+                  {quickWallets.map((w) => {
+                    const isSelected = w.id === selectedWallet.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        data-testid={isSelected ? 'amount-wallet-chip' : `wallet-chip-${w.id}`}
+                        aria-pressed={isSelected}
+                        aria-label={t('personalEntry.walletChip', { name: w.name, currency: w.currency })}
+                        disabled={hasArchivedWallet}
+                        onClick={() => {
+                          if (isSelected) setWalletSheetTarget('single');
+                          else handleWalletPick(w.id, 'single');
+                        }}
+                        className={cn(
+                          'shrink-0 min-h-11 rounded-full px-3 text-sm font-medium border cursor-pointer inline-flex items-center gap-1.5',
+                          isSelected
+                            ? 'bg-muted text-foreground border-foreground'
+                            : 'bg-card text-foreground border-border hover:bg-muted',
+                        )}
+                      >
+                        <WalletIcon icon={w.icon} size="xs" />
+                        <span className="max-w-[9rem] truncate">
+                          {w.currency !== 'VND' ? `${w.name} · ${w.currency}` : w.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {walletOptions.length > quickWallets.length && (
+                    <button
+                      type="button"
+                      data-testid="wallet-chip-more"
+                      aria-label={t('personalEntry.pickWallet')}
+                      onClick={() => setWalletSheetTarget('single')}
+                      className="shrink-0 min-h-11 min-w-11 rounded-full px-3 text-sm font-medium border border-border bg-card text-foreground cursor-pointer hover:bg-muted"
+                    >
+                      …
+                    </button>
+                  )}
+                </div>
+              )}
 
               {!isMousePointer &&
                 !keypadOpen &&

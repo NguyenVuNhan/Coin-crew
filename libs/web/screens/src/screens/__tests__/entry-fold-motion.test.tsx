@@ -161,7 +161,7 @@ describe('EntryPage — fold motion view-transition names (Task 5b)', () => {
     expect(screen.getByTestId('entry-tab-expense').style.viewTransitionName).toBe('');
   });
 
-  it('calls document.startViewTransition exactly once per tap on entry-tab-income', async () => {
+  it('switches to entry-tab-income instantly, without document.startViewTransition', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
@@ -180,7 +180,7 @@ describe('EntryPage — fold motion view-transition names (Task 5b)', () => {
 
     await user.click(screen.getByTestId('entry-tab-income'));
 
-    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(startViewTransition).not.toHaveBeenCalled();
     expect(screen.getByTestId('entry-tab-income')).toHaveAttribute('aria-selected', 'true');
   });
 

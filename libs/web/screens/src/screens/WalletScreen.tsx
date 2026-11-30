@@ -193,6 +193,27 @@ export function WalletScreen(): JSX.Element {
             <CreditCheckPrompt wallet={wallet} />
             <WalletSummary wallet={wallet} withHoldings={Boolean(isInvestment && holdings.length > 0)} />
 
+            {!wallet.archived && (
+              <div data-testid="wallet-quick-add" className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  block
+                  href={`/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`}
+                  data-testid="wallet-add-expense"
+                >
+                  + {t('addMenu.expense')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  block
+                  href={`/entries/new?type=income&wallet=${encodeURIComponent(wallet.id)}`}
+                  data-testid="wallet-add-income"
+                >
+                  + {t('addMenu.income')}
+                </Button>
+              </div>
+            )}
+
             {mutationError && <InlineError error={mutationError} />}
 
             {isInvestment && (
