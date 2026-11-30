@@ -2478,6 +2478,10 @@ export const vi: Record<MessageKey, string> = {
   'alloc.triggerDesc': 'Có khoản thu “{category}” vào {wallet}', // REVIEW
   'alloc.roundingTitle': 'Làm tròn', // REVIEW
   'alloc.savePlan': 'Lưu kế hoạch', // REVIEW
+  'alloc.addFixedLine': 'Thêm số cố định', // REVIEW
+  'alloc.triggerWallet': 'Ví nhận', // REVIEW
+  'alloc.pickWalletFirst': 'Chọn ví trước', // REVIEW
+  'alloc.addServiceWallet': 'Thêm ví', // REVIEW
   'alloc.emergencySixMonths': '6 tháng chi tiêu', // REVIEW
 
   'alloc.walletSectionTitle': 'Dùng cho phân bổ', // REVIEW

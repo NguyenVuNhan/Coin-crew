@@ -101,6 +101,7 @@ import { DockedAmountKeypad, useLiveAnnouncer } from '../components/AmountKeypad
 import { SmallAmountModal } from '../components/SmallAmountModal';
 import { ForeignWalletModal, type ForeignWalletConfirm } from '../components/ForeignWalletModal';
 import { WalletIcon } from '../components/WalletIcon';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { showUndo } from '../components/UndoSnackbarHost';
 import {
   BudgetWarning,
@@ -3775,42 +3776,15 @@ export function EntryPage(): JSX.Element {
       )}
 
       {/* Wallet picker Sheet */}
-      <Sheet
+      <WalletPickerSheet
         open={walletSheetTarget !== null}
         onClose={() => setWalletSheetTarget(null)}
-        title={t('personalEntry.pickWallet')}
-      >
-        <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
-          {(isLoanDebt ? vndWallets : activeWallets).map((w) => {
-            const currentId =
-              walletSheetTarget === 'other'
-                ? otherWallet?.id
-                : selectedWallet?.id;
-            const isSelected = w.id === currentId;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                data-testid={`wallet-option-${w.id}`}
-                onClick={() => handleWalletPick(w.id)}
-                className="min-h-11 px-2 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted rounded-xl"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <WalletIcon icon={w.icon} size="sm" />
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-base font-medium text-foreground truncate">{w.name}</span>
-                    <span className="text-xs text-muted-foreground">{w.currency}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Amount value={w.balance} currency={w.currency} size="sm" tone="neutral" />
-                  {isSelected && <Icon name="check" size={18} className="text-primary" />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Sheet>
+        wallets={isLoanDebt ? vndWallets : activeWallets}
+        selectedId={
+          (walletSheetTarget === 'other' ? otherWallet?.id : selectedWallet?.id) ?? null
+        }
+        onPick={handleWalletPick}
+      />
       {isLoanDebt && (
         <>
           <DanhMucSheet

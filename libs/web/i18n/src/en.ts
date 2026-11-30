@@ -2477,6 +2477,10 @@ export const en = {
   'alloc.triggerDesc': 'Income “{category}” arrives in {wallet}',
   'alloc.roundingTitle': 'Rounding',
   'alloc.savePlan': 'Save plan',
+  'alloc.addFixedLine': 'Add fixed amount',
+  'alloc.triggerWallet': 'Receiving wallet',
+  'alloc.pickWalletFirst': 'Pick a wallet first',
+  'alloc.addServiceWallet': 'Add wallet',
   'alloc.emergencySixMonths': '6 months of spending',
 
   'alloc.walletSectionTitle': 'Use for allocation',

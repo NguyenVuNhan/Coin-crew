@@ -38,6 +38,7 @@ import {
 import { CategoryPicker } from '../CategoryPicker';
 import { categoryIconName } from '../categoryIcon';
 import { WalletIcon } from '../WalletIcon';
+import { WalletPickerSheet } from '../WalletPickerSheet';
 import { formatDayMonth } from '../../lib/scheduleWords';
 import {
   CaptureClue,
@@ -736,41 +737,16 @@ export function InboxItemPanel({
       )}
 
       {/* Wallet picker Sheet (same pattern as EntryPage) */}
-      <Sheet
+      <WalletPickerSheet
         open={walletSheetOpen}
         onClose={() => setWalletSheetOpen(false)}
-        title={t('personalEntry.pickWallet')}
-      >
-        <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
-          {activeWallets.map((w) => {
-            const isSelected = w.id === selectedWallet?.id;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                data-testid={`wallet-option-${w.id}`}
-                onClick={() => {
-                  setWalletId(w.id);
-                  setWalletSheetOpen(false);
-                }}
-                className="min-h-11 px-2 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted rounded-xl"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <WalletIcon icon={w.icon} size="sm" />
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-base font-medium text-foreground truncate">{w.name}</span>
-                    <span className="text-xs text-muted-foreground">{w.currency}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Amount value={w.balance} currency={w.currency} size="sm" tone="neutral" />
-                  {isSelected && <Icon name="check" size={18} className="text-primary" />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Sheet>
+        wallets={activeWallets}
+        selectedId={selectedWallet?.id ?? null}
+        onPick={(id) => {
+          setWalletId(id);
+          setWalletSheetOpen(false);
+        }}
+      />
 
       {/* Category picker Sheet (reusing EntryPage's CategoryPicker) */}
       <Sheet

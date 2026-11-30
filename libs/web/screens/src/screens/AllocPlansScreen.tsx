@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   formatMoney,
-  parseVnd,
+  isCategoryVisibleIn,
   type AllocPlanInput,
   type AllocPlanView,
   type LeanPreset,
@@ -25,9 +25,13 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { cn } from '@cc/web-ui/lib/utils';
+import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { CategoryPicker } from '../components/CategoryPicker';
+import { categoryIconName } from '../components/categoryIcon';
 import { Screen } from '../components/Screen';
+import { WalletIcon } from '../components/WalletIcon';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { showUndo } from '../components/UndoSnackbarHost';
 
 interface ServiceDraft {
@@ -91,6 +95,39 @@ function leanPresetLabel(preset: LeanPreset, t: ReturnType<typeof useT>): string
   }
 }
 
+/** A tappable row in a sheet's grouped list: label on the left, current value + chevron on the right. */
+function PickerRow({
+  testId,
+  label,
+  onClick,
+  disabled = false,
+  children,
+}: {
+  testId: string;
+  label: string;
+  onClick(): void;
+  disabled?: boolean;
+  children: ReactNode;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={onClick}
+      disabled={disabled}
+      className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="text-sm text-muted-foreground shrink-0">{label}</span>
+      <span className="flex items-center gap-2 min-w-0">
+        {children}
+        <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
+      </span>
+    </button>
+  );
+}
+
+type WalletPickTarget = 'trigger' | 'fixed' | 'service';
+
 export function AllocPlansScreen(): JSX.Element {
   const t = useT();
 
@@ -113,9 +150,17 @@ export function AllocPlansScreen(): JSX.Element {
     () => (walletsQuery.data?.wallets ?? []).filter((w) => !w.archived),
     [walletsQuery.data?.wallets],
   );
-  const incomeCategories = useMemo(
-    () => (categoriesQuery.data?.categories ?? []).filter((c) => c.type === 'income' && !c.hidden),
+  const allCategories = useMemo(
+    () => categoriesQuery.data?.categories ?? [],
     [categoriesQuery.data?.categories],
+  );
+  const recentCategoryIds = useMemo(
+    () => categoriesQuery.data?.recentIds ?? [],
+    [categoriesQuery.data?.recentIds],
+  );
+  const incomeCategories = useMemo(
+    () => allCategories.filter((c) => c.type === 'income' && !c.hidden),
+    [allCategories],
   );
   const activeRules = useMemo(
     () => (rulesQuery.data?.rules ?? []).filter((r) => r.status === 'active'),
@@ -148,6 +193,8 @@ export function AllocPlansScreen(): JSX.Element {
   const [newFixedRuleId, setNewFixedRuleId] = useState('');
   const [leanSheetOpen, setLeanSheetOpen] = useState(false);
   const [triggerSheetOpen, setTriggerSheetOpen] = useState(false);
+  const [triggerCategorySheetOpen, setTriggerCategorySheetOpen] = useState(false);
+  const [walletPickTarget, setWalletPickTarget] = useState<WalletPickTarget | null>(null);
   const [roundingSheetOpen, setRoundingSheetOpen] = useState(false);
 
   const hydratedKeyRef = useRef<string | null>(null);
@@ -349,8 +396,8 @@ export function AllocPlansScreen(): JSX.Element {
   const handleAddFixedLine = () => {
     if (!newFixedWalletId) return;
     const ruleId = newFixedRuleId || null;
-    const parsedAmount = newFixedAmountText.trim() !== '' ? parseVnd(newFixedAmountText.trim()) : null;
-    if (!ruleId && (parsedAmount === null || parsedAmount < 0)) return;
+    const parsedAmount = evaluateAmountExpression(newFixedAmountText.trim(), 'VND');
+    if (!ruleId && parsedAmount === null) return;
 
     setFixedLines((prev) => [
       ...prev,
@@ -366,6 +413,52 @@ export function AllocPlansScreen(): JSX.Element {
     setNewFixedAmountText('');
     setNewFixedRuleId('');
   };
+
+  const handleWalletPick = (walletId: string) => {
+    if (walletPickTarget === 'trigger') {
+      const picked = walletById.get(walletId);
+      setTrigger((prev) => {
+        const cat = prev.categoryId ? allCategories.find((c) => c.id === prev.categoryId) : undefined;
+        const keepCategory =
+          !cat || !picked || isCategoryVisibleIn(cat, allCategories, { id: picked.id, kind: picked.kind });
+        return {
+          ruleId: null,
+          walletId,
+          categoryId: keepCategory ? prev.categoryId : null,
+        };
+      });
+    } else if (walletPickTarget === 'fixed') {
+      setNewFixedWalletId(walletId);
+    } else if (walletPickTarget === 'service') {
+      const rem = Math.max(0, Math.round((10_000 - totalServiceBps) / 100));
+      setServiceDraft((prev) =>
+        prev.some((s) => s.walletId === walletId)
+          ? prev
+          : [...prev, { walletId, pctText: String(rem) }],
+      );
+    }
+    setWalletPickTarget(null);
+  };
+
+  const walletPickList = useMemo(() => {
+    if (walletPickTarget === 'service') {
+      return wallets.filter((w) => !serviceDraft.some((s) => s.walletId === w.id));
+    }
+    return wallets;
+  }, [walletPickTarget, wallets, serviceDraft]);
+
+  const walletPickSelectedId =
+    walletPickTarget === 'trigger'
+      ? trigger.walletId
+      : walletPickTarget === 'fixed'
+        ? newFixedWalletId || null
+        : null;
+
+  const triggerWallet = trigger.walletId ? walletById.get(trigger.walletId) : undefined;
+  const triggerCategory = trigger.categoryId
+    ? allCategories.find((c) => c.id === trigger.categoryId)
+    : undefined;
+  const newFixedWallet = newFixedWalletId ? walletById.get(newFixedWalletId) : undefined;
 
   const handleSave = () => {
     if (!canSave || savePlan.isPending) return;
@@ -917,33 +1010,19 @@ export function AllocPlansScreen(): JSX.Element {
                 </div>
               );
             })}
-          </div>
-
-          {/* Add wallet to this kind's services */}
-          {wallets.some((w) => !serviceDraft.some((s) => s.walletId === w.id)) && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="alloc-service-add-wallet">{t('personalEntry.pickWallet')}</Label>
-              <NativeSelect
-                id="alloc-service-add-wallet"
-                value=""
-                onChange={(e) => {
-                  const wid = e.target.value;
-                  if (!wid) return;
-                  const rem = Math.max(0, Math.round((10_000 - totalServiceBps) / 100));
-                  setServiceDraft((prev) => [...prev, { walletId: wid, pctText: String(rem) }]);
-                }}
+            {/* Add wallet to this kind's services */}
+            {wallets.some((w) => !serviceDraft.some((s) => s.walletId === w.id)) && (
+              <button
+                type="button"
+                data-testid="alloc-service-add-wallet"
+                onClick={() => setWalletPickTarget('service')}
+                className="flex items-center gap-2 w-full min-h-11 px-4 py-3 text-sm font-semibold text-primary bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <NativeSelectOption value="">{t('personalEntry.pickWallet')}</NativeSelectOption>
-                {wallets
-                  .filter((w) => !serviceDraft.some((s) => s.walletId === w.id))
-                  .map((w) => (
-                    <NativeSelectOption key={w.id} value={w.id}>
-                      {w.name}
-                    </NativeSelectOption>
-                  ))}
-              </NativeSelect>
-            </div>
-          )}
+                <Icon name="plus" size={16} />
+                <span>{t('alloc.addServiceWallet')}</span>
+              </button>
+            )}
+          </div>
 
           <div className="flex flex-col gap-2">
             <Button
@@ -1012,40 +1091,47 @@ export function AllocPlansScreen(): JSX.Element {
             </div>
           )}
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="alloc-fixed-wallet">{t('personalEntry.toWallet')}</Label>
-            <NativeSelect
-              id="alloc-fixed-wallet"
-              value={newFixedWalletId}
-              onChange={(e) => setNewFixedWalletId(e.target.value)}
-            >
-              <NativeSelectOption value="">{t('personalEntry.pickWallet')}</NativeSelectOption>
-              {wallets.map((w) => (
-                <NativeSelectOption key={w.id} value={w.id}>
-                  {w.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+          <div className="flex flex-col gap-3">
+            <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+              <PickerRow
+                testId="alloc-fixed-wallet"
+                label={t('personalEntry.toWallet')}
+                onClick={() => setWalletPickTarget('fixed')}
+              >
+                {newFixedWallet ? (
+                  <>
+                    <WalletIcon icon={newFixedWallet.icon} size="xs" />
+                    <span className="text-sm font-semibold text-foreground truncate">
+                      {newFixedWallet.name}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-sm text-muted-foreground">{t('personalEntry.pickWallet')}</span>
+                )}
+              </PickerRow>
+            </div>
 
-            <Label htmlFor="alloc-fixed-amount">{t('personalEntry.amountBoxLabel')}</Label>
-            <Input
-              id="alloc-fixed-amount"
-              type="text"
-              inputMode="decimal"
+            <AmountField
+              label={t('personalEntry.amountBoxLabel')}
               value={newFixedAmountText}
-              onChange={(e) => setNewFixedAmountText(e.target.value)}
-              placeholder={t('alloc.freePlaceholder')}
-              className="text-base min-h-11 rounded-xl tabular-nums text-right"
+              currency="VND"
+              onChange={setNewFixedAmountText}
+              testId="alloc-fixed-amount"
+              inputTestId="alloc-fixed-amount-input"
             />
 
             <Button
               type="button"
               variant="secondary"
               block
-              disabled={!newFixedWalletId || (!newFixedRuleId && parseVnd(newFixedAmountText.trim()) === null)}
+              data-testid="alloc-fixed-add"
+              disabled={
+                !newFixedWalletId ||
+                (!newFixedRuleId && evaluateAmountExpression(newFixedAmountText.trim(), 'VND') === null)
+              }
               onClick={handleAddFixedLine}
             >
-              {t('alloc.addKind')}
+              {t('alloc.addFixedLine')}
             </Button>
           </div>
 
@@ -1101,48 +1187,51 @@ export function AllocPlansScreen(): JSX.Element {
         title={t('alloc.triggerTitle')}
       >
         <div data-testid="alloc-trigger-sheet" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="alloc-trigger-category">{t('personalEntry.categoryLine')}</Label>
-            <NativeSelect
-              id="alloc-trigger-category"
-              value={trigger.categoryId ?? ''}
-              onChange={(e) =>
-                setTrigger((prev) => ({
-                  ...prev,
-                  ruleId: null,
-                  categoryId: e.target.value || null,
-                }))
-              }
+          <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+            <PickerRow
+              testId="alloc-trigger-wallet"
+              label={t('alloc.triggerWallet')}
+              onClick={() => setWalletPickTarget('trigger')}
             >
-              <NativeSelectOption value="">—</NativeSelectOption>
-              {incomeCategories.map((c) => (
-                <NativeSelectOption key={c.id} value={c.id}>
-                  {c.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="alloc-trigger-wallet">{t('personalEntry.toWallet')}</Label>
-            <NativeSelect
-              id="alloc-trigger-wallet"
-              value={trigger.walletId ?? ''}
-              onChange={(e) =>
-                setTrigger((prev) => ({
-                  ...prev,
-                  ruleId: null,
-                  walletId: e.target.value || null,
-                }))
-              }
+              {triggerWallet ? (
+                <>
+                  <WalletIcon icon={triggerWallet.icon} size="xs" />
+                  <span className="text-sm font-semibold text-foreground truncate">
+                    {triggerWallet.name}
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm text-muted-foreground">{t('personalEntry.pickWallet')}</span>
+              )}
+            </PickerRow>
+            <PickerRow
+              testId="alloc-trigger-category"
+              label={t('personalEntry.categoryLine')}
+              disabled={!triggerWallet}
+              onClick={() => setTriggerCategorySheetOpen(true)}
             >
-              <NativeSelectOption value="">—</NativeSelectOption>
-              {wallets.map((w) => (
-                <NativeSelectOption key={w.id} value={w.id}>
-                  {w.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              {!triggerWallet ? (
+                <span
+                  data-testid="alloc-trigger-category-hint"
+                  className="text-sm text-muted-foreground"
+                >
+                  {t('alloc.pickWalletFirst')}
+                </span>
+              ) : triggerCategory ? (
+                <>
+                  <Icon
+                    name={categoryIconName(triggerCategory.icon, 'income')}
+                    size={16}
+                    className="text-muted-foreground shrink-0"
+                  />
+                  <span className="text-sm font-semibold text-foreground truncate">
+                    {triggerCategory.name}
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm text-muted-foreground">{t('inbox.pickCategory')}</span>
+              )}
+            </PickerRow>
           </div>
 
           <Button
@@ -1156,6 +1245,34 @@ export function AllocPlansScreen(): JSX.Element {
           </Button>
         </div>
       </Sheet>
+
+      {/* Trigger category picker (same CategoryPicker as the inbox / entry screens) */}
+      <Sheet
+        open={triggerCategorySheetOpen}
+        onClose={() => setTriggerCategorySheetOpen(false)}
+        title={t('personalEntry.pickCategory')}
+      >
+        <CategoryPicker
+          type="income"
+          categories={allCategories}
+          recentIds={recentCategoryIds}
+          wallet={triggerWallet ? { id: triggerWallet.id, kind: triggerWallet.kind } : undefined}
+          value={trigger.categoryId}
+          onChange={(cid) => {
+            setTrigger((prev) => ({ ...prev, ruleId: null, categoryId: cid }));
+            setTriggerCategorySheetOpen(false);
+          }}
+        />
+      </Sheet>
+
+      {/* Shared wallet picker for the trigger, fixed-line and service-split sheets */}
+      <WalletPickerSheet
+        open={walletPickTarget !== null}
+        onClose={() => setWalletPickTarget(null)}
+        wallets={walletPickList}
+        selectedId={walletPickSelectedId}
+        onPick={handleWalletPick}
+      />
 
       {/* Rounding Sheet */}
       <Sheet

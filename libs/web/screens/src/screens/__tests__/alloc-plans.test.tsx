@@ -300,16 +300,19 @@ function makeMonthlyReport(avgMonthlySpent: number): ReportData {
 
 function setupPlansApi(overrides?: {
   plans?: AllocPlanView[];
+  categories?: CategoryView[];
   onSavePlan?: (body: AllocPlanInput) => void;
 }) {
   const plans = overrides?.plans ?? [monthlyPlan, cautiousPlan];
+  const planCategories = overrides?.categories ?? categories;
   return mockApi({
     'GET /api/me': () => Response.json(meOn),
     'GET /api/me/personal/allocation/plans': () => Response.json({ plans }),
     'GET /api/me/personal/allocation/kinds': () => Response.json({ kinds }),
     'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
     'GET /api/me/personal/wallets': () => Response.json({ wallets }),
-    'GET /api/me/personal/categories': () => Response.json({ categories }),
+    'GET /api/me/personal/categories': () =>
+      Response.json({ categories: planCategories, recentIds: [] }),
     'GET /api/me/personal/recurring/rules': () => Response.json({ rules }),
     'PUT /api/me/personal/allocation/plans/p-monthly': (init?: RequestInit) => {
       const parsed = init?.body ? (JSON.parse(String(init.body)) as AllocPlanInput) : undefined;
@@ -437,6 +440,162 @@ describe('AllocPlansScreen (/allocation/plans)', () => {
 
     const note = await screen.findByTestId('alloc-plan-excluded-note');
     expect(note).toHaveTextContent('Vàng');
+  });
+});
+
+// Bonus income is hidden in Binance through a per-wallet override.
+const categoriesWithHidden: CategoryView[] = [
+  ...categories,
+  {
+    id: 'cat-bonus',
+    name: 'Thưởng',
+    type: 'income',
+    icon: 'gift',
+    parentId: null,
+    sortOrder: 1,
+    hidden: false,
+    walletOverrides: [{ walletId: 'w-binance', visible: false }],
+  },
+];
+
+describe('AllocPlansScreen pickers (reused wallet / category / amount components)', () => {
+  it('picks the trigger wallet through WalletPickerSheet', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupPlansApi({ onSavePlan: (b) => { savedBody = b; } });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-adv-trigger'));
+    const sheet = await screen.findByTestId('alloc-trigger-sheet');
+    expect(within(sheet).getByTestId('alloc-trigger-wallet')).toHaveTextContent('Ví ngân hàng');
+    await user.click(within(sheet).getByTestId('alloc-trigger-wallet'));
+    await user.click(await screen.findByTestId('wallet-option-w-okx'));
+    await waitFor(() => {
+      expect(screen.getByTestId('alloc-trigger-wallet')).toHaveTextContent('OKX');
+    });
+    // Income categories stay visible in an investment wallet, so Lương is kept.
+    expect(screen.getByTestId('alloc-trigger-category')).toHaveTextContent('Lương');
+
+    await user.click(screen.getByTestId('alloc-sheet-done'));
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.trigger).toEqual({ ruleId: null, categoryId: 'cat-salary', walletId: 'w-okx' });
+  });
+
+  it('disables "Danh mục" with "Chọn ví trước" until a wallet is chosen', async () => {
+    const user = userEvent.setup();
+    setupPlansApi({ plans: [] });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-adv-trigger'));
+    const sheet = await screen.findByTestId('alloc-trigger-sheet');
+    expect(within(sheet).getByTestId('alloc-trigger-category')).toBeDisabled();
+    expect(within(sheet).getByTestId('alloc-trigger-category-hint')).toHaveTextContent('Chọn ví trước');
+
+    await user.click(within(sheet).getByTestId('alloc-trigger-wallet'));
+    await user.click(await screen.findByTestId('wallet-option-w-bank'));
+    await waitFor(() => {
+      expect(screen.getByTestId('alloc-trigger-category')).toBeEnabled();
+    });
+    expect(screen.queryByTestId('alloc-trigger-category-hint')).toBeNull();
+  });
+
+  it('only offers income categories visible in the chosen wallet', async () => {
+    const user = userEvent.setup();
+    setupPlansApi({ categories: categoriesWithHidden });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-adv-trigger'));
+    await user.click(await screen.findByTestId('alloc-trigger-category'));
+    let picker = await screen.findByTestId('category-picker');
+    expect(within(picker).getByTestId('category-tile-cat-salary')).toBeInTheDocument();
+    expect(within(picker).getByTestId('category-tile-cat-bonus')).toBeInTheDocument();
+    await user.click(within(picker).getByTestId('category-tile-cat-salary'));
+
+    await user.click(await screen.findByTestId('alloc-trigger-wallet'));
+    await user.click(await screen.findByTestId('wallet-option-w-binance'));
+    await user.click(await screen.findByTestId('alloc-trigger-category'));
+    picker = await screen.findByTestId('category-picker');
+    expect(within(picker).getByTestId('category-tile-cat-salary')).toBeInTheDocument();
+    expect(within(picker).queryByTestId('category-tile-cat-bonus')).toBeNull();
+  });
+
+  it('clears the trigger category when the new wallet hides it', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    const bonusPlan: AllocPlanView = {
+      ...monthlyPlan,
+      trigger: { ruleId: null, categoryId: 'cat-bonus', walletId: 'w-bank' },
+    };
+    setupPlansApi({
+      plans: [bonusPlan],
+      categories: categoriesWithHidden,
+      onSavePlan: (b) => { savedBody = b; },
+    });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-adv-trigger'));
+    expect(await screen.findByTestId('alloc-trigger-category')).toHaveTextContent('Thưởng');
+    await user.click(screen.getByTestId('alloc-trigger-wallet'));
+    await user.click(await screen.findByTestId('wallet-option-w-binance'));
+    await waitFor(() => {
+      expect(screen.getByTestId('alloc-trigger-category')).not.toHaveTextContent('Thưởng');
+    });
+
+    await user.click(screen.getByTestId('alloc-sheet-done'));
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.trigger).toEqual({ ruleId: null, categoryId: null, walletId: 'w-binance' });
+  });
+
+  it('adds a fixed line with the wallet picker and AmountField', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupPlansApi({ onSavePlan: (b) => { savedBody = b; } });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-adv-fixed'));
+    const sheet = await screen.findByTestId('alloc-fixed-sheet');
+    const addBtn = within(sheet).getByTestId('alloc-fixed-add');
+    expect(addBtn).toHaveTextContent('Thêm số cố định');
+    expect(addBtn).toBeDisabled();
+
+    await user.click(within(sheet).getByTestId('alloc-fixed-wallet'));
+    await user.click(await screen.findByTestId('wallet-option-w-emergency'));
+    await waitFor(() => {
+      expect(screen.getByTestId('alloc-fixed-wallet')).toHaveTextContent('Quỹ khẩn cấp');
+    });
+    await user.type(screen.getByTestId('alloc-fixed-amount-input'), '2000000');
+    expect(screen.getByTestId('alloc-fixed-add')).toBeEnabled();
+    await user.click(screen.getByTestId('alloc-fixed-add'));
+
+    await user.click(screen.getByTestId('alloc-sheet-done'));
+    expect(screen.getByTestId('alloc-adv-fixed')).toHaveTextContent('Quỹ khẩn cấp 2.000.000₫');
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.fixed).toEqual([
+      { kindId: null, walletId: 'w-house', ruleId: null, amount: 40_000_000 },
+      { kindId: null, walletId: 'w-emergency', ruleId: null, amount: 2_000_000 },
+    ]);
+  });
+
+  it('adds a service wallet through "Thêm ví", listing only wallets not yet in the split', async () => {
+    const user = userEvent.setup();
+    setupPlansApi();
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-plan-kind-services-k-cry'));
+    const sheet = await screen.findByTestId('alloc-service-sheet');
+    const addRow = within(sheet).getByTestId('alloc-service-add-wallet');
+    expect(addRow).toHaveTextContent('Thêm ví');
+    await user.click(addRow);
+
+    const list = await screen.findByTestId('wallet-picker-list');
+    expect(within(list).queryByTestId('wallet-option-w-binance')).toBeNull();
+    expect(within(list).queryByTestId('wallet-option-w-okx')).toBeNull();
+    await user.click(within(list).getByTestId('wallet-option-w-ssi'));
+
+    expect(await screen.findByTestId('alloc-service-pct-w-ssi')).toHaveValue('0');
   });
 });
 
