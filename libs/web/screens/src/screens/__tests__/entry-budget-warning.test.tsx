@@ -326,6 +326,9 @@ function renderEntry(route = '/entries/new?type=expense', state?: unknown) {
 }
 
 beforeEach(() => {
+  // Pin the clock to MOCK_TODAY: budget pace reads `new Date()`, not only todayLocal().
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${MOCK_TODAY}T03:00:00.000Z`));
   localStorage.clear();
   hideUndo();
   setLang('vi');
@@ -335,6 +338,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
   hideUndo();
