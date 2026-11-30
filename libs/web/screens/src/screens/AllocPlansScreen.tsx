@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   formatMoney,
+  INVEST_CATEGORY_KEY,
   isCategoryVisibleIn,
   type AllocPlanInput,
   type AllocPlanView,
   type LeanPreset,
+  walletsHoldingKind,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import {
-  useAllocKinds,
   useAllocPlans,
-  useAllocWallets,
-  useCreateAllocKind,
   useDeleteAllocPlan,
   useSaveAllocPlan,
   useSetCurrentPlan,
@@ -32,6 +31,7 @@ import { categoryIconName } from '../components/categoryIcon';
 import { Screen } from '../components/Screen';
 import { WalletIcon } from '../components/WalletIcon';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
+import { CategoryFormSheet } from './CategoriesScreen';
 import { showUndo } from '../components/UndoSnackbarHost';
 
 interface ServiceDraft {
@@ -132,20 +132,16 @@ export function AllocPlansScreen(): JSX.Element {
   const t = useT();
 
   const plansQuery = useAllocPlans();
-  const kindsQuery = useAllocKinds();
-  const allocWalletsQuery = useAllocWallets();
   const walletsQuery = useWalletDetails();
-  const categoriesQuery = useCategories();
+  // Plans are read first: that read seeds the Đầu tư categories (spec §11b, A19).
+  const categoriesQuery = useCategories({ enabled: plansQuery.isSuccess });
   const rulesQuery = useRecurringRules();
 
   const savePlan = useSaveAllocPlan();
   const setCurrentPlan = useSetCurrentPlan();
   const deletePlan = useDeleteAllocPlan();
-  const createKind = useCreateAllocKind();
 
   const plans = plansQuery.data?.plans ?? [];
-  const allKinds = kindsQuery.data?.kinds ?? [];
-  const allocWallets = allocWalletsQuery.data?.wallets ?? [];
   const wallets = useMemo(
     () => (walletsQuery.data?.wallets ?? []).filter((w) => !w.archived),
     [walletsQuery.data?.wallets],
@@ -157,6 +153,22 @@ export function AllocPlansScreen(): JSX.Element {
   const recentCategoryIds = useMemo(
     () => categoriesQuery.data?.recentIds ?? [],
     [categoriesQuery.data?.recentIds],
+  );
+  // Kinds are the Đầu tư sub-categories (spec §11b, A15).
+  const investCategory = useMemo(
+    () => allCategories.find((c) => c.systemKey === INVEST_CATEGORY_KEY && c.parentId === null) ?? null,
+    [allCategories],
+  );
+  const allKinds = useMemo(() => {
+    const invest = investCategory;
+    if (!invest) return [];
+    return allCategories
+      .filter((c) => c.parentId === invest.id && !c.hidden)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [allCategories, investCategory]);
+  const expenseParents = useMemo(
+    () => allCategories.filter((c) => c.type === 'expense' && c.parentId === null && !c.hidden),
+    [allCategories],
   );
   const incomeCategories = useMemo(
     () => allCategories.filter((c) => c.type === 'income' && !c.hidden),
@@ -184,7 +196,13 @@ export function AllocPlansScreen(): JSX.Element {
   const [metaSheetOpen, setMetaSheetOpen] = useState(false);
   const [metaNameDraft, setMetaNameDraft] = useState('');
   const [addKindSheetOpen, setAddKindSheetOpen] = useState(false);
-  const [newKindName, setNewKindName] = useState('');
+  const [pickedKindId, setPickedKindId] = useState<string | null>(null);
+  const [newKindFormOpen, setNewKindFormOpen] = useState(false);
+  const [createdKindId, setCreatedKindId] = useState<string | null>(null);
+  const [focusKindId, setFocusKindId] = useState<string | null>(null);
+  const pctInputRefs = useRef(new Map<string, HTMLInputElement>());
+  /** The add-kind sheet hands focus to the new line's % field when it closes. */
+  const newKindPctRef = useRef<HTMLElement | null>(null);
   const [serviceKindId, setServiceKindId] = useState<string | null>(null);
   const [serviceDraft, setServiceDraft] = useState<ServiceDraft[]>([]);
   const [fixedSheetOpen, setFixedSheetOpen] = useState(false);
@@ -277,16 +295,21 @@ export function AllocPlansScreen(): JSX.Element {
   const categoryById = useMemo(() => new Map(incomeCategories.map((c) => [c.id, c])), [incomeCategories]);
   const ruleById = useMemo(() => new Map(activeRules.map((r) => [r.id, r])), [activeRules]);
 
+  // A kind's wallets are the wallets where its sub-category is turned on (spec §11b, A18).
   const walletsByKindId = useMemo(() => {
     const map = new Map<string, string[]>();
-    for (const aw of allocWallets) {
-      if (!aw.kindId || !walletById.has(aw.walletId)) continue;
-      const list = map.get(aw.kindId) ?? [];
-      list.push(aw.walletId);
-      map.set(aw.kindId, list);
+    for (const k of allKinds) {
+      const ids = walletsHoldingKind(k.id, k.walletOverrides, []).filter((id) => walletById.has(id));
+      map.set(k.id, ids);
     }
     return map;
-  }, [allocWallets, walletById]);
+  }, [allKinds, walletById]);
+
+  /** Kinds turned on in at least one wallet: the ones a plan can take. */
+  const activeKinds = useMemo(
+    () => allKinds.filter((k) => (walletsByKindId.get(k.id) ?? []).length > 0),
+    [allKinds, walletsByKindId],
+  );
 
   const totalKindBps = useMemo(
     () => kindsDraft.reduce((sum, k) => sum + parsePctToBps(k.pctText), 0),
@@ -309,8 +332,30 @@ export function AllocPlansScreen(): JSX.Element {
 
   const excludedKinds = useMemo(() => {
     const included = new Set(kindsDraft.map((k) => k.kindId));
-    return allKinds.filter((k) => !included.has(k.id));
-  }, [allKinds, kindsDraft]);
+    return activeKinds.filter((k) => !included.has(k.id));
+  }, [activeKinds, kindsDraft]);
+
+  /** Offered in the add sheet: kinds on in a wallet and not in the plan, plus one just created here. */
+  const pickableKinds = useMemo(() => {
+    if (!createdKindId || excludedKinds.some((k) => k.id === createdKindId)) return excludedKinds;
+    if (kindsDraft.some((k) => k.kindId === createdKindId)) return excludedKinds;
+    const created = allKinds.find((k) => k.id === createdKindId);
+    return created ? [...excludedKinds, created] : excludedKinds;
+  }, [excludedKinds, createdKindId, kindsDraft, allKinds]);
+
+  const pickedNotOnAnywhere =
+    pickedKindId !== null &&
+    pickedKindId === createdKindId &&
+    (walletsByKindId.get(pickedKindId) ?? []).length === 0;
+
+  useEffect(() => {
+    if (!focusKindId) return;
+    const el = pctInputRefs.current.get(focusKindId);
+    if (el) {
+      el.focus();
+      setFocusKindId(null);
+    }
+  }, [focusKindId, kindsDraft]);
 
   const handleSelectPlan = (plan: AllocPlanView) => {
     setSelectedId(plan.id);
@@ -328,28 +373,24 @@ export function AllocPlansScreen(): JSX.Element {
     setKindsDraft((prev) => prev.filter((k) => k.kindId !== kindId));
   };
 
-  const handleAddExistingKind = (kindId: string) => {
-    if (kindsDraft.some((k) => k.kindId === kindId)) return;
-    const remPct = Math.max(0, Math.round((10_000 - totalKindBps) / 100));
-    setKindsDraft((prev) => [
-      ...prev,
-      { kindId, pctText: remPct > 0 ? String(remPct) : '0', services: [] },
-    ]);
-    setAddKindSheetOpen(false);
+  const openNewKindCategory = () => {
+    setNewKindFormOpen(true);
   };
 
-  const handleCreateAndAddKind = () => {
-    const trimmed = newKindName.trim();
-    if (!trimmed) return;
-    createKind.mutate(
-      { name: trimmed },
-      {
-        onSuccess: (res) => {
-          setNewKindName('');
-          handleAddExistingKind(res.kind.id);
-        },
-      },
-    );
+  const openAddKindSheet = () => {
+    newKindPctRef.current = null;
+    setPickedKindId(null);
+    setAddKindSheetOpen(true);
+  };
+
+  /** Adds the picked kind with an empty, focused percentage (spec §11b, A18). */
+  const handleAddPickedKind = () => {
+    const kindId = pickedKindId;
+    if (!kindId || kindsDraft.some((k) => k.kindId === kindId)) return;
+    setKindsDraft((prev) => [...prev, { kindId, pctText: '', services: [] }]);
+    setAddKindSheetOpen(false);
+    setPickedKindId(null);
+    setFocusKindId(kindId);
   };
 
   const openServiceSheet = (kind: KindDraft) => {
@@ -719,6 +760,11 @@ export function AllocPlansScreen(): JSX.Element {
                   </button>
                   <div className="flex items-center gap-1 shrink-0">
                     <Input
+                      ref={(el) => {
+                        if (el) pctInputRefs.current.set(item.kindId, el);
+                        else pctInputRefs.current.delete(item.kindId);
+                        if (el && item.kindId === focusKindId) newKindPctRef.current = el;
+                      }}
                       data-testid={`alloc-plan-kind-pct-${item.kindId}`}
                       type="text"
                       inputMode="decimal"
@@ -736,7 +782,7 @@ export function AllocPlansScreen(): JSX.Element {
             <button
               type="button"
               data-testid="alloc-plan-add-kind"
-              onClick={() => setAddKindSheetOpen(true)}
+              onClick={openAddKindSheet}
               className="flex items-center gap-2 w-full min-h-11 px-4 py-3 text-sm font-semibold text-primary bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Icon name="plus" size={16} />
@@ -896,47 +942,64 @@ export function AllocPlansScreen(): JSX.Element {
         open={addKindSheetOpen}
         onClose={() => setAddKindSheetOpen(false)}
         title={t('alloc.addKind')}
+        finalFocusRef={newKindPctRef}
       >
         <div data-testid="alloc-add-kind-sheet" className="flex flex-col gap-4">
-          {excludedKinds.length > 0 && (
-            <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-              {excludedKinds.map((k) => (
-                <button
-                  key={k.id}
-                  type="button"
-                  data-testid={`alloc-pick-kind-${k.id}`}
-                  onClick={() => handleAddExistingKind(k.id)}
-                  className="flex items-center justify-between gap-3 w-full min-h-11 px-4 py-3 text-left text-sm font-semibold text-foreground bg-transparent border-0 hover:bg-muted cursor-pointer"
-                >
-                  <span>{k.name}</span>
-                  <Icon name="plus" size={16} className="text-primary" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2">
-            <Input
-              data-testid="alloc-new-kind-name"
-              maxLength={40}
-              value={newKindName}
-              onChange={(e) => setNewKindName(e.target.value)}
-              placeholder={t('alloc.addKind')}
-              className="flex-1 text-base min-h-11 rounded-xl"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              loading={createKind.isPending}
-              disabled={newKindName.trim().length === 0 || createKind.isPending}
-              onClick={handleCreateAndAddKind}
+          <CategoryPicker
+            type="expense"
+            categories={pickableKinds}
+            recentIds={[]}
+            value={pickedKindId}
+            onChange={setPickedKindId}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            block
+            data-testid="alloc-new-kind-category"
+            onClick={openNewKindCategory}
+          >
+            <Icon name="plus" size={18} />
+            {t('alloc.newKindCategory')}
+          </Button>
+          {pickedNotOnAnywhere && (
+            <p
+              data-testid="alloc-new-kind-not-on"
+              className="m-0 text-xs text-muted-foreground leading-relaxed"
             >
-              {t('alloc.addKind')}
-            </Button>
-          </div>
-          {createKind.error && <InlineError error={createKind.error} />}
+              {t('alloc.newKindNotOnHint')}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="primary"
+            block
+            data-testid="alloc-add-kind-confirm"
+            disabled={!pickedKindId}
+            onClick={handleAddPickedKind}
+          >
+            {t('alloc.addKindToPlan')}
+          </Button>
         </div>
       </Sheet>
+
+      {/* "+": the existing new-category form, parent Đầu tư (spec §11b, A18) */}
+      {newKindFormOpen && (
+        <CategoryFormSheet
+          open={newKindFormOpen}
+          onClose={() => setNewKindFormOpen(false)}
+          type="expense"
+          editing={null}
+          parents={expenseParents}
+          allCategories={allCategories}
+          editingChildCount={0}
+          defaultParentId={investCategory?.id ?? null}
+          onCreated={(id) => {
+            setCreatedKindId(id);
+            setPickedKindId(id);
+          }}
+        />
+      )}
 
       {/* Per-kind Service Split Sheet */}
       <Sheet

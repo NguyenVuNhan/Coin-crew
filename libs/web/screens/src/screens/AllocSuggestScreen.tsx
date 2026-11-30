@@ -5,7 +5,7 @@ import {
   formatMoney,
   parseVnd,
   type AcceptLineInput,
-  type AllocKindView,
+  type CategoryView,
   type AllocPlanView,
   type LeanPreset,
   type RecurringRuleView,
@@ -17,12 +17,11 @@ import {
 import { useT } from '@cc/web-i18n';
 import {
   useAcceptSuggestion,
-  useAllocKinds,
   useAllocPlans,
   useSuggestion,
 } from '@cc/web-data-access/allocation';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { useWalletDetails } from '@cc/web-data-access/personalMoney';
+import { useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { usePlannedItems, useRecurringRules } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
@@ -240,7 +239,7 @@ export function AllocSuggestScreen(): JSX.Element {
   }, [amountParam]);
 
   const plansQuery = useAllocPlans();
-  const kindsQuery = useAllocKinds();
+  const categoriesQuery = useCategories();
   const walletsQuery = useWalletDetails();
   const rulesQuery = useRecurringRules();
   const plannedQuery = usePlannedItems({ enabled: Boolean(itemIdParam) });
@@ -257,7 +256,7 @@ export function AllocSuggestScreen(): JSX.Element {
 
   const plans = plansQuery.data?.plans ?? [];
   const wallets = walletsQuery.data?.wallets ?? [];
-  const kinds = kindsQuery.data?.kinds ?? [];
+  const kinds = categoriesQuery.data?.categories ?? [];
   const rules = rulesQuery.data?.rules ?? [];
 
   const waitingItem = useMemo(() => {
@@ -313,7 +312,7 @@ export function AllocSuggestScreen(): JSX.Element {
   }, [wallets]);
 
   const kindsById = useMemo(() => {
-    const map = new Map<string, AllocKindView>();
+    const map = new Map<string, CategoryView>();
     for (const k of kinds) map.set(k.id, k);
     return map;
   }, [kinds]);

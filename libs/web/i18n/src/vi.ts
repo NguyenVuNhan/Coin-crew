@@ -2397,7 +2397,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.freePlanHint': 'Theo kế hoạch {plan} · đổi khi xem gợi ý', // REVIEW
   'alloc.heldSection': 'Tiền bạn đã bỏ vào', // REVIEW
   'alloc.plansSettingsAria': 'Kế hoạch phân bổ', // REVIEW
-  'alloc.byKind': 'Theo loại', // REVIEW
+  'alloc.byKind': 'Theo danh mục', // REVIEW
   'alloc.byWallet': 'Theo nơi giữ', // REVIEW
   'alloc.pctAndTarget': '{pct}% · mục tiêu {target}%', // REVIEW
   'alloc.pctTargetPending': '{pct}% · mục tiêu {target}% · {pendingPct}% đang chờ mua', // REVIEW
@@ -2420,7 +2420,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.breakdownMetaNoTarget': '{pct}% số tiền đã bỏ vào · không có mục tiêu', // REVIEW
   'alloc.breakdownByWallet': 'Theo nơi giữ', // REVIEW
   'alloc.breakdownByAsset': 'Theo tài sản', // REVIEW
-  'alloc.breakdownByKind': 'Theo loại', // REVIEW
+  'alloc.breakdownByKind': 'Theo danh mục', // REVIEW
   'alloc.pendingBuy': 'đang chờ mua', // REVIEW
   'alloc.viewTransactions': 'Xem giao dịch', // REVIEW
 
@@ -2463,12 +2463,15 @@ export const vi: Record<MessageKey, string> = {
   'alloc.pctExact': '100% ✓', // REVIEW
   'alloc.pctRemaining': 'còn {pct}%', // REVIEW
   'alloc.pctOver': 'thừa {pct}%', // REVIEW
-  'alloc.addKind': 'Thêm loại', // REVIEW
+  'alloc.addKind': 'Thêm danh mục đầu tư', // REVIEW
+  'alloc.addKindToPlan': 'Thêm vào kế hoạch', // REVIEW
+  'alloc.newKindCategory': 'Tạo danh mục mới', // REVIEW
+  'alloc.newKindNotOnHint': 'Bật danh mục này cho ví đang giữ nó trong Danh mục', // REVIEW
   'alloc.excludedKindNote': '{names} không có trong kế hoạch nên không được chia thêm.', // REVIEW
   'alloc.advancedSection': 'Nâng cao', // REVIEW
   'alloc.fixedLinesTitle': 'Số cố định lấy ra trước', // REVIEW
   'alloc.leanTitle': 'Mức nghiêng', // REVIEW
-  'alloc.leanNormalDesc': 'Vừa · loại nào dưới mục tiêu được nhiều hơn, nhưng loại nào cũng có phần', // REVIEW
+  'alloc.leanNormalDesc': 'Vừa · danh mục nào dưới mục tiêu được nhiều hơn, nhưng danh mục nào cũng có phần', // REVIEW
   'alloc.leanNone': 'Không nghiêng', // REVIEW
   'alloc.leanGentle': 'Nhẹ', // REVIEW
   'alloc.leanNormal': 'Vừa', // REVIEW
@@ -2485,7 +2488,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.emergencySixMonths': '6 tháng chi tiêu', // REVIEW
 
   'alloc.walletSectionTitle': 'Dùng cho phân bổ', // REVIEW
-  'alloc.walletKindLabel': 'Loại', // REVIEW
+  'alloc.walletKindLabel': 'Danh mục đầu tư', // REVIEW
   'alloc.walletIsFundLabel': 'Là một quỹ', // REVIEW
   'alloc.fundTargetLabel': 'Mục tiêu', // REVIEW
   'alloc.fundTargetHint':

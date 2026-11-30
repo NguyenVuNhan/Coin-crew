@@ -6,8 +6,6 @@ import { createElement, type ReactNode } from 'react';
 import type {
   AcceptRequest,
   AcceptResponse,
-  AllocKindResponse,
-  AllocKindsResponse,
   AllocPlanInput,
   AllocPlanResponse,
   AllocPlansResponse,
@@ -15,25 +13,26 @@ import type {
   AllocWalletResponse,
   AllocWalletsResponse,
   BreakdownResponse,
+  CategoriesResponse,
   DistributionResponse,
   SuggestRequest,
   SuggestResponse,
   WalletRateResponse,
 } from '@cc/core';
 import { WALLETS_KEY } from '../personal';
-import { PERSONAL_PLANNED_KEY, PERSONAL_SUMMARY_KEY } from '../personalMoney';
+import {
+  PERSONAL_CATEGORIES_KEY,
+  PERSONAL_PLANNED_KEY,
+  PERSONAL_SUMMARY_KEY,
+} from '../personalMoney';
 import {
   ALLOC_DISTRIBUTION_KEY,
-  ALLOC_KINDS_KEY,
   ALLOC_PLANS_KEY,
   ALLOC_WALLETS_KEY,
   useAcceptSuggestion,
-  useAllocKinds,
   useAllocPlans,
   useAllocWallets,
   useBreakdown,
-  useCreateAllocKind,
-  useDeleteAllocKind,
   useDeleteAllocPlan,
   useDistribution,
   useSaveAllocPlan,
@@ -41,7 +40,6 @@ import {
   useSetCurrentPlan,
   useSetWalletRate,
   useSuggestion,
-  useUpdateAllocKind,
 } from '../allocation';
 
 type Handler = (init: RequestInit | undefined, url: string) => Response | Promise<Response>;
@@ -106,65 +104,44 @@ afterEach(() => {
 });
 
 describe('allocation data hooks', () => {
-  it('fetches kinds and supports create/update/delete kind mutations', async () => {
-    const kindsRes: AllocKindsResponse = {
-      kinds: [{ id: 'kind-sav', name: 'Tiết kiệm', assetGroupName: null }],
-    };
-    const createdRes: AllocKindResponse = {
-      kind: { id: 'kind-cry', name: 'Crypto', assetGroupName: 'Crypto' },
-    };
-    const updatedRes: AllocKindResponse = {
-      kind: { id: 'kind-cry', name: 'Tiền mã hóa', assetGroupName: 'Crypto' },
-    };
+  it('reading plans refreshes a cached category list that lacks Đầu tư, not one that has it', async () => {
+    mockApi({ 'GET /api/me/personal/allocation/plans': { plans: [samplePlan] } });
 
-    const { calls } = mockApi({
-      'GET /api/me/personal/allocation/kinds': kindsRes,
-      'POST /api/me/personal/allocation/kinds': createdRes,
-      'PATCH /api/me/personal/allocation/kinds/kind-cry': updatedRes,
-      'DELETE /api/me/personal/allocation/kinds/kind-cry': null,
-    });
-
+    const stale: CategoriesResponse = {
+      categories: [
+        { id: 'c-food', parentId: null, type: 'expense', name: 'Ăn uống', icon: 'food', hidden: false, sortOrder: 0, systemKey: 'food' },
+      ],
+      recentIds: [],
+    };
     const qc = makeQueryClient();
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const wrapper = makeWrapper(qc);
+    qc.setQueryData(PERSONAL_CATEGORIES_KEY, stale);
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useAllocPlans(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(spy).toHaveBeenCalledWith({ queryKey: PERSONAL_CATEGORIES_KEY });
 
-    const { result: kindsHook } = renderHook(() => useAllocKinds(), { wrapper });
-    await waitFor(() => expect(kindsHook.current.isSuccess).toBe(true));
-    expect(kindsHook.current.data).toEqual(kindsRes);
-
-    const { result: createHook } = renderHook(() => useCreateAllocKind(), { wrapper });
-    await act(async () => {
-      await createHook.current.mutateAsync({ name: 'Crypto' });
-    });
-
-    const { result: updateHook } = renderHook(() => useUpdateAllocKind(), { wrapper });
-    await act(async () => {
-      await updateHook.current.mutateAsync({ id: 'kind-cry', name: 'Tiền mã hóa' });
-    });
-
-    const { result: deleteHook } = renderHook(() => useDeleteAllocKind(), { wrapper });
-    await act(async () => {
-      await deleteHook.current.mutateAsync('kind-cry');
-    });
-
-    expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
-      'POST /api/me/personal/allocation/kinds',
-      'PATCH /api/me/personal/allocation/kinds/kind-cry',
-      'DELETE /api/me/personal/allocation/kinds/kind-cry',
-    ]);
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_KINDS_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_DISTRIBUTION_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_PLANS_KEY });
+    const fresh: CategoriesResponse = {
+      categories: [
+        ...stale.categories,
+        { id: 'u:invest', parentId: null, type: 'expense', name: 'Đầu tư', icon: 'trending-up', hidden: false, sortOrder: 1, systemKey: 'invest' },
+      ],
+      recentIds: [],
+    };
+    const qc2 = makeQueryClient();
+    qc2.setQueryData(PERSONAL_CATEGORIES_KEY, fresh);
+    const spy2 = vi.spyOn(qc2, 'invalidateQueries');
+    const { result: r2 } = renderHook(() => useAllocPlans(), { wrapper: makeWrapper(qc2) });
+    await waitFor(() => expect(r2.current.isSuccess).toBe(true));
+    expect(spy2).not.toHaveBeenCalledWith({ queryKey: PERSONAL_CATEGORIES_KEY });
   });
 
-  it('fetches allocation wallets and saves wallet kind/fund settings', async () => {
+  it('fetches allocation wallets and saves wallet fund settings', async () => {
     const walletsRes: AllocWalletsResponse = {
-      wallets: [{ walletId: 'w-house', kindId: 'kind-sav', fund: null }],
+      wallets: [{ walletId: 'w-house', fund: null }],
     };
     const savedRes: AllocWalletResponse = {
       wallet: {
         walletId: 'w-house',
-        kindId: 'kind-sav',
         fund: { target: 480_000_000, targetCurrency: 'VND', dueMmdd: '12-20', priority: false },
       },
     };
@@ -186,7 +163,6 @@ describe('allocation data hooks', () => {
     await act(async () => {
       await saveHook.current.mutateAsync({
         walletId: 'w-house',
-        kindId: 'kind-sav',
         fund: { target: 480_000_000, targetCurrency: 'VND', dueMmdd: '12-20', priority: false },
       });
     });
@@ -195,7 +171,6 @@ describe('allocation data hooks', () => {
       method: 'PUT',
       path: '/api/me/personal/allocation/wallets/w-house',
       body: {
-        kindId: 'kind-sav',
         fund: { target: 480_000_000, targetCurrency: 'VND', dueMmdd: '12-20', priority: false },
       },
     });

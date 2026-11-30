@@ -3,7 +3,6 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import type {
-  AllocKindView,
   AllocPlanInput,
   AllocPlanView,
   AllocWalletView,
@@ -156,11 +155,16 @@ const wallets: WalletDetailView[] = [
   },
 ];
 
-const kinds: AllocKindView[] = [
-  { id: 'k-sav', name: 'Tiết kiệm', assetGroupName: null },
-  { id: 'k-cry', name: 'Crypto', assetGroupName: 'Crypto' },
-  { id: 'k-stk', name: 'Cổ phiếu', assetGroupName: 'Cổ phiếu' },
-  { id: 'k-gold', name: 'Vàng', assetGroupName: 'Vàng' },
+// Kinds are Đầu tư sub-categories (spec §11b); a kind's wallets are where it is turned on.
+const on = (...walletIds: string[]) => walletIds.map((walletId) => ({ walletId, visible: true }));
+const investCategories: CategoryView[] = [
+  { id: 'u:invest', parentId: null, type: 'expense', name: 'Đầu tư', icon: 'trending-up', hidden: false, sortOrder: 50, systemKey: 'invest' },
+  { id: 'k-sav', parentId: 'u:invest', type: 'expense', name: 'Tiết kiệm', icon: 'piggy-bank', hidden: false, sortOrder: 0, walletOverrides: on('w-house', 'w-emergency') },
+  { id: 'k-cry', parentId: 'u:invest', type: 'expense', name: 'Crypto', icon: 'coins', hidden: false, sortOrder: 1, walletOverrides: on('w-binance', 'w-okx') },
+  { id: 'k-stk', parentId: 'u:invest', type: 'expense', name: 'Cổ phiếu', icon: 'candlestick-chart', hidden: false, sortOrder: 2, walletOverrides: on('w-ssi') },
+  { id: 'k-gold', parentId: 'u:invest', type: 'expense', name: 'Vàng', icon: 'gem', hidden: false, sortOrder: 3, walletOverrides: on('w-ssi') },
+  // Turned on nowhere (only hidden in one wallet): never offered.
+  { id: 'k-etf', parentId: 'u:invest', type: 'expense', name: 'ETF', icon: 'pie-chart', hidden: false, sortOrder: 4, walletOverrides: [{ walletId: 'w-ssi', visible: false }] },
 ];
 
 const categories: CategoryView[] = [
@@ -173,6 +177,7 @@ const categories: CategoryView[] = [
     sortOrder: 0,
     hidden: false,
   },
+  ...investCategories,
 ];
 
 const rules: RecurringRuleView[] = [
@@ -233,7 +238,6 @@ const cautiousPlan: AllocPlanView = {
 const allocWallets: AllocWalletView[] = [
   {
     walletId: 'w-house',
-    kindId: 'k-sav',
     fund: {
       target: 480_000_000,
       targetCurrency: 'VND',
@@ -243,7 +247,6 @@ const allocWallets: AllocWalletView[] = [
   },
   {
     walletId: 'w-emergency',
-    kindId: 'k-sav',
     fund: null,
   },
 ];
@@ -302,17 +305,24 @@ function setupPlansApi(overrides?: {
   plans?: AllocPlanView[];
   categories?: CategoryView[];
   onSavePlan?: (body: AllocPlanInput) => void;
+  onCreateCategory?: (body: Pick<CategoryView, 'type' | 'name' | 'icon' | 'parentId'>) => void;
 }) {
   const plans = overrides?.plans ?? [monthlyPlan, cautiousPlan];
-  const planCategories = overrides?.categories ?? categories;
+  const planCategories = [...(overrides?.categories ?? categories)];
   return mockApi({
     'GET /api/me': () => Response.json(meOn),
     'GET /api/me/personal/allocation/plans': () => Response.json({ plans }),
-    'GET /api/me/personal/allocation/kinds': () => Response.json({ kinds }),
     'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
     'GET /api/me/personal/wallets': () => Response.json({ wallets }),
     'GET /api/me/personal/categories': () =>
       Response.json({ categories: planCategories, recentIds: [] }),
+    'POST /api/me/personal/categories': (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Pick<CategoryView, 'type' | 'name' | 'icon' | 'parentId'>;
+      overrides?.onCreateCategory?.(body);
+      const category: CategoryView = { ...body, id: 'k-new', hidden: false, sortOrder: 9 };
+      planCategories.push(category);
+      return Response.json({ category }, { status: 201 });
+    },
     'GET /api/me/personal/recurring/rules': () => Response.json({ rules }),
     'PUT /api/me/personal/allocation/plans/p-monthly': (init?: RequestInit) => {
       const parsed = init?.body ? (JSON.parse(String(init.body)) as AllocPlanInput) : undefined;
@@ -412,7 +422,7 @@ describe('AllocPlansScreen (/allocation/plans)', () => {
     renderVi('/allocation/plans');
 
     const leanRow = await screen.findByTestId('alloc-adv-lean');
-    expect(leanRow).toHaveTextContent('loại nào dưới mục tiêu được nhiều hơn, nhưng loại nào cũng có phần');
+    expect(leanRow).toHaveTextContent('danh mục nào dưới mục tiêu được nhiều hơn, nhưng danh mục nào cũng có phần');
 
     // Open fixed lines editor
     await user.click(screen.getByTestId('alloc-adv-fixed'));
@@ -434,12 +444,85 @@ describe('AllocPlansScreen (/allocation/plans)', () => {
     expect(await screen.findByTestId('alloc-rounding-sheet')).toBeInTheDocument();
   });
 
+  it('"+" opens the new-category form with parent Đầu tư, then selects the new sub-category and says to turn it on', async () => {
+    const user = userEvent.setup();
+    let created: { name: string; parentId: string | null; type: string } | null = null;
+    setupPlansApi({ onCreateCategory: (b) => { created = b; } });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-plan-add-kind'));
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    await user.click(within(sheet).getByTestId('alloc-new-kind-category'));
+
+    expect(await screen.findByTestId('category-parent-trigger')).toHaveTextContent('Đầu tư');
+    await user.type(screen.getByTestId('category-name-input'), 'Trái phiếu');
+    await user.click(screen.getByTestId('category-save-btn'));
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({ name: 'Trái phiếu', parentId: 'u:invest', type: 'expense' });
+
+    const addSheet = await screen.findByTestId('alloc-add-kind-sheet');
+    const tile = await within(addSheet).findByTestId('category-tile-k-new');
+    expect(tile).toHaveAttribute('aria-pressed', 'true');
+    expect(within(addSheet).getByTestId('alloc-new-kind-not-on')).toHaveTextContent(
+      'Bật danh mục này cho ví đang giữ nó trong Danh mục',
+    );
+    expect(within(addSheet).getByTestId('alloc-add-kind-confirm')).toBeEnabled();
+  });
+
   it('shows excluded held kinds note below the kinds list', async () => {
     setupPlansApi();
     renderVi('/allocation/plans');
 
     const note = await screen.findByTestId('alloc-plan-excluded-note');
     expect(note).toHaveTextContent('Vàng');
+    // ETF is turned on in no wallet: not held, so not named.
+    expect(note).not.toHaveTextContent('ETF');
+  });
+
+  it('"Thêm danh mục đầu tư" offers only Đầu tư sub-categories turned on in a wallet and not in the plan', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupPlansApi({ onSavePlan: (b) => { savedBody = b; } });
+    renderVi('/allocation/plans');
+
+    const addBtn = await screen.findByTestId('alloc-plan-add-kind');
+    expect(addBtn).toHaveTextContent('Thêm danh mục đầu tư');
+    await user.click(addBtn);
+
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    const picker = within(sheet).getByTestId('category-picker');
+    expect(within(picker).getByTestId('category-tile-k-gold')).toHaveTextContent('Vàng');
+    // In the plan already
+    expect(within(picker).queryByTestId('category-tile-k-sav')).toBeNull();
+    expect(within(picker).queryByTestId('category-tile-k-cry')).toBeNull();
+    expect(within(picker).queryByTestId('category-tile-k-stk')).toBeNull();
+    // Turned on in no wallet
+    expect(within(picker).queryByTestId('category-tile-k-etf')).toBeNull();
+    // Not a Đầu tư sub-category
+    expect(within(picker).queryByTestId('category-tile-u:invest')).toBeNull();
+    expect(within(picker).queryByTestId('category-tile-cat-salary')).toBeNull();
+
+    const confirm = within(sheet).getByTestId('alloc-add-kind-confirm');
+    expect(confirm).toHaveTextContent('Thêm vào kế hoạch');
+    expect(confirm).toBeDisabled();
+    await user.click(within(picker).getByTestId('category-tile-k-gold'));
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+
+    // The new line lands with an empty, focused percentage; its wallets come from visibility.
+    const pct = await screen.findByTestId('alloc-plan-kind-pct-k-gold');
+    expect(pct).toHaveValue('');
+    await waitFor(() => expect(pct).toHaveFocus());
+    expect(screen.getByTestId('alloc-plan-kind-services-k-gold')).toHaveTextContent('SSI');
+    expect(screen.queryByTestId('alloc-plan-excluded-note')).toBeNull();
+
+    // 50 + 30 + 20 + 0 = 100 → saves the new line with no wallet split of its own.
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    const body = savedBody as AllocPlanInput | null;
+    expect(body?.kinds?.map((k) => k.kindId)).toEqual(['k-sav', 'k-cry', 'k-stk', 'k-gold']);
+    expect(body?.kinds?.[3]).toEqual({ kindId: 'k-gold', targetBps: 0, services: [] });
   });
 });
 
@@ -608,8 +691,7 @@ describe('WalletAllocSection inside WalletForm', () => {
 
     mockApi({
       'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/allocation/kinds': () => Response.json({ kinds }),
-      'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
+        'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
       'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [monthlyPlan] }),
       'GET /api/me/personal/wallets': () => Response.json({ wallets }),
       'GET /api/me/personal/categories': () => Response.json({ categories }),

@@ -17,7 +17,6 @@ import {
   useCreateRule,
   useSkipPlanned,
 } from '@cc/web-data-access/recurring';
-import { useAllocKinds } from '@cc/web-data-access/allocation';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -171,7 +170,6 @@ export function PlannedItemCard({
   const confirmPlanned = useConfirmPlanned();
   const skipPlanned = useSkipPlanned();
   const createRule = useCreateRule();
-  const allocKindsQuery = useAllocKinds({ enabled: item.kind === 'alloc_transfer' });
   const [error, setError] = useState<unknown>(null);
 
   if (!isKnownPlannedKind(item.kind)) {
@@ -260,14 +258,13 @@ export function PlannedItemCard({
       toWallet !== undefined &&
       fromWallet.currency !== toWallet.currency;
 
-    const kindsById = new Map((allocKindsQuery.data?.kinds ?? []).map((k) => [k.id, k.name]));
     const rawParts = Array.isArray(item.meta?.parts)
       ? (item.meta.parts as Array<{ kindId?: string | null; amount?: number }>)
       : [];
     const kindLabels: string[] = [];
     for (const p of rawParts) {
       if (typeof p.kindId === 'string' && p.kindId.length > 0) {
-        const label = kindsById.get(p.kindId) ?? p.kindId;
+        const label = categoriesById.get(p.kindId)?.name ?? p.kindId;
         if (!kindLabels.includes(label)) kindLabels.push(label);
       }
     }

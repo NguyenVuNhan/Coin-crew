@@ -3,8 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import type {
+  CategoryView,
   AcceptRequest,
-  AllocKindView,
   AllocPlanView,
   PlannedItemView,
   RecurringRuleView,
@@ -176,11 +176,13 @@ const wallets: WalletDetailView[] = [
   },
 ];
 
-const kinds: AllocKindView[] = [
-  { id: 'k-sav', name: 'Tiết kiệm', assetGroupName: null },
-  { id: 'k-stk', name: 'Cổ phiếu', assetGroupName: 'Cổ phiếu' },
-  { id: 'k-etf', name: 'ETF', assetGroupName: 'ETF' },
-  { id: 'k-cry', name: 'Crypto', assetGroupName: 'Crypto' },
+// Kinds are Đầu tư sub-categories (spec §11b).
+const kindCategories: CategoryView[] = [
+  { id: 'u:invest', parentId: null, type: 'expense', name: 'Đầu tư', icon: 'trending-up', hidden: false, sortOrder: 0, systemKey: 'invest' },
+  { id: 'k-sav', parentId: 'u:invest', type: 'expense', name: 'Tiết kiệm', icon: 'piggy-bank', hidden: false, sortOrder: 0 },
+  { id: 'k-stk', parentId: 'u:invest', type: 'expense', name: 'Cổ phiếu', icon: 'candlestick-chart', hidden: false, sortOrder: 1 },
+  { id: 'k-etf', parentId: 'u:invest', type: 'expense', name: 'ETF', icon: 'pie-chart', hidden: false, sortOrder: 2 },
+  { id: 'k-cry', parentId: 'u:invest', type: 'expense', name: 'Crypto', icon: 'coins', hidden: false, sortOrder: 3 },
 ];
 
 const monthlyPlan: AllocPlanView = {
@@ -387,12 +389,11 @@ function baseHandlers(extra: Record<string, unknown> = {}) {
     'GET /api/me/ledger': ledger,
     'GET /api/trips/t-led': ledgerView(),
     'GET /api/me/personal/wallets': { wallets },
-    'GET /api/me/personal/categories': { categories: [], recentIds: [] },
+    'GET /api/me/personal/categories': { categories: kindCategories, recentIds: [] },
     'GET /api/me/personal/assets': { assets: [] },
     'GET /api/me/personal/recurring': { rules: [etfRule, billRule] },
     'GET /api/me/personal/planned': { items: [paydayPlannedItem] },
     'GET /api/me/personal/allocation/plans': { plans: [monthlyPlan, cautiousPlan] },
-    'GET /api/me/personal/allocation/kinds': { kinds },
     ...extra,
   };
 }

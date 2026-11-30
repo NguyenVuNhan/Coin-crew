@@ -12,7 +12,6 @@ import {
 import { useT } from '@cc/web-i18n';
 import { currentMonthLocal, todayLocal } from '@cc/web-util/localDate';
 import {
-  useAllocKinds,
   useAllocPlans,
   useAllocWallets,
   useSaveAllocWallet,
@@ -55,14 +54,12 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
   const priorityId = useId();
   const today = todayLocal();
 
-  const kindsQuery = useAllocKinds();
   const allocWalletsQuery = useAllocWallets();
   const plansQuery = useAllocPlans();
   const walletsQuery = useWalletDetails();
   const rulesQuery = useRecurringRules();
   const saveAllocWallet = useSaveAllocWallet();
 
-  const kinds = kindsQuery.data?.kinds ?? [];
   const existingAlloc = useMemo(
     () => (allocWalletsQuery.data?.wallets ?? []).find((w) => w.walletId === walletId) ?? null,
     [allocWalletsQuery.data?.wallets, walletId],
@@ -76,13 +73,11 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     return list.find((p) => p.isCurrent) ?? list[0] ?? null;
   }, [plansQuery.data?.plans]);
 
-  const [kindId, setKindId] = useState<string | null>(null);
   const [isFund, setIsFund] = useState(false);
   const [targetText, setTargetText] = useState('');
   const [hasYearlyDue, setHasYearlyDue] = useState(false);
   const [dueMmdd, setDueMmdd] = useState(DEFAULT_DUE_MMDD);
   const [priority, setPriority] = useState(false);
-  const [kindSheetOpen, setKindSheetOpen] = useState(false);
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
 
   const hydratedRef = useRef<string | null>(null);
@@ -92,7 +87,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     if (allocWalletsQuery.isPending && !existingAlloc) return;
     hydratedRef.current = walletId;
 
-    setKindId(existingAlloc?.kindId ?? null);
     if (existingAlloc?.fund) {
       setIsFund(true);
       setTargetText(String(existingAlloc.fund.target));
@@ -184,7 +178,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
   }, [isFund, hasYearlyDue, parsedTarget, dueMmdd, today, triggerRule, wallet, roundStep, t]);
 
   const persist = (next: {
-    kindId: string | null;
     isFund: boolean;
     target: number | null;
     hasYearlyDue: boolean;
@@ -203,21 +196,7 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     }
     saveAllocWallet.mutate({
       walletId,
-      kindId: next.kindId,
       fund,
-    });
-  };
-
-  const handleSelectKind = (nextKindId: string | null) => {
-    setKindId(nextKindId);
-    setKindSheetOpen(false);
-    persist({
-      kindId: nextKindId,
-      isFund,
-      target: parsedTarget,
-      hasYearlyDue,
-      dueMmdd,
-      priority,
     });
   };
 
@@ -225,7 +204,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     setIsFund(checked);
     if (!checked) {
       persist({
-        kindId,
         isFund: false,
         target: null,
         hasYearlyDue: false,
@@ -234,7 +212,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
       });
     } else if (parsedTarget !== null && parsedTarget > 0) {
       persist({
-        kindId,
         isFund: true,
         target: parsedTarget,
         hasYearlyDue,
@@ -248,7 +225,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     const yearly = mode === 'yearly';
     setHasYearlyDue(yearly);
     persist({
-      kindId,
       isFund,
       target: parsedTarget,
       hasYearlyDue: yearly,
@@ -260,7 +236,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
   const handleTogglePriority = (checked: boolean) => {
     setPriority(checked);
     persist({
-      kindId,
       isFund,
       target: parsedTarget,
       hasYearlyDue: false,
@@ -273,7 +248,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     if (sixMonthsOffer <= 0) return;
     setTargetText(String(sixMonthsOffer));
     persist({
-      kindId,
       isFund: true,
       target: sixMonthsOffer,
       hasYearlyDue: false,
@@ -293,7 +267,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     const nextMmdd = `${String(nextMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
     setDueMmdd(nextMmdd);
     persist({
-      kindId,
       isFund,
       target: parsedTarget,
       hasYearlyDue: true,
@@ -302,33 +275,14 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
     });
   };
 
-  const selectedKind = kinds.find((k) => k.id === kindId) ?? null;
-
   return (
     <div data-testid="wallet-alloc-section" className="mt-4 flex flex-col gap-3">
       <div className="px-1 text-sm font-semibold text-muted-foreground">
         {t('alloc.walletSectionTitle')}
       </div>
 
-      {/* Kind + Is a fund grouped list */}
+      {/* Is a fund */}
       <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
-        <button
-          type="button"
-          data-testid="wallet-alloc-kind-trigger"
-          onClick={() => setKindSheetOpen(true)}
-          className="flex items-center justify-between gap-3 w-full min-h-12 px-3.5 py-3 text-left bg-transparent border-0 hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <div className="flex flex-col min-w-0">
-            <span className="text-sm font-semibold text-foreground">
-              {t('alloc.walletKindLabel')}
-            </span>
-            <span className="text-xs text-muted-foreground truncate">
-              {selectedKind ? selectedKind.name : '—'}
-            </span>
-          </div>
-          <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
-        </button>
-
         <div className="px-3.5 py-3 flex items-center justify-between gap-3 min-h-12">
           <Label htmlFor={isFundId} className="text-sm font-semibold text-foreground cursor-pointer">
             {t('alloc.walletIsFundLabel')}
@@ -359,7 +313,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
               onChange={(e) => setTargetText(e.target.value)}
               onBlur={() =>
                 persist({
-                  kindId,
                   isFund: true,
                   target: parsedTarget,
                   hasYearlyDue,
@@ -466,37 +419,6 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
       )}
 
       {saveAllocWallet.error && <InlineError error={saveAllocWallet.error} />}
-
-      {/* Kind picker sheet */}
-      <Sheet
-        open={kindSheetOpen}
-        onClose={() => setKindSheetOpen(false)}
-        title={t('alloc.walletKindLabel')}
-      >
-        <div data-testid="wallet-alloc-kind-sheet" className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-          <button
-            type="button"
-            data-testid="wallet-alloc-kind-option-none"
-            onClick={() => handleSelectKind(null)}
-            className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left text-sm font-medium text-muted-foreground bg-transparent border-0 hover:bg-muted cursor-pointer"
-          >
-            <span>—</span>
-            {kindId === null && <Icon name="check" size={18} className="text-primary" />}
-          </button>
-          {kinds.map((k) => (
-            <button
-              key={k.id}
-              type="button"
-              data-testid={`wallet-alloc-kind-option-${k.id}`}
-              onClick={() => handleSelectKind(k.id)}
-              className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left text-sm font-semibold text-foreground bg-transparent border-0 hover:bg-muted cursor-pointer"
-            >
-              <span>{k.name}</span>
-              {kindId === k.id && <Icon name="check" size={18} className="text-primary" />}
-            </button>
-          ))}
-        </div>
-      </Sheet>
 
       {/* Yearly due date picker sheet */}
       <Sheet

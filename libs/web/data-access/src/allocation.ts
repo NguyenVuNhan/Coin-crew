@@ -5,11 +5,13 @@ import {
   type QueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import {
+  INVEST_CATEGORY_KEY,
+  type CategoriesResponse,
+} from '@cc/core';
 import type {
   AcceptRequest,
   AcceptResponse,
-  AllocKindResponse,
-  AllocKindsResponse,
   AllocPlanInput,
   AllocPlanResponse,
   AllocPlansResponse,
@@ -25,13 +27,13 @@ import type {
 import { apiFetch, apiSend, type ApiClientError } from './client';
 import { WALLETS_KEY } from './personal';
 import {
+  PERSONAL_CATEGORIES_KEY,
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_PLANNED_KEY,
   PERSONAL_REPORT_KEY,
   PERSONAL_SUMMARY_KEY,
 } from './personalMoney';
 
-export const ALLOC_KINDS_KEY = ['me', 'personal', 'allocation', 'kinds'] as const;
 export const ALLOC_WALLETS_KEY = ['me', 'personal', 'allocation', 'wallets'] as const;
 export const ALLOC_PLANS_KEY = ['me', 'personal', 'allocation', 'plans'] as const;
 export const ALLOC_DISTRIBUTION_KEY = ['me', 'personal', 'allocation', 'distribution'] as const;
@@ -40,7 +42,6 @@ export const ALLOC_SUGGEST_KEY = ['me', 'personal', 'allocation', 'suggest'] as 
 
 export interface SaveAllocWalletInput {
   walletId: string;
-  kindId: string | null;
   fund: AllocWalletFundView | null;
 }
 
@@ -70,66 +71,6 @@ async function invalidateAllocationCore(queryClient: QueryClient): Promise<void>
   ]);
 }
 
-export function useAllocKinds(opts?: {
-  enabled?: boolean;
-}): UseQueryResult<AllocKindsResponse, ApiClientError> {
-  return useQuery<AllocKindsResponse, ApiClientError>({
-    queryKey: ALLOC_KINDS_KEY,
-    queryFn: () => apiFetch<AllocKindsResponse>('/api/me/personal/allocation/kinds'),
-    enabled: opts?.enabled ?? true,
-  });
-}
-
-export function useCreateAllocKind() {
-  const queryClient = useQueryClient();
-
-  return useMutation<AllocKindResponse, ApiClientError, { name: string }>({
-    mutationFn: (input) =>
-      apiSend<AllocKindResponse>('/api/me/personal/allocation/kinds', 'POST', input),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ALLOC_KINDS_KEY }),
-        invalidateAllocationCore(queryClient),
-      ]),
-  });
-}
-
-export function useUpdateAllocKind() {
-  const queryClient = useQueryClient();
-
-  return useMutation<
-    AllocKindResponse,
-    ApiClientError,
-    { id: string; name?: string; assetGroupName?: string | null }
-  >({
-    mutationFn: ({ id, ...body }) =>
-      apiSend<AllocKindResponse>(
-        `/api/me/personal/allocation/kinds/${encodeURIComponent(id)}`,
-        'PATCH',
-        body,
-      ),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ALLOC_KINDS_KEY }),
-        invalidateAllocationCore(queryClient),
-      ]),
-  });
-}
-
-export function useDeleteAllocKind() {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, ApiClientError, string>({
-    mutationFn: (id) =>
-      apiSend<void>(`/api/me/personal/allocation/kinds/${encodeURIComponent(id)}`, 'DELETE'),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ALLOC_KINDS_KEY }),
-        invalidateAllocationCore(queryClient),
-      ]),
-  });
-}
-
 export function useAllocWallets(opts?: {
   enabled?: boolean;
 }): UseQueryResult<AllocWalletsResponse, ApiClientError> {
@@ -144,11 +85,11 @@ export function useSaveAllocWallet() {
   const queryClient = useQueryClient();
 
   return useMutation<AllocWalletResponse, ApiClientError, SaveAllocWalletInput>({
-    mutationFn: ({ walletId, kindId, fund }) =>
+    mutationFn: ({ walletId, fund }) =>
       apiSend<AllocWalletResponse>(
         `/api/me/personal/allocation/wallets/${encodeURIComponent(walletId)}`,
         'PUT',
-        { kindId, fund },
+        { fund },
       ),
     onSuccess: () =>
       Promise.all([
@@ -181,9 +122,19 @@ export function useSetWalletRate() {
 export function useAllocPlans(opts?: {
   enabled?: boolean;
 }): UseQueryResult<AllocPlansResponse, ApiClientError> {
+  const queryClient = useQueryClient();
   return useQuery<AllocPlansResponse, ApiClientError>({
     queryKey: ALLOC_PLANS_KEY,
-    queryFn: () => apiFetch<AllocPlansResponse>('/api/me/personal/allocation/plans'),
+    queryFn: async () => {
+      const res = await apiFetch<AllocPlansResponse>('/api/me/personal/allocation/plans');
+      // Reading plans seeds the "Đầu tư" categories (spec §11b, A19): refresh a cached
+      // category list that predates them so the plan editor can offer its sub-categories.
+      const cached = queryClient.getQueryData<CategoriesResponse>(PERSONAL_CATEGORIES_KEY);
+      if (cached && !cached.categories.some((c) => c.systemKey === INVEST_CATEGORY_KEY)) {
+        void queryClient.invalidateQueries({ queryKey: PERSONAL_CATEGORIES_KEY });
+      }
+      return res;
+    },
     enabled: opts?.enabled ?? true,
   });
 }
