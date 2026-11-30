@@ -120,8 +120,8 @@ When done, reply with the link to the sheet.
 
 The import must handle these, all seen in the owner's first run. The sheet becomes a test fixture with names and account digits changed (§10).
 - Header exact; dates and amounts clean; nearly every row has a reference.
-- 6 rows with **no wallet** (card not named: Cloudflare USD, Google refund, SSIAM deposit, GrabFood, FUTA).
-- 7 Infina withdrawals with **no `to_wallet`**.
+- 5 rows with **no wallet** (card not named: Cloudflare USD, Google refund, SSIAM deposit, GrabFood, FUTA).
+- 6 Infina withdrawals with **no `to_wallet`**.
 - Rows with **no reference** (cashback, the SSISCA buy).
 - A **USD** row; a **fractional quantity** (25.3 units of SSISCA).
 - Payments to sport-group members ("badminton settle") that may already be group payments the owner made (§6, G14).

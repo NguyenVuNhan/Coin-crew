@@ -1553,3 +1553,64 @@ export interface AcceptResponse {
 }
 
 
+
+import type { DateOrder } from './import/dates';
+
+export type ImportRowType = 'expense' | 'income' | 'transfer' | 'buy' | 'sell';
+
+export type ImportWarning = 'reference_mangled';
+
+export interface ImportRow {
+  line: number;
+  date: string;
+  time: string | null;
+  type: ImportRowType;
+  amount: number;
+  currency: string;
+  wallet: string | null;
+  toWallet: string | null;
+  category: string | null;
+  description: string | null;
+  asset: string | null;
+  quantity: string | null;
+  reference: string | null;
+  warnings: ImportWarning[];
+}
+
+export interface ImportUnreadable {
+  line: number;
+  reason:
+    | 'bad_date'
+    | 'no_amount'
+    | 'bad_amount'
+    | 'unknown_type'
+    | 'no_asset'
+    | 'no_quantity'
+    | 'bad_currency';
+  value: string | null;
+  text: string;
+}
+
+export type ImportField =
+  | 'date'
+  | 'time'
+  | 'type'
+  | 'amount'
+  | 'currency'
+  | 'wallet'
+  | 'to_wallet'
+  | 'category'
+  | 'description'
+  | 'asset'
+  | 'quantity'
+  | 'reference';
+
+export interface ImportMapping {
+  columns: Partial<Record<ImportField, number>>;
+  amountStyle: 'signed' | 'in_out';
+  inColumn?: number;
+  outColumn?: number;
+  numberStyle: 'vi' | 'en';
+  dateOrder: DateOrder;
+  walletForAll: string | null;
+}
