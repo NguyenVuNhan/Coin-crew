@@ -1,3 +1,7 @@
+import type { LeanPreset } from './allocation';
+import type { AllocTargetType } from './allocationHeld';
+import type { Suggestion } from './allocationSuggest';
+
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
   | 'BAD_KEY'
@@ -858,7 +862,7 @@ export interface EntryView {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source: 'manual' | 'adjustment' | 'recurring' | 'capture';
+  source: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation';
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;
@@ -1045,7 +1049,9 @@ export type PlannedKind =
   | 'recurring_occurrence'
   | 'recurring_checkin'
   | 'recurring_paused'
-  | 'rule_suggestion';
+  | 'rule_suggestion'
+  | 'alloc_suggestion'
+  | 'alloc_transfer';
 
 export interface PlannedItemView {
   id: string;
@@ -1272,3 +1278,195 @@ export interface CreditCheckView {
   computed: number | null;
   reportedAt: string | null;
 }
+export interface AllocWalletFundView {
+  target: number;
+  targetCurrency: CurrencyCode;
+  dueMmdd: string | null;
+  priority: boolean;
+}
+
+export interface AllocWalletView {
+  walletId: string;
+  fund: AllocWalletFundView | null;
+}
+
+export interface AllocWalletResponse {
+  wallet: AllocWalletView;
+}
+
+export interface AllocWalletsResponse {
+  wallets: AllocWalletView[];
+}
+
+export interface WalletRateView {
+  walletId: string;
+  forAmount: number;
+  vndAmount: number;
+  setOn: string;
+}
+
+export interface WalletRateResponse {
+  rate: WalletRateView;
+}
+
+export interface AllocPlanTriggerView {
+  ruleId: string | null;
+  categoryId: string | null;
+  walletId: string | null;
+}
+
+export interface AllocPlanFixedLineView {
+  id: string;
+  /** The line this money counts toward, as a target key (`allocTargetKey`), or null. */
+  kindId: string | null;
+  walletId: string | null;
+  ruleId: string | null;
+  amount: number | null;
+}
+
+/** A wallet's share of a line. When a line saves none, reads use the wallets that use its target, split evenly. */
+export interface AllocPlanServiceView {
+  walletId: string;
+  bps: number;
+}
+
+/** A plan's percentage line (spec §11c): a category, an asset or a whole wallet. Key: `allocTargetKey`. */
+export interface AllocPlanKindLineView {
+  targetType: AllocTargetType;
+  targetId: string;
+  targetBps: number;
+  services: AllocPlanServiceView[];
+}
+
+export interface AllocPlanView {
+  id: string;
+  name: string;
+  isCurrent: boolean;
+  sortOrder: number;
+  leanPreset: LeanPreset;
+  roundStep: number;
+  priorityCapPct: number;
+  trigger: AllocPlanTriggerView;
+  fixed: AllocPlanFixedLineView[];
+  kinds: AllocPlanKindLineView[];
+}
+
+export interface AllocPlansResponse {
+  plans: AllocPlanView[];
+}
+
+export interface AllocPlanResponse {
+  plan: AllocPlanView;
+}
+
+export interface AllocPlanInput {
+  name: string;
+  leanPreset?: LeanPreset;
+  roundStep?: number;
+  priorityCapPct?: number;
+  sortOrder?: number;
+  trigger?: {
+    ruleId?: string | null;
+    categoryId?: string | null;
+    walletId?: string | null;
+  } | null;
+  fixed?: {
+    kindId?: string | null;
+    walletId?: string | null;
+    ruleId?: string | null;
+    amount?: number | null;
+  }[];
+  kinds?: {
+    targetType: AllocTargetType;
+    targetId: string;
+    targetBps: number;
+    services?: { walletId: string; bps: number }[];
+  }[];
+}
+
+export interface DistributionRowView {
+  id: string;
+  name: string;
+  vnd: number;
+  pending: number;
+  pct: number;
+  targetPct: number | null;
+  gap: number | null;
+}
+
+export interface DistributionUnratedWalletView {
+  walletId: string;
+  name: string;
+  currency: CurrencyCode;
+}
+
+export interface DistributionResponse {
+  rows: DistributionRowView[];
+  waitingToInvest: number;
+  unrated: DistributionUnratedWalletView[];
+  plan: { id: string; name: string } | null;
+  waitingSuggestionId: string | null;
+}
+
+export interface BreakdownWalletRowView {
+  walletId: string;
+  name: string;
+  vnd: number;
+  pending: number;
+  kindId?: string | null;
+  kindName?: string | null;
+}
+
+export interface BreakdownAssetRowView {
+  assetId: string | null;
+  name: string;
+  walletId: string;
+  walletName: string;
+  kindId: string | null;
+  kindName: string | null;
+  vnd: number;
+  pending: number;
+}
+
+export interface BreakdownResponse {
+  byWallet: BreakdownWalletRowView[];
+  byAsset: BreakdownAssetRowView[];
+}
+
+export interface SuggestRequest {
+  amount: number;
+  planId?: string;
+  sourceWalletId?: string;
+  locks?: Record<string, number>;
+}
+
+export interface SuggestResponse extends Suggestion {
+  plan: AllocPlanView;
+  billsWindowEnd: string;
+}
+
+export interface AcceptLinePart {
+  kindId: string | null;
+  amount: number;
+}
+
+export interface AcceptLineInput {
+  walletId: string;
+  amount: number;
+  parts: AcceptLinePart[];
+}
+
+export interface AcceptRequest {
+  suggestionItemId?: string | null;
+  amount: number;
+  planId: string;
+  sourceWalletId: string;
+  lines: AcceptLineInput[];
+}
+
+export interface AcceptResponse {
+  items: PlannedItemView[];
+  created: number;
+}
+
+

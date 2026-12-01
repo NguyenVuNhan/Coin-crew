@@ -2386,4 +2386,125 @@ export const vi: Record<MessageKey, string> = {
   'creditCheck.fix': 'Sửa số dư', // REVIEW
   'creditCheck.dismiss': 'Bỏ qua', // REVIEW
   'creditCheck.fixed': 'Đã điều chỉnh số dư', // REVIEW
+  'alloc.tabIncome': 'Thu chi', // REVIEW
+  'alloc.tabAlloc': 'Phân bổ', // REVIEW
+  'alloc.paydayTitle': '{name} đã về', // REVIEW
+  'alloc.paydayReady': 'Gợi ý theo kế hoạch “{plan}” đã sẵn sàng', // REVIEW
+  'alloc.paydayAction': 'Xem gợi ý {amount}', // REVIEW
+  'alloc.freeTitle': 'Có tiền rảnh?', // REVIEW
+  'alloc.freePlaceholder': 'Nhập số tiền', // REVIEW
+  'alloc.freeAction': 'Chia', // REVIEW
+  'alloc.freePlanHint': 'Theo kế hoạch {plan} · đổi khi xem gợi ý', // REVIEW
+  'alloc.heldSection': 'Tiền bạn đã bỏ vào', // REVIEW
+  'alloc.plansSettingsAria': 'Kế hoạch phân bổ', // REVIEW
+  'alloc.byKind': 'Theo danh mục', // REVIEW
+  'alloc.byWallet': 'Theo nơi giữ', // REVIEW
+  'alloc.pctAndTarget': '{pct}% · mục tiêu {target}%', // REVIEW
+  'alloc.pctTargetPending': '{pct}% · mục tiêu {target}% · {pendingPct}% đang chờ mua', // REVIEW
+  'alloc.pctNoTarget': '{pct}% · không có mục tiêu', // REVIEW
+  'alloc.gapShort': 'thiếu {amount}', // REVIEW
+  'alloc.gapOver': 'vượt {amount}', // REVIEW
+  'alloc.gapClose': 'gần đúng', // REVIEW
+  'alloc.gapExact': 'đúng mục tiêu', // REVIEW
+  'alloc.costBasisNote':
+    'Tính theo số tiền bạn đã trả cho phần đang giữ, không phải giá trị thị trường. Ví USDT tính theo tỷ giá lúc bạn chuyển tiền.', // REVIEW
+  'alloc.unratedTitle': '{count} ví chưa có tỷ giá', // REVIEW
+  'alloc.unratedRow': '{wallet} ({currency}) chưa được tính', // REVIEW
+  'alloc.unratedAction': 'Đặt', // REVIEW
+  'alloc.noPlanTitle': 'Chưa có kế hoạch phân bổ', // REVIEW
+  'alloc.noPlanCta': 'Đặt tỷ lệ mong muốn', // REVIEW
+  'alloc.emptyHeld': 'Chưa có khoản nào được phân bổ.', // REVIEW
+
+  'alloc.breakdownTitle': '{name} · {amount}', // REVIEW
+  'alloc.breakdownMeta': '{pct}% số tiền đã bỏ vào · mục tiêu {target}%', // REVIEW
+  'alloc.breakdownMetaNoTarget': '{pct}% số tiền đã bỏ vào · không có mục tiêu', // REVIEW
+  'alloc.breakdownByWallet': 'Theo nơi giữ', // REVIEW
+  'alloc.breakdownByAsset': 'Theo tài sản', // REVIEW
+  'alloc.breakdownByKind': 'Theo danh mục', // REVIEW
+  'alloc.pendingBuy': 'đang chờ mua', // REVIEW
+  'alloc.viewTransactions': 'Xem giao dịch', // REVIEW
+
+  'alloc.suggestTitle': 'Gợi ý phân bổ', // REVIEW
+  'alloc.suggestEditAmountAria': 'Đổi số tiền', // REVIEW
+  'alloc.suggestLeanLabel': 'Nghiêng: {preset}', // REVIEW
+  'alloc.sectionTop': 'Lấy ra trước', // REVIEW
+  'alloc.sectionSplit': 'Chia theo mục tiêu', // REVIEW
+  'alloc.billsToDate': 'Hóa đơn đến {date}', // REVIEW
+  'alloc.mergedWallets': '{kinds} ở {wallet}', // REVIEW
+  'alloc.lockAria': 'Khóa số tiền {name}', // REVIEW
+  'alloc.lockMismatch': 'còn lệch {diff}', // REVIEW
+  'alloc.adviceBody':
+    'Lệnh mua {label} {current}/tháng đang đẩy {kind} vượt mục tiêu. Khoảng {suggested} sẽ khớp kế hoạch.', // REVIEW
+  'alloc.adviceAction': 'Sửa lệnh', // REVIEW
+  'alloc.disclaimer':
+    'Đây là phép tính trên mục tiêu của chính bạn, không phải lời khuyên tài chính. CoinCrew không chuyển tiền.', // REVIEW
+  'alloc.transfersCount': '{count} lệnh chuyển sẽ vào Chờ xác nhận', // REVIEW
+  'alloc.acceptAction': 'Đưa vào Chờ xác nhận', // REVIEW
+  'alloc.acceptSuccess': 'Đã đưa {count} lệnh chuyển vào Chờ xác nhận', // REVIEW
+  'alloc.plannedSuggestionTitle': 'Gợi ý phân bổ', // REVIEW
+  'alloc.plannedTransferTitle': 'Chuyển {amount} → {wallet}', // REVIEW
+
+  'alloc.reason.fixed': 'Cố định', // REVIEW
+  'alloc.reason.fixed_rule': 'Cố định · đã có lệnh định kỳ', // REVIEW
+  'alloc.reason.bill': 'Hóa đơn đến {date}', // REVIEW
+  'alloc.reason.priority_fund': 'Ưu tiên lấp đầy', // REVIEW
+  'alloc.reason.on_target': 'Gần đúng mục tiêu', // REVIEW
+  'alloc.reason.under': 'Đang dưới mục tiêu {pct}% nên được nhiều hơn', // REVIEW
+  'alloc.reason.over': 'Đang vượt mục tiêu {pct}% nên được ít hơn lần này', // REVIEW
+  'alloc.reason.recurring': 'Lệnh mua định kỳ', // REVIEW
+  'alloc.reason.not_in_plan': 'Không có trong kế hoạch', // REVIEW
+  'alloc.reason.short': 'Không đủ', // REVIEW
+
+  'alloc.plansTitle': 'Kế hoạch phân bổ', // REVIEW
+  'alloc.newPlan': 'Kế hoạch mới', // REVIEW
+  'alloc.renamePlan': 'Đổi tên kế hoạch', // REVIEW
+  'alloc.deletePlan': 'Xóa kế hoạch', // REVIEW
+  'alloc.targetPctSection': 'Tỷ lệ mong muốn', // REVIEW
+  'alloc.pctExact': '100% ✓', // REVIEW
+  'alloc.pctRemaining': 'còn {pct}%', // REVIEW
+  'alloc.pctOver': 'thừa {pct}%', // REVIEW
+  'alloc.addKind': 'Thêm danh mục đầu tư', // REVIEW
+  'alloc.addKindToPlan': 'Thêm vào kế hoạch', // REVIEW
+  'alloc.addTabCategory': 'Danh mục', // REVIEW
+  'alloc.addTabAsset': 'Tài sản', // REVIEW
+  'alloc.addTabWallet': 'Ví', // REVIEW
+  'alloc.newKindCategory': 'Tạo danh mục mới', // REVIEW
+  'alloc.newKindNotOnHint': 'Bật danh mục này cho ví đang giữ nó trong Danh mục', // REVIEW
+  'alloc.excludedKindNote': '{names} không có trong kế hoạch nên không được chia thêm.', // REVIEW
+  'alloc.advancedSection': 'Nâng cao', // REVIEW
+  'alloc.fixedLinesTitle': 'Số cố định lấy ra trước', // REVIEW
+  'alloc.leanTitle': 'Mức nghiêng', // REVIEW
+  'alloc.leanNormalDesc': 'Vừa · danh mục nào dưới mục tiêu được nhiều hơn, nhưng danh mục nào cũng có phần', // REVIEW
+  'alloc.leanNone': 'Không nghiêng', // REVIEW
+  'alloc.leanGentle': 'Nhẹ', // REVIEW
+  'alloc.leanNormal': 'Vừa', // REVIEW
+  'alloc.leanStrong': 'Mạnh', // REVIEW
+  'alloc.leanFastest': 'Nhanh nhất', // REVIEW
+  'alloc.triggerTitle': 'Tự gợi ý khi', // REVIEW
+  'alloc.triggerDesc': 'Có khoản thu “{category}” vào {wallet}', // REVIEW
+  'alloc.roundingTitle': 'Làm tròn', // REVIEW
+  'alloc.savePlan': 'Lưu kế hoạch', // REVIEW
+  'alloc.addFixedLine': 'Thêm số cố định', // REVIEW
+  'alloc.triggerWallet': 'Ví nhận', // REVIEW
+  'alloc.pickWalletFirst': 'Chọn ví trước', // REVIEW
+  'alloc.addServiceWallet': 'Thêm ví', // REVIEW
+  'alloc.emergencySixMonths': '6 tháng chi tiêu', // REVIEW
+
+  'alloc.walletSectionTitle': 'Dùng cho phân bổ', // REVIEW
+  'alloc.walletKindLabel': 'Danh mục đầu tư', // REVIEW
+  'alloc.walletIsFundLabel': 'Là một quỹ', // REVIEW
+  'alloc.fundTargetLabel': 'Mục tiêu', // REVIEW
+  'alloc.fundTargetHint':
+    'Gốc năm nay + lãi bạn ước tính. Sau này phần vay nhà sẽ tự điền.', // REVIEW
+  'alloc.fundNoDue': 'Không hạn', // REVIEW
+  'alloc.fundYearlyDue': 'Hạn mỗi năm', // REVIEW
+  'alloc.fundDueRangeLabel': 'Khoảng ngày', // REVIEW
+  'alloc.fundDueYearly': '{date} hằng năm', // REVIEW
+  'alloc.fundPaydayLine':
+    'Đã có {saved}. Còn {count} lần lương đến hạn → cần {need} lần này.', // REVIEW
+  'alloc.fundPriorityLabel': 'Ưu tiên lấp đầy', // REVIEW
+  'alloc.rateTitle': 'Đặt tỷ giá cho {wallet}', // REVIEW
+  'alloc.ratePrompt': 'Ví đang có {amount}. Số này đáng bao nhiêu tiền Việt?', // REVIEW
+  'alloc.rateImplied': '≈ 1 {currency} = {rate} · chỉ dùng cho tiền trong ví trước hôm nay', // REVIEW
+  'alloc.rateSave': 'Lưu tỷ giá', // REVIEW
 };

@@ -28,6 +28,7 @@ import { CurrencyPickerSheet } from './CurrencyPickerSheet';
 import { WalletIcon, resolveWalletIcon } from './WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '../lib/bankApps';
+import { WalletAllocSection } from './allocation/WalletAllocSection';
 
 export { walletIconClass } from './WalletIcon';
 
@@ -532,6 +533,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
             {t('walletForm.save')}
           </Button>
         </form>
+        {wallet && <WalletAllocSection walletId={wallet.id} />}
       </Sheet>
 
       <CurrencyPickerSheet

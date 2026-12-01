@@ -19,12 +19,14 @@ import {
   checkInPolicy,
   planRuleRun,
   type EntryInput,
+  type EntryView,
   type RecurringDraft,
   type RecurringRuleView,
   type RecurringSchedule,
   type RunPlan,
 } from '@cc/core';
 import { prepareEntryWrite } from './entryWrite';
+import { maybeQueueAllocSuggestion } from './allocationRun';
 
 const MAX_OCCURRENCES_PER_RUN = 31;
 
@@ -330,6 +332,7 @@ export async function applyRule(
 
   // Prepare occurrence writes (read-only; no writes until commitPersonalWrite)
   const entryBuilders: Array<(v: SQL) => BatchItem<'sqlite'>[]> = [];
+  const recordedIncomeEntries: EntryView[] = [];
   for (const date of plan.record) {
     const prepared = await prepareEntryWrite(db, userId, draftToEntryInput(draft, date), {
       source: 'recurring',
@@ -337,6 +340,9 @@ export async function applyRule(
       now,
     });
     entryBuilders.push(prepared.items);
+    if (draft.type === 'income') {
+      recordedIncomeEntries.push(...prepared.entries);
+    }
   }
 
   const extraStmts: BatchItem<'sqlite'>[] = [];
@@ -453,6 +459,16 @@ export async function applyRule(
     used = readsSoFar + plan.record.length * readsPerRecord(draft) + 1 + all.length;
     return all;
   });
+
+  if (recordedIncomeEntries.length > 0) {
+    for (const entry of recordedIncomeEntries) {
+      try {
+        await maybeQueueAllocSuggestion(db, userId, entry, today);
+      } catch (err) {
+        console.error('maybeQueueAllocSuggestion failed', err);
+      }
+    }
+  }
 
   return { used };
 }

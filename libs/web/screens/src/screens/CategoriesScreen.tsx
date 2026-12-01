@@ -33,7 +33,7 @@ import { Screen } from '../components/Screen';
 import { categoryIconName, filterCategoryIcons } from '../components/categoryIcon';
 import { ItemWalletsRow } from '../components/visibility/ItemWalletsRow';
 
-interface CategoryFormSheetProps {
+export interface CategoryFormSheetProps {
   open: boolean;
   onClose(): void;
   type: 'expense' | 'income';
@@ -42,11 +42,15 @@ interface CategoryFormSheetProps {
   allCategories: CategoryView[];
   editingChildCount: number;
   onSaved?: (toastMessage?: string) => void;
+  /** Parent preselected when creating (e.g. the "Đầu tư" parent from the allocation plan editor). */
+  defaultParentId?: string | null;
+  /** Called with the new category's id after a create. */
+  onCreated?: (categoryId: string) => void;
   onMerge?: () => void;
   onDelete?: () => void;
 }
 
-function CategoryFormSheet({
+export function CategoryFormSheet({
   open,
   onClose,
   type,
@@ -55,6 +59,8 @@ function CategoryFormSheet({
   allCategories,
   editingChildCount,
   onSaved,
+  defaultParentId,
+  onCreated,
   onMerge,
   onDelete,
 }: CategoryFormSheetProps): JSX.Element {
@@ -67,7 +73,9 @@ function CategoryFormSheet({
   const [icon, setIcon] = useState<IconName>(
     editing ? categoryIconName(editing.icon, editing.type) : type === 'income' ? 'wallet' : 'receipt',
   );
-  const [parentId, setParentId] = useState<string>(editing?.parentId ?? '');
+  const [parentId, setParentId] = useState<string>(
+    editing ? (editing.parentId ?? '') : (defaultParentId ?? ''),
+  );
   const [iconSheetOpen, setIconSheetOpen] = useState(false);
   const [iconSearch, setIconSearch] = useState('');
   const [parentSheetOpen, setParentSheetOpen] = useState(false);
@@ -145,13 +153,14 @@ function CategoryFormSheet({
       }
       onSaved?.(toastMessage);
     } else {
-      await createCategory.mutateAsync({
+      const created = await createCategory.mutateAsync({
         type,
         name: trimmed,
         icon,
         parentId: parentId || null,
       });
       onSaved?.();
+      onCreated?.(created.category.id);
     }
     onClose();
   };

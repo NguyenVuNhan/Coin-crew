@@ -52,6 +52,7 @@ import {
 } from './entryWrite';
 import { optionalTime, parseJson, requireDate } from './validate';
 import { maybeSuggestRule } from './planned';
+import { maybeQueueAllocSuggestion } from './allocationRun';
 
 async function loadWalletFlagsMap(
   db: Db,
@@ -227,6 +228,13 @@ export function entryRoutes(): Hono<AppBindings> {
         await maybeSuggestRule(db, user.id, entry, vnDate(new Date(now)));
       } catch (err) {
         console.error('maybeSuggestRule failed', err);
+      }
+    }
+    if (entry && entry.type === 'income') {
+      try {
+        await maybeQueueAllocSuggestion(db, user.id, entry, vnDate(new Date(now)));
+      } catch (err) {
+        console.error('maybeQueueAllocSuggestion failed', err);
       }
     }
     return c.json({ entries }, 201);
