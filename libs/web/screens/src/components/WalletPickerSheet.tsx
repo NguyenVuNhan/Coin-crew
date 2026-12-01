@@ -4,6 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { cn } from '@cc/web-ui/lib/utils';
 import { WalletIcon } from './WalletIcon';
 
 export interface WalletPickerSheetProps {
@@ -37,8 +38,12 @@ export function WalletPickerSheet({
               key={w.id}
               type="button"
               data-testid={`wallet-option-${w.id}`}
+              aria-pressed={isSelected}
               onClick={() => onPick(w.id)}
-              className="min-h-11 px-2 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted rounded-xl"
+              className={cn(
+                'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                isSelected ? 'bg-accent' : 'bg-transparent hover:bg-muted',
+              )}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <WalletIcon icon={w.icon} size="sm" />

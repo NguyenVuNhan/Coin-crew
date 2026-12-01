@@ -92,7 +92,9 @@ export function DockedAmountKeypad({
       if (!(target instanceof Node) || !target.isConnected) return;
       if (
         target instanceof Element &&
-        (target.closest('header') || target.closest('[role="dialog"]'))
+        (target.closest('header') ||
+          target.closest('[role="dialog"]') ||
+          target.closest('[data-keypad-keep-open]'))
       ) {
         return;
       }

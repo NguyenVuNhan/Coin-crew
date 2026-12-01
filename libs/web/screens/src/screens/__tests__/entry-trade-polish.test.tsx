@@ -137,7 +137,7 @@ function renderEntryPage(route: string) {
 }
 
 describe('EntryPage — trade polish (#132)', () => {
-  it('renders trade amount with neutral tone (no text-danger) and muted wallet chip', async () => {
+  it('renders trade amount with neutral tone (no text-danger) and clean top wallet row', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
@@ -159,9 +159,10 @@ describe('EntryPage — trade polish (#132)', () => {
     expect(amountDisplay.querySelector('.text-danger')).toBeNull();
     expect(amountDisplay.querySelector('.fsl-amount--neutral')).not.toBeNull();
 
-    const walletChip = screen.getByTestId('amount-wallet-chip');
-    expect(walletChip).toHaveClass('bg-muted');
-    expect(walletChip).not.toHaveClass('bg-warning-soft');
+    const walletRow = screen.getByTestId('entry-wallet-row');
+    expect(walletRow).toHaveTextContent('Binance');
+    expect(walletRow).toHaveClass('bg-card');
+    expect(walletRow).not.toHaveClass('bg-warning-soft');
   });
 
   it('shows a single oversell alert with remaining qty, fixQuantity disabled reason, and does not double-announce', async () => {

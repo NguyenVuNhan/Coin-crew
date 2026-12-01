@@ -472,7 +472,9 @@ describe('EntryPage critique step 1 (save safety)', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByTestId('entry-fold-amount')).toHaveTextContent('85.000₫');
     expect(screen.getByTestId('entry-fold-category')).toHaveTextContent('Ăn uống');
-    expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('Tiền mặt (VND)');
+    const walletRow = screen.getByTestId('entry-wallet-row');
+    expect(walletRow).toHaveTextContent('Tiền mặt');
+    expect(walletRow).toHaveAccessibleName('Ví: Tiền mặt, VND');
     expect(screen.getByTestId('entry-date-picker')).toHaveValue('2026-11-15');
     expect(screen.getByTestId('entry-time-picker')).toHaveValue('14:30');
     expect(screen.getByTestId('entry-note-input')).toHaveValue('Cà phê');

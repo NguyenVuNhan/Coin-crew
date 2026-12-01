@@ -442,7 +442,10 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     await finishAmount(user, '12,5');
     await user.click(screen.getByTestId('category-tile-cat-food'));
     await openDetails(user);
-    expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('USD Card (USD)');
+    const walletRow = screen.getByTestId('entry-wallet-row');
+    expect(walletRow).toHaveTextContent('USD Card');
+    expect(walletRow).toHaveTextContent('USD');
+    expect(walletRow).toHaveAccessibleName('Ví: USD Card, USD');
     await user.type(screen.getByTestId('entry-note-input'), 'Lunch');
 
     await user.click(screen.getByTestId('entry-save-btn'));
