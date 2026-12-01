@@ -13,12 +13,9 @@ describe('runFoldTransition', () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
-  it('passes a callback to document.startViewTransition that runs update', () => {
+  it('never uses document.startViewTransition, even when available (entry flow has no fold animation)', () => {
     const update = vi.fn();
-    const startViewTransition = vi.fn((cb: () => void) => {
-      cb();
-      return {} as ViewTransition;
-    });
+    const startViewTransition = vi.fn();
     Object.defineProperty(document, 'startViewTransition', {
       configurable: true,
       writable: true,
@@ -27,7 +24,7 @@ describe('runFoldTransition', () => {
 
     runFoldTransition(update);
 
-    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(startViewTransition).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(1);
   });
 

@@ -193,7 +193,7 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     expect(screen.getByTestId('amount-display')).toHaveTextContent('120.000₫');
   });
 
-  it('shows amount-wallet-chip as "· Binance" inside the folded line for an investment wallet', async () => {
+  it('keeps the top wallet row visible above entry-fold-amount without duplicating it on the folded line', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
@@ -210,9 +210,14 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     await tapKeypadDigits(user, '120000');
     await user.click(screen.getByTestId('key-done'));
 
+    const walletRow = await screen.findByTestId('entry-wallet-row');
     const folded = await screen.findByTestId('entry-fold-amount');
-    const chip = within(folded).getByTestId('amount-wallet-chip');
-    expect(chip).toHaveTextContent('· Binance');
+    expect(walletRow).toHaveTextContent('Binance');
+    expect(
+      walletRow.compareDocumentPosition(folded) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(folded).toHaveTextContent('120.000₫');
+    expect(within(folded).queryByTestId('amount-wallet-chip')).toBeNull();
   });
 
   it('keeps category-grid visible on load and never renders entry-fold-amount in mouse mode', async () => {
