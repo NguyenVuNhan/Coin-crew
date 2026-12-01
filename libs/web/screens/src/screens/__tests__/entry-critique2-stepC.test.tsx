@@ -104,15 +104,16 @@ describe('EntryPage critique round 2 step C (polish)', () => {
       'GET /api/me/personal/categories': categoriesResp,
     });
 
-    renderEntryPage('/entries/new?type=expense');
+    renderEntryPage('/entries/new?type=transfer');
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
-    await openDetails(user);
-    const walletRow = await screen.findByTestId('entry-wallet-row');
-    expect(walletRow.className.split(/\s+/)).not.toContain('border-0');
-    expect(walletRow.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['border-x-0', 'border-t-0']),
-    );
+    const fromRow = await screen.findByTestId('entry-wallet-row');
+    const toRow = screen.getByTestId('entry-to-wallet-row');
+    for (const row of [fromRow, toRow]) {
+      expect(row.className.split(/\s+/)).not.toContain('border-0');
+      expect(row.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(['border-x-0', 'border-t-0']),
+      );
+    }
   });
 
   it('2. date row text contains "Hôm nay · " with spaces', async () => {

@@ -116,7 +116,8 @@ describe('EntryPage critique step 5 — polish', () => {
     await user.click(await screen.findByTestId('category-tile-cat-food'));
     await openDetails(user);
     const row = await screen.findByTestId('entry-wallet-row');
-    expect(row).toHaveTextContent('Ví');
+    expect(row).toHaveTextContent('Tiền mặt');
+    expect(row).toHaveAccessibleName('Ví: Tiền mặt, VND');
     expect(row).not.toHaveTextContent('Từ ví');
     await user.click(screen.getByTestId('entry-fold-category'));
     await user.click(screen.getByTestId('category-tile-transfer'));
