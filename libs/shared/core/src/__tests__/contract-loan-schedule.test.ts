@@ -200,6 +200,43 @@ describe('buildSchedule', () => {
     );
     expect(buildSchedule(t, state, '2026-01-25')).toEqual([]);
   });
+
+  it('first schedule row interest matches state.nextInterestEstimate after a mid-period principal payment or bank figure', () => {
+    const t = terms({
+      principal: 2_650_000_000,
+      startDate: '2024-12-25',
+      endDate: '2044-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      principalMode: 'free',
+      rates: [{ fromDate: '2024-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+    });
+    const today = '2026-12-02';
+    const stateAfterPay = loanState(
+      t,
+      [{ date: '2026-11-10', part: 'principal', amount: 50_000_000 }],
+      [],
+      today,
+    );
+    const schedAfterPay = buildSchedule(t, stateAfterPay, today);
+    expect(stateAfterPay.principalLeft).toBe(2_600_000_000);
+    expect(stateAfterPay.nextInterestDate).toBe('2026-12-25');
+    expect(stateAfterPay.nextInterestEstimate).toBe(251_151_370);
+    expect(schedAfterPay[0]!.date).toBe('2026-12-25');
+    expect(schedAfterPay[0]!.interest).toBe(stateAfterPay.nextInterestEstimate);
+    // Subsequent full year at 2.6B @ 9.5% is 247M
+    expect(schedAfterPay[1]!.interest).toBe(247_000_000);
+
+    // Bank figure with explicit interestDue also matches schedule[0].interest
+    const stateWithFig = loanState(
+      t,
+      [],
+      [{ date: '2026-11-15', principalLeft: 2_600_000_000, interestDue: 250_000_000 }],
+      today,
+    );
+    const schedWithFig = buildSchedule(t, stateWithFig, today);
+    expect(schedWithFig[0]!.interest).toBe(250_000_000);
+    expect(schedWithFig[0]!.interest).toBe(stateWithFig.nextInterestEstimate);
+  });
 });
 
 describe('prepayFee', () => {

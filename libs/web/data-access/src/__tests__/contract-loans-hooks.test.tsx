@@ -123,6 +123,7 @@ const sampleLoanView: ContractLoanView = {
   upcoming: [{ kind: 'interest', date: '2026-12-25', amount: 21_000_000 }],
   schedule: [],
   payments: [],
+  endLump: null,
 };
 
 const samplePlannerRes: ContractLoanPlannerResponse = {

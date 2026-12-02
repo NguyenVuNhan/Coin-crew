@@ -127,6 +127,7 @@ const sampleLoanView: ContractLoanView = {
   upcoming: [],
   schedule: [],
   payments: [],
+  endLump: null,
 };
 
 const samplePartDefaults: ContractLoanPartDefaultsResponse = {

@@ -19,8 +19,10 @@ import {
   buildSchedule,
   compareSchedules,
   diffDays,
+  scheduleEndLump,
   solveAnnuityPayment,
   type ExtraPrincipal,
+  type LoanEndLump,
   type ScheduleRow,
 } from './contractLoanSchedule';
 
@@ -42,6 +44,7 @@ export interface LoanPlanMonth {
   month: string;
   extra: number;
   required: number;
+  coveredByFund: number;
   short: number;
 }
 
@@ -52,6 +55,7 @@ export interface LoanPlanView {
   totalInterest: number;
   interestSaved: number;
   monthsSooner: number;
+  finalLump: LoanEndLump | null;
   months: LoanPlanMonth[]; // next 12
 }
 
@@ -158,6 +162,7 @@ export function spareEstimate(
 
 interface LoanSim {
   loan: LoanWithState;
+  today: string;
   dates: string[];
   dateIdx: number;
   balance: number;
@@ -189,6 +194,7 @@ function createLoanSim(loan: LoanWithState, today: string): LoanSim {
 
   return {
     loan,
+    today,
     dates,
     dateIdx: 0,
     balance: loan.state.principalLeft,
@@ -233,7 +239,28 @@ function stepLoanRow(s: LoanSim): { required: number; balanceAfter: number } {
     }
   }
 
-  const interest = periodInterest(t, periodChanges, s.prevDate, date);
+  let interest: number;
+  if (idx === 0 && s.loan.state.nextInterestDate === date) {
+    if (extraApplied === 0) {
+      interest = s.loan.state.nextInterestEstimate;
+    } else {
+      const baseRem = periodInterest(
+        t,
+        [{ date: s.today, principalLeft: s.balance }],
+        s.today,
+        date,
+      );
+      const newRem = periodInterest(
+        t,
+        [{ date: s.today, principalLeft: s.balance }, ...periodChanges.slice(1)],
+        s.today,
+        date,
+      );
+      interest = Math.max(0, s.loan.state.nextInterestEstimate - (baseRem - newRem));
+    }
+  } else {
+    interest = periodInterest(t, periodChanges, s.prevDate, date);
+  }
   const balAfterExtra = runningBal;
 
   let schedPrincipal = 0;
@@ -327,10 +354,27 @@ function mergeSchedules(lists: ScheduleRow[][]): ScheduleRow[] {
   return merged;
 }
 
+function combinedFinalLump(
+  active: LoanWithState[],
+  schedules: ScheduleRow[][],
+): LoanEndLump | null {
+  let latestDate = '';
+  const byDate = new Map<string, number>();
+  for (let i = 0; i < active.length; i++) {
+    const lump = scheduleEndLump(active[i]!.terms, schedules[i]!);
+    if (!lump) continue;
+    byDate.set(lump.date, (byDate.get(lump.date) ?? 0) + lump.amount);
+    if (lump.date > latestDate) latestDate = lump.date;
+  }
+  if (!latestDate) return null;
+  return { date: latestDate, amount: byDate.get(latestDate)! };
+}
+
 function contractMonths(
   combinedBase: ScheduleRow[],
   firstMonth: string,
   avail: number,
+  initialFund: number,
 ): LoanPlanMonth[] {
   const requiredByMonth = new Map<string, number>();
   for (const r of combinedBase) {
@@ -339,13 +383,17 @@ function contractMonths(
   }
   const months: LoanPlanMonth[] = [];
   let cur = firstMonth;
+  let fundLeft = initialFund;
   for (let i = 0; i < 12; i++) {
     const required = requiredByMonth.get(cur) ?? 0;
+    const coveredByFund = Math.min(fundLeft, required);
+    fundLeft -= coveredByFund;
     months.push({
       month: cur,
       extra: 0,
       required,
-      short: Math.max(0, required - avail),
+      coveredByFund,
+      short: Math.max(0, required - coveredByFund - avail),
     });
     cur = nextMonth(cur);
   }
@@ -363,6 +411,7 @@ export function buildLoanPlans(input: {
   comfortablePct: number;
   custom: number | null;
   payExtra: 'interest_dates' | 'monthly';
+  fundAvailable?: number;
 }): LoanPlanView[] {
   const { today, payExtra } = input;
   const active = input.loans.filter(
@@ -374,6 +423,7 @@ export function buildLoanPlans(input: {
   const combinedBase = mergeSchedules(baseByLoan);
   const baseTotalInterest = combinedBase.reduce((sum, r) => sum + r.interest, 0);
   const baseCmp = compareSchedules(combinedBase, combinedBase);
+  const baseFinalLump = combinedFinalLump(active, baseByLoan);
 
   const todayMonth = today.slice(0, 7);
   const [, , todayDay] = parts(today);
@@ -387,6 +437,7 @@ export function buildLoanPlans(input: {
   );
 
   const avail = Math.max(0, Math.round(input.available));
+  const initialFund = Math.max(0, Math.round(input.fundAvailable ?? 0));
   const comfortableTarget = Math.min(
     avail,
     Math.max(0, Math.round((avail * input.comfortablePct) / 100)),
@@ -413,13 +464,15 @@ export function buildLoanPlans(input: {
         totalInterest: baseTotalInterest,
         interestSaved: 0,
         monthsSooner: 0,
-        months: contractMonths(combinedBase, firstMonth, avail),
+        finalLump: baseFinalLump,
+        months: contractMonths(combinedBase, firstMonth, avail, initialFund),
       };
     }
 
     const sims = active.map((l) => createLoanSim(l, today));
     const months: LoanPlanMonth[] = [];
     let pool = 0;
+    let fundLeft = initialFund;
     let curMonth = firstMonth;
 
     for (;;) {
@@ -436,8 +489,13 @@ export function buildLoanPlans(input: {
         totalBalAfterSched += peek.balAfterMonth;
       }
 
-      const short = Math.max(0, monthRequired - avail);
-      const headroom = monthRequired > avail ? 0 : Math.min(targetExtra, avail - monthRequired);
+      const coveredByFund = Math.min(fundLeft, monthRequired);
+      fundLeft -= coveredByFund;
+      const uncoveredRequired = monthRequired - coveredByFund;
+
+      const short = Math.max(0, uncoveredRequired - avail);
+      const headroom =
+        uncoveredRequired > avail ? 0 : Math.min(targetExtra, avail - uncoveredRequired);
       const monthExtra = Math.min(headroom, Math.max(0, totalBalAfterSched - pool));
 
       // 2. Allocate extra principal (monthly immediately, or accumulate for interest_dates).
@@ -549,6 +607,7 @@ export function buildLoanPlans(input: {
           month: curMonth,
           extra: monthExtra,
           required: monthRequired,
+          coveredByFund,
           short,
         });
       }
@@ -572,6 +631,7 @@ export function buildLoanPlans(input: {
       totalInterest,
       interestSaved: cmp.interestSaved,
       monthsSooner: cmp.monthsSooner,
+      finalLump: combinedFinalLump(active, planSchedules),
       months,
     };
   });
