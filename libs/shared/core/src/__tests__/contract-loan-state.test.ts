@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import {
+  interestDates,
+  loanState,
+  periodInterest,
+  rateOn,
+  type ContractLoanTerms,
+  type LoanInterestSchedule,
+} from '../contractLoan';
+
+const PRINCIPAL = 2_600_000_000;
+
+function terms(over: Partial<ContractLoanTerms> = {}): ContractLoanTerms {
+  return {
+    principal: PRINCIPAL,
+    startDate: '2026-01-25',
+    endDate: '2046-01-25',
+    interest: { kind: 'monthly', day: 25 },
+    principalMode: 'free',
+    graceEnd: null,
+    shortenOnPrepay: false,
+    dayCount: 'skip_first',
+    rates: [{ fromDate: '2026-01-25', partAMicro: 70_000, partBMicro: 25_000 }],
+    fees: [],
+    feeFreePerYear: 0,
+    minPrepay: 0,
+    ...over,
+  };
+}
+
+function withSchedule(interest: LoanInterestSchedule): ContractLoanTerms {
+  return terms({ interest });
+}
+
+describe('contract loan rates and interest', () => {
+  it('rateOn adds both parts of the latest entry and throws with none', () => {
+    const rates = [
+      { fromDate: '2026-01-25', partAMicro: 70_000, partBMicro: 25_000 },
+      { fromDate: '2026-12-11', partAMicro: 70_000, partBMicro: 40_000 },
+    ];
+    expect(rateOn(rates, '2026-12-10')).toBe(95_000);
+    expect(rateOn(rates, '2026-12-11')).toBe(110_000);
+    expect(() => rateOn(rates, '2026-01-24')).toThrow();
+  });
+
+  it('fixed rate, one month', () => {
+    expect(periodInterest(terms(), [], '2026-11-25', '2026-12-25')).toBe(
+      Math.round((2_600_000_000 * 95_000 * 30) / 365e6),
+    );
+    expect(periodInterest(terms(), [], '2026-11-25', '2026-12-25')).toBe(20_301_370);
+  });
+
+  it('rate change mid-period', () => {
+    const t = terms({
+      rates: [
+        { fromDate: '2026-01-25', partAMicro: 70_000, partBMicro: 25_000 },
+        { fromDate: '2026-12-11', partAMicro: 70_000, partBMicro: 40_000 },
+      ],
+    });
+    expect(periodInterest(t, [], '2026-11-25', '2026-12-25')).toBe(21_904_110);
+  });
+
+  it('yearly interest dates', () => {
+    expect(
+      interestDates(withSchedule({ kind: 'yearly', mmdd: '12-25' }), '2026-01-01', '2028-12-31'),
+    ).toEqual(['2026-12-25', '2027-12-25', '2028-12-25']);
+  });
+
+  it('weekly interest dates', () => {
+    expect(
+      interestDates(withSchedule({ kind: 'weekly', weekday: 1 }), '2026-12-01', '2026-12-15'),
+    ).toEqual(['2026-12-07', '2026-12-14']);
+  });
+
+  it('monthly day 31 clamps to month end', () => {
+    expect(
+      interestDates(withSchedule({ kind: 'monthly', day: 31 }), '2027-02-01', '2027-03-31'),
+    ).toEqual(['2027-02-28', '2027-03-31']);
+  });
+
+  it('principal payment lowers interest from that day', () => {
+    const t = terms();
+    const state = loanState(
+      t,
+      [{ date: '2026-12-11', part: 'principal', amount: 100_000_000 }],
+      [],
+      '2026-12-24',
+    );
+    const expected = Math.round((2.6e9 * 0.095 * 15) / 365 + (2.5e9 * 0.095 * 15) / 365);
+    expect(state.principalLeft).toBe(2_500_000_000);
+    expect(state.nextInterestDate).toBe('2026-12-25');
+    expect(state.nextInterestEstimate).toBe(expected);
+    expect(
+      periodInterest(t, [{ date: '2026-12-11', principalLeft: 2_500_000_000 }], '2026-11-25', '2026-12-25'),
+    ).toBe(expected);
+  });
+});
+
+describe('contract loan state', () => {
+  it('bank figure overrides replay', () => {
+    const state = loanState(
+      terms(),
+      [],
+      [{ date: '2026-12-01', principalLeft: 2_500_000_000, interestDue: null }],
+      '2026-12-02',
+    );
+    expect(state.principalLeft).toBe(2_500_000_000);
+    expect(state.figureDiff).toEqual({ date: '2026-12-01', app: 2_600_000_000, bank: 2_500_000_000 });
+  });
+
+  it('ignores payments on or before the latest figure', () => {
+    const state = loanState(
+      terms(),
+      [{ date: '2026-11-30', part: 'principal', amount: 50_000_000 }],
+      [{ date: '2026-12-01', principalLeft: 2_500_000_000, interestDue: null }],
+      '2026-12-02',
+    );
+    expect(state.principalLeft).toBe(2_500_000_000);
+    expect(state.figureDiff).toEqual({ date: '2026-12-01', app: 2_550_000_000, bank: 2_500_000_000 });
+  });
+
+  it('interest paid clears accrued', () => {
+    const t = terms();
+    const periodAmount = periodInterest(t, [], '2026-11-25', '2026-12-25');
+    const unpaid = loanState(t, [], [{ date: '2026-11-25', principalLeft: PRINCIPAL, interestDue: null }], '2026-12-26');
+    expect(unpaid.interestOverdue).toBe(periodAmount);
+
+    const paid = [{ date: '2026-12-25', part: 'interest' as const, amount: periodAmount }];
+    const onDueDay = loanState(t, paid, [], '2026-12-25');
+    expect(onDueDay.interestAccrued).toBe(0);
+    expect(onDueDay.lastInterestDate).toBe('2026-12-25');
+
+    const nextDay = loanState(t, paid, [{ date: '2026-11-25', principalLeft: PRINCIPAL, interestDue: null }], '2026-12-26');
+    expect(nextDay.interestOverdue).toBe(0);
+    expect(nextDay.lastInterestDate).toBe('2026-12-25');
+    expect(nextDay.interestAccrued).toBe(periodInterest(t, [], '2026-12-25', '2026-12-26'));
+    expect(nextDay.nextInterestDate).toBe('2027-01-25');
+    expect(nextDay.nextInterestEstimate).toBe(periodInterest(t, [], '2026-12-25', '2027-01-25'));
+  });
+
+  it('paid off', () => {
+    const state = loanState(
+      terms(),
+      [
+        { date: '2026-06-01', part: 'principal', amount: 1_300_000_000 },
+        { date: '2026-12-01', part: 'principal', amount: 1_300_000_000 },
+      ],
+      [],
+      '2026-12-10',
+    );
+    expect(state.principalLeft).toBe(0);
+    expect(state.paidOff).toBe(true);
+    expect(state.nextInterestEstimate).toBe(0);
+  });
+});
