@@ -199,6 +199,12 @@ describe('personal contract loan payments & part defaults', () => {
       )
     ).loan;
 
+    const syncBefore = await env.DB.prepare(
+      'SELECT version FROM personal_sync_state WHERE user_id = ?',
+    )
+      .bind('u-lp-3')
+      .first<{ version: number }>();
+
     const payRes = await postJson(`/api/me/personal/loans/${loan.id}/payments`, sid, {
       part: 'principal',
       amount: 50_000_000,
@@ -212,6 +218,14 @@ describe('personal contract loan payments & part defaults', () => {
     expect(body.payment.transactionId).toBeNull();
     expect(body.payment.source).toBe('other');
     expect(body.loan.state.principalLeft).toBe(1_950_000_000);
+
+    // Personal sync version bumped so other devices see the outside payment
+    const syncAfter = await env.DB.prepare(
+      'SELECT version FROM personal_sync_state WHERE user_id = ?',
+    )
+      .bind('u-lp-3')
+      .first<{ version: number }>();
+    expect(syncAfter?.version).toBe((syncBefore?.version ?? 0) + 1);
 
     // Wallet untouched and no personal_transactions created
     expect(await getWalletBalance(sid, wallet.id)).toBe(200_000_000);
@@ -487,5 +501,61 @@ describe('personal contract loan payments & part defaults', () => {
     expect(feeBody.entry).not.toBeNull();
     expect(feeBody.entry!.excludeFromReports).toBe(false);
     expect(feeBody.entry!.tags).toEqual(['HĐ-vay-có-phí', 'Phí']);
+  });
+
+  it('custom tags on one payment are returned by part-defaults afterwards and still include the part tag', async () => {
+    setVnDate('2026-02-15');
+    const { sid, expenseCategories } = await setupUser('u-lp-tags', 'LPTags');
+    const cat = expenseCategories[0]!;
+
+    const wallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+      )
+    ).wallet;
+
+    const loan = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ name: 'Nhà Q2', fundWalletId: wallet.id }),
+        ),
+      )
+    ).loan;
+
+    // Owner passes custom tags without the part tag ('Gốc') — part tag must still be kept
+    const pay1Res = await postJson(`/api/me/personal/loans/${loan.id}/payments`, sid, {
+      part: 'principal',
+      amount: 20_000_000,
+      date: '2026-02-15',
+      source: 'wallet',
+      walletId: wallet.id,
+      categoryId: cat.id,
+      tags: ['HĐ-riêng', 'Đợt-1'],
+    });
+    expect(pay1Res.status).toBe(201);
+    const pay1 = await json<ContractLoanPaymentResponse>(pay1Res);
+    expect(pay1.entry!.tags).toEqual(['HĐ-riêng', 'Đợt-1', 'Gốc']);
+
+    // part-defaults returns the remembered custom tags (including 'Gốc'), while other parts fall back
+    const defaultsRes = await call(`/api/me/personal/loans/${loan.id}/part-defaults`, as(sid));
+    expect(defaultsRes.status).toBe(200);
+    const defaults = await json<ContractLoanPartDefaultsResponse>(defaultsRes);
+    expect(defaults.principal.tags).toEqual(['HĐ-riêng', 'Đợt-1', 'Gốc']);
+    expect(defaults.interest.tags).toEqual(['HĐ-nhà-q2', 'Lãi']);
+    expect(defaults.fee.tags).toEqual(['HĐ-nhà-q2', 'Phí']);
+
+    // Next payment omitting tags reuses the remembered custom tags
+    const pay2Res = await postJson(`/api/me/personal/loans/${loan.id}/payments`, sid, {
+      part: 'principal',
+      amount: 10_000_000,
+      date: '2026-02-16',
+      source: 'wallet',
+      walletId: wallet.id,
+    });
+    expect(pay2Res.status).toBe(201);
+    const pay2 = await json<ContractLoanPaymentResponse>(pay2Res);
+    expect(pay2.entry!.tags).toEqual(['HĐ-riêng', 'Đợt-1', 'Gốc']);
   });
 });

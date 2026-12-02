@@ -1748,6 +1748,7 @@ export const personalContractLoanPartDefaults = sqliteTable(
       onDelete: 'set null',
     }),
     excludeFromReports: integer('exclude_from_reports').notNull().default(0),
+    tagsJson: text('tags_json').notNull().default('[]'),
   },
   (t) => [
     primaryKey({ columns: [t.loanId, t.part] }),
