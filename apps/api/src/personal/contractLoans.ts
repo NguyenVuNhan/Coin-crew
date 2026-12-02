@@ -23,6 +23,7 @@ import {
   coverTarget,
   isValidAmount,
   loanState,
+  rateOn,
   vnDate,
   type ContractLoanBase,
   type ContractLoanFigureResponse,
@@ -62,6 +63,17 @@ type FeeRow = typeof personalContractLoanFees.$inferSelect;
 type PaymentRow = typeof personalContractLoanPayments.$inferSelect;
 type FigureRow = typeof personalContractLoanFigures.$inferSelect;
 
+function groupBy<T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
+  const map = new Map<K, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const list = map.get(key);
+    if (list) list.push(item);
+    else map.set(key, [item]);
+  }
+  return map;
+}
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
@@ -90,7 +102,12 @@ function parseInterestSchedule(v: unknown): LoanInterestSchedule {
     throw new ApiError('VALIDATION', 422, 'Invalid interest schedule');
   }
   if (v.kind === 'weekly') {
-    if (typeof v.weekday !== 'number' || !Number.isInteger(v.weekday) || v.weekday < 0 || v.weekday > 6) {
+    if (
+      typeof v.weekday !== 'number' ||
+      !Number.isInteger(v.weekday) ||
+      v.weekday < 0 ||
+      v.weekday > 6
+    ) {
       throw new ApiError('VALIDATION', 422, 'Invalid weekday');
     }
     return { kind: 'weekly', weekday: v.weekday as 0 | 1 | 2 | 3 | 4 | 5 | 6 };
@@ -126,12 +143,15 @@ function parseRateEntry(v: unknown): LoanRateEntry {
 
 function parseRates(v: unknown, startDate: string): LoanRateEntry[] {
   if (!Array.isArray(v) || v.length === 0) {
-    throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on or before the start date');
+    throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on the start date');
   }
   const seen = new Set<string>();
   const out: LoanRateEntry[] = [];
   for (const item of v) {
     const entry = parseRateEntry(item);
+    if (entry.fromDate < startDate) {
+      throw new ApiError('VALIDATION', 422, 'Rate fromDate cannot be before startDate');
+    }
     if (seen.has(entry.fromDate)) {
       throw new ApiError('VALIDATION', 422, 'Duplicate rate fromDate');
     }
@@ -139,8 +159,8 @@ function parseRates(v: unknown, startDate: string): LoanRateEntry[] {
     out.push(entry);
   }
   out.sort((a, b) => (a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : 0));
-  if (!out.some((r) => r.fromDate <= startDate)) {
-    throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on or before the start date');
+  if (!out.some((r) => r.fromDate === startDate)) {
+    throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on the start date');
   }
   return out;
 }
@@ -156,7 +176,11 @@ function parseFees(v: unknown): LoanFeeTier[] {
     if (!isPlainObject(item)) {
       throw new ApiError('VALIDATION', 422, 'Invalid fee tier');
     }
-    if (typeof item.fromMonth !== 'number' || !Number.isInteger(item.fromMonth) || item.fromMonth < 1) {
+    if (
+      typeof item.fromMonth !== 'number' ||
+      !Number.isInteger(item.fromMonth) ||
+      item.fromMonth < 1
+    ) {
       throw new ApiError('VALIDATION', 422, 'Invalid fee fromMonth');
     }
     if (
@@ -238,6 +262,9 @@ function parseLoanInput(body: unknown, opts: { requireRates: boolean }): ParsedL
   let graceEnd: string | null = null;
   if (body.graceEnd !== undefined && body.graceEnd !== null) {
     graceEnd = requireDate(body.graceEnd);
+    if (graceEnd < startDate || graceEnd > endDate) {
+      throw new ApiError('VALIDATION', 422, 'graceEnd must be within [startDate, endDate]');
+    }
   }
 
   let shortenOnPrepay = false;
@@ -411,11 +438,15 @@ function toLoanBase(
   return { base, terms, state };
 }
 
+interface AdoptedExtraInfo {
+  adoptedPlan: string | null;
+  extraAmount: number | null;
+}
+
 function buildUpcoming(
-  loan: LoanRow,
   state: LoanState,
-  adoptedPlan: string | null,
   adoptedExtraAmount: number | null,
+  isFirstExtraTarget: boolean,
 ): ContractLoanUpcomingItem[] {
   if (state.paidOff) return [];
   const items: ContractLoanUpcomingItem[] = [];
@@ -427,9 +458,7 @@ function buildUpcoming(
     });
   }
   if (
-    loan.paidBy === 'owner' &&
-    adoptedPlan !== null &&
-    adoptedPlan !== 'contract' &&
+    isFirstExtraTarget &&
     adoptedExtraAmount !== null &&
     adoptedExtraAmount > 0 &&
     state.nextInterestDate !== null
@@ -443,10 +472,7 @@ function buildUpcoming(
   return items;
 }
 
-async function loadAdoptedExtra(
-  db: Db,
-  userId: string,
-): Promise<{ adoptedPlan: string | null; extraAmount: number | null }> {
+async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedExtraInfo> {
   const planner = await db
     .select({
       adoptedPlan: personalLoanPlanner.adoptedPlan,
@@ -481,6 +507,117 @@ async function loadAdoptedExtra(
   }
 
   return { adoptedPlan: planner.adoptedPlan, extraAmount };
+}
+
+/**
+ * Determine whether `bundle.loan` receives extra principal first under the plan rule
+ * (highest current rate among active owner-paid loans; tie -> earliest startDate).
+ */
+async function receivesExtraFirst(
+  db: Db,
+  userId: string,
+  bundle: LoadedLoanBundle,
+  state: LoanState,
+  today: string,
+  adopted: AdoptedExtraInfo,
+): Promise<boolean> {
+  if (
+    !adopted.adoptedPlan ||
+    adopted.adoptedPlan === 'contract' ||
+    !adopted.extraAmount ||
+    adopted.extraAmount <= 0 ||
+    bundle.loan.paidBy !== 'owner' ||
+    bundle.loan.archivedAt !== null ||
+    state.paidOff ||
+    today >= bundle.loan.endDate
+  ) {
+    return false;
+  }
+
+  const ownerLoans = await db
+    .select()
+    .from(personalContractLoans)
+    .where(
+      and(eq(personalContractLoans.userId, userId), eq(personalContractLoans.paidBy, 'owner')),
+    )
+    .all();
+
+  const peers = ownerLoans.filter(
+    (l) => l.id !== bundle.loan.id && l.archivedAt === null && today < l.endDate,
+  );
+  if (peers.length === 0) return true;
+
+  const peerIds = peers.map((l) => l.id);
+  const [peerRates, peerPayments, peerFigures] = await Promise.all([
+    db
+      .select()
+      .from(personalContractLoanRates)
+      .where(
+        and(
+          eq(personalContractLoanRates.userId, userId),
+          inArray(personalContractLoanRates.loanId, peerIds),
+        ),
+      )
+      .all(),
+    db
+      .select()
+      .from(personalContractLoanPayments)
+      .where(
+        and(
+          eq(personalContractLoanPayments.userId, userId),
+          inArray(personalContractLoanPayments.loanId, peerIds),
+        ),
+      )
+      .all(),
+    db
+      .select()
+      .from(personalContractLoanFigures)
+      .where(
+        and(
+          eq(personalContractLoanFigures.userId, userId),
+          inArray(personalContractLoanFigures.loanId, peerIds),
+        ),
+      )
+      .all(),
+  ]);
+
+  const ratesByLoan = groupBy(peerRates, (r) => r.loanId);
+  const paymentsByLoan = groupBy(peerPayments, (p) => p.loanId);
+  const figuresByLoan = groupBy(peerFigures, (f) => f.loanId);
+
+  const curRate = rateOn(
+    bundle.rates.map((r) => ({
+      fromDate: r.fromDate,
+      partAMicro: r.partAMicro,
+      partBMicro: r.partBMicro,
+    })),
+    today,
+  );
+
+  for (const peer of peers) {
+    const pRates = ratesByLoan.get(peer.id) ?? [];
+    if (pRates.length === 0) continue;
+    const { terms: pTerms, state: pState } = toLoanBase(
+      peer,
+      pRates,
+      [],
+      paymentsByLoan.get(peer.id) ?? [],
+      figuresByLoan.get(peer.id) ?? [],
+      today,
+    );
+    if (pState.paidOff) continue;
+    const pRate = rateOn(pTerms.rates, today);
+    if (
+      pRate > curRate ||
+      (pRate === curRate &&
+        (peer.startDate < bundle.loan.startDate ||
+          (peer.startDate === bundle.loan.startDate && peer.id < bundle.loan.id)))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 interface LoadedLoanBundle {
@@ -555,7 +692,8 @@ async function loadLoanBundle(
 function buildLoanView(
   bundle: LoadedLoanBundle,
   today: string,
-  adopted: { adoptedPlan: string | null; extraAmount: number | null },
+  adopted: AdoptedExtraInfo,
+  isFirstExtraTarget: boolean,
 ): { view: ContractLoanView; terms: ContractLoanTerms; state: LoanState } {
   const { base, terms, state } = toLoanBase(
     bundle.loan,
@@ -566,7 +704,7 @@ function buildLoanView(
     today,
   );
   const schedule = buildSchedule(terms, state, today);
-  const upcoming = buildUpcoming(bundle.loan, state, adopted.adoptedPlan, adopted.extraAmount);
+  const upcoming = buildUpcoming(state, adopted.extraAmount, isFirstExtraTarget);
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
     id: p.id,
     date: p.date,
@@ -686,12 +824,20 @@ async function loadFundCoverContext(
       .all(),
   ]);
 
+  const ratesByLoan = groupBy(rates, (r) => r.loanId);
+  const feesByLoan = groupBy(fees, (f) => f.loanId);
+  const paymentsByLoan = groupBy(payments, (p) => p.loanId);
+  const figuresByLoan = groupBy(figures, (f) => f.loanId);
+
   const otherLoans: LoanWithState[] = peers.map((l) => {
-    const lRates = rates.filter((r) => r.loanId === l.id);
-    const lFees = fees.filter((f) => f.loanId === l.id);
-    const lPays = payments.filter((p) => p.loanId === l.id);
-    const lFigs = figures.filter((f) => f.loanId === l.id);
-    const { terms, state } = toLoanBase(l, lRates, lFees, lPays, lFigs, today);
+    const { terms, state } = toLoanBase(
+      l,
+      ratesByLoan.get(l.id) ?? [],
+      feesByLoan.get(l.id) ?? [],
+      paymentsByLoan.get(l.id) ?? [],
+      figuresByLoan.get(l.id) ?? [],
+      today,
+    );
     return { id: l.id, terms, state };
   });
 
@@ -711,6 +857,79 @@ function computeCoverShort(
   return Math.max(0, target - ctx.fundBalance);
 }
 
+/**
+ * Shared load / before / mutate / after / LoanChange pipeline for rate and figure mutations.
+ */
+async function withChange<T>(
+  db: Db,
+  userId: string,
+  loanId: string,
+  today: string,
+  mutate: (bundle: LoadedLoanBundle) => Promise<{ result: T; nextBundle: LoadedLoanBundle }>,
+): Promise<{ result: T; loan: ContractLoanView; change: LoanChange }> {
+  const [bundle, adopted] = await Promise.all([
+    loadLoanBundle(db, userId, loanId),
+    loadAdoptedExtra(db, userId),
+  ]);
+  if (!bundle) {
+    throw new ApiError('NOT_FOUND', 404, 'Loan not found');
+  }
+
+  const fundCtx = await loadFundCoverContext(
+    db,
+    userId,
+    bundle.loan.fundWalletId,
+    loanId,
+    today,
+  );
+
+  const before = buildLoanView(bundle, today, adopted, false);
+  const beforeEndDate = before.view.schedule.at(-1)?.date ?? null;
+  const beforeCoverShort = computeCoverShort(
+    fundCtx,
+    bundle.loan,
+    before.terms,
+    before.state,
+    today,
+  );
+
+  const { result, nextBundle } = await mutate(bundle);
+
+  const afterBase = toLoanBase(
+    nextBundle.loan,
+    nextBundle.rates,
+    nextBundle.fees,
+    nextBundle.payments,
+    nextBundle.figures,
+    today,
+  );
+  const isFirstExtra = await receivesExtraFirst(
+    db,
+    userId,
+    nextBundle,
+    afterBase.state,
+    today,
+    adopted,
+  );
+  const after = buildLoanView(nextBundle, today, adopted, isFirstExtra);
+  const afterEndDate = after.view.schedule.at(-1)?.date ?? null;
+  const afterCoverShort = computeCoverShort(
+    fundCtx,
+    nextBundle.loan,
+    after.terms,
+    after.state,
+    today,
+  );
+
+  const change: LoanChange = {
+    nextInterest: [before.state.nextInterestEstimate, after.state.nextInterestEstimate],
+    endDate: [beforeEndDate, afterEndDate],
+    coverShort: [beforeCoverShort, afterCoverShort],
+  };
+
+  return { result, loan: after.view, change };
+}
+
 async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | null): Promise<void> {
   if (!fundWalletId) return;
   const wallet = await db
@@ -726,7 +945,7 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
 export function contractLoanRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // GET /me/personal/loans — 5 queries for all loans of the user
+  // §13 cost: 5 queries (loans, rates, fees, payments, figures); reads tens-hundreds rows; writes 0.
   app.get('/me/personal/loans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
@@ -761,33 +980,10 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         .all(),
     ]);
 
-    const ratesByLoan = new Map<string, RateRow[]>();
-    for (const r of rates) {
-      const list = ratesByLoan.get(r.loanId);
-      if (list) list.push(r);
-      else ratesByLoan.set(r.loanId, [r]);
-    }
-
-    const feesByLoan = new Map<string, FeeRow[]>();
-    for (const f of fees) {
-      const list = feesByLoan.get(f.loanId);
-      if (list) list.push(f);
-      else feesByLoan.set(f.loanId, [f]);
-    }
-
-    const paymentsByLoan = new Map<string, PaymentRow[]>();
-    for (const p of payments) {
-      const list = paymentsByLoan.get(p.loanId);
-      if (list) list.push(p);
-      else paymentsByLoan.set(p.loanId, [p]);
-    }
-
-    const figuresByLoan = new Map<string, FigureRow[]>();
-    for (const f of figures) {
-      const list = figuresByLoan.get(f.loanId);
-      if (list) list.push(f);
-      else figuresByLoan.set(f.loanId, [f]);
-    }
+    const ratesByLoan = groupBy(rates, (r) => r.loanId);
+    const feesByLoan = groupBy(fees, (f) => f.loanId);
+    const paymentsByLoan = groupBy(payments, (p) => p.loanId);
+    const figuresByLoan = groupBy(figures, (f) => f.loanId);
 
     const views: ContractLoanBase[] = loans.map(
       (loan) =>
@@ -805,7 +1001,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     return c.json(resBody, 200);
   });
 
-  // POST /me/personal/loans
+  // §13 cost: 2-4 queries (+1 wallet check if fundWalletId, 1 batch insert, 1-2 planner/extra check); reads small; writes 1 + rates + fees.
   app.post('/me/personal/loans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const rawBody = await parseJson(c);
@@ -863,17 +1059,22 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     ];
     await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 
+    const bundle: LoadedLoanBundle = {
+      loan: loanRow,
+      rates: rateRows,
+      fees: feeRows,
+      payments: [],
+      figures: [],
+    };
     const adopted = await loadAdoptedExtra(db, user.id);
-    const { view } = buildLoanView(
-      { loan: loanRow, rates: rateRows, fees: feeRows, payments: [], figures: [] },
-      today,
-      adopted,
-    );
+    const { state } = toLoanBase(loanRow, rateRows, feeRows, [], [], today);
+    const isFirstExtra = await receivesExtraFirst(db, user.id, bundle, state, today, adopted);
+    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 201);
   });
 
-  // GET /me/personal/loans/:id
+  // §13 cost: 6-11 queries (5 bundle + planner + optional peer rank when plan adopted); reads tens-hundreds; writes 0.
   app.get('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
@@ -888,12 +1089,21 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
     }
 
-    const { view } = buildLoanView(bundle, today, adopted);
+    const { state } = toLoanBase(
+      bundle.loan,
+      bundle.rates,
+      bundle.fees,
+      bundle.payments,
+      bundle.figures,
+      today,
+    );
+    const isFirstExtra = await receivesExtraFirst(db, user.id, bundle, state, today, adopted);
+    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });
 
-  // PUT /me/personal/loans/:id
+  // §13 cost: 7-12 queries (5 bundle + optional wallet check + 1 batch update + planner/extra check); reads small; writes 1 + replaced rates/fees.
   app.put('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
@@ -908,12 +1118,13 @@ export function contractLoanRoutes(): Hono<AppBindings> {
 
     await verifyFundWallet(db, user.id, input.fundWalletId);
 
-    if (input.rates === undefined && !bundle.rates.some((r) => r.fromDate <= input.startDate)) {
-      throw new ApiError(
-        'VALIDATION',
-        422,
-        'Loan must have a first rate on or before the start date',
-      );
+    if (input.rates === undefined) {
+      if (bundle.rates.some((r) => r.fromDate < input.startDate)) {
+        throw new ApiError('VALIDATION', 422, 'Rate fromDate cannot be before startDate');
+      }
+      if (!bundle.rates.some((r) => r.fromDate === input.startDate)) {
+        throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on the start date');
+      }
     }
 
     const now = nowIso();
@@ -1011,23 +1222,29 @@ export function contractLoanRoutes(): Hono<AppBindings> {
 
     await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 
+    const nextBundle: LoadedLoanBundle = {
+      loan: updatedLoan,
+      rates: nextRates,
+      fees: nextFees,
+      payments: bundle.payments,
+      figures: bundle.figures,
+    };
     const adopted = await loadAdoptedExtra(db, user.id);
-    const { view } = buildLoanView(
-      {
-        loan: updatedLoan,
-        rates: nextRates,
-        fees: nextFees,
-        payments: bundle.payments,
-        figures: bundle.figures,
-      },
+    const { state } = toLoanBase(
+      updatedLoan,
+      nextRates,
+      nextFees,
+      bundle.payments,
+      bundle.figures,
       today,
-      adopted,
     );
+    const isFirstExtra = await receivesExtraFirst(db, user.id, nextBundle, state, today, adopted);
+    const { view } = buildLoanView(nextBundle, today, adopted, isFirstExtra);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });
 
-  // DELETE /me/personal/loans/:id
+  // §13 cost: 2 queries (1 select + 1 delete; ON DELETE CASCADE cleans child rows); reads 1; writes 1 (+ cascades).
   app.delete('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
@@ -1050,7 +1267,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     return c.json({ ok: true }, 200);
   });
 
-  // POST /me/personal/loans/:id/rates
+  // §13 cost: 7-15 queries (5 bundle + planner + optional fund cover & peer rank + 1 upsert); reads small; writes 1.
   app.post('/me/personal/loans/:id/rates', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
@@ -1060,83 +1277,44 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const [bundle, adopted] = await Promise.all([
-      loadLoanBundle(db, user.id, loanId),
-      loadAdoptedExtra(db, user.id),
-    ]);
-    if (!bundle) {
-      throw new ApiError('NOT_FOUND', 404, 'Loan not found');
-    }
-
-    const fundCtx = await loadFundCoverContext(
+    const { result: savedRate, loan, change } = await withChange(
       db,
       user.id,
-      bundle.loan.fundWalletId,
       loanId,
       today,
-    );
+      async (bundle) => {
+        if (entry.fromDate < bundle.loan.startDate) {
+          throw new ApiError('VALIDATION', 422, 'Rate fromDate cannot be before startDate');
+        }
 
-    const before = buildLoanView(bundle, today, adopted);
-    const beforeEndDate = before.view.schedule.at(-1)?.date ?? null;
-    const beforeCoverShort = computeCoverShort(
-      fundCtx,
-      bundle.loan,
-      before.terms,
-      before.state,
-      today,
-    );
-
-    const existingRate = bundle.rates.find((r) => r.fromDate === entry.fromDate);
-    let savedRate: RateRow;
-    let nextRates: RateRow[];
-
-    if (existingRate) {
-      savedRate = {
-        ...existingRate,
-        partAMicro: entry.partAMicro,
-        partBMicro: entry.partBMicro,
-      };
-      await db
-        .update(personalContractLoanRates)
-        .set({
+        const existingRate = bundle.rates.find((r) => r.fromDate === entry.fromDate);
+        const saved: RateRow = {
+          id: existingRate?.id ?? newId(),
+          loanId,
+          userId: user.id,
+          fromDate: entry.fromDate,
           partAMicro: entry.partAMicro,
           partBMicro: entry.partBMicro,
-        })
-        .where(
-          and(
-            eq(personalContractLoanRates.id, existingRate.id),
-            eq(personalContractLoanRates.userId, user.id),
-          ),
-        );
-      nextRates = bundle.rates.map((r) => (r.id === existingRate.id ? savedRate : r));
-    } else {
-      savedRate = {
-        id: newId(),
-        loanId,
-        userId: user.id,
-        fromDate: entry.fromDate,
-        partAMicro: entry.partAMicro,
-        partBMicro: entry.partBMicro,
-      };
-      await db.insert(personalContractLoanRates).values(savedRate);
-      nextRates = [...bundle.rates, savedRate];
-    }
+        };
 
-    const after = buildLoanView({ ...bundle, rates: nextRates }, today, adopted);
-    const afterEndDate = after.view.schedule.at(-1)?.date ?? null;
-    const afterCoverShort = computeCoverShort(
-      fundCtx,
-      bundle.loan,
-      after.terms,
-      after.state,
-      today,
+        await db
+          .insert(personalContractLoanRates)
+          .values(saved)
+          .onConflictDoUpdate({
+            target: [personalContractLoanRates.loanId, personalContractLoanRates.fromDate],
+            set: {
+              partAMicro: entry.partAMicro,
+              partBMicro: entry.partBMicro,
+            },
+          });
+
+        const nextRates = existingRate
+          ? bundle.rates.map((r) => (r.id === existingRate.id ? saved : r))
+          : [...bundle.rates, saved];
+
+        return { result: saved, nextBundle: { ...bundle, rates: nextRates } };
+      },
     );
-
-    const change: LoanChange = {
-      nextInterest: [before.state.nextInterestEstimate, after.state.nextInterestEstimate],
-      endDate: [beforeEndDate, afterEndDate],
-      coverShort: [beforeCoverShort, afterCoverShort],
-    };
 
     const resBody: ContractLoanRateResponse = {
       rate: {
@@ -1145,13 +1323,13 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         partAMicro: savedRate.partAMicro,
         partBMicro: savedRate.partBMicro,
       },
-      loan: after.view,
+      loan,
       change,
     };
     return c.json(resBody, 201);
   });
 
-  // POST /me/personal/loans/:id/figures
+  // §13 cost: 7-15 queries (5 bundle + planner + optional fund cover & peer rank + 1 upsert); reads small; writes 1.
   app.post('/me/personal/loans/:id/figures', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
@@ -1170,83 +1348,40 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const [bundle, adopted] = await Promise.all([
-      loadLoanBundle(db, user.id, loanId),
-      loadAdoptedExtra(db, user.id),
-    ]);
-    if (!bundle) {
-      throw new ApiError('NOT_FOUND', 404, 'Loan not found');
-    }
-
-    const fundCtx = await loadFundCoverContext(
+    const { result: savedFigure, loan, change } = await withChange(
       db,
       user.id,
-      bundle.loan.fundWalletId,
       loanId,
       today,
-    );
-
-    const before = buildLoanView(bundle, today, adopted);
-    const beforeEndDate = before.view.schedule.at(-1)?.date ?? null;
-    const beforeCoverShort = computeCoverShort(
-      fundCtx,
-      bundle.loan,
-      before.terms,
-      before.state,
-      today,
-    );
-
-    const existingFig = bundle.figures.find((f) => f.date === date);
-    let savedFigure: FigureRow;
-    let nextFigures: FigureRow[];
-
-    if (existingFig) {
-      savedFigure = {
-        ...existingFig,
-        principalLeft,
-        interestDue,
-      };
-      await db
-        .update(personalContractLoanFigures)
-        .set({
+      async (bundle) => {
+        const existingFig = bundle.figures.find((f) => f.date === date);
+        const saved: FigureRow = {
+          id: existingFig?.id ?? newId(),
+          loanId,
+          userId: user.id,
+          date,
           principalLeft,
           interestDue,
-        })
-        .where(
-          and(
-            eq(personalContractLoanFigures.id, existingFig.id),
-            eq(personalContractLoanFigures.userId, user.id),
-          ),
-        );
-      nextFigures = bundle.figures.map((f) => (f.id === existingFig.id ? savedFigure : f));
-    } else {
-      savedFigure = {
-        id: newId(),
-        loanId,
-        userId: user.id,
-        date,
-        principalLeft,
-        interestDue,
-      };
-      await db.insert(personalContractLoanFigures).values(savedFigure);
-      nextFigures = [...bundle.figures, savedFigure];
-    }
+        };
 
-    const after = buildLoanView({ ...bundle, figures: nextFigures }, today, adopted);
-    const afterEndDate = after.view.schedule.at(-1)?.date ?? null;
-    const afterCoverShort = computeCoverShort(
-      fundCtx,
-      bundle.loan,
-      after.terms,
-      after.state,
-      today,
+        await db
+          .insert(personalContractLoanFigures)
+          .values(saved)
+          .onConflictDoUpdate({
+            target: [personalContractLoanFigures.loanId, personalContractLoanFigures.date],
+            set: {
+              principalLeft,
+              interestDue,
+            },
+          });
+
+        const nextFigures = existingFig
+          ? bundle.figures.map((f) => (f.id === existingFig.id ? saved : f))
+          : [...bundle.figures, saved];
+
+        return { result: saved, nextBundle: { ...bundle, figures: nextFigures } };
+      },
     );
-
-    const change: LoanChange = {
-      nextInterest: [before.state.nextInterestEstimate, after.state.nextInterestEstimate],
-      endDate: [beforeEndDate, afterEndDate],
-      coverShort: [beforeCoverShort, afterCoverShort],
-    };
 
     const resBody: ContractLoanFigureResponse = {
       figure: {
@@ -1255,7 +1390,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         principalLeft: savedFigure.principalLeft,
         interestDue: savedFigure.interestDue,
       },
-      loan: after.view,
+      loan,
       change,
     };
     return c.json(resBody, 201);

@@ -1594,5 +1594,3 @@ export interface ContractLoanFigureResponse {
   change: LoanChange;
 }
 
-
-

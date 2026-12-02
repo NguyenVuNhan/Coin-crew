@@ -50,6 +50,8 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_day_triggers').run();
+  await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
+  await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
   await env.DB.prepare('DELETE FROM personal_loan_planner').run();
   await env.DB.prepare('DELETE FROM personal_loan_fund_settings').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_part_defaults').run();
@@ -381,5 +383,167 @@ describe('personal contract loan routes', () => {
     expect(feesCount?.n).toBe(0);
     expect(figsCount?.n).toBe(0);
     expect(paysCount?.n).toBe(0);
+  });
+
+  it('shows adopted extra_principal in upcoming only on the highest-rate active owner loan', async () => {
+    setVnDate('2026-02-01');
+    const userId = 'u-loan-extra-first';
+    const { sid } = await setupUser(userId, 'ExtraFirst');
+
+    const fundWallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Quỹ nhà',
+          currency: 'VND',
+          startAmount: 200_000_000,
+          startDate: '2026-01-01',
+        }),
+      )
+    ).wallet;
+
+    // Lower-rate bonus loan (8.0%)
+    const bonusLoan = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            name: 'Techcombank – HĐ phụ',
+            principal: 500_000_000,
+            rates: [{ fromDate: '2026-01-01', partAMicro: 80_000, partBMicro: 0 }],
+            fundWalletId: fundWallet.id,
+          }),
+        ),
+      )
+    ).loan;
+
+    // Higher-rate main loan (11.0%)
+    const mainLoan = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            name: 'Techcombank – HĐ chính',
+            principal: 2_000_000_000,
+            rates: [{ fromDate: '2026-01-01', partAMicro: 85_000, partBMicro: 25_000 }],
+            fundWalletId: fundWallet.id,
+          }),
+        ),
+      )
+    ).loan;
+
+    // Seed an adopted plan and its fixed line (15M/month extra principal)
+    const now = '2026-02-01T00:00:00.000Z';
+    await env.DB.prepare(
+      "INSERT INTO personal_alloc_plans (id, user_id, name, is_current, created_at, updated_at) VALUES ('plan-1', ?, 'Lương', 1, ?, ?)",
+    )
+      .bind(userId, now, now)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, wallet_id, amount) VALUES ('line-extra-1', 'plan-1', ?, 'fixed', 0, ?, 15000000)",
+    )
+      .bind(userId, fundWallet.id)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO personal_loan_planner (user_id, adopted_plan, adopted_line_id, updated_at) VALUES (?, 'comfortable', 'line-extra-1', ?)",
+    )
+      .bind(userId, now)
+      .run();
+
+    const mainDetail = (
+      await json<ContractLoanResponse>(await call(`/api/me/personal/loans/${mainLoan.id}`, as(sid)))
+    ).loan;
+    const bonusDetail = (
+      await json<ContractLoanResponse>(
+        await call(`/api/me/personal/loans/${bonusLoan.id}`, as(sid)),
+      )
+    ).loan;
+
+    expect(mainDetail.upcoming).toEqual([
+      {
+        kind: 'interest',
+        date: mainDetail.state.nextInterestDate,
+        amount: mainDetail.state.nextInterestEstimate,
+      },
+      {
+        kind: 'extra_principal',
+        date: mainDetail.state.nextInterestDate,
+        amount: 15_000_000,
+      },
+    ]);
+
+    expect(bonusDetail.upcoming).toEqual([
+      {
+        kind: 'interest',
+        date: bonusDetail.state.nextInterestDate,
+        amount: bonusDetail.state.nextInterestEstimate,
+      },
+    ]);
+  });
+
+  it('rejects rate fromDate before startDate and graceEnd outside [startDate, endDate]', async () => {
+    setVnDate('2026-01-10');
+    const { sid } = await setupUser('u-loan-bounds', 'LoanBounds');
+
+    // Rate before startDate on POST /loans -> 422
+    expect(
+      (
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            startDate: '2026-01-01',
+            rates: [{ fromDate: '2025-12-15', partAMicro: 70_000, partBMicro: 25_000 }],
+          }),
+        )
+      ).status,
+    ).toBe(422);
+
+    // graceEnd before startDate -> 422
+    expect(
+      (
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            startDate: '2026-01-01',
+            endDate: '2036-01-01',
+            graceEnd: '2025-12-31',
+          }),
+        )
+      ).status,
+    ).toBe(422);
+
+    // graceEnd after endDate -> 422
+    expect(
+      (
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            startDate: '2026-01-01',
+            endDate: '2036-01-01',
+            graceEnd: '2036-01-02',
+          }),
+        )
+      ).status,
+    ).toBe(422);
+
+    // Valid loan, then POST /rates with fromDate before startDate -> 422
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson('/api/me/personal/loans', sid, sampleLoanInput()),
+      )
+    ).loan;
+    expect(
+      (
+        await postJson(`/api/me/personal/loans/${created.id}/rates`, sid, {
+          fromDate: '2025-12-31',
+          partAMicro: 80_000,
+          partBMicro: 20_000,
+        })
+      ).status,
+    ).toBe(422);
   });
 });
