@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type JSX } from 'react';
-import { formatMoney, type ContractLoanFigureResponse } from '@cc/core';
+import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import { formatMoney, vnDate, type ContractLoanFigureResponse } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useAddBankFigure } from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
@@ -17,10 +17,6 @@ export interface BankFigureSheetProps {
   onSaved: (res: ContractLoanFigureResponse) => void;
 }
 
-function todayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function BankFigureSheet({
   open,
   onClose,
@@ -31,17 +27,20 @@ export function BankFigureSheet({
   const t = useT();
   const addFigure = useAddBankFigure(loanId);
 
-  const [date, setDate] = useState(todayYmd);
+  const [date, setDate] = useState(() => vnDate(new Date()));
   const [principalText, setPrincipalText] = useState('');
   const [interestText, setInterestText] = useState('');
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
-    setDate(todayYmd());
-    setPrincipalText(String(appPrincipalLeft));
-    setInterestText('');
-    addFigure.reset();
-  }, [open, appPrincipalLeft]);
+    if (open && !wasOpenRef.current) {
+      setDate(vnDate(new Date()));
+      setPrincipalText(String(appPrincipalLeft));
+      setInterestText('');
+      addFigure.reset();
+    }
+    wasOpenRef.current = open;
+  }, [open, appPrincipalLeft, addFigure]);
 
   const parsedPrincipal = evaluateAmountExpression(principalText.trim(), 'VND');
   const parsedInterest = interestText.trim()

@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { useState } from 'react';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
@@ -14,6 +15,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
+import { LoanRateSheet } from '../../components/loans/LoanRateSheet';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 
 function LocationProbe() {
@@ -419,5 +421,96 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
         '/entries/new?loan=loan-main&part=principal',
       );
     });
+  });
+
+  it('clicking delete opens the confirm modal and only confirming calls DELETE', async () => {
+    const user = userEvent.setup();
+    let deleteCount = 0;
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/loans/loan-main': () => Response.json({ loan: mainLoanView }),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [] }),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+      'GET /api/me/personal/categories': () => Response.json({ categories: [], recentIds: [] }),
+      'GET /api/me/personal/assets': () => Response.json({ assets: [] }),
+      'GET /api/me/personal/holdings': () => Response.json({ holdings: [] }),
+      'GET /api/me/personal/recurring/rules': () => Response.json({ rules: [] }),
+      'DELETE /api/me/personal/loans/loan-main': () => {
+        deleteCount += 1;
+        return Response.json({ ok: true });
+      },
+    });
+
+    renderVi('/loans/loan-main/edit');
+
+    const deleteBtn = await screen.findByTestId('loan-form-delete');
+    await user.click(deleteBtn);
+
+    const modal = await screen.findByTestId('loan-delete-modal');
+    expect(modal).toHaveTextContent('Xóa khoản vay này?');
+    expect(deleteCount).toBe(0);
+
+    await user.click(within(modal).getByTestId('loan-form-delete-confirm'));
+    await waitFor(() => {
+      expect(deleteCount).toBe(1);
+    });
+  });
+
+  it('LoanRateSheet keeps typed values when parent re-renders while open', async () => {
+    const user = userEvent.setup();
+    mockApi({});
+
+    let bumpTick: (() => void) | null = null;
+    function Wrapper() {
+      const [tick, setTick] = useState(0);
+      bumpTick = () => setTick((n) => n + 1);
+      return (
+        <div data-tick={tick}>
+          <LoanRateSheet
+            open
+            onClose={() => {}}
+            loanId="loan-main"
+            currentRate={{ partAMicro: 70_000, partBMicro: 25_000 }}
+            onSaved={() => {}}
+          />
+        </div>
+      );
+    }
+
+    renderAt(<Wrapper />, { route: '/loans/loan-main' });
+    act(() => {
+      setLang('vi');
+    });
+
+    const partB = await screen.findByTestId('loan-rate-part-b');
+    await user.clear(partB);
+    await user.type(partB, '4.25');
+    expect(partB).toHaveValue('4.25');
+
+    act(() => {
+      bumpTick?.();
+    });
+    expect(screen.getByTestId('loan-rate-part-b')).toHaveValue('4.25');
+  });
+
+  it('invalid yearly MM-DD shows an inline error and disables save', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+    });
+
+    renderVi('/loans/new');
+
+    await user.type(await screen.findByTestId('loan-form-name'), 'HĐ test');
+    await user.click(screen.getByRole('button', { name: 'Năm' }));
+
+    const yearlyInput = await screen.findByTestId('loan-yearly-mmdd');
+    await user.clear(yearlyInput);
+    await user.type(yearlyInput, '13-45');
+
+    expect(await screen.findByTestId('loan-yearly-error')).toBeInTheDocument();
+    expect(screen.getByTestId('loan-form-save')).toBeDisabled();
   });
 });

@@ -2670,6 +2670,7 @@ export const en = {
   'loans.formInterestDay': 'Monthly interest day (1–31)',
   'loans.formInterestWeekday': 'Weekly interest day (0 Sun – 6 Sat)',
   'loans.formInterestYearly': 'Yearly interest date (MM-DD)',
+  'loans.formInterestYearlyInvalid': 'Enter a valid month-day as MM-DD (e.g. 12-25).',
   'loans.formInterestDates': 'Dates (YYYY-MM-DD, comma-separated)',
   'loans.formRatePartA': 'Fixed part (%)',
   'loans.formRatePartB': 'Floating part (%)',

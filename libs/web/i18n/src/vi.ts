@@ -2671,6 +2671,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.formInterestDay': 'Ngày trả lãi hằng tháng (1–31)', // REVIEW
   'loans.formInterestWeekday': 'Thứ trả lãi hằng tuần (0 CN – 6 T7)', // REVIEW
   'loans.formInterestYearly': 'Ngày/tháng trả lãi hằng năm (MM-DD)', // REVIEW
+  'loans.formInterestYearlyInvalid': 'Nhập tháng-ngày hợp lệ dạng MM-DD (ví dụ 12-25).', // REVIEW
   'loans.formInterestDates': 'Danh sách ngày (YYYY-MM-DD, cách nhau bằng dấu phẩy)', // REVIEW
   'loans.formRatePartA': 'Phần cố định (%)', // REVIEW
   'loans.formRatePartB': 'Phần thả nổi (%)', // REVIEW

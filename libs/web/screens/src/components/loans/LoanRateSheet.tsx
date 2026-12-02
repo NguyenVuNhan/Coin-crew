@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type JSX } from 'react';
-import type { ContractLoanRateResponse } from '@cc/core';
+import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
+import { vnDate, type ContractLoanRateResponse } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { useAddLoanRate } from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
@@ -7,7 +7,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { formatLoanRatePct } from './LoansSection';
+import { formatLoanRatePct, microToInput, parsePctToMicro } from './loanRates';
 
 export interface LoanRateSheetProps {
   open: boolean;
@@ -15,23 +15,6 @@ export interface LoanRateSheetProps {
   loanId: string;
   currentRate: { partAMicro: number; partBMicro: number } | null;
   onSaved: (res: ContractLoanRateResponse) => void;
-}
-
-function todayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function parsePctToMicro(raw: string): number | null {
-  const cleaned = raw.trim().replace(',', '.');
-  if (!cleaned) return 0;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
-  return Math.round(n * 10_000);
-}
-
-function microToInput(micro: number): string {
-  const pct = micro / 10_000;
-  return Math.round(pct * 100) % 10 !== 0 ? pct.toFixed(2) : pct.toFixed(1);
 }
 
 export function LoanRateSheet({
@@ -45,17 +28,20 @@ export function LoanRateSheet({
   const [lang] = useLang();
   const addRate = useAddLoanRate(loanId);
 
-  const [fromDate, setFromDate] = useState(todayYmd);
+  const [fromDate, setFromDate] = useState(() => vnDate(new Date()));
   const [partAText, setPartAText] = useState('0.0');
   const [partBText, setPartBText] = useState('0.0');
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
-    setFromDate(todayYmd());
-    setPartAText(currentRate ? microToInput(currentRate.partAMicro) : '0.0');
-    setPartBText(currentRate ? microToInput(currentRate.partBMicro) : '0.0');
-    addRate.reset();
-  }, [open, currentRate]);
+    if (open && !wasOpenRef.current) {
+      setFromDate(vnDate(new Date()));
+      setPartAText(currentRate ? microToInput(currentRate.partAMicro) : '0.0');
+      setPartBText(currentRate ? microToInput(currentRate.partBMicro) : '0.0');
+      addRate.reset();
+    }
+    wasOpenRef.current = open;
+  }, [open, currentRate, addRate]);
 
   const partAMicro = parsePctToMicro(partAText);
   const partBMicro = parsePctToMicro(partBText);
