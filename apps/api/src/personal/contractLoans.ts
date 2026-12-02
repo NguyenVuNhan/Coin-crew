@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -12,6 +12,7 @@ import {
   personalContractLoans,
   personalLoanFundSettings,
   personalLoanPlanner,
+  personalTransactions,
   personalWallets,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -23,10 +24,12 @@ import {
   coverTarget,
   isValidAmount,
   loanState,
+  parts,
   rateOn,
   scheduleEndLump,
   vnDate,
   type ContractLoanBase,
+  type ContractLoanFigureDeleteResponse,
   type ContractLoanFigureResponse,
   type ContractLoanFigureView,
   type ContractLoanPaymentView,
@@ -48,6 +51,7 @@ import {
   type LoanState,
   type LoanWithState,
 } from '@cc/core';
+import { loadCollectedForWallet } from './contractLoanPlanner';
 import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
 
@@ -442,12 +446,21 @@ export function toLoanBase(
 export interface AdoptedExtraInfo {
   adoptedPlan: string | null;
   extraAmount: number | null;
+  payExtra: 'interest_dates' | 'monthly';
+}
+
+function remainingMonthsUntil(today: string, targetDate: string): number {
+  const [ty, tm, td] = parts(today);
+  const [ny, nm, nd] = parts(targetDate);
+  return Math.max(0, (ny - ty) * 12 + (nm - tm) + (nd > td ? 1 : 0));
 }
 
 function buildUpcoming(
   state: LoanState,
-  adoptedExtraAmount: number | null,
+  adopted: AdoptedExtraInfo,
   isFirstExtraTarget: boolean,
+  today: string,
+  collectedSoFar: number,
 ): ContractLoanUpcomingItem[] {
   if (state.paidOff) return [];
   const items: ContractLoanUpcomingItem[] = [];
@@ -460,15 +473,22 @@ function buildUpcoming(
   }
   if (
     isFirstExtraTarget &&
-    adoptedExtraAmount !== null &&
-    adoptedExtraAmount > 0 &&
+    adopted.extraAmount !== null &&
+    adopted.extraAmount > 0 &&
     state.nextInterestDate !== null
   ) {
-    items.push({
-      kind: 'extra_principal',
-      date: state.nextInterestDate,
-      amount: Math.min(adoptedExtraAmount, state.principalLeft),
-    });
+    const rawExtra =
+      adopted.payExtra === 'interest_dates'
+        ? collectedSoFar +
+          remainingMonthsUntil(today, state.nextInterestDate) * adopted.extraAmount
+        : adopted.extraAmount;
+    if (rawExtra > 0) {
+      items.push({
+        kind: 'extra_principal',
+        date: state.nextInterestDate,
+        amount: Math.min(rawExtra, state.principalLeft),
+      });
+    }
   }
   return items;
 }
@@ -479,13 +499,15 @@ export async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedE
       adoptedPlan: personalLoanPlanner.adoptedPlan,
       adoptedLineId: personalLoanPlanner.adoptedLineId,
       customMonthly: personalLoanPlanner.customMonthly,
+      payExtra: personalLoanPlanner.payExtra,
     })
     .from(personalLoanPlanner)
     .where(eq(personalLoanPlanner.userId, userId))
     .get();
 
+  const payExtra: 'interest_dates' | 'monthly' = planner?.payExtra ?? 'interest_dates';
   if (!planner?.adoptedPlan || planner.adoptedPlan === 'contract') {
-    return { adoptedPlan: planner?.adoptedPlan ?? null, extraAmount: null };
+    return { adoptedPlan: planner?.adoptedPlan ?? null, extraAmount: null, payExtra };
   }
 
   let extraAmount: number | null =
@@ -507,7 +529,7 @@ export async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedE
     }
   }
 
-  return { adoptedPlan: planner.adoptedPlan, extraAmount };
+  return { adoptedPlan: planner.adoptedPlan, extraAmount, payExtra };
 }
 
 /**
@@ -560,16 +582,7 @@ export async function receivesExtraFirst(
         ),
       )
       .all(),
-    db
-      .select()
-      .from(personalContractLoanPayments)
-      .where(
-        and(
-          eq(personalContractLoanPayments.userId, userId),
-          inArray(personalContractLoanPayments.loanId, peerIds),
-        ),
-      )
-      .all(),
+    loadLoanPayments(db, userId, peerIds),
     db
       .select()
       .from(personalContractLoanFigures)
@@ -629,6 +642,77 @@ export interface LoadedLoanBundle {
   figures: FigureRow[];
 }
 
+export async function loadLoanPayments(
+  db: Db,
+  userId: string,
+  loanIds?: string[],
+): Promise<PaymentRow[]> {
+  if (loanIds !== undefined && loanIds.length === 0) return [];
+  const cond =
+    loanIds !== undefined
+      ? loanIds.length === 1
+        ? and(
+            eq(personalContractLoanPayments.loanId, loanIds[0]!),
+            eq(personalContractLoanPayments.userId, userId),
+          )
+        : and(
+            eq(personalContractLoanPayments.userId, userId),
+            inArray(personalContractLoanPayments.loanId, loanIds),
+          )
+      : eq(personalContractLoanPayments.userId, userId);
+
+  const rows = await db
+    .select({
+      id: personalContractLoanPayments.id,
+      loanId: personalContractLoanPayments.loanId,
+      userId: personalContractLoanPayments.userId,
+      date: personalContractLoanPayments.date,
+      part: personalContractLoanPayments.part,
+      amount: personalContractLoanPayments.amount,
+      transactionId: personalContractLoanPayments.transactionId,
+      source: personalContractLoanPayments.source,
+      createdAt: personalContractLoanPayments.createdAt,
+      txAmount: personalTransactions.amount,
+      txDate: personalTransactions.date,
+    })
+    .from(personalContractLoanPayments)
+    .leftJoin(
+      personalTransactions,
+      and(
+        eq(personalTransactions.id, personalContractLoanPayments.transactionId),
+        eq(personalTransactions.userId, personalContractLoanPayments.userId),
+      ),
+    )
+    .where(cond)
+    .all();
+
+  const resolved: PaymentRow[] = rows.map((r) => ({
+    id: r.id,
+    loanId: r.loanId,
+    userId: r.userId,
+    date: r.transactionId && r.txDate !== null ? r.txDate : r.date,
+    part: r.part,
+    amount: r.transactionId && r.txAmount !== null ? r.txAmount : r.amount,
+    transactionId: r.transactionId,
+    source: r.source,
+    createdAt: r.createdAt,
+  }));
+
+  resolved.sort((a, b) =>
+    a.date !== b.date
+      ? a.date > b.date
+        ? -1
+        : 1
+      : a.createdAt > b.createdAt
+        ? -1
+        : a.createdAt < b.createdAt
+          ? 1
+          : 0,
+  );
+
+  return resolved;
+}
+
 export async function loadLoanBundle(
   db: Db,
   userId: string,
@@ -662,17 +746,7 @@ export async function loadLoanBundle(
       )
       .orderBy(asc(personalContractLoanFees.fromMonth))
       .all(),
-    db
-      .select()
-      .from(personalContractLoanPayments)
-      .where(
-        and(
-          eq(personalContractLoanPayments.loanId, loanId),
-          eq(personalContractLoanPayments.userId, userId),
-        ),
-      )
-      .orderBy(desc(personalContractLoanPayments.date), desc(personalContractLoanPayments.createdAt))
-      .all(),
+    loadLoanPayments(db, userId, [loanId]),
     db
       .select()
       .from(personalContractLoanFigures)
@@ -695,6 +769,7 @@ export function buildLoanView(
   today: string,
   adopted: AdoptedExtraInfo,
   isFirstExtraTarget: boolean,
+  collectedSoFar = 0,
 ): { view: ContractLoanView; terms: ContractLoanTerms; state: LoanState } {
   const { base, terms, state } = toLoanBase(
     bundle.loan,
@@ -706,7 +781,7 @@ export function buildLoanView(
   );
   const schedule = buildSchedule(terms, state, today);
   const endLump = scheduleEndLump(terms, schedule);
-  const upcoming = buildUpcoming(state, adopted.extraAmount, isFirstExtraTarget);
+  const upcoming = buildUpcoming(state, adopted, isFirstExtraTarget, today, collectedSoFar);
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
     id: p.id,
     date: p.date,
@@ -728,6 +803,24 @@ export function buildLoanView(
     terms,
     state,
   };
+}
+
+export async function loadUpcomingCollected(
+  db: Db,
+  userId: string,
+  bundle: LoadedLoanBundle,
+  adopted: AdoptedExtraInfo,
+  isFirstExtra: boolean,
+  today: string,
+): Promise<number> {
+  if (
+    !isFirstExtra ||
+    adopted.payExtra !== 'interest_dates' ||
+    !bundle.loan.fundWalletId
+  ) {
+    return 0;
+  }
+  return loadCollectedForWallet(db, userId, bundle.loan.fundWalletId, today);
 }
 
 interface FundCoverContext {
@@ -805,16 +898,7 @@ async function loadFundCoverContext(
         ),
       )
       .all(),
-    db
-      .select()
-      .from(personalContractLoanPayments)
-      .where(
-        and(
-          eq(personalContractLoanPayments.userId, userId),
-          inArray(personalContractLoanPayments.loanId, peerIds),
-        ),
-      )
-      .all(),
+    loadLoanPayments(db, userId, peerIds),
     db
       .select()
       .from(personalContractLoanFigures)
@@ -914,7 +998,15 @@ async function withChange<T>(
     today,
     adopted,
   );
-  const after = buildLoanView(nextBundle, today, adopted, isFirstExtra);
+  const collectedSoFar = await loadUpcomingCollected(
+    db,
+    userId,
+    nextBundle,
+    adopted,
+    isFirstExtra,
+    today,
+  );
+  const after = buildLoanView(nextBundle, today, adopted, isFirstExtra, collectedSoFar);
   const afterEndDate = after.view.schedule.at(-1)?.date ?? null;
   const afterCoverShort = computeCoverShort(
     fundCtx,
@@ -971,11 +1063,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         .from(personalContractLoanFees)
         .where(eq(personalContractLoanFees.userId, user.id))
         .all(),
-      db
-        .select()
-        .from(personalContractLoanPayments)
-        .where(eq(personalContractLoanPayments.userId, user.id))
-        .all(),
+      loadLoanPayments(db, user.id),
       db
         .select()
         .from(personalContractLoanFigures)
@@ -1072,12 +1160,20 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const adopted = await loadAdoptedExtra(db, user.id);
     const { state } = toLoanBase(loanRow, rateRows, feeRows, [], [], today);
     const isFirstExtra = await receivesExtraFirst(db, user.id, bundle, state, today, adopted);
-    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra);
+    const collectedSoFar = await loadUpcomingCollected(
+      db,
+      user.id,
+      bundle,
+      adopted,
+      isFirstExtra,
+      today,
+    );
+    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra, collectedSoFar);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 201);
   });
 
-  // §13 cost: 6-11 queries (5 bundle + planner + optional peer rank when plan adopted); reads tens-hundreds; writes 0.
+  // §13 cost: 6-12 queries (5 bundle + planner + optional peer rank & collected when plan adopted); reads tens-hundreds; writes 0.
   app.get('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
@@ -1101,7 +1197,15 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       today,
     );
     const isFirstExtra = await receivesExtraFirst(db, user.id, bundle, state, today, adopted);
-    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra);
+    const collectedSoFar = await loadUpcomingCollected(
+      db,
+      user.id,
+      bundle,
+      adopted,
+      isFirstExtra,
+      today,
+    );
+    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra, collectedSoFar);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });
@@ -1121,12 +1225,29 @@ export function contractLoanRoutes(): Hono<AppBindings> {
 
     await verifyFundWallet(db, user.id, input.fundWalletId);
 
+    let moveFirstRateId: string | null = null;
     if (input.rates === undefined) {
-      if (bundle.rates.some((r) => r.fromDate < input.startDate)) {
-        throw new ApiError('VALIDATION', 422, 'Rate fromDate cannot be before startDate');
-      }
-      if (!bundle.rates.some((r) => r.fromDate === input.startDate)) {
-        throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on the start date');
+      const firstRate = bundle.rates[0];
+      if (
+        input.startDate !== bundle.loan.startDate &&
+        firstRate &&
+        firstRate.fromDate === bundle.loan.startDate
+      ) {
+        const otherRates = bundle.rates.filter((r) => r.id !== firstRate.id);
+        if (otherRates.some((r) => r.fromDate < input.startDate)) {
+          throw new ApiError('VALIDATION', 422, 'Rate fromDate cannot be before startDate');
+        }
+        if (otherRates.some((r) => r.fromDate === input.startDate)) {
+          throw new ApiError('VALIDATION', 422, 'Duplicate rate fromDate');
+        }
+        moveFirstRateId = firstRate.id;
+      } else {
+        if (bundle.rates.some((r) => r.fromDate < input.startDate)) {
+          throw new ApiError('VALIDATION', 422, 'Rate fromDate cannot be before startDate');
+        }
+        if (!bundle.rates.some((r) => r.fromDate === input.startDate)) {
+          throw new ApiError('VALIDATION', 422, 'Loan must have a first rate on the start date');
+        }
       }
     }
 
@@ -1198,6 +1319,22 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       for (const r of nextRates) {
         stmts.push(db.insert(personalContractLoanRates).values(r));
       }
+    } else if (moveFirstRateId !== null) {
+      nextRates = bundle.rates.map((r) =>
+        r.id === moveFirstRateId ? { ...r, fromDate: input.startDate } : r,
+      );
+      stmts.push(
+        db
+          .update(personalContractLoanRates)
+          .set({ fromDate: input.startDate })
+          .where(
+            and(
+              eq(personalContractLoanRates.id, moveFirstRateId),
+              eq(personalContractLoanRates.loanId, loanId),
+              eq(personalContractLoanRates.userId, user.id),
+            ),
+          ),
+      );
     }
 
     let nextFees = bundle.fees;
@@ -1242,7 +1379,15 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       today,
     );
     const isFirstExtra = await receivesExtraFirst(db, user.id, nextBundle, state, today, adopted);
-    const { view } = buildLoanView(nextBundle, today, adopted, isFirstExtra);
+    const collectedSoFar = await loadUpcomingCollected(
+      db,
+      user.id,
+      nextBundle,
+      adopted,
+      isFirstExtra,
+      today,
+    );
+    const { view } = buildLoanView(nextBundle, today, adopted, isFirstExtra, collectedSoFar);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });
@@ -1397,6 +1542,44 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       change,
     };
     return c.json(resBody, 201);
+  });
+
+  // §13 cost: 7-15 queries (5 bundle + planner + optional fund cover & peer rank + 1 delete); reads small; writes 1.
+  app.delete('/me/personal/loans/:id/figures/:figureId', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const loanId = c.req.param('id');
+    const figureId = c.req.param('figureId');
+    const db = getDb(c.env);
+    const today = vnDate(new Date());
+
+    const { loan, change } = await withChange(
+      db,
+      user.id,
+      loanId,
+      today,
+      async (bundle) => {
+        const existingFig = bundle.figures.find((f) => f.id === figureId);
+        if (!existingFig) {
+          throw new ApiError('NOT_FOUND', 404, 'Figure not found');
+        }
+
+        await db
+          .delete(personalContractLoanFigures)
+          .where(
+            and(
+              eq(personalContractLoanFigures.id, figureId),
+              eq(personalContractLoanFigures.loanId, loanId),
+              eq(personalContractLoanFigures.userId, user.id),
+            ),
+          );
+
+        const nextFigures = bundle.figures.filter((f) => f.id !== figureId);
+        return { result: true, nextBundle: { ...bundle, figures: nextFigures } };
+      },
+    );
+
+    const resBody: ContractLoanFigureDeleteResponse = { ok: true, loan, change };
+    return c.json(resBody, 200);
   });
 
   return app;

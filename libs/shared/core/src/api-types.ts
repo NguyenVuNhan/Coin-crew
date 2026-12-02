@@ -1938,6 +1938,12 @@ export interface ImportUndoResult {
 export interface ImportListResponse {
   imports: ImportView[];
 }
+export interface ContractLoanFigureDeleteResponse {
+  ok: true;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
 export type ContractLoanPaymentPart = 'principal' | 'interest' | 'fee';
 export type ContractLoanPaymentSource = 'wallet' | 'other';
 
@@ -1999,6 +2005,7 @@ export interface ContractLoanPlannerResponse {
   fundingMode: LoanFundingMode;
   plans: LoanPlanView[];
   adopted: LoanPlanKey | null;
+  adoptedLineAmount?: number | null;
   settings: ContractLoanPlannerSettings;
 }
 

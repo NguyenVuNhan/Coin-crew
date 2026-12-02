@@ -6,7 +6,7 @@ import {
   rateOn,
   type ContractLoanTerms,
   type LoanInterestSchedule,
-} from '../contractLoan';
+} from '../src/contractLoan';
 
 const PRINCIPAL = 2_600_000_000;
 
@@ -151,5 +151,71 @@ describe('contract loan state', () => {
     expect(state.principalLeft).toBe(0);
     expect(state.paidOff).toBe(true);
     expect(state.nextInterestEstimate).toBe(0);
+  });
+
+  it('skip_last day count accrues on [from, to) instead of (from, to]', () => {
+    const t = terms({
+      dayCount: 'skip_last',
+      rates: [
+        { fromDate: '2026-01-25', partAMicro: 70_000, partBMicro: 25_000 }, // 9.5%
+        { fromDate: '2026-12-11', partAMicro: 70_000, partBMicro: 40_000 }, // 11.0%
+      ],
+    });
+    // [2026-11-25, 2026-12-25): 16 days at 9.5% (Nov 25..Dec 10) + 14 days at 11.0% (Dec 11..Dec 24)
+    const expected = Math.round(
+      (PRINCIPAL * 95_000 * 16 + PRINCIPAL * 110_000 * 14) / 365e6,
+    );
+    expect(periodInterest(t, [], '2026-11-25', '2026-12-25')).toBe(expected);
+
+    // Balance change on `to` (2026-12-25) does not affect [2026-11-25, 2026-12-25) under skip_last,
+    // whereas under skip_first (2026-11-25, 2026-12-25] it affects Dec 25.
+    const tFixed = terms({ dayCount: 'skip_last' });
+    expect(
+      periodInterest(tFixed, [{ date: '2026-12-25', principalLeft: 0 }], '2026-11-25', '2026-12-25'),
+    ).toBe(Math.round((PRINCIPAL * 95_000 * 30) / 365e6));
+  });
+
+  it('bank figure interestDue overrides nextInterestEstimate for the current period', () => {
+    const t = terms();
+    const state = loanState(
+      t,
+      [],
+      [{ date: '2026-12-10', principalLeft: PRINCIPAL, interestDue: 19_999_999 }],
+      '2026-12-15',
+    );
+    expect(state.nextInterestDate).toBe('2026-12-25');
+    expect(state.nextInterestEstimate).toBe(19_999_999);
+
+    // A figure from an earlier period (on or before periodStart) does NOT override the next period.
+    const oldFigState = loanState(
+      t,
+      [],
+      [{ date: '2026-11-25', principalLeft: PRINCIPAL, interestDue: 19_999_999 }],
+      '2026-12-15',
+    );
+    expect(oldFigState.nextInterestEstimate).toBe(
+      periodInterest(t, [], '2026-11-25', '2026-12-25'),
+    );
+  });
+
+  it('interest paid before its due date clears that period overdue', () => {
+    const t = terms();
+    const periodAmount = periodInterest(t, [], '2026-11-25', '2026-12-25');
+    const paidEarly = loanState(
+      t,
+      [{ date: '2026-12-23', part: 'interest', amount: periodAmount }],
+      [{ date: '2026-11-25', principalLeft: PRINCIPAL, interestDue: null }],
+      '2026-12-26',
+    );
+    expect(paidEarly.interestOverdue).toBe(0);
+
+    // Paying for Nov 25 does NOT clear Dec 25 overdue.
+    const paidPrevOnly = loanState(
+      t,
+      [{ date: '2026-11-25', part: 'interest', amount: periodAmount }],
+      [{ date: '2026-10-25', principalLeft: PRINCIPAL, interestDue: null }],
+      '2026-12-26',
+    );
+    expect(paidPrevOnly.interestOverdue).toBe(periodAmount);
   });
 });

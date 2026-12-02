@@ -1,13 +1,25 @@
-import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
-import { formatMoney, vnDate, type ContractLoanFigureResponse } from '@cc/core';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import {
+  formatMoney,
+  vnDate,
+  type ContractLoanFigureDeleteResponse,
+  type ContractLoanFigureResponse,
+  type ContractLoanFigureView,
+} from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useAddBankFigure } from '@cc/web-data-access/contractLoans';
+import {
+  useAddBankFigure,
+  useDeleteBankFigure,
+} from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { AmountField, evaluateAmountExpression } from '../AmountField';
+import { formatLoanDayMonthSmart } from './LoansSection';
 import { formatVndDots } from './loanRates';
 
 function sanitizeDotVnd(raw: string): string {
@@ -29,7 +41,9 @@ export interface BankFigureSheetProps {
   onClose: () => void;
   loanId: string;
   appPrincipalLeft: number;
+  figures?: ContractLoanFigureView[];
   onSaved: (res: ContractLoanFigureResponse) => void;
+  onDeleted?: (res: ContractLoanFigureDeleteResponse) => void;
 }
 
 export function BankFigureSheet({
@@ -37,16 +51,25 @@ export function BankFigureSheet({
   onClose,
   loanId,
   appPrincipalLeft,
+  figures = [],
   onSaved,
+  onDeleted,
 }: BankFigureSheetProps): JSX.Element {
   const t = useT();
   const addFigure = useAddBankFigure(loanId);
+  const deleteFigure = useDeleteBankFigure(loanId);
 
   const [date, setDate] = useState(() => vnDate(new Date()));
   const [principalText, setPrincipalText] = useState('');
   const [interestText, setInterestText] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<ContractLoanFigureView | null>(null);
   const wasOpenRef = useRef(false);
   const dateInputRef = useRef<HTMLInputElement | null>(null);
+
+  const sortedFigures = useMemo(
+    () => [...figures].sort((a, b) => b.date.localeCompare(a.date)),
+    [figures],
+  );
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -161,6 +184,103 @@ export function BankFigureSheet({
           {t('loans.bankSheetSave')}
         </Button>
       </form>
+
+      {sortedFigures.length > 0 && (
+        <div
+          data-testid="bank-figure-list"
+          className="mt-5 pt-4 border-t border-border flex flex-col gap-2"
+        >
+          <div className="text-xs font-semibold text-muted-foreground">
+            {t('loans.bankSheetSavedTitle')}
+          </div>
+          <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+            {sortedFigures.map((fig) => (
+              <div
+                key={fig.id}
+                data-testid={`bank-figure-item-${fig.id}`}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-12"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-foreground tabular-nums">
+                    {formatLoanDayMonthSmart(fig.date)}
+                  </div>
+                  <div className="text-xs text-muted-foreground tabular-nums">
+                    {formatMoney(fig.principalLeft, 'VND')}
+                    {fig.interestDue !== null
+                      ? ` · ${formatMoney(fig.interestDue, 'VND')}`
+                      : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid={`bank-figure-delete-${fig.id}`}
+                  aria-label={t('loans.bankSheetDeleteAria', {
+                    date: formatLoanDayMonthSmart(fig.date),
+                  })}
+                  onClick={() => {
+                    deleteFigure.reset();
+                    setPendingDelete(fig);
+                  }}
+                  className="size-11 -mr-1 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-danger hover:bg-danger-soft bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Icon name="trash" size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        title={t('loans.bankSheetDeleteTitle')}
+        describedBy="bank-figure-delete-desc"
+      >
+        <div data-testid="bank-figure-delete-modal" className="flex flex-col gap-4">
+          {pendingDelete && (
+            <p
+              id="bank-figure-delete-desc"
+              className="m-0 text-sm text-muted-foreground tabular-nums"
+            >
+              {t('loans.bankSheetDeleteConfirm', {
+                date: formatLoanDayMonthSmart(pendingDelete.date),
+                principal: formatMoney(pendingDelete.principalLeft, 'VND'),
+              })}
+            </p>
+          )}
+          {deleteFigure.error && <InlineError error={deleteFigure.error} />}
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="danger"
+              block
+              data-testid="bank-figure-delete-confirm"
+              loading={deleteFigure.isPending}
+              onClick={() => {
+                if (!pendingDelete || deleteFigure.isPending) return;
+                deleteFigure.mutate(pendingDelete.id, {
+                  onSuccess: (res) => {
+                    setPendingDelete(null);
+                    onDeleted?.(res);
+                  },
+                });
+              }}
+            >
+              {t('loans.bankSheetDeleteCta')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              block
+              data-testid="bank-figure-delete-cancel"
+              onClick={() => setPendingDelete(null)}
+            >
+              {t('loans.adoptConfirmCancel')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Sheet>
   );
 }

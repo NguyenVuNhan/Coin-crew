@@ -558,4 +558,57 @@ describe('personal contract loan payments & part defaults', () => {
     const pay2 = await json<ContractLoanPaymentResponse>(pay2Res);
     expect(pay2.entry!.tags).toEqual(['HĐ-riêng', 'Đợt-1', 'Gốc']);
   });
+
+  it('PATCHing the linked wallet transaction amount updates loan principalLeft and payment view', async () => {
+    setVnDate('2026-02-15');
+    const { sid, expenseCategories } = await setupUser('u-lp-patch-tx', 'LPPatchTx');
+    const cat = expenseCategories[0]!;
+
+    const wallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+      )
+    ).wallet;
+
+    const loan = (
+      await json<ContractLoanResponse>(
+        await postJson('/api/me/personal/loans', sid, sampleLoanInput({ fundWalletId: wallet.id })),
+      )
+    ).loan;
+
+    const payBody = await json<ContractLoanPaymentResponse>(
+      await postJson(`/api/me/personal/loans/${loan.id}/payments`, sid, {
+        part: 'principal',
+        amount: 100_000_000,
+        date: '2026-02-15',
+        source: 'wallet',
+        walletId: wallet.id,
+        categoryId: cat.id,
+      }),
+    );
+    expect(payBody.loan.state.principalLeft).toBe(1_900_000_000);
+    const txId = payBody.payment.transactionId!;
+
+    // PATCH the linked transaction amount from 100M to 250M
+    const patchRes = await call(`/api/me/personal/transactions/${encodeURIComponent(txId)}`, {
+      method: 'PATCH',
+      headers: { Cookie: `sid=${sid}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'expense',
+        walletId: wallet.id,
+        categoryId: cat.id,
+        amount: 250_000_000,
+        date: '2026-02-14',
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+
+    // Loan detail and list both reflect the updated 250M principal payment -> 1.75B left
+    const detail = (
+      await json<ContractLoanResponse>(await call(`/api/me/personal/loans/${loan.id}`, as(sid)))
+    ).loan;
+    expect(detail.state.principalLeft).toBe(1_750_000_000);
+    expect(detail.payments[0]!.amount).toBe(250_000_000);
+    expect(detail.payments[0]!.date).toBe('2026-02-14');
+  });
 });

@@ -164,6 +164,7 @@ interface LoanSim {
   loan: LoanWithState;
   today: string;
   dates: string[];
+  periodDaysAll: number[];
   dateIdx: number;
   balance: number;
   prevDate: string;
@@ -192,13 +193,25 @@ function createLoanSim(loan: LoanWithState, today: string): LoanSim {
   const fixedEqualPrincipal =
     totalNonGrace > 0 ? Math.round(loan.state.principalLeft / totalNonGrace) : loan.state.principalLeft;
 
+  const initialPrevDate = loan.state.lastInterestDate ?? t.startDate;
+  const periodDaysAll: number[] = new Array(dates.length);
+  {
+    let p = initialPrevDate;
+    for (let j = 0; j < dates.length; j++) {
+      const d = dates[j]!;
+      periodDaysAll[j] = diffDays(p, d);
+      p = d;
+    }
+  }
+
   return {
     loan,
     today,
     dates,
+    periodDaysAll,
     dateIdx: 0,
     balance: loan.state.principalLeft,
-    prevDate: loan.state.lastInterestDate ?? t.startDate,
+    prevDate: initialPrevDate,
     remainingNonGrace: totalNonGrace,
     fixedEqualPrincipal,
     annuityPayment: null,
@@ -286,11 +299,8 @@ function stepLoanRow(s: LoanSim): { required: number; balanceAfter: number } {
           (extraApplied > 0 && !t.shortenOnPrepay);
         if (needsSolve) {
           const remDays: number[] = [];
-          let p = s.prevDate;
           for (let j = idx; j < s.dates.length; j++) {
-            const d = s.dates[j]!;
-            if (!isInGrace(t, s.dates, j)) remDays.push(diffDays(p, d));
-            p = d;
+            if (!isInGrace(t, s.dates, j)) remDays.push(s.periodDaysAll[j]!);
           }
           s.annuityPayment = solveAnnuityPayment(balAfterExtra, remDays, curRate, interest);
           s.annuityRate = curRate;

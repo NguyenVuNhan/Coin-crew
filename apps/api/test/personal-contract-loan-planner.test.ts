@@ -814,4 +814,165 @@ describe('personal contract loan planner, cover and #122 hook', () => {
     expect(dec.short).toBe(0);
     expect(contract.finalLump).toEqual({ date: '2045-12-25', amount: 2_600_000_000 });
   });
+
+  it('PUT planner syncs adopted fixed line amount; upcoming shows collected + remaining monthly lines for interest_dates', async () => {
+    setVnDate('2026-09-02');
+    const userId = 'u-lp-drift-upcoming';
+    const { sid } = await setupUser(userId, 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 500_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 300_000_000 });
+    const kEtf = await createKind(sid, 'ETF');
+
+    const loan = await createLoan(sid, {
+      principal: 2_600_000_000,
+      startDate: '2025-12-25',
+      endDate: '2045-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      principalMode: 'free',
+      rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      fundWalletId: wHouse,
+    });
+
+    const plan = await createPlan(sid, {
+      name: 'Kế hoạch lương',
+      roundStep: 1,
+      priorityCapPct: 100,
+      trigger: { walletId: wSalary },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+    });
+
+    await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      { spareOverride: 20_000_000, margin: 0, payExtra: 'interest_dates' },
+      'PUT',
+    );
+    const adoptRes = await json<ContractLoanPlannerResponse>(
+      await postJson('/api/me/personal/loans/planner/adopt', sid, { plan: 'comfortable' }),
+    );
+    expect(adoptRes.adopted).toBe('comfortable');
+    expect(adoptRes.adoptedLineAmount).toBe(10_000_000);
+
+    // PUT planner changes spareOverride to 24M -> comfortable becomes 12M and fixed line updates automatically
+    const putRes = await json<ContractLoanPlannerResponse>(
+      await postJson('/api/me/personal/loans/planner', sid, { spareOverride: 24_000_000 }, 'PUT'),
+    );
+    expect(putRes.adoptedLineAmount).toBe(12_000_000);
+
+    const allocPlans = (
+      await json<AllocPlansResponse>(await call('/api/me/personal/allocation/plans', as(sid)))
+    ).plans;
+    const adoptedLine = allocPlans[0]!.fixed.find((f) => f.walletId === wHouse)!;
+    expect(adoptedLine.amount).toBe(12_000_000);
+
+    // Confirm one 12M extra-principal transfer so collected = 12M
+    const accepted = await json<AcceptResponse>(
+      await postJson('/api/me/personal/allocation/accept', sid, {
+        amount: 12_000_000,
+        planId: plan.id,
+        sourceWalletId: wSalary,
+        lines: [
+          {
+            walletId: wHouse,
+            amount: 12_000_000,
+            parts: [{ kindId: null, amount: 12_000_000, lineId: adoptedLine.id, reason: 'fixed' }],
+          },
+        ],
+      }),
+    );
+    await postJson(`/api/me/personal/planned/${accepted.items[0]!.id}/confirm`, sid, {});
+
+    // From 2026-09-02 to 2026-12-25: remaining months = (12 - 9) + 1 = 4 monthly lines (Sep, Oct, Nov, Dec)
+    // Upcoming extra_principal = collected (12M) + 4 * 12M = 60M
+    const loanDetail = (
+      await json<ContractLoanResponse>(await call(`/api/me/personal/loans/${loan.id}`, as(sid)))
+    ).loan;
+    const extraUpcoming = loanDetail.upcoming.find((u) => u.kind === 'extra_principal');
+    expect(extraUpcoming).toBeDefined();
+    expect(extraUpcoming!.amount).toBe(12_000_000 + 4 * 12_000_000);
+  });
+
+  it('share-mode collected principal counts house-fund share transfers and skips paid-off loans in fund overrides', async () => {
+    setVnDate('2026-06-01');
+    const userId = 'u-lp-share-collected';
+    const { sid } = await setupUser(userId, 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 500_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 250_000_000 });
+    const kEtf = await createKind(sid, 'ETF');
+    const loan = await createLoan(sid, { fundWalletId: wHouse });
+
+    const sharePlan = await createPlan(sid, {
+      name: 'Chia %',
+      roundStep: 1,
+      priorityCapPct: 100,
+      trigger: { walletId: wSalary },
+      kinds: [
+        { targetType: 'wallet', targetId: wHouse, targetBps: 4000 },
+        { targetType: 'category', targetId: kEtf, targetBps: 6000 },
+      ],
+    });
+
+    await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      { spareOverride: 20_000_000, margin: 0 },
+      'PUT',
+    );
+    await postJson('/api/me/personal/loans/planner/adopt', sid, { plan: 'comfortable' });
+
+    const acceptRes = await json<AcceptResponse>(
+      await postJson('/api/me/personal/allocation/accept', sid, {
+        amount: 9_000_000,
+        planId: sharePlan.id,
+        sourceWalletId: wSalary,
+        lines: [
+          {
+            walletId: wHouse,
+            amount: 9_000_000,
+            parts: [{ kindId: `wallet:${wHouse}`, amount: 9_000_000, reason: 'share' }],
+          },
+        ],
+      }),
+    );
+    await postJson(`/api/me/personal/planned/${acceptRes.items[0]!.id}/confirm`, sid, {});
+
+    const fund = await json<ContractLoanFundView>(
+      await call(`/api/me/personal/loans/funds/${wHouse}`, as(sid)),
+    );
+    expect(fund.collected).toBe(9_000_000);
+    expect(fund.target).toBe(fund.cover + 9_000_000);
+
+    // Pay off the loan completely -> loadLoanFundOverrides skips paid-off loans
+    await postJson(`/api/me/personal/loans/${loan.id}/payments`, sid, {
+      part: 'principal',
+      amount: 2_000_000_000,
+      date: '2026-06-01',
+      source: 'other',
+    });
+
+    const suggest = await json<SuggestResponse>(
+      await postJson('/api/me/personal/allocation/suggest', sid, {
+        amount: 50_000_000,
+        sourceWalletId: wSalary,
+      }),
+    );
+    expect(suggest.lines.find((l) => l.reason === 'priority_fund' && l.walletId === wHouse)).toBeUndefined();
+  });
+
+  it('day trigger skips users whose personal switch is off', async () => {
+    setVnDate('2026-12-07');
+    const { sid } = await setupUser('u-lp-day-off', 'DayOff');
+    const wSalary = await createWallet(sid, { name: 'Lương' });
+    const kEtf = await createKind(sid, 'ETF');
+
+    await createPlan(sid, {
+      name: 'Ngày 7 hàng tháng',
+      trigger: { walletId: wSalary, dayOfMonth: 7 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+    });
+
+    await switchOn('u-lp-day-off', 0);
+    const res = await runAllocDayTriggers(env, new Date('2026-12-07T08:00:00.000Z'));
+    expect(res.queued).toBe(0);
+  });
 });
