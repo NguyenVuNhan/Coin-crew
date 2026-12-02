@@ -13,6 +13,7 @@ import {
   personalGroupLinks,
   personalMerchantMemory,
   personalPlannedItems,
+  personalTransactionFx,
   personalTransactions,
   personalWalletCredit,
   personalWalletSettings,
@@ -651,6 +652,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     >();
     let minDueOn: string | null = null;
     let maxDueOn: string | null = null;
+    const foreignCurrencies = new Set<string>();
 
     for (const r of captureRows) {
       if (!r.draft || !r.meta) continue;
@@ -666,13 +668,17 @@ export function inboxRoutes(): Hono<AppBindings> {
       ) {
         if (minDueOn === null || r.dueOn < minDueOn) minDueOn = r.dueOn;
         if (maxDueOn === null || r.dueOn > maxDueOn) maxDueOn = r.dueOn;
+        const draftCur = draft.currency ?? 'VND';
+        if (draftCur !== 'VND') {
+          foreignCurrencies.add(draftCur);
+        }
       }
     }
 
     const d3From = minDueOn !== null ? addDaysYmd(minDueOn, -2) : null;
     const d3To = maxDueOn !== null ? addDaysYmd(maxDueOn, 2) : null;
 
-    const [walletRows, rawRows, flagRows, txCandidates, groupRows] =
+    const [walletRows, rawRows, flagRows, txCandidates, fxCandidates, groupRows] =
       await Promise.all([
         db
           .select({
@@ -747,6 +753,34 @@ export function inboxRoutes(): Hono<AppBindings> {
               )
               .all()
           : Promise.resolve([]),
+        d3From !== null && d3To !== null && foreignCurrencies.size > 0
+          ? db
+              .select({
+                id: personalTransactions.id,
+                walletId: personalTransactions.walletId,
+                type: personalTransactions.type,
+                amount: personalTransactionFx.amount,
+                currency: personalTransactionFx.currency,
+                date: personalTransactions.date,
+                time: personalTransactions.time,
+                createdAt: personalTransactions.createdAt,
+              })
+              .from(personalTransactionFx)
+              .innerJoin(
+                personalTransactions,
+                eq(personalTransactions.id, personalTransactionFx.transactionId),
+              )
+              .where(
+                and(
+                  eq(personalTransactionFx.userId, user.id),
+                  inArray(personalTransactionFx.currency, [...foreignCurrencies]),
+                  inArray(personalTransactions.type, ['expense', 'income']),
+                  gte(personalTransactions.date, d3From),
+                  lte(personalTransactions.date, d3To),
+                ),
+              )
+              .all()
+          : Promise.resolve([]),
         d3From !== null && d3To !== null
           ? loadGroupRows(db, user.id, { from: d3From, to: d3To })
           : Promise.resolve([]),
@@ -810,7 +844,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         direction: draft.type === 'expense' ? 'out' : 'in',
       };
 
-      for (const tx of txCandidates) {
+      for (const tx of [...txCandidates, ...fxCandidates]) {
         if (ignored.has(`transaction:${tx.id}`)) continue;
         const txCreatedVn = vnDate(new Date(tx.createdAt));
         if (txCreatedVn < r.createdOn) continue;

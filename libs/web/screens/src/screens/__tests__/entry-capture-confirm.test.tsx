@@ -288,7 +288,7 @@ describe('EntryPage — capture confirm & dismissed match', () => {
     );
   });
 
-  it('shows estimated VND amount and original foreign amount in note for a USD item on a VND wallet', async () => {
+  it('prefills the foreign USD amount and opens the rate step for a USD item on a VND wallet', async () => {
     const prevFxEntry: EntryView = {
       id: 'tx-prev-usd',
       walletId: 'w-vcb',
@@ -336,15 +336,10 @@ describe('EntryPage — capture confirm & dismissed match', () => {
 
     renderEntryRoute('/entries/new?planned=cap-usd');
 
-    const fxBox = await screen.findByTestId('capture-fx-estimate');
-    expect(fxBox).toHaveTextContent('12.50 USD');
-
-    const amountInput = await screen.findByTestId('amount-input');
-    await waitFor(() => {
-      expect(amountInput).toHaveValue('312500');
-    });
-
-    expect(screen.getByTestId('entry-note-input')).toHaveValue('Spotify · 12.50 USD');
+    expect(await screen.findByTestId('fx-unit-rate-input')).toBeInTheDocument();
+    expect(screen.queryByTestId('capture-fx-estimate')).not.toBeInTheDocument();
+    expect(screen.getByTestId('amount-input')).toHaveValue('12,50');
+    expect(screen.getByTestId('entry-note-input')).toHaveValue('Spotify');
   });
 
   it('opens the keypad when needsAmount is true on a touch device', async () => {

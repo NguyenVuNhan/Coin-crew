@@ -620,6 +620,29 @@ export const personalTransactionTags = sqliteTable(
   ],
 );
 
+export const personalTransactionFx = sqliteTable(
+  'personal_transaction_fx',
+  {
+    transactionId: text('transaction_id')
+      .primaryKey()
+      .references(() => personalTransactions.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    currency: text('currency').notNull(),
+    amount: integer('amount').notNull(),
+    rate: real('rate').notNull(),
+    rateMode: text('rate_mode').notNull(),
+    rateSource: text('rate_source').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('personal_tx_fx_user_cur_idx').on(t.userId, t.currency, t.createdAt),
+    check('personal_tx_fx_rate_mode_check', sql`${t.rateMode} IN ('rate', 'total')`),
+    check('personal_tx_fx_rate_source_check', sql`${t.rateSource} IN ('online', 'last', 'manual')`),
+  ],
+);
+
 export const personalGroupLinks = sqliteTable(
   'personal_group_links',
   {

@@ -1,5 +1,5 @@
-import { useId, type KeyboardEvent, type RefObject } from 'react';
-import { CURRENCIES, type CurrencyCode } from '@cc/core';
+import { useId, type CSSProperties, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import { CURRENCIES, formatMoney, type CurrencyCode } from '@cc/core';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -60,12 +60,20 @@ export function sanitizeAmountInput(raw: string, code: CurrencyCode): string {
   return raw.replace(allowsDecimal ? /[^0-9,+\-\u2212]/g : /[^0-9+\-\u2212]/g, '');
 }
 
+export interface AmountFieldTapProps {
+  onOpen: () => void;
+  expanded: boolean;
+  ariaLabel: string;
+  buttonRef?: Ref<HTMLButtonElement>;
+  valueStyle?: CSSProperties;
+}
+
 export interface AmountFieldProps {
   label: string;
   value: string;
   currency: CurrencyCode;
   tone?: 'neutral' | 'success' | 'danger';
-  onChange(next: string): void;
+  onChange?(next: string): void;
   onDone?(minor: number): void;
   onFocus?(): void;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -84,9 +92,13 @@ export interface AmountFieldProps {
   currencyDisabled?: boolean;
   /** Accessible name for the currency pill button; defaults to the currency name. */
   currencyLabel?: string;
+  /** Highlights the currency pill as a foreign-currency override; defaults to `currency !== 'VND'`. */
+  isForeign?: boolean;
+  /** Renders the label and value as a single tap button for touch/keypad entry instead of a text input. */
+  tap?: AmountFieldTapProps;
 }
 
-/** Text-input amount box for mouse-pointer (PC) devices, sharing keypad parsing rules. */
+/** The amount box: a text input on PC, or with `tap` a tap target that opens the docked keypad on phones. Same card either way. */
 export function AmountField({
   label,
   value,
@@ -105,12 +117,25 @@ export function AmountField({
   onCurrencyClick,
   currencyDisabled = false,
   currencyLabel,
+  isForeign,
+  tap,
 }: AmountFieldProps) {
   const generatedId = useId();
   const inputId = inputIdProp ?? generatedId;
   const evaluated = parseValue ? parseValue(value) : evaluateAmountExpression(value, currency);
   const isInvalid = value.length > 0 && evaluated === null;
+  /** Tap mode shows the worked-out amount grouped like money (`85.000`, `120,00`), without the symbol the card shows beside it. */
+  const tapText =
+    evaluated !== null && value.trim() !== ''
+      ? formatMoney(evaluated, currency).replace(CURRENCIES[currency].symbol, '').trim()
+      : value || '0';
+  /** Long amounts step the type down so the number never runs under the currency pill on a 375px phone. */
+  const tapSize =
+    tapText.length <= 8 ? 'text-2xl' : tapText.length <= 11 ? 'text-xl' : 'text-lg';
+  /** Past 13 characters the visible label gives way to the number (the button keeps its spoken name). */
+  const tapHideLabel = tapText.length > 13;
   const symbol = CURRENCIES[currency].symbol;
+  const isForeignChip = isForeign ?? currency !== 'VND';
   const toneClass =
     tone === 'danger' ? 'text-danger' : tone === 'success' ? 'text-success' : 'text-foreground';
 
@@ -120,7 +145,7 @@ export function AmountField({
       if (evaluated !== null) {
         const formatted = formatKeypadValue(evaluated, currency);
         if (formatted !== value && !parseValue) {
-          onChange(formatted);
+          onChange?.(formatted);
         }
         onDone?.(evaluated);
       }
@@ -132,82 +157,120 @@ export function AmountField({
     if (evaluated !== null && !parseValue) {
       const formatted = formatKeypadValue(evaluated, currency);
       if (formatted !== value) {
-        onChange(formatted);
+        onChange?.(formatted);
       }
     }
   };
 
+  const currencyControl = onCurrencyClick ? (
+    <button
+      type="button"
+      data-testid="amount-currency-trigger"
+      onClick={onCurrencyClick}
+      disabled={disabled || currencyDisabled}
+      aria-label={currencyLabel ?? `${currency} ${symbol}`}
+      aria-haspopup="dialog"
+      className={cn(
+        'self-center inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-base font-semibold tabular-nums shrink-0 select-none cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        isForeignChip
+          ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
+          : 'bg-muted text-foreground hover:bg-muted/80',
+      )}
+    >
+      <span>{`${currency} ${symbol}`}</span>
+      <Icon name="chevronDown" size={14} />
+    </button>
+  ) : (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'text-2xl font-bold tabular-nums shrink-0 select-none',
+        value ? toneClass : 'text-muted-foreground font-medium',
+      )}
+    >
+      {symbol}
+    </span>
+  );
+
   return (
     <div
-      data-testid={testId}
+      data-testid={tap ? (testId ? `${testId}-box` : undefined) : testId}
       className={cn(
         'w-full rounded-xl bg-card border border-transparent px-4 py-3 flex items-center justify-between gap-3 min-h-16 transition-colors',
         'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+        tap?.expanded && 'ring-[3px] ring-ring/50 border-ring',
         isInvalid &&
           'border-destructive ring-[3px] ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20',
       )}
     >
-      <Label
-        htmlFor={inputId}
-        className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
-      >
-        {label}
-      </Label>
-      <div className="flex items-baseline justify-end gap-1 flex-1 min-w-0">
-        <Input
-          id={inputId}
-          ref={inputRef}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          aria-label={label}
-          aria-invalid={isInvalid || undefined}
-          data-testid={inputTestId}
-          disabled={disabled}
-          value={value}
-          placeholder="0"
-          onFocus={onFocus}
-          onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
-          onChange={(e) => {
-            const next = sanitizeValue ? sanitizeValue(e.target.value) : sanitizeAmountInput(e.target.value, currency);
-            if (next !== value) onChange(next);
-          }}
-          className={cn(
-            'h-11 min-h-11 border-0 shadow-none bg-transparent px-0 py-0 text-right text-2xl font-bold tabular-nums focus-visible:ring-0 focus-visible:border-transparent aria-invalid:ring-0 aria-invalid:border-transparent placeholder:text-muted-foreground placeholder:font-medium',
-            value ? toneClass : 'text-foreground',
-          )}
-        />
-        {onCurrencyClick ? (
+      {tap ? (
+        <>
           <button
             type="button"
-            data-testid="amount-currency-trigger"
-            onClick={onCurrencyClick}
-            disabled={disabled || currencyDisabled}
-            aria-label={currencyLabel ?? `${currency} ${symbol}`}
-            aria-haspopup="dialog"
-            className={cn(
-              'self-center inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-base font-semibold tabular-nums shrink-0 select-none cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-              currency !== 'VND'
-                ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
-                : 'bg-muted text-foreground hover:bg-muted/80',
-            )}
+            ref={tap.buttonRef}
+            data-testid={testId}
+            aria-label={tap.ariaLabel}
+            aria-expanded={tap.expanded}
+            disabled={disabled}
+            onClick={tap.onOpen}
+            className="flex-1 min-w-0 flex items-center justify-between gap-3 min-h-11 text-right cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span>{`${currency} ${symbol}`}</span>
-            <Icon name="chevronDown" size={14} />
+            {!tapHideLabel && (
+              <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
+                {label}
+              </span>
+            )}
+            <span
+              style={tap.valueStyle}
+              className={cn(
+                'fsl-amount fsl-amount--xl ml-auto min-w-0 truncate font-bold tabular-nums',
+                tapSize,
+                `fsl-amount--${tone}`,
+                value ? toneClass : 'text-muted-foreground font-medium',
+              )}
+            >
+              {tapText}
+            </span>
           </button>
-        ) : (
-          <span
-            aria-hidden="true"
-            className={cn(
-              'text-2xl font-bold tabular-nums shrink-0 select-none',
-              value ? toneClass : 'text-muted-foreground font-medium',
-            )}
+          {currencyControl}
+        </>
+      ) : (
+        <>
+          <Label
+            htmlFor={inputId}
+            className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
           >
-            {symbol}
-          </span>
-        )}
-      </div>
+            {label}
+          </Label>
+          <div className="flex items-baseline justify-end gap-1 flex-1 min-w-0">
+            <Input
+              id={inputId}
+              ref={inputRef}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label={label}
+              aria-invalid={isInvalid || undefined}
+              data-testid={inputTestId}
+              disabled={disabled}
+              value={value}
+              placeholder="0"
+              onFocus={onFocus}
+              onBlur={handleBlur}
+              onKeyDown={handleKeyDown}
+              onChange={(e) => {
+                const next = sanitizeValue ? sanitizeValue(e.target.value) : sanitizeAmountInput(e.target.value, currency);
+                if (next !== value) onChange?.(next);
+              }}
+              className={cn(
+                'h-11 min-h-11 border-0 shadow-none bg-transparent px-0 py-0 text-right text-2xl font-bold tabular-nums focus-visible:ring-0 focus-visible:border-transparent aria-invalid:ring-0 aria-invalid:border-transparent placeholder:text-muted-foreground placeholder:font-medium',
+                value ? toneClass : 'text-foreground',
+              )}
+            />
+            {currencyControl}
+          </div>
+        </>
+      )}
     </div>
   );
 }

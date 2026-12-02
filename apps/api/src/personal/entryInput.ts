@@ -1,5 +1,6 @@
 import { ApiError } from '@cc/api-util/errors';
 import { isValidQuantity, type EntryInput } from '@cc/core';
+import { parseEntryFx } from './entryFx';
 import { optionalTime, requireDate } from './validate';
 
 export function parseNote(v: unknown): string | null {
@@ -72,6 +73,7 @@ export function parseEntryInput(body: unknown): EntryInput {
     const categoryId = requireId(input.categoryId, 'Invalid categoryId');
     const amount = requirePositiveInt(input.amount, 'Invalid amount');
     const excludeFromReports = input.excludeFromReports ?? false;
+    const fx = parseEntryFx(input.fx);
 
     return {
       type: input.type,
@@ -83,10 +85,14 @@ export function parseEntryInput(body: unknown): EntryInput {
       note,
       tags,
       excludeFromReports,
+      ...(fx ? { fx } : {}),
     };
   }
 
   if (input.type === 'transfer') {
+    if (input.fx !== undefined && input.fx !== null) {
+      throw new ApiError('VALIDATION', 422, 'Invalid fx');
+    }
     const fromWalletId = requireId(input.fromWalletId, 'Invalid fromWalletId');
     const toWalletId = requireId(input.toWalletId, 'Invalid toWalletId');
     if (fromWalletId === toWalletId) {
@@ -114,6 +120,9 @@ export function parseEntryInput(body: unknown): EntryInput {
   }
 
   if (input.type === 'buy' || input.type === 'sell') {
+    if (input.fx !== undefined && input.fx !== null) {
+      throw new ApiError('VALIDATION', 422, 'Invalid fx');
+    }
     if (input.categoryId !== undefined && input.categoryId !== null) {
       throw new ApiError('VALIDATION', 422, 'Buy/sell cannot have categoryId');
     }

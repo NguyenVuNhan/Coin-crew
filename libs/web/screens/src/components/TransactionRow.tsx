@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import {
   assetQuantityLabel,
   formatMoney,
+  formatMoneyCode,
   type AssetView,
   type BookRow,
   type CategoryView,
@@ -205,6 +206,12 @@ export function TransactionRow({
       ? `\u2212${formattedAmount}`
       : `+${formattedAmount}`;
 
+  const fx = !isTrade ? entry.fx : undefined;
+  const amountTone: 'neutral' | 'danger' | 'success' = isTransfer
+    ? 'neutral'
+    : isExpense
+      ? 'danger'
+      : 'success';
   const amountToneClass = isTransfer
     ? 'text-foreground'
     : isExpense
@@ -220,7 +227,9 @@ export function TransactionRow({
   const isRecurring = entry.source === 'recurring';
   const ariaAmountText = isTrade
     ? `${isBuy ? '\u2212' : '+'}${formattedAmount}`
-    : signedText;
+    : fx
+      ? `${isTransfer ? '' : isExpense ? '\u2212' : '+'}${formatMoneyCode(Math.abs(fx.amount), fx.currency)}, ${fx.rateMode === 'total' ? '=' : '≈'} ${formattedAmount}`
+      : signedText;
   const ariaLabel = [
     title,
     ariaAmountText,
@@ -278,6 +287,31 @@ export function TransactionRow({
             <span>{isBuy ? '\u2212' : '+'}</span>
             <Amount value={Math.abs(entry.amount)} currency={entry.currency} tone="neutral" size="sm" />
           </span>
+        ) : fx ? (
+          <div className="fsl-tx-row__fx flex flex-col items-end">
+            <span
+              className={cn(
+                'fsl-tx-row__amount inline-flex items-baseline text-sm font-semibold tabular-nums whitespace-nowrap',
+                amountToneClass,
+              )}
+            >
+              {!isTransfer && <span>{isExpense ? '\u2212' : '+'}</span>}
+              <Amount
+                value={Math.abs(fx.amount)}
+                currency={fx.currency}
+                currencyDisplay="code"
+                tone={amountTone}
+                size="sm"
+              />
+            </span>
+            <Amount
+              value={Math.abs(entry.amount)}
+              currency={entry.currency}
+              approximate={fx.rateMode !== 'total'}
+              size="sm"
+              className="fsl-tx-row__wallet text-xs font-normal text-muted-foreground"
+            />
+          </div>
         ) : (
           <span
             className={cn(

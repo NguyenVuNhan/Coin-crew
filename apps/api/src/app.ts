@@ -10,6 +10,7 @@ import { deviceMiddleware } from '@cc/api-auth/device';
 import { accessRoutes } from './access/routes';
 import { tripRoutes } from './trips/routes';
 import { exchangeRateRoutes, type FxFetchFn } from './trips/exchangeRates';
+import { personalFxRoutes } from './personal/fxRates';
 import { locationRoutes } from './trips/locations';
 import { participantRoutes } from './participants/routes';
 import { joinRoutes } from './participants/join';
@@ -59,6 +60,7 @@ export function createApp(opts?: { fxFetch?: FxFetchFn }): Hono<AppBindings> {
   app.route('/api', accessRoutes());
   app.route('/api', tripRoutes());
   app.route('/api', exchangeRateRoutes(opts?.fxFetch));
+  app.route('/api', personalFxRoutes(opts?.fxFetch));
   app.route('/api', locationRoutes());
   app.route('/api', participantRoutes());
   app.route('/api', joinRoutes());

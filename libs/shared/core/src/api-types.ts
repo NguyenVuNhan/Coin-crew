@@ -336,7 +336,30 @@ export interface ExpenseSportMeta {
 
 export type ForeignCurrencyCode = Exclude<CurrencyCode, 'VND'>;
 export type FxRateMode = 'rate' | 'total';
-export type FxRateSource = 'online' | 'group' | 'manual';
+export type FxRateSource = 'online' | 'group' | 'manual' | 'last';
+
+export interface EntryFx {
+  currency: CurrencyCode;
+  amount: number;
+  rate: number;
+  rateMode: FxRateMode;
+  rateSource: FxRateSource;
+}
+
+export interface FxLastRatesResponse {
+  to: CurrencyCode;
+  used: CurrencyCode[];
+  rates: Record<string, { rate: number; at: string }>;
+}
+
+export interface PairRateResponse {
+  from: CurrencyCode;
+  to: CurrencyCode;
+  rate: number | null;
+  fetchedAt: string | null;
+  source: 'online' | 'unavailable';
+  stale: boolean;
+}
 
 export interface ExpenseFxShare {
   participantId: string;
@@ -878,6 +901,7 @@ export type EntryInput =
       note?: string | null;
       tags?: string[];
       excludeFromReports?: boolean;
+      fx?: EntryFx | null;
     }
   | {
       type: 'transfer';
@@ -923,6 +947,7 @@ export interface EntryView {
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;
+  fx?: EntryFx;
 }
 
 export interface EntriesResponse {
@@ -1018,6 +1043,7 @@ export interface SyncEntryRow {
   syncVersion: number;
   /** Set only on rows a recurring rule recorded. */
   ruleId?: string | null;
+  fx?: EntryFx;
 }
 
 export interface SyncLedgerRow {

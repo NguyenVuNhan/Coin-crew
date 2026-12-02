@@ -13,6 +13,7 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import type {
+  EntryFx,
   GroupRow,
   PersonalEntryType,
   SyncCursor,
@@ -21,6 +22,7 @@ import type {
   SyncResponse,
 } from '@cc/core';
 import { findLedger } from '../me/ledger';
+import { loadEntryFxMap } from './entryFx';
 import { computeGroupsKey } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
 import { loadLedgerRows } from './personRows';
@@ -166,22 +168,29 @@ export function syncRoutes(): Hono<AppBindings> {
     }
 
     const tagsByTx = new Map<string, string[]>();
+    let fxByTx = new Map<string, EntryFx>();
     if (entryRows.length > 0) {
       // D1 allows at most 100 bound parameters per query, so look tags up in chunks.
       const txIds = entryRows.map((e) => e.id);
-      const tagRows: { transactionId: string; tagId: string }[] = [];
-      for (let i = 0; i < txIds.length; i += TAG_CHUNK) {
-        const chunk = await db
-          .select({
-            transactionId: personalTransactionTags.transactionId,
-            tagId: personalTransactionTags.tagId,
-          })
-          .from(personalTransactionTags)
-          .where(inArray(personalTransactionTags.transactionId, txIds.slice(i, i + TAG_CHUNK)))
-          .orderBy(sql`${personalTransactionTags}.rowid asc`)
-          .all();
-        tagRows.push(...chunk);
-      }
+      const loadTags = async () => {
+        const tagRows: { transactionId: string; tagId: string }[] = [];
+        for (let i = 0; i < txIds.length; i += TAG_CHUNK) {
+          const chunk = await db
+            .select({
+              transactionId: personalTransactionTags.transactionId,
+              tagId: personalTransactionTags.tagId,
+            })
+            .from(personalTransactionTags)
+            .where(inArray(personalTransactionTags.transactionId, txIds.slice(i, i + TAG_CHUNK)))
+            .orderBy(sql`${personalTransactionTags}.rowid asc`)
+            .all();
+          tagRows.push(...chunk);
+        }
+        return tagRows;
+      };
+
+      const [tagRows, loadedFx] = await Promise.all([loadTags(), loadEntryFxMap(db, txIds)]);
+      fxByTx = loadedFx;
 
       for (const tr of tagRows) {
         const list = tagsByTx.get(tr.transactionId) ?? [];
@@ -190,27 +199,31 @@ export function syncRoutes(): Hono<AppBindings> {
       }
     }
 
-    const entries: SyncEntryRow[] = entryRows.map((r) => ({
-      id: r.id,
-      walletId: r.walletId,
-      type: r.type as PersonalEntryType,
-      amount: r.amount,
-      categoryId: r.categoryId ?? null,
-      assetId: r.assetId ?? null,
-      quantity: r.quantity ?? null,
-      transferId: r.transferId ?? null,
-      counterpartWalletId: r.counterpartWalletId ?? null,
-      date: r.date,
-      time: r.time ?? null,
-      note: r.note ?? null,
-      tagIds: tagsByTx.get(r.id) ?? [],
-      excludeFromReports: r.excludeFromReports === 1,
-      createdAt: r.createdAt,
-      syncVersion: r.syncVersion,
-      ...(r.source === 'recurring' && r.externalRef
-        ? { ruleId: r.externalRef.split(':')[0] || null }
-        : {}),
-    }));
+    const entries: SyncEntryRow[] = entryRows.map((r) => {
+      const fx = fxByTx.get(r.id);
+      return {
+        id: r.id,
+        walletId: r.walletId,
+        type: r.type as PersonalEntryType,
+        amount: r.amount,
+        categoryId: r.categoryId ?? null,
+        assetId: r.assetId ?? null,
+        quantity: r.quantity ?? null,
+        transferId: r.transferId ?? null,
+        counterpartWalletId: r.counterpartWalletId ?? null,
+        date: r.date,
+        time: r.time ?? null,
+        note: r.note ?? null,
+        tagIds: tagsByTx.get(r.id) ?? [],
+        excludeFromReports: r.excludeFromReports === 1,
+        createdAt: r.createdAt,
+        syncVersion: r.syncVersion,
+        ...(r.source === 'recurring' && r.externalRef
+          ? { ruleId: r.externalRef.split(':')[0] || null }
+          : {}),
+        ...(fx ? { fx } : {}),
+      };
+    });
 
     let removedIds: string[] = [];
     if (isFirstPage && !isReset) {

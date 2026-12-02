@@ -2421,6 +2421,20 @@ export const vi: Record<MessageKey, string> = {
   'fx.editRate': 'Sửa tỷ giá', // REVIEW
   'fx.setRate': 'Nhập tỷ giá', // REVIEW
   'fx.switchToVnd': 'Chuyển về VND', // REVIEW
+  'fx.unitRatePairLabel': 'Bao nhiêu {right} bằng 1 {left}?', // REVIEW
+  'fx.totalPairLabel': 'Hoặc nhập tổng bị trừ theo {code}', // REVIEW
+  'fx.totalPairPlaceholder': 'Ví dụ: 16,61', // REVIEW
+  'fx.overLimitPair': 'Số tiền {code} quá lớn. Kiểm tra lại số tiền hoặc tỷ giá.', // REVIEW
+  'fx.switchToWallet': 'Dùng {code}', // REVIEW
+  'fx.usedBefore': 'Đã dùng trước đây', // REVIEW
+  'fx.originLast': 'Tỷ giá lần trước của bạn', // REVIEW
+  'fx.ageToday': 'hôm nay', // REVIEW
+  'fx.ageDays': '{n} ngày trước', // REVIEW
+  'fx.ageMonths': '{n} tháng trước', // REVIEW
+  'fx.needRate': 'Nhập tỷ giá {code} để lưu.', // REVIEW
+  'fx.rateFarOff': 'Tỷ giá này khác xa mức thường gặp {rate}. Kiểm tra lại chiều quy đổi.', // REVIEW
+  'fx.ratePairSummary': '1 {left} = {rate} {right}', // REVIEW
+  'fx.ratePairApproxSummary': '1 {left} ≈ {rate} {right}', // REVIEW
   'fx.rateFactLabel': 'Tỷ giá', // REVIEW
   'fx.rateSummary': '1 {code} = {rate}', // REVIEW
   'fx.rateApproxSummary': '1 {code} ≈ {rate}', // REVIEW

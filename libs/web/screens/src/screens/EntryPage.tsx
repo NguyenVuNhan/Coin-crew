@@ -10,6 +10,7 @@ import {
   fixedCategory,
   formatMoney,
   formatQuantity,
+  isCurrencyCode,
   isLotAsset,
   parseQuantity,
   quantityInputDecimals,
@@ -31,6 +32,7 @@ import { currentMonthLocal, todayLocal } from '@cc/web-util/localDate';
 import { useIsMousePointer } from '@cc/web-util/media';
 import { Button } from '@cc/web-ui/components/Button';
 import { ApiClientError } from '@cc/web-data-access/client';
+import { fetchPairRate } from '@cc/web-data-access/exchangeRate';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
@@ -56,6 +58,7 @@ import {
   useCategories,
   useCreateEntry,
   useDeleteEntry,
+  useFxLastRates,
   useGroupSettings,
   useHoldings,
   usePersonalList,
@@ -89,11 +92,15 @@ import { defaultMonthlySchedule, formatDayMonth } from '../lib/scheduleWords';
 import {
   CaptureClue,
   CaptureRawSheet,
-  appendForeignNote,
-  estimateForeignToWallet,
-  formatForeignOriginal,
   isoToVnDateTime,
 } from '../components/inbox/CaptureClue';
+import {
+  CurrencyRateSheet,
+  type CurrencyRateProvider,
+  type CurrencyRateResult,
+} from '../components/CurrencyRateSheet';
+import { FxRateStrip } from '../components/FxRateStrip';
+import { useEntryFx } from './entry/useEntryFx';
 import { useEntryFold } from '../components/entryFold';
 import { FoldLine } from '../components/FoldLine';
 import { runFoldTransition } from '../components/foldTransition';
@@ -515,7 +522,7 @@ export function EntryPage(): JSX.Element {
   const [plannedAlreadyResolved, setPlannedAlreadyResolved] = useState(false);
   const [captureRawOpen, setCaptureRawOpen] = useState(false);
   const [restoredDismissedId, setRestoredDismissedId] = useState<string | null>(null);
-  const fxAmountAppliedRef = useRef(false);
+  const fx = useEntryFx();
   const [categoryError, setCategoryError] = useState(false);
   const [categoryRingActive, setCategoryRingActive] = useState(false);
   const [smallAmountConfirm, setSmallAmountConfirm] = useState<{
@@ -668,6 +675,7 @@ export function EntryPage(): JSX.Element {
     setIsTradeMode(isTrade);
 
     if (isTransfer) {
+      fx.reset();
       setEntryType('expense');
       if (entry.type === 'transfer_out') {
         setWalletId(entry.walletId);
@@ -685,6 +693,7 @@ export function EntryPage(): JSX.Element {
         }
       }
     } else if (isTrade) {
+      fx.reset();
       setEntryType(entry.type === 'sell' ? 'income' : 'expense');
       setWalletId(entry.walletId);
       setCategoryId(null);
@@ -694,7 +703,13 @@ export function EntryPage(): JSX.Element {
       setEntryType(entry.type === 'income' ? 'income' : 'expense');
       setWalletId(entry.walletId);
       setCategoryId(entry.categoryId);
-      setPrimaryExpr(formatKeypadValue(entry.amount, entry.currency));
+      if (entry.fx) {
+        fx.fromEntry(entry);
+        setPrimaryExpr(formatKeypadValue(entry.fx.amount, entry.fx.currency));
+      } else {
+        fx.reset();
+        setPrimaryExpr(formatKeypadValue(entry.amount, entry.currency));
+      }
     }
 
     const hhmm = entry.time && /^\d{2}:\d{2}/.test(entry.time) ? entry.time.slice(0, 5) : '00:00';
@@ -710,7 +725,7 @@ export function EntryPage(): JSX.Element {
     if (counterpartEntry) {
       setCounterpartAppliedId(entry.id);
     }
-  }, [isEdit, entry, counterpartEntry, initializedId]);
+  }, [isEdit, entry, counterpartEntry, initializedId, fx.fromEntry, fx.reset]);
 
   useEffect(() => {
     if (!isEdit || !entry || !counterpartEntry || counterpartAppliedId === entry.id) return;
@@ -864,31 +879,33 @@ export function EntryPage(): JSX.Element {
     setCategoryId(d.categoryId ?? null);
     setCategoryPicked(Boolean(d.categoryId));
 
-    if (foreignToWallet) {
-      setPrimaryExpr('');
-    } else if (d.amount !== null && d.amount > 0) {
-      setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+    if (foreignToWallet && d.currency && isCurrencyCode(d.currency)) {
+      fx.fromCapture(d, resolvedWallet);
+      if (d.amount !== null && d.amount > 0) {
+        setPrimaryExpr(formatKeypadValue(d.amount, d.currency));
+      } else {
+        setPrimaryExpr('');
+      }
     } else {
-      setPrimaryExpr('');
+      fx.reset();
+      if (d.amount !== null && d.amount > 0) {
+        setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
+      } else {
+        setPrimaryExpr('');
+      }
     }
 
     const { dateTime: vnDt } = isoToVnDateTime(d.occurredAt, captureItem.dueOn);
     setDateTime(vnDt);
 
     const baseNote = d.note ?? d.merchant ?? '';
-    if (foreignToWallet && d.amount !== null && d.amount > 0 && d.currency) {
-      const orig = formatForeignOriginal(d.amount, d.currency);
-      setNote(appendForeignNote(baseNote, orig));
-    } else {
-      setNote(baseNote);
-    }
+    setNote(baseNote);
 
     setTags(d.tags ?? []);
     setExcludeFromReports(false);
     setExcludeTouched(true);
-    fxAmountAppliedRef.current = false;
 
-    if (m.needsAmount || d.amount === null) {
+    if (d.amount === null || (!foreignToWallet && m.needsAmount)) {
       fold.open('amount');
       setKeypadOpen(true);
       setKeypadFocusToken((n) => n + 1);
@@ -903,6 +920,8 @@ export function EntryPage(): JSX.Element {
     activeWallets,
     initializedId,
     fold.open,
+    fx.fromCapture,
+    fx.reset,
   ]);
 
   const selectedWallet = useMemo(() => {
@@ -1006,7 +1025,19 @@ export function EntryPage(): JSX.Element {
     isTransferMode &&
     Boolean(fromWallet && toWallet && fromWallet.currency !== toWallet.currency);
 
-  const primaryCurrency: CurrencyCode = isLoanDebt ? 'VND' : (selectedWallet?.currency ?? 'VND');
+  const canUseFx =
+    !isTransferMode &&
+    !isTradeMode &&
+    !isLoanDebt &&
+    !isRuleEdit &&
+    !isDirectEdit &&
+    !(isPlannedConfirm && !isCaptureConfirm) &&
+    repeatValue === null;
+
+  const walletCurrency: CurrencyCode = isLoanDebt ? 'VND' : (selectedWallet?.currency ?? 'VND');
+  const isForeignEntry = canUseFx && fx.currency !== null && fx.currency !== walletCurrency;
+  const primaryCurrency: CurrencyCode =
+    isForeignEntry && fx.currency ? fx.currency : walletCurrency;
   const secondaryCurrency: CurrencyCode = otherWallet?.currency ?? 'VND';
 
   const activeCurrency: CurrencyCode =
@@ -1027,12 +1058,17 @@ export function EntryPage(): JSX.Element {
     if (isTransferMode && activeTransferField === 'secondary' && isDiffCurrencyTransfer) {
       setSecondaryExpr(next);
     } else {
+      fx.onAmountEdited();
       setPrimaryExpr(next);
     }
   };
 
   const primaryMinor = evaluateAmountExpression(primaryExpr, primaryCurrency);
   const secondaryMinor = evaluateAmountExpression(secondaryExpr, secondaryCurrency);
+  const fxWalletMinor = useMemo(
+    () => (isForeignEntry ? fx.convert(primaryMinor, walletCurrency) : primaryMinor),
+    [isForeignEntry, fx.convert, primaryMinor, walletCurrency],
+  );
   const activeMinor =
     isTransferMode && activeTransferField === 'secondary' && isDiffCurrencyTransfer
       ? secondaryMinor
@@ -1048,45 +1084,42 @@ export function EntryPage(): JSX.Element {
       : primaryMinor
     : null;
 
-  const captureDraft = captureItem?.capture?.draft ?? null;
-  const isCaptureForeign = Boolean(
-    isCaptureConfirm &&
-      captureDraft?.currency &&
-      selectedWallet &&
-      captureDraft.currency !== selectedWallet.currency,
-  );
-  const captureFxHistoryQuery = usePersonalList(
-    { walletId: selectedWallet?.id, recent: 20 },
-    { enabled: isCaptureForeign && Boolean(selectedWallet?.id) },
-  );
-  const captureFxEstimate = useMemo(() => {
-    if (!isCaptureForeign || !captureDraft || !selectedWallet) return null;
-    return estimateForeignToWallet({
-      foreignMinor: captureDraft.amount,
-      fromCurrency: captureDraft.currency,
-      toCurrency: selectedWallet.currency,
-      recentRows: captureFxHistoryQuery.data?.rows,
-      wallets: allWallets,
-    });
-  }, [isCaptureForeign, captureDraft, selectedWallet, captureFxHistoryQuery.data?.rows, allWallets]);
-  const captureForeignOriginal =
-    isCaptureForeign && captureDraft?.amount && captureDraft.currency
-      ? formatForeignOriginal(captureDraft.amount, captureDraft.currency)
-      : null;
-
-  useEffect(() => {
-    if (
-      !isCaptureForeign ||
-      !captureFxEstimate ||
-      !selectedWallet ||
-      fxAmountAppliedRef.current ||
-      primaryExpr !== ''
-    ) {
-      return;
+  const fxLastRatesQuery = useFxLastRates(walletCurrency, {
+    enabled: canUseFx && Boolean(selectedWallet) && (fx.sheetEverOpened || fx.currency !== null),
+  });
+  const fxRateProvider = useMemo<CurrencyRateProvider>(() => {
+    const rawRates = fxLastRatesQuery.data?.rates ?? {};
+    const remembered: Record<string, { rate: number; label?: string }> = {};
+    for (const [code, item] of Object.entries(rawRates)) {
+      const ms = Date.parse(item.at);
+      let label: string | undefined;
+      if (Number.isFinite(ms)) {
+        const days = Math.floor((Date.now() - ms) / 86_400_000);
+        if (days <= 0) label = t('fx.ageToday');
+        else if (days >= 60) label = t('fx.ageMonths', { n: Math.floor(days / 30) });
+        else label = t('fx.ageDays', { n: days });
+      }
+      remembered[code] = label ? { rate: item.rate, label } : { rate: item.rate };
     }
-    setPrimaryExpr(formatKeypadValue(captureFxEstimate.estimatedMinor, selectedWallet.currency));
-    fxAmountAppliedRef.current = true;
-  }, [isCaptureForeign, captureFxEstimate, selectedWallet, primaryExpr]);
+    return {
+      remembered,
+      pinned: fxLastRatesQuery.data?.used ?? [],
+      rememberedSource: 'last',
+      fetchOnline: (from) =>
+        fetchPairRate(from, walletCurrency).then((r) => ({ rate: r.rate, stale: r.stale })),
+    };
+  }, [fxLastRatesQuery.data, walletCurrency, t]);
+
+  const handleApplyCurrencyRate = useCallback(
+    (result: CurrencyRateResult) => {
+      setValidationError(null);
+      const { switchedToWallet } = fx.apply(result, walletCurrency);
+      if (switchedToWallet && isForeignEntry && fxWalletMinor !== null) {
+        setPrimaryExpr(formatKeypadValue(fxWalletMinor, walletCurrency));
+      }
+    },
+    [fx.apply, walletCurrency, isForeignEntry, fxWalletMinor],
+  );
 
   const isPlainNewEntry =
     !isEdit && !isPlannedConfirm && !isLoanDebt && !isTransferMode && !isTradeMode;
@@ -1111,6 +1144,7 @@ export function EntryPage(): JSX.Element {
   const canShareChi =
     !isRuleEdit &&
     !repeatValue &&
+    !isForeignEntry &&
     activeTab === 'expense' &&
     !isTransferMode &&
     !isTradeMode &&
@@ -1390,15 +1424,16 @@ export function EntryPage(): JSX.Element {
   }, [tags, isDirectEdit, tagsQuery.data?.tags, eventMatches, isEventOn, shouldRemoveEventTag]);
 
   const budgetDraftAmount = useMemo(() => {
-    if (primaryMinor === null || primaryMinor <= 0) return 0;
+    const walletMinor = isForeignEntry ? fxWalletMinor : primaryMinor;
+    if (walletMinor === null || walletMinor <= 0) return 0;
     if (canShareChi && quickSplit.chosen.size > 0 && ledger?.ownerPid) {
       if (!quickSplit.result?.ok) return 0;
       return (
         quickSplit.result.shares.find((s) => s.participantId === ledger.ownerPid)?.amount ?? 0
       );
     }
-    return primaryMinor;
-  }, [primaryMinor, canShareChi, quickSplit.chosen.size, quickSplit.result, ledger?.ownerPid]);
+    return walletMinor;
+  }, [isForeignEntry, fxWalletMinor, primaryMinor, canShareChi, quickSplit.chosen.size, quickSplit.result, ledger?.ownerPid]);
 
   const budgetDraft = useMemo<BudgetDraft | null>(() => {
     if (
@@ -1571,6 +1606,7 @@ export function EntryPage(): JSX.Element {
         setActiveTab('loan-debt');
         setIsTransferMode(false);
         setIsTradeMode(false);
+        fx.reset();
         setActiveTransferField('primary');
         setValidationError(null);
         setLoanTitleError(null);
@@ -1643,6 +1679,7 @@ export function EntryPage(): JSX.Element {
     runTransition(() => {
       setIsTransferMode(true);
       setIsTradeMode(false);
+      fx.reset();
       setCategoryId(null);
       setCategoryPicked(false);
       setServerOversellError(null);
@@ -1683,6 +1720,7 @@ export function EntryPage(): JSX.Element {
     runTransition(() => {
       setIsTradeMode(true);
       setIsTransferMode(false);
+      fx.reset();
       setActiveTransferField('primary');
       setCategoryId(null);
       setCategoryPicked(false);
@@ -2137,9 +2175,31 @@ export function EntryPage(): JSX.Element {
         triggerCategoryError();
         return;
       }
-      const amountToSave =
+      const rawPrimaryMinor =
         confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
-      if (!confirmedOverride && selectedWallet.currency === 'VND' && amountToSave >= 1 && amountToSave <= 999) {
+      let amountToSave = rawPrimaryMinor;
+      let fxInput: ReturnType<typeof fx.toInput> = null;
+      if (isForeignEntry) {
+        if (fx.rate === null) {
+          setValidationError(ownError(t('fx.needRate', { code: fx.currency ?? walletCurrency })));
+          fx.openSheet('rate');
+          return;
+        }
+        const converted = fx.convert(rawPrimaryMinor, selectedWallet.currency);
+        if (converted === null) {
+          setValidationError(
+            ownError(
+              selectedWallet.currency === 'VND'
+                ? t('fx.form.overLimit')
+                : t('fx.overLimitPair', { code: selectedWallet.currency }),
+            ),
+          );
+          return;
+        }
+        amountToSave = converted;
+        fxInput = fx.toInput(rawPrimaryMinor);
+      }
+      if (!confirmedOverride && !isForeignEntry && selectedWallet.currency === 'VND' && amountToSave >= 1 && amountToSave <= 999) {
         setSmallAmountConfirm({ minor: amountToSave, target: 'primary' });
         return;
       }
@@ -2147,6 +2207,7 @@ export function EntryPage(): JSX.Element {
         !isEdit &&
         !isPlannedConfirm &&
         !confirmedOverride &&
+        !isForeignEntry &&
         selectedWallet.currency !== 'VND' &&
         !foreignConfirmedRef.current
       ) {
@@ -2255,6 +2316,7 @@ export function EntryPage(): JSX.Element {
           type: entryType,
           walletId: selectedWallet.id,
           amount: amountToSave,
+          ...(fxInput ? { fx: fxInput } : {}),
           categoryId: effectiveCategoryId,
           date,
           time,
@@ -2530,6 +2592,9 @@ export function EntryPage(): JSX.Element {
       const pickedWallet = allWallets.find((w) => w.id === pickedId);
       if (pickedWallet && pickedWallet.kind !== 'investment') {
         setIsTradeMode(false);
+      }
+      if (canUseFx && fx.currency !== null && pickedWallet && pickedWallet.currency !== walletCurrency) {
+        fx.onWalletCurrencyChange(pickedWallet.currency);
       }
       setServerOversellError(null);
       nextSelected = pickedWallet;
@@ -2878,42 +2943,48 @@ export function EntryPage(): JSX.Element {
                   testId="amount-display"
                   inputTestId="amount-input"
                   disabled={hasArchivedWallet}
+                  onCurrencyClick={canUseFx ? () => fx.openSheet('currency') : undefined}
+                  isForeign={isForeignEntry}
+                  currencyDisabled={hasArchivedWallet || isSaving}
+                  currencyLabel={t('fx.form.currencyButton', {
+                    currency: `${primaryCurrency} ${CURRENCIES[primaryCurrency].symbol}`,
+                  })}
                   onFocus={() => setActiveTransferField('primary')}
                   onChange={(next) => {
                     setActiveTransferField('primary');
                     announceSoon(() => spokenAmountRef.current);
                     setValidationError(null);
+                    fx.onAmountEdited();
                     setPrimaryExpr(next);
                   }}
                   onDone={() => handleFieldDone('primary')}
                 />
               ) : (
-                <button
-                  type="button"
-                  ref={primaryButtonRef}
-                  data-testid="amount-display"
-                  aria-label={t('personalEntry.amountLabel', { amount: primaryAmountText })}
-                  aria-expanded={keypadOpen && (!isDiffCurrencyTransfer || activeTransferField === 'primary')}
-                  onClick={() => {
-                    setActiveTransferField('primary');
-                    setKeypadOpen(true);
-                    setKeypadFocusToken((n) => n + 1);
+                <AmountField
+                  label={t('personalEntry.amountBoxLabel')}
+                  value={primaryExpr}
+                  currency={primaryCurrency}
+                  tone={displayTone}
+                  testId="amount-display"
+                  disabled={hasArchivedWallet}
+                  onCurrencyClick={canUseFx ? () => fx.openSheet('currency') : undefined}
+                  isForeign={isForeignEntry}
+                  currencyDisabled={hasArchivedWallet || isSaving}
+                  currencyLabel={t('fx.form.currencyButton', {
+                    currency: `${primaryCurrency} ${CURRENCIES[primaryCurrency].symbol}`,
+                  })}
+                  tap={{
+                    onOpen: () => {
+                      setActiveTransferField('primary');
+                      setKeypadOpen(true);
+                      setKeypadFocusToken((n) => n + 1);
+                    },
+                    expanded: keypadOpen && (!isDiffCurrencyTransfer || activeTransferField === 'primary'),
+                    ariaLabel: t('personalEntry.amountLabel', { amount: primaryAmountText }),
+                    buttonRef: primaryButtonRef,
+                    valueStyle: { viewTransitionName: 'entry-amt' },
                   }}
-                  className={cn(
-                    'w-full rounded-xl bg-card border-0 px-4 py-3 flex items-center justify-between gap-3 min-h-16 cursor-pointer text-right',
-                    keypadOpen && (!isDiffCurrencyTransfer || activeTransferField === 'primary') && 'ring-2 ring-primary',
-                  )}
-                >
-                  <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
-                    {t('personalEntry.amountBoxLabel')}
-                  </span>
-                  <span
-                    className="flex flex-col items-end tabular-nums min-w-0"
-                    style={!isMousePointer ? { viewTransitionName: 'entry-amt' } : undefined}
-                  >
-                    {renderAmountValue(primaryExpr, primaryCurrency, primaryMinor, displayTone)}
-                  </span>
-                </button>
+                />
               )}
 
               {!isMousePointer &&
@@ -3007,29 +3078,34 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
-            {isCaptureForeign && captureForeignOriginal && selectedWallet && (
-              <div
-                data-testid="capture-fx-estimate"
-                className="fsl-capture-fx rounded-xl bg-warning-soft text-warning-foreground px-3.5 py-2.5 text-sm flex flex-col gap-1"
-              >
-                {captureFxEstimate ? (
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <span>{t('inbox.fxEstimate', { original: captureForeignOriginal })}:</span>
-                    <Amount
-                      value={captureFxEstimate.estimatedMinor}
-                      currency={selectedWallet.currency}
-                      size="sm"
-                      tone="neutral"
-                      className="text-warning-foreground"
-                    />
-                  </span>
-                ) : (
-                  <span>
-                    {t('inbox.fxNoRate', {
-                      original: captureForeignOriginal,
-                      currency: selectedWallet.currency,
-                    })}
-                  </span>
+            {isForeignEntry && fx.currency && (
+              <div className="flex flex-col gap-1.5">
+                <FxRateStrip
+                  currency={fx.currency}
+                  rate={fx.rate}
+                  vndTotal={fxWalletMinor}
+                  targetCurrency={walletCurrency}
+                  bankTotal={fx.rateMode === 'total' && fx.lockedTotal !== null}
+                  disabled={hasArchivedWallet || isSaving}
+                  onClick={() => fx.openSheet('rate')}
+                />
+                <p
+                  data-testid="fx-lock-released"
+                  role="status"
+                  className={cn(fx.lockReleased ? 'm-0 px-1 text-sm text-muted-foreground' : 'sr-only')}
+                >
+                  {fx.lockReleased ? t('fx.form.lockReleased') : null}
+                </p>
+                {primaryMinor !== null && fx.rate !== null && fxWalletMinor === null && (
+                  <div
+                    data-testid="fx-over-limit"
+                    role="alert"
+                    className="fsl-field-error px-1 text-sm text-danger"
+                  >
+                    {walletCurrency === 'VND'
+                      ? t('fx.form.overLimit')
+                      : t('fx.overLimitPair', { code: walletCurrency })}
+                  </div>
                 )}
               </div>
             )}
@@ -3583,7 +3659,15 @@ export function EntryPage(): JSX.Element {
                         <RepeatField
                           date={dateTime.split('T')[0] || todayLocal()}
                           value={repeatValue}
-                          onChange={setRepeatValue}
+                          onChange={(next) => {
+                            setRepeatValue(next);
+                            if (next !== null && isForeignEntry) {
+                              if (fxWalletMinor !== null) {
+                                setPrimaryExpr(formatKeypadValue(fxWalletMinor, walletCurrency));
+                              }
+                              fx.reset();
+                            }
+                          }}
                           isBuy={isBuyMode}
                           allowNone={!isRuleEdit}
                         />
@@ -3802,6 +3886,23 @@ export function EntryPage(): JSX.Element {
         }
         onPick={handleWalletPick}
       />
+      {canUseFx && selectedWallet && (
+        <CurrencyRateSheet
+          open={fx.sheet !== null}
+          initialStep={fx.sheet ?? 'currency'}
+          onClose={fx.closeSheet}
+          targetCurrency={walletCurrency}
+          rateProvider={fxRateProvider}
+          currency={primaryCurrency}
+          foreignMinor={isForeignEntry ? primaryMinor : null}
+          amountText={primaryExpr}
+          rate={fx.rate}
+          rateMode={fx.rateMode}
+          rateSource={fx.rateSource}
+          lockedTargetTotal={fx.lockedTotal}
+          onApply={handleApplyCurrencyRate}
+        />
+      )}
       {isLoanDebt && (
         <>
           <DanhMucSheet

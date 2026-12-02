@@ -6,6 +6,7 @@ import {
   personalAssets,
   personalCategories,
   personalTags,
+  personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
   personalWallets,
@@ -29,7 +30,10 @@ import {
   vndTotal,
   type CountedRow,
   type CurrencyCode,
+  type EntryFx,
   type EntryView,
+  type FxRateMode,
+  type FxRateSource,
   type GroupRow,
   type ListQuery,
   type ListResponse,
@@ -292,31 +296,61 @@ export function listRoutes(): Hono<AppBindings> {
         .all();
 
       const tagsByTx = new Map<string, string[]>();
+      const fxByTx = new Map<string, EntryFx>();
       if (entryRows.length > 0) {
         const entryIdSet = new Set(entryRows.map((e) => e.id));
-        const tagRows = await db
-          .select({
-            transactionId: personalTransactionTags.transactionId,
-            name: personalTags.name,
-          })
-          .from(personalTransactionTags)
-          .innerJoin(
-            personalTransactions,
-            eq(personalTransactions.id, personalTransactionTags.transactionId),
-          )
-          .innerJoin(
-            personalTags,
-            eq(personalTags.id, personalTransactionTags.tagId),
-          )
-          .where(and(...conditions))
-          .orderBy(sql`${personalTransactionTags}.rowid asc`)
-          .all();
+        const [tagRows, fxRows] = await Promise.all([
+          db
+            .select({
+              transactionId: personalTransactionTags.transactionId,
+              name: personalTags.name,
+            })
+            .from(personalTransactionTags)
+            .innerJoin(
+              personalTransactions,
+              eq(personalTransactions.id, personalTransactionTags.transactionId),
+            )
+            .innerJoin(
+              personalTags,
+              eq(personalTags.id, personalTransactionTags.tagId),
+            )
+            .where(and(...conditions))
+            .orderBy(sql`${personalTransactionTags}.rowid asc`)
+            .all(),
+          db
+            .select({
+              transactionId: personalTransactionFx.transactionId,
+              currency: personalTransactionFx.currency,
+              amount: personalTransactionFx.amount,
+              rate: personalTransactionFx.rate,
+              rateMode: personalTransactionFx.rateMode,
+              rateSource: personalTransactionFx.rateSource,
+            })
+            .from(personalTransactionFx)
+            .innerJoin(
+              personalTransactions,
+              eq(personalTransactions.id, personalTransactionFx.transactionId),
+            )
+            .where(and(...conditions))
+            .all(),
+        ]);
 
         for (const tr of tagRows) {
           if (!entryIdSet.has(tr.transactionId)) continue;
           const list = tagsByTx.get(tr.transactionId) ?? [];
           list.push(tr.name);
           tagsByTx.set(tr.transactionId, list);
+        }
+
+        for (const fr of fxRows) {
+          if (!entryIdSet.has(fr.transactionId)) continue;
+          fxByTx.set(fr.transactionId, {
+            currency: fr.currency as CurrencyCode,
+            amount: fr.amount,
+            rate: fr.rate,
+            rateMode: fr.rateMode as FxRateMode,
+            rateSource: fr.rateSource as FxRateSource,
+          });
         }
       }
 
@@ -329,6 +363,7 @@ export function listRoutes(): Hono<AppBindings> {
           entrySource === "recurring" && r.externalRef
             ? r.externalRef.split(":")[0] || null
             : null;
+        const fx = fxByTx.get(r.id);
         const entry: EntryView = {
           id: r.id,
           walletId: r.walletId,
@@ -347,6 +382,7 @@ export function listRoutes(): Hono<AppBindings> {
           excludeFromReports: Boolean(r.excludeFromReports),
           source: entrySource,
           ...(ruleId ? { ruleId } : {}),
+          ...(fx ? { fx } : {}),
           beforeStart: isBeforeStart(
             { date: r.date },
             { startDate: wallet.startDate },

@@ -97,6 +97,7 @@ export function listFromCopy(
       excludeFromReports: r.excludeFromReports,
       source: r.ruleId ? 'recurring' : 'manual',
       ...(r.ruleId ? { ruleId: r.ruleId } : {}),
+      ...(r.fx ? { fx: r.fx } : {}),
       beforeStart: isBeforeStart({ date: r.date }, { startDate: wallet.startDate }),
       createdAt: r.createdAt,
     };

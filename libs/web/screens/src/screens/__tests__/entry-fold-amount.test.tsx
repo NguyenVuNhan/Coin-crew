@@ -190,7 +190,7 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     await user.click(folded);
     expect(await screen.findByTestId('amount-display')).toBeInTheDocument();
     expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();
-    expect(screen.getByTestId('amount-display')).toHaveTextContent('120.000₫');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('120.000');
   });
 
   it('keeps the top wallet row visible above entry-fold-amount without duplicating it on the folded line', async () => {
@@ -309,7 +309,7 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     await user.keyboard('{Escape}');
 
     const amountDisplay = await screen.findByTestId('amount-display');
-    expect(amountDisplay).toHaveTextContent('120.000₫');
+    expect(amountDisplay).toHaveTextContent('120.000');
     expect(amountDisplay).toHaveFocus();
     expect(screen.getByTestId('category-grid')).toBeInTheDocument();
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
