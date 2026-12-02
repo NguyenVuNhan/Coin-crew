@@ -44,7 +44,7 @@ export function Skeleton({
 
   return (
     <div
-      className={cn('fsl-skeleton', 'animate-pulse bg-muted', radiusClass, className)}
+      className={cn('fsl-skeleton', 'animate-pulse motion-reduce:animate-none bg-muted', radiusClass, className)}
       style={computedStyle}
       aria-hidden="true"
     />

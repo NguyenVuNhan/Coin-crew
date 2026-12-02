@@ -75,6 +75,13 @@ export function tripRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
 
+    if (body.multiCurrency !== undefined && typeof body.multiCurrency !== 'boolean') {
+      throw new ApiError('VALIDATION', 422, 'Invalid request');
+    }
+    if (body.multiCurrency === true && preset !== 'trip') {
+      throw new ApiError('VALIDATION', 422, 'Invalid request');
+    }
+
     if (body.myGender !== undefined && body.myGender !== null && body.myGender !== 'M' && body.myGender !== 'F') {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
@@ -214,6 +221,7 @@ export function tripRoutes(): Hono<AppBindings> {
       name,
       preset,
       currency: 'VND',
+      multiCurrency: body.multiCurrency ? 1 : 0,
       fewestTransfers: 0,
       // New groups round transfers to 1.000₫; existing groups keep their setting (rewrite spec §4.7).
       roundTransfers: 1,
@@ -647,22 +655,25 @@ export function tripRoutes(): Hono<AppBindings> {
       fewestTransfers?: unknown;
       roundTransfers?: unknown;
       ratingsEnabled?: unknown;
+      multiCurrency?: unknown;
       theme?: unknown;
     }>(c);
     const hasFewest = body?.fewestTransfers !== undefined;
     const hasRound = body?.roundTransfers !== undefined;
     const hasRatings = body?.ratingsEnabled !== undefined;
+    const hasMultiCurrency = body?.multiCurrency !== undefined;
     const hasTheme = body?.theme !== undefined;
 
     if (
       !body ||
       typeof body !== 'object' ||
-      (!hasFewest && !hasRatings && !hasRound && !hasTheme) ||
+      (!hasFewest && !hasRatings && !hasRound && !hasMultiCurrency && !hasTheme) ||
       (hasFewest && typeof body.fewestTransfers !== 'boolean') ||
       (hasRatings && typeof body.ratingsEnabled !== 'boolean') ||
       (hasRound && typeof body.roundTransfers !== 'boolean') ||
+      (hasMultiCurrency && typeof body.multiCurrency !== 'boolean') ||
       (hasTheme && body.theme !== null && !isThemeId(body.theme)) ||
-      (hasTheme && (hasFewest || hasRound || hasRatings || Object.keys(body).length > 1))
+      (hasTheme && (hasFewest || hasRound || hasRatings || hasMultiCurrency || Object.keys(body).length > 1))
     ) {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
@@ -674,6 +685,12 @@ export function tripRoutes(): Hono<AppBindings> {
       ensure(actor, 'manage_ratings');
     }
     if (hasFewest || hasRound) {
+      ensure(actor, 'set_fewest');
+    }
+    if (hasMultiCurrency) {
+      if (actor.trip.preset !== 'trip') {
+        throw new ApiError('FORBIDDEN', 403, 'Multi-currency is only for travel groups.');
+      }
       ensure(actor, 'set_fewest');
     }
     if (hasTheme) {
@@ -688,6 +705,7 @@ export function tripRoutes(): Hono<AppBindings> {
     if (hasFewest) patchSet.fewestTransfers = body.fewestTransfers ? 1 : 0;
     if (hasRound) patchSet.roundTransfers = body.roundTransfers ? 1 : 0;
     if (hasRatings) patchSet.ratingsEnabled = body.ratingsEnabled ? 1 : 0;
+    if (hasMultiCurrency) patchSet.multiCurrency = body.multiCurrency ? 1 : 0;
     if (hasTheme) patchSet.theme = body.theme as string | null;
 
     const updateQuery = db
@@ -697,15 +715,18 @@ export function tripRoutes(): Hono<AppBindings> {
 
     const action = hasTheme
       ? 'theme_changed'
-      : hasRound && !hasFewest && !hasRatings
+      : hasRound && !hasFewest && !hasRatings && !hasMultiCurrency
         ? 'round_transfers_changed'
-        : hasRatings && !hasFewest && !hasRound
+        : hasRatings && !hasFewest && !hasRound && !hasMultiCurrency
           ? 'ratings_changed'
-          : 'fewest_changed';
+          : hasMultiCurrency && !hasFewest && !hasRound && !hasRatings
+            ? 'multi_currency_changed'
+            : 'fewest_changed';
     const details: Record<string, unknown> = {};
     if (hasRatings) details.ratingsEnabled = body.ratingsEnabled as boolean;
     if (hasFewest) details.fewestTransfers = body.fewestTransfers as boolean;
     if (hasRound) details.roundTransfers = body.roundTransfers as boolean;
+    if (hasMultiCurrency) details.multiCurrency = body.multiCurrency as boolean;
     if (hasTheme) details.theme = body.theme as string | null;
 
     await commitTripWrite(db, tripId, [updateQuery], {

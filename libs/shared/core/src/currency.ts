@@ -135,6 +135,21 @@ export function formatMoney(minor: number, code: CurrencyCode): string {
   return `${sign}${whole},${frac} ${info.symbol}`;
 }
 
+/**
+ * Like `formatMoney`, but a foreign currency is named by its ISO code (`61,67 CNY`, `1.200 JPY`),
+ * since symbols clash (CNY and JPY are both ¥). VND keeps its symbol: `668.450₫`.
+ */
+export function formatMoneyCode(minor: number, code: CurrencyCode): string {
+  if (code === 'VND') return formatMoney(minor, code);
+  const sign = minor < 0 ? '-' : '';
+  const abs = Math.abs(Math.trunc(minor));
+  if (CURRENCIES[code].decimals === 0) {
+    return `${sign}${String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} ${code}`;
+  }
+  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${sign}${whole},${String(abs % 100).padStart(2, '0')} ${code}`;
+}
+
 const SUFFIX_ZEROS = { k: 3, tr: 6 } as const;
 
 function parseIntegerAmount(input: string, max: number, allowSuffixes: boolean): number | null {

@@ -1,4 +1,4 @@
-import { formatVnd, type ActivityItem, type TripView } from '@cc/core';
+import { formatMoneyCode, formatVnd, isForeignCurrencyCode, type ActivityItem, type TripView } from '@cc/core';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { t as translate } from '@cc/web-i18n';
 import { formatDay } from './time';
@@ -40,8 +40,12 @@ export function activityLine(
       case 'expense_added':
       case 'expense_edited': {
         const description = text(d.description);
-        const amount = money(d.amount);
-        if (!description || !amount) return null;
+        const vnd = money(d.amount);
+        if (!description || !vnd) return null;
+        const amount =
+          isForeignCurrencyCode(d.fxCurrency) && typeof d.fxAmount === 'number' && Number.isSafeInteger(d.fxAmount) && d.fxAmount > 0
+            ? `${formatMoneyCode(d.fxAmount, d.fxCurrency)} (≈ ${vnd})`
+            : vnd;
         if (item.action === 'expense_added' && d.paidFromFund === true) return t('activity.fundExpenseAdded', { actor, description, amount });
         return t(item.action === 'expense_added' ? 'activity.expenseAdded' : 'activity.expenseEdited', { actor, description, amount });
       }
@@ -137,6 +141,10 @@ export function activityLine(
       case 'ratings_changed': {
         if (typeof d.ratingsEnabled !== 'boolean') return null;
         return t(d.ratingsEnabled ? 'activity.ratingsEnabled' : 'activity.ratingsDisabled', { actor });
+      }
+      case 'multi_currency_changed': {
+        if (typeof d.multiCurrency !== 'boolean') return null;
+        return t(d.multiCurrency ? 'activity.multiCurrencyEnabled' : 'activity.multiCurrencyDisabled', { actor });
       }
       default:
         return null;

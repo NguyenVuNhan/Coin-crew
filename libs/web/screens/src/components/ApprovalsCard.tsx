@@ -1,5 +1,5 @@
 import { useId, useState, type JSX } from 'react';
-import { formatVnd, parseVnd, payerLabel, rowSlots, type Approval, type TripView } from '@cc/core';
+import { formatMoneyCode, formatVnd, parseVnd, payerLabel, rowSlots, type Approval, type TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '@cc/web-i18n';
 import { ApiClientError } from '@cc/web-data-access/client';
@@ -9,6 +9,7 @@ import { useOpenDetails } from '../lib/detailsNav';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { ExpensePaymentsApproval } from './ExpensePaymentsApproval';
+import { fxRateText } from './FxRateStrip';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 
@@ -22,6 +23,11 @@ function ExpenseApproval({ view, expenseId, switching }: { view: TripView; expen
   const e = view.expenses.find((x) => x.id === expenseId);
   if (!e) return null;
 
+  const fx = e.meta?.fx;
+  // A foreign expense names what was paid, the VND it comes to and the rate, so the approver can check it.
+  const amountText = fx
+    ? `${formatMoneyCode(fx.amount, fx.currency)} (${fx.rateMode === 'total' ? '' : '≈ '}${formatVnd(e.amount)}, ${fxRateText(t, fx.currency, fx.rate)})`
+    : formatVnd(e.amount);
   const pendingId = [e.payerId, ...e.shares.map((s) => s.participantId)].find(
     (id) => view.people.find((p) => p.id === id)?.status === 'pending',
   );
@@ -45,7 +51,7 @@ function ExpenseApproval({ view, expenseId, switching }: { view: TripView; expen
         <span className="fsl-approval__sub m-0 block text-sm font-normal text-muted-foreground">
           {t('approvals.addedBy', {
             name: nameOf(view, e.createdById),
-            amount: formatVnd(e.amount),
+            amount: amountText,
             split: splitText(e, t),
           })}
         </span>

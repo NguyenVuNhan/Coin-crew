@@ -32,3 +32,4 @@ export * from './events';
 
 export * from './recurring';
 export * from './capture';
+export * from './fx';
