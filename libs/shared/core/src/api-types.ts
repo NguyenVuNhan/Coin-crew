@@ -8,7 +8,7 @@ import type {
   LoanRateEntry,
   LoanState,
 } from './contractLoan';
-import type { ScheduleRow } from './contractLoanSchedule';
+import type { LoanEndLump, ScheduleRow } from './contractLoanSchedule';
 import type { LoanPlanKey, LoanPlanView, SpareMonth } from './contractLoanPlan';
 
 export type ApiErrorCode =
@@ -1683,6 +1683,7 @@ export interface ContractLoanView extends ContractLoanBase {
   upcoming: ContractLoanUpcomingItem[];
   schedule: ScheduleRow[];
   payments: ContractLoanPaymentView[];
+  endLump: LoanEndLump | null;
 }
 
 export interface ContractLoansResponse {

@@ -25,6 +25,11 @@ export interface ExtraPrincipal {
   amount: number;
 }
 
+export interface LoanEndLump {
+  date: string;
+  amount: number;
+}
+
 const DAY_MS = 86_400_000;
 
 function parts(date: string): [number, number, number] {
@@ -172,7 +177,28 @@ export function buildSchedule(
       }
     }
 
-    const interest = periodInterest(tEff, periodChanges, prevDate, date);
+    let interest: number;
+    if (i === 0 && rateBumpMicro === 0 && state.nextInterestDate === date) {
+      if (extraApplied === 0) {
+        interest = state.nextInterestEstimate;
+      } else {
+        const baseRem = periodInterest(
+          tEff,
+          [{ date: today, principalLeft: balance }],
+          today,
+          date,
+        );
+        const newRem = periodInterest(
+          tEff,
+          [{ date: today, principalLeft: balance }, ...periodChanges.slice(1)],
+          today,
+          date,
+        );
+        interest = Math.max(0, state.nextInterestEstimate - (baseRem - newRem));
+      }
+    } else {
+      interest = periodInterest(tEff, periodChanges, prevDate, date);
+    }
     const balAfterExtra = runningBal;
 
     let schedPrincipal = 0;
@@ -284,4 +310,35 @@ export function compareSchedules(
   }
 
   return { interestSaved, monthsSooner, endDate };
+}
+
+/**
+ * Principal lump still owed on `t.endDate` under `schedule`, or `null` if the loan is paid
+ * off smoothly (or early) without a balloon on the end date.
+ */
+export function scheduleEndLump(
+  t: ContractLoanTerms,
+  schedule: ScheduleRow[],
+): LoanEndLump | null {
+  if (schedule.length === 0) return null;
+  const last = schedule[schedule.length - 1]!;
+  if (last.principal <= 0 || last.date !== t.endDate) return null;
+
+  if (t.principalMode === 'free') {
+    if (schedule.length === 1) {
+      return { date: last.date, amount: last.principal };
+    }
+    const prevPrincipal = schedule[schedule.length - 2]!.principal;
+    if (prevPrincipal === 0 || last.principal > prevPrincipal) {
+      return { date: last.date, amount: last.principal };
+    }
+    return null;
+  }
+
+  if (schedule.length === 1) return null;
+  const prevPrincipal = schedule[schedule.length - 2]!.principal;
+  if (prevPrincipal === 0 || last.principal > Math.round(prevPrincipal * 1.5)) {
+    return { date: last.date, amount: last.principal };
+  }
+  return null;
 }

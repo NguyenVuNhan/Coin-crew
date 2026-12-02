@@ -528,4 +528,120 @@ describe('buildLoanPlans', () => {
     expect(fastestInterestDates.interestSaved).toBeGreaterThan(0);
     expect(fastestMonthly.totalInterest).toBeLessThan(fastestInterestDates.totalInterest);
   });
+
+  it('finalLump reports end-date balloon for free-principal plans and null when paid off early or amortising', () => {
+    const today = '2026-12-02';
+    const freeLoan = makeLoan(
+      'free-main',
+      {
+        principal: 2_600_000_000,
+        startDate: '2025-12-25',
+        endDate: '2045-12-25',
+        interest: { kind: 'yearly', mmdd: '12-25' },
+        principalMode: 'free',
+        rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      },
+      today,
+    );
+
+    const plans = buildLoanPlans({
+      loans: [freeLoan],
+      today,
+      available: 16_000_000,
+      comfortablePct: 50,
+      custom: null,
+      payExtra: 'interest_dates',
+      fundAvailable: 310_000_000,
+    });
+    const contract = plans.find((p) => p.key === 'contract')!;
+    const comfortable = plans.find((p) => p.key === 'comfortable')!;
+    const fastest = plans.find((p) => p.key === 'fastest')!;
+
+    expect(contract.finalLump).toEqual({ date: '2045-12-25', amount: 2_600_000_000 });
+    expect(comfortable.finalLump).not.toBeNull();
+    expect(comfortable.finalLump!.date).toBe('2045-12-25');
+    expect(comfortable.finalLump!.amount).toBeGreaterThan(0);
+    expect(comfortable.finalLump!.amount).toBeLessThan(2_600_000_000);
+    // Fastest (16M/mo = 192M/yr) pays off 2.6B well before 2045-12-25 -> no end-date lump
+    expect(fastest.endDate < '2045-12-25').toBe(true);
+    expect(fastest.finalLump).toBeNull();
+
+    // Equal-principal amortising loan has no end-date balloon
+    const equalLoan = makeLoan(
+      'eq-loan',
+      {
+        principal: 240_000_000,
+        startDate: '2026-01-25',
+        endDate: '2028-01-25',
+        interest: { kind: 'monthly', day: 25 },
+        principalMode: 'equal',
+        rates: [{ fromDate: '2026-01-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      },
+      '2026-01-25',
+    );
+    const equalPlans = buildLoanPlans({
+      loans: [equalLoan],
+      today: '2026-01-25',
+      available: 20_000_000,
+      comfortablePct: 50,
+      custom: null,
+      payExtra: 'interest_dates',
+    });
+    for (const p of equalPlans) {
+      expect(p.finalLump).toBeNull();
+    }
+  });
+
+  it('fundAvailable covers required payments before comparing against available', () => {
+    const today = '2026-12-02';
+    const loan = makeLoan(
+      'yearly-247m',
+      {
+        principal: 2_600_000_000,
+        startDate: '2025-12-25',
+        endDate: '2045-12-25',
+        interest: { kind: 'yearly', mmdd: '12-25' },
+        principalMode: 'free',
+        rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }], // 9.5% -> 247M/yr
+      },
+      today,
+    );
+
+    const available = 16_000_000;
+
+    // 310M fund covers the full 247M yearly interest -> short = 0, coveredByFund = 247M
+    const fullCover = buildLoanPlans({
+      loans: [loan],
+      today,
+      available,
+      comfortablePct: 50,
+      custom: null,
+      payExtra: 'interest_dates',
+      fundAvailable: 310_000_000,
+    });
+    for (const plan of fullCover) {
+      const dec = plan.months.find((m) => m.month === '2026-12')!;
+      expect(dec.required).toBe(247_000_000);
+      expect(dec.coveredByFund).toBe(247_000_000);
+      expect(dec.short).toBe(0);
+    }
+
+    // 100M fund covers 100M -> short = 247M - 100M - 16M = 131M
+    const partialCover = buildLoanPlans({
+      loans: [loan],
+      today,
+      available,
+      comfortablePct: 50,
+      custom: null,
+      payExtra: 'interest_dates',
+      fundAvailable: 100_000_000,
+    });
+    for (const plan of partialCover) {
+      const dec = plan.months.find((m) => m.month === '2026-12')!;
+      expect(dec.required).toBe(247_000_000);
+      expect(dec.coveredByFund).toBe(100_000_000);
+      expect(dec.short).toBe(247_000_000 - 100_000_000 - available);
+      expect(dec.extra).toBe(0);
+    }
+  });
 });

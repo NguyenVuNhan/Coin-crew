@@ -777,4 +777,41 @@ describe('personal contract loan planner, cover and #122 hook', () => {
       ).status,
     ).toBe(403);
   });
+
+  it('planner route passes linked house fund VND balance into buildLoanPlans (coveredByFund and short)', async () => {
+    setVnDate('2026-12-02');
+    const userId = 'u-lp-fund-cover';
+    const { sid } = await setupUser(userId, 'Owner');
+    const wHouse = await createWallet(sid, {
+      name: 'Quỹ nhà',
+      startAmount: 310_000_000,
+      startDate: '2026-01-01',
+    });
+
+    await createLoan(sid, {
+      principal: 2_600_000_000,
+      startDate: '2025-12-25',
+      endDate: '2045-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      principalMode: 'free',
+      rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      fundWalletId: wHouse,
+    });
+
+    const putRes = await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      { spareOverride: 16_000_000, margin: 0 },
+      'PUT',
+    );
+    expect(putRes.status).toBe(200);
+    const body = await json<ContractLoanPlannerResponse>(putRes);
+
+    const contract = body.plans.find((p) => p.key === 'contract')!;
+    const dec = contract.months.find((m) => m.month === '2026-12')!;
+    expect(dec.required).toBe(247_000_000);
+    expect(dec.coveredByFund).toBe(247_000_000);
+    expect(dec.short).toBe(0);
+    expect(contract.finalLump).toEqual({ date: '2045-12-25', amount: 2_600_000_000 });
+  });
 });

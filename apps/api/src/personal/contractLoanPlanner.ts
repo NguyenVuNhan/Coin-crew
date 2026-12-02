@@ -606,6 +606,17 @@ async function computePlannerContext(
     }
   }
 
+  let fundAvailable = 0;
+  if (spare.amount !== null && loanFundWalletIds.size > 0) {
+    const summary = await loadCachedWalletsSummary(db, userId);
+    for (const wid of loanFundWalletIds) {
+      fundAvailable += Math.max(
+        0,
+        summary.vndValues.get(wid) ?? summary.walletBalances.get(wid) ?? 0,
+      );
+    }
+  }
+
   const plans =
     spare.amount === null
       ? []
@@ -616,6 +627,7 @@ async function computePlannerContext(
           comfortablePct: settings.comfortablePct,
           custom: settings.custom,
           payExtra: settings.payExtra,
+          fundAvailable,
         });
 
   return {

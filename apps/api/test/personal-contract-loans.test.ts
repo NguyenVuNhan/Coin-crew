@@ -546,4 +546,67 @@ describe('personal contract loan routes', () => {
       ).status,
     ).toBe(422);
   });
+
+  it('exposes endLump for free-principal loans, null for equal-principal, and matches upcoming interest with schedule[0]', async () => {
+    setVnDate('2026-12-02');
+    const userId = 'u-loan-lump-consistency';
+    const { sid } = await setupUser(userId, 'LumpConsistency');
+
+    const freeLoan = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            principal: 2_650_000_000,
+            startDate: '2024-12-25',
+            endDate: '2044-12-25',
+            interest: { kind: 'yearly', mmdd: '12-25' },
+            principalMode: 'free',
+            rates: [{ fromDate: '2024-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+          }),
+        ),
+      )
+    ).loan;
+    expect(freeLoan.endLump).toEqual({ date: '2044-12-25', amount: 2_650_000_000 });
+
+    // Record a mid-period 50M principal payment on 2026-11-10 -> principal drops to 2.6B
+    const payRes = await postJson(`/api/me/personal/loans/${freeLoan.id}/payments`, sid, {
+      part: 'principal',
+      amount: 50_000_000,
+      date: '2026-11-10',
+      source: 'other',
+    });
+    expect(payRes.status).toBe(201);
+
+    const detail = (
+      await json<ContractLoanResponse>(await call(`/api/me/personal/loans/${freeLoan.id}`, as(sid)))
+    ).loan;
+    expect(detail.endLump).toEqual({ date: '2044-12-25', amount: 2_600_000_000 });
+    const upcomingInterest = detail.upcoming.find((u) => u.kind === 'interest')!;
+    expect(upcomingInterest.date).toBe('2026-12-25');
+    expect(detail.schedule[0]!.date).toBe('2026-12-25');
+    expect(upcomingInterest.amount).toBe(251_151_370);
+    expect(detail.schedule[0]!.interest).toBe(upcomingInterest.amount);
+
+    // Equal-principal loan has no end-date balloon
+    const eqLoan = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            name: 'Equal loan',
+            principal: 240_000_000,
+            startDate: '2026-01-15',
+            endDate: '2028-01-15',
+            interest: { kind: 'monthly', day: 15 },
+            principalMode: 'equal',
+            rates: [{ fromDate: '2026-01-15', partAMicro: 70_000, partBMicro: 25_000 }],
+          }),
+        ),
+      )
+    ).loan;
+    expect(eqLoan.endLump).toBeNull();
+  });
 });

@@ -164,6 +164,7 @@ const mainLoanView: ContractLoanView = {
       createdAt: '2026-11-10T00:00:00.000Z',
     },
   ],
+  endLump: { date: '2046-12-15', amount: 2_600_000_000 },
 };
 
 const wifeLoanView: ContractLoanView = {
@@ -181,6 +182,7 @@ const wifeLoanView: ContractLoanView = {
       createdAt: '2026-11-15T00:00:00.000Z',
     },
   ],
+  endLump: null,
 };
 
 const paidOffLoanView: ContractLoanView = {
@@ -219,6 +221,7 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       totalInterest: 4_120_000_000,
       interestSaved: 0,
       monthsSooner: 0,
+      finalLump: { date: '2046-12-15', amount: 2_600_000_000 },
       months: [],
     },
     {
@@ -228,6 +231,7 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       totalInterest: 2_640_000_000,
       interestSaved: 1_480_000_000,
       monthsSooner: 93,
+      finalLump: null,
       months: [],
     },
   ],

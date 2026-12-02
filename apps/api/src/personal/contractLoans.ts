@@ -24,6 +24,7 @@ import {
   isValidAmount,
   loanState,
   rateOn,
+  scheduleEndLump,
   vnDate,
   type ContractLoanBase,
   type ContractLoanFigureResponse,
@@ -704,6 +705,7 @@ export function buildLoanView(
     today,
   );
   const schedule = buildSchedule(terms, state, today);
+  const endLump = scheduleEndLump(terms, schedule);
   const upcoming = buildUpcoming(state, adopted.extraAmount, isFirstExtraTarget);
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
     id: p.id,
@@ -721,6 +723,7 @@ export function buildLoanView(
       upcoming,
       schedule,
       payments,
+      endLump,
     },
     terms,
     state,

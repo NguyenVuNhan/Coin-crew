@@ -226,9 +226,10 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       totalInterest: 4_120_000_000,
       interestSaved: 0,
       monthsSooner: 0,
+      finalLump: { date: '2046-12-15', amount: 2_600_000_000 },
       months: [
-        { month: '2026-12', extra: 0, required: 247_000_000, short: 0 },
-        { month: '2027-01', extra: 0, required: 0, short: 0 },
+        { month: '2026-12', extra: 0, required: 247_000_000, coveredByFund: 247_000_000, short: 0 },
+        { month: '2027-01', extra: 0, required: 0, coveredByFund: 0, short: 0 },
       ],
     },
     {
@@ -238,9 +239,10 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       totalInterest: 2_640_000_000,
       interestSaved: 1_480_000_000,
       monthsSooner: 93,
+      finalLump: null,
       months: [
-        { month: '2026-12', extra: 8_000_000, required: 247_000_000, short: 0 },
-        { month: '2027-01', extra: 8_000_000, required: 0, short: 0 },
+        { month: '2026-12', extra: 8_000_000, required: 247_000_000, coveredByFund: 247_000_000, short: 0 },
+        { month: '2027-01', extra: 8_000_000, required: 0, coveredByFund: 0, short: 0 },
       ],
     },
     {
@@ -250,9 +252,10 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       totalInterest: 1_790_000_000,
       interestSaved: 2_330_000_000,
       monthsSooner: 148,
+      finalLump: null,
       months: [
-        { month: '2026-12', extra: 16_000_000, required: 247_000_000, short: 0 },
-        { month: '2027-01', extra: 16_000_000, required: 0, short: 0 },
+        { month: '2026-12', extra: 16_000_000, required: 247_000_000, coveredByFund: 247_000_000, short: 0 },
+        { month: '2027-01', extra: 16_000_000, required: 0, coveredByFund: 0, short: 0 },
       ],
     },
   ],
