@@ -2521,7 +2521,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.endByContract': 'Xong nợ {end} · theo hợp đồng (chưa chọn kế hoạch)', // REVIEW
   'loans.upcomingTitle': 'Sắp tới', // REVIEW
   'loans.upcomingInterest': '{date} · Lãi kỳ này', // REVIEW
-  'loans.upcomingInterestMeta': 'bắt buộc · ước tính, chờ thông báo ngân hàng', // REVIEW
+  'loans.upcomingInterestMeta': 'bắt buộc · tính đến {date} gồm cả ngày đã qua, ước tính chờ ngân hàng', // REVIEW
   'loans.upcomingExtraPrincipal': 'Tháng này · Trả thêm gốc', // REVIEW
   'loans.upcomingPlanMeta': 'kế hoạch {plan}', // REVIEW
   'loans.recordShort': 'Ghi', // REVIEW
@@ -2707,4 +2707,26 @@ export const vi: Record<MessageKey, string> = {
   'alloc.triggerModeDay': 'Ngày cố định mỗi tháng', // REVIEW
   'alloc.triggerDayLabel': 'Ngày trong tháng', // REVIEW
   'alloc.triggerDayDesc': 'Ngày {day} hằng tháng', // REVIEW
+  'alloc.plansSectionTitle': 'Kế hoạch phân bổ', // REVIEW
+  'loans.planFinalLump': 'Trả một lần cuối kỳ', // REVIEW
+  'loans.planSavedOnTime': 'Bớt {interest} lãi · xong đúng hạn', // REVIEW
+  'loans.planMonthFundCoveredDated': 'Lãi {date} · {amount} · trả từ Quỹ nhà', // REVIEW
+  'loans.planMonthFundCovered': 'Lãi · {amount} · trả từ Quỹ nhà', // REVIEW
+  'loans.planShortfallFor': 'thiếu {amount} (lãi/gốc bắt buộc)', // REVIEW
+  'loans.planMonthNone': 'Không có khoản trả', // REVIEW
+  'loans.planToggleMonths': '12 tháng tới', // REVIEW
+  'loans.planCustomApply': 'Đặt mức này', // REVIEW
+  'loans.planCustomHint': 'Nhập số tiền muốn trả thêm gốc mỗi tháng', // REVIEW
+  'loans.adoptShortfallWarning': 'Lưu ý: kế hoạch này có tháng thiếu {amount} cho khoản bắt buộc sau khi tính Quỹ nhà và tiền dư.', // REVIEW
+  'loans.endLumpMeta': 'Trả một lần cuối kỳ {date}: {amount}', // REVIEW
+  'loans.otherPayerHeroMeta': 'Người khác trả · không lập kế hoạch', // REVIEW
+  'loans.fundVerdictOk': 'Đủ, dư {amount}', // REVIEW
+  'loans.fundVerdictExact': 'Vừa đủ mục tiêu', // REVIEW
+  'loans.fundVerdictShort': 'Còn thiếu {amount}', // REVIEW
+  'loans.entryPartLabel': 'Phần trả', // REVIEW
+  'loans.formSaveReasonName': 'Nhập tên khoản vay để lưu.', // REVIEW
+  'loans.formSaveReasonPrincipal': 'Nhập số tiền vay lớn hơn 0.', // REVIEW
+  'loans.formSaveReasonEndDate': 'Chọn ngày hết hạn sau ngày giải ngân.', // REVIEW
+  'loans.formSaveReasonInterest': 'Nhập lịch trả lãi hợp lệ.', // REVIEW
+  'loans.formSaveReasonRate': 'Nhập lãi suất hợp lệ (0–100%).', // REVIEW
 };

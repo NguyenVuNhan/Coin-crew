@@ -14,6 +14,10 @@ export interface ResponsiveSheetProps {
   dismissible?: boolean /* default true */
   className?: string
   children: ReactNode
+  /** ID of the element describing the sheet/dialog body (`aria-describedby`). */
+  describedBy?: string
+  /** Optional element to focus when the sheet opens. */
+  initialFocusRef?: RefObject<HTMLElement | null>
   /** Where focus goes when the sheet closes, when not back to the opener (e.g. the next field after a pick). */
   finalFocusRef?: RefObject<HTMLElement | null>
 }
@@ -95,6 +99,8 @@ export function ResponsiveSheet({
   dismissible = true,
   className,
   children,
+  describedBy,
+  initialFocusRef,
   finalFocusRef,
 }: ResponsiveSheetProps): JSX.Element {
   const isWide = useMinWidth640()
@@ -112,16 +118,25 @@ export function ResponsiveSheet({
     target?.focus()
     openerRef.current = null
   }
+  const handleOpenAutoFocus = initialFocusRef
+    ? (e: Event) => {
+        if (initialFocusRef.current) {
+          e.preventDefault()
+          initialFocusRef.current.focus()
+        }
+      }
+    : undefined
 
   if (isWide) {
     return (
       <Dialog open={open} onOpenChange={dismissible ? onOpenChange : () => {}}>
         <DialogContent
           showCloseButton={false}
-          aria-describedby={undefined}
+          aria-describedby={describedBy}
           className={cn("flex max-h-[85dvh] flex-col sm:max-w-md", className)}
           onEscapeKeyDown={dismissible ? undefined : (e) => e.preventDefault()}
           onInteractOutside={dismissible ? undefined : (e) => e.preventDefault()}
+          onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={returnFocus}
         >
           <div className="flex items-center justify-between gap-2">
@@ -154,10 +169,11 @@ export function ResponsiveSheet({
     >
       <DrawerContent
         ref={drawerRef}
-        aria-describedby={undefined}
+        aria-describedby={describedBy}
         data-keyboard-open={keyboardOpen ? "" : undefined}
         // With the keyboard up the card sits flush on it: no inset strip of scrim, no rounded bottom.
         className={cn(keyboardOpen && "pb-0 before:bottom-0 before:rounded-b-none", className)}
+        onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={returnFocus}
       >
         <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">

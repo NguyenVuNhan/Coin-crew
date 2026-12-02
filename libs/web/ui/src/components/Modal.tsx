@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { cn } from '../lib/utils';
 import { ResponsiveSheet } from './ui/responsive-sheet';
 
@@ -9,6 +9,8 @@ export interface ModalProps {
   children: ReactNode;
   className?: string;
   dismissible?: boolean;
+  describedBy?: string;
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function Modal({
@@ -18,6 +20,8 @@ export function Modal({
   children,
   className = '',
   dismissible = true,
+  describedBy,
+  initialFocusRef,
 }: ModalProps) {
   return (
     <ResponsiveSheet
@@ -28,6 +32,8 @@ export function Modal({
       title={title}
       dismissible={dismissible && typeof onClose === 'function'}
       className={cn('fsl-modal', className)}
+      describedBy={describedBy}
+      initialFocusRef={initialFocusRef}
     >
       {children}
     </ResponsiveSheet>

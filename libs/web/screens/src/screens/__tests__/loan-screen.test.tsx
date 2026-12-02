@@ -508,7 +508,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     renderVi('/loans/new');
 
     await user.type(await screen.findByTestId('loan-form-name'), 'HĐ test');
-    await user.click(screen.getByRole('button', { name: 'Năm' }));
+    await user.click(screen.getByRole('radio', { name: 'Năm' }));
 
     const yearlyInput = await screen.findByTestId('loan-yearly-mmdd');
     await user.clear(yearlyInput);
@@ -516,5 +516,51 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
 
     expect(await screen.findByTestId('loan-yearly-error')).toBeInTheDocument();
     expect(screen.getByTestId('loan-form-save')).toBeDisabled();
+  });
+
+  it('new loan form starts with empty rate fields and shows inline save-disabled reason', async () => {
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+    });
+
+    renderVi('/loans/new');
+
+    const rateA = await screen.findByTestId('loan-form-rate-a');
+    const rateB = screen.getByTestId('loan-form-rate-b');
+    expect(rateA).toHaveValue('');
+    expect(rateB).toHaveValue('');
+    expect(screen.getByTestId('loan-form-save')).toBeDisabled();
+    expect(screen.getByTestId('loan-form-save-reason')).toBeInTheDocument();
+  });
+
+  it('form segmented groups expose role=radiogroup with an accessible name and arrow keys move selection', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+    });
+
+    renderVi('/loans/new');
+
+    const scheduleGroup = await screen.findByRole('radiogroup', { name: 'Trả lãi' });
+    const monthlyRadio = within(scheduleGroup).getByRole('radio', { name: 'Tháng' });
+    const yearlyRadio = within(scheduleGroup).getByRole('radio', { name: 'Năm' });
+    expect(monthlyRadio).toHaveAttribute('aria-checked', 'true');
+
+    monthlyRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(yearlyRadio).toHaveAttribute('aria-checked', 'true');
+    expect(yearlyRadio).toHaveFocus();
+
+    const modeGroup = screen.getByRole('radiogroup', { name: 'Trả gốc' });
+    const freeRadio = within(modeGroup).getByRole('radio', { name: 'Tự do' });
+    const equalRadio = within(modeGroup).getByRole('radio', { name: 'Gốc đều' });
+    expect(freeRadio).toHaveAttribute('aria-checked', 'true');
+
+    freeRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(equalRadio).toHaveAttribute('aria-checked', 'true');
+    expect(equalRadio).toHaveFocus();
   });
 });

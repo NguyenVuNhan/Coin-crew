@@ -8,6 +8,21 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { AmountField, evaluateAmountExpression } from '../AmountField';
+import { formatVndDots } from './loanRates';
+
+function sanitizeDotVnd(raw: string): string {
+  return raw.replace(/[^0-9.+\-\u2212]/g, '');
+}
+
+function parseDotVnd(raw: string): number | null {
+  const cleaned = raw.trim().replace(/\./g, '');
+  if (!cleaned) return null;
+  if (/^\d+$/.test(cleaned)) {
+    const n = Number(cleaned);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  }
+  return evaluateAmountExpression(cleaned, 'VND');
+}
 
 export interface BankFigureSheetProps {
   open: boolean;
@@ -31,21 +46,20 @@ export function BankFigureSheet({
   const [principalText, setPrincipalText] = useState('');
   const [interestText, setInterestText] = useState('');
   const wasOpenRef = useRef(false);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setDate(vnDate(new Date()));
-      setPrincipalText(String(appPrincipalLeft));
+      setPrincipalText(formatVndDots(appPrincipalLeft));
       setInterestText('');
       addFigure.reset();
     }
     wasOpenRef.current = open;
   }, [open, appPrincipalLeft, addFigure]);
 
-  const parsedPrincipal = evaluateAmountExpression(principalText.trim(), 'VND');
-  const parsedInterest = interestText.trim()
-    ? evaluateAmountExpression(interestText.trim(), 'VND')
-    : null;
+  const parsedPrincipal = parseDotVnd(principalText);
+  const parsedInterest = interestText.trim() ? parseDotVnd(interestText) : null;
   const principalDiff =
     parsedPrincipal !== null ? parsedPrincipal - appPrincipalLeft : 0;
 
@@ -74,7 +88,12 @@ export function BankFigureSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={t('loans.bankSheetTitle')}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('loans.bankSheetTitle')}
+      initialFocusRef={dateInputRef}
+    >
       <form
         data-testid="bank-figure-sheet"
         onSubmit={handleSubmit}
@@ -85,6 +104,7 @@ export function BankFigureSheet({
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="bank-figure-date">{t('loans.bankSheetDate')}</Label>
           <Input
+            ref={dateInputRef}
             id="bank-figure-date"
             data-testid="bank-figure-date"
             type="date"
@@ -101,6 +121,8 @@ export function BankFigureSheet({
           currency="VND"
           value={principalText}
           onChange={setPrincipalText}
+          parseValue={parseDotVnd}
+          sanitizeValue={sanitizeDotVnd}
         />
 
         <AmountField
@@ -109,6 +131,8 @@ export function BankFigureSheet({
           currency="VND"
           value={interestText}
           onChange={setInterestText}
+          parseValue={parseDotVnd}
+          sanitizeValue={sanitizeDotVnd}
         />
 
         {parsedPrincipal !== null && principalDiff !== 0 && (

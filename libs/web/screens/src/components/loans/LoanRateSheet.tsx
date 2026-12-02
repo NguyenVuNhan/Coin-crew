@@ -29,19 +29,20 @@ export function LoanRateSheet({
   const addRate = useAddLoanRate(loanId);
 
   const [fromDate, setFromDate] = useState(() => vnDate(new Date()));
-  const [partAText, setPartAText] = useState('0.0');
-  const [partBText, setPartBText] = useState('0.0');
+  const [partAText, setPartAText] = useState(() => microToInput(0, lang));
+  const [partBText, setPartBText] = useState(() => microToInput(0, lang));
   const wasOpenRef = useRef(false);
+  const fromDateInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setFromDate(vnDate(new Date()));
-      setPartAText(currentRate ? microToInput(currentRate.partAMicro) : '0.0');
-      setPartBText(currentRate ? microToInput(currentRate.partBMicro) : '0.0');
+      setPartAText(currentRate ? microToInput(currentRate.partAMicro, lang) : microToInput(0, lang));
+      setPartBText(currentRate ? microToInput(currentRate.partBMicro, lang) : microToInput(0, lang));
       addRate.reset();
     }
     wasOpenRef.current = open;
-  }, [open, currentRate, addRate]);
+  }, [open, currentRate, addRate, lang]);
 
   const partAMicro = parsePctToMicro(partAText);
   const partBMicro = parsePctToMicro(partBText);
@@ -63,7 +64,12 @@ export function LoanRateSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={t('loans.rateSheetTitle')}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('loans.rateSheetTitle')}
+      initialFocusRef={fromDateInputRef}
+    >
       <form
         data-testid="loan-rate-sheet"
         onSubmit={handleSubmit}
@@ -74,6 +80,7 @@ export function LoanRateSheet({
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="loan-rate-from-date">{t('loans.rateSheetFromDate')}</Label>
           <Input
+            ref={fromDateInputRef}
             id="loan-rate-from-date"
             data-testid="loan-rate-from-date"
             type="date"
@@ -85,7 +92,9 @@ export function LoanRateSheet({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label>{t('loans.rateSheetParts')}</Label>
+          <span className="text-sm font-medium leading-none text-foreground">
+            {t('loans.rateSheetParts')}
+          </span>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
               <Label htmlFor="loan-rate-part-a" className="text-xs text-muted-foreground">

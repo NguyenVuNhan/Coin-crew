@@ -9,6 +9,9 @@ export interface SheetProps {
   children: ReactNode;
   className?: string;
   dismissible?: boolean;
+  describedBy?: string;
+  /** Optional element to focus when the sheet opens. */
+  initialFocusRef?: RefObject<HTMLElement | null>;
   /** Where focus goes on close instead of the opener. */
   finalFocusRef?: RefObject<HTMLElement | null>;
 }
@@ -20,6 +23,8 @@ export function Sheet({
   children,
   className = '',
   dismissible = true,
+  describedBy,
+  initialFocusRef,
   finalFocusRef,
 }: SheetProps) {
   return (
@@ -31,6 +36,8 @@ export function Sheet({
       title={title}
       dismissible={dismissible && typeof onClose === 'function'}
       className={cn('fsl-sheet', className)}
+      describedBy={describedBy}
+      initialFocusRef={initialFocusRef}
       finalFocusRef={finalFocusRef}
     >
       {children}
