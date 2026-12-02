@@ -32,6 +32,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { cn } from '@cc/web-ui/lib/utils';
 import {
@@ -75,6 +76,7 @@ interface TriggerDraft {
   ruleId: string | null;
   categoryId: string | null;
   walletId: string | null;
+  dayOfMonth: number | null;
 }
 
 const LEAN_PRESETS: LeanPreset[] = ['none', 'gentle', 'normal', 'strong', 'fastest'];
@@ -202,6 +204,7 @@ export function AllocPlansScreen(): JSX.Element {
     ruleId: null,
     categoryId: null,
     walletId: null,
+    dayOfMonth: null,
   });
   const [fixedLines, setFixedLines] = useState<FixedDraft[]>([]);
   const [kindsDraft, setKindsDraft] = useState<KindDraft[]>([]);
@@ -244,6 +247,7 @@ export function AllocPlansScreen(): JSX.Element {
       ruleId: plan.trigger.ruleId,
       categoryId: plan.trigger.categoryId,
       walletId: plan.trigger.walletId,
+      dayOfMonth: plan.trigger.dayOfMonth ?? null,
     });
     setFixedLines(
       plan.fixed
@@ -276,7 +280,7 @@ export function AllocPlansScreen(): JSX.Element {
     setLeanPreset('normal');
     setRoundStep(10_000);
     setPriorityCapPct(50);
-    setTrigger({ ruleId: null, categoryId: null, walletId: null });
+    setTrigger({ ruleId: null, categoryId: null, walletId: null, dayOfMonth: null });
     setFixedLines([]);
     setKindsDraft([]);
     savePlan.reset();
@@ -537,6 +541,7 @@ export function AllocPlansScreen(): JSX.Element {
           ruleId: null,
           walletId,
           categoryId: keepCategory ? prev.categoryId : null,
+          dayOfMonth: prev.dayOfMonth,
         };
       });
     } else if (walletPickTarget === 'fixed') {
@@ -588,6 +593,9 @@ export function AllocPlansScreen(): JSX.Element {
         ruleId: trigger.ruleId,
         categoryId: trigger.categoryId,
         walletId: trigger.walletId,
+        ...(trigger.dayOfMonth !== null || activePlan?.trigger.dayOfMonth
+          ? { dayOfMonth: trigger.dayOfMonth }
+          : {}),
       },
       fixed: fixedLines.map((f) => ({
         kindId: f.kindId,
@@ -673,6 +681,9 @@ export function AllocPlansScreen(): JSX.Element {
   }, [leanPreset, t]);
 
   const triggerSummary = useMemo(() => {
+    if (trigger.dayOfMonth !== null) {
+      return t('alloc.triggerDayDesc', { day: String(trigger.dayOfMonth) });
+    }
     if (trigger.categoryId && trigger.walletId) {
       const cat = categoryById.get(trigger.categoryId)?.name ?? trigger.categoryId;
       const wal = walletById.get(trigger.walletId)?.name ?? trigger.walletId;
@@ -1418,52 +1429,141 @@ export function AllocPlansScreen(): JSX.Element {
         title={t('alloc.triggerTitle')}
       >
         <div data-testid="alloc-trigger-sheet" className="flex flex-col gap-4">
-          <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-            <PickerRow
-              testId="alloc-trigger-wallet"
-              label={t('alloc.triggerWallet')}
-              onClick={() => setWalletPickTarget('trigger')}
+          <Tabs
+            value={trigger.dayOfMonth !== null ? 'day' : 'income'}
+            onValueChange={(next) => {
+              if (next === 'day') {
+                setTrigger((prev) => ({
+                  ...prev,
+                  ruleId: null,
+                  categoryId: null,
+                  dayOfMonth: prev.dayOfMonth ?? 1,
+                }));
+              } else {
+                setTrigger((prev) => ({
+                  ...prev,
+                  dayOfMonth: null,
+                }));
+              }
+            }}
+          >
+            <TabsList
+              aria-label={t('alloc.triggerTitle')}
+              className="grid w-full grid-cols-2 h-auto group-data-horizontal/tabs:h-auto"
             >
-              {triggerWallet ? (
-                <>
-                  <WalletIcon icon={triggerWallet.icon} size="xs" />
-                  <span className="text-sm font-semibold text-foreground truncate">
-                    {triggerWallet.name}
-                  </span>
-                </>
-              ) : (
-                <span className="text-sm text-muted-foreground">{t('personalEntry.pickWallet')}</span>
-              )}
-            </PickerRow>
-            <PickerRow
-              testId="alloc-trigger-category"
-              label={t('personalEntry.categoryLine')}
-              disabled={!triggerWallet}
-              onClick={() => setTriggerCategorySheetOpen(true)}
-            >
-              {!triggerWallet ? (
-                <span
-                  data-testid="alloc-trigger-category-hint"
-                  className="text-sm text-muted-foreground"
+              <TabsTrigger
+                value="income"
+                data-testid="alloc-trigger-mode-income"
+                className="min-h-11 text-sm font-semibold"
+              >
+                {t('alloc.triggerModeIncome')}
+              </TabsTrigger>
+              <TabsTrigger
+                value="day"
+                data-testid="alloc-trigger-mode-day"
+                className="min-h-11 text-sm font-semibold"
+              >
+                {t('alloc.triggerModeDay')}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          {trigger.dayOfMonth !== null ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="alloc-trigger-day-select">{t('alloc.triggerDayLabel')}</Label>
+                <NativeSelect
+                  id="alloc-trigger-day-select"
+                  data-testid="alloc-trigger-day-select"
+                  value={String(trigger.dayOfMonth)}
+                  onChange={(e) => {
+                    const day = Number(e.target.value);
+                    setTrigger((prev) => ({
+                      ...prev,
+                      ruleId: null,
+                      categoryId: null,
+                      dayOfMonth: Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1,
+                    }));
+                  }}
                 >
-                  {t('alloc.pickWalletFirst')}
-                </span>
-              ) : triggerCategory ? (
-                <>
-                  <Icon
-                    name={categoryIconName(triggerCategory.icon, 'income')}
-                    size={16}
-                    className="text-muted-foreground shrink-0"
-                  />
-                  <span className="text-sm font-semibold text-foreground truncate">
-                    {triggerCategory.name}
+                  {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                    <NativeSelectOption key={d} value={String(d)}>
+                      {String(d)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+                <PickerRow
+                  testId="alloc-trigger-wallet"
+                  label={t('alloc.triggerWallet')}
+                  onClick={() => setWalletPickTarget('trigger')}
+                >
+                  {triggerWallet ? (
+                    <>
+                      <WalletIcon icon={triggerWallet.icon} size="xs" />
+                      <span className="text-sm font-semibold text-foreground truncate">
+                        {triggerWallet.name}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">
+                      {t('personalEntry.pickWallet')}
+                    </span>
+                  )}
+                </PickerRow>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+              <PickerRow
+                testId="alloc-trigger-wallet"
+                label={t('alloc.triggerWallet')}
+                onClick={() => setWalletPickTarget('trigger')}
+              >
+                {triggerWallet ? (
+                  <>
+                    <WalletIcon icon={triggerWallet.icon} size="xs" />
+                    <span className="text-sm font-semibold text-foreground truncate">
+                      {triggerWallet.name}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {t('personalEntry.pickWallet')}
                   </span>
-                </>
-              ) : (
-                <span className="text-sm text-muted-foreground">{t('inbox.pickCategory')}</span>
-              )}
-            </PickerRow>
-          </div>
+                )}
+              </PickerRow>
+              <PickerRow
+                testId="alloc-trigger-category"
+                label={t('personalEntry.categoryLine')}
+                disabled={!triggerWallet}
+                onClick={() => setTriggerCategorySheetOpen(true)}
+              >
+                {!triggerWallet ? (
+                  <span
+                    data-testid="alloc-trigger-category-hint"
+                    className="text-sm text-muted-foreground"
+                  >
+                    {t('alloc.pickWalletFirst')}
+                  </span>
+                ) : triggerCategory ? (
+                  <>
+                    <Icon
+                      name={categoryIconName(triggerCategory.icon, 'income')}
+                      size={16}
+                      className="text-muted-foreground shrink-0"
+                    />
+                    <span className="text-sm font-semibold text-foreground truncate">
+                      {triggerCategory.name}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-sm text-muted-foreground">{t('inbox.pickCategory')}</span>
+                )}
+              </PickerRow>
+            </div>
+          )}
 
           <Button
             type="button"

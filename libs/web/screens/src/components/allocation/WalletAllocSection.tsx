@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
+import { Link } from 'react-router';
 import {
   formatMoney,
   nextDueDate,
@@ -16,6 +17,7 @@ import {
   useAllocWallets,
   useSaveAllocWallet,
 } from '@cc/web-data-access/allocation';
+import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useRecurringRules } from '@cc/web-data-access/recurring';
 import { usePersonalReport } from '@cc/web-data-access/reports';
@@ -58,7 +60,20 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
   const plansQuery = useAllocPlans();
   const walletsQuery = useWalletDetails();
   const rulesQuery = useRecurringRules();
+  const loansQuery = useLoans();
   const saveAllocWallet = useSaveAllocWallet();
+
+  const linkedLoan = useMemo(
+    () =>
+      (loansQuery.data?.loans ?? []).find(
+        (l) =>
+          l.fundWalletId === walletId &&
+          l.paidBy === 'owner' &&
+          !l.archivedAt &&
+          !l.state.paidOff,
+      ) ?? null,
+    [loansQuery.data?.loans, walletId],
+  );
 
   const existingAlloc = useMemo(
     () => (allocWalletsQuery.data?.wallets ?? []).find((w) => w.walletId === walletId) ?? null,
@@ -274,6 +289,38 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
       priority: false,
     });
   };
+
+  if (linkedLoan) {
+    return (
+      <div data-testid="wallet-alloc-section" className="mt-4 flex flex-col gap-3">
+        <div className="px-1 text-sm font-semibold text-muted-foreground">
+          {t('alloc.walletSectionTitle')}
+        </div>
+        <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+          <div
+            data-testid="wallet-alloc-loan-target"
+            className="px-3.5 py-3 flex items-center justify-between gap-3 min-h-12"
+          >
+            <span className="text-sm text-muted-foreground">{t('alloc.fundTargetLabel')}</span>
+            <span className="text-sm font-semibold text-foreground">
+              {t('alloc.fundTargetFromLoan')}
+            </span>
+          </div>
+          <Link
+            to={`/loans/funds/${encodeURIComponent(walletId)}`}
+            data-testid="wallet-alloc-loan-link"
+            className="px-3.5 py-3 flex items-center justify-between gap-3 min-h-12 text-foreground no-underline hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="text-sm font-semibold truncate">{linkedLoan.name}</span>
+            <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary shrink-0">
+              <span>{t('alloc.fundOpenLoanFund')}</span>
+              <Icon name="chevronRight" size={16} />
+            </span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div data-testid="wallet-alloc-section" className="mt-4 flex flex-col gap-3">

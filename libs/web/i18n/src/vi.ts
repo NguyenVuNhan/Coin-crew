@@ -2685,4 +2685,26 @@ export const vi: Record<MessageKey, string> = {
   'loans.formDayCountSkipLast': 'Tính ngày đầu, bỏ ngày cuối', // REVIEW
   'loans.formDeleteConfirm': 'Xóa khoản vay này? Lịch sử trả nợ của khoản vay sẽ bị xóa.', // REVIEW
   'loans.bankSheetSave': 'Lưu số liệu', // REVIEW
+  'loans.spareWeakHint':
+    'Chưa đủ 3 tháng dữ liệu. Nhập số tiền có thể dành mỗi tháng để so sánh kế hoạch.', // REVIEW
+  'loans.spareWeakEnter': 'Nhập số tiền', // REVIEW
+  'loans.spareOverrideSummary': 'Tự nhập · giữ lại {margin}', // REVIEW
+  'loans.planCustomAmount': 'Trả thêm mỗi tháng', // REVIEW
+  'loans.planYearsMonths': '{years} năm {months} tháng', // REVIEW
+  'loans.planYears': '{years} năm', // REVIEW
+  'loans.planMonths': '{months} tháng', // REVIEW
+  'loans.planRequired': 'bắt buộc {amount}', // REVIEW
+  'loans.planExtra': 'trả thêm {amount}', // REVIEW
+  'loans.adoptSuccess': 'Đã áp dụng kế hoạch “{plan}”', // REVIEW
+  'loans.adoptConfirmPaydayShareDesc': 'Dùng phần chia của quỹ nhà trong kế hoạch phân bổ', // REVIEW
+  'loans.fundSave': 'Lưu', // REVIEW
+  'loans.fundSaved': 'Đã lưu cách tính quỹ nhà', // REVIEW
+  'loans.fundOpenWallet': 'Xem ví và giao dịch', // REVIEW
+  'loans.noActiveLoans': 'Chưa có khoản vay nào để lập kế hoạch.', // REVIEW
+  'alloc.fundTargetFromLoan': 'Tính từ khoản vay', // REVIEW
+  'alloc.fundOpenLoanFund': 'Xem quỹ nhà', // REVIEW
+  'alloc.triggerModeIncome': 'Khi có khoản thu', // REVIEW
+  'alloc.triggerModeDay': 'Ngày cố định mỗi tháng', // REVIEW
+  'alloc.triggerDayLabel': 'Ngày trong tháng', // REVIEW
+  'alloc.triggerDayDesc': 'Ngày {day} hằng tháng', // REVIEW
 };

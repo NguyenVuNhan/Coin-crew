@@ -394,6 +394,37 @@ export function AllocSuggestScreen(): JSX.Element {
 
   const transferLines = useMemo<AcceptLineInput[]>(() => {
     if (!displaySuggestion) return [];
+    const byWallet = new Map<string, AcceptLineInput>();
+    for (const line of displaySuggestion.lines) {
+      if (!line.walletId || line.walletId === effectiveSourceWalletId || line.amount <= 0) {
+        continue;
+      }
+      const lineId = line.key.startsWith('fixed:') ? line.key.slice('fixed:'.length) : undefined;
+      const reason =
+        lineId !== undefined || line.reason === 'priority_fund' ? line.reason : undefined;
+      let entry = byWallet.get(line.walletId);
+      if (!entry) {
+        entry = { walletId: line.walletId, amount: 0, parts: [] };
+        byWallet.set(line.walletId, entry);
+      }
+      entry.amount += line.amount;
+      const existingPart = entry.parts.find(
+        (p) => p.kindId === line.kindId && p.lineId === lineId && p.reason === reason,
+      );
+      if (existingPart) {
+        existingPart.amount += line.amount;
+      } else {
+        entry.parts.push({
+          kindId: line.kindId,
+          amount: line.amount,
+          ...(lineId !== undefined ? { lineId } : {}),
+          ...(reason !== undefined ? { reason } : {}),
+        });
+      }
+    }
+    if (byWallet.size > 0) {
+      return [...byWallet.values()];
+    }
     return displaySuggestion.transfers.filter(
       (tr) => tr.walletId !== effectiveSourceWalletId && tr.amount > 0,
     );
