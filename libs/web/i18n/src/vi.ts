@@ -2557,6 +2557,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.entryIncludeInReports': 'Tính vào báo cáo', // REVIEW
   'loans.entrySavedSnack': 'Đã ghi khoản trả', // REVIEW
   'loans.entryPickLoan': 'Trả khoản vay', // REVIEW
+  'loans.entryClearLoan': 'Bỏ chọn khoản vay', // REVIEW
 
   'loans.compareTitle': 'Kế hoạch trả nợ', // REVIEW
   'loans.spareMonthly': 'Có thể dành mỗi tháng', // REVIEW
