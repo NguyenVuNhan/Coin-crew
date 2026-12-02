@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { Link } from 'react-router';
+import { vnDate } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -23,6 +24,18 @@ export function formatLoanDayMonth(ymd: string | null | undefined): string {
   const [, m, d] = ymd.split('-');
   if (!m || !d) return ymd;
   return `${d}/${m}`;
+}
+
+/** Shows `DD/MM` when in the current year, or `DD/MM/YYYY` for any other year. */
+export function formatLoanDayMonthSmart(
+  ymd: string | null | undefined,
+  currentYear?: string,
+): string {
+  if (!ymd) return '—';
+  const [y, m, d] = ymd.split('-');
+  if (!y || !m || !d) return ymd;
+  const cur = currentYear ?? vnDate(new Date()).slice(0, 4);
+  return y === cur ? `${d}/${m}` : `${d}/${m}/${y}`;
 }
 
 export function LoansSection(): JSX.Element {
@@ -79,22 +92,27 @@ export function LoansSection(): JSX.Element {
                   <Icon name="house" size={18} />
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-sm text-foreground truncate">{loan.name}</div>
+                  <div className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">
+                    {loan.name}
+                  </div>
                   {loan.state.paidOff ? (
                     <Pill tone="success" className="mt-1">
                       {t('loans.paidOff')}
                     </Pill>
-                  ) : loan.paidBy === 'other' ? (
-                    <Pill tone="neutral" className="mt-1">
-                      {t('loans.otherPayerBadge')}
-                    </Pill>
                   ) : (
-                    <div className="text-xs text-muted-foreground truncate tabular-nums">
-                      {t('loans.listMeta', {
-                        end: formatLoanMonthYear(loan.endDate),
-                        rate: `${formatLoanRatePct(totalMicro, lang)}%`,
-                      })}
-                    </div>
+                    <>
+                      <div className="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
+                        {t('loans.listMeta', {
+                          end: formatLoanMonthYear(loan.endDate),
+                          rate: `${formatLoanRatePct(totalMicro, lang)}%`,
+                        })}
+                      </div>
+                      {loan.paidBy === 'other' && (
+                        <Pill tone="neutral" className="mt-1">
+                          {t('loans.otherPayerBadge')}
+                        </Pill>
+                      )}
+                    </>
                   )}
                 </div>
                 <div className="text-right shrink-0">

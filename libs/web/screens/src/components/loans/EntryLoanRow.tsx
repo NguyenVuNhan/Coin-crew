@@ -11,6 +11,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
+import { SegmentedRadioGroup } from './SegmentedRadioGroup';
 
 export interface EntryLoanRowProps {
   loans: ContractLoanBase[];
@@ -135,7 +136,7 @@ export function EntryLoanRow({
         data-testid={testId}
         className="rounded-xl bg-card divide-y divide-border overflow-hidden"
       >
-        <div className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-2">
+        <div className="w-full min-h-11 px-4 py-1 flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={loans.length <= 1}
@@ -143,7 +144,7 @@ export function EntryLoanRow({
               if (loans.length > 1) setPickerOpen(true);
             }}
             className={cn(
-              'flex items-center gap-2.5 min-w-0 flex-1 bg-transparent border-0 p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg',
+              'flex items-center gap-2.5 min-h-11 py-1.5 min-w-0 flex-1 bg-transparent border-0 p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg',
               loans.length > 1 ? 'cursor-pointer' : 'cursor-default',
             )}
           >
@@ -181,33 +182,14 @@ export function EntryLoanRow({
         </div>
 
         <div className="px-4 py-3 flex flex-col gap-2">
-          <div
-            role="radiogroup"
-            aria-label={t('loans.entrySection')}
-            data-testid="entry-loan-part"
-            className="flex bg-muted rounded-full p-1 gap-1"
-          >
-            {partOptions.map((opt) => {
-              const active = part === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onPartChange(opt.value)}
-                  className={cn(
-                    'flex-1 min-h-11 rounded-full px-3 text-sm transition-colors border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    active
-                      ? 'bg-card text-foreground shadow-sm font-semibold'
-                      : 'bg-transparent text-muted-foreground font-medium hover:text-foreground',
-                  )}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedRadioGroup
+            options={partOptions}
+            value={part}
+            onChange={onPartChange}
+            ariaLabel={t('loans.entryPartLabel')}
+            testId="entry-loan-part"
+            optionClassName="px-3 text-sm"
+          />
           {hintText && (
             <p
               data-testid="entry-loan-hint"

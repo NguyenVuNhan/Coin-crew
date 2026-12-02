@@ -7,7 +7,7 @@ import {
   type LoanInterestSchedule,
   type LoanPrincipalMode,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useLang, useT } from '@cc/web-i18n';
 import {
   useDeleteLoan,
   useLoan,
@@ -22,11 +22,11 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
-import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { Screen } from '../components/Screen';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { microToInput, parsePctToMicro } from '../components/loans/loanRates';
+import { SegmentedRadioGroup } from '../components/loans/SegmentedRadioGroup';
 
 type IntervalKind = LoanInterestSchedule['kind'];
 
@@ -44,6 +44,7 @@ export function LoanFormScreen(): JSX.Element {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const t = useT();
+  const [lang] = useLang();
 
   const loanQuery = useLoan(id, { enabled: isEdit });
   const walletsQuery = useWalletDetails();
@@ -63,12 +64,12 @@ export function LoanFormScreen(): JSX.Element {
   const [endDate, setEndDate] = useState('');
   const [intervalKind, setIntervalKind] = useState<IntervalKind>('monthly');
   const [weeklyDay, setWeeklyDay] = useState('1');
-  const [monthlyDay, setMonthlyDay] = useState('25');
-  const [yearlyMmdd, setYearlyMmdd] = useState('12-25');
+  const [monthlyDay, setMonthlyDay] = useState('');
+  const [yearlyMmdd, setYearlyMmdd] = useState('');
   const [customDates, setCustomDates] = useState('');
   const [principalMode, setPrincipalMode] = useState<LoanPrincipalMode>('free');
-  const [partAText, setPartAText] = useState('7.0');
-  const [partBText, setPartBText] = useState('2.5');
+  const [partAText, setPartAText] = useState('');
+  const [partBText, setPartBText] = useState('');
   const [fundWalletId, setFundWalletId] = useState<string | null>(null);
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const [paidByOther, setPaidByOther] = useState(false);
@@ -98,8 +99,8 @@ export function LoanFormScreen(): JSX.Element {
     setPrincipalMode(loan.principalMode);
     const firstRate = loan.rates[0];
     if (firstRate) {
-      setPartAText(microToInput(firstRate.partAMicro));
-      setPartBText(microToInput(firstRate.partBMicro));
+      setPartAText(microToInput(firstRate.partAMicro, lang));
+      setPartBText(microToInput(firstRate.partBMicro, lang));
     }
     setFundWalletId(loan.fundWalletId);
     setPaidByOther(loan.paidBy === 'other');
@@ -144,6 +145,8 @@ export function LoanFormScreen(): JSX.Element {
     intervalKind === 'yearly' &&
     yearlyMmdd.trim().length > 0 &&
     !isValidYearlyMmdd(yearlyMmdd.trim());
+  const hasRateInput = isEdit || partAText.trim().length > 0 || partBText.trim().length > 0;
+  const rateValid = hasRateInput && partAMicro !== null && partBMicro !== null;
   const canSave =
     name.trim().length > 0 &&
     parsedPrincipal !== null &&
@@ -152,8 +155,17 @@ export function LoanFormScreen(): JSX.Element {
     Boolean(endDate) &&
     endDate > startDate &&
     interestSchedule !== null &&
-    partAMicro !== null &&
-    partBMicro !== null;
+    rateValid;
+
+  const saveDisabledReason = (() => {
+    if (canSave) return null;
+    if (name.trim().length === 0) return t('loans.formSaveReasonName');
+    if (parsedPrincipal === null || parsedPrincipal <= 0) return t('loans.formSaveReasonPrincipal');
+    if (!startDate || !endDate || endDate <= startDate) return t('loans.formSaveReasonEndDate');
+    if (interestSchedule === null) return t('loans.formSaveReasonInterest');
+    if (!rateValid) return t('loans.formSaveReasonRate');
+    return null;
+  })();
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -224,17 +236,27 @@ export function LoanFormScreen(): JSX.Element {
       title={isEdit ? t('loans.formEditTitle') : t('loans.formAddTitle')}
       back={isEdit && id ? `/loans/${encodeURIComponent(id)}` : '/allocation/plans'}
       bottomBar={
-        <Button
-          type="submit"
-          form="loan-form"
-          variant="primary"
-          block
-          data-testid="loan-form-save"
-          loading={saveLoan.isPending}
-          disabled={!canSave || saveLoan.isPending}
-        >
-          {t('loans.formSave')}
-        </Button>
+        <div className="flex flex-col gap-1.5 w-full">
+          {saveDisabledReason && !saveLoan.isPending && (
+            <p
+              data-testid="loan-form-save-reason"
+              className="m-0 text-center text-xs text-muted-foreground"
+            >
+              {saveDisabledReason}
+            </p>
+          )}
+          <Button
+            type="submit"
+            form="loan-form"
+            variant="primary"
+            block
+            data-testid="loan-form-save"
+            loading={saveLoan.isPending}
+            disabled={!canSave || saveLoan.isPending}
+          >
+            {t('loans.formSave')}
+          </Button>
+        </div>
       }
     >
       <form
@@ -303,32 +325,24 @@ export function LoanFormScreen(): JSX.Element {
 
         {/* Interest schedule */}
         <div className="flex flex-col gap-2">
-          <Label>{t('loans.formInterestSchedule')}</Label>
-          <div className="grid grid-cols-4 gap-1 rounded-full bg-muted p-1">
-            {(
-              [
-                ['weekly', t('loans.formIntervalWeekly')],
-                ['monthly', t('loans.formIntervalMonthly')],
-                ['yearly', t('loans.formIntervalYearly')],
-                ['dates', t('loans.formIntervalCustom')],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={intervalKind === k}
-                onClick={() => setIntervalKind(k)}
-                className={cn(
-                  'min-h-11 rounded-full text-xs font-semibold border-0 cursor-pointer transition-colors',
-                  intervalKind === k
-                    ? 'bg-card text-foreground'
-                    : 'bg-transparent text-muted-foreground',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <span
+            id="loan-interest-schedule-label"
+            className="text-sm font-medium leading-none text-foreground"
+          >
+            {t('loans.formInterestSchedule')}
+          </span>
+          <SegmentedRadioGroup
+            ariaLabelledBy="loan-interest-schedule-label"
+            testId="loan-interest-schedule-group"
+            value={intervalKind}
+            onChange={setIntervalKind}
+            options={[
+              { value: 'weekly', label: t('loans.formIntervalWeekly') },
+              { value: 'monthly', label: t('loans.formIntervalMonthly') },
+              { value: 'yearly', label: t('loans.formIntervalYearly') },
+              { value: 'dates', label: t('loans.formIntervalCustom') },
+            ]}
+          />
           {intervalKind === 'weekly' && (
             <div className="flex flex-col gap-1">
               <Label htmlFor="loan-weekly-day" className="text-xs text-muted-foreground">
@@ -355,6 +369,7 @@ export function LoanFormScreen(): JSX.Element {
                 type="number"
                 min={1}
                 max={31}
+                placeholder="25"
                 value={monthlyDay}
                 onChange={(e) => setMonthlyDay(e.target.value)}
                 className="text-base min-h-11 rounded-xl tabular-nums"
@@ -404,37 +419,31 @@ export function LoanFormScreen(): JSX.Element {
 
         {/* Principal mode */}
         <div className="flex flex-col gap-2">
-          <Label>{t('loans.formPrincipalMode')}</Label>
-          <div className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
-            {(
-              [
-                ['free', t('loans.formModeFree')],
-                ['equal', t('loans.formModeEqual')],
-                ['annuity', t('loans.formModeAnnuity')],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={principalMode === m}
-                onClick={() => setPrincipalMode(m)}
-                className={cn(
-                  'min-h-11 rounded-full text-xs font-semibold border-0 cursor-pointer transition-colors',
-                  principalMode === m
-                    ? 'bg-card text-foreground'
-                    : 'bg-transparent text-muted-foreground',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <span
+            id="loan-principal-mode-label"
+            className="text-sm font-medium leading-none text-foreground"
+          >
+            {t('loans.formPrincipalMode')}
+          </span>
+          <SegmentedRadioGroup
+            ariaLabelledBy="loan-principal-mode-label"
+            testId="loan-principal-mode-group"
+            value={principalMode}
+            onChange={setPrincipalMode}
+            options={[
+              { value: 'free', label: t('loans.formModeFree') },
+              { value: 'equal', label: t('loans.formModeEqual') },
+              { value: 'annuity', label: t('loans.formModeAnnuity') },
+            ]}
+          />
         </div>
 
         {/* First rate entry (new loan) */}
         {!isEdit && (
           <div className="flex flex-col gap-1.5">
-            <Label>{t('loans.formRateLabel')}</Label>
+            <span className="text-sm font-medium leading-none text-foreground">
+              {t('loans.formRateLabel')}
+            </span>
             <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="loan-rate-a" className="text-xs text-muted-foreground">
@@ -442,8 +451,10 @@ export function LoanFormScreen(): JSX.Element {
                 </Label>
                 <Input
                   id="loan-rate-a"
+                  data-testid="loan-form-rate-a"
                   type="text"
                   inputMode="decimal"
+                  placeholder={lang === 'vi' ? '7,0' : '7.0'}
                   value={partAText}
                   onChange={(e) => setPartAText(e.target.value)}
                   className="text-base min-h-11 rounded-xl tabular-nums"
@@ -455,8 +466,10 @@ export function LoanFormScreen(): JSX.Element {
                 </Label>
                 <Input
                   id="loan-rate-b"
+                  data-testid="loan-form-rate-b"
                   type="text"
                   inputMode="decimal"
+                  placeholder={lang === 'vi' ? '2,5' : '2.5'}
                   value={partBText}
                   onChange={(e) => setPartBText(e.target.value)}
                   className="text-base min-h-11 rounded-xl tabular-nums"
@@ -469,9 +482,10 @@ export function LoanFormScreen(): JSX.Element {
         {/* House fund wallet */}
         {!paidByOther && (
           <div className="flex flex-col gap-1.5">
-            <Label>{t('loans.formFundWallet')}</Label>
+            <Label htmlFor="loan-form-fund-wallet-btn">{t('loans.formFundWallet')}</Label>
             <div className="rounded-xl bg-card overflow-hidden border border-input">
               <button
+                id="loan-form-fund-wallet-btn"
                 type="button"
                 data-testid="loan-form-fund-wallet"
                 onClick={() => setWalletPickerOpen(true)}
@@ -488,19 +502,27 @@ export function LoanFormScreen(): JSX.Element {
 
         {/* Paid by someone else + Advanced */}
         <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-14">
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold text-sm text-foreground">
+          <div className="flex items-center justify-between gap-3 min-h-14">
+            <Label
+              htmlFor="loan-form-paid-by-other"
+              className="flex-1 min-w-0 min-h-14 pl-4 py-3 flex flex-col items-start justify-center gap-0.5 cursor-pointer"
+            >
+              <span className="font-semibold text-sm text-foreground">
                 {t('loans.formOtherPayerTitle')}
-              </div>
-              <div className="text-xs text-muted-foreground">{t('loans.formOtherPayerSub')}</div>
+              </span>
+              <span className="text-xs font-normal text-muted-foreground">
+                {t('loans.formOtherPayerSub')}
+              </span>
+            </Label>
+            <div className="pr-4 flex items-center">
+              <Switch
+                id="loan-form-paid-by-other"
+                checked={paidByOther}
+                onCheckedChange={setPaidByOther}
+                aria-label={t('loans.formOtherPayerTitle')}
+                data-testid="loan-form-paid-by-other"
+              />
             </div>
-            <Switch
-              checked={paidByOther}
-              onCheckedChange={setPaidByOther}
-              aria-label={t('loans.formOtherPayerTitle')}
-              data-testid="loan-form-paid-by-other"
-            />
           </div>
 
           <button
@@ -560,30 +582,22 @@ export function LoanFormScreen(): JSX.Element {
             />
 
             <div className="flex flex-col gap-2">
-              <Label>{t('loans.formDayCount')}</Label>
-              <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
-                {(
-                  [
-                    ['skip_first', t('loans.formDayCountSkipFirst')],
-                    ['skip_last', t('loans.formDayCountSkipLast')],
-                  ] as const
-                ).map(([dc, label]) => (
-                  <button
-                    key={dc}
-                    type="button"
-                    aria-pressed={dayCount === dc}
-                    onClick={() => setDayCount(dc)}
-                    className={cn(
-                      'min-h-11 rounded-full px-2 text-xs font-semibold border-0 cursor-pointer transition-colors',
-                      dayCount === dc
-                        ? 'bg-card text-foreground'
-                        : 'bg-transparent text-muted-foreground',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <span
+                id="loan-day-count-label"
+                className="text-sm font-medium leading-none text-foreground"
+              >
+                {t('loans.formDayCount')}
+              </span>
+              <SegmentedRadioGroup
+                ariaLabelledBy="loan-day-count-label"
+                testId="loan-day-count-group"
+                value={dayCount}
+                onChange={setDayCount}
+                options={[
+                  { value: 'skip_first', label: t('loans.formDayCountSkipFirst') },
+                  { value: 'skip_last', label: t('loans.formDayCountSkipLast') },
+                ]}
+              />
             </div>
           </div>
         )}
@@ -609,9 +623,12 @@ export function LoanFormScreen(): JSX.Element {
         open={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         title={t('loans.formDelete')}
+        describedBy="loan-delete-modal-desc"
       >
         <div data-testid="loan-delete-modal" className="flex flex-col gap-4">
-          <p className="m-0 text-sm text-muted-foreground">{t('loans.formDeleteConfirm')}</p>
+          <p id="loan-delete-modal-desc" className="m-0 text-sm text-muted-foreground">
+            {t('loans.formDeleteConfirm')}
+          </p>
           {deleteLoan.error && <InlineError error={deleteLoan.error} />}
           <div className="flex flex-col gap-2">
             <Button

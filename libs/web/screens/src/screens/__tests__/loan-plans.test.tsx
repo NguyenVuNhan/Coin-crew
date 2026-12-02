@@ -671,4 +671,159 @@ describe('Task 10: loan plans, house fund, day trigger, accept lineId', () => {
       ],
     });
   });
+
+  it('lump row shown when finalLump is set', async () => {
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+    });
+
+    renderVi('/loans/plans');
+
+    const cards = await screen.findAllByTestId('loan-plan-card');
+    const contractCard = cards[0]!;
+    const lumpRow = within(contractCard).getByTestId('loan-plan-final-lump');
+    expect(lumpRow).toHaveTextContent('Trả một lần cuối kỳ');
+    expect(lumpRow).toHaveTextContent('2.600.000.000₫');
+
+    // Plans with finalLump: null do not show the lump row
+    expect(within(cards[1]!).queryByTestId('loan-plan-final-lump')).toBeNull();
+  });
+
+  it('fund-covered month shows "trả từ Quỹ nhà" not "thiếu"', async () => {
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+    });
+
+    renderVi('/loans/plans');
+
+    // Comfortable is selected by default; its 2026-12 month has coveredByFund === required === 247M and short === 0
+    const monthsList = await screen.findByTestId('loan-plan-months');
+    expect(monthsList).toHaveTextContent('trả từ Quỹ nhà');
+    expect(monthsList).not.toHaveTextContent('thiếu');
+  });
+
+  it('adopted vs selected cards are distinguishable (adopted has check/pill, selected-only does not)', async () => {
+    const user = userEvent.setup();
+    const adoptedPlanner: ContractLoanPlannerResponse = {
+      ...defaultPlanner,
+      adopted: 'comfortable',
+    };
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(adoptedPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+    });
+
+    renderVi('/loans/plans');
+
+    const cards = await screen.findAllByTestId('loan-plan-card');
+    const comfyCard = cards[1]!;
+    const fastestCard = cards[2]!;
+
+    // Select fastest while comfortable remains adopted
+    await user.click(within(fastestCard).getByRole('radio'));
+
+    expect(comfyCard).toHaveAttribute('data-adopted', 'true');
+    expect(within(comfyCard).getByText('Đang dùng')).toBeInTheDocument();
+    expect(comfyCard.className).toContain('border-2');
+
+    expect(fastestCard).not.toHaveAttribute('data-adopted');
+    expect(fastestCard).toHaveAttribute('data-selected', 'true');
+    expect(within(fastestCard).queryByText('Đang dùng')).toBeNull();
+    expect(fastestCard.className).toContain('ring-1');
+  });
+
+  it('plan group exposes role=radiogroup with an accessible name and arrow keys move selection', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+    });
+
+    renderVi('/loans/plans');
+
+    const group = await screen.findByRole('radiogroup', { name: 'So sánh' });
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    // Comfortable (index 1) is selected by default
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+    radios[1]!.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+    expect(radios[2]).toHaveFocus();
+
+    await user.keyboard('{ArrowUp}');
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+    expect(radios[1]).toHaveFocus();
+  });
+
+  it('adopt modal has aria-describedby pointing to its explanatory text', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+    });
+
+    renderVi('/loans/plans');
+
+    await user.click(await screen.findByTestId('loan-plan-adopt'));
+    const dialog = await screen.findByRole('dialog');
+    const describedById = dialog.getAttribute('aria-describedby');
+    expect(describedById).toBeTruthy();
+    const descEl = document.getElementById(describedById!);
+    expect(descEl).not.toBeNull();
+    expect(descEl).toHaveTextContent('Ứng dụng không tự trả');
+  });
+
+  it('Tự đặt card saves custom amount via useSaveLoanPlanner', async () => {
+    const user = userEvent.setup();
+    const saveBodies: Array<Record<string, unknown>> = [];
+    let currentPlanner = defaultPlanner;
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(currentPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+      'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        saveBodies.push(body);
+        currentPlanner = {
+          ...currentPlanner,
+          settings: { ...currentPlanner.settings, custom: Number(body.custom ?? 0) },
+        };
+        return Response.json(currentPlanner);
+      },
+    });
+
+    renderVi('/loans/plans');
+
+    const input = await screen.findByTestId('loan-plan-custom-input');
+    await user.clear(input);
+    await user.type(input, '12000000');
+    await user.click(screen.getByTestId('loan-plan-custom-save'));
+
+    await waitFor(() => {
+      expect(saveBodies).toEqual([{ custom: 12_000_000 }]);
+    });
+  });
 });

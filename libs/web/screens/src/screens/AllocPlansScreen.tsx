@@ -763,11 +763,17 @@ export function AllocPlansScreen(): JSX.Element {
       }
     >
       <div className="flex flex-col gap-4 w-full pb-4">
-        {/* Plan chips */}
-        <div
-          data-testid="alloc-plan-chips"
-          className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-        >
+        <LoansSection />
+
+        {/* Distribution plan section label + Plan chips */}
+        <div className="flex flex-col gap-2">
+          <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+            {t('alloc.plansSectionTitle')}
+          </h2>
+          <div
+            data-testid="alloc-plan-chips"
+            className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          >
           {plans.map((p) => {
             const isSelected = selectedId === p.id;
             return (
@@ -804,6 +810,7 @@ export function AllocPlansScreen(): JSX.Element {
           >
             <Icon name="plus" size={18} />
           </button>
+          </div>
         </div>
 
         {/* Target percentages header + running total */}
@@ -973,8 +980,6 @@ export function AllocPlansScreen(): JSX.Element {
         </div>
 
         {savePlan.error && <InlineError error={savePlan.error} />}
-
-        <LoansSection />
       </div>
 
       {/* Rename / Delete / Set Current Sheet */}

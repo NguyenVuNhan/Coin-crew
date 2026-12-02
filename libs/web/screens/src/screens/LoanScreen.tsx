@@ -22,6 +22,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Screen } from '../components/Screen';
 import {
   formatLoanDayMonth,
+  formatLoanDayMonthSmart,
   formatLoanMonthYear,
 } from '../components/loans/LoansSection';
 import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates';
@@ -105,7 +106,7 @@ export function LoanScreen(): JSX.Element {
 
   const endDateLine =
     loan.paidBy === 'other'
-      ? t('loans.endByContract', { end: formatLoanMonthYear(loan.endDate) })
+      ? t('loans.otherPayerHeroMeta')
       : adoptedPlan
         ? t('loans.endByPlan', {
             end: formatLoanMonthYear(adoptedPlan.endDate),
@@ -181,29 +182,41 @@ export function LoanScreen(): JSX.Element {
               >
                 {endDateLine}
               </div>
+              {loan.endLump && (
+                <div
+                  data-testid="loan-end-lump"
+                  className="text-xs text-muted-foreground tabular-nums"
+                >
+                  {t('loans.endLumpMeta', {
+                    date: formatLoanDayMonthSmart(loan.endLump.date),
+                    amount: formatMoney(loan.endLump.amount, 'VND'),
+                  })}
+                </div>
+              )}
             </>
           )}
         </div>
 
-        {/* Jade Mist change note after a rate or bank-figure update */}
-        {lastChange && (
-          <div
-            data-testid="loan-change-note"
-            role="status"
-            className="rounded-xl bg-secondary text-secondary-foreground px-4 py-3 text-sm tabular-nums"
-          >
-            {t('loans.changeSummary', {
-              beforeInterest: formatMoney(lastChange.nextInterest[0], 'VND'),
-              afterInterest: formatMoney(lastChange.nextInterest[1], 'VND'),
-              beforeEnd: formatLoanMonthYear(lastChange.endDate[0]),
-              afterEnd: formatLoanMonthYear(lastChange.endDate[1]),
-            })}
-            {lastChange.coverShort[1] > 0 &&
-              t('loans.changeCoverShort', {
-                short: formatMoney(lastChange.coverShort[1], 'VND'),
+        {/* Jade Mist change note after a rate or bank-figure update (always-mounted live status region) */}
+        <div role="status" aria-live="polite" className={lastChange ? undefined : 'sr-only'}>
+          {lastChange && (
+            <div
+              data-testid="loan-change-note"
+              className="rounded-xl bg-secondary text-secondary-foreground px-4 py-3 text-sm tabular-nums"
+            >
+              {t('loans.changeSummary', {
+                beforeInterest: formatMoney(lastChange.nextInterest[0], 'VND'),
+                afterInterest: formatMoney(lastChange.nextInterest[1], 'VND'),
+                beforeEnd: formatLoanMonthYear(lastChange.endDate[0]),
+                afterEnd: formatLoanMonthYear(lastChange.endDate[1]),
               })}
-          </div>
-        )}
+              {lastChange.coverShort[1] > 0 &&
+                t('loans.changeCoverShort', {
+                  short: formatMoney(lastChange.coverShort[1], 'VND'),
+                })}
+            </div>
+          )}
+        </div>
 
         {/* Bank figure diff note */}
         {loan.state.figureDiff && loan.state.figureDiff.bank !== loan.state.figureDiff.app && (
@@ -234,24 +247,24 @@ export function LoanScreen(): JSX.Element {
             >
               {loan.upcoming.map((item, idx) => {
                 const part = item.kind === 'interest' ? 'interest' : 'principal';
+                const formattedDate = formatLoanDayMonthSmart(item.date);
                 return (
-                  <Link
+                  <div
                     key={`${item.kind}-${item.date}-${idx}`}
-                    to={`${entryBase}&part=${part}`}
-                    className="flex items-center gap-3 px-4 py-3 min-h-14 text-foreground no-underline hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex items-center gap-3 px-4 py-3 min-h-14 text-foreground"
                   >
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-sm text-foreground truncate">
                         {item.kind === 'interest'
-                          ? t('loans.upcomingInterest', { date: formatLoanDayMonth(item.date) })
+                          ? t('loans.upcomingInterest', { date: formattedDate })
                           : t('loans.upcomingExtraPrincipal')}
                       </div>
-                      <div className="text-xs text-muted-foreground truncate">
+                      <div className="text-xs text-muted-foreground leading-snug">
                         {item.kind === 'interest'
-                          ? t('loans.upcomingInterestMeta')
+                          ? t('loans.upcomingInterestMeta', { date: formattedDate })
                           : adoptedPlan
                             ? t('loans.upcomingPlanMeta', { plan: planName(adoptedPlan.key, t) })
-                            : formatLoanDayMonth(item.date)}
+                            : formattedDate}
                       </div>
                     </div>
                     <Amount
@@ -260,8 +273,15 @@ export function LoanScreen(): JSX.Element {
                       size="sm"
                       tone="neutral"
                     />
-                    <Pill tone="accent">{t('loans.recordShort')}</Pill>
-                  </Link>
+                    <Button
+                      variant="secondary"
+                      href={`${entryBase}&part=${part}`}
+                      className="min-h-11 px-3 text-xs gap-1 shrink-0"
+                    >
+                      <Icon name="plus" size={14} />
+                      {t('loans.recordShort')}
+                    </Button>
+                  </div>
                 );
               })}
             </div>
@@ -373,7 +393,7 @@ export function LoanScreen(): JSX.Element {
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-sm text-foreground tabular-nums">
-                      {`${formatLoanDayMonth(payment.date)} · ${paymentPartLabel(payment.part, t)}`}
+                      {`${formatLoanDayMonthSmart(payment.date)} · ${paymentPartLabel(payment.part, t)}`}
                     </div>
                     {payment.source === 'other' && (
                       <Pill tone="neutral" className="mt-1">

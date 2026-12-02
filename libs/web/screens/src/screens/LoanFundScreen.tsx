@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useParams } from 'react-router';
 import { formatMoney } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
@@ -6,6 +6,7 @@ import { useLoanFund, useLoans, useSaveLoanFund } from '@cc/web-data-access/cont
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
@@ -32,8 +33,9 @@ export function LoanFundScreen(): JSX.Element {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [monthsText, setMonthsText] = useState('12');
-  const [stressText, setStressText] = useState('2.0');
+  const [stressText, setStressText] = useState(() => microToInput(20_000, lang));
   const [toast, setToast] = useState<string | null>(null);
+  const monthsInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -76,7 +78,7 @@ export function LoanFundScreen(): JSX.Element {
 
   const openEditSheet = () => {
     setMonthsText(String(fund.coverMonths));
-    setStressText(microToInput(fund.stressMicro));
+    setStressText(microToInput(fund.stressMicro, lang));
     saveFund.reset();
     setSheetOpen(true);
   };
@@ -113,7 +115,21 @@ export function LoanFundScreen(): JSX.Element {
       <div className="flex flex-col gap-4 w-full pb-4">
         {/* Fund summary card */}
         <div className="rounded-xl bg-card border border-border p-5 flex flex-col gap-2">
-          <div className="text-sm font-medium text-muted-foreground">{t('loans.fundInWallet')}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-medium text-muted-foreground">{t('loans.fundInWallet')}</div>
+            <Pill
+              tone={fund.have >= fund.target ? 'success' : 'warning'}
+              data-testid="loan-fund-verdict"
+            >
+              {fund.have > fund.target
+                ? t('loans.fundVerdictOk', { amount: formatMoney(fund.have - fund.target, 'VND') })
+                : fund.have === fund.target
+                  ? t('loans.fundVerdictExact')
+                  : t('loans.fundVerdictShort', {
+                      amount: formatMoney(fund.target - fund.have, 'VND'),
+                    })}
+            </Pill>
+          </div>
           <div
             data-testid="loan-fund-have"
             className="text-3xl font-bold leading-tight tabular-nums text-foreground"
@@ -204,11 +220,6 @@ export function LoanFundScreen(): JSX.Element {
           </div>
         </section>
 
-        {/* Jade Mist explanation note */}
-        <div className="rounded-xl bg-secondary text-secondary-foreground px-4 py-3 text-xs leading-relaxed">
-          {t('loans.fundExplainNote')}
-        </div>
-
         <Button
           variant="ghost"
           block
@@ -224,11 +235,13 @@ export function LoanFundScreen(): JSX.Element {
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={t('loans.fundSheetTitle')}
+        initialFocusRef={monthsInputRef}
       >
         <div data-testid="loan-fund-sheet" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="loan-fund-months-input">{t('loans.fundSheetMonthsLabel')}</Label>
             <Input
+              ref={monthsInputRef}
               id="loan-fund-months-input"
               data-testid="loan-fund-months-input"
               type="text"

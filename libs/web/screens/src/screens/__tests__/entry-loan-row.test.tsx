@@ -351,4 +351,22 @@ describe('EntryPage — bank loan row (Task 9)', () => {
       expect(screen.queryByTestId('entry-loan-row')).not.toBeInTheDocument();
     });
   });
+
+  it('part radiogroup exposes aria-label "Phần trả" and arrow keys move selection', async () => {
+    const user = userEvent.setup();
+    setupApi();
+    renderEntry('/entries/new?loan=loan-main&part=principal');
+
+    const group = await screen.findByRole('radiogroup', { name: 'Phần trả' });
+    const principalRadio = screen.getByRole('radio', { name: 'Trả gốc' });
+    const interestRadio = screen.getByRole('radio', { name: 'Trả lãi' });
+    expect(group).toContainElement(principalRadio);
+    expect(principalRadio).toHaveAttribute('tabindex', '0');
+    expect(interestRadio).toHaveAttribute('tabindex', '-1');
+
+    principalRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(interestRadio).toHaveAttribute('aria-checked', 'true');
+    expect(interestRadio).toHaveFocus();
+  });
 });

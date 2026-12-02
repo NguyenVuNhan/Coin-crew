@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type JSX } from 'react';
-import { formatMoney, parseVnd, type LoanPlanKey } from '@cc/core';
+import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { formatMoney, parseVnd, type LoanInterestSchedule, type LoanPlanKey } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useAllocPlans } from '@cc/web-data-access/allocation';
 import {
@@ -17,14 +17,35 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
+import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Screen } from '../components/Screen';
+import { formatLoanMonthYear } from '../components/loans/LoansSection';
+import { formatVndDots } from '../components/loans/loanRates';
 import { PlanCard, loanPlanName } from '../components/loans/PlanCard';
 
-function formatMonthLabel(ym: string): string {
-  const parts = ym.split('-');
-  return parts[1] ?? ym;
+function interestDayForMonth(schedule: LoanInterestSchedule | undefined, ym: string): string | null {
+  if (!schedule) return null;
+  const [, m] = ym.split('-');
+  if (!m) return null;
+  if (schedule.kind === 'yearly') {
+    const [sm, sd] = schedule.mmdd.split('-');
+    if (sm === m && sd) return `${sd}/${sm}`;
+    return null;
+  }
+  if (schedule.kind === 'monthly') {
+    return `${String(schedule.day).padStart(2, '0')}/${m}`;
+  }
+  if (schedule.kind === 'dates') {
+    const match = schedule.dates.find((d) => d.startsWith(`${ym}-`));
+    if (match) {
+      const [, dm, dd] = match.split('-');
+      if (dm && dd) return `${dd}/${dm}`;
+    }
+  }
+  return null;
 }
 
 export function LoanPlansScreen(): JSX.Element {
@@ -55,6 +76,11 @@ export function LoanPlansScreen(): JSX.Element {
   const [spareSheetOpen, setSpareSheetOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [customText, setCustomText] = useState('');
+  const [customHydrated, setCustomHydrated] = useState(false);
+
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const spareMarginInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -69,6 +95,12 @@ export function LoanPlansScreen(): JSX.Element {
 
   useEffect(() => {
     if (!planner) return;
+    if (!customHydrated) {
+      setCustomText(
+        planner.settings.custom !== null ? formatVndDots(planner.settings.custom) : '',
+      );
+      setCustomHydrated(true);
+    }
     if (selectedKey && planner.plans.some((p) => p.key === selectedKey)) return;
     if (planner.adopted && planner.plans.some((p) => p.key === planner.adopted)) {
       setSelectedKey(planner.adopted);
@@ -76,14 +108,14 @@ export function LoanPlansScreen(): JSX.Element {
     }
     const comfy = planner.plans.find((p) => p.key === 'comfortable');
     setSelectedKey(comfy?.key ?? planner.plans[0]?.key ?? null);
-  }, [planner, selectedKey]);
+  }, [planner, selectedKey, customHydrated]);
 
   const openSpareSheet = () => {
     if (!planner) return;
     setExcludedDraft(planner.settings.excludedMonths);
-    setMarginText(String(planner.settings.margin));
+    setMarginText(formatVndDots(planner.settings.margin));
     setOverrideText(
-      planner.settings.spareOverride !== null ? String(planner.settings.spareOverride) : '',
+      planner.settings.spareOverride !== null ? formatVndDots(planner.settings.spareOverride) : '',
     );
     savePlanner.reset();
     setSpareSheetOpen(true);
@@ -120,6 +152,25 @@ export function LoanPlansScreen(): JSX.Element {
     );
   };
 
+  const parsedCustomAmount = useMemo(() => {
+    const trimmed = customText.trim();
+    if (!trimmed) return null;
+    const n = parseVnd(trimmed);
+    return n !== null && n > 0 ? n : null;
+  }, [customText]);
+
+  const handleSaveCustom = () => {
+    if (parsedCustomAmount === null || savePlanner.isPending) return;
+    savePlanner.mutate(
+      { custom: parsedCustomAmount },
+      {
+        onSuccess: () => {
+          setSelectedKey('custom');
+        },
+      },
+    );
+  };
+
   const backHref = ownerLoan ? `/loans/${encodeURIComponent(ownerLoan.id)}` : '/allocation/plans';
 
   if (plannerQuery.isPending) {
@@ -143,6 +194,31 @@ export function LoanPlansScreen(): JSX.Element {
   const selectedPlan = planner.plans.find((p) => p.key === selectedKey) ?? null;
   const isAlreadyAdopted = Boolean(selectedPlan && planner.adopted === selectedPlan.key);
   const canAdopt = Boolean(selectedPlan && !isAlreadyAdopted && !isWeakWithoutOverride);
+
+  const selectedMaxShortfall = selectedPlan
+    ? selectedPlan.months.reduce((max, m) => (m.short > max ? m.short : max), 0)
+    : 0;
+
+  const handlePlanKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    const count = planner.plans.length;
+    if (count === 0) return;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      nextIdx = (idx + 1) % count;
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      nextIdx = (idx - 1 + count) % count;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = count - 1;
+    }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextPlan = planner.plans[nextIdx];
+    if (!nextPlan) return;
+    setSelectedKey(nextPlan.key);
+    radioRefs.current[nextIdx]?.focus();
+  };
 
   const handleConfirmAdopt = () => {
     if (!selectedPlan) return;
@@ -189,7 +265,7 @@ export function LoanPlansScreen(): JSX.Element {
         ) : undefined
       }
     >
-      <div className="flex flex-col gap-4 w-full pb-4">
+      <div className="flex flex-col gap-4 w-full pb-24 lg:pb-4">
         {/* Spare money card */}
         <div
           data-testid="loan-spare-card"
@@ -202,10 +278,12 @@ export function LoanPlansScreen(): JSX.Element {
             <button
               type="button"
               data-testid="loan-spare-edit"
+              aria-label={t('loans.spareEdit')}
+              title={t('loans.spareEdit')}
               onClick={openSpareSheet}
-              className="text-sm font-semibold text-primary bg-transparent border-0 px-2 min-h-11 inline-flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+              className="size-11 -mr-2 inline-flex items-center justify-center rounded-full text-muted-foreground hover:bg-muted bg-transparent border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
             >
-              {t('loans.spareEdit')}
+              <Icon name="edit" size={18} />
             </button>
           </div>
 
@@ -261,19 +339,76 @@ export function LoanPlansScreen(): JSX.Element {
           <EmptyState title={t('loans.noActiveLoans')} />
         ) : (
           <section className="flex flex-col gap-3">
-            <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+            <h2
+              id="loan-plans-compare-heading"
+              className="m-0 px-1 text-sm font-semibold text-muted-foreground"
+            >
               {t('loans.compareSection')}
             </h2>
-            {planner.plans.map((plan) => (
-              <PlanCard
-                key={plan.key}
-                plan={plan}
-                selected={selectedKey === plan.key}
-                adopted={planner.adopted === plan.key}
-                available={planner.available}
-                onSelect={() => setSelectedKey(plan.key)}
-              />
-            ))}
+            <div
+              role="radiogroup"
+              aria-labelledby="loan-plans-compare-heading"
+              data-testid="loan-plans-radiogroup"
+              className="flex flex-col gap-3"
+            >
+              {planner.plans.map((plan, idx) => (
+                <PlanCard
+                  key={plan.key}
+                  plan={plan}
+                  selected={selectedKey === plan.key}
+                  adopted={planner.adopted === plan.key}
+                  available={planner.available}
+                  onSelect={() => setSelectedKey(plan.key)}
+                  onKeyDown={(e) => handlePlanKeyDown(e, idx)}
+                  radioRef={(el) => {
+                    radioRefs.current[idx] = el;
+                  }}
+                  tabIndex={selectedKey === plan.key ? 0 : -1}
+                  interestDayHint={(ym) => interestDayForMonth(ownerLoan?.interest, ym)}
+                />
+              ))}
+            </div>
+
+            {/* Tự đặt (Custom monthly extra) card */}
+            <div
+              data-testid="loan-plan-custom-card"
+              className="rounded-xl bg-card border border-border p-4 flex flex-col gap-3"
+            >
+              <div className="flex flex-col gap-0.5">
+                <Label
+                  htmlFor="loan-plan-custom-input"
+                  className="font-semibold text-base text-foreground"
+                >
+                  {t('loans.plan.custom')}
+                </Label>
+                <span className="text-xs text-muted-foreground">
+                  {t('loans.planCustomHint')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="loan-plan-custom-input"
+                  data-testid="loan-plan-custom-input"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="10.000.000"
+                  value={customText}
+                  onChange={(e) => setCustomText(e.target.value)}
+                  className="flex-1 text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  data-testid="loan-plan-custom-save"
+                  disabled={parsedCustomAmount === null || savePlanner.isPending}
+                  loading={savePlanner.isPending}
+                  onClick={handleSaveCustom}
+                >
+                  {t('loans.planCustomApply')}
+                </Button>
+              </div>
+              {savePlanner.error && !spareSheetOpen && <InlineError error={savePlanner.error} />}
+            </div>
           </section>
         )}
 
@@ -286,6 +421,7 @@ export function LoanPlansScreen(): JSX.Element {
         open={spareSheetOpen}
         onClose={() => setSpareSheetOpen(false)}
         title={t('loans.spareSheetTitle')}
+        initialFocusRef={spareMarginInputRef}
       >
         <div data-testid="loan-spare-sheet" className="flex flex-col gap-4">
           {planner.spare.months.length > 0 && (
@@ -293,26 +429,31 @@ export function LoanPlansScreen(): JSX.Element {
               {planner.spare.months.map((m) => {
                 const excluded = excludedDraft.includes(m.month);
                 const net = m.income - m.spending;
+                const switchId = `loan-spare-month-switch-${m.month}`;
                 return (
-                  <button
+                  <div
                     key={m.month}
-                    type="button"
                     data-testid={`loan-spare-month-${m.month}`}
-                    onClick={() => toggleExcludedMonth(m.month)}
-                    className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-2.5 text-left bg-transparent border-0 hover:bg-muted cursor-pointer"
+                    className="flex items-center justify-between gap-3 w-full min-h-12 pr-4"
                   >
-                    <span className="text-sm font-semibold text-foreground">
-                      {t('loans.spareSheetMonth', { month: formatMonthLabel(m.month) })}
-                    </span>
-                    <div className="flex items-center gap-2">
+                    <Label
+                      htmlFor={switchId}
+                      className="flex-1 min-h-12 pl-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <span className="text-sm font-semibold text-foreground tabular-nums">
+                        {formatLoanMonthYear(m.month)}
+                      </span>
                       <span className="text-sm font-semibold text-foreground tabular-nums">
                         {formatMoney(net, 'VND')}
                       </span>
-                      <Pill tone={excluded ? 'neutral' : 'accent'}>
-                        {excluded ? t('loans.spareSheetExclude') : t('loans.spareSheetInclude')}
-                      </Pill>
-                    </div>
-                  </button>
+                    </Label>
+                    <Switch
+                      id={switchId}
+                      checked={!excluded}
+                      onCheckedChange={() => toggleExcludedMonth(m.month)}
+                      aria-label={formatLoanMonthYear(m.month)}
+                    />
+                  </div>
                 );
               })}
             </div>
@@ -321,6 +462,7 @@ export function LoanPlansScreen(): JSX.Element {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="loan-spare-margin">{t('loans.spareSheetMargin')}</Label>
             <Input
+              ref={spareMarginInputRef}
               id="loan-spare-margin"
               data-testid="loan-spare-margin-input"
               type="text"
@@ -369,6 +511,7 @@ export function LoanPlansScreen(): JSX.Element {
             ? t('loans.adoptConfirmTitle', { plan: loanPlanName(selectedPlan.key, t) })
             : ''
         }
+        describedBy="loan-adopt-modal-desc"
       >
         <div data-testid="loan-adopt-modal" className="flex flex-col gap-4">
           {selectedPlan && (
@@ -404,7 +547,21 @@ export function LoanPlansScreen(): JSX.Element {
             </div>
           )}
 
-          <p className="m-0 text-xs text-muted-foreground leading-relaxed">
+          {selectedMaxShortfall > 0 && (
+            <div
+              data-testid="loan-adopt-shortfall-warning"
+              className="rounded-xl bg-warning-soft text-warning-foreground border border-warning-border px-3.5 py-2.5 text-xs tabular-nums"
+            >
+              {t('loans.adoptShortfallWarning', {
+                amount: formatMoney(selectedMaxShortfall, 'VND'),
+              })}
+            </div>
+          )}
+
+          <p
+            id="loan-adopt-modal-desc"
+            className="m-0 text-xs text-muted-foreground leading-relaxed"
+          >
             {t('loans.adoptConfirmNote')}
           </p>
 
