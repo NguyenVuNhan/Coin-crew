@@ -174,7 +174,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     expect(chips.map((c) => c.textContent)).toEqual(['85.000₫', '850.000₫', '8.500.000₫']);
 
     await user.click(chips[0]!);
-    expect(screen.getByTestId('amount-display')).toHaveTextContent('85.000₫');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('85.000');
     expect(screen.queryByTestId('amount-suggestion')).toBeNull();
   });
 

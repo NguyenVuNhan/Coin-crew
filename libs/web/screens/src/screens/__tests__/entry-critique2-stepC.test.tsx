@@ -229,12 +229,12 @@ describe('EntryPage critique round 2 step C (polish)', () => {
     const amountDisplay = await screen.findByTestId('amount-display');
     expect(amountDisplay).toHaveAttribute('aria-label', 'Số tiền: chưa nhập');
 
-    const emptyText = within(amountDisplay).getByText('0₫');
+    const emptyText = within(amountDisplay).getByText('0');
     expect(emptyText.className).toContain('text-muted-foreground');
     expect(emptyText.className).toContain('font-medium');
 
     await user.click(screen.getByTestId('key-5'));
-    const typedText = within(amountDisplay).getByText('5₫');
+    const typedText = within(amountDisplay).getByText('5');
     expect(typedText.className).not.toContain('text-muted-foreground');
   });
 });

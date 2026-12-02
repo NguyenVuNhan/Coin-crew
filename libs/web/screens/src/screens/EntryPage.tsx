@@ -2960,54 +2960,31 @@ export function EntryPage(): JSX.Element {
                   onDone={() => handleFieldDone('primary')}
                 />
               ) : (
-                <div className="flex items-stretch gap-2">
-                  <button
-                    type="button"
-                    ref={primaryButtonRef}
-                    data-testid="amount-display"
-                    aria-label={t('personalEntry.amountLabel', { amount: primaryAmountText })}
-                    aria-expanded={keypadOpen && (!isDiffCurrencyTransfer || activeTransferField === 'primary')}
-                    onClick={() => {
+                <AmountField
+                  label={t('personalEntry.amountBoxLabel')}
+                  value={primaryExpr}
+                  currency={primaryCurrency}
+                  tone={displayTone}
+                  testId="amount-display"
+                  disabled={hasArchivedWallet}
+                  onCurrencyClick={canUseFx ? () => fx.openSheet('currency') : undefined}
+                  isForeign={isForeignEntry}
+                  currencyDisabled={hasArchivedWallet || isSaving}
+                  currencyLabel={t('fx.form.currencyButton', {
+                    currency: `${primaryCurrency} ${CURRENCIES[primaryCurrency].symbol}`,
+                  })}
+                  tap={{
+                    onOpen: () => {
                       setActiveTransferField('primary');
                       setKeypadOpen(true);
                       setKeypadFocusToken((n) => n + 1);
-                    }}
-                    className={cn(
-                      'flex-1 min-w-0 rounded-xl bg-card border-0 px-4 py-3 flex items-center justify-between gap-3 min-h-16 cursor-pointer text-right',
-                      keypadOpen && (!isDiffCurrencyTransfer || activeTransferField === 'primary') && 'ring-2 ring-primary',
-                    )}
-                  >
-                    <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
-                      {t('personalEntry.amountBoxLabel')}
-                    </span>
-                    <span
-                      className="flex flex-col items-end tabular-nums min-w-0"
-                      style={!isMousePointer ? { viewTransitionName: 'entry-amt' } : undefined}
-                    >
-                      {renderAmountValue(primaryExpr, primaryCurrency, primaryMinor, displayTone)}
-                    </span>
-                  </button>
-                  {canUseFx && (
-                    <Button
-                      type="button"
-                      variant={isForeignEntry ? 'secondary' : 'ghost'}
-                      data-testid="amount-currency-trigger"
-                      disabled={hasArchivedWallet || isSaving}
-                      aria-label={t('fx.form.currencyButton', {
-                        currency: `${primaryCurrency} ${CURRENCIES[primaryCurrency].symbol}`,
-                      })}
-                      aria-haspopup="dialog"
-                      onClick={() => fx.openSheet('currency')}
-                      className={cn(
-                        'min-h-11 h-auto px-3 rounded-xl shrink-0 inline-flex items-center gap-1 text-base font-semibold tabular-nums',
-                        !isForeignEntry && 'bg-card text-foreground hover:bg-muted',
-                      )}
-                    >
-                      <span>{`${primaryCurrency} ${CURRENCIES[primaryCurrency].symbol}`}</span>
-                      <Icon name="chevronDown" size={14} />
-                    </Button>
-                  )}
-                </div>
+                    },
+                    expanded: keypadOpen && (!isDiffCurrencyTransfer || activeTransferField === 'primary'),
+                    ariaLabel: t('personalEntry.amountLabel', { amount: primaryAmountText }),
+                    buttonRef: primaryButtonRef,
+                    valueStyle: { viewTransitionName: 'entry-amt' },
+                  }}
+                />
               )}
 
               {!isMousePointer &&
