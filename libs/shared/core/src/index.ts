@@ -37,3 +37,4 @@ export * from './allocationSuggest';
 export * from './allocationHeld';
 export * from './contractLoan';
 export * from './contractLoanSchedule';
+export * from './contractLoanPlan';
