@@ -73,6 +73,42 @@ function defaultExcludeForPart(part: ContractLoanPaymentPart): boolean {
   return part === 'principal';
 }
 
+function parseSavedTags(tagsJson: string | undefined): string[] {
+  if (!tagsJson) return [];
+  try {
+    const parsed: unknown = JSON.parse(tagsJson);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
+    }
+  } catch {
+    // ignore malformed JSON
+  }
+  return [];
+}
+
+function ensurePartTag(tags: string[], part: ContractLoanPaymentPart): string[] {
+  const partTag = PART_TAG[part];
+  const partLower = partTag.toLowerCase();
+  if (tags.some((t) => t.toLowerCase() === partLower)) {
+    return tags;
+  }
+  if (tags.length >= 10) {
+    throw new ApiError('VALIDATION', 422, 'Invalid tags');
+  }
+  return [...tags, partTag];
+}
+
+function deleteLoanPaymentStmt(db: Db, paymentId: string, userId: string): BatchItem<'sqlite'> {
+  return db
+    .delete(personalContractLoanPayments)
+    .where(
+      and(
+        eq(personalContractLoanPayments.id, paymentId),
+        eq(personalContractLoanPayments.userId, userId),
+      ),
+    ) as unknown as BatchItem<'sqlite'>;
+}
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
@@ -141,12 +177,16 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
 
     const buildPart = (part: ContractLoanPaymentPart): ContractLoanPartDefault => {
       const saved = byPart.get(part);
+      const savedTags = parseSavedTags(saved?.tagsJson);
       return {
         categoryId: saved?.categoryId ?? null,
         excludeFromReports: saved
           ? Boolean(saved.excludeFromReports)
           : defaultExcludeForPart(part),
-        tags: [contractTag, PART_TAG[part]],
+        tags:
+          savedTags.length > 0
+            ? ensurePartTag(savedTags, part)
+            : [contractTag, PART_TAG[part]],
       };
     };
 
@@ -219,7 +259,9 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
         source: 'other',
         createdAt: now,
       };
-      await db.insert(personalContractLoanPayments).values(paymentRow);
+      await commitPersonalWrite(db, user.id, () => [
+        db.insert(personalContractLoanPayments).values(paymentRow) as unknown as BatchItem<'sqlite'>,
+      ]);
     } else {
       const savedDefault = await db
         .select()
@@ -271,10 +313,14 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
         excludeFromReports = defaultExcludeForPart(part);
       }
 
-      const tags =
+      const savedTags = parseSavedTags(savedDefault?.tagsJson);
+      const baseTags =
         rawBody.tags !== undefined
           ? parseTags(rawBody.tags)
-          : [contractTagName(bundle.loan.name), PART_TAG[part]];
+          : savedTags.length > 0
+            ? savedTags
+            : [contractTagName(bundle.loan.name), PART_TAG[part]];
+      const tags = ensurePartTag(baseTags, part);
       const note = parseNote(rawBody.note);
 
       const entryInput: EntryInput = {
@@ -308,6 +354,8 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
         createdAt: now,
       };
 
+      const tagsJson = JSON.stringify(entry.tags);
+
       await commitPersonalWrite(db, user.id, (v) => [
         ...prepared.items(v),
         db.insert(personalContractLoanPayments).values(paymentRow) as unknown as BatchItem<'sqlite'>,
@@ -319,12 +367,14 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
             part,
             categoryId,
             excludeFromReports: excludeFromReports ? 1 : 0,
+            tagsJson,
           })
           .onConflictDoUpdate({
             target: [personalContractLoanPartDefaults.loanId, personalContractLoanPartDefaults.part],
             set: {
               categoryId,
               excludeFromReports: excludeFromReports ? 1 : 0,
+              tagsJson,
             },
           }) as unknown as BatchItem<'sqlite'>,
       ]);
@@ -372,85 +422,57 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const now = nowIso();
     const today = vnDate(new Date());
 
-    if (payment.transactionId) {
-      const tx = await db
-        .select({
-          id: personalTransactions.id,
-          walletId: personalTransactions.walletId,
-          type: personalTransactions.type,
-          amount: personalTransactions.amount,
-          currency: personalWallets.currency,
-          kind: personalWalletSettings.kind,
-        })
-        .from(personalTransactions)
-        .innerJoin(personalWallets, eq(personalWallets.id, personalTransactions.walletId))
-        .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
-        .where(
-          and(
-            eq(personalTransactions.id, payment.transactionId),
-            eq(personalTransactions.userId, user.id),
-          ),
-        )
-        .get();
-
-      if (tx) {
-        await commitPersonalWrite(db, user.id, () => [
-          recordDeletions(db, user.id, eq(personalTransactions.id, tx.id)),
-          db
-            .delete(personalTransactionTags)
-            .where(eq(personalTransactionTags.transactionId, tx.id)),
-          db
-            .delete(personalContractLoanPayments)
-            .where(
-              and(
-                eq(personalContractLoanPayments.id, payment.id),
-                eq(personalContractLoanPayments.userId, user.id),
-              ),
-            ),
-          db
-            .delete(personalTransactions)
-            .where(
-              and(
-                eq(personalTransactions.id, tx.id),
-                eq(personalTransactions.userId, user.id),
-              ),
-            ),
-          ...walletBalanceDeltaStmts(
-            db,
-            user.id,
-            [
-              {
-                walletId: tx.walletId,
-                netDelta: -signedPersonalAmount(tx.type as PersonalEntryType, tx.amount),
-                countDelta: -1,
-                needsReplay: walletNeedsReplay({
-                  currency: tx.currency as CurrencyCode,
-                  kind: (tx.kind ?? 'everyday') as WalletKind,
-                }),
-              },
-            ],
-            now,
-          ),
-        ]);
-      } else {
-        await db
-          .delete(personalContractLoanPayments)
+    const tx = payment.transactionId
+      ? await db
+          .select({
+            id: personalTransactions.id,
+            walletId: personalTransactions.walletId,
+            type: personalTransactions.type,
+            amount: personalTransactions.amount,
+            currency: personalWallets.currency,
+            kind: personalWalletSettings.kind,
+          })
+          .from(personalTransactions)
+          .innerJoin(personalWallets, eq(personalWallets.id, personalTransactions.walletId))
+          .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
           .where(
             and(
-              eq(personalContractLoanPayments.id, payment.id),
-              eq(personalContractLoanPayments.userId, user.id),
+              eq(personalTransactions.id, payment.transactionId),
+              eq(personalTransactions.userId, user.id),
             ),
-          );
-      }
+          )
+          .get()
+      : undefined;
+
+    const deletePayment = deleteLoanPaymentStmt(db, payment.id, user.id);
+
+    if (tx) {
+      await commitPersonalWrite(db, user.id, () => [
+        recordDeletions(db, user.id, eq(personalTransactions.id, tx.id)),
+        db.delete(personalTransactionTags).where(eq(personalTransactionTags.transactionId, tx.id)),
+        deletePayment,
+        db
+          .delete(personalTransactions)
+          .where(and(eq(personalTransactions.id, tx.id), eq(personalTransactions.userId, user.id))),
+        ...walletBalanceDeltaStmts(
+          db,
+          user.id,
+          [
+            {
+              walletId: tx.walletId,
+              netDelta: -signedPersonalAmount(tx.type as PersonalEntryType, tx.amount),
+              countDelta: -1,
+              needsReplay: walletNeedsReplay({
+                currency: tx.currency as CurrencyCode,
+                kind: (tx.kind ?? 'everyday') as WalletKind,
+              }),
+            },
+          ],
+          now,
+        ),
+      ]);
     } else {
-      await db
-        .delete(personalContractLoanPayments)
-        .where(
-          and(
-            eq(personalContractLoanPayments.id, payment.id),
-            eq(personalContractLoanPayments.userId, user.id),
-          ),
-        );
+      await commitPersonalWrite(db, user.id, () => [deletePayment]);
     }
 
     const nextBundle: LoadedLoanBundle = {
