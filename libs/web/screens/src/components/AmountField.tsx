@@ -2,6 +2,7 @@ import { useId, type KeyboardEvent, type RefObject } from 'react';
 import { CURRENCIES, type CurrencyCode } from '@cc/core';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 
 const OPERATOR_SPLIT_RE = /([+\-\u2212])/;
@@ -77,6 +78,12 @@ export interface AmountFieldProps {
   parseValue?(value: string): number | null;
   /** Custom input filter paired with `parseValue`; defaults to the keypad's allowed characters. */
   sanitizeValue?(raw: string): string;
+  /** Turns the trailing symbol into a currency pill button (multi-currency travel groups); omitted = plain symbol. */
+  onCurrencyClick?: () => void;
+  /** Disables the currency pill button (e.g. while saving). */
+  currencyDisabled?: boolean;
+  /** Accessible name for the currency pill button; defaults to the currency name. */
+  currencyLabel?: string;
 }
 
 /** Text-input amount box for mouse-pointer (PC) devices, sharing keypad parsing rules. */
@@ -95,6 +102,9 @@ export function AmountField({
   inputId: inputIdProp,
   parseValue,
   sanitizeValue,
+  onCurrencyClick,
+  currencyDisabled = false,
+  currencyLabel,
 }: AmountFieldProps) {
   const generatedId = useId();
   const inputId = inputIdProp ?? generatedId;
@@ -168,15 +178,35 @@ export function AmountField({
             value ? toneClass : 'text-foreground',
           )}
         />
-        <span
-          aria-hidden="true"
-          className={cn(
-            'text-2xl font-bold tabular-nums shrink-0 select-none',
-            value ? toneClass : 'text-muted-foreground font-medium',
-          )}
-        >
-          {symbol}
-        </span>
+        {onCurrencyClick ? (
+          <button
+            type="button"
+            data-testid="amount-currency-trigger"
+            onClick={onCurrencyClick}
+            disabled={disabled || currencyDisabled}
+            aria-label={currencyLabel ?? `${currency} ${symbol}`}
+            aria-haspopup="dialog"
+            className={cn(
+              'self-center inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-base font-semibold tabular-nums shrink-0 select-none cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+              currency !== 'VND'
+                ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
+                : 'bg-muted text-foreground hover:bg-muted/80',
+            )}
+          >
+            <span>{`${currency} ${symbol}`}</span>
+            <Icon name="chevronDown" size={14} />
+          </button>
+        ) : (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'text-2xl font-bold tabular-nums shrink-0 select-none',
+              value ? toneClass : 'text-muted-foreground font-medium',
+            )}
+          >
+            {symbol}
+          </span>
+        )}
       </div>
     </div>
   );

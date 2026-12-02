@@ -8,7 +8,7 @@ import { formatDay } from '@cc/web-util/time';
 import { nameOf } from '@cc/web-util/tripText';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
-import { expenseBillText, expenseLink } from '../lib/remind';
+import { billFxMeta, expenseBillText, expenseLink, type BillFx } from '../lib/remind';
 import { expenseBillCard } from '../lib/shareCards';
 import { useImageShare } from '../lib/useImageShare';
 import { useBankFirst } from './BankFirstSheet';
@@ -54,6 +54,10 @@ export function ExpenseBillShare({ view, expense: e }: { view: TripView; expense
     .map((s) => ({ id: s.participantId, name: nameOf(view, s.participantId), amount: round(s.amount) }));
   const payerName = nameOf(view, e.payerId);
   const bank = payInfo?.bankState === 'ok' && qrSvg ? payInfo.bank : null;
+  // The bill stays in VND (what is paid by QR); a foreign expense notes the original bill and rate.
+  const fx: BillFx | undefined = e.meta?.fx
+    ? { currency: e.meta.fx.currency, amount: e.meta.fx.amount, rate: e.meta.fx.rate }
+    : undefined;
 
   const onShare = () => {
     const text = expenseBillText(lang, {
@@ -61,13 +65,17 @@ export function ExpenseBillShare({ view, expense: e }: { view: TripView; expense
       total: e.amount,
       shares: shares.filter((s) => s.id !== e.payerId),
       link: expenseLink(view, rootId),
+      ...(fx ? { fx } : {}),
     });
     const refCode = payInfo?.refCode || e.description;
     void share({
       render: () =>
         renderLedgerPng({
           title: e.description,
-          meta: t('bill.cardMeta', { date: formatDay(e.spentOn), trip: view.trip.name, name: payerName }),
+          meta: [
+            t('bill.cardMeta', { date: formatDay(e.spentOn), trip: view.trip.name, name: payerName }),
+            ...(fx ? [billFxMeta(lang, fx)] : []),
+          ].join(' · '),
           nameHeader: t('card.name'),
           amountHeader: t('bill.cardAmount'),
           rows: shares.map((s) =>

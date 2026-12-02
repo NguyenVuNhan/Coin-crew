@@ -28,6 +28,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 | **Đà Lạt (seed)** | `seed-<o>-dalat` (`trip`) | Named transfer reroute gap block (**S10**), pending guest approval (**S11**), guest view immutability (**S17**) |
 | **Phú Quốc (seed)** | `seed-<o>-phuquoc` (`trip`) | Unnamed transfer reroute gap block (**S12**) |
 | **Nha Trang (seed)** | `seed-<o>-nhatrang` (`trip`) | Transfer reroute with `0₫` direct two-way lines (**S13**) |
+| **Thượng Hải** | `seed-<o>-shanghai` (`trip`, `multi_currency = 1`) | Multi-currency expenses (`CNY` bank total & rate, `JPY` exact split, `VND`-only) + partial payment |
 
 ---
 
@@ -38,6 +39,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 - **S16 — Settled member in group (Giang):** `/people/in/seed-<o>-hoian/seed-<o>-hoian-giang`
 - **S17 — Guest group link (Đà Lạt, pick Hà in private window):** `/j/seed-<o>-dalat-g`
 - **S18 — Public request link (An, open in private window):** `/r/seed-r-<o>-an00000000000000`
+- **Thượng Hải (multi-currency):** `/t/seed-<o>-shanghai` (guest link: `/j/seed-<o>-mc-g`)
 
 ---
 
@@ -149,3 +151,17 @@ Full checklist: [person-history.md](./person-history.md)
 - [ ] **8. Giao dịch tạo ra.** Open the created transaction in `Quỹ nhà` / Sổ chi tiêu and check **Báo cáo**: principal payment carries `#HĐ-chính #Gốc` and is excluded from reports; interest carries `#HĐ-chính #Lãi` and counts in reports.
 - [ ] **9. Lãi suất đổi.** On `Techcombank – HĐ chính`, tap **Lãi suất** (`✎`) and add a rate change (e.g. `7,0% + 4,0% = 11,0%`). Expect a one-line change note, **Quỹ nhà** flipping from `Đủ` to `Thiếu …`, and **Gợi ý phân bổ** adding the cover top-up.
 - [ ] **10. Quỹ nhà.** Tap **Quỹ nhà** from the loan page. Expect balance, 12-month stressed cover, collected principal, and read-only target; tap **Cách tính mục tiêu** to adjust cover months or stress margin (`+2,0%` → `+3,0%`) and see the target recompute.
+
+---
+
+## Thượng Hải (multi-currency)
+
+Full checklist: [group-multi-currency.md](./group-multi-currency.md)
+
+Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**, **An**, **Bình**):
+
+- **Lẩu Trùng Khánh** — `185,00 CNY` paid by You, bank total `668.450₫` (`rateMode: 'total'`, rate `3613.243243`), split equally (`61,67` / `61,67` / `61,66 CNY`).
+- **Vé tàu cao tốc** — `300,00 CNY` paid by Bình at rate `3.600₫` (`1.080.000₫`), split equally (`100,00 CNY` / `360.000₫` each).
+- **Sim 4G** — `300.000₫` VND-only paid by You, split equally.
+- **Đồ ăn sân bay** — `1.200 JPY` paid by An at rate `168₫` (`201.600₫`), exact split (`700 JPY` You / `500 JPY` An).
+- **Partial payment** — `An → You` `100.000₫` (`confirmed`), so An's pay screen shows the remaining-after-paid line.

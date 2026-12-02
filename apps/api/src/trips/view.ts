@@ -317,6 +317,7 @@ export async function toTripView(
     myBalance,
     approvals,
     links,
+    ...(snapshot.fxContext ? { fxContext: snapshot.fxContext } : {}),
   };
 }
 

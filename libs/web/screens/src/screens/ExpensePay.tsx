@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
-import { formatVnd, payerLabel, roundToThousand, type ExpensePayView, type PaidBy } from '@cc/core';
+import { formatMoneyCode, formatVnd, payerLabel, roundToThousand, type ExpensePayView, type PaidBy } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useTrip } from '../lib/tripBase';
 import { useTripView, useMe } from '@cc/web-data-access/hooks';
@@ -17,6 +17,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { WhoPaidSheet } from '../components/WhoPaidSheet';
 import { MergeConfirmSheet } from '../components/MergeConfirmSheet';
 import { SportBillTable } from '../components/SportBillTable';
+import { fxRateText } from '../components/FxRateStrip';
 import { sportBillCalc } from '../lib/sportBill';
 import { browserUrl } from '@cc/web-util/openInBrowser';
 import { formatDay } from '@cc/web-util/time';
@@ -219,6 +220,25 @@ export function ExpensePay() {
 
   const calc = billExpense ? sportBillCalc(view, billExpense) : null;
 
+  // A foreign bill: the share in the paid currency with its VND, then (when the payable is lower) why.
+  const payFx = v.expense.fx;
+  const shareVnd = view?.trip.roundTransfers ? roundToThousand(v.row.share) : v.row.share;
+  // The VND is exact only when it came from the bank total and the group doesn't round it.
+  const shareExact = (payFx?.rateMode ?? billExpense?.meta?.fx?.rateMode) === 'total' && shareVnd === v.row.share;
+  const paidSoFar = v.paid
+    .filter((p) => !p.notArrived && (p.status === 'says_paid' || p.status === 'confirmed'))
+    .reduce((sum, p) => sum + p.amount, 0);
+  // `remaining` is the share less what was paid, capped by what is owed to the payer once the group's debts net out.
+  const netted = shareVnd - paidSoFar - v.row.remaining > 500;
+  const leftNote =
+    payFx && v.row.remaining > 0 && v.row.remaining !== shareVnd
+      ? paidSoFar > 0 && netted
+        ? t('fx.read.leftAfterBoth', { amount: formatVnd(v.row.remaining), paid: formatVnd(paidSoFar), payer: v.payer.name })
+        : paidSoFar > 0
+          ? t('fx.read.leftAfterPaid', { amount: formatVnd(v.row.remaining), paid: formatVnd(paidSoFar) })
+          : t('fx.read.leftAfterNetting', { amount: formatVnd(v.row.remaining), payer: v.payer.name })
+      : null;
+
   const onPaid = async () => {
     if (!isLocked && v.row.slots >= 2) {
       setSheetOpen(true);
@@ -269,9 +289,27 @@ export function ExpensePay() {
           <p className="fsl-expense-pay__subtitle m-0 text-sm text-muted-foreground">
             {`${v.expense.description} · ${formatDay(v.expense.spentOn)}`}
           </p>
-          <p className="fsl-expense-pay__row-label m-0 text-base font-medium text-foreground">
-            {t('expensePay.rowLabel', { name: v.row.name })}
+          <p className="fsl-expense-pay__row-label m-0 text-base font-medium text-foreground tabular-nums">
+            {payFx
+              ? t(shareExact ? 'fx.read.payShareExact' : 'fx.read.payShareApprox', {
+                  name: v.row.name,
+                  fx: formatMoneyCode(payFx.shareAmount, payFx.currency),
+                  vnd: formatVnd(shareVnd),
+                })
+              : t('expensePay.rowLabel', { name: v.row.name })}
           </p>
+          {payFx && (
+            // The QR stays in VND; a foreign bill adds what was paid and the rate, as quiet context.
+            <p data-testid="expense-pay-fx" className="fsl-expense-pay__fx m-0 text-sm text-muted-foreground tabular-nums">
+              {t('fx.billForeignMeta', {
+                amount: formatMoneyCode(payFx.amount, payFx.currency),
+                rate: fxRateText(t, payFx.currency, payFx.rate),
+              })}
+            </p>
+          )}
+          {leftNote && (
+            <p className="fsl-expense-pay__left-note m-0 text-sm text-foreground tabular-nums">{leftNote}</p>
+          )}
         </div>
 
         {v.row.remaining > 0 ? (
@@ -415,6 +453,14 @@ export function ExpensePay() {
                 <span className="font-semibold text-foreground">{billExpense.description}</span>
                 <Amount value={billExpense.amount} />
               </div>
+              {billExpense.meta?.fx && (
+                <p className="fsl-expense-pay__bill-fx m-0 text-sm text-muted-foreground tabular-nums">
+                  {t('fx.billForeignMeta', {
+                    amount: formatMoneyCode(billExpense.meta.fx.amount, billExpense.meta.fx.currency),
+                    rate: fxRateText(t, billExpense.meta.fx.currency, billExpense.meta.fx.rate),
+                  })}
+                </p>
+              )}
               <div className="rounded-xl bg-card divide-y divide-border border border-border overflow-hidden">
                 {billExpense.shares.map((s) => {
                   const shareVal = view.trip.roundTransfers ? roundToThousand(s.amount) : s.amount;

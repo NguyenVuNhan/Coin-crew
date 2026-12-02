@@ -64,6 +64,7 @@ export const trips = sqliteTable(
     name: text('name').notNull(),
     preset: text('preset', { enum: ['trip', 'sport', 'direct'] }).notNull().default('trip'),
     currency: text('currency').notNull().default('VND'),
+    multiCurrency: integer('multi_currency').notNull().default(0),
     fewestTransfers: integer('fewest_transfers').notNull().default(0),
     roundTransfers: integer('round_transfers').notNull().default(0),
     ratingsEnabled: integer('ratings_enabled').notNull().default(0),
@@ -1317,6 +1318,12 @@ export const personalWalletCredit = sqliteTable('personal_wallet_credit', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** Daily cached exchange rates keyed by base currency (0043). */
+export const exchangeRatesCache = sqliteTable('exchange_rates_cache', {
+  baseCurrency: text('base_currency').primaryKey(),
+  ratesJson: text('rates_json').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+});
 /** Allocation fund settings per personal wallet (0042, #122). */
 export const personalAllocWallets = sqliteTable(
   'personal_alloc_wallets',
@@ -1460,7 +1467,7 @@ export const personalWalletRates = sqliteTable(
   (t) => [index('personal_wallet_rates_user_idx').on(t.userId)],
 );
 
-/** Personal contract (bank) loans (0043, #123). */
+/** Personal contract (bank) loans (0044, #123). */
 export const personalContractLoans = sqliteTable(
   'personal_contract_loans',
   {
@@ -1507,7 +1514,7 @@ export const personalContractLoans = sqliteTable(
   ],
 );
 
-/** Interest rate history for a personal contract loan (0043, #123). */
+/** Interest rate history for a personal contract loan (0044, #123). */
 export const personalContractLoanRates = sqliteTable(
   'personal_contract_loan_rates',
   {
@@ -1529,7 +1536,7 @@ export const personalContractLoanRates = sqliteTable(
   ],
 );
 
-/** Early-repayment fee tiers for a personal contract loan (0043, #123). */
+/** Early-repayment fee tiers for a personal contract loan (0044, #123). */
 export const personalContractLoanFees = sqliteTable(
   'personal_contract_loan_fees',
   {
@@ -1549,7 +1556,7 @@ export const personalContractLoanFees = sqliteTable(
   ],
 );
 
-/** Recorded payments against a personal contract loan (0043, #123). */
+/** Recorded payments against a personal contract loan (0044, #123). */
 export const personalContractLoanPayments = sqliteTable(
   'personal_contract_loan_payments',
   {
@@ -1584,7 +1591,7 @@ export const personalContractLoanPayments = sqliteTable(
   ],
 );
 
-/** Bank-reported balance / interest-due figures overriding replay (0043, #123). */
+/** Bank-reported balance / interest-due figures overriding replay (0044, #123). */
 export const personalContractLoanFigures = sqliteTable(
   'personal_contract_loan_figures',
   {
@@ -1606,7 +1613,7 @@ export const personalContractLoanFigures = sqliteTable(
   ],
 );
 
-/** Remembered category and report-exclusion defaults per loan payment part (0043, #123). */
+/** Remembered category and report-exclusion defaults per loan payment part (0044, #123). */
 export const personalContractLoanPartDefaults = sqliteTable(
   'personal_contract_loan_part_defaults',
   {
@@ -1638,7 +1645,7 @@ export const personalContractLoanPartDefaults = sqliteTable(
   ],
 );
 
-/** Editable interest-cover months and stress margin per loan-linked fund wallet (0043, #123). */
+/** Editable interest-cover months and stress margin per loan-linked fund wallet (0044, #123). */
 export const personalLoanFundSettings = sqliteTable(
   'personal_loan_fund_settings',
   {
@@ -1655,7 +1662,7 @@ export const personalLoanFundSettings = sqliteTable(
   (t) => [index('personal_loan_fund_settings_user_idx').on(t.userId)],
 );
 
-/** Per-user loan repayment planner settings and adopted plan (0043, #123). */
+/** Per-user loan repayment planner settings and adopted plan (0044, #123). */
 export const personalLoanPlanner = sqliteTable(
   'personal_loan_planner',
   {
@@ -1688,7 +1695,7 @@ export const personalLoanPlanner = sqliteTable(
   ],
 );
 
-/** Fixed day-of-month trigger for an allocation plan (0043, #123, L3). */
+/** Fixed day-of-month trigger for an allocation plan (0044, #123, L3). */
 export const personalAllocPlanDayTriggers = sqliteTable(
   'personal_alloc_plan_day_triggers',
   {

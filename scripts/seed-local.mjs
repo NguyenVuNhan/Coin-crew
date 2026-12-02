@@ -133,6 +133,8 @@ export function seedRefs(ownerId) {
     dalatGroupToken: `seed-${o}-dalat-g`,
     requestToken: `seed-r-${o}-an`.padEnd(32, '0'),
     attClubTripId: `seed-${o}-att-club`,
+    shanghaiTripId: `seed-${o}-shanghai`,
+    shanghaiGroupToken: `seed-${o}-mc-g`,
   };
 }
 
@@ -376,6 +378,163 @@ export function buildAttendanceSeedSql(owners, now) {
         const share = slotRate * slots;
         out.push(insert('transaction_shares', {
           transaction_id: billId, participant_id: pid, input_value: share, input_auto: 0, amount: share,
+        }));
+      }
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Pure: builds SQL for "Thượng Hải" (multi-currency travel group) per real owner,
+ * with CNY (bank-total & unit-rate), VND-only, JPY (exact amounts), and a partial payment.
+ */
+export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true } = {}) {
+  const end = Date.parse(now);
+  const setup = new Date(end - 10 * DAY).toISOString();
+  const out = [];
+
+  for (const owner of owners) {
+    const o = ownerTag(owner.id);
+    const id = (s) => `seed-${o}-mc-${s}`;
+    const ownerName = (owner.name || 'Me').trim().slice(0, 40) || 'Me';
+    const tripId = `seed-${o}-shanghai`;
+
+    out.push(insert('trips', {
+      id: tripId, name: 'Thượng Hải', preset: 'trip', currency: 'VND',
+      fewest_transfers: 0, round_transfers: 1, default_lang: 'vi', organiser_user_id: owner.id,
+      group_token: id('g'), view_token: id('v'), version: 1, created_at: setup,
+      ...(hasMultiCurrency ? { multi_currency: 1 } : {}),
+    }));
+
+    let order = 0;
+    const person = (slug, name, extra = {}) => {
+      const pid = id(slug);
+      out.push(insert('participants', {
+        id: pid, trip_id: tripId, name, normalized_name: normalizeName(name), user_id: null,
+        is_admin: 0, status: 'active', sort_order: order++, created_at: setup, ...extra,
+      }));
+      return pid;
+    };
+
+    const me = person('me', ownerName, { user_id: owner.id, is_admin: 1 });
+    const an = person('an', 'An');
+    const binh = person('binh', 'Bình');
+
+    const events = [
+      {
+        slug: 'e1',
+        kind: 'expense',
+        description: 'Lẩu Trùng Khánh',
+        amount: 668450,
+        payer: me,
+        splitMode: 'equal',
+        shares: [[me, 222817, 1], [an, 222817, 1], [binh, 222816, 1]],
+        meta: {
+          fx: {
+            currency: 'CNY',
+            amount: 18500,
+            rate: 3613.243243,
+            rateMode: 'total',
+            rateSource: 'manual',
+            shares: [
+              { participantId: me, amount: 6167 },
+              { participantId: an, amount: 6167 },
+              { participantId: binh, amount: 6166 },
+            ],
+          },
+        },
+      },
+      {
+        slug: 'e2',
+        kind: 'expense',
+        description: 'Vé tàu cao tốc',
+        amount: 1080000,
+        payer: binh,
+        splitMode: 'equal',
+        shares: [[me, 360000, 1], [an, 360000, 1], [binh, 360000, 1]],
+        meta: {
+          fx: {
+            currency: 'CNY',
+            amount: 30000,
+            rate: 3600,
+            rateMode: 'rate',
+            rateSource: 'manual',
+            shares: [
+              { participantId: me, amount: 10000 },
+              { participantId: an, amount: 10000 },
+              { participantId: binh, amount: 10000 },
+            ],
+          },
+        },
+      },
+      {
+        slug: 'e3',
+        kind: 'expense',
+        description: 'Sim 4G',
+        amount: 300000,
+        payer: me,
+        splitMode: 'equal',
+        shares: [[me, 100000, 1], [an, 100000, 1], [binh, 100000, 1]],
+        meta: null,
+      },
+      {
+        slug: 'e4',
+        kind: 'expense',
+        description: 'Đồ ăn sân bay',
+        amount: 201600,
+        payer: an,
+        splitMode: 'amounts',
+        shares: [[me, 117600, 117600], [an, 84000, 84000]],
+        meta: {
+          fx: {
+            currency: 'JPY',
+            amount: 1200,
+            rate: 168,
+            rateMode: 'rate',
+            rateSource: 'manual',
+            shares: [
+              { participantId: me, amount: 700, inputValue: 700 },
+              { participantId: an, amount: 500, inputValue: 500 },
+            ],
+          },
+        },
+      },
+      {
+        slug: 'p1',
+        kind: 'payment',
+        from: an,
+        to: me,
+        amount: 100000,
+        status: 'confirmed',
+      },
+    ];
+
+    events.forEach((e, idx) => {
+      const txId = id(e.slug);
+      const createdAt = new Date(end - (events.length - idx) * DAY).toISOString();
+      const base = {
+        id: txId, root_id: txId, parent_id: null, is_latest: 1, trip_id: tripId, currency: 'VND',
+        spent_on: createdAt.slice(0, 10), created_at: createdAt, updated_at: createdAt,
+      };
+      if (e.kind === 'payment') {
+        out.push(insert('transactions', {
+          ...base, type: 'payment', description: '', amount: e.amount, amount_confirmed: e.amount,
+          payer_id: e.from, to_id: e.to, split_mode: 'equal', status: e.status,
+          created_by_participant_id: e.from, confirmed_by_participant_id: e.to,
+        }));
+        return;
+      }
+      out.push(insert('transactions', {
+        ...base, type: 'expense', description: e.description, amount: e.amount, amount_confirmed: null,
+        payer_id: e.payer, to_id: null, split_mode: e.splitMode, status: 'approved',
+        meta_json: e.meta ? JSON.stringify(e.meta) : null,
+        created_by_participant_id: e.payer, confirmed_by_participant_id: null,
+      }));
+      for (const [pid, amount, inputValue] of e.shares) {
+        out.push(insert('transaction_shares', {
+          transaction_id: txId, participant_id: pid, input_value: inputValue, input_auto: 0, amount,
         }));
       }
     });
@@ -849,7 +1008,14 @@ function main() {
   const resetSql = args.reset ? RESET_SQL.filter(([t]) => tables.has(t)).map(([, s]) => s) : [];
   const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
-  const seedSql = [...buildSeedSql(owners, now), ...buildAttendanceSeedSql(owners, now), ...personalSql, ...loanSql];
+  const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
+  const seedSql = [
+    ...buildSeedSql(owners, now),
+    ...buildAttendanceSeedSql(owners, now),
+    ...buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency }),
+    ...personalSql,
+    ...loanSql,
+  ];
 
   if (args.dryRun) {
     // Copied rows and owner names are real account data: never print them.
@@ -893,6 +1059,7 @@ function main() {
     const r = seedRefs(u.id);
     console.log(`  ${short(u.id)}: S16 /people/in/${r.hoianTripId}/${r.giangPid}   S17 /j/${r.dalatGroupToken}   S18 /r/${r.requestToken}`);
     console.log(`  ${short(u.id)}: Attendance /t/${r.attClubTripId}/expenses/new?mode=planning   Awards /t/${r.attClubTripId}/awards`);
+    console.log(`  ${short(u.id)}: Multi-currency /t/${r.shanghaiTripId}   Guest /j/${r.shanghaiGroupToken}`);
   }
 }
 

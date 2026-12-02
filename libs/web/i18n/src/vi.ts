@@ -2386,6 +2386,55 @@ export const vi: Record<MessageKey, string> = {
   'creditCheck.fix': 'Sửa số dư', // REVIEW
   'creditCheck.dismiss': 'Bỏ qua', // REVIEW
   'creditCheck.fixed': 'Đã điều chỉnh số dư', // REVIEW
+  'multiCurrency.title': 'Nhiều loại tiền', // REVIEW
+  'multiCurrency.explain': 'Cho phép nhập chi tiêu bằng ngoại tệ. Mọi khoản vẫn được tính và thanh toán bằng VND.', // REVIEW
+  'multiCurrency.createExplain': 'Bật để nhập chi tiêu bằng ngoại tệ. Bạn có thể đổi lại trong phần cài đặt.', // REVIEW
+  'multiCurrency.turnedOffHint': 'Đã tắt. Các khoản ngoại tệ đã nhập vẫn được giữ nguyên.', // REVIEW
+  'fx.form.bankTotal': 'Tổng thẻ {amount}', // REVIEW
+  'fx.form.lockReleased': 'Tổng thẻ không còn áp dụng, giờ tính theo tỷ giá.', // REVIEW
+  'fx.form.currencyButton': 'Chọn tiền tệ ({currency})', // REVIEW
+  'fx.form.loadingRate': 'Đang lấy tỷ giá trực tuyến…', // REVIEW
+  'fx.form.overLimit': 'Số tiền quy đổi quá lớn, kiểm tra lại số tiền hoặc tỷ giá.', // REVIEW
+  'fx.form.vndTotalPlaceholder': 'VD: 668k', // REVIEW
+  'fx.pickCurrency': 'Chọn tiền tệ', // REVIEW
+  'fx.usedInGroup': 'Đã dùng trong nhóm', // REVIEW
+  'fx.lastRateMeta': 'Tỷ giá lần trước {rate}', // REVIEW
+  'fx.onlineOnSelect': 'Tỷ giá online sẽ được lấy khi bạn chọn', // REVIEW
+  'fx.rateTitle': 'Tỷ giá · {name}', // REVIEW
+  'fx.enteringAmount': 'Số tiền: {amount}', // REVIEW
+  'fx.noAmountYet': 'Hãy nhập số tiền trước', // REVIEW
+  'fx.unitRateLabel': '1 {code} bằng bao nhiêu VND?', // REVIEW
+  'fx.originGroup': 'Lần trước · {name}', // REVIEW
+  'fx.originOnline': 'Tỷ giá online', // REVIEW
+  'fx.originOnlineStale': 'Tỷ giá online (đã lưu trước đó)', // REVIEW
+  'fx.originManual': 'Tự nhập', // REVIEW
+  'fx.originBankTotal': 'Từ tổng ngân hàng', // REVIEW
+  'fx.fetchOnline': 'Lấy tỷ giá online', // REVIEW
+  'fx.onlineUnavailable': 'Chưa lấy được tỷ giá online. Bạn hãy tự nhập.', // REVIEW
+  'fx.vndTotalLabel': 'Hoặc nhập tổng VND ngân hàng trừ', // REVIEW
+  'fx.vndTotalPlaceholder': 'VD: 668k hoặc 15000000-14331550', // REVIEW
+  'fx.vndTotalHint': 'Nhập tổng tiền, hoặc số dư cũ trừ số dư mới.', // REVIEW
+  'fx.vndTotalNeedsAmount': 'Nhập số tiền trước để dùng mục này.', // REVIEW
+  'fx.vndTotalInvalid': 'Tổng này chưa đúng. Hãy kiểm tra rồi thử lại.', // REVIEW
+  'fx.insertMinus': 'Chèn dấu trừ', // REVIEW
+  'fx.apply': 'Dùng tỷ giá này', // REVIEW
+  'fx.editRate': 'Sửa tỷ giá', // REVIEW
+  'fx.setRate': 'Nhập tỷ giá', // REVIEW
+  'fx.switchToVnd': 'Chuyển về VND', // REVIEW
+  'fx.rateFactLabel': 'Tỷ giá', // REVIEW
+  'fx.rateSummary': '1 {code} = {rate}', // REVIEW
+  'fx.rateApproxSummary': '1 {code} ≈ {rate}', // REVIEW
+  'fx.billForeignMeta': 'Hóa đơn gốc: {amount} · tỷ giá {rate}', // REVIEW
+  'fx.read.payShareApprox': 'Phần của {name}: {fx} ≈ {vnd}', // REVIEW
+  'fx.read.payShareExact': 'Phần của {name}: {fx} = {vnd}', // REVIEW
+  'fx.read.leftAfterPaid': 'Còn phải trả {amount} sau khi trừ {paid} đã trả', // REVIEW
+  'fx.read.leftAfterNetting': 'Còn phải trả {amount} sau khi bù trừ các khoản khác với {payer} trong nhóm', // REVIEW
+  'fx.read.leftAfterBoth': 'Còn phải trả {amount} sau khi trừ {paid} đã trả và bù trừ các khoản khác với {payer} trong nhóm', // REVIEW
+  'fx.splitCurrencyHint': 'Số tiền tính bằng {code}, sẽ quy ra VND để thanh toán.', // REVIEW
+  'fx.amountInvalid': 'Số tiền chưa đúng. Nhập kiểu 185 hoặc 61,67.', // REVIEW
+  'activity.multiCurrencyEnabled': '{actor} đã bật nhiều loại tiền', // REVIEW
+  'activity.multiCurrencyDisabled': '{actor} đã tắt nhiều loại tiền', // REVIEW
+  'activity.action.multi_currency_changed': 'đã đổi cài đặt tiền tệ', // REVIEW
   'alloc.tabIncome': 'Thu chi', // REVIEW
   'alloc.tabAlloc': 'Phân bổ', // REVIEW
   'alloc.paydayTitle': '{name} đã về', // REVIEW

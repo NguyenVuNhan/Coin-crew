@@ -22,6 +22,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { FewestSwitch } from '../components/FewestSwitch';
 import { RoundTransfersSwitch } from '../components/RoundTransfersSwitch';
 import { RatingsSwitch } from '../components/RatingsSwitch';
+import { MultiCurrencySwitch } from '../components/MultiCurrencySwitch';
 import { cn } from '@cc/web-ui/lib/utils';
 
 const DANGER_OUTLINE_CLASS =
@@ -191,6 +192,10 @@ export function Settings() {
 
         {view.me.kind === 'member' && !view.trip.archived && (
           <RoundTransfersSwitch view={view} />
+        )}
+
+        {view.trip.preset === 'trip' && !view.trip.archived && can(actorOf(view), 'set_fewest') && (
+          <MultiCurrencySwitch view={view} />
         )}
 
         {view.trip.preset === 'sport' && !view.trip.archived && can(actorOf(view), 'manage_ratings') && (

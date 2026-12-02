@@ -4,7 +4,7 @@
 
 **Goal:** Contract loans (Techcombank house loan and future ones) with interest worked out the bank's way, payments recorded through the "+" entry screen, a 12-month interest cover that drives the #122 house fund, and three comparable payoff plans that feed the payday distribution.
 
-**Architecture:** All arithmetic is pure functions in `libs/shared/core/src/contractLoan*.ts`. The API adds new tables (migration `0043`) and routes under `/me/personal/loans…` behind `requirePersonal`; it plugs the loan's cover into the #122 input assembly in `allocationRun.ts` without touching `allocationSuggest.ts`. The web side adds hooks in `@cc/web-data-access`, copy in `@cc/web-i18n`, and screens in `@cc/web-screens` (loans inside Kế hoạch, a loan row in `EntryPage`).
+**Architecture:** All arithmetic is pure functions in `libs/shared/core/src/contractLoan*.ts`. The API adds new tables (migration `0044`) and routes under `/me/personal/loans…` behind `requirePersonal`; it plugs the loan's cover into the #122 input assembly in `allocationRun.ts` without touching `allocationSuggest.ts`. The web side adds hooks in `@cc/web-data-access`, copy in `@cc/web-i18n`, and screens in `@cc/web-screens` (loans inside Kế hoạch, a loan row in `EntryPage`).
 
 **Tech Stack:** TypeScript 7 (`tsc`), Hono + Drizzle on Cloudflare D1, Vitest (`cloudflare:test` for the API), React + React Query + react-router, shadcn/ui + Tailwind v4.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Additive migrations only: new tables and indexes in `apps/api/migrations/0043_personal_contract_loans.sql`; never add a column to an existing table; keep `libs/api/db/src/schema.ts` in step by hand; never run `drizzle-kit generate`.
+- Additive migrations only: new tables and indexes in `apps/api/migrations/0044_personal_contract_loans.sql`; never add a column to an existing table; keep `libs/api/db/src/schema.ts` in step by hand; never run `drizzle-kit generate`.
 - Do not edit: `libs/api/db/src/commit.ts` (`commitTripWrite`/`guardedTripWrite`), `computeBalances`, `computeShares`, `suggestTransfers`, `apps/api/src/trips/snapshot.ts`, `apps/api/src/me/{balances,settle,ledger}.ts`, `libs/api/auth/src/device.ts`, expense/payment routes, and `libs/shared/core/src/allocationSuggest.ts` (spec §7: "No change to the #122 arithmetic").
 - Never edit or delete an existing test. Implementers add tests; the planner runs them.
 - ≤ 50 DB queries per request; state the cost of each new route in its handler comment (spec §13).
@@ -42,7 +42,7 @@
 | `libs/shared/core/src/contractLoanPlan.ts` | `coverTarget`, `spareEstimate`, `buildLoanPlans` |
 | `libs/shared/core/src/api-types.ts` | `ContractLoan*` request/response types (append) |
 | `libs/shared/core/src/__tests__/contract-loan*.test.ts` | pure-function tests |
-| `apps/api/migrations/0043_personal_contract_loans.sql`, `libs/api/db/src/schema.ts` | new tables |
+| `apps/api/migrations/0044_personal_contract_loans.sql`, `libs/api/db/src/schema.ts` | new tables |
 | `apps/api/src/personal/contractLoans.ts` | loan CRUD, rates, figures, loan view |
 | `apps/api/src/personal/contractLoanPayments.ts` | record/delete payments (wallet or other), part defaults |
 | `apps/api/src/personal/contractLoanPlanner.ts` | spare months, plans, adopt, fund settings, `loadLoanFundOverrides` |
@@ -172,7 +172,7 @@ export function buildLoanPlans(input: { loans: LoanWithState[]; today: string; a
 ### Task 4: DB + loan routes
 
 **Files:**
-- Create: `apps/api/migrations/0043_personal_contract_loans.sql`, `apps/api/src/personal/contractLoans.ts`, `apps/api/test/personal-contract-loans.test.ts`
+- Create: `apps/api/migrations/0044_personal_contract_loans.sql`, `apps/api/src/personal/contractLoans.ts`, `apps/api/test/personal-contract-loans.test.ts`
 - Modify: `libs/api/db/src/schema.ts` (append tables), `apps/api/src/personal/routes.ts` (mount), `libs/shared/core/src/api-types.ts` (append types)
 
 **Tables** (all with `user_id` → users, cascade; indexes on `user_id` and on `loan_id`):

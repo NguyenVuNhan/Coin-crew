@@ -31,7 +31,7 @@ export type SportSplitResult =
   | ({ ok: true } & SportSplitOutput)
   | { ok: false; error: SplitError };
 
-function distributeWeighted(total: number, weights: number[]): number[] {
+export function distributeWeighted(total: number, weights: number[]): number[] {
   const n = weights.length;
   if (total === 0) {
     return new Array(n).fill(0);
