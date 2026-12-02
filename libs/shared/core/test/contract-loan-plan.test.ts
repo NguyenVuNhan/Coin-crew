@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { loanState, type ContractLoanTerms } from '../contractLoan';
-import { buildSchedule } from '../contractLoanSchedule';
+import { loanState, type ContractLoanTerms } from '../src/contractLoan';
+import { buildSchedule } from '../src/contractLoanSchedule';
 import {
   buildLoanPlans,
   coverTarget,
   spareEstimate,
   type LoanWithState,
   type SpareMonth,
-} from '../contractLoanPlan';
+} from '../src/contractLoanPlan';
 
 function terms(over: Partial<ContractLoanTerms> = {}): ContractLoanTerms {
   return {
@@ -643,5 +643,54 @@ describe('buildLoanPlans', () => {
       expect(dec.short).toBe(247_000_000 - 100_000_000 - available);
       expect(dec.extra).toBe(0);
     }
+  });
+
+  it('micro-benchmark: 3 tỷ yearly + 1 tỷ monthly annuity to 2039 runs under 30 ms', () => {
+    const today = '2026-12-02';
+    const yearlyLoan = makeLoan(
+      'yearly-3b',
+      {
+        principal: 3_000_000_000,
+        startDate: '2025-12-25',
+        endDate: '2039-12-25',
+        interest: { kind: 'yearly', mmdd: '12-25' },
+        principalMode: 'free',
+        rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      },
+      today,
+    );
+    const annuityLoan = makeLoan(
+      'annuity-1b',
+      {
+        principal: 1_000_000_000,
+        startDate: '2025-12-25',
+        endDate: '2039-12-25',
+        interest: { kind: 'monthly', day: 25 },
+        principalMode: 'annuity',
+        rates: [{ fromDate: '2025-12-25', partAMicro: 75_000, partBMicro: 25_000 }],
+      },
+      today,
+    );
+
+    const run = () =>
+      buildLoanPlans({
+        loans: [yearlyLoan, annuityLoan],
+        today,
+        available: 40_000_000,
+        comfortablePct: 50,
+        custom: 15_000_000,
+        payExtra: 'interest_dates',
+        fundAvailable: 350_000_000,
+      });
+
+    // Warm up JIT once, then measure.
+    run();
+    const t0 = performance.now();
+    const plans = run();
+    const elapsedMs = performance.now() - t0;
+
+    expect(plans).toHaveLength(4);
+    console.log(`buildLoanPlans benchmark: ${elapsedMs.toFixed(2)} ms`);
+    expect(elapsedMs).toBeLessThan(30);
   });
 });

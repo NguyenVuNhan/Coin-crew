@@ -563,4 +563,173 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(equalRadio).toHaveAttribute('aria-checked', 'true');
     expect(equalRadio).toHaveFocus();
   });
+
+  it('tapping a payment row opens confirm modal and confirming calls DELETE payment', async () => {
+    const user = userEvent.setup();
+    const deletedIds: string[] = [];
+    let currentLoan = mainLoanView;
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [currentLoan] }),
+      'GET /api/me/personal/loans/loan-main': () => Response.json({ loan: currentLoan }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'DELETE /api/me/personal/loans/loan-main/payments/pay-1': () => {
+        deletedIds.push('pay-1');
+        currentLoan = { ...currentLoan, payments: [] };
+        return Response.json({ ok: true, loan: currentLoan });
+      },
+    });
+
+    renderVi('/loans/loan-main');
+
+    const row = await screen.findByTestId('loan-payment-row-pay-1');
+    await user.click(row);
+
+    const modal = await screen.findByTestId('loan-payment-delete-modal');
+    expect(modal).toHaveTextContent('50.000.000₫');
+    expect(deletedIds).toHaveLength(0);
+
+    await user.click(within(modal).getByTestId('loan-payment-delete-confirm'));
+    await waitFor(() => {
+      expect(deletedIds).toEqual(['pay-1']);
+    });
+  });
+
+  it('BankFigureSheet lists existing figures and deletes one after confirm', async () => {
+    const user = userEvent.setup();
+    const deletedFigureIds: string[] = [];
+    let currentLoan: ContractLoanView = {
+      ...mainLoanView,
+      figures: [
+        { id: 'fig-1', date: '2026-11-20', principalLeft: 2_550_000_000, interestDue: 240_000_000 },
+      ],
+    };
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [currentLoan] }),
+      'GET /api/me/personal/loans/loan-main': () => Response.json({ loan: currentLoan }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'DELETE /api/me/personal/loans/loan-main/figures/fig-1': () => {
+        deletedFigureIds.push('fig-1');
+        currentLoan = { ...currentLoan, figures: [] };
+        return Response.json({
+          ok: true,
+          loan: currentLoan,
+          change: {
+            nextInterest: [240_000_000, 247_000_000],
+            endDate: ['2039-03-15', '2039-03-15'],
+            coverShort: [0, 0],
+          },
+        });
+      },
+    });
+
+    renderVi('/loans/loan-main');
+
+    await user.click(await screen.findByTestId('loan-open-bank-figure'));
+    const list = await screen.findByTestId('bank-figure-list');
+    expect(within(list).getByTestId('bank-figure-item-fig-1')).toHaveTextContent('2.550.000.000₫');
+
+    await user.click(within(list).getByTestId('bank-figure-delete-fig-1'));
+    const modal = await screen.findByTestId('bank-figure-delete-modal');
+    expect(deletedFigureIds).toHaveLength(0);
+
+    await user.click(within(modal).getByTestId('bank-figure-delete-confirm'));
+    await waitFor(() => {
+      expect(deletedFigureIds).toEqual(['fig-1']);
+    });
+  });
+
+  it('LoanFormScreen sends expected payload on create, hydrates on edit, and hides fee fields in Nâng cao', async () => {
+    const user = userEvent.setup();
+    const createPayloads: unknown[] = [];
+    const editPayloads: unknown[] = [];
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanView] }),
+      'GET /api/me/personal/loans/loan-main': () => Response.json({ loan: mainLoanView }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'POST /api/me/personal/loans': (init?: RequestInit) => {
+        createPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({ loan: mainLoanView }, { status: 201 });
+      },
+      'PUT /api/me/personal/loans/loan-main': (init?: RequestInit) => {
+        editPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({ loan: mainLoanView }, { status: 200 });
+      },
+    });
+
+    // 1. Create flow + check Nâng cao hides fee-free-per-year and min-prepay
+    renderVi('/loans/new');
+
+    await user.type(await screen.findByTestId('loan-form-name'), 'Vay mua nhà');
+    await user.type(screen.getByTestId('loan-form-lender'), 'VCB');
+    const principalInput = within(screen.getByTestId('loan-form-principal')).getByRole('textbox');
+    await user.type(principalInput, '1500000000');
+
+    const startInput = screen.getByTestId('loan-form-start-date');
+    await user.clear(startInput);
+    await user.type(startInput, '2026-01-15');
+    await user.type(screen.getByTestId('loan-form-end-date'), '2036-01-15');
+
+    const monthlyDayInput = screen.getByLabelText('Ngày trả lãi hằng tháng (1–31)');
+    await user.type(monthlyDayInput, '15');
+
+    await user.type(screen.getByTestId('loan-form-rate-a'), '7.0');
+    await user.type(screen.getByTestId('loan-form-rate-b'), '2.5');
+
+    // Open Nâng cao and verify fee fields are hidden
+    await user.click(screen.getByRole('button', { name: /Nâng cao/ }));
+    expect(screen.queryByText('Miễn phí trả trước / năm')).toBeNull();
+    expect(screen.queryByText('Mức trả trước tối thiểu')).toBeNull();
+    expect(screen.getByTestId('loan-day-count-group')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('loan-form-save'));
+    await waitFor(() => {
+      expect(createPayloads).toHaveLength(1);
+    });
+    expect(createPayloads[0]).toMatchObject({
+      name: 'Vay mua nhà',
+      lender: 'VCB',
+      principal: 1_500_000_000,
+      startDate: '2026-01-15',
+      endDate: '2036-01-15',
+      interest: { kind: 'monthly', day: 15 },
+      principalMode: 'free',
+      paidBy: 'owner',
+      rates: [{ fromDate: '2026-01-15', partAMicro: 70_000, partBMicro: 25_000 }],
+    });
+
+    // 2. Edit hydration flow
+    renderVi('/loans/loan-main/edit');
+    const nameInput = await screen.findByTestId('loan-form-name');
+    await waitFor(() => {
+      expect(nameInput).toHaveValue('Techcombank – HĐ chính');
+    });
+    expect(screen.getByTestId('loan-form-start-date')).toHaveValue('2024-03-15');
+    expect(screen.getByTestId('loan-form-end-date')).toHaveValue('2046-12-15');
+    expect(screen.getByTestId('loan-yearly-mmdd')).toHaveValue('12-25');
+
+    await user.click(screen.getByTestId('loan-form-save'));
+    await waitFor(() => {
+      expect(editPayloads).toHaveLength(1);
+    });
+    expect(editPayloads[0]).toMatchObject({
+      name: 'Techcombank – HĐ chính',
+      principal: 2_800_000_000,
+      startDate: '2024-03-15',
+      endDate: '2046-12-15',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+    });
+    expect((editPayloads[0] as Record<string, unknown>).rates).toBeUndefined();
+  });
 });

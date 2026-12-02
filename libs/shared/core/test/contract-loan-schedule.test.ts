@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { loanState, type ContractLoanTerms } from '../contractLoan';
-import { buildSchedule, compareSchedules, prepayFee } from '../contractLoanSchedule';
+import { loanState, type ContractLoanTerms } from '../src/contractLoan';
+import { buildSchedule, compareSchedules, prepayFee } from '../src/contractLoanSchedule';
 
 function terms(over: Partial<ContractLoanTerms> = {}): ContractLoanTerms {
   return {

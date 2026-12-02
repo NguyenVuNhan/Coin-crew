@@ -567,20 +567,6 @@ export function LoanFormScreen(): JSX.Element {
               />
             </div>
 
-            <AmountField
-              label={t('loans.formFeeFreePerYear')}
-              currency="VND"
-              value={feeFreeText}
-              onChange={setFeeFreeText}
-            />
-
-            <AmountField
-              label={t('loans.formMinPrepay')}
-              currency="VND"
-              value={minPrepayText}
-              onChange={setMinPrepayText}
-            />
-
             <div className="flex flex-col gap-2">
               <span
                 id="loan-day-count-label"

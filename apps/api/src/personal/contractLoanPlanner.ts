@@ -7,7 +7,6 @@ import {
   personalAllocPlanLines,
   personalContractLoanFees,
   personalContractLoanFigures,
-  personalContractLoanPayments,
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
@@ -36,7 +35,7 @@ import {
   type RecurringDraft,
   type SpareMonth,
 } from '@cc/core';
-import { toLoanBase } from './contractLoans';
+import { loadLoanPayments, toLoanBase } from './contractLoans';
 import { loadPlanViews } from './allocationRun';
 import { loadCachedWalletsSummary } from './wallets';
 import { parseJson } from './validate';
@@ -165,16 +164,7 @@ async function loadActiveOwnerLoans(
         ),
       )
       .all(),
-    db
-      .select()
-      .from(personalContractLoanPayments)
-      .where(
-        and(
-          eq(personalContractLoanPayments.userId, userId),
-          inArray(personalContractLoanPayments.loanId, loanIds),
-        ),
-      )
-      .all(),
+    loadLoanPayments(db, userId, loanIds),
     db
       .select()
       .from(personalContractLoanFigures)
@@ -377,6 +367,19 @@ async function computeCollectedByWallet(
   return result;
 }
 
+export async function loadCollectedForWallet(
+  db: Db,
+  userId: string,
+  walletId: string,
+  today: string,
+): Promise<number> {
+  const loans = await loadActiveOwnerLoans(db, userId, today, { walletId });
+  if (loans.length === 0) return 0;
+  const loansByWallet = new Map<string, ActiveOwnerLoan[]>([[walletId, loans]]);
+  const collectedMap = await computeCollectedByWallet(db, userId, loansByWallet);
+  return collectedMap.get(walletId) ?? 0;
+}
+
 /**
  * Computes read-time #122 priority-fund overrides for every wallet linked to at least one
  * active owner-paid contract loan (spec §7, §15 L2/L4).
@@ -391,7 +394,9 @@ export async function loadLoanFundOverrides(
   today: string,
 ): Promise<Map<string, { target: number; priority: true; dueMmdd: null }>> {
   const overrides = new Map<string, { target: number; priority: true; dueMmdd: null }>();
-  const loans = await loadActiveOwnerLoans(db, userId, today, { onlyLinkedToFund: true });
+  const loans = (await loadActiveOwnerLoans(db, userId, today, { onlyLinkedToFund: true })).filter(
+    (l) => !l.withState.state.paidOff,
+  );
   if (loans.length === 0) return overrides;
 
   const loansByWallet = new Map<string, ActiveOwnerLoan[]>();
@@ -630,6 +635,12 @@ async function computePlannerContext(
           fundAvailable,
         });
 
+  const adoptedLine =
+    plannerRow?.adoptedLineId && currentPlan
+      ? (currentPlan.fixed.find((f) => f.id === plannerRow.adoptedLineId) ?? null)
+      : null;
+  const adoptedLineAmount = adoptedLine?.amount ?? null;
+
   return {
     response: {
       spare: {
@@ -643,6 +654,7 @@ async function computePlannerContext(
       fundingMode,
       plans,
       adopted: plannerRow?.adoptedPlan ?? null,
+      adoptedLineAmount,
       settings,
     },
     plannerRow,
@@ -830,6 +842,51 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
 
     const today = vnDate(new Date());
     const ctx = await computePlannerContext(db, user.id, today);
+
+    // Sync the adopted off-top fixed line when the adopted plan's monthlyExtra changed.
+    if (
+      ctx.plannerRow?.adoptedPlan &&
+      ctx.response.fundingMode === 'off_top' &&
+      ctx.currentPlan !== null
+    ) {
+      const chosen = ctx.response.plans.find((p) => p.key === ctx.plannerRow!.adoptedPlan);
+      const existingLine = ctx.plannerRow.adoptedLineId
+        ? ctx.currentPlan.fixed.find((f) => f.id === ctx.plannerRow!.adoptedLineId)
+        : undefined;
+      if (chosen && existingLine) {
+        if (chosen.monthlyExtra > 0 && existingLine.amount !== chosen.monthlyExtra) {
+          await db
+            .update(personalAllocPlanLines)
+            .set({ amount: chosen.monthlyExtra })
+            .where(
+              and(
+                eq(personalAllocPlanLines.id, existingLine.id),
+                eq(personalAllocPlanLines.planId, ctx.currentPlan.id),
+                eq(personalAllocPlanLines.userId, user.id),
+              ),
+            );
+          ctx.response.adoptedLineAmount = chosen.monthlyExtra;
+        } else if (chosen.monthlyExtra === 0) {
+          await db.batch([
+            db
+              .delete(personalAllocPlanLines)
+              .where(
+                and(
+                  eq(personalAllocPlanLines.id, existingLine.id),
+                  eq(personalAllocPlanLines.planId, ctx.currentPlan.id),
+                  eq(personalAllocPlanLines.userId, user.id),
+                ),
+              ),
+            db
+              .update(personalLoanPlanner)
+              .set({ adoptedLineId: null, updatedAt: now })
+              .where(eq(personalLoanPlanner.userId, user.id)),
+          ]);
+          ctx.response.adoptedLineAmount = null;
+        }
+      }
+    }
+
     return c.json(ctx.response, 200);
   });
 

@@ -63,8 +63,14 @@ export interface LoanState {
 const DAY_MS = 86_400_000;
 
 export function parts(date: string): [number, number, number] {
-  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  return [y, m, d];
+  return [Number(date.slice(0, 4)), Number(date.slice(5, 7)), Number(date.slice(8, 10))];
+}
+
+export function toDayNum(date: string): number {
+  return Math.floor(
+    Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) /
+      DAY_MS,
+  );
 }
 
 function toMs(date: string): number {
@@ -163,32 +169,92 @@ export function periodInterest(
   to: string,
 ): number {
   if (to <= from) return 0;
-  const changes = [...balanceChanges].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const first = t.dayCount === 'skip_last' ? from : addDays(from, 1);
-  const last = t.dayCount === 'skip_last' ? addDays(to, -1) : to;
 
-  // Balance at the end of `first`; then walk the days, grouping equal (balance, rate) runs.
+  const fromDay = toDayNum(from);
+  const toDay = toDayNum(to);
+  const firstDay = t.dayCount === 'skip_last' ? fromDay : fromDay + 1;
+  const endDay = t.dayCount === 'skip_last' ? toDay : toDay + 1;
+  if (endDay <= firstDay) return 0;
+
+  const rateCount = t.rates.length;
+  if (rateCount === 0) {
+    throw new Error(`No loan rate on ${fromMs(firstDay * DAY_MS)}`);
+  }
+
+  // Fast path: single rate and at most one balance change on or before firstDay.
+  if (rateCount === 1 && balanceChanges.length <= 1) {
+    const r0 = t.rates[0]!;
+    if (toDayNum(r0.fromDate) > firstDay) {
+      throw new Error(`No loan rate on ${fromMs(firstDay * DAY_MS)}`);
+    }
+    const rate = r0.partAMicro + r0.partBMicro;
+    if (balanceChanges.length === 0) {
+      return Math.round((t.principal * rate * (endDay - firstDay)) / 365e6);
+    }
+    const c0 = balanceChanges[0]!;
+    const cDay = toDayNum(c0.date);
+    if (cDay <= firstDay) {
+      return Math.round((c0.principalLeft * rate * (endDay - firstDay)) / 365e6);
+    }
+    if (cDay >= endDay) {
+      return Math.round((t.principal * rate * (endDay - firstDay)) / 365e6);
+    }
+    const sum =
+      t.principal * rate * (cDay - firstDay) + c0.principalLeft * rate * (endDay - cDay);
+    return Math.round(sum / 365e6);
+  }
+
+  const changes =
+    balanceChanges.length <= 1
+      ? balanceChanges.map((c) => ({ day: toDayNum(c.date), principalLeft: c.principalLeft }))
+      : balanceChanges
+          .map((c) => ({ day: toDayNum(c.date), principalLeft: c.principalLeft }))
+          .sort((a, b) => a.day - b.day);
+
+  const rates =
+    rateCount === 1
+      ? [{ day: toDayNum(t.rates[0]!.fromDate), rate: t.rates[0]!.partAMicro + t.rates[0]!.partBMicro }]
+      : t.rates
+          .map((r) => ({ day: toDayNum(r.fromDate), rate: r.partAMicro + r.partBMicro }))
+          .sort((a, b) => a.day - b.day);
+
   let ci = 0;
   let balance = t.principal;
+  while (ci < changes.length && changes[ci]!.day <= firstDay) {
+    balance = changes[ci]!.principalLeft;
+    ci++;
+  }
+
+  let ri = 0;
+  let rate = -1;
+  while (ri < rates.length && rates[ri]!.day <= firstDay) {
+    rate = rates[ri]!.rate;
+    ri++;
+  }
+  if (rate < 0) {
+    throw new Error(`No loan rate on ${fromMs(firstDay * DAY_MS)}`);
+  }
+
+  let curDay = firstDay;
   let sum = 0;
-  let runBalance = 0;
-  let runRate = 0;
-  let runDays = 0;
-  for (let day = first; day <= last; day = addDays(day, 1)) {
-    for (let c = changes[ci]; c !== undefined && c.date <= day; c = changes[ci]) {
-      balance = c.principalLeft;
+  while (curDay < endDay) {
+    let nextDay = endDay;
+    if (ci < changes.length && changes[ci]!.day < nextDay) nextDay = changes[ci]!.day;
+    if (ri < rates.length && rates[ri]!.day < nextDay) nextDay = rates[ri]!.day;
+
+    sum += balance * rate * (nextDay - curDay);
+    curDay = nextDay;
+
+    while (ci < changes.length && changes[ci]!.day <= curDay) {
+      balance = changes[ci]!.principalLeft;
       ci++;
     }
-    const rate = rateOn(t.rates, day);
-    if (runDays > 0 && (balance !== runBalance || rate !== runRate)) {
-      sum += runBalance * runRate * runDays;
-      runDays = 0;
+    while (ri < rates.length && rates[ri]!.day <= curDay) {
+      rate = rates[ri]!.rate;
+      ri++;
     }
-    runBalance = balance;
-    runRate = rate;
-    runDays++;
   }
-  if (runDays > 0) sum += runBalance * runRate * runDays;
+
   return Math.round(sum / 365e6);
 }
 
@@ -256,15 +322,16 @@ export function loanState(
 
   const interestAccrued = periodInterest(t, changes, periodStart, today);
 
-  // Overdue: interest dates already passed (before today) with no interest payment on/after
-  // them. Only dates after the latest bank figure count; a figure confirms the state then.
+  // Overdue: interest dates already passed (before today) with no interest payment during
+  // or after that period (`> prev`). Only dates after the latest bank figure count; a figure
+  // confirms the state then.
   const interestPaidDates = payments.filter((p) => p.part === 'interest' && p.date <= today).map((p) => p.date);
   const lastInterestPaid = interestPaidDates.reduce<string | null>((m, d) => (m === null || d > m ? d : m), null);
   let interestOverdue = 0;
   let prev = t.startDate;
   for (const d of past) {
     const after = latestFig === null || d > latestFig.date;
-    if (d < today && after && (lastInterestPaid === null || lastInterestPaid < d)) {
+    if (d < today && after && (lastInterestPaid === null || lastInterestPaid <= prev)) {
       interestOverdue += periodInterest(t, changes, prev, d);
     }
     prev = d;

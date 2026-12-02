@@ -38,6 +38,7 @@ import {
   buildLoanView,
   loadAdoptedExtra,
   loadLoanBundle,
+  loadUpcomingCollected,
   receivesExtraFirst,
   toLoanBase,
   type LoadedLoanBundle,
@@ -138,7 +139,15 @@ async function rebuildLoanView(db: Db, userId: string, bundle: LoadedLoanBundle,
     today,
   );
   const isFirstExtra = await receivesExtraFirst(db, userId, bundle, state, today, adopted);
-  return buildLoanView(bundle, today, adopted, isFirstExtra).view;
+  const collectedSoFar = await loadUpcomingCollected(
+    db,
+    userId,
+    bundle,
+    adopted,
+    isFirstExtra,
+    today,
+  );
+  return buildLoanView(bundle, today, adopted, isFirstExtra, collectedSoFar).view;
 }
 
 export function contractLoanPaymentRoutes(): Hono<AppBindings> {

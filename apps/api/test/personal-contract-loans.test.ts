@@ -609,4 +609,101 @@ describe('personal contract loan routes', () => {
     ).loan;
     expect(eqLoan.endLump).toBeNull();
   });
+
+  it('DELETE /me/personal/loans/:id/figures/:figureId deletes figure, returns loan + change, and 404s for other users', async () => {
+    setVnDate('2026-02-10');
+    const { sid: sidA } = await setupUser('u-loan-fig-del-a', 'FigDelA');
+    const { sid: sidB } = await setupUser('u-loan-fig-del-b', 'FigDelB');
+
+    const loan = (
+      await json<ContractLoanResponse>(
+        await postJson('/api/me/personal/loans', sidA, sampleLoanInput()),
+      )
+    ).loan;
+
+    const addFig = await json<{ figure: { id: string }; loan: ContractLoanResponse['loan'] }>(
+      await postJson(`/api/me/personal/loans/${loan.id}/figures`, sidA, {
+        date: '2026-02-05',
+        principalLeft: 1_800_000_000,
+      }),
+    );
+    expect(addFig.loan.state.principalLeft).toBe(1_800_000_000);
+
+    // Other user gets 404
+    const otherDel = await call(
+      `/api/me/personal/loans/${loan.id}/figures/${addFig.figure.id}`,
+      { method: 'DELETE', ...as(sidB) },
+    );
+    expect(otherDel.status).toBe(404);
+
+    // Owner deletes figure -> principalLeft reverts to 2B and change is returned
+    const delRes = await call(
+      `/api/me/personal/loans/${loan.id}/figures/${addFig.figure.id}`,
+      { method: 'DELETE', ...as(sidA) },
+    );
+    expect(delRes.status).toBe(200);
+    const delBody = await json<{
+      ok: true;
+      loan: ContractLoanResponse['loan'];
+      change: { nextInterest: [number, number] };
+    }>(delRes);
+    expect(delBody.ok).toBe(true);
+    expect(delBody.loan.figures).toHaveLength(0);
+    expect(delBody.loan.state.principalLeft).toBe(2_000_000_000);
+    expect(delBody.change.nextInterest[1]).toBeGreaterThan(delBody.change.nextInterest[0]);
+
+    // Deleting again -> 404
+    const delAgain = await call(
+      `/api/me/personal/loans/${loan.id}/figures/${addFig.figure.id}`,
+      { method: 'DELETE', ...as(sidA) },
+    );
+    expect(delAgain.status).toBe(404);
+  });
+
+  it('PUT /me/personal/loans/:id moves first rate when startDate changes and first rate sat on old startDate', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-move-start', 'MoveStart');
+
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            startDate: '2026-01-10',
+            rates: [{ fromDate: '2026-01-10', partAMicro: 70_000, partBMicro: 25_000 }],
+          }),
+        ),
+      )
+    ).loan;
+    expect(created.rates[0]!.fromDate).toBe('2026-01-10');
+
+    // Edit startDate without passing rates -> first rate moves to new startDate
+    const { rates: _omit, ...withoutRates } = sampleLoanInput({ startDate: '2026-01-20' });
+    const putRes = await postJson(`/api/me/personal/loans/${created.id}`, sid, withoutRates, 'PUT');
+    expect(putRes.status).toBe(200);
+    const updated = (await json<ContractLoanResponse>(putRes)).loan;
+    expect(updated.startDate).toBe('2026-01-20');
+    expect(updated.rates).toHaveLength(1);
+    expect(updated.rates[0]!.fromDate).toBe('2026-01-20');
+  });
+
+  it('rejects foreign fundWalletId on loan create with 404', async () => {
+    setVnDate('2026-02-10');
+    const { sid: sidA } = await setupUser('u-loan-fw-a', 'FwA');
+    const { sid: sidB } = await setupUser('u-loan-fw-b', 'FwB');
+
+    const walletB = (
+      await json<WalletDetailResponse>(
+        await addWallet(sidB, { name: 'B Wallet', currency: 'VND', startAmount: 0, startDate: '2026-01-01' }),
+      )
+    ).wallet;
+
+    const res = await postJson(
+      '/api/me/personal/loans',
+      sidA,
+      sampleLoanInput({ fundWalletId: walletB.id }),
+    );
+    expect(res.status).toBe(404);
+  });
 });

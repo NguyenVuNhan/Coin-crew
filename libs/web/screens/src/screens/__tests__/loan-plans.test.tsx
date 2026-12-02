@@ -826,4 +826,60 @@ describe('Task 10: loan plans, house fund, day trigger, accept lineId', () => {
       expect(saveBodies).toEqual([{ custom: 12_000_000 }]);
     });
   });
+
+  it('allows Cập nhật when adopted plan line amount differs from current monthlyExtra', async () => {
+    const user = userEvent.setup();
+    const adoptCalls: ContractLoanPlannerAdoptInput[] = [];
+    const driftedPlanner: ContractLoanPlannerResponse = {
+      ...defaultPlanner,
+      adopted: 'comfortable',
+      adoptedLineAmount: 6_000_000, // differs from comfortable.monthlyExtra = 8_000_000
+    };
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(driftedPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+      'POST /api/me/personal/loans/planner/adopt': (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as ContractLoanPlannerAdoptInput;
+        adoptCalls.push(body);
+        return Response.json({ ...driftedPlanner, adoptedLineAmount: 8_000_000 });
+      },
+    });
+
+    renderVi('/loans/plans');
+
+    const btn = await screen.findByTestId('loan-plan-adopt');
+    expect(btn).toBeEnabled();
+    expect(btn).toHaveTextContent('Cập nhật “Thoải mái”');
+
+    await user.click(btn);
+    const modal = await screen.findByTestId('loan-adopt-modal');
+    await user.click(within(modal).getByTestId('loan-adopt-confirm'));
+
+    await waitFor(() => {
+      expect(adoptCalls).toEqual([{ plan: 'comfortable' }]);
+    });
+  });
+
+  it('adopt modal omits payday line when there is no current distribution plan', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [] }),
+    });
+
+    renderVi('/loans/plans');
+
+    await user.click(await screen.findByTestId('loan-plan-adopt'));
+    const modal = await screen.findByTestId('loan-adopt-modal');
+    expect(modal).not.toHaveTextContent('Ngày phân bổ');
+    expect(modal).not.toHaveTextContent('Dòng “Quỹ nhà · trả thêm gốc”');
+    expect(modal).toHaveTextContent('Quỹ nhà');
+  });
 });

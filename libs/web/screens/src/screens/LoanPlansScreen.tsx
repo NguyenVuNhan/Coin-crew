@@ -193,7 +193,19 @@ export function LoanPlansScreen(): JSX.Element {
     planner.spare.weak && planner.settings.spareOverride === null;
   const selectedPlan = planner.plans.find((p) => p.key === selectedKey) ?? null;
   const isAlreadyAdopted = Boolean(selectedPlan && planner.adopted === selectedPlan.key);
-  const canAdopt = Boolean(selectedPlan && !isAlreadyAdopted && !isWeakWithoutOverride);
+  const adoptedLineDiffers = Boolean(
+    isAlreadyAdopted &&
+      selectedPlan &&
+      planner.fundingMode === 'off_top' &&
+      currentAllocPlan &&
+      planner.adoptedLineAmount !== undefined &&
+      (selectedPlan.monthlyExtra > 0
+        ? planner.adoptedLineAmount !== selectedPlan.monthlyExtra
+        : planner.adoptedLineAmount !== null),
+  );
+  const canAdopt = Boolean(
+    selectedPlan && (!isAlreadyAdopted || adoptedLineDiffers) && !isWeakWithoutOverride,
+  );
 
   const selectedMaxShortfall = selectedPlan
     ? selectedPlan.months.reduce((max, m) => (m.short > max ? m.short : max), 0)
@@ -258,9 +270,11 @@ export function LoanPlansScreen(): JSX.Element {
               setConfirmOpen(true);
             }}
           >
-            {isAlreadyAdopted
-              ? t('loans.adoptedButton', { plan: loanPlanName(selectedPlan.key, t) })
-              : t('loans.adoptButton', { plan: loanPlanName(selectedPlan.key, t) })}
+            {adoptedLineDiffers
+              ? t('loans.updateAdoptedButton', { plan: loanPlanName(selectedPlan.key, t) })
+              : isAlreadyAdopted
+                ? t('loans.adoptedButton', { plan: loanPlanName(selectedPlan.key, t) })
+                : t('loans.adoptButton', { plan: loanPlanName(selectedPlan.key, t) })}
           </Button>
         ) : undefined
       }
@@ -516,18 +530,20 @@ export function LoanPlansScreen(): JSX.Element {
         <div data-testid="loan-adopt-modal" className="flex flex-col gap-4">
           {selectedPlan && (
             <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-              <div className="px-4 py-3">
-                <div className="font-semibold text-sm text-foreground">
-                  {t('loans.adoptConfirmPaydayTitle')}
+              {currentAllocPlan && (
+                <div className="px-4 py-3">
+                  <div className="font-semibold text-sm text-foreground">
+                    {t('loans.adoptConfirmPaydayTitle')}
+                  </div>
+                  <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
+                    {planner.fundingMode === 'share'
+                      ? t('loans.adoptConfirmPaydayShareDesc')
+                      : t('loans.adoptConfirmPaydayDesc', {
+                          amount: formatMoney(selectedPlan.monthlyExtra, 'VND'),
+                        })}
+                  </div>
                 </div>
-                <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
-                  {planner.fundingMode === 'share'
-                    ? t('loans.adoptConfirmPaydayShareDesc')
-                    : t('loans.adoptConfirmPaydayDesc', {
-                        amount: formatMoney(selectedPlan.monthlyExtra, 'VND'),
-                      })}
-                </div>
-              </div>
+              )}
               <div className="px-4 py-3">
                 <div className="font-semibold text-sm text-foreground">
                   {t('loans.adoptConfirmFundTitle')}

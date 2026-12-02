@@ -6,6 +6,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type {
+  ContractLoanFigureDeleteResponse,
   ContractLoanFigureInput,
   ContractLoanFigureResponse,
   ContractLoanFundInput,
@@ -122,6 +123,19 @@ export function useAddBankFigure(id: string) {
         `/api/me/personal/loans/${encodeURIComponent(id)}/figures`,
         'POST',
         input,
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
+  });
+}
+
+export function useDeleteBankFigure(id: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<ContractLoanFigureDeleteResponse, ApiClientError, string>({
+    mutationFn: (figureId) =>
+      apiSend<ContractLoanFigureDeleteResponse>(
+        `/api/me/personal/loans/${encodeURIComponent(id)}/figures/${encodeURIComponent(figureId)}`,
+        'DELETE',
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
   });

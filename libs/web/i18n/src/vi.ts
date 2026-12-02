@@ -2583,6 +2583,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.planGuaranteeNote': 'tháng nào cũng không quá {amount} có thể dành', // REVIEW
   'loans.adoptButton': 'Áp dụng “{plan}”', // REVIEW
   'loans.adoptedButton': 'Đang dùng “{plan}”', // REVIEW
+  'loans.updateAdoptedButton': 'Cập nhật “{plan}”', // REVIEW
 
   'loans.adoptConfirmTitle': 'Áp dụng “{plan}”?', // REVIEW
   'loans.adoptConfirmPaydayTitle': 'Ngày phân bổ', // REVIEW
@@ -2685,6 +2686,16 @@ export const vi: Record<MessageKey, string> = {
   'loans.formDayCountSkipLast': 'Tính ngày đầu, bỏ ngày cuối', // REVIEW
   'loans.formDeleteConfirm': 'Xóa khoản vay này? Lịch sử trả nợ của khoản vay sẽ bị xóa.', // REVIEW
   'loans.bankSheetSave': 'Lưu số liệu', // REVIEW
+  'loans.bankSheetSavedTitle': 'Số liệu đã nhập', // REVIEW
+  'loans.bankSheetDeleteAria': 'Xóa số liệu ngày {date}', // REVIEW
+  'loans.bankSheetDeleteTitle': 'Xóa số liệu ngân hàng?', // REVIEW
+  'loans.bankSheetDeleteConfirm':
+    'Xóa số liệu ngày {date} (dư nợ {principal})? Ứng dụng sẽ tính lại từ lịch sử trả nợ.', // REVIEW
+  'loans.bankSheetDeleteCta': 'Xóa số liệu', // REVIEW
+  'loans.deletePaymentTitle': 'Xóa khoản trả?', // REVIEW
+  'loans.deletePaymentConfirm':
+    'Xóa khoản trả {part} {amount} ngày {date}? Giao dịch liên kết (nếu có) cũng sẽ bị xóa.', // REVIEW
+  'loans.deletePaymentCta': 'Xóa khoản trả', // REVIEW
   'loans.spareWeakHint':
     'Chưa đủ 3 tháng dữ liệu. Nhập số tiền có thể dành mỗi tháng để so sánh kế hoạch.', // REVIEW
   'loans.spareWeakEnter': 'Nhập số tiền', // REVIEW

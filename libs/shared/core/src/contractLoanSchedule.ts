@@ -5,8 +5,10 @@
 
 import {
   interestDates,
+  parts,
   periodInterest,
   rateOn,
+  toDayNum,
   type ContractLoanTerms,
   type LoanFeeTier,
   type LoanState,
@@ -30,20 +32,8 @@ export interface LoanEndLump {
   amount: number;
 }
 
-const DAY_MS = 86_400_000;
-
-function parts(date: string): [number, number, number] {
-  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  return [y, m, d];
-}
-
-function toMs(date: string): number {
-  const [y, m, d] = parts(date);
-  return Date.UTC(y, m - 1, d);
-}
-
 export function diffDays(from: string, to: string): number {
-  return Math.max(0, Math.round((toMs(to) - toMs(from)) / DAY_MS));
+  return Math.max(0, toDayNum(to) - toDayNum(from));
 }
 
 function daysInMonth(year: number, month: number): number {
@@ -87,22 +77,63 @@ export function solveAnnuityPayment(
   };
 
   let maxDays = 0;
-  for (const d of periodDays) if (d > maxDays) maxDays = d;
-  let lo = 0;
+  let totalDays = 0;
+  for (const d of periodDays) {
+    if (d > maxDays) maxDays = d;
+    totalDays += d;
+  }
+
+  // Find the smallest payment with finalDelta <= 0 (finalDelta is non-increasing in the
+  // payment). Invariant: finalDelta(lo) > 0 (lo = -1 stands for "below the range"),
+  // finalDelta(hi) <= 0 unless hi is the top of the full range. Start from a tight bracket
+  // around the closed-form annuity estimate; fall back to the full range [0, hi].
+  let lo = -1;
   let hi = balance + Math.ceil((balance * rateMicro * maxDays) / 365e6) + count;
+  let dLo = Number.NaN;
+  let dHi = Number.NaN;
 
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (finalDelta(mid) > 0) lo = mid + 1;
-    else hi = mid;
+  const avgR = (rateMicro * (totalDays / count)) / 365e6;
+  const est =
+    avgR > 0 ? Math.round((balance * avgR) / (1 - Math.pow(1 + avgR, -count))) : Math.ceil(balance / count);
+  if (Number.isFinite(est)) {
+    const pad = Math.max(2_000, Math.ceil(est * 0.02));
+    const candLo = Math.max(0, est - pad);
+    const candHi = Math.min(hi, est + pad);
+    if (candLo < candHi) {
+      const cLo = finalDelta(candLo);
+      const cHi = finalDelta(candHi);
+      if (cLo > 0 && cHi <= 0) {
+        lo = candLo;
+        hi = candHi;
+        dLo = cLo;
+        dHi = cHi;
+      }
+    }
   }
 
-  if (lo > 0) {
-    const dHi = finalDelta(lo);
-    const dLo = finalDelta(lo - 1);
-    if (!Number.isFinite(dHi) || Math.abs(dLo) < Math.abs(dHi)) return lo - 1;
+  while (lo + 1 < hi) {
+    let mid = Math.floor((lo + hi) / 2);
+    // Interpolate while both ends are known finite values (secant step), else bisect.
+    if (hi - lo > 4 && Number.isFinite(dLo) && Number.isFinite(dHi) && dLo !== dHi) {
+      const interp = lo + Math.round(((hi - lo) * dLo) / (dLo - dHi));
+      mid = Math.min(hi - 1, Math.max(lo + 1, interp));
+    }
+    const dMid = finalDelta(mid);
+    if (dMid > 0) {
+      lo = mid;
+      dLo = dMid;
+    } else {
+      hi = mid;
+      dHi = dMid;
+    }
   }
-  return lo;
+
+  if (hi > 0) {
+    const dAtHi = Number.isNaN(dHi) ? finalDelta(hi) : dHi;
+    const dBelow = lo === hi - 1 && !Number.isNaN(dLo) ? dLo : finalDelta(hi - 1);
+    if (!Number.isFinite(dAtHi) || Math.abs(dBelow) < Math.abs(dAtHi)) return hi - 1;
+  }
+  return hi;
 }
 
 /**
@@ -151,6 +182,15 @@ export function buildSchedule(
   const rows: ScheduleRow[] = [];
   let balance = state.principalLeft;
   let prevDate = state.lastInterestDate ?? t.startDate;
+  const periodDaysAll: number[] = new Array(dates.length);
+  {
+    let p = prevDate;
+    for (let j = 0; j < dates.length; j++) {
+      const d = dates[j]!;
+      periodDaysAll[j] = diffDays(p, d);
+      p = d;
+    }
+  }
   let remainingNonGrace = totalNonGrace;
   let annuityPayment: number | null = null;
   let annuityRate: number | null = null;
@@ -225,11 +265,8 @@ export function buildSchedule(
             (extraApplied > 0 && !t.shortenOnPrepay);
           if (needsSolve) {
             const remDays: number[] = [];
-            let p = prevDate;
             for (let j = i; j < dates.length; j++) {
-              const d = dates[j]!;
-              if (!isInGrace(j)) remDays.push(diffDays(p, d));
-              p = d;
+              if (!isInGrace(j)) remDays.push(periodDaysAll[j]!);
             }
             annuityPayment = solveAnnuityPayment(balAfterExtra, remDays, curRate, interest);
             annuityRate = curRate;

@@ -2582,6 +2582,7 @@ export const en = {
   'loans.planGuaranteeNote': 'every month stays within {amount} available',
   'loans.adoptButton': 'Use “{plan}”',
   'loans.adoptedButton': 'Using “{plan}”',
+  'loans.updateAdoptedButton': 'Update “{plan}”',
 
   'loans.adoptConfirmTitle': 'Use “{plan}”?',
   'loans.adoptConfirmPaydayTitle': 'Payday allocation',
@@ -2684,6 +2685,16 @@ export const en = {
   'loans.formDayCountSkipLast': 'Count first, skip last',
   'loans.formDeleteConfirm': 'Delete this loan? Its payment history will be removed.',
   'loans.bankSheetSave': 'Save figures',
+  'loans.bankSheetSavedTitle': 'Saved figures',
+  'loans.bankSheetDeleteAria': 'Delete figure on {date}',
+  'loans.bankSheetDeleteTitle': 'Delete bank figure?',
+  'loans.bankSheetDeleteConfirm':
+    'Delete figure from {date} (principal {principal})? The app will recalculate from your payment history.',
+  'loans.bankSheetDeleteCta': 'Delete figure',
+  'loans.deletePaymentTitle': 'Delete payment?',
+  'loans.deletePaymentConfirm':
+    'Delete {part} payment of {amount} on {date}? Its linked transaction (if any) will also be deleted.',
+  'loans.deletePaymentCta': 'Delete payment',
   'loans.spareWeakHint':
     'Fewer than 3 months of history. Enter a monthly amount to compare plans.',
   'loans.spareWeakEnter': 'Enter amount',
