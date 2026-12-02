@@ -2,16 +2,21 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX 
 import {
   CURRENCIES,
   convertForeignToVnd,
+  convertFx,
+  deriveFxRate,
   deriveRateFromVndTotal,
   evaluateVndExpression,
   formatExchangeRate,
+  formatMoney,
   formatMoneyCode,
   formatVnd,
+  fxRateDisplay,
+  isCurrencyCode,
   isForeignCurrencyCode,
   parseExchangeRate,
   parseMoney,
+  rateFromDisplay,
   type CurrencyCode,
-  type ForeignCurrencyCode,
   type FxRateMode,
   type FxRateSource,
   type TripFxContext,
@@ -26,7 +31,15 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CurrencyPickerList } from './CurrencyPickerSheet';
-import { evaluateAmountExpression } from './AmountField';
+import { evaluateAmountExpression, formatKeypadValue } from './AmountField';
+
+export interface CurrencyRateProvider {
+  remembered: Record<string, { rate: number; label?: string }>;
+  pinned: CurrencyCode[];
+  rememberedSource: 'group' | 'last';
+  pinnedHeading?: string;
+  fetchOnline: (from: CurrencyCode) => Promise<{ rate: number | null; stale: boolean }>;
+}
 
 export interface CurrencyRateResult {
   currency: CurrencyCode;
@@ -34,13 +47,17 @@ export interface CurrencyRateResult {
   rateMode: FxRateMode;
   rateSource: FxRateSource;
   lockedVndTotal: number | null;
+  /** Set when the sheet was opened with `targetCurrency` or `rateProvider` (personal entries); the group form reads `lockedVndTotal`. */
+  lockedTargetTotal?: number | null;
 }
 
 export interface CurrencyRateSheetProps {
   open: boolean;
   initialStep: 'currency' | 'rate';
   onClose: () => void;
-  tripId: string;
+  tripId?: string;
+  targetCurrency?: CurrencyCode;
+  rateProvider?: CurrencyRateProvider;
   currency: CurrencyCode;
   foreignMinor: number | null;
   /**
@@ -51,9 +68,10 @@ export interface CurrencyRateSheetProps {
   rate: number | null;
   rateMode: FxRateMode;
   rateSource: FxRateSource;
-  lockedVndTotal: number | null;
+  lockedVndTotal?: number | null;
+  lockedTargetTotal?: number | null;
   fxContext?: TripFxContext;
-  /** True when editing an existing foreign expense after the group's switch was turned off: allows editing rate or switching to VND, hides picking other foreign currencies. */
+  /** True when editing an existing foreign expense after the group's switch was turned off: allows editing rate or switching to the target currency, hides picking other currencies. */
   lockedToExistingCurrency?: boolean;
   onApply: (next: CurrencyRateResult) => void;
 }
@@ -61,39 +79,49 @@ export interface CurrencyRateSheetProps {
 type OnlineState = { status: 'idle' | 'loading' | 'ok' | 'unavailable'; stale: boolean };
 
 const IDLE: OnlineState = { status: 'idle', stale: false };
-const VND_RESULT: Omit<CurrencyRateResult, 'currency'> = {
+const TARGET_CURRENCY_RESULT: Omit<CurrencyRateResult, 'currency' | 'lockedTargetTotal'> = {
   rate: 1,
   rateMode: 'rate',
   rateSource: 'manual',
   lockedVndTotal: null,
 };
 
-/** A rate as typed in the field: `3.613,24` (Vietnamese grouping, at most 2 decimals). */
-function rateInputText(rate: number | null): string {
-  return rate === null ? '' : formatExchangeRate(rate).replace('₫', '');
+function buildResult(
+  fields: Omit<CurrencyRateResult, 'lockedTargetTotal'>,
+  includeTargetTotal: boolean,
+): CurrencyRateResult {
+  return includeTargetTotal ? { ...fields, lockedTargetTotal: fields.lockedVndTotal } : { ...fields };
 }
 
-/** A VND total as typed in the field: `668.450`. */
-function vndInputText(vnd: number | null): string {
-  return vnd === null ? '' : formatVnd(vnd).replace('₫', '');
+function evaluatePairTotal(raw: string, target: CurrencyCode): number | null {
+  const compact = raw.replace(/\s+/g, '');
+  if (!compact) return null;
+  if (CURRENCIES[target].decimals > 0) {
+    const normalized = compact.replace(/(\d)\.(\d{1,2})(?=$|[+\-\u2212])/g, '$1,$2');
+    return evaluateAmountExpression(normalized, target);
+  }
+  return evaluateAmountExpression(compact, target);
 }
 
 /**
- * One sheet with two steps: pick a currency (group currencies pinned first), then set its rate
- * with two synced fields — the unit rate, or the exact VND total from the bank.
+ * One sheet with two steps: pick a currency (remembered currencies pinned first), then set its rate
+ * with two synced fields — the unit rate, or the exact total charged in the target currency.
  */
 export function CurrencyRateSheet({
   open,
   initialStep,
   onClose,
   tripId,
+  targetCurrency = 'VND',
+  rateProvider,
   currency,
   foreignMinor,
   amountText,
   rate,
   rateMode,
   rateSource,
-  lockedVndTotal,
+  lockedVndTotal = null,
+  lockedTargetTotal,
   fxContext,
   lockedToExistingCurrency = false,
   onApply,
@@ -104,8 +132,13 @@ export function CurrencyRateSheet({
   const vndId = useId();
   const vndHintId = useId();
 
+  const isVndTarget = targetCurrency === 'VND';
+  const includeEnumerableTargetTotal = rateProvider !== undefined || !isVndTarget;
+  const initialLockedTotal = lockedTargetTotal ?? lockedVndTotal ?? null;
+
   const [step, setStep] = useState<'currency' | 'rate'>(initialStep);
-  const [code, setCode] = useState<ForeignCurrencyCode | null>(null);
+  const [code, setCode] = useState<CurrencyCode | null>(null);
+  const [displayLeft, setDisplayLeft] = useState<CurrencyCode | null>(null);
   const [rateText, setRateText] = useState('');
   const [rateValue, setRateValue] = useState<number | null>(null);
   const [vndText, setVndText] = useState('');
@@ -123,27 +156,78 @@ export function CurrencyRateSheet({
   const searchRef = useRef<HTMLInputElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
 
+  const provider = useMemo<CurrencyRateProvider>(() => {
+    if (rateProvider) return rateProvider;
+    const rates = fxContext?.rates ?? {};
+    const remembered: Record<string, { rate: number; label?: string }> = {};
+    const codes: CurrencyCode[] = [];
+    for (const [k, entry] of Object.entries(rates)) {
+      if (isCurrencyCode(k) && k !== targetCurrency) {
+        remembered[k] = { rate: entry.rate, label: entry.updatedByName };
+        codes.push(k);
+      }
+    }
+    codes.sort((a, b) => {
+      if (a === fxContext?.lastCurrency) return -1;
+      if (b === fxContext?.lastCurrency) return 1;
+      return (rates[b]?.updatedAt ?? '').localeCompare(rates[a]?.updatedAt ?? '');
+    });
+    return {
+      remembered,
+      pinned: codes,
+      rememberedSource: 'group',
+      pinnedHeading: t('fx.usedInGroup'),
+      fetchOnline: (from) =>
+        tripId && isForeignCurrencyCode(from)
+          ? fetchExchangeRate(tripId, from).then((r) => ({ rate: r.rate, stale: r.stale }))
+          : Promise.resolve({ rate: null, stale: false }),
+    };
+  }, [rateProvider, fxContext, targetCurrency, tripId, t]);
+
+  const formatRateForInput = (r: number | null, from: CurrencyCode): string => {
+    if (r === null) return '';
+    if (isVndTarget) return formatExchangeRate(r).replace('₫', '');
+    return fxRateDisplay(r, from, targetCurrency).text;
+  };
+
+  const formatTotalForInput = (total: number | null): string => {
+    if (total === null) return '';
+    if (isVndTarget) return formatVnd(total).replace('₫', '');
+    return formatKeypadValue(total, targetCurrency);
+  };
+
+  const evaluateTotal = (text: string): number | null =>
+    isVndTarget ? evaluateVndExpression(text) : evaluatePairTotal(text, targetCurrency);
+
   /** The amount in `c`'s minor units: the typed text read in `c` when given, else the caller's number. */
-  const minorFor = (c: ForeignCurrencyCode): number | null => {
+  const minorFor = (c: CurrencyCode): number | null => {
     if (amountText === undefined) return foreignMinor;
     const text = amountText.trim();
     if (text === '') return null;
     return parseMoney(text, c) ?? evaluateAmountExpression(text, c);
   };
 
-  const convert = (c: ForeignCurrencyCode, r: number | null): number | null => {
+  const convert = (c: CurrencyCode, r: number | null): number | null => {
     const minor = minorFor(c);
-    return r !== null && minor !== null ? convertForeignToVnd(minor, c, r) : null;
+    if (r === null || minor === null) return null;
+    if (isVndTarget) return isForeignCurrencyCode(c) ? convertForeignToVnd(minor, c, r) : null;
+    return convertFx(minor, c, targetCurrency, r);
   };
 
-  /** Puts a unit rate in the editor: the VND total follows it. */
-  const fillRate = (c: ForeignCurrencyCode, r: number | null, src: FxRateSource) => {
+  const deriveRate = (total: number, minor: number, c: CurrencyCode): number | null => {
+    if (isVndTarget) return isForeignCurrencyCode(c) ? deriveRateFromVndTotal(total, minor, c) : null;
+    return deriveFxRate(total, minor, c, targetCurrency);
+  };
+
+  /** Puts a unit rate in the editor: the target total follows it. */
+  const fillRate = (c: CurrencyCode, r: number | null, src: FxRateSource) => {
+    setDisplayLeft(isVndTarget || r === null ? c : fxRateDisplay(r, c, targetCurrency).left);
     setRateValue(r);
-    setRateText(rateInputText(r));
+    setRateText(formatRateForInput(r, c));
     setMode('rate');
     setSource(src);
     setLocked(null);
-    setVndText(vndInputText(convert(c, r)));
+    setVndText(formatTotalForInput(convert(c, r)));
   };
 
   const cancelFetch = () => {
@@ -151,10 +235,10 @@ export function CurrencyRateSheet({
     setOnline(IDLE);
   };
 
-  const fetchOnline = (c: ForeignCurrencyCode) => {
+  const fetchOnline = (c: CurrencyCode) => {
     const id = ++requestRef.current;
     setOnline({ status: 'loading', stale: false });
-    fetchExchangeRate(tripId, c).then(
+    provider.fetchOnline(c).then(
       (res) => {
         if (id !== requestRef.current) return;
         if (res.rate !== null) {
@@ -170,22 +254,23 @@ export function CurrencyRateSheet({
     );
   };
 
-  /** Opens the rate step for `c`: the expense's own rate, else the group's last rate, else the online rate. */
-  const enterRate = (c: ForeignCurrencyCode) => {
+  /** Opens the rate step for `c`: the entry's own rate, else the remembered rate, else the online rate. */
+  const enterRate = (c: CurrencyCode) => {
     cancelFetch();
     setCode(c);
     setStep('rate');
-    const groupRate = fxContext?.rates[c];
+    const rememberedEntry = provider.remembered[c];
     if (c === currency && rate !== null) {
+      setDisplayLeft(isVndTarget ? c : fxRateDisplay(rate, c, targetCurrency).left);
       setRateValue(rate);
-      setRateText(rateInputText(rate));
+      setRateText(formatRateForInput(rate, c));
       setMode(rateMode);
       setSource(rateSource);
-      const total = rateMode === 'total' ? lockedVndTotal : null;
+      const total = rateMode === 'total' ? initialLockedTotal : null;
       setLocked(total);
-      setVndText(vndInputText(total ?? convert(c, rate)));
-    } else if (groupRate) {
-      fillRate(c, groupRate.rate, 'group');
+      setVndText(formatTotalForInput(total ?? convert(c, rate)));
+    } else if (rememberedEntry) {
+      fillRate(c, rememberedEntry.rate, provider.rememberedSource);
     } else {
       fillRate(c, null, 'online');
       fetchOnline(c);
@@ -196,12 +281,13 @@ export function CurrencyRateSheet({
   const prevOpenRef = useRef(false);
   useEffect(() => {
     if (open && !prevOpenRef.current) {
-      const startOnRate = (initialStep === 'rate' || lockedToExistingCurrency) && isForeignCurrencyCode(currency);
+      const startOnRate = (initialStep === 'rate' || lockedToExistingCurrency) && currency !== targetCurrency;
       if (startOnRate) {
         enterRate(currency);
       } else {
         cancelFetch();
         setCode(null);
+        setDisplayLeft(null);
         setStep('currency');
         // Land in the search field rather than on Close, after the dialog's own autofocus has run.
         requestAnimationFrame(() => searchRef.current?.focus());
@@ -220,33 +306,40 @@ export function CurrencyRateSheet({
     else searchRef.current?.focus();
   }, [step]);
 
-  const pinnedCodes = useMemo(() => {
-    const rates = fxContext?.rates ?? {};
-    const codes = Object.keys(rates).filter(isForeignCurrencyCode);
-    return codes.sort((a, b) => {
-      if (a === fxContext?.lastCurrency) return -1;
-      if (b === fxContext?.lastCurrency) return 1;
-      return (rates[b]?.updatedAt ?? '').localeCompare(rates[a]?.updatedAt ?? '');
-    });
-  }, [fxContext]);
+  const pinnedCodes = useMemo(
+    () => provider.pinned.filter((c) => c !== targetCurrency),
+    [provider.pinned, targetCurrency],
+  );
+
+  const pinnedTitle =
+    provider.pinnedHeading ??
+    (provider.rememberedSource === 'last' ? t('fx.usedBefore') : t('fx.usedInGroup'));
 
   const codeMeta = useMemo(() => {
     const meta: Partial<Record<CurrencyCode, string>> = {};
     for (const c of pinnedCodes) {
-      const entry = fxContext?.rates[c];
-      if (entry) meta[c] = t('fx.lastRateMeta', { rate: formatExchangeRate(entry.rate) });
+      const entry = provider.remembered[c];
+      if (!entry) continue;
+      if (isVndTarget) {
+        meta[c] = t('fx.lastRateMeta', { rate: formatExchangeRate(entry.rate) });
+      } else {
+        const display = fxRateDisplay(entry.rate, c, targetCurrency);
+        meta[c] = t('fx.lastRateMeta', {
+          rate: t('fx.ratePairSummary', { left: display.left, rate: display.text, right: display.right }),
+        });
+      }
     }
     return meta;
-  }, [pinnedCodes, fxContext, t]);
+  }, [pinnedCodes, provider.remembered, isVndTarget, targetCurrency, t]);
 
-  const applyVnd = () => {
-    onApply({ currency: 'VND', ...VND_RESULT });
+  const applyTargetCurrency = () => {
+    onApply(buildResult({ currency: targetCurrency, ...TARGET_CURRENCY_RESULT }, includeEnumerableTargetTotal));
     onClose();
   };
 
   const onPick = (picked: CurrencyCode) => {
-    if (!isForeignCurrencyCode(picked)) {
-      applyVnd();
+    if (picked === targetCurrency) {
+      applyTargetCurrency();
       return;
     }
     focusRateRef.current = true;
@@ -257,26 +350,40 @@ export function CurrencyRateSheet({
     if (!code) return;
     const text = raw.replace(/[^0-9.,]/g, '');
     cancelFetch();
-    const r = parseExchangeRate(text);
+    const parsed = parseExchangeRate(text);
+    const stored =
+      parsed === null
+        ? null
+        : isVndTarget
+          ? parsed
+          : rateFromDisplay(parsed, displayLeft ?? code, code, targetCurrency);
+    const r = stored !== null && stored > 0 ? stored : null;
     setRateText(text);
     setRateValue(r);
     setMode('rate');
     setSource('manual');
     setLocked(null);
-    setVndText(vndInputText(convert(code, r)));
+    setVndText(formatTotalForInput(convert(code, r)));
   };
 
   const onVndChange = (raw: string) => {
     if (!code) return;
-    const text = raw.replace(/[^0-9.,+\-−ktrKTR ]/g, '');
+    const text = isVndTarget
+      ? raw.replace(/[^0-9.,+\-−ktrKTR ]/g, '')
+      : CURRENCIES[targetCurrency].decimals > 0
+        ? raw.replace(/[^0-9.,+\-− ]/g, '')
+        : raw.replace(/[^0-9+\-− ]/g, '');
     setVndText(text);
-    const total = evaluateVndExpression(text);
+    const total = evaluateTotal(text);
     const minor = minorFor(code);
-    const derived = total !== null && minor !== null ? deriveRateFromVndTotal(total, minor, code) : null;
+    const derived = total !== null && minor !== null ? deriveRate(total, minor, code) : null;
     if (total !== null && derived !== null) {
       cancelFetch();
+      if (!isVndTarget) {
+        setDisplayLeft(fxRateDisplay(derived, code, targetCurrency).left);
+      }
       setRateValue(derived);
-      setRateText(rateInputText(derived));
+      setRateText(formatRateForInput(derived, code));
       setMode('total');
       setSource('manual');
       setLocked(total);
@@ -326,17 +433,23 @@ export function CurrencyRateSheet({
 
   const canApply =
     code !== null && rateValue !== null && (mode === 'rate' || locked !== null) &&
-    // A rate that converts the amount past the VND limit can't be applied (the status line says why).
+    // A rate that converts the amount past the target limit can't be applied (the status line says why).
     !(mode === 'rate' && minorFor(code) !== null && convert(code, rateValue) === null);
   const apply = () => {
     if (!canApply || code === null || rateValue === null) return;
-    onApply({
-      currency: code,
-      rate: rateValue,
-      rateMode: mode,
-      rateSource: source,
-      lockedVndTotal: mode === 'total' ? locked : null,
-    });
+    const lockedTotal = mode === 'total' ? locked : null;
+    onApply(
+      buildResult(
+        {
+          currency: code,
+          rate: rateValue,
+          rateMode: mode,
+          rateSource: source,
+          lockedVndTotal: lockedTotal,
+        },
+        includeEnumerableTargetTotal,
+      ),
+    );
     onClose();
   };
 
@@ -348,30 +461,43 @@ export function CurrencyRateSheet({
   const origin = (() => {
     if (rateValue === null || !code) return null;
     if (mode === 'total') return t('fx.originBankTotal');
+    if (source === 'last') return t('fx.originLast');
     if (source === 'group') {
-      const by = fxContext?.rates[code]?.updatedByName;
+      const by = provider.remembered[code]?.label;
       return by ? t('fx.originGroup', { name: by }) : t('fx.originManual');
     }
     if (source === 'online') return online.stale ? t('fx.originOnlineStale') : t('fx.originOnline');
     return t('fx.originManual');
   })();
 
-  const vndTotal = evaluateVndExpression(vndText);
+  const activeLeft = displayLeft ?? code ?? targetCurrency;
+  const activeRight = code ? (activeLeft === code ? targetCurrency : code) : targetCurrency;
+  const unitRateLabelText = isVndTarget
+    ? t('fx.unitRateLabel', { code: code ?? '' })
+    : t('fx.unitRatePairLabel', { left: activeLeft, right: activeRight });
+  const unitRateSuffix = isVndTarget ? '₫' : activeRight;
+
+  const vndTotal = evaluateTotal(vndText);
   const vndInvalid = vndText.trim() !== '' && vndTotal === null;
-  const vndIsExpression = /[+\-−a-z]/i.test(vndText);
+  const vndIsExpression = isVndTarget ? /[+\-−a-z]/i.test(vndText) : /[+\-−]/.test(vndText);
   const rateInvalid = rateText !== '' && rateValue === null;
   const amountMinor = code ? minorFor(code) : foreignMinor;
   const noAmount = amountMinor === null;
   const loading = online.status === 'loading';
-  /** A rate and an amount that convert to more VND than the app allows. */
+  /** A rate and an amount that convert to more target currency than the app allows. */
   const overLimit =
     code !== null && mode === 'rate' && rateValue !== null && amountMinor !== null && convert(code, rateValue) === null;
-  const expressionResult = vndIsExpression && vndTotal !== null ? `= ${formatVnd(vndTotal)}` : null;
+  const expressionResult =
+    vndIsExpression && vndTotal !== null
+      ? `= ${isVndTarget ? formatVnd(vndTotal) : formatMoney(vndTotal, targetCurrency)}`
+      : null;
   // One polite live region: loading, the over-limit warning, "unavailable", then the expression result (spoken only).
   const statusText = loading
     ? t('fx.form.loadingRate')
     : overLimit
-      ? t('fx.form.overLimit')
+      ? isVndTarget
+        ? t('fx.form.overLimit')
+        : t('fx.overLimitPair', { code: targetCurrency })
       : online.status === 'unavailable'
         ? t('fx.onlineUnavailable')
         : null;
@@ -387,7 +513,7 @@ export function CurrencyRateSheet({
             value={currency}
             onSelect={onPick}
             pinnedCodes={pinnedCodes}
-            pinnedTitle={t('fx.usedInGroup')}
+            pinnedTitle={pinnedTitle}
             codeMeta={codeMeta}
             resetKey={open}
             searchRef={searchRef}
@@ -424,7 +550,7 @@ export function CurrencyRateSheet({
           <section className="flex flex-col gap-2 p-4 bg-card rounded-xl border border-border">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <Label htmlFor={rateId} className="text-sm font-medium text-foreground">
-                {t('fx.unitRateLabel', { code: code ?? '' })}
+                {unitRateLabelText}
               </Label>
               {origin && !loading && <Pill tone="neutral">{origin}</Pill>}
             </div>
@@ -453,7 +579,9 @@ export function CurrencyRateSheet({
                   loading && 'animate-pulse motion-reduce:animate-none bg-muted',
                 )}
               />
-              <span aria-hidden="true" className="text-base font-semibold text-muted-foreground">₫</span>
+              <span aria-hidden="true" className="text-base font-semibold text-muted-foreground">
+                {unitRateSuffix}
+              </span>
             </div>
             <p
               data-testid="fx-rate-status"
@@ -481,7 +609,7 @@ export function CurrencyRateSheet({
 
           <section className="flex flex-col gap-2 p-4 bg-card rounded-xl border border-border">
             <Label htmlFor={vndId} className="text-sm font-medium text-foreground">
-              {t('fx.vndTotalLabel')}
+              {isVndTarget ? t('fx.vndTotalLabel') : t('fx.totalPairLabel', { code: targetCurrency })}
             </Label>
             <div className="flex items-center gap-2">
               <Input
@@ -494,7 +622,7 @@ export function CurrencyRateSheet({
                 autoComplete="off"
                 value={vndText}
                 disabled={noAmount}
-                placeholder={t('fx.form.vndTotalPlaceholder')}
+                placeholder={isVndTarget ? t('fx.form.vndTotalPlaceholder') : t('fx.totalPairPlaceholder')}
                 aria-invalid={vndInvalid || undefined}
                 aria-describedby={vndHintId}
                 onFocus={(e) => {
@@ -533,8 +661,8 @@ export function CurrencyRateSheet({
           </section>
 
           {lockedToExistingCurrency && (
-            <Button variant="ghost" onClick={applyVnd} className="self-center min-h-11">
-              {t('fx.switchToVnd')}
+            <Button variant="ghost" onClick={applyTargetCurrency} className="self-center min-h-11">
+              {isVndTarget ? t('fx.switchToVnd') : t('fx.switchToWallet', { code: targetCurrency })}
             </Button>
           )}
 
