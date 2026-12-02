@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import {
   assetQuantityLabel,
   formatMoney,
+  formatMoneyCode,
   type AssetView,
   type BookRow,
   type CategoryView,
@@ -226,7 +227,9 @@ export function TransactionRow({
   const isRecurring = entry.source === 'recurring';
   const ariaAmountText = isTrade
     ? `${isBuy ? '\u2212' : '+'}${formattedAmount}`
-    : signedText;
+    : fx
+      ? `${isTransfer ? '' : isExpense ? '\u2212' : '+'}${formatMoneyCode(Math.abs(fx.amount), fx.currency)}, ${fx.rateMode === 'total' ? '=' : '≈'} ${formattedAmount}`
+      : signedText;
   const ariaLabel = [
     title,
     ariaAmountText,

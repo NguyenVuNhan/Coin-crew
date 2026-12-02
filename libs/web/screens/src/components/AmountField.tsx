@@ -84,6 +84,8 @@ export interface AmountFieldProps {
   currencyDisabled?: boolean;
   /** Accessible name for the currency pill button; defaults to the currency name. */
   currencyLabel?: string;
+  /** Highlights the currency pill as a foreign-currency override; defaults to `currency !== 'VND'`. */
+  isForeign?: boolean;
 }
 
 /** Text-input amount box for mouse-pointer (PC) devices, sharing keypad parsing rules. */
@@ -105,12 +107,14 @@ export function AmountField({
   onCurrencyClick,
   currencyDisabled = false,
   currencyLabel,
+  isForeign,
 }: AmountFieldProps) {
   const generatedId = useId();
   const inputId = inputIdProp ?? generatedId;
   const evaluated = parseValue ? parseValue(value) : evaluateAmountExpression(value, currency);
   const isInvalid = value.length > 0 && evaluated === null;
   const symbol = CURRENCIES[currency].symbol;
+  const isForeignChip = isForeign ?? currency !== 'VND';
   const toneClass =
     tone === 'danger' ? 'text-danger' : tone === 'success' ? 'text-success' : 'text-foreground';
 
@@ -188,7 +192,7 @@ export function AmountField({
             aria-haspopup="dialog"
             className={cn(
               'self-center inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-base font-semibold tabular-nums shrink-0 select-none cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-              currency !== 'VND'
+              isForeignChip
                 ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
                 : 'bg-muted text-foreground hover:bg-muted/80',
             )}

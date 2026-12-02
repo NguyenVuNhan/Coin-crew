@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useReducer } from 'react';
 import {
   convertFx,
   isCurrencyCode,
@@ -28,106 +28,177 @@ const INITIAL_FX_STATE: EntryFxState = {
   lockedTotal: null,
 };
 
-/**
- * Foreign-currency state for `EntryPage` (expense/income only).
- * Tracks the paid currency, rate/mode/source, locked target total, and `CurrencyRateSheet` open state.
- */
-export function useEntryFx() {
-  const [state, setState] = useState<EntryFxState>(INITIAL_FX_STATE);
-  const [sheet, setSheet] = useState<EntryFxSheetStep>(null);
-  const [sheetEverOpened, setSheetEverOpened] = useState(false);
-  const [lockReleased, setLockReleased] = useState(false);
+interface EntryFxReducerState {
+  state: EntryFxState;
+  sheet: EntryFxSheetStep;
+  sheetEverOpened: boolean;
+  lockReleased: boolean;
+}
 
-  const openSheet = useCallback((step: 'currency' | 'rate') => {
-    setSheet(step);
-    setSheetEverOpened(true);
-  }, []);
+const INITIAL_REDUCER_STATE: EntryFxReducerState = {
+  state: INITIAL_FX_STATE,
+  sheet: null,
+  sheetEverOpened: false,
+  lockReleased: false,
+};
 
-  const closeSheet = useCallback(() => {
-    setSheet(null);
-  }, []);
+type EntryFxAction =
+  | { type: 'openSheet'; step: 'currency' | 'rate' }
+  | { type: 'closeSheet' }
+  | { type: 'reset' }
+  | { type: 'apply'; result: CurrencyRateResult; walletCurrency: CurrencyCode }
+  | { type: 'onAmountEdited' }
+  | { type: 'onWalletCurrencyChange'; nextWalletCurrency: CurrencyCode }
+  | { type: 'fromEntry'; entry: EntryView }
+  | {
+      type: 'fromCapture';
+      draft: { currency?: string | null; amount?: number | null };
+      wallet: { currency: CurrencyCode } | undefined;
+    };
 
-  const reset = useCallback(() => {
-    setState(INITIAL_FX_STATE);
-    setSheet(null);
-    setLockReleased(false);
-  }, []);
-
-  const apply = useCallback(
-    (result: CurrencyRateResult, walletCurrency: CurrencyCode): { switchedToWallet: boolean } => {
-      setLockReleased(false);
+function entryFxReducer(prev: EntryFxReducerState, action: EntryFxAction): EntryFxReducerState {
+  switch (action.type) {
+    case 'openSheet':
+      return { ...prev, sheet: action.step, sheetEverOpened: true };
+    case 'closeSheet':
+      return { ...prev, sheet: null };
+    case 'reset':
+      return { ...prev, state: INITIAL_FX_STATE, sheet: null, lockReleased: false };
+    case 'apply': {
+      const { result, walletCurrency } = action;
       if (result.currency === walletCurrency) {
-        setState(INITIAL_FX_STATE);
-        return { switchedToWallet: true };
+        return { ...prev, state: INITIAL_FX_STATE, lockReleased: false };
       }
       const lockedTotal =
         result.rateMode === 'total'
           ? (result.lockedTargetTotal ?? result.lockedVndTotal ?? null)
           : null;
-      setState({
-        currency: result.currency,
-        rate: result.rate,
-        rateMode: result.rateMode,
-        rateSource: result.rateSource,
-        lockedTotal,
-      });
-      return { switchedToWallet: false };
+      return {
+        ...prev,
+        lockReleased: false,
+        state: {
+          currency: result.currency,
+          rate: result.rate,
+          rateMode: result.rateMode,
+          rateSource: result.rateSource,
+          lockedTotal,
+        },
+      };
+    }
+    case 'onAmountEdited': {
+      if (prev.state.rateMode !== 'total') return prev;
+      return {
+        ...prev,
+        lockReleased: prev.state.currency !== null ? true : prev.lockReleased,
+        state: {
+          ...prev.state,
+          rateMode: 'rate',
+          lockedTotal: null,
+        },
+      };
+    }
+    case 'onWalletCurrencyChange': {
+      if (prev.state.currency === null) return prev;
+      if (prev.state.currency === action.nextWalletCurrency) {
+        return { ...prev, state: INITIAL_FX_STATE, sheet: null, lockReleased: false };
+      }
+      return {
+        state: {
+          currency: prev.state.currency,
+          rate: null,
+          rateMode: 'rate',
+          rateSource: 'manual',
+          lockedTotal: null,
+        },
+        lockReleased: false,
+        sheet: 'rate',
+        sheetEverOpened: true,
+      };
+    }
+    case 'fromEntry': {
+      const e = action.entry;
+      if (!e.fx) {
+        return { ...prev, state: INITIAL_FX_STATE, sheet: null, lockReleased: false };
+      }
+      return {
+        state: {
+          currency: e.fx.currency,
+          rate: e.fx.rate,
+          rateMode: e.fx.rateMode,
+          rateSource: e.fx.rateSource,
+          lockedTotal: e.fx.rateMode === 'total' ? e.amount : null,
+        },
+        sheet: null,
+        lockReleased: false,
+        sheetEverOpened: true,
+      };
+    }
+    case 'fromCapture': {
+      const { draft, wallet } = action;
+      if (
+        !draft.currency ||
+        !isCurrencyCode(draft.currency) ||
+        !wallet ||
+        draft.currency === wallet.currency
+      ) {
+        return { ...prev, state: INITIAL_FX_STATE, sheet: null, lockReleased: false };
+      }
+      return {
+        state: {
+          currency: draft.currency,
+          rate: null,
+          rateMode: 'rate',
+          rateSource: 'manual',
+          lockedTotal: null,
+        },
+        lockReleased: false,
+        sheet: 'rate',
+        sheetEverOpened: true,
+      };
+    }
+  }
+}
+
+/**
+ * Foreign-currency state for `EntryPage` (expense/income only).
+ * Tracks the paid currency, rate/mode/source, locked target total, and `CurrencyRateSheet` open state.
+ */
+export function useEntryFx() {
+  const [{ state, sheet, sheetEverOpened, lockReleased }, dispatch] = useReducer(
+    entryFxReducer,
+    INITIAL_REDUCER_STATE,
+  );
+
+  const openSheet = useCallback((step: 'currency' | 'rate') => {
+    dispatch({ type: 'openSheet', step });
+  }, []);
+
+  const closeSheet = useCallback(() => {
+    dispatch({ type: 'closeSheet' });
+  }, []);
+
+  const reset = useCallback(() => {
+    dispatch({ type: 'reset' });
+  }, []);
+
+  const apply = useCallback(
+    (result: CurrencyRateResult, walletCurrency: CurrencyCode): { switchedToWallet: boolean } => {
+      dispatch({ type: 'apply', result, walletCurrency });
+      return { switchedToWallet: result.currency === walletCurrency };
     },
     [],
   );
 
   const onAmountEdited = useCallback(() => {
-    setState((prev) => {
-      if (prev.rateMode !== 'total') return prev;
-      if (prev.currency !== null) {
-        setLockReleased(true);
-      }
-      return {
-        ...prev,
-        rateMode: 'rate',
-        lockedTotal: null,
-      };
-    });
+    dispatch({ type: 'onAmountEdited' });
   }, []);
 
   const onWalletCurrencyChange = useCallback((nextWalletCurrency: CurrencyCode) => {
-    setState((prev) => {
-      if (prev.currency === null) return prev;
-      if (prev.currency === nextWalletCurrency) {
-        setSheet(null);
-        setLockReleased(false);
-        return INITIAL_FX_STATE;
-      }
-      setLockReleased(false);
-      setSheet('rate');
-      setSheetEverOpened(true);
-      return {
-        currency: prev.currency,
-        rate: null,
-        rateMode: 'rate',
-        rateSource: 'manual',
-        lockedTotal: null,
-      };
-    });
+    dispatch({ type: 'onWalletCurrencyChange', nextWalletCurrency });
   }, []);
 
   const fromEntry = useCallback((e: EntryView) => {
-    if (!e.fx) {
-      setState(INITIAL_FX_STATE);
-      setSheet(null);
-      setLockReleased(false);
-      return;
-    }
-    setState({
-      currency: e.fx.currency,
-      rate: e.fx.rate,
-      rateMode: e.fx.rateMode,
-      rateSource: e.fx.rateSource,
-      lockedTotal: e.fx.rateMode === 'total' ? e.amount : null,
-    });
-    setSheet(null);
-    setLockReleased(false);
-    setSheetEverOpened(true);
+    dispatch({ type: 'fromEntry', entry: e });
   }, []);
 
   const fromCapture = useCallback(
@@ -135,22 +206,7 @@ export function useEntryFx() {
       draft: { currency?: string | null; amount?: number | null },
       wallet: { currency: CurrencyCode } | undefined,
     ) => {
-      if (!draft.currency || !isCurrencyCode(draft.currency) || !wallet || draft.currency === wallet.currency) {
-        setState(INITIAL_FX_STATE);
-        setSheet(null);
-        setLockReleased(false);
-        return;
-      }
-      setState({
-        currency: draft.currency,
-        rate: null,
-        rateMode: 'rate',
-        rateSource: 'manual',
-        lockedTotal: null,
-      });
-      setLockReleased(false);
-      setSheet('rate');
-      setSheetEverOpened(true);
+      dispatch({ type: 'fromCapture', draft, wallet });
     },
     [],
   );

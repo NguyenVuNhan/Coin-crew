@@ -2943,6 +2943,7 @@ export function EntryPage(): JSX.Element {
                   inputTestId="amount-input"
                   disabled={hasArchivedWallet}
                   onCurrencyClick={canUseFx ? () => fx.openSheet('currency') : undefined}
+                  isForeign={isForeignEntry}
                   currencyDisabled={hasArchivedWallet || isSaving}
                   currencyLabel={t('fx.form.currencyButton', {
                     currency: `${primaryCurrency} ${CURRENCIES[primaryCurrency].symbol}`,
