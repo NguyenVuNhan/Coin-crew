@@ -33,36 +33,48 @@ export function personalFxRoutes(fetchFn?: FxFetchFn): Hono<AppBindings> {
 
     const db = getDb(c.env);
 
-    const rateRows = await db
-      .select({
-        currency: personalTransactionFx.currency,
-        rate: personalTransactionFx.rate,
-        createdAt: personalTransactionFx.createdAt,
-      })
-      .from(personalTransactionFx)
-      .innerJoin(
-        personalTransactions,
-        eq(personalTransactionFx.transactionId, personalTransactions.id),
-      )
-      .innerJoin(
-        personalWallets,
-        eq(personalTransactions.walletId, personalWallets.id),
-      )
-      .where(
-        and(
-          eq(personalTransactionFx.userId, user.id),
-          eq(personalWallets.userId, user.id),
-          eq(personalWallets.currency, to),
+    const ranked = db.$with('ranked').as(
+      db
+        .select({
+          currency: personalTransactionFx.currency,
+          rate: personalTransactionFx.rate,
+          createdAt: personalTransactionFx.createdAt,
+          rn: sql<number>`row_number() over (partition by ${personalTransactionFx.currency} order by ${personalTransactionFx.createdAt} desc, ${personalTransactionFx.transactionId} desc)`.as(
+            'rn',
+          ),
+        })
+        .from(personalTransactionFx)
+        .innerJoin(
+          personalTransactions,
+          eq(personalTransactionFx.transactionId, personalTransactions.id),
+        )
+        .innerJoin(
+          personalWallets,
+          eq(personalTransactions.walletId, personalWallets.id),
+        )
+        .where(
+          and(
+            eq(personalTransactionFx.userId, user.id),
+            eq(personalWallets.userId, user.id),
+            eq(personalWallets.currency, to),
+          ),
         ),
-      )
-      .orderBy(desc(personalTransactionFx.createdAt))
+    );
+
+    const rateRows = await db
+      .with(ranked)
+      .select({
+        currency: ranked.currency,
+        rate: ranked.rate,
+        createdAt: ranked.createdAt,
+      })
+      .from(ranked)
+      .where(eq(ranked.rn, 1))
       .all();
 
     const rates: Record<string, { rate: number; at: string }> = {};
     for (const row of rateRows) {
-      if (!(row.currency in rates)) {
-        rates[row.currency] = { rate: row.rate, at: row.createdAt };
-      }
+      rates[row.currency] = { rate: row.rate, at: row.createdAt };
     }
 
     const usedRows = await db

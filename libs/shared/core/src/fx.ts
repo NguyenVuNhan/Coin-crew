@@ -180,7 +180,10 @@ export function isFxConsistent(
     return Math.abs(targetMinor - computed) <= 1;
   }
   const derived = deriveFxRate(targetMinor, paidMinor, from, to);
-  return derived !== null && roundSig8(rate) === derived;
+  return (
+    derived !== null &&
+    (roundSig8(rate) === derived || Math.abs(rate - derived) <= derived * 1e-6)
+  );
 }
 
 export interface FxRateDisplay {

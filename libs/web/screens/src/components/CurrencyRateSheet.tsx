@@ -217,7 +217,9 @@ export function CurrencyRateSheet({
   };
 
   const deriveRate = (total: number, minor: number, c: CurrencyCode): number | null => {
-    if (isVndTarget) return isForeignCurrencyCode(c) ? deriveRateFromVndTotal(total, minor, c) : null;
+    if (!rateProvider && isVndTarget) {
+      return isForeignCurrencyCode(c) ? deriveRateFromVndTotal(total, minor, c) : null;
+    }
     return deriveFxRate(total, minor, c, targetCurrency);
   };
 
@@ -498,6 +500,7 @@ export function CurrencyRateSheet({
   const referenceRate = code ? (onlineRate ?? provider.remembered[code]?.rate ?? null) : null;
   const rateFarOff = (() => {
     if (
+      !rateProvider ||
       !code ||
       mode !== 'rate' ||
       source !== 'manual' ||

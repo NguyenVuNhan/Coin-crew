@@ -6,6 +6,7 @@ import {
   personalAssets,
   personalCategories,
   personalTags,
+  personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
   personalWallets,
@@ -31,6 +32,8 @@ import {
   type CurrencyCode,
   type EntryFx,
   type EntryView,
+  type FxRateMode,
+  type FxRateSource,
   type GroupRow,
   type ListQuery,
   type ListResponse,
@@ -38,7 +41,6 @@ import {
   type PersonalEntryType,
   type PersonalSummary,
 } from "@cc/core";
-import { loadEntryFxMap } from "./entryFx";
 import { loadGroupSettings } from "./groupShares";
 import { loadCachedGroupRows } from "./tripCache";
 import { loadCachedWalletsSummary } from "./wallets";
@@ -294,10 +296,10 @@ export function listRoutes(): Hono<AppBindings> {
         .all();
 
       const tagsByTx = new Map<string, string[]>();
-      let fxByTx = new Map<string, EntryFx>();
+      const fxByTx = new Map<string, EntryFx>();
       if (entryRows.length > 0) {
         const entryIdSet = new Set(entryRows.map((e) => e.id));
-        const [tagRows, loadedFx] = await Promise.all([
+        const [tagRows, fxRows] = await Promise.all([
           db
             .select({
               transactionId: personalTransactionTags.transactionId,
@@ -315,18 +317,40 @@ export function listRoutes(): Hono<AppBindings> {
             .where(and(...conditions))
             .orderBy(sql`${personalTransactionTags}.rowid asc`)
             .all(),
-          loadEntryFxMap(
-            db,
-            entryRows.map((e) => e.id),
-          ),
+          db
+            .select({
+              transactionId: personalTransactionFx.transactionId,
+              currency: personalTransactionFx.currency,
+              amount: personalTransactionFx.amount,
+              rate: personalTransactionFx.rate,
+              rateMode: personalTransactionFx.rateMode,
+              rateSource: personalTransactionFx.rateSource,
+            })
+            .from(personalTransactionFx)
+            .innerJoin(
+              personalTransactions,
+              eq(personalTransactions.id, personalTransactionFx.transactionId),
+            )
+            .where(and(...conditions))
+            .all(),
         ]);
-        fxByTx = loadedFx;
 
         for (const tr of tagRows) {
           if (!entryIdSet.has(tr.transactionId)) continue;
           const list = tagsByTx.get(tr.transactionId) ?? [];
           list.push(tr.name);
           tagsByTx.set(tr.transactionId, list);
+        }
+
+        for (const fr of fxRows) {
+          if (!entryIdSet.has(fr.transactionId)) continue;
+          fxByTx.set(fr.transactionId, {
+            currency: fr.currency as CurrencyCode,
+            amount: fr.amount,
+            rate: fr.rate,
+            rateMode: fr.rateMode as FxRateMode,
+            rateSource: fr.rateSource as FxRateSource,
+          });
         }
       }
 

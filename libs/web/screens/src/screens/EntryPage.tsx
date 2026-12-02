@@ -1144,6 +1144,7 @@ export function EntryPage(): JSX.Element {
   const canShareChi =
     !isRuleEdit &&
     !repeatValue &&
+    !isForeignEntry &&
     activeTab === 'expense' &&
     !isTransferMode &&
     !isTradeMode &&

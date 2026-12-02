@@ -198,6 +198,7 @@ export function TransactionDetailContent({
       type: entry.type === 'income' ? 'income' : 'expense',
       walletId: nextWalletId,
       amount: entry.amount,
+      ...(entry.fx ? { fx: entry.fx } : {}),
       categoryId: nextCategoryId,
       date: entry.date,
       time: entry.time,

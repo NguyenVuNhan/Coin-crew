@@ -222,7 +222,7 @@ describe('useFxLastRates and entry mutation invalidation', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(payload);
     expect(calls[0]!.url).toBe('/api/me/personal/fx/last-rates?to=VND');
-    expect(queryClient.getQueryData(['personal', 'fx', 'last-rates', 'VND'])).toEqual(payload);
+    expect(queryClient.getQueryData(['me', 'personal', 'fx', 'last-rates', 'VND'])).toEqual(payload);
   });
 
   it('respects enabled: false', () => {

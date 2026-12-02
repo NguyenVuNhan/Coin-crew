@@ -36,7 +36,7 @@ export const PERSONAL_REPORT_KEY = ['me', 'personal', 'report'] as const;
 export const PERSONAL_BUDGETS_KEY = ['me', 'personal', 'budgets'] as const;
 export const PERSONAL_RECURRING_KEY = ['me', 'personal', 'recurring'] as const;
 export const PERSONAL_PLANNED_KEY = ['me', 'personal', 'planned'] as const;
-export const PERSONAL_FX_LAST_RATES_KEY = ['personal', 'fx', 'last-rates'] as const;
+export const PERSONAL_FX_LAST_RATES_KEY = ['me', 'personal', 'fx', 'last-rates'] as const;
 
 const LAST_WALLET_STORAGE_KEY = 'cc.personal.lastWallet';
 
