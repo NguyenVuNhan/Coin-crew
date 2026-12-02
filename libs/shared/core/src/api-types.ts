@@ -1594,3 +1594,41 @@ export interface ContractLoanFigureResponse {
   change: LoanChange;
 }
 
+export type ContractLoanPaymentPart = 'principal' | 'interest' | 'fee';
+export type ContractLoanPaymentSource = 'wallet' | 'other';
+
+export interface ContractLoanPaymentInput {
+  part: ContractLoanPaymentPart;
+  amount: number;
+  date: string;
+  source: ContractLoanPaymentSource;
+  walletId?: string;
+  categoryId?: string;
+  excludeFromReports?: boolean;
+  tags?: string[];
+  note?: string;
+}
+
+export interface ContractLoanPaymentResponse {
+  payment: ContractLoanPaymentView;
+  entry: EntryView | null;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanPaymentDeleteResponse {
+  ok: true;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanPartDefault {
+  categoryId: string | null;
+  excludeFromReports: boolean;
+  tags: string[];
+}
+
+export interface ContractLoanPartDefaultsResponse {
+  principal: ContractLoanPartDefault;
+  interest: ContractLoanPartDefault;
+  fee: ContractLoanPartDefault;
+}
+

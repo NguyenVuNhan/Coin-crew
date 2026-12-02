@@ -377,7 +377,7 @@ function toBankFigures(figures: FigureRow[]): LoanBankFigure[] {
   }));
 }
 
-function toLoanBase(
+export function toLoanBase(
   loan: LoanRow,
   rates: RateRow[],
   fees: FeeRow[],
@@ -438,7 +438,7 @@ function toLoanBase(
   return { base, terms, state };
 }
 
-interface AdoptedExtraInfo {
+export interface AdoptedExtraInfo {
   adoptedPlan: string | null;
   extraAmount: number | null;
 }
@@ -472,7 +472,7 @@ function buildUpcoming(
   return items;
 }
 
-async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedExtraInfo> {
+export async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedExtraInfo> {
   const planner = await db
     .select({
       adoptedPlan: personalLoanPlanner.adoptedPlan,
@@ -513,7 +513,7 @@ async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedExtraInf
  * Determine whether `bundle.loan` receives extra principal first under the plan rule
  * (highest current rate among active owner-paid loans; tie -> earliest startDate).
  */
-async function receivesExtraFirst(
+export async function receivesExtraFirst(
   db: Db,
   userId: string,
   bundle: LoadedLoanBundle,
@@ -620,7 +620,7 @@ async function receivesExtraFirst(
   return true;
 }
 
-interface LoadedLoanBundle {
+export interface LoadedLoanBundle {
   loan: LoanRow;
   rates: RateRow[];
   fees: FeeRow[];
@@ -628,7 +628,7 @@ interface LoadedLoanBundle {
   figures: FigureRow[];
 }
 
-async function loadLoanBundle(
+export async function loadLoanBundle(
   db: Db,
   userId: string,
   loanId: string,
@@ -689,7 +689,7 @@ async function loadLoanBundle(
   return { loan, rates, fees, payments, figures };
 }
 
-function buildLoanView(
+export function buildLoanView(
   bundle: LoadedLoanBundle,
   today: string,
   adopted: AdoptedExtraInfo,
