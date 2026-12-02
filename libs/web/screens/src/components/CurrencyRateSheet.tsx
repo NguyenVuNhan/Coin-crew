@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   CURRENCIES,
   convertForeignToVnd,
@@ -117,6 +117,7 @@ export function CurrencyRateSheet({
   const requestRef = useRef(0);
   const focusRateRef = useRef(false);
   const skipNextVndSelectRef = useRef(false);
+  const pendingVndCaretRef = useRef<number | null>(null);
   const rateInputRef = useRef<HTMLInputElement>(null);
   const vndInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -301,13 +302,21 @@ export function CurrencyRateSheet({
     const el = vndInputRef.current;
     const start = el?.selectionStart ?? vndText.length;
     const end = el?.selectionEnd ?? vndText.length;
+    // Focus now (not on the next frame) so a tap on the field right after can't select-all and
+    // overwrite the text; the caret lands after the minus once the new text renders (layout effect).
+    skipNextVndSelectRef.current = true;
+    el?.focus();
+    skipNextVndSelectRef.current = false;
+    pendingVndCaretRef.current = start + 1;
     onVndChange(`${vndText.slice(0, start)}-${vndText.slice(end)}`);
-    requestAnimationFrame(() => {
-      skipNextVndSelectRef.current = true;
-      el?.focus();
-      el?.setSelectionRange(start + 1, start + 1);
-    });
   };
+
+  useLayoutEffect(() => {
+    const caret = pendingVndCaretRef.current;
+    if (caret === null) return;
+    pendingVndCaretRef.current = null;
+    vndInputRef.current?.setSelectionRange(caret, caret);
+  }, [vndText]);
 
   const goBack = () => {
     cancelFetch();
