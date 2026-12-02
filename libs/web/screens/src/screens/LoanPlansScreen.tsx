@@ -16,10 +16,10 @@ import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '../components/Screen';
-import { showUndo } from '../components/UndoSnackbarHost';
 import { PlanCard, loanPlanName } from '../components/loans/PlanCard';
 
 function formatMonthLabel(ym: string): string {
@@ -54,6 +54,13 @@ export function LoanPlansScreen(): JSX.Element {
   const [selectedKey, setSelectedKey] = useState<LoanPlanKey | null>(null);
   const [spareSheetOpen, setSpareSheetOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   // Draft state for the spare-money sheet
   const [excludedDraft, setExcludedDraft] = useState<string[]>([]);
@@ -88,7 +95,7 @@ export function LoanPlansScreen(): JSX.Element {
     );
   };
 
-  const handleSaveSpare = async () => {
+  const handleSaveSpare = () => {
     const trimmedMargin = marginText.trim();
     const parsedMargin = trimmedMargin === '' ? 0 : parseVnd(trimmedMargin);
     if (parsedMargin === null || parsedMargin < 0) return;
@@ -101,12 +108,16 @@ export function LoanPlansScreen(): JSX.Element {
       parsedOverride = n;
     }
 
-    await savePlanner.mutateAsync({
-      excludedMonths: excludedDraft,
-      margin: parsedMargin,
-      spareOverride: parsedOverride,
-    });
-    setSpareSheetOpen(false);
+    savePlanner.mutate(
+      {
+        excludedMonths: excludedDraft,
+        margin: parsedMargin,
+        spareOverride: parsedOverride,
+      },
+      {
+        onSuccess: () => setSpareSheetOpen(false),
+      },
+    );
   };
 
   const backHref = ownerLoan ? `/loans/${encodeURIComponent(ownerLoan.id)}` : '/allocation/plans';
@@ -133,15 +144,18 @@ export function LoanPlansScreen(): JSX.Element {
   const isAlreadyAdopted = Boolean(selectedPlan && planner.adopted === selectedPlan.key);
   const canAdopt = Boolean(selectedPlan && !isAlreadyAdopted && !isWeakWithoutOverride);
 
-  const handleConfirmAdopt = async () => {
+  const handleConfirmAdopt = () => {
     if (!selectedPlan) return;
-    await adoptPlan.mutateAsync({ plan: selectedPlan.key });
-    setConfirmOpen(false);
-    showUndo({
-      message: t('loans.adoptSuccess', { plan: loanPlanName(selectedPlan.key, t) }),
-      actionLabel: t('common.close'),
-      onAction: () => {},
-    });
+    const planToAdopt = selectedPlan.key;
+    adoptPlan.mutate(
+      { plan: planToAdopt },
+      {
+        onSuccess: () => {
+          setConfirmOpen(false);
+          setToast(t('loans.adoptSuccess', { plan: loanPlanName(planToAdopt, t) }));
+        },
+      },
+    );
   };
 
   const coverMonths = fundQuery.data?.coverMonths ?? 12;
@@ -418,6 +432,8 @@ export function LoanPlansScreen(): JSX.Element {
           </div>
         </div>
       </Modal>
+
+      {toast && <Snackbar message={toast} />}
     </Screen>
   );
 }

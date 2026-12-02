@@ -394,40 +394,66 @@ export function AllocSuggestScreen(): JSX.Element {
 
   const transferLines = useMemo<AcceptLineInput[]>(() => {
     if (!displaySuggestion) return [];
-    const byWallet = new Map<string, AcceptLineInput>();
-    for (const line of displaySuggestion.lines) {
-      if (!line.walletId || line.walletId === effectiveSourceWalletId || line.amount <= 0) {
-        continue;
-      }
+    const decorateLine = (line: SuggestLine) => {
       const lineId = line.key.startsWith('fixed:') ? line.key.slice('fixed:'.length) : undefined;
       const reason =
         lineId !== undefined || line.reason === 'priority_fund' ? line.reason : undefined;
-      let entry = byWallet.get(line.walletId);
-      if (!entry) {
-        entry = { walletId: line.walletId, amount: 0, parts: [] };
-        byWallet.set(line.walletId, entry);
-      }
-      entry.amount += line.amount;
-      const existingPart = entry.parts.find(
-        (p) => p.kindId === line.kindId && p.lineId === lineId && p.reason === reason,
-      );
-      if (existingPart) {
-        existingPart.amount += line.amount;
-      } else {
-        entry.parts.push({
-          kindId: line.kindId,
-          amount: line.amount,
-          ...(lineId !== undefined ? { lineId } : {}),
-          ...(reason !== undefined ? { reason } : {}),
-        });
-      }
-    }
-    if (byWallet.size > 0) {
-      return [...byWallet.values()];
-    }
-    return displaySuggestion.transfers.filter(
-      (tr) => tr.walletId !== effectiveSourceWalletId && tr.amount > 0,
-    );
+      return { lineId, reason };
+    };
+
+    return displaySuggestion.transfers
+      .filter((tr) => tr.walletId !== effectiveSourceWalletId && tr.amount > 0)
+      .map((tr) => {
+        const decoratedParts: AcceptLineInput['parts'] = [];
+        for (const part of tr.parts) {
+          const matching = displaySuggestion.lines.filter(
+            (l) => l.walletId === tr.walletId && l.kindId === part.kindId && l.amount > 0,
+          );
+          const hasDecorated = matching.some(
+            (l) => l.key.startsWith('fixed:') || l.reason === 'priority_fund',
+          );
+          if (!hasDecorated) {
+            decoratedParts.push({ kindId: part.kindId, amount: part.amount });
+            continue;
+          }
+          if (matching.length === 1) {
+            const { lineId, reason } = decorateLine(matching[0]!);
+            decoratedParts.push({
+              kindId: part.kindId,
+              amount: part.amount,
+              ...(lineId !== undefined ? { lineId } : {}),
+              ...(reason !== undefined ? { reason } : {}),
+            });
+            continue;
+          }
+          const matchingSum = matching.reduce((sum, l) => sum + l.amount, 0);
+          if (matchingSum !== part.amount) {
+            decoratedParts.push({ kindId: part.kindId, amount: part.amount });
+            continue;
+          }
+          for (const line of matching) {
+            const { lineId, reason } = decorateLine(line);
+            const existing = decoratedParts.find(
+              (p) => p.kindId === part.kindId && p.lineId === lineId && p.reason === reason,
+            );
+            if (existing) {
+              existing.amount += line.amount;
+            } else {
+              decoratedParts.push({
+                kindId: part.kindId,
+                amount: line.amount,
+                ...(lineId !== undefined ? { lineId } : {}),
+                ...(reason !== undefined ? { reason } : {}),
+              });
+            }
+          }
+        }
+        return {
+          walletId: tr.walletId,
+          amount: tr.amount,
+          parts: decoratedParts,
+        };
+      });
   }, [displaySuggestion, effectiveSourceWalletId]);
 
   const handleLockLine = (key: string, nextAmount: number) => {
