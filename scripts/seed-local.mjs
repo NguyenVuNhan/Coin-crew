@@ -591,7 +591,7 @@ function rng(seedText) {
  * 3 assets and ~18 months of entries (with 3 empty months 8–10 months back and one entry 26
  * months back), then bumps the owner's sync epoch so every browser copy downloads afresh.
  */
-export function buildPersonalSeedSql(owners, now) {
+export function buildPersonalSeedSql(owners, now, { hasFx = true } = {}) {
   const VN = 7 * 3600000;
   const todayMs = Date.parse(now) + VN;
   const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -629,7 +629,7 @@ export function buildPersonalSeedSql(owners, now) {
     const wallet = (slug, name, startAmount, kind, sort, extra = {}) => {
       const wid = pid(`w-${slug}`);
       out.push(personalInsert('personal_wallets', {
-        id: wid, user_id: uid, name, currency: 'VND', start_amount: startAmount, start_date: startDate,
+        id: wid, user_id: uid, name, currency: extra.currency ?? 'VND', start_amount: startAmount, start_date: startDate,
         is_default: 0, created_at: setup, updated_at: setup,
       }));
       out.push(personalInsert('personal_wallet_settings', {
@@ -642,6 +642,7 @@ export function buildPersonalSeedSql(owners, now) {
     const bank = wallet('bank', 'Techcombank (seed)', 30000000, 'everyday', 101);
     const invest = wallet('invest', 'Ví đầu tư (seed)', 0, 'investment', 102);
     const momo = wallet('momo', 'MoMo cũ (seed)', 500000, 'everyday', 103, { archivedAt: new Date(todayMs - 330 * DAY).toISOString() });
+    const usd = wallet('usd', 'USD Card', 50000, 'everyday', 104, { currency: 'USD' });
     out.push(`UPDATE personal_wallets SET is_default = 1 WHERE id = ${lit(cash)} AND NOT EXISTS (SELECT 1 FROM personal_wallets WHERE user_id = ${lit(uid)} AND is_default = 1);`);
 
     // --- Tags and assets: linked by name, so an owner's own same-named tag/asset is reused.
@@ -659,7 +660,7 @@ export function buildPersonalSeedSql(owners, now) {
     let n = 0;
     const entry = (date, type, walletId, amount, fields = {}) => {
       if (date > today) return null;
-      const id = pid(`e${String(++n).padStart(4, '0')}`);
+      const id = fields.id ?? pid(`e${String(++n).padStart(4, '0')}`);
       const time = fields.time ?? null;
       const rawMs = Date.parse(`${date}T${time ?? '12:00'}:00.000Z`) - VN;
       const stamp = new Date(Math.min(rawMs, Date.parse(now))).toISOString();
@@ -671,6 +672,18 @@ export function buildPersonalSeedSql(owners, now) {
       }));
       for (const tag of fields.tags ?? []) {
         out.push(`INSERT OR IGNORE INTO personal_transaction_tags (transaction_id, tag_id) SELECT ${lit(id)}, id FROM personal_tags WHERE user_id = ${lit(uid)} AND lower(name) = lower(${lit(tag)});`);
+      }
+      if (hasFx && fields.fx) {
+        out.push(personalInsert('personal_transaction_fx', {
+          transaction_id: id,
+          user_id: uid,
+          currency: fields.fx.currency,
+          amount: fields.fx.amount,
+          rate: fields.fx.rate,
+          rate_mode: fields.fx.rateMode,
+          rate_source: fields.fx.rateSource,
+          created_at: stamp,
+        }));
       }
       return id;
     };
@@ -747,6 +760,29 @@ export function buildPersonalSeedSql(owners, now) {
     entry(ago(7), 'expense', cash, 150000, { category: cat('food'), note: 'Ăn tối tuần trước', tags: ['congtac'] });
     entry(ago(29), 'expense', bank, 499000, { category: cat('fee'), note: 'Phí thường niên thẻ' });
 
+    // Foreign-currency personal entries (CNY -> VND rate/total, CNY -> USD rate).
+    entry(ago(2), 'expense', bank, 432000, {
+      id: pid('fx-hotpot'),
+      category: cat('food'),
+      note: 'Lẩu Haidilao',
+      time: '19:30',
+      fx: { currency: 'CNY', amount: 12000, rate: 3600, rateMode: 'rate', rateSource: 'manual' },
+    });
+    entry(ago(3), 'expense', bank, 2017000, {
+      id: pid('fx-tea'),
+      category: cat('food'),
+      note: 'Trà sữa + quà',
+      time: '15:15',
+      fx: { currency: 'CNY', amount: 56000, rate: 3601.7857, rateMode: 'total', rateSource: 'manual' },
+    });
+    entry(ago(4), 'expense', usd, 1177, {
+      id: pid('fx-taxi'),
+      category: cat('transport'),
+      note: 'Taxi',
+      time: '21:10',
+      fx: { currency: 'CNY', amount: 8500, rate: 0.13843, rateMode: 'rate', rateSource: 'online' },
+    });
+
     // Every browser copy downloads afresh (new epoch) on its next sync.
     out.push(`INSERT INTO personal_sync_state (user_id, version, epoch, purged_version, updated_at) VALUES (${lit(uid)}, 1, 1, 0, ${lit(nowIso)}) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, epoch = epoch + 1, updated_at = excluded.updated_at;`);
   }
@@ -760,6 +796,7 @@ const RESET_SQL = [
   ['personal_group_links', "UPDATE personal_group_links SET category_id = NULL WHERE category_id LIKE 'seed-%';"],
   ['personal_balance_checks', "DELETE FROM personal_balance_checks WHERE wallet_id LIKE 'seed-%';"],
   ['personal_transaction_tags', "DELETE FROM personal_transaction_tags WHERE transaction_id LIKE 'seed-%' OR tag_id LIKE 'seed-%';"],
+  ['personal_transaction_fx', "DELETE FROM personal_transaction_fx WHERE transaction_id LIKE 'seed-%';"],
   ['personal_transactions', "DELETE FROM personal_transactions WHERE id LIKE 'seed-%' OR wallet_id LIKE 'seed-%';"],
   ['personal_tags', "DELETE FROM personal_tags WHERE id LIKE 'seed-%';"],
   ['personal_assets', "DELETE FROM personal_assets WHERE id LIKE 'seed-%';"],
@@ -840,7 +877,8 @@ function main() {
 
   const now = new Date().toISOString();
   const resetSql = args.reset ? RESET_SQL.filter(([t]) => tables.has(t)).map(([, s]) => s) : [];
-  const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now) : [];
+  const hasFx = tables.has('personal_transaction_fx');
+  const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now, { hasFx }) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
     ...buildSeedSql(owners, now),

@@ -107,7 +107,7 @@ Full checklist: [person-history.md](./person-history.md)
 
 | Data | Use it to test |
 | --- | --- |
-| Wallets `Tiền mặt (seed)`, `Techcombank (seed)`, `Ví đầu tư (seed)` (investment), `MoMo cũ (seed)` (archived) | Wallet filter; archived wallet history 11–15 months back |
+| Wallets `Tiền mặt (seed)`, `Techcombank (seed)`, `Ví đầu tư (seed)` (investment), `MoMo cũ (seed)` (archived), `USD Card` (USD) | Wallet filter; archived wallet history 11–15 months back; foreign-currency entries on VND & USD wallets |
 | Sub-category `Cà phê` under `Ăn uống`; the starter categories | Category filter, parent vs sub-category |
 | Tags `#congtac`, `#giadinh`, `#dulich-dalat`, `#Tết`, `#sinhnhat`, `#hoàn-tiền` | `#` suggestions turning into a chip; tag filter |
 | Assets `BTC`, `FPT`, `Vàng SJC` (buys monthly, FPT sold ~95 days ago) | Asset filter, buy/sell rows |
@@ -115,6 +115,18 @@ Full checklist: [person-history.md](./person-history.md)
 | Entries today, yesterday, 7 and 29 days ago; a Đà Lạt trip ~2 months ago | Quick picks: this week, last week, this month, last month, last 30 days |
 | No entries 8–10 months back; `Mua laptop cũ` ~26 months back | Empty-month auto-load; all-time search beyond loaded months |
 | Monthly transfers (`Rút tiền mặt`, `Nạp ví đầu tư`), `Cho Minh mượn` (kept out of reports) | Transfer rows, exclude-from-reports |
+
+---
+
+## Sổ chi tiêu — Ngoại tệ (wallet multi-currency)
+
+Full checklist: [wallet-multi-currency.md](./wallet-multi-currency.md)
+
+Seeded within the last 7 days on `Techcombank (seed)` (`VND`) and `USD Card` (`USD`):
+
+- **Lẩu Haidilao** (`Techcombank (seed)`) — `120,00 CNY` at unit rate `3.600₫` (`432.000₫`, `rateMode: 'rate'`, `rateSource: 'manual'`).
+- **Trà sữa + quà** (`Techcombank (seed)`) — `560,00 CNY` from bank total `2.017.000₫` (`rateMode: 'total'`, `rate: 3601.7857`, `rateSource: 'manual'`).
+- **Taxi** (`USD Card`) — `85,00 CNY` at unit rate `0,13843` (`$11.77`, `rateMode: 'rate'`, `rateSource: 'online'`).
 
 ---
 

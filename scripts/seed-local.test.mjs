@@ -340,3 +340,47 @@ test('buildMultiCurrencySeedSql: seeds Thượng Hải with FX expenses, shares 
   const unmigratedTrip = rows(unmigrated, 'trips')[0];
   assert.equal('multi_currency' in unmigratedTrip, false);
 });
+
+test('buildPersonalSeedSql: seeds USD Card wallet and three personal_transaction_fx rows when hasFx is true', () => {
+  const sql = buildPersonalSeedSql([owner('abcdef1234')], NOW);
+  const wallets = rows(sql, 'personal_wallets');
+  const txs = rows(sql, 'personal_transactions');
+  const fxRows = rows(sql, 'personal_transaction_fx');
+
+  const usdWallet = wallets.find((w) => w.name === 'USD Card');
+  assert.ok(usdWallet);
+  assert.equal(usdWallet.currency, 'USD');
+
+  assert.equal(fxRows.length, 3);
+  for (const fx of fxRows) {
+    assert.ok(fx.transaction_id.startsWith('seed-abcdef12-p-fx-'));
+    assert.equal(fx.user_id, 'abcdef1234');
+  }
+
+  const hotpotTx = txs.find((t) => t.note === 'Lẩu Haidilao');
+  const hotpotFx = fxRows.find((f) => f.transaction_id === hotpotTx?.id);
+  assert.equal(hotpotTx?.amount, 432000);
+  assert.deepEqual(
+    { currency: hotpotFx.currency, amount: hotpotFx.amount, rate: hotpotFx.rate, rate_mode: hotpotFx.rate_mode, rate_source: hotpotFx.rate_source },
+    { currency: 'CNY', amount: 12000, rate: 3600, rate_mode: 'rate', rate_source: 'manual' },
+  );
+
+  const teaTx = txs.find((t) => t.note === 'Trà sữa + quà');
+  const teaFx = fxRows.find((f) => f.transaction_id === teaTx?.id);
+  assert.equal(teaTx?.amount, 2017000);
+  assert.deepEqual(
+    { currency: teaFx.currency, amount: teaFx.amount, rate: teaFx.rate, rate_mode: teaFx.rate_mode, rate_source: teaFx.rate_source },
+    { currency: 'CNY', amount: 56000, rate: 3601.7857, rate_mode: 'total', rate_source: 'manual' },
+  );
+
+  const taxiTx = txs.find((t) => t.note === 'Taxi' && t.wallet_id === usdWallet.id);
+  const taxiFx = fxRows.find((f) => f.transaction_id === taxiTx?.id);
+  assert.equal(taxiTx?.amount, 1177);
+  assert.deepEqual(
+    { currency: taxiFx.currency, amount: taxiFx.amount, rate: taxiFx.rate, rate_mode: taxiFx.rate_mode, rate_source: taxiFx.rate_source },
+    { currency: 'CNY', amount: 8500, rate: 0.13843, rate_mode: 'rate', rate_source: 'online' },
+  );
+
+  const withoutFx = buildPersonalSeedSql([owner('abcdef1234')], NOW, { hasFx: false });
+  assert.equal(rows(withoutFx, 'personal_transaction_fx').length, 0);
+});
