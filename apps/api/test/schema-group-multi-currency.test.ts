@@ -13,7 +13,7 @@ interface PragmaCol {
   pk: number;
 }
 
-describe('group multi-currency schema and migration 0042', () => {
+describe('group multi-currency schema and migration 0043', () => {
   it('adds multi_currency column to trips with default 0 and NOT NULL', async () => {
     expect(trips.multiCurrency).toBeDefined();
 

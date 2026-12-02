@@ -1,29 +1,8 @@
-import { flushSync } from 'react-dom';
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 /**
- * Runs a fold state update inside `document.startViewTransition` (flushing React state
- * synchronously so the new snapshot sees the folded/unfolded DOM), unless `enabled` is false,
- * View Transitions are unavailable, or reduced motion is preferred.
+ * Applies a fold state update instantly. The entry flow used to wrap these in View Transitions;
+ * they were removed so fast, repeated logging never waits on (or taps into) an animation snapshot.
+ * The `enabled` flag is kept for call-site compatibility.
  */
-export function runFoldTransition(update: () => void, enabled = true): void {
-  if (
-    enabled &&
-    typeof document !== 'undefined' &&
-    typeof document.startViewTransition === 'function' &&
-    !prefersReducedMotion()
-  ) {
-    document.startViewTransition(() => {
-      flushSync(update);
-    });
-    return;
-  }
+export function runFoldTransition(update: () => void, _enabled = true): void {
   update();
 }

@@ -33,3 +33,6 @@ export * from './events';
 export * from './recurring';
 export * from './capture';
 export * from './fx';
+export * from './allocation';
+export * from './allocationSuggest';
+export * from './allocationHeld';

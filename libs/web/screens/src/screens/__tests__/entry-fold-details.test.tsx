@@ -155,33 +155,38 @@ async function enterAmountAndFold(user: ReturnType<typeof userEvent.setup>, digi
 }
 
 describe('EntryPage — details folding on phones (Task 4)', () => {
-  it('shows entry-fold-details only after category is done, and hides compact rows before and after', async () => {
+  it('shows entry-fold-details only after category is done, keeps top wallet row visible, and hides other compact rows before and after', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
     renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
 
-    // Step 1 (amount open): neither details line nor compact rows render
+    // Step 1 (amount open): top wallet row sits above amount-display; details line and date row stay absent
+    const step1WalletRow = screen.getByTestId('entry-wallet-row');
+    expect(step1WalletRow).toBeInTheDocument();
+    expect(
+      step1WalletRow.compareDocumentPosition(screen.getByTestId('amount-display')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();
     expect(screen.queryByTestId('entry-note-input')).toBeNull();
     expect(screen.queryByTestId('entry-date-row')).toBeNull();
-    expect(screen.queryByTestId('entry-wallet-row')).toBeNull();
 
-    // Step 2 (amount folded, category open): note is visible under category; details line and compact rows remain absent
+    // Step 2 (amount folded, category open): top wallet row stays above folded amount; note is visible; date row stays absent
     await enterAmountAndFold(user);
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();
+    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
     expect(screen.queryByTestId('entry-date-row')).toBeNull();
-    expect(screen.queryByTestId('entry-wallet-row')).toBeNull();
 
-    // Step 3 (category folded): entry-fold-details appears below note; compact rows remain absent
+    // Step 3 (category folded): entry-fold-details appears below note without repeating wallet; date row stays absent
     await user.click(screen.getByTestId('category-tile-cat-food'));
     const categoryFold = screen.getByTestId('entry-fold-category');
     const noteInput = screen.getByTestId('entry-note-input');
     const detailsFold = await screen.findByTestId('entry-fold-details');
     expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    expect(detailsFold).toHaveTextContent('Hôm nay · Tiền mặt · Không ghi chú');
+    expect(detailsFold).toHaveTextContent('Hôm nay · Không ghi chú');
     expect(
       categoryFold.compareDocumentPosition(noteInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -192,7 +197,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.queryByTestId('entry-date-row')).toBeNull();
     expect(screen.queryByTestId('entry-date-value')).toBeNull();
     expect(screen.queryByTestId('entry-date-picker')).toBeNull();
-    expect(screen.queryByTestId('entry-wallet-row')).toBeNull();
+    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.queryByTestId('entry-more-details-toggle')).toBeNull();
   });
 
@@ -321,7 +326,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.getByText('Ví này đã lưu trữ. Khôi phục ví để sửa giao dịch.')).toBeInTheDocument();
   });
 
-  it('moves focus to the wallet row after opening entry-fold-details (I4)', async () => {
+  it('moves focus to the date row after opening entry-fold-details (I4)', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
@@ -332,7 +337,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     const detailsFold = await screen.findByTestId('entry-fold-details');
     await user.click(detailsFold);
 
-    const walletRow = await screen.findByTestId('entry-wallet-row');
-    expect(document.activeElement).toBe(walletRow);
+    const dateButton = await screen.findByTestId('entry-date-value');
+    expect(document.activeElement).toBe(dateButton);
   });
 });

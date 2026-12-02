@@ -15,7 +15,7 @@
 - **Travel groups only:** Multi-currency switch and currency picker apply exclusively to `preset = 'trip'`. `preset = 'sport'`, group fund incomes, and `preset = 'direct'` stay VND-only.
 - **Nx import boundaries:** Lower kinds never import higher (`util → i18n → ui / platform → data-access → screens → app`; `api: util → db → auth → app`; web and API never import each other). Relative imports inside a library; package names (`@cc/...`) across libraries; no `@/` alias. Lint ONLY through `npm run lint` (Nx).
 - **Integer money:** `transactions.amount` and `transaction_shares.amount` stay whole VND integers (`1..MAX_AMOUNT`). Foreign amounts in `meta.fx` stay whole minor units (`decimals: 0 | 2` from `CURRENCIES[code]`).
-- **Hand-written D1 migrations:** SQL in `apps/api/migrations/0042_group_multi_currency.sql`; update `libs/api/db/src/schema.ts` by hand; never run `drizzle-kit generate`.
+- **Hand-written D1 migrations:** SQL in `apps/api/migrations/0043_group_multi_currency.sql`; update `libs/api/db/src/schema.ts` by hand; never run `drizzle-kit generate`.
 - **Cloudflare free plan:** `GET /api/trips/:id`, `POST/PATCH /api/trips`, and `POST/PATCH expenses` add `0` D1 queries; `GET /api/trips/:id/exchange-rate` does `1` PK read (and `1` upsert at most twice/day globally).
 - **UI & Design System (`DESIGN.md` / `CLAUDE.md`):** Use `@cc/web-ui` wrappers (`Sheet`, `Button`, `Amount`, `Pill`, `InlineError`, `Icon`) before raw shadcn parts; theme tokens only (no raw hex, no per-component `.css`, must pass `style-guard.test.ts`); `min-h-11` (44px) touch targets; `text-base` (16px) inputs; `tabular-nums` money; Vietnamese first (new lines in `libs/web/i18n/src/vi.ts` marked `// REVIEW`), English second; preserve existing `fsl-*` classes and `data-testid`s; never edit or delete existing tests unless intentionally updating a behavior directly changed by the spec.
 - **Web + Zalo Mini App parity:** Same screens in `libs/web/screens`; no browser-only popups; no raw `Drawer`/`Dialog`.
@@ -35,7 +35,7 @@
 | Package / App | Create | Modify |
 |---|---|---|
 | `@cc/core` | `libs/shared/core/src/fx.ts`, `libs/shared/core/test/fx.test.ts` | `libs/shared/core/src/split.ts`, `libs/shared/core/src/api-types.ts`, `libs/shared/core/src/index.ts` |
-| `@cc/api-db` | `apps/api/migrations/0042_group_multi_currency.sql` | `libs/api/db/src/schema.ts` |
+| `@cc/api-db` | `apps/api/migrations/0043_group_multi_currency.sql` | `libs/api/db/src/schema.ts` |
 | `@cc/api` | `apps/api/src/trips/exchangeRates.ts`, `apps/api/test/schema-group-multi-currency.test.ts`, `apps/api/test/trip-multi-currency.test.ts`, `apps/api/test/exchange-rates.test.ts`, `apps/api/test/expense-multi-currency.test.ts` | `apps/api/src/trips/routes.ts`, `apps/api/src/trips/snapshot.ts`, `apps/api/src/trips/view.ts`, `apps/api/src/expenses/routes.ts`, `apps/api/src/expenses/payView.ts`, `apps/api/src/app.ts` |
 | `@cc/web-i18n` | — | `libs/web/i18n/src/en.ts`, `libs/web/i18n/src/vi.ts` |
 | `@cc/web-util` | `libs/web/util/src/__tests__/split-input-fx.test.ts`, `libs/web/util/src/__tests__/activity-text-fx.test.ts` | `libs/web/util/src/splitInput.ts`, `libs/web/util/src/activityText.ts` |
@@ -219,13 +219,13 @@ Expected: PASS (all assertions green).
 ### Task 2: Database Migration & Drizzle Schema (`@cc/api-db`)
 
 **Files:**
-- Create: `apps/api/migrations/0042_group_multi_currency.sql`
+- Create: `apps/api/migrations/0043_group_multi_currency.sql`
 - Modify: `libs/api/db/src/schema.ts:60-88` (add `multiCurrency` to `trips`) and append `exchangeRatesCache` table
 - Test: `apps/api/test/schema-group-multi-currency.test.ts`
 
 **Interfaces:**
 - Produces:
-  - SQL migration `0042_group_multi_currency.sql` adding `trips.multi_currency integer NOT NULL DEFAULT 0` and creating `exchange_rates_cache (base_currency text PRIMARY KEY, rates_json text NOT NULL, fetched_at text NOT NULL)`.
+  - SQL migration `0043_group_multi_currency.sql` adding `trips.multi_currency integer NOT NULL DEFAULT 0` and creating `exchange_rates_cache (base_currency text PRIMARY KEY, rates_json text NOT NULL, fetched_at text NOT NULL)`.
   - Drizzle exports in `libs/api/db/src/schema.ts`: `trips.multiCurrency`, `exchangeRatesCache`.
 
 - [ ] **Step 1: Write the failing schema test in `apps/api/test/schema-group-multi-currency.test.ts`**
@@ -240,7 +240,7 @@ Follow existing `apps/api/test/schema-*.test.ts` pattern using `env.DB` (`cloudf
 Run: `npm test -w @cc/api -- test/schema-group-multi-currency.test.ts`
 Expected: FAIL (missing column / missing table / missing `exchangeRatesCache` export).
 
-- [ ] **Step 3: Write `apps/api/migrations/0042_group_multi_currency.sql` and update `libs/api/db/src/schema.ts`**
+- [ ] **Step 3: Write `apps/api/migrations/0043_group_multi_currency.sql` and update `libs/api/db/src/schema.ts`**
 
 ```sql
 ALTER TABLE trips ADD COLUMN multi_currency integer NOT NULL DEFAULT 0;

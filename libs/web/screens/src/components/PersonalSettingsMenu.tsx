@@ -99,6 +99,12 @@ export function PersonalSettingsMenu(): JSX.Element {
       icon: 'key-round',
       to: '/settings/capture',
     },
+    {
+      id: 'alloc-plans',
+      label: t('alloc.plansTitle'),
+      icon: 'pie-chart',
+      to: '/allocation/plans',
+    },
   ];
 
   const handleSelectCategory = (categoryId: string) => {

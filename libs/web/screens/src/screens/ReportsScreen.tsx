@@ -14,7 +14,9 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
+import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Screen } from '../components/Screen';
+import { DistributionTab } from '../components/allocation/DistributionTab';
 import { ReportPeriodBar } from '../components/reports/ReportPeriodBar';
 import { ReportFilterRow } from '../components/reports/ReportFilterRow';
 import { ReportSummaryCard } from '../components/reports/ReportSummaryCard';
@@ -29,6 +31,49 @@ import {
 } from '../components/reports/reportUrl';
 
 export function ReportsScreen(): JSX.Element {
+  const t = useT();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const isAllocView = useMemo(
+    () => new URLSearchParams(location.search).get('view') === 'alloc',
+    [location.search],
+  );
+
+  const switchView = (next: 'income' | 'alloc') => {
+    if (next === 'alloc') {
+      navigate('/reports?view=alloc', { replace: true });
+    } else {
+      navigate('/reports', { replace: true });
+    }
+  };
+
+  return (
+    <Screen title={t('reports.title')} back="/trips" wide>
+      <div className="flex flex-col gap-4 w-full">
+        {/* Thu chi | Phân bổ switch */}
+        <Tabs
+          value={isAllocView ? 'alloc' : 'income'}
+          onValueChange={(v) => switchView(v === 'alloc' ? 'alloc' : 'income')}
+          className="w-full"
+        >
+          <TabsList className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto min-h-11 p-1">
+            <TabsTrigger value="income" className="min-h-11 text-sm">
+              {t('alloc.tabIncome')}
+            </TabsTrigger>
+            <TabsTrigger value="alloc" data-testid="alloc-tab" className="min-h-11 text-sm">
+              {t('alloc.tabAlloc')}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {isAllocView ? <DistributionTab /> : <IncomeSpendingReport />}
+      </div>
+    </Screen>
+  );
+}
+
+function IncomeSpendingReport(): JSX.Element {
   const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
@@ -72,8 +117,7 @@ export function ReportsScreen(): JSX.Element {
     Boolean(query.walletId) || !query.includeGroups || isTagMode;
 
   return (
-    <Screen title={t('reports.title')} back="/trips" wide>
-      <div className="flex flex-col gap-4 w-full">
+    <>
         {/* Tag filter header line under title */}
         {query.tagId && (
           <div className="flex items-center gap-2">
@@ -285,7 +329,6 @@ export function ReportsScreen(): JSX.Element {
             )}
           </>
         )}
-      </div>
-    </Screen>
+    </>
   );
 }

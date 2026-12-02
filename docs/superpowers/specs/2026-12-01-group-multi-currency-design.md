@@ -51,7 +51,7 @@ This v1 lets a travel group opt into multiple currencies so expenses and splits 
 
 - **UI & Design System:** Follow `DESIGN.md`, `PRODUCT.md`, and `CLAUDE.md` (app wrappers in `@cc/web-ui/components/*` first, theme tokens only—no raw hex or per-component CSS, `min-h-11` touch targets, `text-base` inputs, `tabular-nums` money, phones-first at 375px, Vietnamese first with `// REVIEW` on new `vi.ts` lines, English second). Screens run identically on both web (`apps/web`) and the Zalo Mini App (`apps/zalo`).
 - **Nx Workspace Boundaries:** Shared currency/FX math & types live in `@cc/core` (`libs/shared/core`); DB schema in `@cc/api-db`; API routes in `apps/api`; API hooks in `@cc/web-data-access`; UI in `@cc/web-screens` / `@cc/web-ui`. Respect `eslint.config.mjs` tag rules and use relative imports inside a library.
-- **Database Migrations:** Hand-written SQL in `apps/api/migrations/0042_group_multi_currency.sql` with `libs/api/db/src/schema.ts` updated by hand (do not run `drizzle-kit generate`).
+- **Database Migrations:** Hand-written SQL in `apps/api/migrations/0043_group_multi_currency.sql` with `libs/api/db/src/schema.ts` updated by hand (do not run `drizzle-kit generate`).
 - **Cloudflare Free Plan:** At most 50 DB queries per request; minimize daily D1 reads and writes. `GET /api/trips/:id` adds **0** queries; online FX rates use a single-row global D1 cache (12-hour TTL → at most 2 external fetches and 2 D1 writes per day across the whole app).
 - **Integer Money:** `transactions.amount` and `transaction_shares.amount` remain whole VND integers. Foreign amounts stored in metadata remain integers in the currency's minor units (`decimals: 0 | 2` per `CURRENCIES[code]`).
 - **Test Selectors:** Preserve existing `fsl-*` classes and `data-testid` attributes on surviving elements; do not break existing tests.
@@ -81,7 +81,7 @@ This v1 lets a travel group opt into multiple currencies so expenses and splits 
 
 ## 5. Data Model, API Contract, and Cloudflare Free-Plan Cost
 
-### 5.1 Migration (`apps/api/migrations/0042_group_multi_currency.sql`)
+### 5.1 Migration (`apps/api/migrations/0043_group_multi_currency.sql`)
 
 ```sql
 ALTER TABLE trips ADD COLUMN multi_currency integer NOT NULL DEFAULT 0;

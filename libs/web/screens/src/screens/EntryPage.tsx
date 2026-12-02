@@ -101,6 +101,7 @@ import { DockedAmountKeypad, useLiveAnnouncer } from '../components/AmountKeypad
 import { SmallAmountModal } from '../components/SmallAmountModal';
 import { ForeignWalletModal, type ForeignWalletConfirm } from '../components/ForeignWalletModal';
 import { WalletIcon } from '../components/WalletIcon';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { showUndo } from '../components/UndoSnackbarHost';
 import {
   BudgetWarning,
@@ -544,7 +545,6 @@ export function EntryPage(): JSX.Element {
   const quantityInitializedRef = useRef(false);
   const saveBarRef = useRef<HTMLDivElement>(null);
   const foldCategoryRef = useRef<HTMLButtonElement>(null);
-  const walletRowRef = useRef<HTMLButtonElement>(null);
   const detailsCardRef = useRef<HTMLDivElement>(null);
   const loanTitleInputRef = useRef<HTMLInputElement>(null);
   const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'people' | 'save' | null>(null);
@@ -588,11 +588,7 @@ export function EntryPage(): JSX.Element {
       preferred?.focus();
       preferred?.scrollIntoView?.({ block: 'nearest' });
     } else if (target === 'details') {
-      if (isTransferMode) {
-        detailsCardRef.current?.querySelector<HTMLElement>('[data-testid="entry-date-value"]')?.focus();
-      } else {
-        walletRowRef.current?.focus();
-      }
+      detailsCardRef.current?.querySelector<HTMLElement>('[data-testid="entry-date-value"]')?.focus();
     }
   }, [foldCategoryOpen, foldDetailsOpen, isTransferMode, isTradeMode]);
 
@@ -2520,10 +2516,13 @@ export function EntryPage(): JSX.Element {
     </div>
   );
 
-  const handleWalletPick = (pickedId: string) => {
+  const handleWalletPick = (
+    pickedId: string,
+    target: 'single' | 'other' | null = walletSheetTarget,
+  ) => {
     let nextSelected = selectedWallet;
     let nextOther = otherWallet;
-    if (walletSheetTarget === 'single') {
+    if (target === 'single') {
       if (isTransferMode && pickedId === otherWallet?.id) {
         nextOther = selectedWallet;
         setOtherWalletId(selectedWallet?.id ?? '');
@@ -2535,7 +2534,7 @@ export function EntryPage(): JSX.Element {
       setServerOversellError(null);
       nextSelected = pickedWallet;
       setWalletId(pickedId);
-    } else if (walletSheetTarget === 'other') {
+    } else if (target === 'other') {
       if (pickedId === selectedWallet?.id) {
         nextSelected = otherWallet;
         setWalletId(otherWallet?.id ?? '');
@@ -2779,6 +2778,57 @@ export function EntryPage(): JSX.Element {
               />
             )}
 
+            {!isTransferMode && !isLoanDebt && (
+              <button
+                type="button"
+                data-testid="entry-wallet-row"
+                data-keypad-keep-open="true"
+                aria-haspopup="dialog"
+                aria-expanded={walletSheetTarget === 'single'}
+                aria-label={
+                  selectedWallet
+                    ? t('personalEntry.walletChip', {
+                        name: selectedWallet.name,
+                        currency: selectedWallet.currency,
+                      })
+                    : t('personalEntry.pickWallet')
+                }
+                disabled={hasArchivedWallet}
+                onClick={() => setWalletSheetTarget('single')}
+                className={cn(
+                  'w-full min-h-12 px-4 py-2.5 rounded-xl bg-card flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                  hasArchivedWallet
+                    ? 'opacity-60 cursor-default'
+                    : 'cursor-pointer hover:bg-accent active:bg-muted',
+                )}
+              >
+                <span className="flex items-center gap-3 min-w-0 flex-1">
+                  <WalletIcon icon={selectedWallet?.icon} size="xs" />
+                  <span
+                    className={cn(
+                      'text-base font-semibold truncate',
+                      selectedWallet ? 'text-foreground' : 'text-muted-foreground',
+                    )}
+                  >
+                    {selectedWallet ? selectedWallet.name : t('personalEntry.pickWallet')}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  {selectedWallet && selectedWallet.currency !== 'VND' && (
+                    <span
+                      data-testid="entry-wallet-currency"
+                      className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
+                    >
+                      {selectedWallet.currency}
+                    </span>
+                  )}
+                  {!hasArchivedWallet && (
+                    <Icon name="chevronDown" size={18} className="text-muted-foreground shrink-0" />
+                  )}
+                </span>
+              </button>
+            )}
+
             {isLoanDebt && (
               <TitleWithCategory
                 title={note}
@@ -2814,16 +2864,6 @@ export function EntryPage(): JSX.Element {
                       ? `${primaryAmountText} → ${secondaryAmountText}`
                       : primaryAmountText}
                   </span>
-                  {!isTransferMode &&
-                    selectedWallet &&
-                    (selectedWallet.currency !== 'VND' || selectedWallet.kind === 'investment') && (
-                      <span
-                        data-testid="amount-wallet-chip"
-                        className="text-sm font-medium text-muted-foreground"
-                      >
-                        · {selectedWallet.name}
-                      </span>
-                    )}
                 </span>
               </FoldLine>
             ) : (
@@ -2875,26 +2915,6 @@ export function EntryPage(): JSX.Element {
                   </span>
                 </button>
               )}
-
-              {!isTransferMode &&
-                selectedWallet &&
-                (selectedWallet.currency !== 'VND' || selectedWallet.kind === 'investment') && (
-                  <button
-                    type="button"
-                    data-testid="amount-wallet-chip"
-                    aria-label={t('personalEntry.walletChip', {
-                      name: selectedWallet.name,
-                      currency: selectedWallet.currency,
-                    })}
-                    onClick={() => setWalletSheetTarget('single')}
-                    className="self-start min-h-11 rounded-full bg-muted text-foreground px-3.5 text-sm font-medium border-0 cursor-pointer"
-                  >
-                    {t('personalEntry.walletChipText', {
-                      name: selectedWallet.name,
-                      currency: selectedWallet.currency,
-                    })}
-                  </button>
-                )}
 
               {!isMousePointer &&
                 !keypadOpen &&
@@ -3218,7 +3238,6 @@ export function EntryPage(): JSX.Element {
                   onDateChange={(nextDate) => setDateTime(`${nextDate}T00:00`)}
                   walletRow={
                     <button
-                      ref={walletRowRef}
                       type="button"
                       data-testid="entry-wallet-row"
                       onClick={() => setWalletSheetTarget('single')}
@@ -3326,7 +3345,6 @@ export function EntryPage(): JSX.Element {
               (() => {
                 const walletRow = (
                   <button
-                    ref={walletRowRef}
                     type="button"
                     data-testid="entry-wallet-row"
                     onClick={() => setWalletSheetTarget('single')}
@@ -3518,7 +3536,7 @@ export function EntryPage(): JSX.Element {
                           date: dateTime.split('T')[0] ?? '',
                           walletName: selectedWallet?.name,
                           note,
-                          includeWallet: !isTransferMode,
+                          includeWallet: false,
                           translate: t,
                         })}
                       </FoldLine>
@@ -3533,7 +3551,7 @@ export function EntryPage(): JSX.Element {
                       className="rounded-xl bg-card divide-y divide-border overflow-hidden"
                       style={!isMousePointer ? { viewTransitionName: 'entry-details' } : undefined}
                     >
-                      {walletRow}
+                      {isTransferMode && walletRow}
                       {otherWalletRow}
                       {tradeRows}
 
@@ -3775,42 +3793,15 @@ export function EntryPage(): JSX.Element {
       )}
 
       {/* Wallet picker Sheet */}
-      <Sheet
+      <WalletPickerSheet
         open={walletSheetTarget !== null}
         onClose={() => setWalletSheetTarget(null)}
-        title={t('personalEntry.pickWallet')}
-      >
-        <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
-          {(isLoanDebt ? vndWallets : activeWallets).map((w) => {
-            const currentId =
-              walletSheetTarget === 'other'
-                ? otherWallet?.id
-                : selectedWallet?.id;
-            const isSelected = w.id === currentId;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                data-testid={`wallet-option-${w.id}`}
-                onClick={() => handleWalletPick(w.id)}
-                className="min-h-11 px-2 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted rounded-xl"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <WalletIcon icon={w.icon} size="sm" />
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-base font-medium text-foreground truncate">{w.name}</span>
-                    <span className="text-xs text-muted-foreground">{w.currency}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Amount value={w.balance} currency={w.currency} size="sm" tone="neutral" />
-                  {isSelected && <Icon name="check" size={18} className="text-primary" />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Sheet>
+        wallets={isLoanDebt ? vndWallets : activeWallets}
+        selectedId={
+          (walletSheetTarget === 'other' ? otherWallet?.id : selectedWallet?.id) ?? null
+        }
+        onPick={handleWalletPick}
+      />
       {isLoanDebt && (
         <>
           <DanhMucSheet

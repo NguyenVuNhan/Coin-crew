@@ -53,14 +53,6 @@ async function pickCategoryInPicker(page: Page, categoryId: string): Promise<voi
   await page.getByTestId(`category-option-${categoryId}`).click();
 }
 
-/** Desktop shows the details rows open; a phone folds them into one line. */
-async function openDetailsIfFolded(page: import('@playwright/test').Page): Promise<void> {
-  const fold = page.getByTestId('entry-fold-details');
-  if ((await fold.count()) > 0 && (await page.getByTestId('entry-wallet-row').count()) === 0) {
-    await fold.click();
-  }
-}
-
 for (const variant of MATRIX) {
   test.describe(`${variant.lang}-${variant.size}`, () => {
     test('E-01: Solo 45k coffee at the usual time, guess right', async ({ browser }, testInfo) => {
@@ -566,17 +558,14 @@ for (const variant of MATRIX) {
         await typeAmount(user.page, variant, '50');
         await expect(user.page.getByTestId('entry-people')).toBeVisible();
 
-        // On a phone the details line shows once a category is picked.
         const food = (await getCategories(user.page)).find((c) => c.type === 'expense' && c.name === 'Ăn uống')!;
         await user.page.getByTestId(`category-tile-${food.id}`).click();
-        await openDetailsIfFolded(user.page);
         await user.page.getByTestId('entry-wallet-row').click();
         await user.page.getByTestId(`wallet-option-${user.wallets.usd.id}`).click();
 
         await expect(user.page.getByTestId('entry-people')).toHaveCount(0);
 
         await user.page.getByTestId('entry-tab-loan-debt').click();
-        await openDetailsIfFolded(user.page);
         await user.page.getByTestId('entry-wallet-row').click();
 
         await expect(user.page.getByTestId(`wallet-option-${user.wallets.tcb.id}`)).toBeVisible();

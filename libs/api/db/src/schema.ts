@@ -1318,9 +1318,151 @@ export const personalWalletCredit = sqliteTable('personal_wallet_credit', {
   updatedAt: text('updated_at').notNull(),
 });
 
-/** Daily cached exchange rates keyed by base currency (0042). */
+/** Daily cached exchange rates keyed by base currency (0043). */
 export const exchangeRatesCache = sqliteTable('exchange_rates_cache', {
   baseCurrency: text('base_currency').primaryKey(),
   ratesJson: text('rates_json').notNull(),
   fetchedAt: text('fetched_at').notNull(),
 });
+/** Allocation fund settings per personal wallet (0042, #122). */
+export const personalAllocWallets = sqliteTable(
+  'personal_alloc_wallets',
+  {
+    walletId: text('wallet_id')
+      .primaryKey()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    fundTarget: integer('fund_target'),
+    fundTargetCurrency: text('fund_target_currency'),
+    fundDueMmdd: text('fund_due_mmdd'),
+    fundPriority: integer('fund_priority').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_alloc_wallets_user_idx').on(t.userId),
+    check('personal_alloc_wallets_fund_priority_check', sql`${t.fundPriority} IN (0, 1)`),
+  ],
+);
+
+/** Saved personal allocation plans (0042, #122). */
+export const personalAllocPlans = sqliteTable(
+  'personal_alloc_plans',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    isCurrent: integer('is_current').notNull().default(0),
+    leanPreset: text('lean_preset', { enum: ['none', 'gentle', 'normal', 'strong', 'fastest'] })
+      .notNull()
+      .default('normal'),
+    roundStep: integer('round_step').notNull().default(10000),
+    priorityCapPct: integer('priority_cap_pct').notNull().default(50),
+    triggerRuleId: text('trigger_rule_id').references(() => personalRecurringRules.id, {
+      onDelete: 'set null',
+    }),
+    triggerCategoryId: text('trigger_category_id').references(() => personalCategories.id, {
+      onDelete: 'set null',
+    }),
+    triggerWalletId: text('trigger_wallet_id').references(() => personalWallets.id, {
+      onDelete: 'set null',
+    }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_alloc_plans_user_idx').on(t.userId),
+    uniqueIndex('personal_alloc_plans_current_uq')
+      .on(t.userId)
+      .where(sql`${t.isCurrent} = 1`),
+    check('personal_alloc_plans_is_current_check', sql`${t.isCurrent} IN (0, 1)`),
+    check(
+      'personal_alloc_plans_lean_preset_check',
+      sql`${t.leanPreset} IN ('none', 'gentle', 'normal', 'strong', 'fastest')`,
+    ),
+  ],
+);
+
+/** Fixed and percentage lines inside an allocation plan; a line targets a category, asset or wallet (0042, #122). */
+export const personalAllocPlanLines = sqliteTable(
+  'personal_alloc_plan_lines',
+  {
+    id: text('id').primaryKey(),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => personalAllocPlans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    lineType: text('line_type', { enum: ['fixed', 'kind'] }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    targetType: text('target_type', { enum: ['category', 'asset', 'wallet'] }),
+    targetId: text('target_id'),
+    walletId: text('wallet_id').references(() => personalWallets.id, { onDelete: 'cascade' }),
+    ruleId: text('rule_id').references(() => personalRecurringRules.id, { onDelete: 'set null' }),
+    amount: integer('amount'),
+    bps: integer('bps'),
+  },
+  (t) => [
+    index('personal_alloc_plan_lines_plan_idx').on(t.planId, t.sortOrder),
+    index('personal_alloc_plan_lines_user_idx').on(t.userId),
+    check('personal_alloc_plan_lines_line_type_check', sql`${t.lineType} IN ('fixed', 'kind')`),
+    check(
+      'personal_alloc_plan_lines_target_type_check',
+      sql`${t.targetType} IS NULL OR ${t.targetType} IN ('category', 'asset', 'wallet')`,
+    ),
+    check(
+      'personal_alloc_plan_lines_bps_check',
+      sql`${t.bps} IS NULL OR ${t.bps} BETWEEN 0 AND 10000`,
+    ),
+  ],
+);
+
+/** Per-line wallet splits inside an allocation plan (0042, #122). */
+export const personalAllocPlanServices = sqliteTable(
+  'personal_alloc_plan_services',
+  {
+    planId: text('plan_id')
+      .notNull()
+      .references(() => personalAllocPlans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetType: text('target_type', { enum: ['category', 'asset', 'wallet'] }).notNull(),
+    targetId: text('target_id').notNull(),
+    walletId: text('wallet_id')
+      .notNull()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    bps: integer('bps').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.planId, t.targetType, t.targetId, t.walletId] }),
+    index('personal_alloc_plan_services_user_idx').on(t.userId),
+    check(
+      'personal_alloc_plan_services_target_type_check',
+      sql`${t.targetType} IN ('category', 'asset', 'wallet')`,
+    ),
+    check('personal_alloc_plan_services_bps_check', sql`${t.bps} BETWEEN 0 AND 10000`),
+  ],
+);
+
+/** Manual VND conversion rate for a non-VND wallet that had none (0042, #122). */
+export const personalWalletRates = sqliteTable(
+  'personal_wallet_rates',
+  {
+    walletId: text('wallet_id')
+      .primaryKey()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    forAmount: integer('for_amount').notNull(),
+    vndAmount: integer('vnd_amount').notNull(),
+    setOn: text('set_on').notNull(),
+  },
+  (t) => [index('personal_wallet_rates_user_idx').on(t.userId)],
+);

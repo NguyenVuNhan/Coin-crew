@@ -151,22 +151,61 @@ describe('EntryPage critique 2 step A — never the wrong wallet or currency', (
     expect(readLastWallet()).toBe('w-vnd');
   });
 
-  it('wallet chip shows for USDT, not for everyday VND, and opens the picker', async () => {
+  it('shows one top wallet row above the amount with icon and title, keeps keypad open on pick, and remembers on save', async () => {
+    const user = userEvent.setup();
     writeLastWallet('w-bin');
-    setup([]);
+    const posts: unknown[] = [];
+    setup(posts);
+
     const a = renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
-    const chip = await screen.findByTestId('amount-wallet-chip');
-    expect(chip).toHaveAccessibleName('Ví: Binance, USDT');
-    expect(screen.getByTestId('amount-display')).toHaveAccessibleName('Số tiền: chưa nhập');
-    fireEvent.click(chip);
+    const binRow = await screen.findByTestId('entry-wallet-row');
+    const amountBox = screen.getByTestId('amount-display');
+    expect(binRow).toHaveAccessibleName('Ví: Binance, USDT');
+    expect(binRow).toHaveTextContent('Binance');
+    expect(screen.getByTestId('entry-wallet-currency')).toHaveTextContent('USDT');
+    expect(amountBox).toHaveAccessibleName('Số tiền: chưa nhập');
+    expect(
+      binRow.compareDocumentPosition(amountBox) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByTestId('entry-wallet-chips')).toBeNull();
+    expect(screen.queryByTestId('amount-wallet-chip')).toBeNull();
+
+    // Tapping the top wallet row opens the picker without closing the docked keypad
+    await user.click(binRow);
     expect(await screen.findByTestId('wallet-picker-list')).toBeInTheDocument();
+    expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();
+
+    // Picking Ngân hàng updates the top row (without VND pill) and keeps the keypad open
+    await user.click(screen.getByTestId('wallet-option-w-bank'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('wallet-picker-list')).toBeNull();
+    });
+    const bankRow = screen.getByTestId('entry-wallet-row');
+    expect(bankRow).toHaveAccessibleName('Ví: Ngân hàng, VND');
+    expect(bankRow).toHaveTextContent('Ngân hàng');
+    expect(screen.queryByTestId('entry-wallet-currency')).toBeNull();
+    expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();
+
+    // Folding amount keeps the top wallet row visible and avoids repeating the wallet on the folded line
+    await finishAmount(user, '35000');
+    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    const folded = await screen.findByTestId('entry-fold-amount');
+    expect(folded).toHaveTextContent('35.000₫');
+    expect(folded).not.toHaveTextContent('Ngân hàng');
+    expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('Ngân hàng');
+
+    // Saving remembers the picked wallet for the next entry
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(readLastWallet()).toBe('w-bank');
     a.unmount();
 
-    writeLastWallet('w-vnd');
     renderEntryPage('/entries/new?type=expense');
-    await screen.findByTestId('amount-keypad');
-    expect(screen.queryByTestId('amount-wallet-chip')).toBeNull();
+    const nextRow = await screen.findByTestId('entry-wallet-row');
+    expect(nextRow).toHaveAccessibleName('Ví: Ngân hàng, VND');
+    expect(nextRow).toHaveTextContent('Ngân hàng');
+    expect(screen.queryByTestId('entry-wallet-currency')).toBeNull();
   });
 
   it('non-VND first save asks; Đổi ví opens the picker and posts nothing; Lưu posts once', async () => {

@@ -7,6 +7,7 @@ import {
   personalPlannedItems,
   personalRecurringRules,
   personalTransactions,
+  personalWallets,
 } from '@cc/api-db/schema';
 import { personalBumpStatement, personalVersionExpr } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -138,6 +139,56 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
   },
 
   capture: captureKindHandler,
+  alloc_suggestion: {
+    async confirm() {
+      return { transactionId: null, extra: [] };
+    },
+  },
+
+  alloc_transfer: {
+    async confirm(db, userId, item, body, now) {
+      let entryInput = body.entry;
+      if (!entryInput) {
+        if (!item.draft) {
+          throw new ApiError('VALIDATION', 422, 'Missing draft');
+        }
+        const draft = JSON.parse(item.draft) as RecurringDraft;
+        entryInput = draftToEntryInput(draft, item.dueOn);
+      }
+
+      if (entryInput.type !== 'transfer') {
+        throw new ApiError('VALIDATION', 422, 'alloc_transfer must be a transfer');
+      }
+
+      const toWallet = await db
+        .select({ currency: personalWallets.currency })
+        .from(personalWallets)
+        .where(
+          and(eq(personalWallets.id, entryInput.toWalletId), eq(personalWallets.userId, userId)),
+        )
+        .get();
+
+      const providedAmountReceived =
+        body.entry?.type === 'transfer' ? body.entry.amountReceived : undefined;
+      if (toWallet && toWallet.currency !== 'VND' && providedAmountReceived === undefined) {
+        throw new ApiError('VALIDATION', 422, 'amountReceived is required for non-VND destination');
+      }
+
+      const prepared = await prepareEntryWrite(db, userId, entryInput, {
+        source: 'allocation',
+        externalRef: item.refKey,
+        now,
+      });
+
+      const extra: BatchItem<'sqlite'>[] = [
+        personalBumpStatement(db, userId),
+        ...prepared.items(personalVersionExpr(userId)),
+      ];
+
+      const inEntry = prepared.entries.find((e) => e.type === 'transfer_in');
+      return { transactionId: inEntry?.id ?? prepared.entries[0]!.id, extra };
+    },
+  },
 };
 
 function toPlannedItemView(row: PlannedItemRow): PlannedItemView {
