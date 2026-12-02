@@ -111,4 +111,25 @@ describe('AmountField tap mode', () => {
     expect(screen.getByTestId('amount-display')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('amount-display-box')).toHaveClass('border-ring');
   });
+
+  it('steps the type down for long amounts and gives the label up past 13 characters', () => {
+    const tap = { onOpen: vi.fn(), expanded: false, ariaLabel: 'Số tiền' };
+    const { rerender } = render(
+      <AmountField label="Số tiền" value="85000" currency="VND" testId="amount-display" onCurrencyClick={vi.fn()} tap={tap} />,
+    );
+    const value = () => screen.getByTestId('amount-display').querySelector('.fsl-amount')!;
+    expect(value()).toHaveClass('text-2xl');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('Số tiền');
+
+    rerender(<AmountField label="Số tiền" value="100000000" currency="VND" testId="amount-display" onCurrencyClick={vi.fn()} tap={tap} />);
+    expect(value()).toHaveTextContent('100.000.000');
+    expect(value()).toHaveClass('text-xl');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('Số tiền');
+
+    rerender(<AmountField label="Số tiền" value="999000000000" currency="VND" testId="amount-display" onCurrencyClick={vi.fn()} tap={tap} />);
+    expect(value()).toHaveTextContent('999.000.000.000');
+    expect(value()).toHaveClass('text-lg');
+    expect(screen.getByTestId('amount-display')).not.toHaveTextContent('Số tiền');
+    expect(screen.getByTestId('amount-display')).toHaveAccessibleName('Số tiền');
+  });
 });

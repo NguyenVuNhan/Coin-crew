@@ -98,7 +98,7 @@ export interface AmountFieldProps {
   tap?: AmountFieldTapProps;
 }
 
-/** Text-input amount box for mouse-pointer (PC) devices, sharing keypad parsing rules. */
+/** The amount box: a text input on PC, or with `tap` a tap target that opens the docked keypad on phones. Same card either way. */
 export function AmountField({
   label,
   value,
@@ -129,6 +129,11 @@ export function AmountField({
     evaluated !== null && value.trim() !== ''
       ? formatMoney(evaluated, currency).replace(CURRENCIES[currency].symbol, '').trim()
       : value || '0';
+  /** Long amounts step the type down so the number never runs under the currency pill on a 375px phone. */
+  const tapSize =
+    tapText.length <= 8 ? 'text-2xl' : tapText.length <= 11 ? 'text-xl' : 'text-lg';
+  /** Past 13 characters the visible label gives way to the number (the button keeps its spoken name). */
+  const tapHideLabel = tapText.length > 13;
   const symbol = CURRENCIES[currency].symbol;
   const isForeignChip = isForeign ?? currency !== 'VND';
   const toneClass =
@@ -208,15 +213,18 @@ export function AmountField({
             aria-expanded={tap.expanded}
             disabled={disabled}
             onClick={tap.onOpen}
-            className="flex-1 min-w-0 flex items-center justify-between gap-3 min-h-11 text-right cursor-pointer bg-transparent border-0 p-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex-1 min-w-0 flex items-center justify-between gap-3 min-h-11 text-right cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
-              {label}
-            </span>
+            {!tapHideLabel && (
+              <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
+                {label}
+              </span>
+            )}
             <span
               style={tap.valueStyle}
               className={cn(
-                'fsl-amount fsl-amount--xl text-2xl font-bold tabular-nums',
+                'fsl-amount fsl-amount--xl ml-auto min-w-0 truncate font-bold tabular-nums',
+                tapSize,
                 `fsl-amount--${tone}`,
                 value ? toneClass : 'text-muted-foreground font-medium',
               )}
