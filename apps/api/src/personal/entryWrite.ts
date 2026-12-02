@@ -18,9 +18,11 @@ import {
   isBeforeStart,
   isValidAmount,
   isValidQuantity,
+  roundSig8,
   type CalcEntry,
   type CalcWallet,
   type CurrencyCode,
+  type EntryFx,
   type EntryInput,
   type EntryView,
   type PersonalEntryType,
@@ -32,6 +34,7 @@ import {
   signedPersonalAmount,
   walletBalanceDeltaStmts,
 } from './balanceCache';
+import { assertEntryFx, fxInsertStmt } from './entryFx';
 
 export interface EntryWriteOptions {
   source: 'manual' | 'recurring' | 'capture' | 'allocation';
@@ -383,6 +386,7 @@ export function buildEntryView(params: {
   source?: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation';
   externalRef?: string | null;
   createdAt: string;
+  fx?: EntryFx;
 }): EntryView {
   const source: EntryView['source'] = params.source ?? 'manual';
   const ruleId =
@@ -410,6 +414,7 @@ export function buildEntryView(params: {
     ruleId,
     beforeStart: isBeforeStart({ date: params.date }, { startDate: params.wallet.startDate }),
     createdAt: params.createdAt,
+    ...(params.fx ? { fx: params.fx } : {}),
   };
 }
 
@@ -535,6 +540,11 @@ export async function prepareEntryWrite(
       throw new ApiError('VALIDATION', 422, 'Invalid amount');
     }
 
+    const fx = input.fx ? { ...input.fx, rate: roundSig8(input.fx.rate) } : null;
+    if (fx) {
+      assertEntryFx(fx, input.amount, wallet.currency);
+    }
+
     const allowHidden = false;
     await requireCategory(db, userId, input.categoryId, input.type, allowHidden);
 
@@ -557,6 +567,7 @@ export async function prepareEntryWrite(
       source,
       externalRef,
       createdAt: now,
+      ...(fx ? { fx } : {}),
     });
 
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
@@ -579,6 +590,7 @@ export async function prepareEntryWrite(
         updatedAt: now,
         syncVersion: v,
       }) as unknown as BatchItem<'sqlite'>,
+      ...(fx ? [fxInsertStmt(db, userId, txId, fx, now)] : []),
       ...tagPlan.tags.map(
         (t) =>
           db.insert(personalTransactionTags).values({

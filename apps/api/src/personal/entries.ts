@@ -7,6 +7,7 @@ import {
   personalPlannedItems,
   personalRecurringRules,
   personalTags,
+  personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
   personalWallets,
@@ -24,13 +25,16 @@ import { nowIso } from '@cc/api-util/ids';
 import {
   isValidAmount,
   isValidQuantity,
+  roundSig8,
   vnDate,
   type CalcEntry,
   type CurrencyCode,
+  type EntryFx,
   type EntryView,
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
+import { assertEntryFx, fxInsertStmt, loadEntryFxMap, parseEntryFx } from './entryFx';
 import { parseEntryInput, parseNote, parseTags } from './entryInput';
 import {
   assetCountDeltaStmts,
@@ -95,6 +99,7 @@ interface ParsedRestoreItem {
   tags: string[];
   excludeFromReports: boolean;
   createdAt: string;
+  fx: EntryFx | null;
 }
 
 function sameTagSet(a: string[], b: string[]): boolean {
@@ -190,6 +195,13 @@ function parseRestoreItem(raw: unknown): ParsedRestoreItem {
   }
   const createdAt = e.createdAt;
 
+  let fx: EntryFx | null = null;
+  if (e.type === 'expense' || e.type === 'income') {
+    fx = parseEntryFx(e.fx);
+  } else if (e.fx !== undefined && e.fx !== null) {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx');
+  }
+
   return {
     id: e.id,
     walletId: e.walletId,
@@ -205,6 +217,7 @@ function parseRestoreItem(raw: unknown): ParsedRestoreItem {
     tags,
     excludeFromReports,
     createdAt,
+    fx,
   };
 }
 
@@ -438,6 +451,11 @@ export function entryRoutes(): Hono<AppBindings> {
         throw new ApiError('VALIDATION', 422, 'Invalid amount');
       }
 
+      const fx = input.fx ? { ...input.fx, rate: roundSig8(input.fx.rate) } : null;
+      if (fx) {
+        assertEntryFx(fx, input.amount, wallet.currency);
+      }
+
       const allowHidden = target.categoryId === input.categoryId;
       await requireCategory(db, user.id, input.categoryId, input.type, allowHidden);
 
@@ -466,6 +484,10 @@ export function entryRoutes(): Hono<AppBindings> {
             updatedAt: now,
           })
           .where(and(eq(personalTransactions.id, target.id), eq(personalTransactions.userId, user.id))),
+        db
+          .delete(personalTransactionFx)
+          .where(eq(personalTransactionFx.transactionId, target.id)),
+        ...(fx ? [fxInsertStmt(db, user.id, target.id, fx, target.createdAt)] : []),
         db
           .delete(personalTransactionTags)
           .where(eq(personalTransactionTags.transactionId, target.id)),
@@ -511,6 +533,7 @@ export function entryRoutes(): Hono<AppBindings> {
         tags: resolvedTags.map((t) => t.name),
         excludeFromReports: Boolean(input.excludeFromReports),
         createdAt: target.createdAt,
+        ...(fx ? { fx } : {}),
       });
 
       return c.json({ entries: [entry] }, 200);
@@ -775,6 +798,8 @@ export function entryRoutes(): Hono<AppBindings> {
       tagsByTx.set(tr.transactionId, list);
     }
 
+    const fxByTx = await loadEntryFxMap(db, txIds);
+
     const now = nowIso();
     const deleteTouchesNonVndTransfer =
       sortedRows.some((r) => r.type === 'transfer_out' || r.type === 'transfer_in') &&
@@ -782,6 +807,9 @@ export function entryRoutes(): Hono<AppBindings> {
 
     await commitPersonalWrite(db, user.id, () => [
       recordDeletions(db, user.id, inArray(personalTransactions.id, txIds)),
+      db
+        .delete(personalTransactionFx)
+        .where(inArray(personalTransactionFx.transactionId, txIds)),
       db
         .delete(personalTransactionTags)
         .where(inArray(personalTransactionTags.transactionId, txIds)),
@@ -825,6 +853,7 @@ export function entryRoutes(): Hono<AppBindings> {
     const entries: EntryView[] = sortedRows.map((r) => {
       const other =
         sortedRows.length === 2 ? sortedRows.find((o) => o.id !== r.id) ?? null : null;
+      const fx = fxByTx.get(r.id);
       return buildEntryView({
         id: r.id,
         wallet: {
@@ -849,6 +878,7 @@ export function entryRoutes(): Hono<AppBindings> {
         tags: tagsByTx.get(r.id) ?? [],
         excludeFromReports: Boolean(r.excludeFromReports),
         createdAt: r.createdAt,
+        ...(fx ? { fx } : {}),
       });
     });
 
@@ -969,6 +999,9 @@ export function entryRoutes(): Hono<AppBindings> {
           },
         ]);
       } else {
+        if (item.fx) {
+          assertEntryFx(item.fx, item.amount, wallet.currency);
+        }
         await requireCategory(db, user.id, item.categoryId!, item.type as 'expense' | 'income', true);
       }
     } else {
@@ -1027,6 +1060,7 @@ export function entryRoutes(): Hono<AppBindings> {
             updatedAt: now,
             syncVersion: v,
           }),
+          ...(item.fx ? [fxInsertStmt(db, user.id, item.id, item.fx, item.createdAt)] : []),
           ...item.tags.map((rawTag) => {
             const tag = resolvedByLower.get(rawTag.toLowerCase())!;
             return db.insert(personalTransactionTags).values({
@@ -1088,6 +1122,7 @@ export function entryRoutes(): Hono<AppBindings> {
         tags: canonicalTags,
         excludeFromReports: item.excludeFromReports,
         createdAt: item.createdAt,
+        ...(item.fx ? { fx: item.fx } : {}),
       });
     });
 
