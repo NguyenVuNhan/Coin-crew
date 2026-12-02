@@ -2901,4 +2901,26 @@ export const vi: Record<MessageKey, string> = {
   'loans.spareSheetMargin': 'Giữ lại mỗi tháng', // REVIEW
   'loans.spareSheetOverride': 'Hoặc tự nhập', // REVIEW
   'loans.spareSheetDone': 'Xong', // REVIEW
+  'loans.emptyBody': 'Theo dõi dư nợ gốc, ngày trả lãi và kế hoạch trả nợ sớm.', // REVIEW
+  'loans.changeSummary':
+    'Lãi kỳ tới {beforeInterest} → {afterInterest} · xong nợ {beforeEnd} → {afterEnd}', // REVIEW
+  'loans.changeCoverShort': ' · quỹ cần thêm {short}', // REVIEW
+  'loans.noPayments': 'Chưa có khoản trả nào.', // REVIEW
+  'loans.scheduleEmpty': 'Không còn kỳ trả nào.', // REVIEW
+  'loans.scheduleBalanceAfter': 'Còn lại {amount}', // REVIEW
+  'loans.formInterestDay': 'Ngày trả lãi hằng tháng (1–31)', // REVIEW
+  'loans.formInterestWeekday': 'Thứ trả lãi hằng tuần (0 CN – 6 T7)', // REVIEW
+  'loans.formInterestYearly': 'Ngày/tháng trả lãi hằng năm (MM-DD)', // REVIEW
+  'loans.formInterestDates': 'Danh sách ngày (YYYY-MM-DD, cách nhau bằng dấu phẩy)', // REVIEW
+  'loans.formRatePartA': 'Phần cố định (%)', // REVIEW
+  'loans.formRatePartB': 'Phần thả nổi (%)', // REVIEW
+  'loans.formNoFundWallet': 'Chưa chọn quỹ', // REVIEW
+  'loans.formGraceEnd': 'Hết ân hạn gốc (tùy chọn)', // REVIEW
+  'loans.formFeeFreePerYear': 'Miễn phí trả trước / năm', // REVIEW
+  'loans.formMinPrepay': 'Mức trả trước tối thiểu', // REVIEW
+  'loans.formDayCount': 'Cách tính ngày', // REVIEW
+  'loans.formDayCountSkipFirst': 'Bỏ ngày đầu, tính ngày cuối', // REVIEW
+  'loans.formDayCountSkipLast': 'Tính ngày đầu, bỏ ngày cuối', // REVIEW
+  'loans.formDeleteConfirm': 'Xóa khoản vay này? Lịch sử trả nợ của khoản vay sẽ bị xóa.', // REVIEW
+  'loans.bankSheetSave': 'Lưu số liệu', // REVIEW
 };

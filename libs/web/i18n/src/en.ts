@@ -2900,6 +2900,28 @@ export const en = {
   'loans.spareSheetMargin': 'Keep each month',
   'loans.spareSheetOverride': 'Or enter amount',
   'loans.spareSheetDone': 'Done',
+  'loans.emptyBody': 'Track principal left, interest dates and early payoff plans.',
+  'loans.changeSummary':
+    'Next interest {beforeInterest} → {afterInterest} · paid off {beforeEnd} → {afterEnd}',
+  'loans.changeCoverShort': ' · fund short {short}',
+  'loans.noPayments': 'No payments recorded yet.',
+  'loans.scheduleEmpty': 'No upcoming schedule rows.',
+  'loans.scheduleBalanceAfter': 'Balance {amount}',
+  'loans.formInterestDay': 'Monthly interest day (1–31)',
+  'loans.formInterestWeekday': 'Weekly interest day (0 Sun – 6 Sat)',
+  'loans.formInterestYearly': 'Yearly interest date (MM-DD)',
+  'loans.formInterestDates': 'Dates (YYYY-MM-DD, comma-separated)',
+  'loans.formRatePartA': 'Fixed part (%)',
+  'loans.formRatePartB': 'Floating part (%)',
+  'loans.formNoFundWallet': 'No fund wallet',
+  'loans.formGraceEnd': 'Grace period end (optional)',
+  'loans.formFeeFreePerYear': 'Fee-free prepayment / year',
+  'loans.formMinPrepay': 'Minimum prepayment',
+  'loans.formDayCount': 'Day count',
+  'loans.formDayCountSkipFirst': 'Skip first, count last',
+  'loans.formDayCountSkipLast': 'Count first, skip last',
+  'loans.formDeleteConfirm': 'Delete this loan? Its payment history will be removed.',
+  'loans.bankSheetSave': 'Save figures',
 } as const;
 
 export type MessageKey = keyof typeof en;

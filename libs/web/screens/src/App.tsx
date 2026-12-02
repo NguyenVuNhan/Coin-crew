@@ -27,6 +27,8 @@ import { InboxScreen } from './screens/InboxScreen';
 import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
 import { AllocSuggestScreen } from './screens/AllocSuggestScreen';
 import { AllocPlansScreen } from './screens/AllocPlansScreen';
+import { LoanScreen } from './screens/LoanScreen';
+import { LoanFormScreen } from './screens/LoanFormScreen';
 import { Groups } from './screens/Groups';
 import { MyActivity } from './screens/MyActivity';
 import { PersonScreen } from './screens/PersonScreen';
@@ -149,6 +151,9 @@ export function App() {
       <Route path="/recurring/:id/edit" element={<PersonalRoute><EntryPage /></PersonalRoute>} />
       <Route path="/allocation/suggest" element={<PersonalRoute><AllocSuggestScreen /></PersonalRoute>} />
       <Route path="/allocation/plans" element={<PersonalRoute><AllocPlansScreen /></PersonalRoute>} />
+      <Route path="/loans/new" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
+      <Route path="/loans/:id" element={<PersonalRoute><LoanScreen /></PersonalRoute>} />
+      <Route path="/loans/:id/edit" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
       <Route path="/people/:key" element={<PersonScreen />} />
       <Route path="/people/in/:tripId/:pid" element={<PersonScreen />} />
       <Route path="/r/:token" element={<RequestPage />} />
