@@ -1,6 +1,14 @@
 import type { LeanPreset } from './allocation';
 import type { AllocTargetType } from './allocationHeld';
 import type { Suggestion } from './allocationSuggest';
+import type {
+  LoanFeeTier,
+  LoanInterestSchedule,
+  LoanPrincipalMode,
+  LoanRateEntry,
+  LoanState,
+} from './contractLoan';
+import type { ScheduleRow } from './contractLoanSchedule';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -1468,5 +1476,123 @@ export interface AcceptResponse {
   items: PlannedItemView[];
   created: number;
 }
+
+export type LoanPaidBy = 'owner' | 'other';
+
+export interface ContractLoanRateView extends LoanRateEntry {
+  id: string;
+}
+
+export interface ContractLoanFigureView {
+  id: string;
+  date: string;
+  principalLeft: number;
+  interestDue: number | null;
+}
+
+export interface ContractLoanPaymentView {
+  id: string;
+  date: string;
+  part: 'principal' | 'interest' | 'fee';
+  amount: number;
+  transactionId: string | null;
+  source: 'wallet' | 'other';
+  createdAt: string;
+}
+
+export interface ContractLoanUpcomingItem {
+  kind: 'interest' | 'extra_principal';
+  date: string;
+  amount: number;
+}
+
+export interface LoanChange {
+  nextInterest: [number, number];
+  endDate: [string | null, string | null];
+  coverShort: [number, number];
+}
+
+export interface ContractLoanInput {
+  name: string;
+  lender?: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  interest: LoanInterestSchedule;
+  principalMode?: LoanPrincipalMode;
+  graceEnd?: string | null;
+  shortenOnPrepay?: boolean;
+  dayCount?: 'skip_first' | 'skip_last';
+  feeFreePerYear?: number;
+  minPrepay?: number;
+  paidBy?: LoanPaidBy;
+  fundWalletId?: string | null;
+  rates?: LoanRateEntry[];
+  fees?: LoanFeeTier[];
+}
+
+export interface ContractLoanBase {
+  id: string;
+  name: string;
+  lender: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  interest: LoanInterestSchedule;
+  principalMode: LoanPrincipalMode;
+  graceEnd: string | null;
+  shortenOnPrepay: boolean;
+  dayCount: 'skip_first' | 'skip_last';
+  feeFreePerYear: number;
+  minPrepay: number;
+  paidBy: LoanPaidBy;
+  fundWalletId: string | null;
+  archivedAt: string | null;
+  rates: ContractLoanRateView[];
+  fees: LoanFeeTier[];
+  figures: ContractLoanFigureView[];
+  state: LoanState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractLoanView extends ContractLoanBase {
+  upcoming: ContractLoanUpcomingItem[];
+  schedule: ScheduleRow[];
+  payments: ContractLoanPaymentView[];
+}
+
+export interface ContractLoansResponse {
+  loans: ContractLoanBase[];
+}
+
+export interface ContractLoanResponse {
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanRateInput {
+  fromDate: string;
+  partAMicro: number;
+  partBMicro: number;
+}
+
+export interface ContractLoanRateResponse {
+  rate: ContractLoanRateView;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
+export interface ContractLoanFigureInput {
+  date: string;
+  principalLeft: number;
+  interestDue?: number | null;
+}
+
+export interface ContractLoanFigureResponse {
+  figure: ContractLoanFigureView;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
 
 

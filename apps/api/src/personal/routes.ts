@@ -30,6 +30,7 @@ import { walletCreditRoutes } from './walletCredit';
 import { allocationSettingsRoutes } from './allocationSettings';
 import { allocationPlansRoutes } from './allocationPlans';
 import { allocationRunRoutes } from './allocationRun';
+import { contractLoanRoutes } from './contractLoans';
 
 export function personalRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -143,6 +144,7 @@ export function personalRoutes(): Hono<AppBindings> {
   app.route('/', allocationSettingsRoutes());
   app.route('/', allocationPlansRoutes());
   app.route('/', allocationRunRoutes());
+  app.route('/', contractLoanRoutes());
 
   return app;
 }

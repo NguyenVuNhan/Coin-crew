@@ -1,0 +1,385 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { env } from 'cloudflare:test';
+import type {
+  ContractLoanFigureResponse,
+  ContractLoanRateResponse,
+  ContractLoanResponse,
+  ContractLoansResponse,
+  WalletDetailResponse,
+} from '@cc/core';
+import { call, json, memberSid } from './helpers';
+import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+
+const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
+
+function setVnDate(ymd: string): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${ymd}T08:00:00.000Z`));
+}
+
+async function setupUser(userId: string, name: string) {
+  const sid = await memberSid(userId, name);
+  await switchOn(userId, 1);
+  await seedLegacyStarters(userId);
+  return { sid };
+}
+
+function sampleLoanInput(overrides: Record<string, unknown> = {}) {
+  return {
+    name: 'Techcombank – HĐ chính',
+    lender: 'Techcombank',
+    principal: 2_000_000_000,
+    startDate: '2026-01-01',
+    endDate: '2036-01-01',
+    interest: { kind: 'monthly', day: 15 },
+    principalMode: 'free',
+    graceEnd: null,
+    shortenOnPrepay: false,
+    dayCount: 'skip_first',
+    feeFreePerYear: 0,
+    minPrepay: 0,
+    paidBy: 'owner',
+    fundWalletId: null,
+    rates: [{ fromDate: '2026-01-01', partAMicro: 70_000, partBMicro: 25_000 }], // 9.5%
+    fees: [],
+    ...overrides,
+  };
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await env.DB.prepare('DELETE FROM personal_alloc_plan_day_triggers').run();
+  await env.DB.prepare('DELETE FROM personal_loan_planner').run();
+  await env.DB.prepare('DELETE FROM personal_loan_fund_settings').run();
+  await env.DB.prepare('DELETE FROM personal_contract_loan_part_defaults').run();
+  await env.DB.prepare('DELETE FROM personal_contract_loan_figures').run();
+  await env.DB.prepare('DELETE FROM personal_contract_loan_payments').run();
+  await env.DB.prepare('DELETE FROM personal_contract_loan_fees').run();
+  await env.DB.prepare('DELETE FROM personal_contract_loan_rates').run();
+  await env.DB.prepare('DELETE FROM personal_contract_loans').run();
+  await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
+  await env.DB.prepare('DELETE FROM personal_transactions').run();
+  await env.DB.prepare('DELETE FROM personal_tags').run();
+  await env.DB.prepare('DELETE FROM personal_categories').run();
+  await env.DB.prepare('DELETE FROM personal_wallet_balances').run();
+  await env.DB.prepare('DELETE FROM personal_wallet_options').run();
+  await env.DB.prepare('DELETE FROM personal_wallet_settings').run();
+  await env.DB.prepare('DELETE FROM personal_wallets').run();
+  await env.DB.prepare('DELETE FROM personal_sync_deletions').run();
+  await env.DB.prepare('DELETE FROM personal_sync_state').run();
+  await env.DB.prepare('DELETE FROM user_personal_settings').run();
+});
+
+describe('personal contract loan routes', () => {
+  it('creates and reads a loan with state', async () => {
+    setVnDate('2026-01-10');
+    const { sid } = await setupUser('u-loan-crud', 'LoanCrud');
+
+    const createRes = await postJson('/api/me/personal/loans', sid, sampleLoanInput());
+    expect(createRes.status).toBe(201);
+    const created = (await json<ContractLoanResponse>(createRes)).loan;
+
+    expect(created.name).toBe('Techcombank – HĐ chính');
+    expect(created.lender).toBe('Techcombank');
+    expect(created.principal).toBe(2_000_000_000);
+    expect(created.state.principalLeft).toBe(2_000_000_000);
+    expect(created.state.nextInterestDate).toBe('2026-01-15');
+    expect(created.state.nextInterestEstimate).toBeGreaterThan(0);
+    expect(created.state.paidOff).toBe(false);
+    expect(created.rates).toHaveLength(1);
+    expect(created.schedule.length).toBeGreaterThan(0);
+    expect(created.payments).toEqual([]);
+    expect(created.upcoming).toEqual([
+      {
+        kind: 'interest',
+        date: '2026-01-15',
+        amount: created.state.nextInterestEstimate,
+      },
+    ]);
+
+    // GET list returns the loan with state
+    const listRes = await call('/api/me/personal/loans', as(sid));
+    expect(listRes.status).toBe(200);
+    const listBody = await json<ContractLoansResponse>(listRes);
+    expect(listBody.loans).toHaveLength(1);
+    expect(listBody.loans[0]!.id).toBe(created.id);
+    expect(listBody.loans[0]!.state.principalLeft).toBe(2_000_000_000);
+
+    // GET single returns ContractLoanView
+    const getRes = await call(`/api/me/personal/loans/${created.id}`, as(sid));
+    expect(getRes.status).toBe(200);
+    const detail = (await json<ContractLoanResponse>(getRes)).loan;
+    expect(detail.id).toBe(created.id);
+    expect(detail.state.principalLeft).toBe(2_000_000_000);
+    expect(detail.schedule).toEqual(created.schedule);
+
+    // PUT updates loan fields
+    const putRes = await postJson(
+      `/api/me/personal/loans/${created.id}`,
+      sid,
+      sampleLoanInput({ name: 'Techcombank – HĐ đã sửa', lender: 'TCB' }),
+      'PUT',
+    );
+    expect(putRes.status).toBe(200);
+    const updated = (await json<ContractLoanResponse>(putRes)).loan;
+    expect(updated.name).toBe('Techcombank – HĐ đã sửa');
+    expect(updated.lender).toBe('TCB');
+  });
+
+  it('rejects a loan without a first rate on the start date', async () => {
+    setVnDate('2026-01-10');
+    const { sid } = await setupUser('u-loan-norate', 'NoRate');
+
+    // Empty rates -> 422
+    const emptyRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({ rates: [] }),
+    );
+    expect(emptyRes.status).toBe(422);
+
+    // First rate strictly after startDate -> 422
+    const lateRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({
+        startDate: '2026-01-01',
+        rates: [{ fromDate: '2026-02-01', partAMicro: 70_000, partBMicro: 25_000 }],
+      }),
+    );
+    expect(lateRes.status).toBe(422);
+  });
+
+  it('adding a rate entry changes nextInterestEstimate', async () => {
+    setVnDate('2026-02-01');
+    const { sid } = await setupUser('u-loan-rate', 'LoanRate');
+
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson('/api/me/personal/loans', sid, sampleLoanInput()),
+      )
+    ).loan;
+    const beforeEstimate = created.state.nextInterestEstimate;
+
+    // Raise rate from 9.5% to 12.0% starting 2026-02-01
+    const rateRes = await postJson(`/api/me/personal/loans/${created.id}/rates`, sid, {
+      fromDate: '2026-02-01',
+      partAMicro: 80_000,
+      partBMicro: 40_000,
+    });
+    expect(rateRes.status).toBe(201);
+    const rateBody = await json<ContractLoanRateResponse>(rateRes);
+
+    expect(rateBody.loan.state.nextInterestEstimate).toBeGreaterThan(beforeEstimate);
+    expect(rateBody.loan.rates).toHaveLength(2);
+  });
+
+  it('bank figure sets principalLeft and figureDiff', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-fig', 'LoanFig');
+
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson('/api/me/personal/loans', sid, sampleLoanInput()),
+      )
+    ).loan;
+    expect(created.state.principalLeft).toBe(2_000_000_000);
+    expect(created.state.figureDiff).toBeNull();
+
+    // Bank says principal left is 1_950_000_000 on 2026-02-05
+    const figRes = await postJson(`/api/me/personal/loans/${created.id}/figures`, sid, {
+      date: '2026-02-05',
+      principalLeft: 1_950_000_000,
+      interestDue: null,
+    });
+    expect(figRes.status).toBe(201);
+    const figBody = await json<ContractLoanFigureResponse>(figRes);
+
+    expect(figBody.loan.state.principalLeft).toBe(1_950_000_000);
+    expect(figBody.loan.state.figureDiff).toEqual({
+      date: '2026-02-05',
+      app: 2_000_000_000,
+      bank: 1_950_000_000,
+    });
+    expect(figBody.change.nextInterest[1]).toBeLessThan(figBody.change.nextInterest[0]);
+  });
+
+  it('rate change returns change.nextInterest and change.endDate before/after', async () => {
+    setVnDate('2026-02-01');
+    const { sid } = await setupUser('u-loan-change', 'LoanChange');
+
+    const fundWallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Quỹ nhà',
+          currency: 'VND',
+          startAmount: 100_000_000,
+          startDate: '2026-01-01',
+        }),
+      )
+    ).wallet;
+
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ fundWalletId: fundWallet.id }),
+        ),
+      )
+    ).loan;
+
+    const rateRes = await postJson(`/api/me/personal/loans/${created.id}/rates`, sid, {
+      fromDate: '2026-02-01',
+      partAMicro: 90_000,
+      partBMicro: 30_000, // 12%
+    });
+    expect(rateRes.status).toBe(201);
+    const rateBody = await json<ContractLoanRateResponse>(rateRes);
+
+    const { change } = rateBody;
+    expect(change.nextInterest[0]).toBe(created.state.nextInterestEstimate);
+    expect(change.nextInterest[1]).toBe(rateBody.loan.state.nextInterestEstimate);
+    expect(change.nextInterest[1]).toBeGreaterThan(change.nextInterest[0]);
+    expect(change.endDate).toEqual(['2036-01-01', '2036-01-01']);
+    expect(change.coverShort[1]).toBeGreaterThan(change.coverShort[0]);
+  });
+
+  it('switch off -> 403 on every loan route', async () => {
+    const sid = await memberSid('u-loan-off', 'LoanOff');
+    await switchOn('u-loan-off', 0);
+
+    const responses = await Promise.all([
+      call('/api/me/personal/loans', as(sid)),
+      postJson('/api/me/personal/loans', sid, sampleLoanInput()),
+      call('/api/me/personal/loans/any-id', as(sid)),
+      postJson('/api/me/personal/loans/any-id', sid, sampleLoanInput(), 'PUT'),
+      call('/api/me/personal/loans/any-id', { method: 'DELETE', ...as(sid) }),
+      postJson('/api/me/personal/loans/any-id/rates', sid, {
+        fromDate: '2026-02-01',
+        partAMicro: 70_000,
+        partBMicro: 25_000,
+      }),
+      postJson('/api/me/personal/loans/any-id/figures', sid, {
+        date: '2026-02-01',
+        principalLeft: 1_000_000_000,
+      }),
+    ]);
+
+    for (const res of responses) {
+      expect(res.status).toBe(403);
+    }
+  });
+
+  it('second account -> 404 on GET/PUT/DELETE/rates/figures', async () => {
+    setVnDate('2026-02-01');
+    const { sid: sidA } = await setupUser('u-loan-owner-a', 'OwnerA');
+    const { sid: sidB } = await setupUser('u-loan-other-b', 'OtherB');
+
+    const loanA = (
+      await json<ContractLoanResponse>(
+        await postJson('/api/me/personal/loans', sidA, sampleLoanInput()),
+      )
+    ).loan;
+
+    const responses = await Promise.all([
+      call(`/api/me/personal/loans/${loanA.id}`, as(sidB)),
+      postJson(`/api/me/personal/loans/${loanA.id}`, sidB, sampleLoanInput(), 'PUT'),
+      call(`/api/me/personal/loans/${loanA.id}`, { method: 'DELETE', ...as(sidB) }),
+      postJson(`/api/me/personal/loans/${loanA.id}/rates`, sidB, {
+        fromDate: '2026-02-01',
+        partAMicro: 80_000,
+        partBMicro: 20_000,
+      }),
+      postJson(`/api/me/personal/loans/${loanA.id}/figures`, sidB, {
+        date: '2026-02-01',
+        principalLeft: 1_900_000_000,
+      }),
+    ]);
+
+    for (const res of responses) {
+      expect(res.status).toBe(404);
+    }
+
+    // B's list does not include A's loan
+    const listB = await json<ContractLoansResponse>(
+      await call('/api/me/personal/loans', as(sidB)),
+    );
+    expect(listB.loans).toEqual([]);
+  });
+
+  it('delete removes rates, figures, payments', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-del', 'LoanDel');
+
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({
+            fees: [{ fromMonth: 1, feeBps: 100 }],
+          }),
+        ),
+      )
+    ).loan;
+
+    // Add a rate and a figure
+    expect(
+      (
+        await postJson(`/api/me/personal/loans/${created.id}/rates`, sid, {
+          fromDate: '2026-02-01',
+          partAMicro: 80_000,
+          partBMicro: 20_000,
+        })
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (
+        await postJson(`/api/me/personal/loans/${created.id}/figures`, sid, {
+          date: '2026-02-05',
+          principalLeft: 1_900_000_000,
+        })
+      ).status,
+    ).toBe(201);
+
+    // Seed a payment row directly (payment routes are added in Task 5)
+    await env.DB.prepare(
+      "INSERT INTO personal_contract_loan_payments (id, loan_id, user_id, date, part, amount, transaction_id, source, created_at) VALUES ('pay-1', ?, 'u-loan-del', '2026-02-01', 'principal', 50000000, NULL, 'other', '2026-02-01T00:00:00.000Z')",
+    )
+      .bind(created.id)
+      .run();
+
+    const delRes = await call(`/api/me/personal/loans/${created.id}`, {
+      method: 'DELETE',
+      ...as(sid),
+    });
+    expect(delRes.status).toBe(200);
+
+    // Loan is gone
+    expect((await call(`/api/me/personal/loans/${created.id}`, as(sid))).status).toBe(404);
+
+    // Cascaded child rows are gone
+    const [ratesCount, feesCount, figsCount, paysCount] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS n FROM personal_contract_loan_rates WHERE loan_id = ?')
+        .bind(created.id)
+        .first<{ n: number }>(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM personal_contract_loan_fees WHERE loan_id = ?')
+        .bind(created.id)
+        .first<{ n: number }>(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM personal_contract_loan_figures WHERE loan_id = ?')
+        .bind(created.id)
+        .first<{ n: number }>(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM personal_contract_loan_payments WHERE loan_id = ?')
+        .bind(created.id)
+        .first<{ n: number }>(),
+    ]);
+
+    expect(ratesCount?.n).toBe(0);
+    expect(feesCount?.n).toBe(0);
+    expect(figsCount?.n).toBe(0);
+    expect(paysCount?.n).toBe(0);
+  });
+});
