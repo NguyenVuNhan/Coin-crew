@@ -272,7 +272,7 @@ export function LoanScreen(): JSX.Element {
         <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
           {isOwnerActive && loan.fundWalletId && (
             <Link
-              to={`/wallets/${encodeURIComponent(loan.fundWalletId)}`}
+              to={`/loans/funds/${encodeURIComponent(loan.fundWalletId)}`}
               data-testid="loan-fund-row"
               className="flex items-center gap-3 px-4 py-3 min-h-14 text-foreground no-underline hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >

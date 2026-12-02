@@ -2924,6 +2924,28 @@ export const en = {
   'loans.formDayCountSkipLast': 'Count first, skip last',
   'loans.formDeleteConfirm': 'Delete this loan? Its payment history will be removed.',
   'loans.bankSheetSave': 'Save figures',
+  'loans.spareWeakHint':
+    'Fewer than 3 months of history. Enter a monthly amount to compare plans.',
+  'loans.spareWeakEnter': 'Enter amount',
+  'loans.spareOverrideSummary': 'Entered manually · keep {margin}',
+  'loans.planCustomAmount': 'Extra per month',
+  'loans.planYearsMonths': '{years} yr {months} mo',
+  'loans.planYears': '{years} yr',
+  'loans.planMonths': '{months} mo',
+  'loans.planRequired': 'required {amount}',
+  'loans.planExtra': 'extra {amount}',
+  'loans.adoptSuccess': 'Adopted “{plan}” plan',
+  'loans.adoptConfirmPaydayShareDesc': 'Uses the house fund share in your allocation plan',
+  'loans.fundSave': 'Save',
+  'loans.fundSaved': 'Saved house fund settings',
+  'loans.fundOpenWallet': 'View wallet and transactions',
+  'loans.noActiveLoans': 'No active loans to plan for.',
+  'alloc.fundTargetFromLoan': 'Calculated from loan',
+  'alloc.fundOpenLoanFund': 'Open house fund',
+  'alloc.triggerModeIncome': 'When income arrives',
+  'alloc.triggerModeDay': 'Fixed day each month',
+  'alloc.triggerDayLabel': 'Day of month',
+  'alloc.triggerDayDesc': 'Day {day} of each month',
 } as const;
 
 export type MessageKey = keyof typeof en;
