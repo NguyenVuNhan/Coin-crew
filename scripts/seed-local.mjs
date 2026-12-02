@@ -88,6 +88,9 @@ export function seedCounts(sqlitePath) {
       ...(hasTable(db, 'personal_transactions')
         ? { personal_entries: count("SELECT count(*) c FROM personal_transactions WHERE id LIKE 'seed-%'") }
         : {}),
+      ...(hasTable(db, 'personal_contract_loans')
+        ? { loans: count("SELECT count(*) c FROM personal_contract_loans WHERE id LIKE 'seed-%'") }
+        : {}),
     };
   } finally {
     db.close();
@@ -869,8 +872,171 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
   return out;
 }
 
+/**
+ * Pure: Contract loan planner fixtures (#123), per owner.
+ * Seeds a "Quỹ nhà" wallet (~310.000.000₫) with a #122 fund link, two Techcombank loans
+ * ("Techcombank – HĐ chính" with 2 principal + 1 yearly interest payments, and
+ * "Techcombank – HĐ ưu đãi" with paid_by='other'), one irregular expense 3 months back
+ * inside the 6-month spare window, and a current distribution plan with a fixed day trigger.
+ */
+export function buildLoanSeedSql(owners, now) {
+  const VN = 7 * 3600000;
+  const todayMs = Date.parse(now) + VN;
+  const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const nowIso = new Date(Date.parse(now)).toISOString();
+  const setup = '2024-03-15T00:00:00.000Z';
+  const out = [];
+
+  for (const owner of owners) {
+    const o = ownerTag(owner.id);
+    const uid = owner.id;
+    const lid = (s) => `seed-${o}-loan-${s}`;
+    const pid = (s) => `seed-${o}-p-${s}`;
+    const cat = (key) => `${uid}:${key}`;
+    const bankWallet = pid('w-bank');
+
+    // --- House fund wallet ("Quỹ nhà"): balance 310.000.000₫ after the 3 seeded loan payments (466.000.000₫).
+    const houseFundWallet = lid('w-house-fund');
+    out.push(personalInsert('personal_wallets', {
+      id: houseFundWallet, user_id: uid, name: 'Quỹ nhà', currency: 'VND',
+      start_amount: 776000000, start_date: '2024-03-15', is_default: 0,
+      created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_wallet_settings', {
+      wallet_id: houseFundWallet, user_id: uid, kind: 'everyday', start_cost_vnd: null,
+      icon: null, sort_order: 104, archived_at: null, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_alloc_wallets', {
+      wallet_id: houseFundWallet, user_id: uid, fund_target: 300000000,
+      fund_target_currency: 'VND', fund_due_mmdd: null, fund_priority: 1, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_loan_fund_settings', {
+      wallet_id: houseFundWallet, user_id: uid, cover_months: 12, stress_micro: 20000,
+      updated_at: setup,
+    }));
+
+    // --- Loan tags (reused if the owner already has same-named tags).
+    for (const [slug, name] of [['hd-chinh', 'HĐ-chính'], ['lai', 'Lãi'], ['goc', 'Gốc']]) {
+      out.push(personalInsert('personal_tags', {
+        id: lid(`tag-${slug}`), user_id: uid, name, created_at: setup,
+      }));
+    }
+
+    // --- Loan 1: Techcombank – HĐ chính (2.8B, yearly 12-25, free principal, 7,0% + 2,5%, fund = Quỹ nhà).
+    const mainLoanId = lid('main');
+    out.push(personalInsert('personal_contract_loans', {
+      id: mainLoanId, user_id: uid, name: 'Techcombank – HĐ chính', lender: 'Techcombank',
+      principal: 2800000000, start_date: '2024-03-15', end_date: '2046-03-15',
+      interest_json: '{"kind":"yearly","mmdd":"12-25"}', principal_mode: 'free',
+      grace_end: null, shorten_on_prepay: 0, day_count: 'skip_first',
+      fee_free_per_year: 0, min_prepay: 0, paid_by: 'owner',
+      fund_wallet_id: houseFundWallet, archived_at: null, created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_contract_loan_rates', {
+      id: lid('main-rate-1'), loan_id: mainLoanId, user_id: uid,
+      from_date: '2024-03-15', part_a_micro: 70000, part_b_micro: 25000,
+    }));
+    out.push(personalInsert('personal_contract_loan_part_defaults', {
+      loan_id: mainLoanId, user_id: uid, part: 'principal',
+      category_id: cat('bills'), exclude_from_reports: 1, tags_json: '["HĐ-chính","Gốc"]',
+    }));
+    out.push(personalInsert('personal_contract_loan_part_defaults', {
+      loan_id: mainLoanId, user_id: uid, part: 'interest',
+      category_id: cat('bills'), exclude_from_reports: 0, tags_json: '["HĐ-chính","Lãi"]',
+    }));
+
+    const loanPayments = [
+      { slug: 'int-1', date: '2025-12-25', part: 'interest', amount: 266000000, exclude: 0, note: 'Trả lãi HĐ chính 2025', tags: ['HĐ-chính', 'Lãi'] },
+      { slug: 'prin-1', date: '2025-12-25', part: 'principal', amount: 150000000, exclude: 1, note: 'Trả gốc HĐ chính', tags: ['HĐ-chính', 'Gốc'] },
+      { slug: 'prin-2', date: '2026-11-10', part: 'principal', amount: 50000000, exclude: 1, note: 'Trả gốc HĐ chính', tags: ['HĐ-chính', 'Gốc'] },
+    ];
+    for (const p of loanPayments) {
+      const txId = lid(`tx-${p.slug}`);
+      const stamp = new Date(Date.parse(`${p.date}T10:00:00.000Z`) - VN).toISOString();
+      out.push(personalInsert('personal_transactions', {
+        id: txId, user_id: uid, wallet_id: houseFundWallet, type: 'expense', amount: p.amount,
+        category_id: cat('bills'), transfer_id: null, asset_id: null, quantity: null,
+        date: p.date, time: null, note: p.note, exclude_from_reports: p.exclude,
+        source: 'manual', external_ref: null, created_at: stamp, updated_at: stamp, sync_version: 0,
+      }));
+      for (const tag of p.tags) {
+        out.push(`INSERT OR IGNORE INTO personal_transaction_tags (transaction_id, tag_id) SELECT ${lit(txId)}, id FROM personal_tags WHERE user_id = ${lit(uid)} AND lower(name) = lower(${lit(tag)});`);
+      }
+      out.push(personalInsert('personal_contract_loan_payments', {
+        id: lid(`pay-${p.slug}`), loan_id: mainLoanId, user_id: uid, date: p.date,
+        part: p.part, amount: p.amount, transaction_id: txId, source: 'wallet', created_at: stamp,
+      }));
+    }
+
+    // --- Loan 2: Techcombank – HĐ ưu đãi (1.2B, paid_by='other').
+    const bonusLoanId = lid('bonus');
+    out.push(personalInsert('personal_contract_loans', {
+      id: bonusLoanId, user_id: uid, name: 'Techcombank – HĐ ưu đãi', lender: 'Techcombank',
+      principal: 1200000000, start_date: '2024-03-15', end_date: '2046-03-15',
+      interest_json: '{"kind":"monthly","day":25}', principal_mode: 'free',
+      grace_end: null, shorten_on_prepay: 0, day_count: 'skip_first',
+      fee_free_per_year: 0, min_prepay: 0, paid_by: 'other',
+      fund_wallet_id: null, archived_at: null, created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_contract_loan_rates', {
+      id: lid('bonus-rate-1'), loan_id: bonusLoanId, user_id: uid,
+      from_date: '2024-03-15', part_a_micro: 65000, part_b_micro: 0,
+    }));
+
+    // --- One irregular month inside the 6-month spare window (3 months back).
+    const base = new Date(todayMs);
+    const irregularDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 3, 15));
+    const irregularStamp = new Date(Date.parse(`${irregularDate}T10:00:00.000Z`) - VN).toISOString();
+    out.push(personalInsert('personal_transactions', {
+      id: lid('tx-irregular'), user_id: uid, wallet_id: bankWallet, type: 'expense',
+      amount: 12000000, category_id: cat('bills'), transfer_id: null, asset_id: null, quantity: null,
+      date: irregularDate, time: null, note: 'Đóng học phí (chi đột xuất)', exclude_from_reports: 0,
+      source: 'manual', external_ref: null, created_at: irregularStamp, updated_at: irregularStamp, sync_version: 0,
+    }));
+
+    // --- Current distribution plan ("Lương tháng") with a fixed day trigger (day 26).
+    const planId = lid('plan-salary');
+    out.push(personalInsert('personal_alloc_plans', {
+      id: planId, user_id: uid, name: 'Lương tháng', is_current: 0, lean_preset: 'normal',
+      round_step: 10000, priority_cap_pct: 50, trigger_rule_id: null, trigger_category_id: null,
+      trigger_wallet_id: bankWallet, sort_order: 0, created_at: setup, updated_at: setup,
+    }));
+    out.push(`UPDATE personal_alloc_plans SET is_current = 1 WHERE id = ${lit(planId)} AND NOT EXISTS (SELECT 1 FROM personal_alloc_plans WHERE user_id = ${lit(uid)} AND is_current = 1);`);
+    out.push(personalInsert('personal_alloc_plan_day_triggers', {
+      plan_id: planId, user_id: uid, day: 26,
+    }));
+    out.push(personalInsert('personal_alloc_plan_lines', {
+      id: lid('plan-line-1'), plan_id: planId, user_id: uid, line_type: 'kind', sort_order: 0,
+      target_type: 'wallet', target_id: bankWallet, wallet_id: null, rule_id: null, amount: null, bps: 4000,
+    }));
+    out.push(personalInsert('personal_alloc_plan_lines', {
+      id: lid('plan-line-2'), plan_id: planId, user_id: uid, line_type: 'kind', sort_order: 1,
+      target_type: 'category', target_id: cat('invest-etf'), wallet_id: null, rule_id: null, amount: null, bps: 3500,
+    }));
+    out.push(personalInsert('personal_alloc_plan_lines', {
+      id: lid('plan-line-3'), plan_id: planId, user_id: uid, line_type: 'kind', sort_order: 2,
+      target_type: 'category', target_id: cat('invest-crypto'), wallet_id: null, rule_id: null, amount: null, bps: 2500,
+    }));
+
+    out.push(`INSERT INTO personal_sync_state (user_id, version, epoch, purged_version, updated_at) VALUES (${lit(uid)}, 1, 1, 0, ${lit(nowIso)}) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, epoch = epoch + 1, updated_at = excluded.updated_at;`);
+  }
+  return out;
+}
+
 // Rows that hang off seeded trips or mock users; deleted by --reset when the table exists.
 const RESET_SQL = [
+  ['personal_alloc_plan_day_triggers', "DELETE FROM personal_alloc_plan_day_triggers WHERE plan_id LIKE 'seed-%';"],
+  ['personal_alloc_plan_services', "DELETE FROM personal_alloc_plan_services WHERE plan_id LIKE 'seed-%';"],
+  ['personal_alloc_plan_lines', "DELETE FROM personal_alloc_plan_lines WHERE id LIKE 'seed-%' OR plan_id LIKE 'seed-%';"],
+  ['personal_alloc_plans', "DELETE FROM personal_alloc_plans WHERE id LIKE 'seed-%';"],
+  ['personal_alloc_wallets', "DELETE FROM personal_alloc_wallets WHERE wallet_id LIKE 'seed-%';"],
+  ['personal_loan_fund_settings', "DELETE FROM personal_loan_fund_settings WHERE wallet_id LIKE 'seed-%';"],
+  ['personal_contract_loan_part_defaults', "DELETE FROM personal_contract_loan_part_defaults WHERE loan_id LIKE 'seed-%';"],
+  ['personal_contract_loan_figures', "DELETE FROM personal_contract_loan_figures WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
+  ['personal_contract_loan_payments', "DELETE FROM personal_contract_loan_payments WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
+  ['personal_contract_loan_fees', "DELETE FROM personal_contract_loan_fees WHERE loan_id LIKE 'seed-%';"],
+  ['personal_contract_loan_rates', "DELETE FROM personal_contract_loan_rates WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
+  ['personal_contract_loans', "DELETE FROM personal_contract_loans WHERE id LIKE 'seed-%';"],
   ['personal_group_link_tags', "DELETE FROM personal_group_link_tags WHERE tag_id LIKE 'seed-%';"],
   ['personal_group_links', "UPDATE personal_group_links SET wallet_id = NULL WHERE wallet_id LIKE 'seed-%';"],
   ['personal_group_links', "UPDATE personal_group_links SET category_id = NULL WHERE category_id LIKE 'seed-%';"],
@@ -961,6 +1127,7 @@ function main() {
   const hasFx = tables.has('personal_transaction_fx');
   const hasWalletOptions = tables.has('personal_wallet_options');
   const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now, { hasFx, hasWalletOptions }) : [];
+  const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
     ...buildSeedSql(owners, now),
@@ -968,6 +1135,7 @@ function main() {
     ...buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency }),
     ...buildClaimSeedSql(owners, now),
     ...personalSql,
+    ...loanSql,
   ];
 
   if (args.dryRun) {
