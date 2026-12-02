@@ -1,0 +1,608 @@
+import { useEffect, useMemo, useState, type FormEvent, type JSX } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import type {
+  ContractLoanInput,
+  LoanInterestSchedule,
+  LoanPrincipalMode,
+} from '@cc/core';
+import { useT } from '@cc/web-i18n';
+import {
+  useDeleteLoan,
+  useLoan,
+  useSaveLoan,
+} from '@cc/web-data-access/contractLoans';
+import { useWalletDetails } from '@cc/web-data-access/personalMoney';
+import { Button } from '@cc/web-ui/components/Button';
+import { InlineError } from '@cc/web-ui/components/InlineError';
+import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Icon } from '@cc/web-ui/components/icons';
+import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
+import { Switch } from '@cc/web-ui/components/ui/switch';
+import { cn } from '@cc/web-ui/lib/utils';
+import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { Screen } from '../components/Screen';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
+
+type IntervalKind = LoanInterestSchedule['kind'];
+
+function todayYmd(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function parsePctToMicro(raw: string): number | null {
+  const cleaned = raw.trim().replace(',', '.');
+  if (!cleaned) return 0;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
+  return Math.round(n * 10_000);
+}
+
+function microToInput(micro: number): string {
+  const pct = micro / 10_000;
+  return Math.round(pct * 100) % 10 !== 0 ? pct.toFixed(2) : pct.toFixed(1);
+}
+
+export function LoanFormScreen(): JSX.Element {
+  const { id } = useParams<{ id?: string }>();
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+  const t = useT();
+
+  const loanQuery = useLoan(id, { enabled: isEdit });
+  const walletsQuery = useWalletDetails();
+  const saveLoan = useSaveLoan();
+  const deleteLoan = useDeleteLoan();
+
+  const wallets = useMemo(
+    () => (walletsQuery.data?.wallets ?? []).filter((w) => !w.archived),
+    [walletsQuery.data?.wallets],
+  );
+  const walletById = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
+
+  const [name, setName] = useState('');
+  const [lender, setLender] = useState('');
+  const [principalText, setPrincipalText] = useState('');
+  const [startDate, setStartDate] = useState(todayYmd);
+  const [endDate, setEndDate] = useState('');
+  const [intervalKind, setIntervalKind] = useState<IntervalKind>('monthly');
+  const [weeklyDay, setWeeklyDay] = useState('1');
+  const [monthlyDay, setMonthlyDay] = useState('25');
+  const [yearlyMmdd, setYearlyMmdd] = useState('12-25');
+  const [customDates, setCustomDates] = useState('');
+  const [principalMode, setPrincipalMode] = useState<LoanPrincipalMode>('free');
+  const [partAText, setPartAText] = useState('7.0');
+  const [partBText, setPartBText] = useState('2.5');
+  const [fundWalletId, setFundWalletId] = useState<string | null>(null);
+  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
+  const [paidByOther, setPaidByOther] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [graceEnd, setGraceEnd] = useState('');
+  const [shortenOnPrepay, setShortenOnPrepay] = useState(false);
+  const [dayCount, setDayCount] = useState<'skip_first' | 'skip_last'>('skip_first');
+  const [feeFreeText, setFeeFreeText] = useState('');
+  const [minPrepayText, setMinPrepayText] = useState('');
+  const [hydratedId, setHydratedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loan = loanQuery.data?.loan;
+    if (!isEdit || !loan || hydratedId === loan.id) return;
+    setHydratedId(loan.id);
+    setName(loan.name);
+    setLender(loan.lender);
+    setPrincipalText(String(loan.principal));
+    setStartDate(loan.startDate);
+    setEndDate(loan.endDate);
+    setIntervalKind(loan.interest.kind);
+    if (loan.interest.kind === 'weekly') setWeeklyDay(String(loan.interest.weekday));
+    if (loan.interest.kind === 'monthly') setMonthlyDay(String(loan.interest.day));
+    if (loan.interest.kind === 'yearly') setYearlyMmdd(loan.interest.mmdd);
+    if (loan.interest.kind === 'dates') setCustomDates(loan.interest.dates.join(', '));
+    setPrincipalMode(loan.principalMode);
+    const firstRate = loan.rates[0];
+    if (firstRate) {
+      setPartAText(microToInput(firstRate.partAMicro));
+      setPartBText(microToInput(firstRate.partBMicro));
+    }
+    setFundWalletId(loan.fundWalletId);
+    setPaidByOther(loan.paidBy === 'other');
+    setGraceEnd(loan.graceEnd ?? '');
+    setShortenOnPrepay(loan.shortenOnPrepay);
+    setDayCount(loan.dayCount);
+    setFeeFreeText(loan.feeFreePerYear > 0 ? String(loan.feeFreePerYear) : '');
+    setMinPrepayText(loan.minPrepay > 0 ? String(loan.minPrepay) : '');
+  }, [isEdit, loanQuery.data?.loan, hydratedId]);
+
+  const parsedPrincipal = evaluateAmountExpression(principalText.trim(), 'VND');
+  const partAMicro = parsePctToMicro(partAText);
+  const partBMicro = parsePctToMicro(partBText);
+
+  const buildInterestSchedule = (): LoanInterestSchedule | null => {
+    if (intervalKind === 'weekly') {
+      const d = Number(weeklyDay);
+      if (!Number.isInteger(d) || d < 0 || d > 6) return null;
+      return { kind: 'weekly', weekday: d as 0 | 1 | 2 | 3 | 4 | 5 | 6 };
+    }
+    if (intervalKind === 'monthly') {
+      const d = Number(monthlyDay);
+      if (!Number.isInteger(d) || d < 1 || d > 31) return null;
+      return { kind: 'monthly', day: d };
+    }
+    if (intervalKind === 'yearly') {
+      const mmdd = yearlyMmdd.trim();
+      if (!/^\d{2}-\d{2}$/.test(mmdd)) return null;
+      return { kind: 'yearly', mmdd };
+    }
+    const dates = customDates
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s))
+      .sort();
+    if (dates.length === 0) return null;
+    return { kind: 'dates', dates };
+  };
+
+  const interestSchedule = buildInterestSchedule();
+  const canSave =
+    name.trim().length > 0 &&
+    parsedPrincipal !== null &&
+    parsedPrincipal > 0 &&
+    Boolean(startDate) &&
+    Boolean(endDate) &&
+    endDate > startDate &&
+    interestSchedule !== null &&
+    partAMicro !== null &&
+    partBMicro !== null;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!canSave || parsedPrincipal === null || !interestSchedule || partAMicro === null || partBMicro === null) {
+      return;
+    }
+
+    const feeFree = feeFreeText.trim()
+      ? (evaluateAmountExpression(feeFreeText.trim(), 'VND') ?? 0)
+      : 0;
+    const minPrepay = minPrepayText.trim()
+      ? (evaluateAmountExpression(minPrepayText.trim(), 'VND') ?? 0)
+      : 0;
+
+    const input: ContractLoanInput = {
+      name: name.trim(),
+      lender: lender.trim(),
+      principal: parsedPrincipal,
+      startDate,
+      endDate,
+      interest: interestSchedule,
+      principalMode,
+      graceEnd: graceEnd.trim() || null,
+      shortenOnPrepay,
+      dayCount,
+      feeFreePerYear: Math.max(0, feeFree),
+      minPrepay: Math.max(0, minPrepay),
+      paidBy: paidByOther ? 'other' : 'owner',
+      fundWalletId: paidByOther ? null : fundWalletId,
+      ...(isEdit
+        ? {}
+        : {
+            rates: [{ fromDate: startDate, partAMicro, partBMicro }],
+          }),
+    };
+
+    saveLoan.mutate(
+      { id: isEdit ? id : undefined, input },
+      {
+        onSuccess: (res) => {
+          navigate(`/loans/${encodeURIComponent(res.loan.id)}`, { replace: true });
+        },
+      },
+    );
+  };
+
+  const handleDelete = () => {
+    if (!id || deleteLoan.isPending) return;
+    deleteLoan.mutate(id, {
+      onSuccess: () => {
+        navigate('/allocation/plans', { replace: true });
+      },
+    });
+  };
+
+  if (isEdit && loanQuery.isPending) {
+    return (
+      <Screen title={t('loans.formEditTitle')} back="/allocation/plans">
+        <SkeletonList rows={5} />
+      </Screen>
+    );
+  }
+
+  const fundWallet = fundWalletId ? walletById.get(fundWalletId) : undefined;
+
+  return (
+    <Screen
+      title={isEdit ? t('loans.formEditTitle') : t('loans.formAddTitle')}
+      back={isEdit && id ? `/loans/${encodeURIComponent(id)}` : '/allocation/plans'}
+      bottomBar={
+        <Button
+          type="submit"
+          form="loan-form"
+          variant="primary"
+          block
+          data-testid="loan-form-save"
+          loading={saveLoan.isPending}
+          disabled={!canSave || saveLoan.isPending}
+        >
+          {t('loans.formSave')}
+        </Button>
+      }
+    >
+      <form
+        id="loan-form"
+        data-testid="loan-form"
+        onSubmit={handleSubmit}
+        className="flex flex-col gap-4 w-full pb-4"
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="loan-name">{t('loans.formName')}</Label>
+          <Input
+            id="loan-name"
+            data-testid="loan-form-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="text-base min-h-11 rounded-xl"
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="loan-lender">{t('loans.formLender')}</Label>
+          <Input
+            id="loan-lender"
+            data-testid="loan-form-lender"
+            value={lender}
+            onChange={(e) => setLender(e.target.value)}
+            className="text-base min-h-11 rounded-xl"
+          />
+        </div>
+
+        <AmountField
+          label={t('loans.formPrincipal')}
+          testId="loan-form-principal"
+          currency="VND"
+          value={principalText}
+          onChange={setPrincipalText}
+        />
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="loan-start-date">{t('loans.formStartDate')}</Label>
+            <Input
+              id="loan-start-date"
+              data-testid="loan-form-start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="text-base min-h-11 rounded-xl"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="loan-end-date">{t('loans.formEndDate')}</Label>
+            <Input
+              id="loan-end-date"
+              data-testid="loan-form-end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="text-base min-h-11 rounded-xl"
+              required
+            />
+          </div>
+        </div>
+
+        {/* Interest schedule */}
+        <div className="flex flex-col gap-2">
+          <Label>{t('loans.formInterestSchedule')}</Label>
+          <div className="grid grid-cols-4 gap-1 rounded-full bg-muted p-1">
+            {(
+              [
+                ['weekly', t('loans.formIntervalWeekly')],
+                ['monthly', t('loans.formIntervalMonthly')],
+                ['yearly', t('loans.formIntervalYearly')],
+                ['dates', t('loans.formIntervalCustom')],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={intervalKind === k}
+                onClick={() => setIntervalKind(k)}
+                className={cn(
+                  'min-h-11 rounded-full text-xs font-semibold border-0 cursor-pointer transition-colors',
+                  intervalKind === k
+                    ? 'bg-card text-foreground'
+                    : 'bg-transparent text-muted-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {intervalKind === 'weekly' && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="loan-weekly-day" className="text-xs text-muted-foreground">
+                {t('loans.formInterestWeekday')}
+              </Label>
+              <Input
+                id="loan-weekly-day"
+                type="number"
+                min={0}
+                max={6}
+                value={weeklyDay}
+                onChange={(e) => setWeeklyDay(e.target.value)}
+                className="text-base min-h-11 rounded-xl tabular-nums"
+              />
+            </div>
+          )}
+          {intervalKind === 'monthly' && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="loan-monthly-day" className="text-xs text-muted-foreground">
+                {t('loans.formInterestDay')}
+              </Label>
+              <Input
+                id="loan-monthly-day"
+                type="number"
+                min={1}
+                max={31}
+                value={monthlyDay}
+                onChange={(e) => setMonthlyDay(e.target.value)}
+                className="text-base min-h-11 rounded-xl tabular-nums"
+              />
+            </div>
+          )}
+          {intervalKind === 'yearly' && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="loan-yearly-mmdd" className="text-xs text-muted-foreground">
+                {t('loans.formInterestYearly')}
+              </Label>
+              <Input
+                id="loan-yearly-mmdd"
+                value={yearlyMmdd}
+                onChange={(e) => setYearlyMmdd(e.target.value)}
+                placeholder="12-25"
+                className="text-base min-h-11 rounded-xl tabular-nums"
+              />
+            </div>
+          )}
+          {intervalKind === 'dates' && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="loan-custom-dates" className="text-xs text-muted-foreground">
+                {t('loans.formInterestDates')}
+              </Label>
+              <Input
+                id="loan-custom-dates"
+                value={customDates}
+                onChange={(e) => setCustomDates(e.target.value)}
+                placeholder="2026-06-25, 2026-12-25"
+                className="text-base min-h-11 rounded-xl tabular-nums"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Principal mode */}
+        <div className="flex flex-col gap-2">
+          <Label>{t('loans.formPrincipalMode')}</Label>
+          <div className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
+            {(
+              [
+                ['free', t('loans.formModeFree')],
+                ['equal', t('loans.formModeEqual')],
+                ['annuity', t('loans.formModeAnnuity')],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={principalMode === m}
+                onClick={() => setPrincipalMode(m)}
+                className={cn(
+                  'min-h-11 rounded-full text-xs font-semibold border-0 cursor-pointer transition-colors',
+                  principalMode === m
+                    ? 'bg-card text-foreground'
+                    : 'bg-transparent text-muted-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* First rate entry (new loan) */}
+        {!isEdit && (
+          <div className="flex flex-col gap-1.5">
+            <Label>{t('loans.formRateLabel')}</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="loan-rate-a" className="text-xs text-muted-foreground">
+                  {t('loans.formRatePartA')}
+                </Label>
+                <Input
+                  id="loan-rate-a"
+                  type="text"
+                  inputMode="decimal"
+                  value={partAText}
+                  onChange={(e) => setPartAText(e.target.value)}
+                  className="text-base min-h-11 rounded-xl tabular-nums"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="loan-rate-b" className="text-xs text-muted-foreground">
+                  {t('loans.formRatePartB')}
+                </Label>
+                <Input
+                  id="loan-rate-b"
+                  type="text"
+                  inputMode="decimal"
+                  value={partBText}
+                  onChange={(e) => setPartBText(e.target.value)}
+                  className="text-base min-h-11 rounded-xl tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* House fund wallet */}
+        {!paidByOther && (
+          <div className="flex flex-col gap-1.5">
+            <Label>{t('loans.formFundWallet')}</Label>
+            <div className="rounded-xl bg-card overflow-hidden border border-input">
+              <button
+                type="button"
+                data-testid="loan-form-fund-wallet"
+                onClick={() => setWalletPickerOpen(true)}
+                className="flex items-center justify-between gap-2 w-full min-h-11 px-3 py-2 text-left bg-transparent border-0 text-base text-foreground cursor-pointer"
+              >
+                <span className={fundWallet ? 'text-foreground' : 'text-muted-foreground'}>
+                  {fundWallet ? fundWallet.name : t('loans.formNoFundWallet')}
+                </span>
+                <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Paid by someone else + Advanced */}
+        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-14">
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-sm text-foreground">
+                {t('loans.formOtherPayerTitle')}
+              </div>
+              <div className="text-xs text-muted-foreground">{t('loans.formOtherPayerSub')}</div>
+            </div>
+            <Switch
+              checked={paidByOther}
+              onCheckedChange={setPaidByOther}
+              aria-label={t('loans.formOtherPayerTitle')}
+              data-testid="loan-form-paid-by-other"
+            />
+          </div>
+
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="flex items-center justify-between gap-3 w-full px-4 py-3 min-h-14 text-left bg-transparent border-0 hover:bg-accent cursor-pointer transition-colors"
+          >
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-sm text-foreground">
+                {t('loans.formAdvancedTitle')}
+              </div>
+              <div className="text-xs text-muted-foreground">{t('loans.formAdvancedSub')}</div>
+            </div>
+            <Icon
+              name={advancedOpen ? 'chevronUp' : 'chevronDown'}
+              size={16}
+              className="text-muted-foreground shrink-0"
+            />
+          </button>
+        </div>
+
+        {advancedOpen && (
+          <div className="rounded-xl bg-card p-4 flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="loan-grace-end">{t('loans.formGraceEnd')}</Label>
+              <Input
+                id="loan-grace-end"
+                type="date"
+                value={graceEnd}
+                onChange={(e) => setGraceEnd(e.target.value)}
+                className="text-base min-h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 min-h-11">
+              <Label htmlFor="loan-shorten">{t('loans.formShortenOnPrepay')}</Label>
+              <Switch
+                id="loan-shorten"
+                checked={shortenOnPrepay}
+                onCheckedChange={setShortenOnPrepay}
+              />
+            </div>
+
+            <AmountField
+              label={t('loans.formFeeFreePerYear')}
+              currency="VND"
+              value={feeFreeText}
+              onChange={setFeeFreeText}
+            />
+
+            <AmountField
+              label={t('loans.formMinPrepay')}
+              currency="VND"
+              value={minPrepayText}
+              onChange={setMinPrepayText}
+            />
+
+            <div className="flex flex-col gap-2">
+              <Label>{t('loans.formDayCount')}</Label>
+              <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+                {(
+                  [
+                    ['skip_first', t('loans.formDayCountSkipFirst')],
+                    ['skip_last', t('loans.formDayCountSkipLast')],
+                  ] as const
+                ).map(([dc, label]) => (
+                  <button
+                    key={dc}
+                    type="button"
+                    aria-pressed={dayCount === dc}
+                    onClick={() => setDayCount(dc)}
+                    className={cn(
+                      'min-h-11 rounded-full px-2 text-xs font-semibold border-0 cursor-pointer transition-colors',
+                      dayCount === dc
+                        ? 'bg-card text-foreground'
+                        : 'bg-transparent text-muted-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {saveLoan.error && <InlineError error={saveLoan.error} />}
+        {deleteLoan.error && <InlineError error={deleteLoan.error} />}
+
+        {isEdit && (
+          <Button
+            type="button"
+            variant="danger"
+            block
+            data-testid="loan-form-delete"
+            loading={deleteLoan.isPending}
+            onClick={handleDelete}
+          >
+            {t('loans.formDelete')}
+          </Button>
+        )}
+      </form>
+
+      <WalletPickerSheet
+        open={walletPickerOpen}
+        onClose={() => setWalletPickerOpen(false)}
+        wallets={wallets}
+        selectedId={fundWalletId}
+        onPick={(wid) => {
+          setFundWalletId(wid);
+          setWalletPickerOpen(false);
+        }}
+      />
+    </Screen>
+  );
+}

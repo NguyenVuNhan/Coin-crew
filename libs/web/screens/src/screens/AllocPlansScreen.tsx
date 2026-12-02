@@ -49,6 +49,7 @@ import { WalletIcon } from '../components/WalletIcon';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { CategoryFormSheet } from './CategoriesScreen';
 import { showUndo } from '../components/UndoSnackbarHost';
+import { LoansSection } from '../components/loans/LoansSection';
 
 interface ServiceDraft {
   walletId: string;
@@ -961,6 +962,8 @@ export function AllocPlansScreen(): JSX.Element {
         </div>
 
         {savePlan.error && <InlineError error={savePlan.error} />}
+
+        <LoansSection />
       </div>
 
       {/* Rename / Delete / Set Current Sheet */}
