@@ -62,7 +62,7 @@ export interface LoanState {
 
 const DAY_MS = 86_400_000;
 
-function parts(date: string): [number, number, number] {
+export function parts(date: string): [number, number, number] {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
   return [y, m, d];
 }
@@ -76,19 +76,19 @@ function fromMs(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function addDays(ymd: string, days: number): string {
+export function addDays(ymd: string, days: number): string {
   return fromMs(toMs(ymd) + days * DAY_MS);
 }
 
-function ymd(year: number, month: number, day: number): string {
+export function ymd(year: number, month: number, day: number): string {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-function daysInMonth(year: number, month: number): number {
+export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function clampedDate(year: number, month: number, day: number): string {
+export function clampedDate(year: number, month: number, day: number): string {
   return ymd(year, month, Math.min(day, daysInMonth(year, month)));
 }
 
