@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalAllocPlanDayTriggers,
   personalAllocPlanLines,
   personalAllocPlanServices,
   personalAllocPlans,
@@ -126,10 +127,15 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     if (!isPlainObject(body.trigger)) {
       throw new ApiError('VALIDATION', 422, 'Invalid trigger');
     }
+    const dayOfMonth =
+      body.trigger.dayOfMonth !== undefined && body.trigger.dayOfMonth !== null
+        ? parseIntInRange(body.trigger.dayOfMonth, 1, 28, 'trigger.dayOfMonth')
+        : null;
     trigger = {
       ruleId: parseOptionalId(body.trigger.ruleId, 'trigger.ruleId'),
       categoryId: parseOptionalId(body.trigger.categoryId, 'trigger.categoryId'),
       walletId: parseOptionalId(body.trigger.walletId, 'trigger.walletId'),
+      ...(dayOfMonth !== null ? { dayOfMonth } : {}),
     };
   }
 
@@ -289,13 +295,22 @@ async function loadMetaAndVerifyOwnership(
   userId: string,
   input: ParsedPlanInput,
   existingPlanId?: string,
-): Promise<{ planCount: number; maxSortOrder: number; existingIsCurrent: number; existingSortOrder: number }> {
+): Promise<{
+  planCount: number;
+  maxSortOrder: number;
+  existingIsCurrent: number;
+  existingSortOrder: number;
+  existingHasDayTrigger: boolean;
+}> {
   const refs = collectReferencedIds(input);
 
   const branches: SQL[] = [];
   if (existingPlanId !== undefined) {
     branches.push(
       sql`SELECT 'plan' AS t, id, is_current AS a, sort_order AS b FROM personal_alloc_plans WHERE id = ${existingPlanId} AND user_id = ${userId}`,
+    );
+    branches.push(
+      sql`SELECT 'day_trigger' AS t, plan_id AS id, day AS a, 0 AS b FROM personal_alloc_plan_day_triggers WHERE plan_id = ${existingPlanId} AND user_id = ${userId}`,
     );
   } else {
     branches.push(
@@ -334,6 +349,7 @@ async function loadMetaAndVerifyOwnership(
   let foundPlan = false;
   let existingIsCurrent = 0;
   let existingSortOrder = 0;
+  let existingHasDayTrigger = false;
 
   const ownedAssets = new Set<string>();
   const ownedWallets = new Set<string>();
@@ -348,6 +364,8 @@ async function loadMetaAndVerifyOwnership(
       foundPlan = true;
       existingIsCurrent = Number(r.a);
       existingSortOrder = Number(r.b);
+    } else if (r.t === 'day_trigger') {
+      existingHasDayTrigger = true;
     } else if (r.t === 'asset') {
       ownedAssets.add(r.id);
     } else if (r.t === 'wallet') {
@@ -380,7 +398,7 @@ async function loadMetaAndVerifyOwnership(
     }
   }
 
-  return { planCount, maxSortOrder, existingIsCurrent, existingSortOrder };
+  return { planCount, maxSortOrder, existingIsCurrent, existingSortOrder, existingHasDayTrigger };
 }
 
 function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInput) {
@@ -528,6 +546,15 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     if (serviceRows.length > 0) {
       stmts.push(db.insert(personalAllocPlanServices).values(serviceRows));
     }
+    if (input.trigger.dayOfMonth !== undefined && input.trigger.dayOfMonth !== null) {
+      stmts.push(
+        db.insert(personalAllocPlanDayTriggers).values({
+          planId,
+          userId: user.id,
+          day: input.trigger.dayOfMonth,
+        }),
+      );
+    }
 
     await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 
@@ -555,12 +582,8 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     const input = parsePlanInput(raw);
     const db = getDb(c.env);
 
-    const { existingIsCurrent, existingSortOrder } = await loadMetaAndVerifyOwnership(
-      db,
-      user.id,
-      input,
-      planId,
-    );
+    const { existingIsCurrent, existingSortOrder, existingHasDayTrigger } =
+      await loadMetaAndVerifyOwnership(db, user.id, input, planId);
 
     const now = nowIso();
     const sortOrder = input.sortOrder ?? existingSortOrder;
@@ -605,6 +628,32 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     }
     if (serviceRows.length > 0) {
       stmts.push(db.insert(personalAllocPlanServices).values(serviceRows));
+    }
+    if (input.trigger.dayOfMonth !== undefined && input.trigger.dayOfMonth !== null) {
+      stmts.push(
+        db
+          .insert(personalAllocPlanDayTriggers)
+          .values({
+            planId,
+            userId: user.id,
+            day: input.trigger.dayOfMonth,
+          })
+          .onConflictDoUpdate({
+            target: personalAllocPlanDayTriggers.planId,
+            set: { day: input.trigger.dayOfMonth },
+          }),
+      );
+    } else if (existingHasDayTrigger) {
+      stmts.push(
+        db
+          .delete(personalAllocPlanDayTriggers)
+          .where(
+            and(
+              eq(personalAllocPlanDayTriggers.planId, planId),
+              eq(personalAllocPlanDayTriggers.userId, user.id),
+            ),
+          ),
+      );
     }
 
     await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);

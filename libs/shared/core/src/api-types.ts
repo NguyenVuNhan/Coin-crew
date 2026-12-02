@@ -9,6 +9,7 @@ import type {
   LoanState,
 } from './contractLoan';
 import type { ScheduleRow } from './contractLoanSchedule';
+import type { LoanPlanKey, LoanPlanView, SpareMonth } from './contractLoanPlan';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -1439,6 +1440,7 @@ export interface AllocPlanTriggerView {
   ruleId: string | null;
   categoryId: string | null;
   walletId: string | null;
+  dayOfMonth?: number | null;
 }
 
 export interface AllocPlanFixedLineView {
@@ -1495,6 +1497,7 @@ export interface AllocPlanInput {
     ruleId?: string | null;
     categoryId?: string | null;
     walletId?: string | null;
+    dayOfMonth?: number | null;
   } | null;
   fixed?: {
     kindId?: string | null;
@@ -1968,5 +1971,58 @@ export interface ContractLoanPartDefaultsResponse {
   principal: ContractLoanPartDefault;
   interest: ContractLoanPartDefault;
   fee: ContractLoanPartDefault;
+}
+
+export type LoanFundingMode = 'off_top' | 'share';
+
+export interface ContractLoanPlannerSettings {
+  spareOverride: number | null;
+  margin: number;
+  excludedMonths: string[];
+  comfortablePct: number;
+  custom: number | null;
+  payExtra: 'interest_dates' | 'monthly';
+}
+
+export interface ContractLoanPlannerResponse {
+  spare: {
+    amount: number | null;
+    basedOn: string[];
+    weak: boolean;
+    months: SpareMonth[];
+  };
+  margin: number;
+  available: number;
+  fundingMode: LoanFundingMode;
+  plans: LoanPlanView[];
+  adopted: LoanPlanKey | null;
+  settings: ContractLoanPlannerSettings;
+}
+
+export interface ContractLoanPlannerInput {
+  spareOverride?: number | null;
+  margin?: number;
+  excludedMonths?: string[];
+  comfortablePct?: number;
+  custom?: number | null;
+  payExtra?: 'interest_dates' | 'monthly';
+}
+
+export interface ContractLoanPlannerAdoptInput {
+  plan: LoanPlanKey;
+}
+
+export interface ContractLoanFundView {
+  coverMonths: number;
+  stressMicro: number;
+  cover: number;
+  collected: number;
+  target: number;
+  have: number;
+}
+
+export interface ContractLoanFundInput {
+  coverMonths?: number;
+  stressMicro?: number;
 }
 
