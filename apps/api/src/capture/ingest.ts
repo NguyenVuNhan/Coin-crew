@@ -11,6 +11,7 @@ import {
   personalCaptureTemplates,
   personalMerchantMemory,
   personalPlannedItems,
+  personalTransactionFx,
   personalTransactions,
   personalWalletCredit,
   personalWalletOptions,
@@ -525,8 +526,16 @@ export async function ingestCapture(
     const dupTo = addDaysYmd(dueOn, 2);
     const txType = finalDirection === 'out' ? 'expense' : 'income';
     const needExtraWaitingQuery = dupFrom < initialFrom || dupTo > initialTo;
+    const captureCurrency = finalCurrency ?? 'VND';
+    const guessedWalletCurrency = guessedWalletId
+      ? (walletRows.find((w) => w.id === guessedWalletId)?.currency ?? null)
+      : null;
+    const needFxDupQuery =
+      guessedWalletCurrency !== null
+        ? captureCurrency !== guessedWalletCurrency
+        : captureCurrency !== 'VND';
 
-    const [txCandidates, extraWaitingRows, groupRows] = await Promise.all([
+    const [txCandidates, fxCandidates, extraWaitingRows, groupRows] = await Promise.all([
       db
         .select({
           id: personalTransactions.id,
@@ -551,6 +560,33 @@ export async function ingestCapture(
           ),
         )
         .all(),
+      needFxDupQuery
+        ? db
+            .select({
+              id: personalTransactions.id,
+              walletId: personalTransactions.walletId,
+              amount: personalTransactionFx.amount,
+              currency: personalTransactionFx.currency,
+              date: personalTransactions.date,
+              time: personalTransactions.time,
+            })
+            .from(personalTransactionFx)
+            .innerJoin(
+              personalTransactions,
+              eq(personalTransactions.id, personalTransactionFx.transactionId),
+            )
+            .where(
+              and(
+                eq(personalTransactionFx.userId, owner.userId),
+                eq(personalTransactionFx.currency, captureCurrency),
+                eq(personalTransactionFx.amount, finalAmount),
+                eq(personalTransactions.type, txType),
+                gte(personalTransactions.date, dupFrom),
+                lte(personalTransactions.date, dupTo),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
       needExtraWaitingQuery
         ? db
             .select({
@@ -584,7 +620,9 @@ export async function ingestCapture(
       direction: finalDirection,
     };
 
-    for (const tx of txCandidates) {
+    const seenMatchedTxIds = new Set<string>();
+    for (const tx of [...txCandidates, ...fxCandidates]) {
+      if (seenMatchedTxIds.has(tx.id)) continue;
       const txHasTime = tx.time !== null && tx.time.trim().length > 0;
       const timeStr = txHasTime
         ? tx.time!.trim().length === 5
@@ -602,6 +640,7 @@ export async function ingestCapture(
         direction: finalDirection,
       };
       if (isLikelyDuplicate(itemCandidate, cand)) {
+        seenMatchedTxIds.add(tx.id);
         matchedFlags.push({ matchKind: 'transaction', matchId: tx.id });
       }
     }
