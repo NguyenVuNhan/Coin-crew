@@ -111,7 +111,8 @@ export type ActivityAction =
   | 'theme_changed'
   | 'merge_proposed'
   | 'merge_proposal_accepted'
-  | 'merge_proposal_declined';
+  | 'merge_proposal_declined'
+  | 'multi_currency_changed';
 
 import type { Gender, SplitEntry, SplitMode, SportParticipantEntry, SportRule } from './split';
 import type { Balances, ExpenseStatus, PaymentStatus } from './balances';
@@ -243,6 +244,7 @@ export interface CreateTripInput {
   people: (string | CreateTripPerson)[];
   myBank?: BankFields;
   defaultLang?: 'en' | 'vi';
+  multiCurrency?: boolean;
 }
 /** Someone with an account who shared a trip with the caller (`GET /api/me/people`). */
 export interface RecentPerson {
@@ -332,10 +334,57 @@ export interface ExpenseSportMeta {
   bookingImageDataUrl?: string | null;
 }
 
+export type ForeignCurrencyCode = Exclude<CurrencyCode, 'VND'>;
+export type FxRateMode = 'rate' | 'total';
+export type FxRateSource = 'online' | 'group' | 'manual';
+
+export interface ExpenseFxShare {
+  participantId: string;
+  amount: number;
+  inputValue?: number | null;
+}
+
+export interface ExpenseFxMeta {
+  currency: ForeignCurrencyCode;
+  amount: number;
+  rate: number;
+  rateMode: FxRateMode;
+  rateSource?: FxRateSource;
+  shares: ExpenseFxShare[];
+}
+
+export interface ExpenseFxInput {
+  currency: ForeignCurrencyCode;
+  amount: number;
+  rate: number;
+  rateMode: FxRateMode;
+  rateSource?: FxRateSource;
+}
+
+export interface TripFxRateEntry {
+  rate: number;
+  updatedAt: string;
+  updatedByName: string;
+}
+
+export interface TripFxContext {
+  lastCurrency: CurrencyCode;
+  rates: Record<string, TripFxRateEntry>;
+}
+
+export interface ExchangeRateResponse {
+  currency: ForeignCurrencyCode;
+  rate: number | null;
+  fetchedAt: string | null;
+  source: 'online' | 'unavailable';
+  stale: boolean;
+}
+
 export interface ExpenseMeta {
   sport?: ExpenseSportMeta;
   /** The whole expense came out of the group fund: no shares, and it stays off the personal ledger. */
   paidFromFund?: boolean;
+  fx?: ExpenseFxMeta;
 }
 
 export interface ExpenseView {
@@ -394,7 +443,13 @@ export interface ExpensePayNoRow {
 }
 
 export interface ExpensePayView {
-  expense: { id: string; description: string; spentOn: string; amount: number };
+  expense: {
+    id: string;
+    description: string;
+    spentOn: string;
+    amount: number;
+    fx?: { currency: ForeignCurrencyCode; amount: number; rate: number; rateMode?: FxRateMode; shareAmount: number };
+  };
   payer: { id: string; name: string };
   row: { participantId: string; name: string; isMember: boolean; slots: number; share: number; remaining: number; tiles: SlotTile[] };
   viewer: PaidBy | 'claim';
@@ -434,7 +489,7 @@ export interface RatingsView {
   myAllocations: Record<string, number>;
 }
 export interface TripView {
-  trip: { id: string; name: string; currency: 'VND'; fewestTransfers: boolean; roundTransfers?: boolean; archived: boolean; deleteAfter?: string | null; version: number; total: number; preset?: GroupPreset; defaultLang?: 'en' | 'vi'; ratingsEnabled?: boolean; theme?: ThemeId | null };
+  trip: { id: string; name: string; currency: 'VND'; multiCurrency?: boolean; fewestTransfers: boolean; roundTransfers?: boolean; archived: boolean; deleteAfter?: string | null; version: number; total: number; preset?: GroupPreset; defaultLang?: 'en' | 'vi'; ratingsEnabled?: boolean; theme?: ThemeId | null };
   me: {
     kind: ActorKind;
     participantId: string | null;
@@ -460,6 +515,7 @@ export interface TripView {
   ratings?: RatingsView | null;
   locations?: TripLocationView[];
   aiBookingExtract?: boolean;
+  fxContext?: TripFxContext;
 }
 export interface TripListItem { id: string; name: string; archived: boolean; deleteAfter?: string | null; myBalance: number; preset?: GroupPreset }
 export interface ActivityItem {
@@ -510,6 +566,7 @@ export interface ExpenseInput {
   mode: SplitMode;
   entries: SplitEntry[];
   meta?: ExpenseMeta | null;
+  fx?: ExpenseFxInput | null;
 }
 
 export type BankInput = BankFields & { consent: true };

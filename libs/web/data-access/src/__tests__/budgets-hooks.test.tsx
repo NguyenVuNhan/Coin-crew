@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
@@ -259,7 +259,15 @@ async function seedLocalCopy(entries: SyncEntryRow[], groupRows: GroupRow[] = []
   await groupStore!.replace('key-1', groupRows);
 }
 
+// Pin the clock: weekly pace depends on the weekday (60k this week is on pace on a Saturday,
+// fast on a Wednesday), and todayLocal() / budget pace read `new Date()`.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-28T03:00:00.000Z'));
+});
+
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await forgetTxCopy(TEST_USER_ID);

@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
-import { formatMoney, type CurrencyCode } from '@cc/core';
+import { formatMoney, formatMoneyCode, type CurrencyCode } from '@cc/core';
 import { cn } from '../lib/utils';
 
 export interface AmountProps {
   value: number;
   currency?: CurrencyCode;
   approximate?: boolean;
+  /** `'code'` names a foreign currency by its ISO code (`61,67 CNY`); VND always reads `₫`. */
+  currencyDisplay?: 'symbol' | 'code';
   tone?: 'auto' | 'neutral' | 'success' | 'danger';
   size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
@@ -29,6 +31,7 @@ export function Amount({
   value,
   currency = 'VND',
   approximate = false,
+  currencyDisplay = 'symbol',
   tone = 'neutral',
   size = 'md',
   className = '',
@@ -47,6 +50,8 @@ export function Amount({
     resolvedTone = tone;
   }
 
+  const text = currencyDisplay === 'code' ? formatMoneyCode(value, currency) : formatMoney(value, currency);
+
   return (
     <span
       className={cn(
@@ -60,7 +65,7 @@ export function Amount({
       )}
       style={style}
     >
-      {approximate ? `≈ ${formatMoney(value, currency)}` : formatMoney(value, currency)}
+      {approximate ? `≈ ${text}` : text}
     </span>
   );
 }

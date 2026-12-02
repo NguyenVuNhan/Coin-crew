@@ -28,6 +28,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 | **Đà Lạt (seed)** | `seed-<o>-dalat` (`trip`) | Named transfer reroute gap block (**S10**), pending guest approval (**S11**), guest view immutability (**S17**) |
 | **Phú Quốc (seed)** | `seed-<o>-phuquoc` (`trip`) | Unnamed transfer reroute gap block (**S12**) |
 | **Nha Trang (seed)** | `seed-<o>-nhatrang` (`trip`) | Transfer reroute with `0₫` direct two-way lines (**S13**) |
+| **Thượng Hải** | `seed-<o>-shanghai` (`trip`, `multi_currency = 1`) | Multi-currency expenses (`CNY` bank total & rate, `JPY` exact split, `VND`-only) + partial payment |
 
 ---
 
@@ -38,6 +39,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 - **S16 — Settled member in group (Giang):** `/people/in/seed-<o>-hoian/seed-<o>-hoian-giang`
 - **S17 — Guest group link (Đà Lạt, pick Hà in private window):** `/j/seed-<o>-dalat-g`
 - **S18 — Public request link (An, open in private window):** `/r/seed-r-<o>-an00000000000000`
+- **Thượng Hải (multi-currency):** `/t/seed-<o>-shanghai` (guest link: `/j/seed-<o>-mc-g`)
 
 ---
 
@@ -113,3 +115,17 @@ Full checklist: [person-history.md](./person-history.md)
 | Entries today, yesterday, 7 and 29 days ago; a Đà Lạt trip ~2 months ago | Quick picks: this week, last week, this month, last month, last 30 days |
 | No entries 8–10 months back; `Mua laptop cũ` ~26 months back | Empty-month auto-load; all-time search beyond loaded months |
 | Monthly transfers (`Rút tiền mặt`, `Nạp ví đầu tư`), `Cho Minh mượn` (kept out of reports) | Transfer rows, exclude-from-reports |
+
+---
+
+## Thượng Hải (multi-currency)
+
+Full checklist: [group-multi-currency.md](./group-multi-currency.md)
+
+Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**, **An**, **Bình**):
+
+- **Lẩu Trùng Khánh** — `185,00 CNY` paid by You, bank total `668.450₫` (`rateMode: 'total'`, rate `3613.243243`), split equally (`61,67` / `61,67` / `61,66 CNY`).
+- **Vé tàu cao tốc** — `300,00 CNY` paid by Bình at rate `3.600₫` (`1.080.000₫`), split equally (`100,00 CNY` / `360.000₫` each).
+- **Sim 4G** — `300.000₫` VND-only paid by You, split equally.
+- **Đồ ăn sân bay** — `1.200 JPY` paid by An at rate `168₫` (`201.600₫`), exact split (`700 JPY` You / `500 JPY` An).
+- **Partial payment** — `An → You` `100.000₫` (`confirmed`), so An's pay screen shows the remaining-after-paid line.

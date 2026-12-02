@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { fixedCategory, formatVnd, isFundPaid, isPlanningExpense, roundToThousand, type ExpenseView, type TripView } from '@cc/core';
+import { fixedCategory, formatMoneyCode, formatVnd, isFundPaid, isPlanningExpense, roundToThousand, type ExpenseView, type TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { nameOf, splitText } from '@cc/web-util/tripText';
 import { cn } from '@cc/web-ui/lib/utils';
@@ -35,13 +35,25 @@ export function ExpenseRow({
   const amount = rowAmount(expense, view);
   const finalAmount = view.trip.roundTransfers ? roundToThousand(amount) : amount;
   const isMe = me !== null && expense.payerId === me;
+  // A foreign expense leads with the paid currency; the VND (rounded only when the group rounds) sits under it.
+  const fx = isPlanningExpense(expense) || isFundPaid(expense) ? undefined : expense.meta?.fx;
+  const fxAmount = fx
+    ? me === null
+      ? fx.amount
+      : (fx.shares.find((s) => s.participantId === me)?.amount ?? 0)
+    : 0;
+  // A VND total typed from the bank is exact; one converted at a rate (or rounded) is an estimate.
+  const fxExact = fx?.rateMode === 'total';
+  const totalText = fx
+    ? `${formatMoneyCode(fx.amount, fx.currency)} (${fxExact ? '' : '≈ '}${formatVnd(expense.amount)})`
+    : formatVnd(expense.amount);
   const payerText =
     me !== null
       ? isMe
-        ? t('expense.youPaidTotal', { amount: formatVnd(expense.amount) })
+        ? t('expense.youPaidTotal', { amount: totalText })
         : t('expense.personPaidTotal', {
             name: nameOf(view, expense.payerId),
-            amount: formatVnd(expense.amount),
+            amount: totalText,
           })
       : isMe
         ? t('expense.youPaid')
@@ -138,15 +150,38 @@ export function ExpenseRow({
           </>
         ) : (
           <>
-            <Amount
-              value={finalAmount}
-              style={isDisabled ? { textDecoration: 'line-through' } : undefined}
-              className={cn(
-                isDisabled && 'fsl-expense-row__amount--disabled line-through text-muted-foreground',
-                isFundPaid(expense) && 'fsl-expense-row__amount--fund text-muted-foreground',
-                finalAmount === 0 && 'fsl-expense-row__amount--none text-muted-foreground',
-              )}
-            />
+            {fx ? (
+              <div className="fsl-expense-row__fx flex flex-col items-end">
+                <Amount
+                  value={fxAmount}
+                  currency={fx.currency}
+                  currencyDisplay="code"
+                  style={isDisabled ? { textDecoration: 'line-through' } : undefined}
+                  className={cn(
+                    isDisabled && 'fsl-expense-row__amount--disabled line-through text-muted-foreground',
+                    fxAmount === 0 && 'fsl-expense-row__amount--none text-muted-foreground',
+                  )}
+                />
+                {finalAmount > 0 && (
+                  <Amount
+                    value={finalAmount}
+                    approximate={!fxExact || finalAmount !== amount}
+                    size="sm"
+                    className="fsl-expense-row__vnd text-xs font-normal text-muted-foreground"
+                  />
+                )}
+              </div>
+            ) : (
+              <Amount
+                value={finalAmount}
+                style={isDisabled ? { textDecoration: 'line-through' } : undefined}
+                className={cn(
+                  isDisabled && 'fsl-expense-row__amount--disabled line-through text-muted-foreground',
+                  isFundPaid(expense) && 'fsl-expense-row__amount--fund text-muted-foreground',
+                  finalAmount === 0 && 'fsl-expense-row__amount--none text-muted-foreground',
+                )}
+              />
+            )}
             {isPending && (
               <div className="fsl-expense-row__status flex justify-end">
                 <Pill tone="warning">{t('status.waiting')}</Pill>

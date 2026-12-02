@@ -1,6 +1,9 @@
 import {
+  formatExchangeRate,
+  formatMoneyCode,
   formatVnd,
   roundToThousand,
+  type ForeignCurrencyCode,
   type TripView,
   type Gender,
   type SportLocationSnapshot,
@@ -11,6 +14,7 @@ import { en, type MessageKey } from '@cc/web-i18n/en';
 import { vi } from '@cc/web-i18n/vi';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { appOrigin } from '@cc/web-platform/session';
+import { fxRateKey } from '../components/FxRateStrip';
 
 export interface SportShareParticipant {
   participantId: string;
@@ -198,10 +202,32 @@ export function groupRequestText(
   ].join('\n');
 }
 
+/** What a foreign expense was paid in, for share text and bill cards. */
+export interface BillFx {
+  currency: ForeignCurrencyCode;
+  /** Minor units of `currency`. */
+  amount: number;
+  /** VND per 1 unit of `currency`. */
+  rate: number;
+}
+
+/** `Original bill: 185,00 CNY · rate 1 CNY ≈ 3.613,24₫`: the paid currency and rate behind a VND bill. */
+export function billFxMeta(lang: Lang, fx: BillFx): string {
+  const rate = fill(lang, fxRateKey(fx.rate), { code: fx.currency, rate: formatExchangeRate(fx.rate) });
+  return fill(lang, 'fx.billForeignMeta', { amount: formatMoneyCode(fx.amount, fx.currency), rate });
+}
+
 /** One expense's bill message. `shares` are everyone but the payer; equal shares read "X each". */
 export function expenseBillText(
   lang: Lang,
-  input: { description: string; total: number; shares: { name: string; amount: number }[]; link: string },
+  input: {
+    description: string;
+    total: number;
+    shares: { name: string; amount: number }[];
+    link: string;
+    /** A foreign expense adds a line naming the original bill and rate; the amounts stay VND. */
+    fx?: BillFx;
+  },
 ): string {
   const owing = input.shares.filter((s) => s.amount > 0);
   const first = owing[0];
@@ -213,7 +239,8 @@ export function expenseBillText(
         total: formatVnd(input.total),
         list: owing.map((s) => `${s.name} ${formatVnd(s.amount)}`).join(', '),
       });
-  return `${head}\n${fill(lang, 'bill.textFoot', { link: input.link })}`;
+  const fxLine = input.fx ? `\n${billFxMeta(lang, input.fx)}` : '';
+  return `${head}${fxLine}\n${fill(lang, 'bill.textFoot', { link: input.link })}`;
 }
 
 export async function remind(text: string): Promise<'shared' | 'copied' | 'failed'> {

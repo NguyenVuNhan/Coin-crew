@@ -2,8 +2,10 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type {
+  ExpenseFxMeta,
   ExpenseInput,
   ExpenseMeta,
+  ForeignCurrencyCode,
   ExpenseSportMeta,
   ExpenseStatus,
   FundItem,
@@ -15,18 +17,24 @@ import type {
   SportRule,
 } from '@cc/core';
 import {
+  computeFxShares,
   computeShares,
   computeSportShares,
+  deriveRateFromVndTotal,
   initialExpenseStatus,
   isFixedExpenseKey,
   isFundPaid,
+  isForeignCurrencyCode,
+  isFxTotalConsistent,
   isPlanningExpense,
+  isValidAmount,
   MAX_AMOUNT,
+  MAX_EXCHANGE_RATE,
 } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { participants, transactions, transactionShares } from '@cc/api-db/schema';
-import { assertWritable, resolveActor, type ResolvedActor } from '@cc/api-auth/actor';
+import { assertWritable, resolveActor, type ResolvedActor, type TripRow } from '@cc/api-auth/actor';
 import { ensure } from '@cc/api-auth/guard';
 import { assertFundCovers, assertSportGroup, currentFundBalance } from '../fund/check';
 import { commitTripWrite, guardedTripWrite } from '@cc/api-db/commit';
@@ -189,12 +197,69 @@ function validateSportExtended(sport: Record<string, unknown>): {
   return result;
 }
 
-/** `allowedLeftIds`: people who left but are already on the expense being edited, so they may stay on it. */
+const FX_RATE_SOURCES: ReadonlySet<string> = new Set(['online', 'group', 'manual']);
+
+/** The raw `fx` input, checked field by field (amount consistency and shares come later). */
+type CheckedFx = Omit<ExpenseFxMeta, 'shares'>;
+
+/**
+ * Checks the guards and fields of a foreign-currency expense (spec MC10). `existingFxCurrency` is the
+ * edited expense's own currency: it stays editable in that currency after the group switch is off.
+ */
+function checkFxInput(
+  rawFx: unknown,
+  opts: { trip: TripRow; existingFxCurrency?: ForeignCurrencyCode | null },
+  paidFromFund: unknown,
+  rawSport: unknown,
+): CheckedFx {
+  if (!rawFx || typeof rawFx !== 'object' || Array.isArray(rawFx)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx');
+  }
+  if (opts.trip.preset !== 'trip') {
+    throw new ApiError('FORBIDDEN', 403, 'Foreign currency is only for travel groups');
+  }
+  if (paidFromFund !== undefined || (rawSport !== undefined && rawSport !== null)) {
+    throw new ApiError('VALIDATION', 422, 'A foreign-currency expense cannot be fund-paid or a sport bill');
+  }
+  const fx = rawFx as Record<string, unknown>;
+  if (!isForeignCurrencyCode(fx.currency)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx currency');
+  }
+  const currency = fx.currency;
+  if (opts.trip.multiCurrency !== 1 && opts.existingFxCurrency !== currency) {
+    throw new ApiError('FORBIDDEN', 403, 'Multi-currency is off for this group');
+  }
+  if (typeof fx.amount !== 'number' || !isValidAmount(fx.amount, currency)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx amount');
+  }
+  if (typeof fx.rate !== 'number' || !Number.isFinite(fx.rate) || fx.rate <= 0 || fx.rate > MAX_EXCHANGE_RATE) {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx rate');
+  }
+  if (fx.rateMode !== 'rate' && fx.rateMode !== 'total') {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx rateMode');
+  }
+  if (fx.rateSource !== undefined && (typeof fx.rateSource !== 'string' || !FX_RATE_SOURCES.has(fx.rateSource))) {
+    throw new ApiError('VALIDATION', 422, 'Invalid fx rateSource');
+  }
+  return {
+    currency,
+    amount: fx.amount,
+    rate: fx.rate,
+    rateMode: fx.rateMode,
+    ...(fx.rateSource !== undefined ? { rateSource: fx.rateSource as ExpenseFxMeta['rateSource'] } : {}),
+  };
+}
+
+/**
+ * `allowedLeftIds`: people who left but are already on the expense being edited, so they may stay on it.
+ * `opts.existingFxCurrency`: the edited expense's foreign currency, if any.
+ */
 async function validateExpenseInput(
   db: Db,
   tripId: string,
   body: unknown,
   allowedLeftIds: ReadonlySet<string>,
+  opts: { trip: TripRow; existingFxCurrency?: ForeignCurrencyCode | null },
 ): Promise<ValidatedExpense> {
   if (!body || typeof body !== 'object') {
     throw new ApiError('VALIDATION', 422, 'Invalid request');
@@ -285,6 +350,16 @@ async function validateExpenseInput(
   if (paidFromFund !== undefined && paidFromFund !== true) {
     throw new ApiError('VALIDATION', 422, 'Invalid paidFromFund');
   }
+  // Foreign currency (spec MC10): omitted or null means a plain VND expense.
+  const fxInput =
+    input.fx === undefined || input.fx === null
+      ? null
+      : checkFxInput(
+          input.fx,
+          opts,
+          paidFromFund,
+          input.meta && typeof input.meta === 'object' ? (input.meta as Record<string, unknown>).sport : undefined,
+        );
   if (paidFromFund === true) {
     const sport = (input.meta as Record<string, unknown>).sport;
     if (entries.length > 0 || mode !== 'equal' || (sport !== undefined && sport !== null)) {
@@ -479,6 +554,37 @@ async function validateExpenseInput(
     };
   }
 
+  if (fxInput) {
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_AMOUNT) {
+      throw validationError('amountInvalid', 'INVALID_AMOUNT');
+    }
+    if (!isFxTotalConsistent(amount, fxInput.amount, fxInput.currency, fxInput.rate, fxInput.rateMode)) {
+      throw new ApiError('VALIDATION', 422, 'fx does not match the VND amount', { reason: 'fxMismatch' });
+    }
+    // A bank VND total is the truth: store the rate it implies so rate and amount never disagree.
+    const rate =
+      fxInput.rateMode === 'total' ? deriveRateFromVndTotal(amount, fxInput.amount, fxInput.currency)! : fxInput.rate;
+    const res = computeFxShares(amount, fxInput.amount, mode, sortedEntries);
+    if (!res.ok) {
+      throw new ApiError('VALIDATION', 422, res.error);
+    }
+    const foreignBoxes = mode === 'amounts' || mode === 'adjust';
+    const entryValueMap = new Map(sortedEntries.map((e) => [e.participantId, e.value]));
+    const shares = res.vndShares.map((sh) => {
+      // Foreign boxes live in meta.fx.shares; legacy VND readers see each VND share as a fixed box.
+      if (foreignBoxes) return { participantId: sh.participantId, inputValue: sh.amount, inputAuto: 0 as const, amount: sh.amount };
+      const value = entryValueMap.get(sh.participantId);
+      if (value === null) return { participantId: sh.participantId, inputValue: 0, inputAuto: 1 as const, amount: sh.amount };
+      return { participantId: sh.participantId, inputValue: mode === 'equal' ? 1 : (value ?? 1), inputAuto: 0 as const, amount: sh.amount };
+    });
+    const { fx: _clientFx, ...restMeta } = rawMeta ?? {};
+    const meta: ExpenseMeta = {
+      ...(restMeta as ExpenseMeta),
+      fx: { ...fxInput, rate, shares: res.fxShares },
+    };
+    return { description, categoryKey, note, amount, spentOn, payerId, mode, shares, meta };
+  }
+
   const r = computeShares(amount, mode, sortedEntries);
   if (!r.ok) {
     throw new ApiError('VALIDATION', 422, r.error);
@@ -559,7 +665,13 @@ async function validateExpenseInput(
       },
     };
   } else if (rawMeta) {
-    meta = rawMeta as ExpenseMeta;
+    // meta.fx is built only by the server from `fx`; a client copy is dropped.
+    if ('fx' in rawMeta) {
+      const { fx: _clientFx, ...restMeta } = rawMeta;
+      meta = Object.keys(restMeta).length > 0 ? (restMeta as ExpenseMeta) : null;
+    } else {
+      meta = rawMeta as ExpenseMeta;
+    }
   }
 
   const entryValueMap = new Map(sortedEntries.map((e) => [e.participantId, e.value]));
@@ -581,6 +693,12 @@ async function validateExpenseInput(
     shares,
     meta,
   };
+}
+
+/** Activity details for a foreign-currency expense (empty for VND). */
+function fxDetails(validated: ValidatedExpense): Record<string, unknown> {
+  const fx = validated.meta?.fx;
+  return fx ? { fxCurrency: fx.currency, fxAmount: fx.amount, fxRate: fx.rate } : {};
 }
 
 /** Approving (or re-enabling) an expense that involves a name still waiting for approval is refused (spec §6.2). */
@@ -693,6 +811,7 @@ export async function writeExpenseEdit(
       description: validated.description,
       amount: validated.amount,
       ...(fundPaid ? { paidFromFund: true } : {}),
+      ...fxDetails(validated),
     },
   });
 
@@ -736,7 +855,7 @@ export function expenseRoutes(): Hono<AppBindings> {
     }
 
     const body = await parseJson<ExpenseInput>(c);
-    const validated = await validateExpenseInput(db, tripId, body, new Set());
+    const validated = await validateExpenseInput(db, tripId, body, new Set(), { trip: actor.trip });
     const fundPaid = isFundPaid(validated);
     if (fundPaid) ensureFundWrite(actor);
     if (isPlanningExpense(validated)) {
@@ -800,6 +919,7 @@ export function expenseRoutes(): Hono<AppBindings> {
         description: validated.description,
         amount: validated.amount,
         ...(fundPaid ? { paidFromFund: true } : {}),
+        ...fxDetails(validated),
       },
     });
 
@@ -876,7 +996,10 @@ export function expenseRoutes(): Hono<AppBindings> {
       .from(transactionShares)
       .where(eq(transactionShares.transactionId, head.id));
     const onExpense = new Set([head.payerId, ...currentShares.map((s) => s.participantId)]);
-    const validated = await validateExpenseInput(db, tripId, body, onExpense);
+    const validated = await validateExpenseInput(db, tripId, body, onExpense, {
+      trip: actor.trip,
+      existingFxCurrency: headItem.meta?.fx?.currency ?? null,
+    });
     const fundPaid = isFundPaid(validated);
     if (fundPaid) ensureFundWrite(actor);
     if (isPlanningExpense(validated)) {

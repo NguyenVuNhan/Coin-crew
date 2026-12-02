@@ -165,6 +165,18 @@ export async function buildExpensePayView(
       description: expense.description,
       spentOn: expense.spentOn,
       amount: expense.amount,
+      // A foreign-currency expense also shows this row's share in the paid currency; the QR stays VND.
+      ...(expense.meta?.fx
+        ? {
+            fx: {
+              currency: expense.meta.fx.currency,
+              amount: expense.meta.fx.amount,
+              rate: expense.meta.fx.rate,
+              rateMode: expense.meta.fx.rateMode,
+              shareAmount: expense.meta.fx.shares.find((s) => s.participantId === rowId)?.amount ?? 0,
+            },
+          }
+        : {}),
     },
     payer: {
       id: payer.id,

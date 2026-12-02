@@ -64,6 +64,7 @@ export const trips = sqliteTable(
     name: text('name').notNull(),
     preset: text('preset', { enum: ['trip', 'sport', 'direct'] }).notNull().default('trip'),
     currency: text('currency').notNull().default('VND'),
+    multiCurrency: integer('multi_currency').notNull().default(0),
     fewestTransfers: integer('fewest_transfers').notNull().default(0),
     roundTransfers: integer('round_transfers').notNull().default(0),
     ratingsEnabled: integer('ratings_enabled').notNull().default(0),
@@ -1317,6 +1318,12 @@ export const personalWalletCredit = sqliteTable('personal_wallet_credit', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** Daily cached exchange rates keyed by base currency (0043). */
+export const exchangeRatesCache = sqliteTable('exchange_rates_cache', {
+  baseCurrency: text('base_currency').primaryKey(),
+  ratesJson: text('rates_json').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+});
 /** Allocation fund settings per personal wallet (0042, #122). */
 export const personalAllocWallets = sqliteTable(
   'personal_alloc_wallets',

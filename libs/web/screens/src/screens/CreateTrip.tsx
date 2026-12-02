@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, useId, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { normalizeName, toTransferNote, type CreateTripInput, type GroupPreset, type Gender } from '@cc/core';
@@ -16,6 +16,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import type { PersonEntry } from '@cc/web-util/recentPeople';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
 
 export function CreateTrip() {
@@ -34,7 +35,15 @@ export function CreateTrip() {
     }
   }, [meQuery.isSuccess, user, navigate]);
 
-  const [preset, setPreset] = useState<GroupPreset>('trip');
+  const [preset, setPresetState] = useState<GroupPreset>('trip');
+  // Foreign currencies are for travel groups only; switching to sport turns the option off.
+  const [multiCurrency, setMultiCurrency] = useState(false);
+  const setPreset = (next: GroupPreset) => {
+    setPresetState(next);
+    if (next !== 'trip') setMultiCurrency(false);
+  };
+  const multiCurrencyId = useId();
+  const multiCurrencyExplainId = useId();
   const [tripName, setTripName] = useState('');
   const [people, setPeople] = useState<PersonEntry[]>([]);
   // A name typed in the add field but not added yet still joins the group.
@@ -134,6 +143,10 @@ export function CreateTrip() {
       if (effectiveMyGender) {
         input.myGender = effectiveMyGender;
       }
+    }
+
+    if (preset === 'trip' && multiCurrency) {
+      input.multiCurrency = true;
     }
 
     if (
@@ -239,6 +252,29 @@ export function CreateTrip() {
           me={user ? { name: user.name, gender: effectiveMyGender, onGenderChange: setMyGender } : undefined}
           onDraftChange={onDraftChange}
         />
+
+        {preset === 'trip' && (
+          <div className={cn('fsl-create-trip__multi-currency flex flex-col gap-1 p-4 bg-card rounded-xl border border-border')}>
+            <div className="flex items-center justify-between gap-3 min-h-11">
+              <Label
+                htmlFor={multiCurrencyId}
+                className="fsl-create-trip__multi-currency-label font-semibold text-foreground text-base leading-snug flex-1"
+              >
+                {t('multiCurrency.title')}
+              </Label>
+              <Switch
+                id={multiCurrencyId}
+                checked={multiCurrency}
+                onCheckedChange={setMultiCurrency}
+                aria-describedby={multiCurrencyExplainId}
+                className="fsl-create-trip__multi-currency-switch"
+              />
+            </div>
+            <p id={multiCurrencyExplainId} className="m-0 text-sm text-muted-foreground">
+              {t('multiCurrency.createExplain')}
+            </p>
+          </div>
+        )}
 
         <details className={cn('fsl-create-trip__details group rounded-xl border border-border bg-card overflow-hidden')}>
           <summary

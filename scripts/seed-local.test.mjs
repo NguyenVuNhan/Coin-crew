@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildAttendanceSeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildAttendanceSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -265,4 +265,78 @@ test('buildPersonalSeedSql: turns the area on, pairs transfers, skips future dat
 
   // Same rows on a re-run.
   assert.deepEqual(buildPersonalSeedSql([owner('abcdef1234')], NOW), sql);
+});
+
+test('buildMultiCurrencySeedSql: seeds Thượng Hải with FX expenses, shares summing to totals, and partial payment', () => {
+  const sql = buildMultiCurrencySeedSql([owner('abcdef1234')], NOW);
+  for (const stmt of sql) {
+    assert.ok(stmt.startsWith('INSERT OR IGNORE INTO '), stmt);
+  }
+  const trips = rows(sql, 'trips');
+  const parts = rows(sql, 'participants');
+  const txs = rows(sql, 'transactions');
+  const shares = rows(sql, 'transaction_shares');
+
+  assert.equal(trips.length, 1);
+  assert.equal(trips[0].name, 'Thượng Hải');
+  assert.equal(trips[0].preset, 'trip');
+  assert.equal(trips[0].multi_currency, 1);
+  assert.equal(trips[0].round_transfers, 1);
+  assert.equal(parts.length, 3);
+  assert.ok(parts.find((p) => p.user_id === 'abcdef1234' && p.is_admin === 1));
+  assert.equal(txs.length, 5);
+
+  const expenses = txs.filter((t) => t.type === 'expense');
+  assert.equal(expenses.length, 4);
+  for (const exp of expenses) {
+    assert.equal(exp.status, 'approved');
+    const expShares = shares.filter((s) => s.transaction_id === exp.id);
+    assert.equal(expShares.reduce((a, s) => a + s.amount, 0), exp.amount, exp.description);
+    if (exp.meta_json) {
+      const meta = JSON.parse(exp.meta_json);
+      assert.equal(meta.fx.shares.reduce((a, s) => a + s.amount, 0), meta.fx.amount, exp.description);
+    }
+  }
+
+  const hotpot = expenses.find((t) => t.description === 'Lẩu Trùng Khánh');
+  assert.equal(hotpot.amount, 668450);
+  assert.equal(hotpot.split_mode, 'equal');
+  const hotpotFx = JSON.parse(hotpot.meta_json).fx;
+  assert.equal(hotpotFx.currency, 'CNY');
+  assert.equal(hotpotFx.amount, 18500);
+  assert.equal(hotpotFx.rateMode, 'total');
+  assert.equal(hotpotFx.rate, 3613.243243);
+  assert.deepEqual(hotpotFx.shares.map((s) => s.amount), [6167, 6167, 6166]);
+
+  const train = expenses.find((t) => t.description === 'Vé tàu cao tốc');
+  assert.equal(train.amount, 1080000);
+  assert.equal(train.split_mode, 'equal');
+  const trainFx = JSON.parse(train.meta_json).fx;
+  assert.equal(trainFx.currency, 'CNY');
+  assert.equal(trainFx.amount, 30000);
+  assert.equal(trainFx.rateMode, 'rate');
+  assert.equal(trainFx.rate, 3600);
+
+  const sim = expenses.find((t) => t.description === 'Sim 4G');
+  assert.equal(sim.amount, 300000);
+  assert.equal(sim.meta_json, null);
+
+  const airport = expenses.find((t) => t.description === 'Đồ ăn sân bay');
+  assert.equal(airport.amount, 201600);
+  assert.equal(airport.split_mode, 'amounts');
+  const airportFx = JSON.parse(airport.meta_json).fx;
+  assert.equal(airportFx.currency, 'JPY');
+  assert.equal(airportFx.amount, 1200);
+  assert.equal(airportFx.rateMode, 'rate');
+  assert.equal(airportFx.rate, 168);
+  assert.deepEqual(airportFx.shares.map((s) => s.amount), [700, 500]);
+
+  const pay = txs.find((t) => t.type === 'payment');
+  assert.equal(pay.amount, 100000);
+  assert.equal(pay.amount_confirmed, 100000);
+  assert.equal(pay.status, 'confirmed');
+
+  const unmigrated = buildMultiCurrencySeedSql([owner('abcdef1234')], NOW, { hasMultiCurrency: false });
+  const unmigratedTrip = rows(unmigrated, 'trips')[0];
+  assert.equal('multi_currency' in unmigratedTrip, false);
 });

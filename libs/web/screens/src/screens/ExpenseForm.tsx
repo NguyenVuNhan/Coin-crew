@@ -15,13 +15,22 @@ import type {
   SportLocationSnapshot,
   TripLocationView,
   ExtractedSportBooking,
+  CurrencyCode,
+  FxRateMode,
+  FxRateSource,
 } from '@cc/core';
 import {
   can,
+  computeFxShares,
   computeShares,
   computeSportShares,
+  CURRENCIES,
+  convertForeignToVnd,
   fixedCategory,
+  formatMoneyCode,
   formatVnd,
+  isForeignCurrencyCode,
+  parseMoney,
   GENERAL_CATEGORY_KEY,
   isFundPaid,
   isPlanningExpense,
@@ -50,6 +59,8 @@ import { FundPaidPanel } from '../components/FundPaidPanel';
 import { SplitModePicker } from '../components/SplitModePicker';
 import { Screen } from '../components/Screen';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { CurrencyRateSheet, type CurrencyRateResult } from '../components/CurrencyRateSheet';
+import { FxRateStrip } from '../components/FxRateStrip';
 import {
   TitleWithCategory,
   DanhMucSheet,
@@ -228,6 +239,7 @@ function splitCaption(
   assigned: number,
   autoCount: number,
   autoName: string,
+  fmt: (amount: number) => string = formatVnd,
 ): string {
   switch (mode) {
     case 'equal': {
@@ -235,14 +247,14 @@ function splitCaption(
       // The few dong that do not divide evenly make some shares one more than the rest: the line gives the smallest.
       const each = Math.min(...result.shares.map((s) => s.amount));
       const allEqual = result.shares.every((s) => s.amount === each);
-      return t(allEqual ? 'split.captionEqual' : 'split.captionEqualAbout', { n: people, each: formatVnd(each) });
+      return t(allEqual ? 'split.captionEqual' : 'split.captionEqualAbout', { n: people, each: fmt(each) });
     }
     case 'amounts': {
       if (total === null) return t('split.captionExact', { n: people });
       const left = total - assigned;
-      if (left < 0) return t('split.captionExactOver', { n: people, amount: formatVnd(-left) });
+      if (left < 0) return t('split.captionExactOver', { n: people, amount: fmt(-left) });
       if (autoCount === 0) {
-        return left === 0 ? t('split.captionExact', { n: people }) : t('split.captionExactLeft', { n: people, amount: formatVnd(left) });
+        return left === 0 ? t('split.captionExact', { n: people }) : t('split.captionExactLeft', { n: people, amount: fmt(left) });
       }
       if (left === 0) {
         return autoCount === 1
@@ -250,8 +262,8 @@ function splitCaption(
           : t('split.captionExactNothing', { n: people, k: autoCount });
       }
       return autoCount === 1
-        ? t('split.captionExactLeftFor', { n: people, amount: formatVnd(left), name: autoName })
-        : t('split.captionExactShare', { n: people, k: autoCount, amount: formatVnd(left) });
+        ? t('split.captionExactLeftFor', { n: people, amount: fmt(left), name: autoName })
+        : t('split.captionExactShare', { n: people, k: autoCount, amount: fmt(left) });
     }
     case 'percent': {
       const left = 10000 - assigned;
@@ -319,6 +331,15 @@ function parseGroupAmount(text: string): number | null {
 
 function sanitizeGroupAmount(raw: string): string {
   return raw.replace(/[^0-9.,+\-− kKtTrR]/g, '');
+}
+
+/** A foreign amount: "185", "61,67" or a keypad sum ("120+35"), in the currency's minor units. */
+function parseForeignAmount(text: string, currency: CurrencyCode): number | null {
+  return parseMoney(text, currency) ?? evaluateAmountExpression(text, currency);
+}
+
+function sanitizeForeignAmount(raw: string, currency: CurrencyCode): string {
+  return raw.replace(CURRENCIES[currency].decimals > 0 ? /[^0-9.,+\-−]/g : /[^0-9.+\-−]/g, '');
 }
 
 function ExpenseFormContent({
@@ -396,9 +417,35 @@ function ExpenseFormContent({
   );
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [note, setNote] = useState(() => expense?.note ?? '');
-  const [amountText, setAmountText] = useState(() =>
-    expense ? fromEntryValue('amounts', expense.amount) : '',
+  // Foreign currency (travel groups with multi-currency on, or an expense already paid in one). A new expense starts
+  // in the group's last currency at its last rate; an edited one in what it was paid in.
+  const existingFx = expense?.meta?.fx;
+  const groupMultiCurrency = view.trip.preset === 'trip' && Boolean(view.trip.multiCurrency);
+  const [currency, setCurrency] = useState<CurrencyCode>(() => {
+    if (expense) return existingFx?.currency ?? 'VND';
+    const startsSport = isPlanningMode || isCompleteMode || view.trip.preset === 'sport';
+    return groupMultiCurrency && !startsSport ? (view.fxContext?.lastCurrency ?? 'VND') : 'VND';
+  });
+  const [fxRate, setFxRate] = useState<number | null>(() => {
+    if (existingFx) return existingFx.rate;
+    return isForeignCurrencyCode(currency) ? (view.fxContext?.rates[currency]?.rate ?? null) : null;
+  });
+  const [fxRateMode, setFxRateMode] = useState<FxRateMode>(() => existingFx?.rateMode ?? 'rate');
+  const [fxRateSource, setFxRateSource] = useState<FxRateSource>(() =>
+    existingFx ? (existingFx.rateSource ?? 'manual') : 'group',
   );
+  // The exact bank VND total: it holds only until the foreign amount is edited.
+  const [lockedVndTotal, setLockedVndTotal] = useState<number | null>(() =>
+    existingFx?.rateMode === 'total' && expense ? expense.amount : null,
+  );
+  const [fxSheet, setFxSheet] = useState<'currency' | 'rate' | null>(null);
+  /** True after typing a new amount released a locked bank total, until the next rate change. */
+  const [fxLockReleased, setFxLockReleased] = useState(false);
+  const [amountText, setAmountText] = useState(() => {
+    if (!expense) return '';
+    if (existingFx) return fromEntryValue('amounts', existingFx.amount, existingFx.currency);
+    return fromEntryValue('amounts', expense.amount);
+  });
   const [spentOn, setSpentOn] = useState(() => expense?.spentOn ?? getTodayLocalDate());
   const [payerId, setPayerId] = useState(() =>
     editingFundPaid ? FUND_PAYER : (expense?.payerId ?? (me ?? formPeople[0]?.id ?? '')),
@@ -570,8 +617,12 @@ function ExpenseFormContent({
     const init: Record<string, string> = {};
     for (const p of formPeople) init[p.id] = '';
     if (expense && expense.mode === 'amounts') {
-      for (const s of expense.shares) {
-        init[s.participantId] = fromEntryValue('amounts', s.inputValue);
+      if (existingFx) {
+        for (const s of existingFx.shares) init[s.participantId] = fromEntryValue('amounts', s.inputValue ?? null, existingFx.currency);
+      } else {
+        for (const s of expense.shares) {
+          init[s.participantId] = fromEntryValue('amounts', s.inputValue);
+        }
       }
     }
     return init;
@@ -603,8 +654,12 @@ function ExpenseFormContent({
     const init: Record<string, string> = {};
     for (const p of formPeople) init[p.id] = '';
     if (expense && expense.mode === 'adjust') {
-      for (const s of expense.shares) {
-        init[s.participantId] = fromEntryValue('adjust', s.inputValue);
+      if (existingFx) {
+        for (const s of existingFx.shares) init[s.participantId] = fromEntryValue('adjust', s.inputValue ?? null, existingFx.currency);
+      } else {
+        for (const s of expense.shares) {
+          init[s.participantId] = fromEntryValue('adjust', s.inputValue);
+        }
       }
     }
     return init;
@@ -613,7 +668,37 @@ function ExpenseFormContent({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
-  const parsedAmount = useMemo(() => parseGroupAmount(amountText), [amountText]);
+  // A payer who left while the form was open is not offered any more, nor the fund to someone who stopped being an
+  // admin: the form asks who paid instead.
+  const payer =
+    payerId === FUND_PAYER
+      ? (offerFund ? FUND_PAYER : '')
+      : formPeople.some((p) => p.id === payerId) ? payerId : '';
+  const fromFund = payer === FUND_PAYER;
+  // Paid from the fund there is nothing to split: the sport cost card gives way to the plain Amount field.
+  const sportShown = sportSelected && !fromFund;
+
+  // Fund-paid and sport expenses stay in VND. The currency trigger shows on multi-currency travel groups; an expense
+  // already paid in a foreign currency stays editable in it after the group's switch is turned off.
+  const isMultiCurrencyTrip = groupMultiCurrency && !fromFund && !sportShown;
+  const hasEditableExistingFx = isEdit && Boolean(existingFx) && !fromFund && !sportShown;
+  const fxCurrency = isForeignCurrencyCode(currency) && !fromFund && !sportShown ? currency : null;
+  const amountCurrency: CurrencyCode = fxCurrency ?? 'VND';
+
+  const parsedForeign = useMemo(
+    () => (fxCurrency ? parseForeignAmount(amountText, fxCurrency) : null),
+    [fxCurrency, amountText],
+  );
+  // What the expense comes to in VND: the locked bank total, else the foreign amount at the unit rate.
+  const fxVndTotal = useMemo(() => {
+    if (!fxCurrency || parsedForeign === null) return null;
+    if (fxRateMode === 'total' && lockedVndTotal !== null) return lockedVndTotal;
+    return fxRate === null ? null : convertForeignToVnd(parsedForeign, fxCurrency, fxRate);
+  }, [fxCurrency, parsedForeign, fxRateMode, lockedVndTotal, fxRate]);
+  const parsedAmount = useMemo(
+    () => (fxCurrency ? fxVndTotal : parseGroupAmount(amountText)),
+    [fxCurrency, fxVndTotal, amountText],
+  );
 
   // Who is in comes from the Split between sheet: one entry each, in group order. A blank exact-amount or percent box
   // is automatic (null), and core gives it an equal part of what the typed boxes leave.
@@ -630,12 +715,12 @@ function ExpenseFormContent({
     const resultEntries: SplitEntry[] = [];
     for (const person of formPeople) {
       if (!included.has(person.id)) continue;
-      const read = readSplitInput(mode, inputs?.[person.id] ?? '');
+      const read = readSplitInput(mode, inputs?.[person.id] ?? '', amountCurrency);
       if (read.ok) resultEntries.push({ participantId: person.id, value: read.value });
       else errors[person.id] = true;
     }
     return { entries: resultEntries, hasInvalidInput: Object.keys(errors).length > 0, inputErrors: errors };
-  }, [mode, included, adjustInputs, amountsInputs, percentInputs, sharesInputs, formPeople]);
+  }, [mode, included, adjustInputs, amountsInputs, percentInputs, sharesInputs, formPeople, amountCurrency]);
 
   const parsedCourt = useMemo(() => parseVnd(courtText) || 0, [courtText]);
   const parsedExtra = useMemo(() => (showExtra ? parseVnd(extraText) || 0 : 0), [showExtra, extraText]);
@@ -704,17 +789,32 @@ function ExpenseFormContent({
     return computeSportShares(sportTotal, sportRule, sportEntries);
   }, [sportSelected, sportTotal, sportRule, sportEntries]);
 
-  const splitResult = useMemo(() => {
+  // A foreign expense splits in its currency; core keeps the VND shares in step (they add up to the VND total).
+  const fxSplit = useMemo(() => {
+    if (sportSelected || !fxCurrency || parsedForeign === null || fxVndTotal === null) return null;
+    return computeFxShares(fxVndTotal, parsedForeign, mode, entries);
+  }, [sportSelected, fxCurrency, parsedForeign, fxVndTotal, mode, entries]);
+
+  const splitResult = useMemo((): SplitResult | null => {
     if (sportSelected) return null;
+    if (fxCurrency) {
+      if (!fxSplit) return null;
+      return fxSplit.ok ? { ok: true, shares: fxSplit.vndShares } : fxSplit;
+    }
     if (parsedAmount === null) return null;
     return computeShares(parsedAmount, mode, entries);
-  }, [sportSelected, parsedAmount, mode, entries]);
+  }, [sportSelected, fxCurrency, fxSplit, parsedAmount, mode, entries]);
+
+  // The split in the paid currency (what the boxes, caption and rows show first on a foreign expense).
+  const fxResult: SplitResult | null = fxSplit ? (fxSplit.ok ? { ok: true, shares: fxSplit.fxShares } : fxSplit) : null;
 
   const autoEntries = entries.filter((e) => e.value === null);
   const autoCount = autoEntries.length;
   const autoName = autoCount === 1 ? (formPeople.find((p) => p.id === autoEntries[0]!.participantId)?.name ?? '') : '';
   const assigned = entries.reduce((sum, e) => sum + (e.value ?? 0), 0);
-  const caption = splitCaption(t, mode, entries.length, splitResult, parsedAmount, assigned, autoCount, autoName);
+  const caption = fxCurrency
+    ? splitCaption(t, mode, entries.length, fxResult, parsedForeign, assigned, autoCount, autoName, (a) => formatMoneyCode(a, fxCurrency))
+    : splitCaption(t, mode, entries.length, splitResult, parsedAmount, assigned, autoCount, autoName);
   const recent = useMemo(
     () => recentGroups(view.expenses, formPeople, included, expenseId),
     [view.expenses, formPeople, included, expenseId],
@@ -725,8 +825,9 @@ function ExpenseFormContent({
   function placeholderFor(personId: string): string {
     switch (mode) {
       case 'amounts': {
-        const share = splitResult?.ok ? splitResult.shares.find((s) => s.participantId === personId)?.amount : undefined;
-        return share === undefined ? '0' : fromEntryValue('amounts', share);
+        const result = fxCurrency ? fxResult : splitResult;
+        const share = result?.ok ? result.shares.find((s) => s.participantId === personId)?.amount : undefined;
+        return share === undefined ? '0' : fromEntryValue('amounts', share, amountCurrency);
       }
       case 'percent':
         return autoCount > 0 && assigned < 10000 ? fromEntryValue('percent', Math.round((10000 - assigned) / autoCount)) : '0';
@@ -757,6 +858,13 @@ function ExpenseFormContent({
     }
     if (splitResult?.ok) {
       for (const s of splitResult.shares) map.set(s.participantId, s.amount);
+    } else if (mode === 'amounts' && fxCurrency) {
+      // Typed in the paid currency: shown in VND at the expense's own rate.
+      if (parsedForeign !== null && parsedAmount !== null) {
+        for (const e of entries) {
+          if (e.value !== null) map.set(e.participantId, Math.round((e.value * parsedAmount) / parsedForeign));
+        }
+      }
     } else if (mode === 'amounts') {
       for (const e of entries) if (e.value !== null) map.set(e.participantId, e.value);
     } else if (mode === 'percent' && parsedAmount !== null) {
@@ -767,18 +875,27 @@ function ExpenseFormContent({
       }
     }
     return map;
-  }, [sportSelected, sportResult, splitResult, mode, entries, parsedAmount]);
+  }, [sportSelected, sportResult, splitResult, mode, entries, parsedAmount, fxCurrency, parsedForeign]);
+
+  // On a foreign expense each row also shows its share in the paid currency, following the boxes the same way.
+  const liveFxShares = useMemo(() => {
+    const map = new Map<string, number>();
+    if (sportSelected || !fxCurrency) return map;
+    if (fxResult?.ok) {
+      for (const s of fxResult.shares) map.set(s.participantId, s.amount);
+    } else if (mode === 'amounts') {
+      for (const e of entries) if (e.value !== null) map.set(e.participantId, e.value);
+    } else if (mode === 'percent' && parsedForeign !== null) {
+      for (const e of entries) {
+        if (e.value === null) continue;
+        const share = Math.round((parsedForeign * e.value) / 10000);
+        if (Number.isSafeInteger(share)) map.set(e.participantId, share);
+      }
+    }
+    return map;
+  }, [sportSelected, fxCurrency, fxResult, mode, entries, parsedForeign]);
 
   const isDescriptionValid = description.trim().length > 0;
-  // A payer who left while the form was open is not offered any more, nor the fund to someone who stopped being an
-  // admin: the form asks who paid instead.
-  const payer =
-    payerId === FUND_PAYER
-      ? (offerFund ? FUND_PAYER : '')
-      : formPeople.some((p) => p.id === payerId) ? payerId : '';
-  const fromFund = payer === FUND_PAYER;
-  // Paid from the fund there is nothing to split: the sport cost card gives way to the plain Amount field.
-  const sportShown = sportSelected && !fromFund;
   // Admin-only scores (403 for others → no data, no pill); the turnout card reads the same cached query.
   const attendance = useAttendance(tripId, { enabled: isPlanningMode && sportShown });
   const backIds = useMemo(
@@ -1117,6 +1234,10 @@ function ExpenseFormContent({
           payerId,
           mode,
           entries,
+          // The amount stays exact VND; the paid currency, its amount and rate ride along.
+          ...(fxCurrency && parsedForeign !== null && fxRate !== null
+            ? { fx: { currency: fxCurrency, amount: parsedForeign, rate: fxRate, rateMode: fxRateMode, rateSource: fxRateSource } }
+            : {}),
         };
 
         if (isEdit && expenseId) {
@@ -1137,6 +1258,36 @@ function ExpenseFormContent({
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  /** Typing a new amount releases a locked bank total: the VND follows the unit rate again. */
+  function changeAmountText(next: string) {
+    setAmountText(next);
+    if (fxRateMode === 'total') {
+      setFxRateMode('rate');
+      setLockedVndTotal(null);
+      if (fxCurrency) setFxLockReleased(true);
+    }
+  }
+
+  function applyCurrencyRate(next: CurrencyRateResult) {
+    setFxLockReleased(false);
+    if (next.currency === 'VND') {
+      // Back in VND the amount box holds the VND it came to, as the strip showed it.
+      if (fxCurrency && fxVndTotal !== null) setAmountText(fromEntryValue('amounts', fxVndTotal));
+      setCurrency('VND');
+      setFxRate(null);
+      setFxRateMode('rate');
+      setFxRateSource('manual');
+      setLockedVndTotal(null);
+      return;
+    }
+    // Typed digits stay as they are in the new currency.
+    setCurrency(next.currency);
+    setFxRate(next.rate);
+    setFxRateMode(next.rateMode);
+    setFxRateSource(next.rateSource);
+    setLockedVndTotal(next.rateMode === 'total' ? next.lockedVndTotal : null);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -1689,15 +1840,44 @@ function ExpenseFormContent({
               <AmountField
                 label={t('expenseForm.amount')}
                 value={amountText}
-                currency="VND"
+                currency={amountCurrency}
                 tone="neutral"
                 inputId="expense-amount"
-                parseValue={parseGroupAmount}
-                sanitizeValue={sanitizeGroupAmount}
+                parseValue={fxCurrency ? (text) => parseForeignAmount(text, fxCurrency) : parseGroupAmount}
+                sanitizeValue={fxCurrency ? (raw) => sanitizeForeignAmount(raw, fxCurrency) : sanitizeGroupAmount}
                 testId="amount-display"
                 inputTestId="amount-input"
-                onChange={(next) => setAmountText(next)}
+                onChange={changeAmountText}
+                onCurrencyClick={isMultiCurrencyTrip ? () => setFxSheet('currency') : undefined}
+                currencyDisabled={isSubmitting}
+                currencyLabel={t('fx.form.currencyButton', { currency: `${amountCurrency} ${CURRENCIES[amountCurrency].symbol}` })}
               />
+              {fxCurrency ? (
+                <>
+                  <FxRateStrip
+                    currency={fxCurrency}
+                    rate={fxRate}
+                    vndTotal={fxVndTotal}
+                    bankTotal={fxRateMode === 'total' && lockedVndTotal !== null}
+                    disabled={isSubmitting}
+                    onClick={() => setFxSheet('rate')}
+                  />
+                  <p data-testid="fx-lock-released" role="status" className={cn(fxLockReleased ? 'm-0 px-1 text-sm text-muted-foreground' : 'sr-only')}>
+                    {fxLockReleased ? t('fx.form.lockReleased') : null}
+                  </p>
+                  {amountText.trim() !== '' && parsedForeign === null && (
+                    <div id="expense-amount-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
+                      {t('fx.amountInvalid')}
+                    </div>
+                  )}
+                  {parsedForeign !== null && fxRate !== null && fxVndTotal === null && (
+                    <div data-testid="fx-over-limit" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
+                      {t('fx.form.overLimit')}
+                    </div>
+                  )}
+                </>
+              ) : (
+              <>
               {parsedAmount !== null && (
                 <div className={cn('fsl-amount-preview px-1 text-sm font-semibold tabular-nums text-muted-foreground')}>
                   {formatVnd(parsedAmount)}
@@ -1719,6 +1899,8 @@ function ExpenseFormContent({
                   onSelect={(next) => setAmountText(next)}
                   chipClassName="border border-border"
                 />
+              )}
+              </>
               )}
             </div>
           )}
@@ -1888,7 +2070,14 @@ function ExpenseFormContent({
                   </div>
                 </div>
               ) : !isPlanningMode ? (
-                <p className={cn('fsl-split-caption m-0 text-sm leading-snug text-muted-foreground tabular-nums')}>{caption}</p>
+                <>
+                  <p className={cn('fsl-split-caption m-0 text-sm leading-snug text-muted-foreground tabular-nums')}>{caption}</p>
+                  {fxCurrency && (mode === 'amounts' || mode === 'adjust') && (
+                    <p className={cn('fsl-split-currency-hint m-0 text-sm leading-snug text-muted-foreground')}>
+                      {t('fx.splitCurrencyHint', { code: fxCurrency })}
+                    </p>
+                  )}
+                </>
               ) : null}
 
               {sportSelected && !isPlanningMode && sportResult && !sportResult.ok && (
@@ -1900,6 +2089,7 @@ function ExpenseFormContent({
               <div className={cn('fsl-card rounded-xl bg-card border border-border overflow-hidden')}>
                 {formPeople.filter((person) => included.has(person.id)).map((person) => {
                   const shareAmount = liveShares.get(person.id);
+                  const fxShareAmount = liveFxShares.get(person.id);
                   const isInputInvalid = Boolean(inputErrors[person.id]);
 
                   if (sportSelected) {
@@ -2284,10 +2474,21 @@ function ExpenseFormContent({
                         </div>
                       )}
 
-                      {shareAmount !== undefined && (
-                        <span className={cn('fsl-split-row__share font-semibold tabular-nums text-right whitespace-nowrap text-base text-foreground min-w-16')}>
-                          {displayShare(shareAmount)}
-                        </span>
+                      {fxCurrency ? (
+                        fxShareAmount !== undefined && (
+                          <span className={cn('fsl-split-row__share flex flex-col items-end tabular-nums text-right whitespace-nowrap min-w-16')}>
+                            <span className="font-semibold text-base text-foreground">{formatMoneyCode(fxShareAmount, fxCurrency)}</span>
+                            {shareAmount !== undefined && (
+                              <span className="text-xs font-medium text-muted-foreground">{`≈ ${displayShare(shareAmount)}`}</span>
+                            )}
+                          </span>
+                        )
+                      ) : (
+                        shareAmount !== undefined && (
+                          <span className={cn('fsl-split-row__share font-semibold tabular-nums text-right whitespace-nowrap text-base text-foreground min-w-16')}>
+                            {displayShare(shareAmount)}
+                          </span>
+                        )
                       )}
                     </div>
                   );
@@ -2324,6 +2525,25 @@ function ExpenseFormContent({
             </p>
           )}
         </form>
+
+        {(isMultiCurrencyTrip || hasEditableExistingFx) && (
+          <CurrencyRateSheet
+            open={fxSheet !== null}
+            initialStep={fxSheet ?? 'currency'}
+            onClose={() => setFxSheet(null)}
+            tripId={tripId}
+            currency={amountCurrency}
+            foreignMinor={parsedForeign}
+            amountText={amountText}
+            rate={fxRate}
+            rateMode={fxRateMode}
+            rateSource={fxRateSource}
+            lockedVndTotal={lockedVndTotal}
+            fxContext={view.fxContext}
+            lockedToExistingCurrency={!isMultiCurrencyTrip && hasEditableExistingFx}
+            onApply={applyCurrencyRate}
+          />
+        )}
 
         <DanhMucSheet
           open={categorySheetOpen}

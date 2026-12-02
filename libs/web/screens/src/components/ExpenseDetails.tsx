@@ -37,6 +37,7 @@ import { sportBillCalc } from '../lib/sportBill';
 import { usePlatform } from '@cc/web-platform';
 import { ExpenseHistoryList } from './ExpenseHistoryList';
 import { ExpenseBillShare, canShareExpenseBill } from './ExpenseBillShare';
+import { fxRateText } from './FxRateStrip';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -146,6 +147,8 @@ export function ExpenseDetails({
 
   const status = STATUS[e.status];
   const fromFund = isFundPaid(e);
+  // A foreign expense leads with what was paid; the VND it settles in sits under it.
+  const fx = isPlanning || fromFund ? undefined : e.meta?.fx;
 
   const whoText = (id: string) => (id === view.me.participantId ? t('trip.you') : nameOf(view, id));
 
@@ -320,6 +323,11 @@ export function ExpenseDetails({
             </span>
           )}
         </div>
+      ) : fx ? (
+        <div className="fsl-details__fx flex flex-col gap-0.5">
+          <Amount value={fx.amount} currency={fx.currency} currencyDisplay="code" size="xl" className="text-3xl font-bold tabular-nums" />
+          <Amount value={e.amount} approximate={fx.rateMode !== 'total'} size="sm" className="font-normal text-muted-foreground" />
+        </div>
       ) : (
         <Amount value={e.amount} size="xl" className="text-3xl font-bold tabular-nums" />
       )}
@@ -400,6 +408,14 @@ export function ExpenseDetails({
           <div className="fsl-details__fact flex items-center justify-between gap-3 px-4 py-3 min-h-11">
             <dt className="text-sm text-muted-foreground">{t('details.paidBy')}</dt>
             <dd className="text-sm font-medium text-foreground text-right m-0">{fromFund ? t('fund.title') : whoText(e.payerId)}</dd>
+          </div>
+        )}
+        {fx && (
+          <div className="fsl-details__fact fsl-details__fact--rate flex items-center justify-between gap-3 px-4 py-3 min-h-11">
+            <dt className="text-sm text-muted-foreground">{t('fx.rateFactLabel')}</dt>
+            <dd className="text-sm font-medium text-foreground text-right m-0 tabular-nums">
+              {fxRateText(t, fx.currency, fx.rate)}
+            </dd>
           </div>
         )}
         <div className="fsl-details__fact flex items-center justify-between gap-3 px-4 py-3 min-h-11">
@@ -525,7 +541,19 @@ export function ExpenseDetails({
                 {view.people.find((p) => p.id === s.participantId)?.status === 'left' && (
                   <Pill tone="neutral">{t('people.leftBadge')}</Pill>
                 )}
-                <Amount value={shareVal} className="font-semibold tabular-nums text-right" />
+                {fx ? (
+                  <span className="fsl-details__share-fx flex flex-col items-end">
+                    <Amount
+                      value={fx.shares.find((x) => x.participantId === s.participantId)?.amount ?? 0}
+                      currency={fx.currency}
+                      currencyDisplay="code"
+                      className="font-semibold tabular-nums text-right"
+                    />
+                    <Amount value={shareVal} approximate={fx.rateMode !== 'total' || shareVal !== s.amount} size="sm" className="text-xs font-normal text-muted-foreground" />
+                  </span>
+                ) : (
+                  <Amount value={shareVal} className="font-semibold tabular-nums text-right" />
+                )}
               </li>
             );
           })}

@@ -9,6 +9,7 @@ import { testLoginRoutes } from './auth/testLogin';
 import { deviceMiddleware } from '@cc/api-auth/device';
 import { accessRoutes } from './access/routes';
 import { tripRoutes } from './trips/routes';
+import { exchangeRateRoutes, type FxFetchFn } from './trips/exchangeRates';
 import { locationRoutes } from './trips/locations';
 import { participantRoutes } from './participants/routes';
 import { joinRoutes } from './participants/join';
@@ -38,7 +39,7 @@ import { pushRoutes } from './notifications/push/routes';
 import { adminNotificationRoutes } from './notifications/adminRoutes';
 import { captureRoutes } from './capture/routes';
 
-export function createApp(): Hono<AppBindings> {
+export function createApp(opts?: { fxFetch?: FxFetchFn }): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
   app.onError((err) => errorResponse(err));
@@ -57,6 +58,7 @@ export function createApp(): Hono<AppBindings> {
   app.route('/api', testLoginRoutes());
   app.route('/api', accessRoutes());
   app.route('/api', tripRoutes());
+  app.route('/api', exchangeRateRoutes(opts?.fxFetch));
   app.route('/api', locationRoutes());
   app.route('/api', participantRoutes());
   app.route('/api', joinRoutes());

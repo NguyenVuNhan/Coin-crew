@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ExpenseHistoryItem, ExpenseView, TripView } from '@cc/core';
-import { can, formatVnd, isFundPaid, isPlanningExpense } from '@cc/core';
+import { can, formatMoneyCode, formatVnd, isFundPaid, isPlanningExpense } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '@cc/web-i18n';
 import { useTrip } from '../lib/tripBase';
@@ -23,7 +23,9 @@ function isSameState(item: ExpenseHistoryItem, current: ExpenseView): boolean {
     item.description !== current.description ||
     item.payerId !== current.payerId ||
     item.spentOn !== current.spentOn ||
-    JSON.stringify(item.meta?.sport ?? null) !== JSON.stringify(current.meta?.sport ?? null)
+    JSON.stringify(item.meta?.sport ?? null) !== JSON.stringify(current.meta?.sport ?? null) ||
+    // Same VND, other currency or rate: still a different version.
+    JSON.stringify(item.meta?.fx ?? null) !== JSON.stringify(current.meta?.fx ?? null)
   ) {
     return false;
   }
@@ -81,8 +83,13 @@ export function ExpenseHistoryList({ view, expense }: ExpenseHistoryListProps) {
       {rollbackMutation.error && <InlineError error={rollbackMutation.error} />}
       <ul className="fsl-history__list divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {expense.history.map((item) => {
+          const fx = item.meta?.fx;
+          const shareText = (participantId: string, amount: number) => {
+            const fxShare = fx?.shares.find((x) => x.participantId === participantId);
+            return fx && fxShare ? formatMoneyCode(fxShare.amount, fx.currency) : formatVnd(amount);
+          };
           const sharesSummary = (item.shares ?? [])
-            .map((s) => `${nameOf(view, s.participantId)}: ${formatVnd(s.amount)}`)
+            .map((s) => `${nameOf(view, s.participantId)}: ${shareText(s.participantId, s.amount)}`)
             .join(' · ');
           const dateStr = item.createdAt ? item.createdAt.slice(0, 10) : '';
           const editedBy = t('expense.editedBy', {
@@ -100,7 +107,14 @@ export function ExpenseHistoryList({ view, expense }: ExpenseHistoryListProps) {
               <div className="fsl-history-item__content flex min-w-0 flex-1 flex-col gap-1">
                 <div className="fsl-history-item__row flex items-baseline justify-between gap-2">
                   <span className="fsl-history-item__desc text-sm font-medium text-foreground [overflow-wrap:anywhere]">{item.description}</span>
-                  <span className="fsl-history-item__amount whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">{formatVnd(item.amount)}</span>
+                  {fx ? (
+                    <span className="fsl-history-item__amount flex shrink-0 flex-col items-end tabular-nums">
+                      <span className="whitespace-nowrap text-sm font-semibold text-foreground">{formatMoneyCode(fx.amount, fx.currency)}</span>
+                      <span className="whitespace-nowrap text-xs text-muted-foreground">{fx.rateMode === 'total' ? formatVnd(item.amount) : `≈ ${formatVnd(item.amount)}`}</span>
+                    </span>
+                  ) : (
+                    <span className="fsl-history-item__amount whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">{formatVnd(item.amount)}</span>
+                  )}
                 </div>
                 <div className="fsl-history-item__meta flex items-center gap-1 text-xs text-muted-foreground">
                   {/* A fund-paid version names the admin who recorded it, never shown as the payer (spec §4.2). */}

@@ -14,6 +14,8 @@ import type {
   RatingsView,
   SplitMode,
   Transfer,
+  TripFxContext,
+  TripFxRateEntry,
   TripListItem,
   TripLocationView,
   TripView,
@@ -139,17 +141,73 @@ export function myBalanceIn(
 
 /** True when a saved view has every field the current snapshot has (older views get rebuilt once). */
 function hasCurrentFields(view: TripSnapshot): boolean {
-  // Views cached before the group fund, player ratings, trip locations, or expense categoryKey/note lack those fields.
+  // Views cached before the group fund, player ratings, trip locations, expense categoryKey/note, or multi-currency lack those fields.
+  const needsFxContext =
+    view.trip?.preset === 'trip' &&
+    (view.trip.multiCurrency === true || view.expenses.some((e) => Boolean(e.meta?.fx)));
   return (
     'fund' in view &&
     'ratings' in view &&
     'locations' in view &&
+    Boolean(view.trip) &&
+    'multiCurrency' in view.trip &&
+    (!needsFxContext || 'fxContext' in view) &&
     (view.expenses.length === 0 || ('categoryKey' in view.expenses[0]! && 'note' in view.expenses[0]!))
   );
 }
 
 function expenseMeta(metaJson: string | null): ExpenseView['meta'] {
   return metaJson ? (JSON.parse(metaJson) as ExpenseView['meta']) : null;
+}
+
+function earliestExpenseCreatedAt(expense: ExpenseView): string {
+  let earliest = expense.createdAt ?? '';
+  for (const item of expense.history ?? []) {
+    if (!earliest || (item.createdAt && item.createdAt < earliest)) {
+      earliest = item.createdAt;
+    }
+  }
+  return earliest;
+}
+
+function compareDesc(a: string, b: string): number {
+  return b < a ? -1 : b > a ? 1 : 0;
+}
+
+/** Derive group multi-currency context in memory without extra D1 queries. */
+function buildFxContext(
+  trip: TripRow,
+  people: PersonView[],
+  expenses: ExpenseView[],
+): TripFxContext | undefined {
+  if (trip.preset !== 'trip') return undefined;
+  const hasAnyFx = expenses.some((e) => Boolean(e.meta?.fx));
+  if (trip.multiCurrency !== 1 && !hasAnyFx) return undefined;
+
+  const personNameMap = new Map(people.map((p) => [p.id, p.name]));
+  const approved = expenses
+    .filter((e) => e.status === 'approved')
+    .map((e) => ({ expense: e, originCreatedAt: earliestExpenseCreatedAt(e) }))
+    .sort(
+      (a, b) =>
+        compareDesc(a.originCreatedAt, b.originCreatedAt) ||
+        compareDesc(a.expense.createdAt ?? '', b.expense.createdAt ?? '') ||
+        compareDesc(a.expense.id, b.expense.id),
+    );
+
+  const lastCurrency = approved[0]?.expense.meta?.fx?.currency ?? 'VND';
+  const rates: Record<string, TripFxRateEntry> = {};
+  for (const { expense, originCreatedAt } of approved) {
+    const fx = expense.meta?.fx;
+    if (!fx || Object.prototype.hasOwnProperty.call(rates, fx.currency)) continue;
+    rates[fx.currency] = {
+      rate: fx.rate,
+      updatedAt: expense.createdAt ?? originCreatedAt,
+      updatedByName: personNameMap.get(expense.createdById) ?? '',
+    };
+  }
+
+  return { lastCurrency, rates };
 }
 
 export async function buildSnapshot(
@@ -478,12 +536,15 @@ export async function buildSnapshot(
     notes: r.notes ?? null,
   }));
 
+  const fxContext = buildFxContext(trip, people, expenseViews);
+
   return {
     trip: {
       id: trip.id,
       name: trip.name,
       preset: (trip.preset as 'trip' | 'sport') ?? 'trip',
       currency: 'VND',
+      multiCurrency: trip.multiCurrency === 1,
       fewestTransfers: trip.fewestTransfers === 1,
       roundTransfers: trip.roundTransfers === 1,
       ratingsEnabled: trip.ratingsEnabled === 1,
@@ -502,6 +563,7 @@ export async function buildSnapshot(
     fund,
     ratings,
     locations,
+    ...(fxContext ? { fxContext } : {}),
   };
 }
 
