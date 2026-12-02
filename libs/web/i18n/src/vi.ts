@@ -2428,7 +2428,13 @@ export const vi: Record<MessageKey, string> = {
   'fx.switchToWallet': 'Dùng {code}', // REVIEW
   'fx.usedBefore': 'Đã dùng trước đây', // REVIEW
   'fx.originLast': 'Tỷ giá lần trước của bạn', // REVIEW
+  'fx.ageToday': 'hôm nay', // REVIEW
+  'fx.ageDays': '{n} ngày trước', // REVIEW
+  'fx.ageMonths': '{n} tháng trước', // REVIEW
+  'fx.needRate': 'Nhập tỷ giá {code} để lưu.', // REVIEW
+  'fx.rateFarOff': 'Tỷ giá này khác xa mức thường gặp {rate}. Kiểm tra lại chiều quy đổi.', // REVIEW
   'fx.ratePairSummary': '1 {left} = {rate} {right}', // REVIEW
+  'fx.ratePairApproxSummary': '1 {left} ≈ {rate} {right}', // REVIEW
   'fx.rateFactLabel': 'Tỷ giá', // REVIEW
   'fx.rateSummary': '1 {code} = {rate}', // REVIEW
   'fx.rateApproxSummary': '1 {code} ≈ {rate}', // REVIEW

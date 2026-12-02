@@ -1089,9 +1089,17 @@ export function EntryPage(): JSX.Element {
   });
   const fxRateProvider = useMemo<CurrencyRateProvider>(() => {
     const rawRates = fxLastRatesQuery.data?.rates ?? {};
-    const remembered: Record<string, { rate: number }> = {};
+    const remembered: Record<string, { rate: number; label?: string }> = {};
     for (const [code, item] of Object.entries(rawRates)) {
-      remembered[code] = { rate: item.rate };
+      const ms = Date.parse(item.at);
+      let label: string | undefined;
+      if (Number.isFinite(ms)) {
+        const days = Math.floor((Date.now() - ms) / 86_400_000);
+        if (days <= 0) label = t('fx.ageToday');
+        else if (days >= 60) label = t('fx.ageMonths', { n: Math.floor(days / 30) });
+        else label = t('fx.ageDays', { n: days });
+      }
+      remembered[code] = label ? { rate: item.rate, label } : { rate: item.rate };
     }
     return {
       remembered,
@@ -1100,7 +1108,7 @@ export function EntryPage(): JSX.Element {
       fetchOnline: (from) =>
         fetchPairRate(from, walletCurrency).then((r) => ({ rate: r.rate, stale: r.stale })),
     };
-  }, [fxLastRatesQuery.data, walletCurrency]);
+  }, [fxLastRatesQuery.data, walletCurrency, t]);
 
   const handleApplyCurrencyRate = useCallback(
     (result: CurrencyRateResult) => {
@@ -2172,7 +2180,8 @@ export function EntryPage(): JSX.Element {
       let fxInput: ReturnType<typeof fx.toInput> = null;
       if (isForeignEntry) {
         if (fx.rate === null) {
-          setValidationError(ownError(t('fx.setRate')));
+          setValidationError(ownError(t('fx.needRate', { code: fx.currency ?? walletCurrency })));
+          fx.openSheet('rate');
           return;
         }
         const converted = fx.convert(rawPrimaryMinor, selectedWallet.currency);

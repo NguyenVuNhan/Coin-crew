@@ -6,6 +6,89 @@ import { computeShares, distributeWeighted, type SplitEntry, type SplitError, ty
 export const MAX_EXCHANGE_RATE = 1_000_000_000;
 
 /**
+ * Rough units per 1 USD (mid-2026) used to pick a stable display direction for non-VND currency
+ * pairs — the stronger currency (fewer units per USD) always sits on the left (`1 LEFT = … RIGHT`),
+ * even before an online or remembered rate is loaded.
+ */
+export const APPROX_UNITS_PER_USD: Partial<Record<CurrencyCode, number>> = {
+  // Popular / Pinned
+  VND: 25_500,
+  USD: 1,
+  USDT: 1,
+  USDC: 1,
+  EUR: 0.92,
+  JPY: 152,
+  GBP: 0.78,
+  SGD: 1.34,
+  AUD: 1.54,
+  KRW: 1_380,
+  CNY: 7.22,
+  THB: 34.5,
+
+  // Asia-Pacific
+  TWD: 32.2,
+  HKD: 7.8,
+  MYR: 4.45,
+  IDR: 16_000,
+  PHP: 57.5,
+  INR: 84.5,
+  NZD: 1.68,
+  KHR: 4_060,
+  LAK: 22_000,
+  MMK: 2_100,
+  BND: 1.34,
+  MOP: 8.03,
+  PKR: 278,
+  BDT: 120,
+  LKR: 295,
+  NPR: 135,
+
+  // Americas & Europe
+  CAD: 1.38,
+  CHF: 0.88,
+  SEK: 10.6,
+  NOK: 10.9,
+  DKK: 6.86,
+  PLN: 4.02,
+  CZK: 23.4,
+  HUF: 372,
+  RON: 4.58,
+  ISK: 138,
+  RUB: 96,
+  UAH: 41.5,
+  TRY: 35,
+  BRL: 5.8,
+  MXN: 20,
+  ARS: 1_020,
+  CLP: 960,
+  COP: 4_350,
+
+  // Middle East, Africa & Additional Stablecoins
+  AED: 3.67,
+  SAR: 3.75,
+  QAR: 3.64,
+  ILS: 3.7,
+  ZAR: 18.2,
+  EGP: 49.5,
+  NGN: 1_650,
+  DAI: 1,
+  EURC: 0.92,
+};
+
+/**
+ * Return the currency that belongs on the left of `1 <left> = … <right>`: the stronger currency
+ * (fewer units per USD in `APPROX_UNITS_PER_USD`), falling back to `from` when either code is missing.
+ */
+export function fxDisplayLeft(from: CurrencyCode, to: CurrencyCode): CurrencyCode {
+  const fromUnits = APPROX_UNITS_PER_USD[from];
+  const toUnits = APPROX_UNITS_PER_USD[to];
+  if (fromUnits !== undefined && toUnits !== undefined) {
+    return fromUnits <= toUnits ? from : to;
+  }
+  return from;
+}
+
+/**
  * Return true when `x` is a supported currency code other than `'VND'`.
  */
 export function isForeignCurrencyCode(x: unknown): x is ForeignCurrencyCode {
@@ -121,17 +204,22 @@ function formatDisplayRate4(value: number): string {
 /**
  * Format a stored pair rate (`to` per 1 `from`) for display.
  * When `to === 'VND'`, keeps the `1 <from> = <vnd>₫` orientation and `#167` formatting.
- * Otherwise picks the `>= 1` direction and formats up to 4 decimals in Vietnamese style.
+ * Otherwise uses `fxDisplayLeft(from, to)` (falling back to `rate >= 1` when either code is missing
+ * from `APPROX_UNITS_PER_USD`) and formats up to 4 decimals in Vietnamese style.
  */
 export function fxRateDisplay(rate: number, from: CurrencyCode, to: CurrencyCode): FxRateDisplay {
   if (!Number.isFinite(rate) || rate <= 0) {
-    return { left: from, right: to, value: 0, text: to === 'VND' ? '0₫' : '0' };
+    const left = to === 'VND' ? from : fxDisplayLeft(from, to);
+    const right = left === from ? to : from;
+    return { left, right, value: 0, text: to === 'VND' ? '0₫' : '0' };
   }
   if (to === 'VND') {
     return { left: from, right: 'VND', value: rate, text: formatExchangeRate(rate) };
   }
-  const forward = rate >= 1;
-  const left = forward ? from : to;
+  const hasApprox =
+    APPROX_UNITS_PER_USD[from] !== undefined && APPROX_UNITS_PER_USD[to] !== undefined;
+  const left = hasApprox ? fxDisplayLeft(from, to) : rate >= 1 ? from : to;
+  const forward = left === from;
   const right = forward ? to : from;
   const raw = forward ? rate : 1 / rate;
   const value = Math.round(raw * 10_000) / 10_000;

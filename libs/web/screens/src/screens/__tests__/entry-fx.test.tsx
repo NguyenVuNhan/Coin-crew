@@ -549,7 +549,8 @@ describe('EntryPage foreign currency (FX)', () => {
 
     await user.click(screen.getByTestId('entry-save-btn'));
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    // The save is refused with a reason and the rate step opens so the rate can be entered.
+    expect(await screen.findByTestId('fx-unit-rate-input')).toBeInTheDocument();
     expect(patchCalled).toBe(false);
   });
 

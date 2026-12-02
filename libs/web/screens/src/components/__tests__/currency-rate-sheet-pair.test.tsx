@@ -268,7 +268,7 @@ describe('FxRateStrip pair mode', () => {
     );
     const strip = screen.getByTestId('fx-rate-strip');
     expect(strip).toHaveTextContent('≈ 16,61 $');
-    expect(strip).toHaveTextContent('1 USD = 7,2239 CNY');
+    expect(strip).toHaveTextContent('1 USD ≈ 7,2239 CNY');
   });
 
   it('shows exact bank total without ≈ for non-VND target', () => {
@@ -285,6 +285,6 @@ describe('FxRateStrip pair mode', () => {
     const strip = screen.getByTestId('fx-rate-strip');
     expect(strip).toHaveTextContent('Card total 16,61 $');
     expect(strip).not.toHaveTextContent('≈ 16,61 $');
-    expect(strip).toHaveTextContent('1 USD = 7,2246 CNY');
+    expect(strip).toHaveTextContent('1 USD ≈ 7,2246 CNY');
   });
 });

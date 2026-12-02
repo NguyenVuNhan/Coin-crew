@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   assetQuantityLabel,
   formatMoney,
-  fxRateDisplay,
   type AssetView,
   type CategoryView,
   type EntryInput,
@@ -281,14 +280,13 @@ export function TransactionDetailContent({
     }
   };
 
-  const fxRateValue = fx
-    ? entry.currency === 'VND'
-      ? fxRateText(t, fx.currency, fx.rate)
-      : (() => {
-          const { left, right, text } = fxRateDisplay(fx.rate, fx.currency, entry.currency);
-          return t('fx.ratePairSummary', { left, rate: text, right });
-        })()
-    : null;
+  const fxRateBase = fx ? fxRateText(t, fx.currency, fx.rate, entry.currency) : null;
+  const fxRateValue =
+    fx && fxRateBase !== null
+      ? fx.rateMode === 'total'
+        ? `${fxRateBase} · ${t('fx.originBankTotal')}`
+        : fxRateBase
+      : null;
 
   const fxRateFactRow = fx && fxRateValue !== null && (
     <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
