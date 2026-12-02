@@ -2796,6 +2796,7 @@ export const en = {
   'loans.entryIncludeInReports': 'Include in reports',
   'loans.entrySavedSnack': 'Payment recorded',
   'loans.entryPickLoan': 'Pay loan',
+  'loans.entryClearLoan': 'Clear loan',
 
   'loans.compareTitle': 'Repayment plans',
   'loans.spareMonthly': 'Available each month',
