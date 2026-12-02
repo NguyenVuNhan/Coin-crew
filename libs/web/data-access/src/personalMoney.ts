@@ -5,8 +5,10 @@ import type {
   CategoriesResponse,
   CategoryView,
   CreateWalletInput,
+  CurrencyCode,
   EntriesResponse,
   EntryInput,
+  FxLastRatesResponse,
   GroupLinkView,
   GroupListQuery,
   GroupSettingsView,
@@ -34,6 +36,7 @@ export const PERSONAL_REPORT_KEY = ['me', 'personal', 'report'] as const;
 export const PERSONAL_BUDGETS_KEY = ['me', 'personal', 'budgets'] as const;
 export const PERSONAL_RECURRING_KEY = ['me', 'personal', 'recurring'] as const;
 export const PERSONAL_PLANNED_KEY = ['me', 'personal', 'planned'] as const;
+export const PERSONAL_FX_LAST_RATES_KEY = ['personal', 'fx', 'last-rates'] as const;
 
 const LAST_WALLET_STORAGE_KEY = 'cc.personal.lastWallet';
 
@@ -136,6 +139,7 @@ async function invalidateEntry(queryClient: QueryClient): Promise<void> {
     queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_PLANNED_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_RECURRING_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_FX_LAST_RATES_KEY }),
   ]);
 }
 
@@ -636,5 +640,18 @@ export function useSetAssetWallets() {
         { walletIds },
       ),
     onSuccess: () => invalidateVisibility(queryClient),
+  });
+}
+
+/** Remembered last-used exchange rates for foreign-currency entries converted to `to`. */
+export function useFxLastRates(to: CurrencyCode, opts?: { enabled?: boolean }) {
+  return useQuery<FxLastRatesResponse, ApiClientError>({
+    queryKey: [...PERSONAL_FX_LAST_RATES_KEY, to],
+    queryFn: () =>
+      apiFetch<FxLastRatesResponse>(
+        `/api/me/personal/fx/last-rates?to=${encodeURIComponent(to)}`,
+      ),
+    staleTime: 5 * 60 * 1000,
+    enabled: opts?.enabled ?? true,
   });
 }
