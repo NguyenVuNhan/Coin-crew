@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   assetQuantityLabel,
   formatMoney,
+  fxRateDisplay,
   type AssetView,
   type CategoryView,
   type EntryInput,
@@ -40,6 +41,7 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { formatEntryDayLabel } from '../components/EntryDateRow';
+import { fxRateText } from '../components/FxRateStrip';
 import { draftTitle } from '../components/PlannedItemCard';
 import { Screen } from '../components/Screen';
 import { TagInput } from '../components/TagInput';
@@ -136,6 +138,12 @@ export function TransactionDetailContent({
         ? `\u2212${formattedAmount}`
         : `+${formattedAmount}`;
 
+  const fx = !isTrade ? entry.fx : undefined;
+  const amountTone: 'neutral' | 'danger' | 'success' = isTransfer || isTrade
+    ? 'neutral'
+    : isExpense
+      ? 'danger'
+      : 'success';
   const amountToneClass = isTransfer || isTrade
     ? 'text-foreground'
     : isExpense
@@ -273,6 +281,27 @@ export function TransactionDetailContent({
     }
   };
 
+  const fxRateValue = fx
+    ? entry.currency === 'VND'
+      ? fxRateText(t, fx.currency, fx.rate)
+      : (() => {
+          const { left, right, text } = fxRateDisplay(fx.rate, fx.currency, entry.currency);
+          return t('fx.ratePairSummary', { left, rate: text, right });
+        })()
+    : null;
+
+  const fxRateFactRow = fx && fxRateValue !== null && (
+    <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+      <span className="text-muted-foreground">{t('fx.rateFactLabel')}</span>
+      <span
+        data-testid="tx-detail-fx-rate"
+        className="font-medium text-foreground tabular-nums text-right"
+      >
+        {fxRateValue}
+      </span>
+    </div>
+  );
+
   const dateLabel = formatEntryDayLabel(entry.date, t);
   const subtitleParts = [
     walletLine,
@@ -294,15 +323,45 @@ export function TransactionDetailContent({
             <Pill tone="neutral">{t('wallet.beforeStart')}</Pill>
           )}
         </div>
-        <span
-          data-testid="tx-detail-amount"
-          className={cn(
-            'text-sm font-semibold tabular-nums shrink-0',
-            amountToneClass,
-          )}
-        >
-          {signedText}
-        </span>
+        {fx ? (
+          <div
+            data-testid="tx-detail-amount"
+            className="fsl-tx-detail__fx flex flex-col items-end shrink-0"
+          >
+            <span
+              className={cn(
+                'inline-flex items-baseline text-sm font-semibold tabular-nums whitespace-nowrap',
+                amountToneClass,
+              )}
+            >
+              {!isTransfer && <span>{isExpense ? '\u2212' : '+'}</span>}
+              <Amount
+                value={Math.abs(fx.amount)}
+                currency={fx.currency}
+                currencyDisplay="code"
+                tone={amountTone}
+                size="sm"
+              />
+            </span>
+            <Amount
+              value={Math.abs(entry.amount)}
+              currency={entry.currency}
+              approximate={fx.rateMode !== 'total'}
+              size="sm"
+              className="text-xs font-normal text-muted-foreground"
+            />
+          </div>
+        ) : (
+          <span
+            data-testid="tx-detail-amount"
+            className={cn(
+              'text-sm font-semibold tabular-nums shrink-0',
+              amountToneClass,
+            )}
+          >
+            {signedText}
+          </span>
+        )}
       </div>
 
       {isStandardEntry ? (
@@ -409,6 +468,8 @@ export function TransactionDetailContent({
             )}
           </div>
 
+          {fxRateFactRow}
+
           <div>
             <button
               type="button"
@@ -509,6 +570,8 @@ export function TransactionDetailContent({
             <span className="text-muted-foreground">{t('personalEntry.wallet')}</span>
             <span className="font-medium text-foreground text-right">{walletLine}</span>
           </div>
+
+          {fxRateFactRow}
 
           <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
             <span className="text-muted-foreground">{t('personalEntry.date')}</span>
