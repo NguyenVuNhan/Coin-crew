@@ -31,6 +31,7 @@ import { allocationSettingsRoutes } from './allocationSettings';
 import { allocationPlansRoutes } from './allocationPlans';
 import { allocationRunRoutes } from './allocationRun';
 import { importRoutes } from './imports';
+import { contractLoanRoutes } from './contractLoans';
 
 export function personalRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -145,6 +146,7 @@ export function personalRoutes(): Hono<AppBindings> {
   app.route('/', allocationPlansRoutes());
   app.route('/', allocationRunRoutes());
   app.route('/', importRoutes());
+  app.route('/', contractLoanRoutes());
 
   return app;
 }
