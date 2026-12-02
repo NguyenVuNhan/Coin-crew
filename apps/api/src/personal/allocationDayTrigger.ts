@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
@@ -17,6 +17,10 @@ const PICK_LIMIT = 40;
  * Queues one `alloc_suggestion` planned item per allocation plan whose fixed day-of-month
  * trigger matches `now` (in VN time), for users with the personal area enabled (spec §15 L3).
  * Uses `ref_key = <planId>:day:<YYYY-MM-DD>` with `ON CONFLICT DO NOTHING` so it is queued once.
+ * Skips already-queued plans in SQL and orders by `plan_id` so >40 plans are not starved across ticks.
+ *
+ * §13 cost: 1 pick query + 1 batch of up to 40 inserts (<= 41 statements);
+ * reads <= 40 matching trigger rows (+ joined plan/settings/planned index lookups), writes <= 40 rows.
  */
 export async function runAllocDayTriggers(
   env: Env,
@@ -44,12 +48,25 @@ export async function runAllocDayTriggers(
       userPersonalSettings,
       eq(userPersonalSettings.userId, personalAllocPlanDayTriggers.userId),
     )
+    .leftJoin(
+      personalPlannedItems,
+      and(
+        eq(personalPlannedItems.userId, personalAllocPlanDayTriggers.userId),
+        eq(personalPlannedItems.kind, 'alloc_suggestion'),
+        eq(
+          personalPlannedItems.refKey,
+          sql`${personalAllocPlanDayTriggers.planId} || ':day:' || ${today}`,
+        ),
+      ),
+    )
     .where(
       and(
         eq(personalAllocPlanDayTriggers.day, day),
         eq(userPersonalSettings.enabled, 1),
+        isNull(personalPlannedItems.id),
       ),
     )
+    .orderBy(asc(personalAllocPlanDayTriggers.planId))
     .limit(PICK_LIMIT)
     .all();
 
