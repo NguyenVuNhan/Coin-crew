@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent, type JSX } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import type {
-  ContractLoanInput,
-  LoanInterestSchedule,
-  LoanPrincipalMode,
+import {
+  daysInMonth,
+  vnDate,
+  type ContractLoanInput,
+  type LoanInterestSchedule,
+  type LoanPrincipalMode,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import {
@@ -14,6 +16,7 @@ import {
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -23,24 +26,17 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { Screen } from '../components/Screen';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
+import { microToInput, parsePctToMicro } from '../components/loans/loanRates';
 
 type IntervalKind = LoanInterestSchedule['kind'];
 
-function todayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function parsePctToMicro(raw: string): number | null {
-  const cleaned = raw.trim().replace(',', '.');
-  if (!cleaned) return 0;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
-  return Math.round(n * 10_000);
-}
-
-function microToInput(micro: number): string {
-  const pct = micro / 10_000;
-  return Math.round(pct * 100) % 10 !== 0 ? pct.toFixed(2) : pct.toFixed(1);
+function isValidYearlyMmdd(mmdd: string): boolean {
+  const match = /^(\d{2})-(\d{2})$/.exec(mmdd);
+  if (!match) return false;
+  const month = Number(match[1]);
+  const day = Number(match[2]);
+  if (month < 1 || month > 12) return false;
+  return day >= 1 && day <= daysInMonth(2024, month);
 }
 
 export function LoanFormScreen(): JSX.Element {
@@ -63,7 +59,7 @@ export function LoanFormScreen(): JSX.Element {
   const [name, setName] = useState('');
   const [lender, setLender] = useState('');
   const [principalText, setPrincipalText] = useState('');
-  const [startDate, setStartDate] = useState(todayYmd);
+  const [startDate, setStartDate] = useState(() => vnDate(new Date()));
   const [endDate, setEndDate] = useState('');
   const [intervalKind, setIntervalKind] = useState<IntervalKind>('monthly');
   const [weeklyDay, setWeeklyDay] = useState('1');
@@ -82,6 +78,7 @@ export function LoanFormScreen(): JSX.Element {
   const [dayCount, setDayCount] = useState<'skip_first' | 'skip_last'>('skip_first');
   const [feeFreeText, setFeeFreeText] = useState('');
   const [minPrepayText, setMinPrepayText] = useState('');
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [hydratedId, setHydratedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -130,7 +127,7 @@ export function LoanFormScreen(): JSX.Element {
     }
     if (intervalKind === 'yearly') {
       const mmdd = yearlyMmdd.trim();
-      if (!/^\d{2}-\d{2}$/.test(mmdd)) return null;
+      if (!isValidYearlyMmdd(mmdd)) return null;
       return { kind: 'yearly', mmdd };
     }
     const dates = customDates
@@ -143,6 +140,10 @@ export function LoanFormScreen(): JSX.Element {
   };
 
   const interestSchedule = buildInterestSchedule();
+  const yearlyInvalid =
+    intervalKind === 'yearly' &&
+    yearlyMmdd.trim().length > 0 &&
+    !isValidYearlyMmdd(yearlyMmdd.trim());
   const canSave =
     name.trim().length > 0 &&
     parsedPrincipal !== null &&
@@ -367,11 +368,22 @@ export function LoanFormScreen(): JSX.Element {
               </Label>
               <Input
                 id="loan-yearly-mmdd"
+                data-testid="loan-yearly-mmdd"
                 value={yearlyMmdd}
                 onChange={(e) => setYearlyMmdd(e.target.value)}
                 placeholder="12-25"
+                aria-invalid={yearlyInvalid}
                 className="text-base min-h-11 rounded-xl tabular-nums"
               />
+              {yearlyInvalid && (
+                <p
+                  role="alert"
+                  data-testid="loan-yearly-error"
+                  className="m-0 text-xs text-danger"
+                >
+                  {t('loans.formInterestYearlyInvalid')}
+                </p>
+              )}
             </div>
           )}
           {intervalKind === 'dates' && (
@@ -582,16 +594,48 @@ export function LoanFormScreen(): JSX.Element {
         {isEdit && (
           <Button
             type="button"
-            variant="danger"
+            variant="ghost"
             block
             data-testid="loan-form-delete"
-            loading={deleteLoan.isPending}
-            onClick={handleDelete}
+            className="text-danger border border-danger/25 hover:bg-danger-soft"
+            onClick={() => setDeleteConfirmOpen(true)}
           >
             {t('loans.formDelete')}
           </Button>
         )}
       </form>
+
+      <Modal
+        open={deleteConfirmOpen}
+        onClose={() => setDeleteConfirmOpen(false)}
+        title={t('loans.formDelete')}
+      >
+        <div data-testid="loan-delete-modal" className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-muted-foreground">{t('loans.formDeleteConfirm')}</p>
+          {deleteLoan.error && <InlineError error={deleteLoan.error} />}
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="danger"
+              block
+              data-testid="loan-form-delete-confirm"
+              loading={deleteLoan.isPending}
+              onClick={handleDelete}
+            >
+              {t('loans.formDelete')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              block
+              data-testid="loan-form-delete-cancel"
+              onClick={() => setDeleteConfirmOpen(false)}
+            >
+              {t('loans.adoptConfirmCancel')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <WalletPickerSheet
         open={walletPickerOpen}

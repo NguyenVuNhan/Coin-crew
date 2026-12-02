@@ -1,6 +1,5 @@
 import type { JSX } from 'react';
 import { Link } from 'react-router';
-import type { ContractLoanRateView } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -10,6 +9,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { formatLoanRatePct, latestLoanRate } from './loanRates';
 
 export function formatLoanMonthYear(ymd: string | null | undefined): string {
   if (!ymd) return '—';
@@ -23,17 +23,6 @@ export function formatLoanDayMonth(ymd: string | null | undefined): string {
   const [, m, d] = ymd.split('-');
   if (!m || !d) return ymd;
   return `${d}/${m}`;
-}
-
-export function formatLoanRatePct(micro: number, lang: string): string {
-  const pct = micro / 10_000;
-  const fixed = Math.round(pct * 100) % 10 !== 0 ? pct.toFixed(2) : pct.toFixed(1);
-  return lang === 'vi' ? fixed.replace('.', ',') : fixed;
-}
-
-export function latestLoanRate(rates: ContractLoanRateView[]): ContractLoanRateView | null {
-  if (rates.length === 0) return null;
-  return rates.reduce((best, r) => (r.fromDate >= best.fromDate ? r : best), rates[0]!);
 }
 
 export function LoansSection(): JSX.Element {

@@ -23,9 +23,8 @@ import { Screen } from '../components/Screen';
 import {
   formatLoanDayMonth,
   formatLoanMonthYear,
-  formatLoanRatePct,
-  latestLoanRate,
 } from '../components/loans/LoansSection';
+import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates';
 import { LoanRateSheet } from '../components/loans/LoanRateSheet';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
 
