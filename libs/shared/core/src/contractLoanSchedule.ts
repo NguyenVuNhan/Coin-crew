@@ -37,7 +37,7 @@ function toMs(date: string): number {
   return Date.UTC(y, m - 1, d);
 }
 
-function diffDays(from: string, to: string): number {
+export function diffDays(from: string, to: string): number {
   return Math.max(0, Math.round((toMs(to) - toMs(from)) / DAY_MS));
 }
 
@@ -59,7 +59,7 @@ function loanMonthOn(startDate: string, date: string): number {
  * Find the constant integer annuity payment `P` over `periodDays` at `rateMicro`
  * that brings `balance` as close to 0 as possible on the final period.
  */
-function solveAnnuityPayment(
+export function solveAnnuityPayment(
   balance: number,
   periodDays: number[],
   rateMicro: number,

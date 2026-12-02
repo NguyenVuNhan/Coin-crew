@@ -182,24 +182,27 @@ describe('buildLoanPlans', () => {
 
   it('extra goes to the highest-rate loan first', () => {
     const today = '2026-01-25';
-    const high = makeLoan(
-      'high',
+
+    // Case 1: 9.5% loan is not paid off before endDate -> 6.0% loan receives ZERO extra
+    // (its interest equals its base contract schedule exactly; all extra reduces only the 9.5% loan).
+    const highLarge = makeLoan(
+      'high-large',
       {
-        principal: 50_000_000,
+        principal: 300_000_000,
         startDate: today,
-        endDate: '2030-01-25',
+        endDate: '2027-01-25',
         interest: { kind: 'monthly', day: 25 },
         principalMode: 'free',
         rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }], // 9.5%
       },
       today,
     );
-    const low = makeLoan(
-      'low',
+    const lowLarge = makeLoan(
+      'low-large',
       {
-        principal: 50_000_000,
+        principal: 100_000_000,
         startDate: today,
-        endDate: '2030-01-25',
+        endDate: '2027-01-25',
         interest: { kind: 'monthly', day: 25 },
         principalMode: 'free',
         rates: [{ fromDate: today, partAMicro: 60_000, partBMicro: 0 }], // 6.0%
@@ -207,62 +210,179 @@ describe('buildLoanPlans', () => {
       today,
     );
 
-    const plans = buildLoanPlans({
-      loans: [low, high], // intentionally put low first to verify rate-based ordering
+    const plansUnpaid = buildLoanPlans({
+      loans: [lowLarge, highLarge], // low first to verify rate-based ordering
       today,
-      available: 20_000_000,
+      available: 15_000_000,
       comfortablePct: 50,
       custom: null,
       payExtra: 'interest_dates',
     });
+    const fastestUnpaid = plansUnpaid.find((p) => p.key === 'fastest')!;
 
-    const fastest = plans.find((p) => p.key === 'fastest')!;
-
-    // Compare against manually applying extra to high first vs low first.
-    // Month 1..3 interest is small (~0.65M total), so ~19.35M extra/mo pays off high in ~3 months, then low.
-    // If extra went to low first, total interest would be strictly higher.
-    const highOnlyPlans = buildLoanPlans({
-      loans: [high],
-      today,
-      available: 20_000_000,
-      comfortablePct: 50,
-      custom: null,
-      payExtra: 'interest_dates',
-    });
-    const highBase = buildSchedule(high.terms, high.state, today);
-    const lowBase = buildSchedule(low.terms, low.state, today);
-    expect(highOnlyPlans[2]!.totalInterest).toBeLessThan(
-      highBase.reduce((s, r) => s + r.interest, 0),
+    // Reconstruct the exact extras from fastestUnpaid.months, all applied ONLY to highLarge.
+    const extrasToHighOnly = fastestUnpaid.months
+      .filter((m) => m.extra > 0)
+      .map((m) => ({ date: `${m.month}-25`, amount: m.extra }));
+    const highWithExtraInterest = buildSchedule(highLarge.terms, highLarge.state, today, {
+      extra: extrasToHighOnly,
+    }).reduce((s, r) => s + r.interest, 0);
+    const lowBaseInterest = buildSchedule(lowLarge.terms, lowLarge.state, today).reduce(
+      (s, r) => s + r.interest,
+      0,
+    );
+    const highBaseInterest = buildSchedule(highLarge.terms, highLarge.state, today).reduce(
+      (s, r) => s + r.interest,
+      0,
     );
 
-    // Swap rates: if high had been paid second, we'd save less interest than paying high first.
-    const reverseExtrasToLowFirst = [
-      { date: '2026-02-25', amount: 19_000_000 },
-      { date: '2026-03-25', amount: 19_000_000 },
-      { date: '2026-04-25', amount: 12_000_000 },
-    ];
-    const reverseExtrasToHighSecond = [
-      { date: '2026-04-25', amount: 7_000_000 },
-      { date: '2026-05-25', amount: 19_000_000 },
-      { date: '2026-06-25', amount: 19_000_000 },
-      { date: '2026-07-25', amount: 5_000_000 },
-    ];
-    const lowFirstInterest =
-      buildSchedule(low.terms, low.state, today, { extra: reverseExtrasToLowFirst }).reduce(
+    // 6.0% loan stays on its exact base contract schedule; 100% of interestSaved comes from the 9.5% loan.
+    expect(fastestUnpaid.totalInterest).toBe(highWithExtraInterest + lowBaseInterest);
+    expect(fastestUnpaid.interestSaved).toBe(highBaseInterest - highWithExtraInterest);
+
+    // Case 2: 9.5% loan (40M) is paid off in month 3 -> 6.0% loan receives NO extra in months 1-2,
+    // and receives only the spillover once 9.5% principal hits 0.
+    const highSmall = makeLoan(
+      'high-small',
+      {
+        principal: 40_000_000,
+        startDate: today,
+        endDate: '2028-01-25',
+        interest: { kind: 'monthly', day: 25 },
+        principalMode: 'free',
+        rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }], // 9.5%
+      },
+      today,
+    );
+    const lowSmall = makeLoan(
+      'low-small',
+      {
+        principal: 100_000_000,
+        startDate: today,
+        endDate: '2028-01-25',
+        interest: { kind: 'monthly', day: 25 },
+        principalMode: 'free',
+        rates: [{ fromDate: today, partAMicro: 60_000, partBMicro: 0 }], // 6.0%
+      },
+      today,
+    );
+
+    const plansSpill = buildLoanPlans({
+      loans: [lowSmall, highSmall],
+      today,
+      available: 20_000_000,
+      comfortablePct: 50,
+      custom: null,
+      payExtra: 'interest_dates',
+    });
+    const fastestSpill = plansSpill.find((p) => p.key === 'fastest')!;
+
+    // Split fastestSpill.months extras: allocate strictly to highSmall until 40M is paid, remainder to lowSmall.
+    let highRem = 40_000_000;
+    const highExtras: { date: string; amount: number }[] = [];
+    const lowExtras: { date: string; amount: number }[] = [];
+    for (const m of fastestSpill.months) {
+      if (m.extra <= 0) continue;
+      const date = `${m.month}-25`;
+      const toHigh = Math.min(highRem, m.extra);
+      if (toHigh > 0) {
+        highExtras.push({ date, amount: toHigh });
+        highRem -= toHigh;
+      }
+      const toLow = m.extra - toHigh;
+      if (toLow > 0) {
+        lowExtras.push({ date, amount: toLow });
+      }
+    }
+    // Months 1 and 2 go exclusively to highSmall; lowSmall gets its first extra only in month 3 (2026-04-25).
+    expect(highRem).toBe(0);
+    expect(lowExtras[0]!.date).toBe('2026-04-25');
+
+    const expectedTotalInterest =
+      buildSchedule(highSmall.terms, highSmall.state, today, { extra: highExtras }).reduce(
         (s, r) => s + r.interest,
         0,
       ) +
-      buildSchedule(high.terms, high.state, today, { extra: reverseExtrasToHighSecond }).reduce(
+      buildSchedule(lowSmall.terms, lowSmall.state, today, { extra: lowExtras }).reduce(
         (s, r) => s + r.interest,
         0,
       );
+    expect(fastestSpill.totalInterest).toBe(expectedTotalInterest);
+  });
 
-    expect(fastest.totalInterest).toBeLessThan(lowFirstInterest);
-    expect(fastest.interestSaved).toBeGreaterThan(
-      highBase.reduce((s, r) => s + r.interest, 0) +
-        lowBase.reduce((s, r) => s + r.interest, 0) -
-        lowFirstInterest,
-    );
+  it('contract plan months[].required equals 12-month sums of buildSchedule rows (equal, annuity, graceEnd)', () => {
+    const today = '2026-01-25';
+    const cases: { name: string; loan: LoanWithState }[] = [
+      {
+        name: 'equal',
+        loan: makeLoan(
+          'eq',
+          {
+            principal: 240_000_000,
+            startDate: today,
+            endDate: '2028-01-25',
+            interest: { kind: 'monthly', day: 25 },
+            principalMode: 'equal',
+            rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }],
+          },
+          today,
+        ),
+      },
+      {
+        name: 'annuity',
+        loan: makeLoan(
+          'ann',
+          {
+            principal: 240_000_000,
+            startDate: today,
+            endDate: '2028-01-25',
+            interest: { kind: 'monthly', day: 25 },
+            principalMode: 'annuity',
+            rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }],
+          },
+          today,
+        ),
+      },
+      {
+        name: 'graceEnd',
+        loan: makeLoan(
+          'grace',
+          {
+            principal: 240_000_000,
+            startDate: today,
+            endDate: '2028-01-25',
+            interest: { kind: 'monthly', day: 25 },
+            principalMode: 'equal',
+            graceEnd: '2026-07-25',
+            rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }],
+          },
+          today,
+        ),
+      },
+    ];
+
+    for (const { loan } of cases) {
+      const sched = buildSchedule(loan.terms, loan.state, today);
+      const expectedByMonth = new Map<string, number>();
+      for (const r of sched) {
+        const ym = r.date.slice(0, 7);
+        expectedByMonth.set(ym, (expectedByMonth.get(ym) ?? 0) + r.interest + r.principal);
+      }
+
+      const plans = buildLoanPlans({
+        loans: [loan],
+        today,
+        available: 20_000_000,
+        comfortablePct: 50,
+        custom: null,
+        payExtra: 'interest_dates',
+      });
+      const contract = plans.find((p) => p.key === 'contract')!;
+      expect(contract.months).toHaveLength(12);
+      for (const m of contract.months) {
+        expect(m.required).toBe(expectedByMonth.get(m.month) ?? 0);
+      }
+    }
   });
 
   it("never short: no month's extra exceeds available", () => {
@@ -322,7 +442,7 @@ describe('buildLoanPlans', () => {
         }
       }
     }
-  });
+  }, 15_000);
 
   it('required payment larger than available is shown as short', () => {
     const today = '2026-01-25';

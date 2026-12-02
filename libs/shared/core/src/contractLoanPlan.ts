@@ -4,15 +4,22 @@
  */
 
 import {
+  addDays,
+  clampedDate,
+  daysInMonth,
   interestDates,
+  parts,
   periodInterest,
   rateOn,
+  ymd,
   type ContractLoanTerms,
   type LoanState,
 } from './contractLoan';
 import {
   buildSchedule,
   compareSchedules,
+  diffDays,
+  solveAnnuityPayment,
   type ExtraPrincipal,
   type ScheduleRow,
 } from './contractLoanSchedule';
@@ -48,43 +55,7 @@ export interface LoanPlanView {
   months: LoanPlanMonth[]; // next 12
 }
 
-// ---- date helpers ----
-
-const DAY_MS = 86_400_000;
-
-function parts(date: string): [number, number, number] {
-  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  return [y, m, d];
-}
-
-function toMs(date: string): number {
-  const [y, m, d] = parts(date);
-  return Date.UTC(y, m - 1, d);
-}
-
-function fromMs(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-function addDays(ymdStr: string, days: number): string {
-  return fromMs(toMs(ymdStr) + days * DAY_MS);
-}
-
-function diffDays(from: string, to: string): number {
-  return Math.max(0, Math.round((toMs(to) - toMs(from)) / DAY_MS));
-}
-
-function ymd(year: number, month: number, day: number): string {
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-function clampedDate(year: number, month: number, day: number): string {
-  return ymd(year, month, Math.min(day, daysInMonth(year, month)));
-}
+// ---- month helpers ----
 
 function addMonths(ymdStr: string, months: number): string {
   const [y, m, d] = parts(ymdStr);
@@ -185,48 +156,6 @@ export function spareEstimate(
 
 // ---- repayment plans ----
 
-function solveAnnuityPayment(
-  balance: number,
-  periodDays: number[],
-  rateMicro: number,
-  firstPeriodInterest: number,
-): number {
-  const count = periodDays.length;
-  if (count <= 0 || balance <= 0) return 0;
-  if (count === 1) return balance + firstPeriodInterest;
-
-  const finalDelta = (payment: number): number => {
-    let bal = balance;
-    for (let j = 0; j < count - 1; j++) {
-      const interest =
-        j === 0 ? firstPeriodInterest : Math.round((bal * rateMicro * periodDays[j]!) / 365e6);
-      const principal = payment - interest;
-      bal -= principal;
-      if (bal <= 0) return Number.NEGATIVE_INFINITY;
-    }
-    const lastInterest = Math.round((bal * rateMicro * periodDays[count - 1]!) / 365e6);
-    return bal + lastInterest - payment;
-  };
-
-  let maxDays = 0;
-  for (const d of periodDays) if (d > maxDays) maxDays = d;
-  let lo = 0;
-  let hi = balance + Math.ceil((balance * rateMicro * maxDays) / 365e6) + count;
-
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (finalDelta(mid) > 0) lo = mid + 1;
-    else hi = mid;
-  }
-
-  if (lo > 0) {
-    const dHi = finalDelta(lo);
-    const dLo = finalDelta(lo - 1);
-    if (!Number.isFinite(dHi) || Math.abs(dLo) < Math.abs(dHi)) return lo - 1;
-  }
-  return lo;
-}
-
 interface LoanSim {
   loan: LoanWithState;
   dates: string[];
@@ -279,47 +208,7 @@ function effectiveBalance(s: LoanSim): number {
   return Math.max(0, s.balance - pending);
 }
 
-/**
- * O(changes + rates) equivalent of `periodInterest` used inside the plan simulator
- * to avoid per-day date formatting during multi-plan search.
- */
-function fastPeriodInterest(
-  t: ContractLoanTerms,
-  changes: { date: string; principalLeft: number }[],
-  from: string,
-  to: string,
-): number {
-  if (to <= from) return 0;
-  const first = t.dayCount === 'skip_last' ? from : addDays(from, 1);
-  const last = t.dayCount === 'skip_last' ? addDays(to, -1) : to;
-  if (last < first) return 0;
-
-  const endExcl = addDays(last, 1);
-  const splits: string[] = [first, endExcl];
-  for (const c of changes) {
-    if (c.date > first && c.date <= last) splits.push(c.date);
-  }
-  for (const r of t.rates) {
-    if (r.fromDate > first && r.fromDate <= last) splits.push(r.fromDate);
-  }
-  splits.sort();
-
-  let sum = 0;
-  for (let i = 0; i < splits.length - 1; i++) {
-    const segStart = splits[i]!;
-    const segEnd = splits[i + 1]!;
-    if (segStart === segEnd) continue;
-    let balance = t.principal;
-    for (const c of changes) {
-      if (c.date <= segStart) balance = c.principalLeft;
-    }
-    const rate = rateOn(t.rates, segStart);
-    sum += balance * rate * diffDays(segStart, segEnd);
-  }
-  return Math.round(sum / 365e6);
-}
-
-/** Step a loan simulation forward by one interest date, returning required payment and balanceAfter. */
+/** Step a loan simulation forward by one interest date using `periodInterest` and `solveAnnuityPayment`. */
 function stepLoanRow(s: LoanSim): { required: number; balanceAfter: number } {
   const t = s.loan.terms;
   const idx = s.dateIdx;
@@ -344,7 +233,7 @@ function stepLoanRow(s: LoanSim): { required: number; balanceAfter: number } {
     }
   }
 
-  const interest = fastPeriodInterest(t, periodChanges, s.prevDate, date);
+  const interest = periodInterest(t, periodChanges, s.prevDate, date);
   const balAfterExtra = runningBal;
 
   let schedPrincipal = 0;
@@ -398,20 +287,23 @@ function stepLoanRow(s: LoanSim): { required: number; balanceAfter: number } {
   return { required: interest + schedPrincipal, balanceAfter };
 }
 
-/** Peek a loan's required payment and ending principal across all its interest dates in `month`. */
-function peekMonth(s: LoanSim, month: string): { required: number; balAfterMonth: number } {
-  if (s.balance <= 0) return { required: 0, balAfterMonth: 0 };
+/** Peek a loan's required payment and post-month state across all its interest dates in `month`. */
+function peekMonth(
+  s: LoanSim,
+  month: string,
+): { required: number; balAfterMonth: number; nextState: LoanSim } {
   const clone: LoanSim = {
     ...s,
     pendingExtras: [...s.pendingExtras],
   };
+  if (clone.balance <= 0) return { required: 0, balAfterMonth: 0, nextState: clone };
   let required = 0;
   while (clone.dateIdx < clone.dates.length && clone.dates[clone.dateIdx]!.slice(0, 7) === month) {
     if (clone.balance <= 0) break;
     const res = stepLoanRow(clone);
     required += res.required;
   }
-  return { required, balAfterMonth: effectiveBalance(clone) };
+  return { required, balAfterMonth: effectiveBalance(clone), nextState: clone };
 }
 
 function monthlyPayDate(s: LoanSim, month: string, today: string, todayDay: number): string {
@@ -435,6 +327,31 @@ function mergeSchedules(lists: ScheduleRow[][]): ScheduleRow[] {
   return merged;
 }
 
+function contractMonths(
+  combinedBase: ScheduleRow[],
+  firstMonth: string,
+  avail: number,
+): LoanPlanMonth[] {
+  const requiredByMonth = new Map<string, number>();
+  for (const r of combinedBase) {
+    const ym = r.date.slice(0, 7);
+    requiredByMonth.set(ym, (requiredByMonth.get(ym) ?? 0) + r.payment);
+  }
+  const months: LoanPlanMonth[] = [];
+  let cur = firstMonth;
+  for (let i = 0; i < 12; i++) {
+    const required = requiredByMonth.get(cur) ?? 0;
+    months.push({
+      month: cur,
+      extra: 0,
+      required,
+      short: Math.max(0, required - avail),
+    });
+    cur = nextMonth(cur);
+  }
+  return months;
+}
+
 /**
  * Build contract, comfortable, fastest (and optional custom) repayment plans across `loans`.
  * Extra principal is allocated to the highest-rate active loan first.
@@ -455,6 +372,8 @@ export function buildLoanPlans(input: {
 
   const baseByLoan = active.map((l) => buildSchedule(l.terms, l.state, today));
   const combinedBase = mergeSchedules(baseByLoan);
+  const baseTotalInterest = combinedBase.reduce((sum, r) => sum + r.interest, 0);
+  const baseCmp = compareSchedules(combinedBase, combinedBase);
 
   const todayMonth = today.slice(0, 7);
   const [, , todayDay] = parts(today);
@@ -486,6 +405,18 @@ export function buildLoanPlans(input: {
   }
 
   return planSpecs.map(({ key, targetExtra }) => {
+    if (key === 'contract' || targetExtra === 0) {
+      return {
+        key,
+        monthlyExtra: 0,
+        endDate: baseCmp.endDate,
+        totalInterest: baseTotalInterest,
+        interestSaved: 0,
+        monthsSooner: 0,
+        months: contractMonths(combinedBase, firstMonth, avail),
+      };
+    }
+
     const sims = active.map((l) => createLoanSim(l, today));
     const months: LoanPlanMonth[] = [];
     let pool = 0;
@@ -497,10 +428,10 @@ export function buildLoanPlans(input: {
       if (curMonth > maxEndMonth && months.length >= 12) break;
 
       // 1. Required payments and remaining principal after scheduled payments for this month.
+      const peeks = sims.map((s) => peekMonth(s, curMonth));
       let monthRequired = 0;
       let totalBalAfterSched = 0;
-      for (const s of sims) {
-        const peek = peekMonth(s, curMonth);
+      for (const peek of peeks) {
         monthRequired += peek.required;
         totalBalAfterSched += peek.balAfterMonth;
       }
@@ -510,6 +441,7 @@ export function buildLoanPlans(input: {
       const monthExtra = Math.min(headroom, Math.max(0, totalBalAfterSched - pool));
 
       // 2. Allocate extra principal (monthly immediately, or accumulate for interest_dates).
+      const touched = new Set<LoanSim>();
       if (payExtra === 'monthly' && monthExtra > 0) {
         let rem = monthExtra;
         const rateDate = monthEndDate(curMonth);
@@ -530,6 +462,7 @@ export function buildLoanPlans(input: {
             const entry: ExtraPrincipal = { date: payDate, amount: give };
             s.extras.push(entry);
             s.pendingExtras.push(entry);
+            touched.add(s);
             rem -= give;
           }
         }
@@ -538,55 +471,77 @@ export function buildLoanPlans(input: {
       }
 
       // 3. Process all interest dates in curMonth in chronological order (highest rate first on ties).
-      for (;;) {
-        let nextEv: { s: LoanSim; date: string; rate: number; idx: number } | null = null;
+      // Any loan that receives no new extra in curMonth reuses its peeked state directly.
+      const canFastForwardAll = touched.size === 0 && (payExtra !== 'interest_dates' || pool === 0);
+      if (canFastForwardAll) {
         for (let i = 0; i < sims.length; i++) {
-          const s = sims[i]!;
-          if (s.dateIdx >= s.dates.length) continue;
-          const d = s.dates[s.dateIdx]!;
-          if (d.slice(0, 7) !== curMonth) continue;
-          const rate = rateOn(s.loan.terms.rates, d);
-          if (
-            nextEv === null ||
-            d < nextEv.date ||
-            (d === nextEv.date && (rate > nextEv.rate || (rate === nextEv.rate && i < nextEv.idx)))
-          ) {
-            nextEv = { s, date: d, rate, idx: i };
-          }
+          sims[i] = peeks[i]!.nextState;
         }
-        if (nextEv === null) break;
-
-        const { s, date } = nextEv;
-        if (s.balance <= 0) {
-          s.dateIdx++;
-          continue;
-        }
-
-        if (payExtra === 'interest_dates' && pool > 0) {
-          // Only apply accumulated extra to the highest-rate active loan.
-          let topSim: LoanSim | null = null;
-          let topRate = Number.NEGATIVE_INFINITY;
-          for (const cand of sims) {
-            if (effectiveBalance(cand) <= 0) continue;
-            const r = rateOn(cand.loan.terms.rates, date);
-            if (r > topRate) {
-              topRate = r;
-              topSim = cand;
+      } else {
+        const stepped = new Set<number>();
+        for (;;) {
+          let nextEv: { s: LoanSim; date: string; rate: number; idx: number } | null = null;
+          for (let i = 0; i < sims.length; i++) {
+            const s = sims[i]!;
+            if (s.dateIdx >= s.dates.length) continue;
+            const d = s.dates[s.dateIdx]!;
+            if (d.slice(0, 7) !== curMonth) continue;
+            const rate = rateOn(s.loan.terms.rates, d);
+            if (
+              nextEv === null ||
+              d < nextEv.date ||
+              (d === nextEv.date &&
+                (rate > nextEv.rate || (rate === nextEv.rate && i < nextEv.idx)))
+            ) {
+              nextEv = { s, date: d, rate, idx: i };
             }
           }
-          if (topSim === s) {
-            const room = effectiveBalance(s);
-            const give = Math.min(pool, room);
-            if (give > 0) {
-              const entry: ExtraPrincipal = { date, amount: give };
-              s.extras.push(entry);
-              s.pendingExtras.push(entry);
-              pool -= give;
+          if (nextEv === null) break;
+
+          const { s, date, idx } = nextEv;
+          if (s.balance <= 0) {
+            s.dateIdx++;
+            continue;
+          }
+
+          if (payExtra === 'interest_dates' && pool > 0) {
+            // Only apply accumulated extra to the highest-rate active loan.
+            let topSim: LoanSim | null = null;
+            let topRate = Number.NEGATIVE_INFINITY;
+            for (const cand of sims) {
+              if (effectiveBalance(cand) <= 0) continue;
+              const r = rateOn(cand.loan.terms.rates, date);
+              if (r > topRate) {
+                topRate = r;
+                topSim = cand;
+              }
+            }
+            if (topSim === s) {
+              const room = effectiveBalance(s);
+              const give = Math.min(pool, room);
+              if (give > 0) {
+                const entry: ExtraPrincipal = { date, amount: give };
+                s.extras.push(entry);
+                s.pendingExtras.push(entry);
+                touched.add(s);
+                pool -= give;
+              }
             }
           }
-        }
 
-        stepLoanRow(s);
+          if (!touched.has(s) && !stepped.has(idx)) {
+            const nextDateInMonth =
+              s.dateIdx + 1 < s.dates.length && s.dates[s.dateIdx + 1]!.slice(0, 7) === curMonth;
+            if (!nextDateInMonth) {
+              sims[idx] = peeks[idx]!.nextState;
+              stepped.add(idx);
+              continue;
+            }
+          }
+
+          stepLoanRow(s);
+          stepped.add(idx);
+        }
       }
 
       if (months.length < 12) {
@@ -601,15 +556,12 @@ export function buildLoanPlans(input: {
       curMonth = nextMonth(curMonth);
     }
 
-    const planSchedules =
-      key === 'contract'
-        ? baseByLoan
-        : sims.map((s) =>
-            s.extras.length === 0
-              ? baseByLoan[sims.indexOf(s)]!
-              : buildSchedule(s.loan.terms, s.loan.state, today, { extra: s.extras }),
-          );
-    const combinedPlan = key === 'contract' ? combinedBase : mergeSchedules(planSchedules);
+    const planSchedules = sims.map((s, idx) =>
+      s.extras.length === 0
+        ? baseByLoan[idx]!
+        : buildSchedule(s.loan.terms, s.loan.state, today, { extra: s.extras }),
+    );
+    const combinedPlan = mergeSchedules(planSchedules);
     const cmp = compareSchedules(combinedBase, combinedPlan);
     const totalInterest = combinedPlan.reduce((sum, r) => sum + r.interest, 0);
 
