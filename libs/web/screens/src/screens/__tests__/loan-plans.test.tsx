@@ -566,4 +566,106 @@ describe('Task 10: loan plans, house fund, day trigger, accept lineId', () => {
       ],
     });
   });
+
+  it('keeps server transfer amounts when an edited line and a bill make sum(lines) differ from transfers, while preserving loan fixed lineId and reason', async () => {
+    const user = userEvent.setup();
+    const acceptCalls: AcceptRequest[] = [];
+
+    const suggestion: SuggestResponse = {
+      total: 50_000_000,
+      plan: samplePlan,
+      billsWindowEnd: '2026-12-31',
+      lines: [
+        {
+          key: 'bill:rule-bill',
+          section: 'bills',
+          kindId: null,
+          walletId: null,
+          amount: 2_400_000,
+          reason: 'bill',
+          locked: false,
+        },
+        {
+          key: 'priority:w-house',
+          section: 'fixed',
+          kindId: null,
+          walletId: 'w-house',
+          amount: 3_400_000,
+          reason: 'priority_fund',
+          locked: false,
+        },
+        {
+          key: 'fixed:fix-loan-extra',
+          section: 'fixed',
+          kindId: null,
+          walletId: 'w-house',
+          amount: 8_000_000,
+          reason: 'fixed',
+          locked: false,
+        },
+        {
+          key: 'split:category:cat-sav:w-sav',
+          section: 'split',
+          kindId: 'category:cat-sav',
+          walletId: 'w-sav',
+          amount: 36_200_000,
+          reason: 'on_target',
+          locked: true,
+        },
+      ],
+      // Server transfers differ from sum(lines) on w-sav (e.g. rounding/edit/bill adjustment)
+      transfers: [
+        { walletId: 'w-house', amount: 11_400_000, parts: [{ kindId: null, amount: 11_400_000 }] },
+        {
+          walletId: 'w-sav',
+          amount: 35_000_000,
+          parts: [{ kindId: 'category:cat-sav', amount: 35_000_000 }],
+        },
+      ],
+      advice: [],
+    };
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [samplePlan] }),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/categories': () => Response.json({ categories, recentIds: [] }),
+      'GET /api/me/personal/assets': () => Response.json({ assets: [] }),
+      'GET /api/me/personal/recurring/rules': () => Response.json({ rules: [] }),
+      'GET /api/me/personal/planned': () => Response.json({ items: [] }),
+      'POST /api/me/personal/allocation/suggest': () => Response.json(suggestion),
+      'POST /api/me/personal/allocation/accept': (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as AcceptRequest;
+        acceptCalls.push(body);
+        return Response.json({ items: [], created: body.lines.length });
+      },
+    });
+
+    renderVi('/allocation/suggest?amount=50000000');
+
+    const acceptBtn = await screen.findByTestId('alloc-accept-btn');
+    await waitFor(() => expect(acceptBtn).toBeEnabled());
+    await user.click(acceptBtn);
+
+    await waitFor(() => {
+      expect(acceptCalls).toHaveLength(1);
+    });
+
+    const savLine = acceptCalls[0]!.lines.find((l) => l.walletId === 'w-sav');
+    expect(savLine).toEqual({
+      walletId: 'w-sav',
+      amount: 35_000_000,
+      parts: [{ kindId: 'category:cat-sav', amount: 35_000_000 }],
+    });
+
+    const houseLine = acceptCalls[0]!.lines.find((l) => l.walletId === 'w-house');
+    expect(houseLine).toEqual({
+      walletId: 'w-house',
+      amount: 11_400_000,
+      parts: [
+        { kindId: null, amount: 3_400_000, reason: 'priority_fund' },
+        { kindId: null, amount: 8_000_000, lineId: 'fix-loan-extra', reason: 'fixed' },
+      ],
+    });
+  });
 });

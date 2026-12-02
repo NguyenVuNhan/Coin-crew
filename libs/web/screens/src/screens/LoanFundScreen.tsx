@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useParams } from 'react-router';
 import { formatMoney } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
@@ -8,11 +8,11 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '../components/Screen';
-import { showUndo } from '../components/UndoSnackbarHost';
 import {
   formatLoanRatePct,
   latestLoanRate,
@@ -33,6 +33,13 @@ export function LoanFundScreen(): JSX.Element {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [monthsText, setMonthsText] = useState('12');
   const [stressText, setStressText] = useState('2.0');
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   const wallet = useMemo(
     () => (walletsQuery.data?.wallets ?? []).find((w) => w.id === walletId) ?? null,
@@ -85,18 +92,20 @@ export function LoanFundScreen(): JSX.Element {
   const latestRate = linkedLoan ? latestLoanRate(linkedLoan.rates) : null;
   const baseRateMicro = latestRate ? latestRate.partAMicro + latestRate.partBMicro : null;
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!canSave || saveFund.isPending) return;
-    await saveFund.mutateAsync({
-      coverMonths: parsedMonths,
-      stressMicro: parsedStressMicro,
-    });
-    setSheetOpen(false);
-    showUndo({
-      message: t('loans.fundSaved'),
-      actionLabel: t('common.close'),
-      onAction: () => {},
-    });
+    saveFund.mutate(
+      {
+        coverMonths: parsedMonths,
+        stressMicro: parsedStressMicro,
+      },
+      {
+        onSuccess: () => {
+          setSheetOpen(false);
+          setToast(t('loans.fundSaved'));
+        },
+      },
+    );
   };
 
   return (
@@ -269,6 +278,8 @@ export function LoanFundScreen(): JSX.Element {
           </Button>
         </div>
       </Sheet>
+
+      {toast && <Snackbar message={toast} />}
     </Screen>
   );
 }

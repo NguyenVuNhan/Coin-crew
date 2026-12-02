@@ -1468,72 +1468,52 @@ export function AllocPlansScreen(): JSX.Element {
             </TabsList>
           </Tabs>
 
-          {trigger.dayOfMonth !== null ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="alloc-trigger-day-select">{t('alloc.triggerDayLabel')}</Label>
-                <NativeSelect
-                  id="alloc-trigger-day-select"
-                  data-testid="alloc-trigger-day-select"
-                  value={String(trigger.dayOfMonth)}
-                  onChange={(e) => {
-                    const day = Number(e.target.value);
-                    setTrigger((prev) => ({
-                      ...prev,
-                      ruleId: null,
-                      categoryId: null,
-                      dayOfMonth: Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1,
-                    }));
-                  }}
-                >
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                    <NativeSelectOption key={d} value={String(d)}>
-                      {String(d)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-                <PickerRow
-                  testId="alloc-trigger-wallet"
-                  label={t('alloc.triggerWallet')}
-                  onClick={() => setWalletPickTarget('trigger')}
-                >
-                  {triggerWallet ? (
-                    <>
-                      <WalletIcon icon={triggerWallet.icon} size="xs" />
-                      <span className="text-sm font-semibold text-foreground truncate">
-                        {triggerWallet.name}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">
-                      {t('personalEntry.pickWallet')}
-                    </span>
-                  )}
-                </PickerRow>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-              <PickerRow
-                testId="alloc-trigger-wallet"
-                label={t('alloc.triggerWallet')}
-                onClick={() => setWalletPickTarget('trigger')}
+          {trigger.dayOfMonth !== null && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="alloc-trigger-day-select">{t('alloc.triggerDayLabel')}</Label>
+              <NativeSelect
+                id="alloc-trigger-day-select"
+                data-testid="alloc-trigger-day-select"
+                value={String(trigger.dayOfMonth)}
+                onChange={(e) => {
+                  const day = Number(e.target.value);
+                  setTrigger((prev) => ({
+                    ...prev,
+                    ruleId: null,
+                    categoryId: null,
+                    dayOfMonth: Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1,
+                  }));
+                }}
               >
-                {triggerWallet ? (
-                  <>
-                    <WalletIcon icon={triggerWallet.icon} size="xs" />
-                    <span className="text-sm font-semibold text-foreground truncate">
-                      {triggerWallet.name}
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    {t('personalEntry.pickWallet')}
+                {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                  <NativeSelectOption key={d} value={String(d)}>
+                    {String(d)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+
+          <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+            <PickerRow
+              testId="alloc-trigger-wallet"
+              label={t('alloc.triggerWallet')}
+              onClick={() => setWalletPickTarget('trigger')}
+            >
+              {triggerWallet ? (
+                <>
+                  <WalletIcon icon={triggerWallet.icon} size="xs" />
+                  <span className="text-sm font-semibold text-foreground truncate">
+                    {triggerWallet.name}
                   </span>
-                )}
-              </PickerRow>
+                </>
+              ) : (
+                <span className="text-sm text-muted-foreground">
+                  {t('personalEntry.pickWallet')}
+                </span>
+              )}
+            </PickerRow>
+            {trigger.dayOfMonth === null && (
               <PickerRow
                 testId="alloc-trigger-category"
                 label={t('personalEntry.categoryLine')}
@@ -1562,8 +1542,8 @@ export function AllocPlansScreen(): JSX.Element {
                   <span className="text-sm text-muted-foreground">{t('inbox.pickCategory')}</span>
                 )}
               </PickerRow>
-            </div>
-          )}
+            )}
+          </div>
 
           <Button
             type="button"
