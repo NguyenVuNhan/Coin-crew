@@ -1,6 +1,15 @@
 import type { LeanPreset } from './allocation';
 import type { AllocTargetType } from './allocationHeld';
-import type { Suggestion } from './allocationSuggest';
+import type { ReasonCode, Suggestion } from './allocationSuggest';
+import type {
+  LoanFeeTier,
+  LoanInterestSchedule,
+  LoanPrincipalMode,
+  LoanRateEntry,
+  LoanState,
+} from './contractLoan';
+import type { LoanEndLump, ScheduleRow } from './contractLoanSchedule';
+import type { LoanPlanKey, LoanPlanView, SpareMonth } from './contractLoanPlan';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -1370,6 +1379,7 @@ export interface AllocPlanTriggerView {
   ruleId: string | null;
   categoryId: string | null;
   walletId: string | null;
+  dayOfMonth?: number | null;
 }
 
 export interface AllocPlanFixedLineView {
@@ -1426,6 +1436,7 @@ export interface AllocPlanInput {
     ruleId?: string | null;
     categoryId?: string | null;
     walletId?: string | null;
+    dayOfMonth?: number | null;
   } | null;
   fixed?: {
     kindId?: string | null;
@@ -1505,6 +1516,8 @@ export interface SuggestResponse extends Suggestion {
 export interface AcceptLinePart {
   kindId: string | null;
   amount: number;
+  lineId?: string | null;
+  reason?: ReasonCode;
 }
 
 export interface AcceptLineInput {
@@ -1526,4 +1539,219 @@ export interface AcceptResponse {
   created: number;
 }
 
+export type LoanPaidBy = 'owner' | 'other';
+
+export interface ContractLoanRateView extends LoanRateEntry {
+  id: string;
+}
+
+export interface ContractLoanFigureView {
+  id: string;
+  date: string;
+  principalLeft: number;
+  interestDue: number | null;
+}
+
+export interface ContractLoanPaymentView {
+  id: string;
+  date: string;
+  part: 'principal' | 'interest' | 'fee';
+  amount: number;
+  transactionId: string | null;
+  source: 'wallet' | 'other';
+  createdAt: string;
+}
+
+export interface ContractLoanUpcomingItem {
+  kind: 'interest' | 'extra_principal';
+  date: string;
+  amount: number;
+}
+
+export interface LoanChange {
+  nextInterest: [number, number];
+  endDate: [string | null, string | null];
+  coverShort: [number, number];
+}
+
+export interface ContractLoanInput {
+  name: string;
+  lender?: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  interest: LoanInterestSchedule;
+  principalMode?: LoanPrincipalMode;
+  graceEnd?: string | null;
+  shortenOnPrepay?: boolean;
+  dayCount?: 'skip_first' | 'skip_last';
+  feeFreePerYear?: number;
+  minPrepay?: number;
+  paidBy?: LoanPaidBy;
+  fundWalletId?: string | null;
+  rates?: LoanRateEntry[];
+  fees?: LoanFeeTier[];
+}
+
+export interface ContractLoanBase {
+  id: string;
+  name: string;
+  lender: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  interest: LoanInterestSchedule;
+  principalMode: LoanPrincipalMode;
+  graceEnd: string | null;
+  shortenOnPrepay: boolean;
+  dayCount: 'skip_first' | 'skip_last';
+  feeFreePerYear: number;
+  minPrepay: number;
+  paidBy: LoanPaidBy;
+  fundWalletId: string | null;
+  archivedAt: string | null;
+  rates: ContractLoanRateView[];
+  fees: LoanFeeTier[];
+  figures: ContractLoanFigureView[];
+  state: LoanState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractLoanView extends ContractLoanBase {
+  upcoming: ContractLoanUpcomingItem[];
+  schedule: ScheduleRow[];
+  payments: ContractLoanPaymentView[];
+  endLump: LoanEndLump | null;
+}
+
+export interface ContractLoansResponse {
+  loans: ContractLoanBase[];
+}
+
+export interface ContractLoanResponse {
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanRateInput {
+  fromDate: string;
+  partAMicro: number;
+  partBMicro: number;
+}
+
+export interface ContractLoanRateResponse {
+  rate: ContractLoanRateView;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
+export interface ContractLoanFigureInput {
+  date: string;
+  principalLeft: number;
+  interestDue?: number | null;
+}
+
+export interface ContractLoanFigureResponse {
+  figure: ContractLoanFigureView;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
+export interface ContractLoanFigureDeleteResponse {
+  ok: true;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
+export type ContractLoanPaymentPart = 'principal' | 'interest' | 'fee';
+export type ContractLoanPaymentSource = 'wallet' | 'other';
+
+export interface ContractLoanPaymentInput {
+  part: ContractLoanPaymentPart;
+  amount: number;
+  date: string;
+  source: ContractLoanPaymentSource;
+  walletId?: string;
+  categoryId?: string;
+  excludeFromReports?: boolean;
+  tags?: string[];
+  note?: string;
+}
+
+export interface ContractLoanPaymentResponse {
+  payment: ContractLoanPaymentView;
+  entry: EntryView | null;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanPaymentDeleteResponse {
+  ok: true;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanPartDefault {
+  categoryId: string | null;
+  excludeFromReports: boolean;
+  tags: string[];
+}
+
+export interface ContractLoanPartDefaultsResponse {
+  principal: ContractLoanPartDefault;
+  interest: ContractLoanPartDefault;
+  fee: ContractLoanPartDefault;
+}
+
+export type LoanFundingMode = 'off_top' | 'share';
+
+export interface ContractLoanPlannerSettings {
+  spareOverride: number | null;
+  margin: number;
+  excludedMonths: string[];
+  comfortablePct: number;
+  custom: number | null;
+  payExtra: 'interest_dates' | 'monthly';
+}
+
+export interface ContractLoanPlannerResponse {
+  spare: {
+    amount: number | null;
+    basedOn: string[];
+    weak: boolean;
+    months: SpareMonth[];
+  };
+  margin: number;
+  available: number;
+  fundingMode: LoanFundingMode;
+  plans: LoanPlanView[];
+  adopted: LoanPlanKey | null;
+  adoptedLineAmount?: number | null;
+  settings: ContractLoanPlannerSettings;
+}
+
+export interface ContractLoanPlannerInput {
+  spareOverride?: number | null;
+  margin?: number;
+  excludedMonths?: string[];
+  comfortablePct?: number;
+  custom?: number | null;
+  payExtra?: 'interest_dates' | 'monthly';
+}
+
+export interface ContractLoanPlannerAdoptInput {
+  plan: LoanPlanKey;
+}
+
+export interface ContractLoanFundView {
+  coverMonths: number;
+  stressMicro: number;
+  cover: number;
+  collected: number;
+  target: number;
+  have: number;
+}
+
+export interface ContractLoanFundInput {
+  coverMonths?: number;
+  stressMicro?: number;
+}
 

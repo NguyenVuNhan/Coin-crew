@@ -1466,3 +1466,249 @@ export const personalWalletRates = sqliteTable(
   },
   (t) => [index('personal_wallet_rates_user_idx').on(t.userId)],
 );
+
+/** Personal contract (bank) loans (0044, #123). */
+export const personalContractLoans = sqliteTable(
+  'personal_contract_loans',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    lender: text('lender').notNull().default(''),
+    principal: integer('principal').notNull(),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
+    interestJson: text('interest_json').notNull(),
+    principalMode: text('principal_mode', { enum: ['free', 'equal', 'annuity'] })
+      .notNull()
+      .default('free'),
+    graceEnd: text('grace_end'),
+    shortenOnPrepay: integer('shorten_on_prepay').notNull().default(0),
+    dayCount: text('day_count', { enum: ['skip_first', 'skip_last'] })
+      .notNull()
+      .default('skip_first'),
+    feeFreePerYear: integer('fee_free_per_year').notNull().default(0),
+    minPrepay: integer('min_prepay').notNull().default(0),
+    paidBy: text('paid_by', { enum: ['owner', 'other'] }).notNull().default('owner'),
+    fundWalletId: text('fund_wallet_id').references(() => personalWallets.id, {
+      onDelete: 'set null',
+    }),
+    archivedAt: text('archived_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_contract_loans_user_idx').on(t.userId),
+    check(
+      'personal_contract_loans_principal_mode_check',
+      sql`${t.principalMode} IN ('free', 'equal', 'annuity')`,
+    ),
+    check('personal_contract_loans_shorten_check', sql`${t.shortenOnPrepay} IN (0, 1)`),
+    check(
+      'personal_contract_loans_day_count_check',
+      sql`${t.dayCount} IN ('skip_first', 'skip_last')`,
+    ),
+    check('personal_contract_loans_paid_by_check', sql`${t.paidBy} IN ('owner', 'other')`),
+  ],
+);
+
+/** Interest rate history for a personal contract loan (0044, #123). */
+export const personalContractLoanRates = sqliteTable(
+  'personal_contract_loan_rates',
+  {
+    id: text('id').primaryKey(),
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    fromDate: text('from_date').notNull(),
+    partAMicro: integer('part_a_micro').notNull(),
+    partBMicro: integer('part_b_micro').notNull(),
+  },
+  (t) => [
+    uniqueIndex('personal_contract_loan_rates_loan_date_uq').on(t.loanId, t.fromDate),
+    index('personal_contract_loan_rates_user_idx').on(t.userId),
+    index('personal_contract_loan_rates_loan_idx').on(t.loanId),
+  ],
+);
+
+/** Early-repayment fee tiers for a personal contract loan (0044, #123). */
+export const personalContractLoanFees = sqliteTable(
+  'personal_contract_loan_fees',
+  {
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    fromMonth: integer('from_month').notNull(),
+    feeBps: integer('fee_bps').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loanId, t.fromMonth] }),
+    index('personal_contract_loan_fees_user_idx').on(t.userId),
+    index('personal_contract_loan_fees_loan_idx').on(t.loanId),
+  ],
+);
+
+/** Recorded payments against a personal contract loan (0044, #123). */
+export const personalContractLoanPayments = sqliteTable(
+  'personal_contract_loan_payments',
+  {
+    id: text('id').primaryKey(),
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    part: text('part', { enum: ['principal', 'interest', 'fee'] }).notNull(),
+    amount: integer('amount').notNull(),
+    transactionId: text('transaction_id').references(() => personalTransactions.id, {
+      onDelete: 'cascade',
+    }),
+    source: text('source', { enum: ['wallet', 'other'] }).notNull().default('wallet'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('personal_contract_loan_payments_user_idx').on(t.userId),
+    index('personal_contract_loan_payments_loan_idx').on(t.loanId),
+    index('personal_contract_loan_payments_tx_idx').on(t.transactionId),
+    check(
+      'personal_contract_loan_payments_part_check',
+      sql`${t.part} IN ('principal', 'interest', 'fee')`,
+    ),
+    check(
+      'personal_contract_loan_payments_source_check',
+      sql`${t.source} IN ('wallet', 'other')`,
+    ),
+  ],
+);
+
+/** Bank-reported balance / interest-due figures overriding replay (0044, #123). */
+export const personalContractLoanFigures = sqliteTable(
+  'personal_contract_loan_figures',
+  {
+    id: text('id').primaryKey(),
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    principalLeft: integer('principal_left').notNull(),
+    interestDue: integer('interest_due'),
+  },
+  (t) => [
+    uniqueIndex('personal_contract_loan_figures_loan_date_uq').on(t.loanId, t.date),
+    index('personal_contract_loan_figures_user_idx').on(t.userId),
+    index('personal_contract_loan_figures_loan_idx').on(t.loanId),
+  ],
+);
+
+/** Remembered category and report-exclusion defaults per loan payment part (0044, #123). */
+export const personalContractLoanPartDefaults = sqliteTable(
+  'personal_contract_loan_part_defaults',
+  {
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    part: text('part', { enum: ['principal', 'interest', 'fee'] }).notNull(),
+    categoryId: text('category_id').references(() => personalCategories.id, {
+      onDelete: 'set null',
+    }),
+    excludeFromReports: integer('exclude_from_reports').notNull().default(0),
+    tagsJson: text('tags_json').notNull().default('[]'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loanId, t.part] }),
+    index('personal_contract_loan_part_defaults_user_idx').on(t.userId),
+    index('personal_contract_loan_part_defaults_loan_idx').on(t.loanId),
+    check(
+      'personal_contract_loan_part_defaults_part_check',
+      sql`${t.part} IN ('principal', 'interest', 'fee')`,
+    ),
+    check(
+      'personal_contract_loan_part_defaults_exclude_check',
+      sql`${t.excludeFromReports} IN (0, 1)`,
+    ),
+  ],
+);
+
+/** Editable interest-cover months and stress margin per loan-linked fund wallet (0044, #123). */
+export const personalLoanFundSettings = sqliteTable(
+  'personal_loan_fund_settings',
+  {
+    walletId: text('wallet_id')
+      .primaryKey()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    coverMonths: integer('cover_months').notNull().default(12),
+    stressMicro: integer('stress_micro').notNull().default(20000),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('personal_loan_fund_settings_user_idx').on(t.userId)],
+);
+
+/** Per-user loan repayment planner settings and adopted plan (0044, #123). */
+export const personalLoanPlanner = sqliteTable(
+  'personal_loan_planner',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    spareOverride: integer('spare_override'),
+    margin: integer('margin').notNull().default(0),
+    excludedMonthsJson: text('excluded_months_json').notNull().default('[]'),
+    comfortablePct: integer('comfortable_pct').notNull().default(50),
+    customMonthly: integer('custom_monthly'),
+    payExtra: text('pay_extra', { enum: ['interest_dates', 'monthly'] })
+      .notNull()
+      .default('interest_dates'),
+    adoptedPlan: text('adopted_plan', {
+      enum: ['contract', 'comfortable', 'fastest', 'custom'],
+    }),
+    adoptedLineId: text('adopted_line_id'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    check(
+      'personal_loan_planner_pay_extra_check',
+      sql`${t.payExtra} IN ('interest_dates', 'monthly')`,
+    ),
+    check(
+      'personal_loan_planner_adopted_plan_check',
+      sql`${t.adoptedPlan} IS NULL OR ${t.adoptedPlan} IN ('contract', 'comfortable', 'fastest', 'custom')`,
+    ),
+  ],
+);
+
+/** Fixed day-of-month trigger for an allocation plan (0044, #123, L3). */
+export const personalAllocPlanDayTriggers = sqliteTable(
+  'personal_alloc_plan_day_triggers',
+  {
+    planId: text('plan_id')
+      .primaryKey()
+      .references(() => personalAllocPlans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    day: integer('day').notNull(),
+  },
+  (t) => [
+    index('personal_alloc_plan_day_triggers_user_idx').on(t.userId),
+    check('personal_alloc_plan_day_triggers_day_check', sql`${t.day} BETWEEN 1 AND 28`),
+  ],
+);

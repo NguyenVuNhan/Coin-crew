@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalAllocPlanDayTriggers,
   personalAllocPlanLines,
   personalAllocPlanServices,
   personalAllocPlans,
@@ -65,6 +66,7 @@ import {
 } from '@cc/core';
 import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
 import { parseJson } from './validate';
+import { loadLoanFundOverrides } from './contractLoanPlanner';
 
 interface AllocWalletRow {
   walletId: string;
@@ -118,8 +120,13 @@ export async function loadPlanViews(
         triggerRuleId: personalAllocPlans.triggerRuleId,
         triggerCategoryId: personalAllocPlans.triggerCategoryId,
         triggerWalletId: personalAllocPlans.triggerWalletId,
+        triggerDay: personalAllocPlanDayTriggers.day,
       })
       .from(personalAllocPlans)
+      .leftJoin(
+        personalAllocPlanDayTriggers,
+        eq(personalAllocPlanDayTriggers.planId, personalAllocPlans.id),
+      )
       .where(planWhere)
       .orderBy(asc(personalAllocPlans.sortOrder), asc(personalAllocPlans.createdAt))
       .all(),
@@ -196,6 +203,7 @@ export async function loadPlanViews(
       ruleId: p.triggerRuleId,
       categoryId: p.triggerCategoryId,
       walletId: p.triggerWalletId,
+      ...(p.triggerDay !== null ? { dayOfMonth: p.triggerDay } : {}),
     },
     fixed: fixedByPlan.get(p.id) ?? [],
     kinds: kindsByPlan.get(p.id) ?? [],
@@ -803,17 +811,17 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
+    const today = vnDate(new Date());
     const [
       summary,
-      categories,
       assetRows,
       allocWallets,
+      loanFundOverrides,
       plans,
       earmarkRows,
       activeRules,
     ] = await Promise.all([
       loadCachedWalletsSummary(db, user.id),
-      loadCategoryWallets(db, user.id),
       loadAssetNames(db, user.id),
       db
         .select({
@@ -826,6 +834,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         .from(personalAllocWallets)
         .where(eq(personalAllocWallets.userId, user.id))
         .all(),
+      loadLoanFundOverrides(db, user.id, today),
       loadPlanViews(
         db,
         user.id,
@@ -867,13 +876,33 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       throw new ApiError('NOT_FOUND', 404, 'Plan not found');
     }
 
+    const categories = await loadCategoryWallets(db, user.id, summary.wallets);
+
     const walletById = new Map(summary.wallets.map((w) => [w.id, w]));
     if (sourceWalletIdParam !== null && !walletById.has(sourceWalletIdParam)) {
       throw new ApiError('NOT_FOUND', 404, 'Source wallet not found');
     }
 
     const assetById = new Map(assetRows.map((a) => [a.id, a]));
-    const allocWalletById = new Map(allocWallets.map((w) => [w.walletId, w]));
+    const effectiveAllocWallets: AllocWalletRow[] = allocWallets.map((aw) => {
+      const ov = loanFundOverrides.get(aw.walletId);
+      return ov
+        ? { ...aw, fundTarget: ov.target, fundPriority: 1, fundDueMmdd: null }
+        : aw;
+    });
+    const seenAllocWalletIds = new Set(effectiveAllocWallets.map((aw) => aw.walletId));
+    for (const [walletId, ov] of loanFundOverrides) {
+      if (!seenAllocWalletIds.has(walletId)) {
+        effectiveAllocWallets.push({
+          walletId,
+          fundTarget: ov.target,
+          fundTargetCurrency: 'VND',
+          fundDueMmdd: null,
+          fundPriority: 1,
+        });
+      }
+    }
+    const allocWalletById = new Map(effectiveAllocWallets.map((w) => [w.walletId, w]));
     const nameOf = targetNamer(categories, assetRows, summary.wallets);
     const earmarks = parseEarmarks(earmarkRows);
 
@@ -885,7 +914,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       earmarks,
     );
 
-    const today = vnDate(new Date());
     const parsedRules = activeRules.map((r) => ({
       id: r.id,
       type: r.type,
@@ -1017,7 +1045,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     // Priority funds (no dueMmdd, priority = 1, missing > 0)
     const priorityFunds: SuggestInput['priorityFunds'] = [];
-    for (const aw of allocWallets) {
+    for (const aw of effectiveAllocWallets) {
       if (!aw.fundPriority || aw.fundTarget === null || aw.fundDueMmdd !== null) continue;
       if (!isActiveWallet(aw.walletId)) continue;
       const vndValue = summary.vndValues.get(aw.walletId) ?? null;
@@ -1188,10 +1216,16 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid lines');
     }
 
+    interface ParsedAcceptPart {
+      kindId: string | null;
+      amount: number;
+      lineId?: string;
+      reason?: string;
+    }
     interface ParsedAcceptLine {
       walletId: string;
       amount: number;
-      parts: { kindId: string | null; amount: number }[];
+      parts: ParsedAcceptPart[];
     }
     const parsedLines: ParsedAcceptLine[] = [];
     for (const rawLine of body.lines) {
@@ -1209,7 +1243,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       ) {
         throw new ApiError('VALIDATION', 422, 'Invalid line.amount');
       }
-      const parts: { kindId: string | null; amount: number }[] = [];
+      const parts: ParsedAcceptPart[] = [];
       if (lineObj.parts !== undefined) {
         if (!Array.isArray(lineObj.parts)) {
           throw new ApiError('VALIDATION', 422, 'Invalid line.parts');
@@ -1233,7 +1267,26 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           ) {
             throw new ApiError('VALIDATION', 422, 'Invalid part.amount');
           }
-          parts.push({ kindId, amount: partObj.amount });
+          let lineId: string | undefined;
+          if (partObj.lineId !== undefined && partObj.lineId !== null) {
+            if (typeof partObj.lineId !== 'string' || partObj.lineId.trim().length === 0) {
+              throw new ApiError('VALIDATION', 422, 'Invalid part.lineId');
+            }
+            lineId = partObj.lineId.trim();
+          }
+          let reason: string | undefined;
+          if (partObj.reason !== undefined && partObj.reason !== null) {
+            if (typeof partObj.reason !== 'string' || partObj.reason.trim().length === 0) {
+              throw new ApiError('VALIDATION', 422, 'Invalid part.reason');
+            }
+            reason = partObj.reason.trim();
+          }
+          parts.push({
+            kindId,
+            amount: partObj.amount,
+            ...(lineId !== undefined ? { lineId } : {}),
+            ...(reason !== undefined ? { reason } : {}),
+          });
         }
       }
       parsedLines.push({
@@ -1303,7 +1356,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     // Merge lines by destination wallet; skip lines back into sourceWalletId or with amount <= 0
     const mergedByWallet = new Map<
       string,
-      { walletId: string; amount: number; partsByKind: Map<string | null, number> }
+      { walletId: string; amount: number; partsByKey: Map<string, ParsedAcceptPart> }
     >();
     const walletOrder: string[] = [];
 
@@ -1311,14 +1364,20 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       if (line.walletId === sourceWalletId || line.amount <= 0) continue;
       let entry = mergedByWallet.get(line.walletId);
       if (!entry) {
-        entry = { walletId: line.walletId, amount: 0, partsByKind: new Map() };
+        entry = { walletId: line.walletId, amount: 0, partsByKey: new Map() };
         mergedByWallet.set(line.walletId, entry);
         walletOrder.push(line.walletId);
       }
       entry.amount += line.amount;
       for (const p of line.parts) {
         if (p.amount <= 0) continue;
-        entry.partsByKind.set(p.kindId, (entry.partsByKind.get(p.kindId) ?? 0) + p.amount);
+        const pKey = `${p.kindId ?? ''}\0${p.lineId ?? ''}\0${p.reason ?? ''}`;
+        const existingPart = entry.partsByKey.get(pKey);
+        if (existingPart) {
+          existingPart.amount += p.amount;
+        } else {
+          entry.partsByKey.set(pKey, { ...p });
+        }
       }
     }
 
@@ -1332,10 +1391,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     for (const walletId of walletOrder) {
       const merged = mergedByWallet.get(walletId)!;
-      const parts = [...merged.partsByKind.entries()].map(([kindId, amount]) => ({
-        kindId,
-        amount,
-      }));
+      const parts = [...merged.partsByKey.values()];
 
       const draft: RecurringDraft = {
         type: 'transfer',
