@@ -94,11 +94,11 @@ export function loanState(t: ContractLoanTerms, payments: LoanPaymentPart[], fig
 
 - [ ] **Step 1: Write the failing tests** in `contract-loan-state.test.ts`:
   - `fixed rate, one month`: principal 2_600_000_000, rate 7,0%+2,5% (`70_000`+`25_000`), monthly day 25, start 2026-01-25; `periodInterest` 2026-11-25→2026-12-25 = `Math.round(2_600_000_000 * 95_000 * 30 / 365e6)` = **20_301_370**.
-  - `rate change mid-period`: same loan, entry `{fromDate:'2026-12-10', 70_000, 40_000}`; period 11-25→12-25 = round(2.6e9×0.095×15/365 + 2.6e9×0.110×15/365) = **21_904_110**.
+  - `rate change mid-period`: same loan, entry `{fromDate:'2026-12-11', 70_000, 40_000}` (days 11-26..12-10 old, 12-11..12-25 new); period 11-25→12-25 = round(2.6e9×0.095×15/365 + 2.6e9×0.110×15/365) = **21_904_110**.
   - `yearly interest dates`: yearly `'12-25'`, `interestDates` 2026-01-01→2028-12-31 = `['2026-12-25','2027-12-25','2028-12-25']`.
   - `weekly interest dates`: weekday 1, 2026-12-01→2026-12-15 = `['2026-12-07','2026-12-14']`.
   - `monthly day 31 clamps to month end`: day 31, 2027-02-01→2027-03-31 = `['2027-02-28','2027-03-31']`.
-  - `principal payment lowers interest from that day`: payment principal 100_000_000 on 2026-12-10; interest 11-25→12-25 = round(2.6e9×0.095×15/365 + 2.5e9×0.095×15/365).
+  - `principal payment lowers interest from that day`: payment principal 100_000_000 on 2026-12-11 (a day's interest uses that day's end-of-day balance and that day's rate, Circular 14); interest 11-25→12-25 = round(2.6e9×0.095×15/365 + 2.5e9×0.095×15/365).
   - `bank figure overrides replay` and `ignores payments on or before the latest figure`: figure {2026-12-01, principalLeft 2_500_000_000}; a principal payment dated 2026-11-30 is ignored; `principalLeft` = 2_500_000_000; `figureDiff` = {date:'2026-12-01', app:2_600_000_000, bank:2_500_000_000}.
   - `interest paid clears accrued`: an interest payment on 2026-12-25 of the period's amount → `interestAccrued` 0 the next day, `lastInterestDate` '2026-12-25'.
   - `paid off`: principal payments summing to principal → `paidOff` true, `nextInterestEstimate` 0.
