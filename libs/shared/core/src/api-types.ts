@@ -1,6 +1,6 @@
 import type { LeanPreset } from './allocation';
 import type { AllocTargetType } from './allocationHeld';
-import type { Suggestion } from './allocationSuggest';
+import type { ReasonCode, Suggestion } from './allocationSuggest';
 import type {
   LoanFeeTier,
   LoanInterestSchedule,
@@ -1459,6 +1459,8 @@ export interface SuggestResponse extends Suggestion {
 export interface AcceptLinePart {
   kindId: string | null;
   amount: number;
+  lineId?: string | null;
+  reason?: ReasonCode;
 }
 
 export interface AcceptLineInput {

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
@@ -11,7 +12,6 @@ import {
   personalContractLoans,
   personalLoanFundSettings,
   personalLoanPlanner,
-  personalPlannedItems,
   personalRecurringRules,
   personalWallets,
 } from '@cc/api-db/schema';
@@ -20,6 +20,7 @@ import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import {
+  allocTargetKey,
   buildLoanPlans,
   coverTarget,
   rateOn,
@@ -226,6 +227,27 @@ async function loadActiveOwnerLoans(
   return out;
 }
 
+function shareKindIdsForWallet(plan: AllocPlanView | null, walletId: string): Set<string> {
+  const ids = new Set<string>();
+  if (!plan) return ids;
+  for (const k of plan.kinds) {
+    const key = allocTargetKey({ type: k.targetType, id: k.targetId });
+    if (k.targetType === 'wallet' && k.targetId === walletId) {
+      ids.add(key);
+    } else if (k.services.some((s) => s.walletId === walletId)) {
+      ids.add(key);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Computes principal collected into each loan-linked fund wallet since the latest principal
+ * payment of that wallet's owner loans: sums drafted part amounts from confirmed `alloc_transfer`
+ * items coming from the plan's extra line (off-top: `adoptedLineId`; share: house-fund percentage
+ * line). Priority-fund (cover) top-ups never count, and amounts are never capped by the line's
+ * current amount. Filtered in SQL by destination wallet and latest principal payment date.
+ */
 async function computeCollectedByWallet(
   db: Db,
   userId: string,
@@ -248,43 +270,9 @@ async function computeCollectedByWallet(
     return result;
   }
 
-  const [adoptedLine, confirmedTransfers] = await Promise.all([
-    planner.adoptedLineId
-      ? db
-          .select({
-            planId: personalAllocPlanLines.planId,
-            walletId: personalAllocPlanLines.walletId,
-            amount: personalAllocPlanLines.amount,
-          })
-          .from(personalAllocPlanLines)
-          .where(
-            and(
-              eq(personalAllocPlanLines.id, planner.adoptedLineId),
-              eq(personalAllocPlanLines.userId, userId),
-            ),
-          )
-          .get()
-      : Promise.resolve(undefined),
-    db
-      .select({
-        dueOn: personalPlannedItems.dueOn,
-        resolvedAt: personalPlannedItems.resolvedAt,
-        draft: personalPlannedItems.draft,
-        meta: personalPlannedItems.meta,
-      })
-      .from(personalPlannedItems)
-      .where(
-        and(
-          eq(personalPlannedItems.userId, userId),
-          eq(personalPlannedItems.kind, 'alloc_transfer'),
-          eq(personalPlannedItems.status, 'confirmed'),
-        ),
-      )
-      .all(),
-  ]);
-
   // Latest principal payment per wallet across its owner loans
   const latestByWallet = new Map<string, { date: string; createdAt: string } | null>();
+  const walletPredicates: SQL[] = [];
   for (const [wid, loans] of loansByWallet) {
     let latest: { date: string; createdAt: string } | null = null;
     for (const l of loans) {
@@ -299,19 +287,49 @@ async function computeCollectedByWallet(
       }
     }
     latestByWallet.set(wid, latest);
+    if (latest !== null) {
+      walletPredicates.push(
+        sql`(json_extract(draft, '$.toWalletId') = ${wid} AND due_on >= ${latest.date})`,
+      );
+    } else {
+      walletPredicates.push(sql`(json_extract(draft, '$.toWalletId') = ${wid})`);
+    }
+  }
+
+  const [currentPlans, confirmedTransfers] = await Promise.all([
+    planner.adoptedLineId === null
+      ? loadPlanViews(db, userId, { currentOnly: true })
+      : Promise.resolve([]),
+    db.all<{
+      dueOn: string;
+      resolvedAt: string | null;
+      meta: string | null;
+      toWalletId: string | null;
+    }>(sql`
+      SELECT
+        due_on AS dueOn,
+        resolved_at AS resolvedAt,
+        meta,
+        json_extract(draft, '$.toWalletId') AS toWalletId
+      FROM personal_planned_items
+      WHERE user_id = ${userId}
+        AND kind = 'alloc_transfer'
+        AND status = 'confirmed'
+        AND (${sql.join(walletPredicates, sql` OR `)})
+    `),
+  ]);
+
+  const currentPlan = currentPlans[0] ?? null;
+  const shareKindsByWallet = new Map<string, Set<string>>();
+  if (planner.adoptedLineId === null && currentPlan !== null) {
+    for (const wid of loansByWallet.keys()) {
+      shareKindsByWallet.set(wid, shareKindIdsForWallet(currentPlan, wid));
+    }
   }
 
   for (const item of confirmedTransfers) {
-    if (!item.draft) continue;
-    let draft: RecurringDraft;
-    try {
-      draft = JSON.parse(item.draft) as RecurringDraft;
-    } catch {
-      continue;
-    }
-    const toWalletId = draft.toWalletId;
+    const toWalletId = item.toWalletId;
     if (!toWalletId || !loansByWallet.has(toWalletId)) continue;
-    if (typeof draft.amount !== 'number' || draft.amount <= 0) continue;
 
     const latest = latestByWallet.get(toWalletId) ?? null;
     if (latest !== null) {
@@ -321,23 +339,39 @@ async function computeCollectedByWallet(
       }
     }
 
-    let metaPlanId: string | null = null;
-    if (item.meta) {
-      try {
-        const parsed = JSON.parse(item.meta) as { planId?: unknown };
-        if (typeof parsed.planId === 'string') metaPlanId = parsed.planId;
-      } catch {
-        // ignore malformed meta
+    if (!item.meta) continue;
+    let parsedMeta: { parts?: unknown };
+    try {
+      parsedMeta = JSON.parse(item.meta) as { parts?: unknown };
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(parsedMeta.parts)) continue;
+
+    const shareKindIds = shareKindsByWallet.get(toWalletId);
+    let itemCollected = 0;
+
+    for (const rawPart of parsedMeta.parts) {
+      if (!isPlainObject(rawPart)) continue;
+      const amt = typeof rawPart.amount === 'number' && rawPart.amount > 0 ? rawPart.amount : 0;
+      if (amt <= 0) continue;
+      if (rawPart.reason === 'priority_fund') continue;
+
+      const partLineId = typeof rawPart.lineId === 'string' ? rawPart.lineId : null;
+      const partKindId = typeof rawPart.kindId === 'string' ? rawPart.kindId : null;
+
+      if (planner.adoptedLineId !== null) {
+        if (partLineId === planner.adoptedLineId) {
+          itemCollected += amt;
+        }
+      } else if (shareKindIds && partKindId !== null && shareKindIds.has(partKindId)) {
+        itemCollected += amt;
       }
     }
 
-    let countAmount = draft.amount;
-    if (adoptedLine && adoptedLine.walletId === toWalletId && adoptedLine.amount !== null) {
-      if (metaPlanId !== null && metaPlanId !== adoptedLine.planId) continue;
-      countAmount = Math.min(draft.amount, adoptedLine.amount);
+    if (itemCollected > 0) {
+      result.set(toWalletId, (result.get(toWalletId) ?? 0) + itemCollected);
     }
-
-    result.set(toWalletId, (result.get(toWalletId) ?? 0) + countAmount);
   }
 
   return result;
@@ -346,6 +380,10 @@ async function computeCollectedByWallet(
 /**
  * Computes read-time #122 priority-fund overrides for every wallet linked to at least one
  * active owner-paid contract loan (spec §7, §15 L2/L4).
+ *
+ * §13 cost: 1 statement when user has no loan-linked fund wallets (0 rows read);
+ * otherwise 7–11 statements (loans, rates, fees, payments, figures, fund settings, planner,
+ * filtered confirmed alloc_transfers, plus current plan if in share mode); 0 writes.
  */
 export async function loadLoanFundOverrides(
   db: Db,
@@ -672,6 +710,8 @@ function parseNonNegInt(v: unknown, field: string): number {
 export function contractLoanPlannerRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
+  // §13 cost: ~10 statements (planner row, 6-month spare aggregate, loans + 4 child tables,
+  // current plan + lines + services, optional recurring rules); reads tens–hundreds of rows, writes 0.
   app.get('/me/personal/loans/planner', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
@@ -680,6 +720,8 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
     return c.json(ctx.response, 200);
   });
 
+  // §13 cost: ~12 statements (read planner row + 1 upsert + computePlannerContext);
+  // reads tens–hundreds of rows, writes 1 row.
   app.put('/me/personal/loans/planner', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const body = await parseJson<unknown>(c);
@@ -779,6 +821,8 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
     return c.json(ctx.response, 200);
   });
 
+  // §13 cost: ~12 statements (computePlannerContext + 1 atomic db.batch of 1–2 writes + recompute
+  // response without extra reads); reads tens–hundreds of rows, writes 1–2 rows (planner + fixed line).
   app.post('/me/personal/loans/planner/adopt', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const body = await parseJson<unknown>(c);
@@ -796,96 +840,122 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Plan is not available');
     }
 
-    let nextAdoptedLineId: string | null = ctx.plannerRow?.adoptedLineId ?? null;
+    const prevAdoptedLineId = ctx.plannerRow?.adoptedLineId ?? null;
+    let nextAdoptedLineId: string | null = prevAdoptedLineId;
     const now = nowIso();
+    const stmts: BatchItem<'sqlite'>[] = [];
 
     if (ctx.response.fundingMode === 'off_top' && ctx.currentPlan !== null) {
       const houseWalletId = primaryHouseWalletId(ctx.ownerLoans, today);
       const existingLine =
-        nextAdoptedLineId !== null
-          ? ctx.currentPlan.fixed.find((f) => f.id === nextAdoptedLineId)
+        prevAdoptedLineId !== null
+          ? ctx.currentPlan.fixed.find((f) => f.id === prevAdoptedLineId)
           : undefined;
 
       if (chosen.monthlyExtra > 0 && houseWalletId !== null) {
         if (existingLine) {
-          await db
-            .update(personalAllocPlanLines)
-            .set({
-              amount: chosen.monthlyExtra,
+          stmts.push(
+            db
+              .update(personalAllocPlanLines)
+              .set({
+                amount: chosen.monthlyExtra,
+                walletId: houseWalletId,
+              })
+              .where(
+                and(
+                  eq(personalAllocPlanLines.id, existingLine.id),
+                  eq(personalAllocPlanLines.planId, ctx.currentPlan.id),
+                  eq(personalAllocPlanLines.userId, user.id),
+                ),
+              ) as unknown as BatchItem<'sqlite'>,
+          );
+          nextAdoptedLineId = existingLine.id;
+        } else {
+          const lineId = newId();
+          const sortOrder = ctx.currentPlan.fixed.length;
+          stmts.push(
+            db.insert(personalAllocPlanLines).values({
+              id: lineId,
+              planId: ctx.currentPlan.id,
+              userId: user.id,
+              lineType: 'fixed',
+              sortOrder,
+              targetType: null,
+              targetId: null,
               walletId: houseWalletId,
-            })
+              ruleId: null,
+              amount: chosen.monthlyExtra,
+              bps: null,
+            }) as unknown as BatchItem<'sqlite'>,
+          );
+          nextAdoptedLineId = lineId;
+        }
+      } else if (existingLine) {
+        stmts.push(
+          db
+            .delete(personalAllocPlanLines)
             .where(
               and(
                 eq(personalAllocPlanLines.id, existingLine.id),
                 eq(personalAllocPlanLines.planId, ctx.currentPlan.id),
                 eq(personalAllocPlanLines.userId, user.id),
               ),
-            );
-          nextAdoptedLineId = existingLine.id;
-        } else {
-          const lineId = newId();
-          const sortOrder = ctx.currentPlan.fixed.length;
-          await db.insert(personalAllocPlanLines).values({
-            id: lineId,
-            planId: ctx.currentPlan.id,
-            userId: user.id,
-            lineType: 'fixed',
-            sortOrder,
-            targetType: null,
-            targetId: null,
-            walletId: houseWalletId,
-            ruleId: null,
-            amount: chosen.monthlyExtra,
-            bps: null,
-          });
-          nextAdoptedLineId = lineId;
-        }
-      } else if (existingLine) {
-        await db
-          .delete(personalAllocPlanLines)
-          .where(
-            and(
-              eq(personalAllocPlanLines.id, existingLine.id),
-              eq(personalAllocPlanLines.planId, ctx.currentPlan.id),
-              eq(personalAllocPlanLines.userId, user.id),
-            ),
-          );
+            ) as unknown as BatchItem<'sqlite'>,
+        );
         nextAdoptedLineId = null;
       } else {
         nextAdoptedLineId = null;
       }
     } else if (ctx.response.fundingMode === 'share') {
+      if (prevAdoptedLineId !== null) {
+        stmts.push(
+          db
+            .delete(personalAllocPlanLines)
+            .where(
+              and(
+                eq(personalAllocPlanLines.id, prevAdoptedLineId),
+                eq(personalAllocPlanLines.userId, user.id),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+        );
+      }
       nextAdoptedLineId = null;
     }
 
     const cur = plannerSettingsFromRow(ctx.plannerRow);
-    await db
-      .insert(personalLoanPlanner)
-      .values({
-        userId: user.id,
-        spareOverride: cur.spareOverride,
-        margin: cur.margin,
-        excludedMonthsJson: JSON.stringify(cur.excludedMonths),
-        comfortablePct: cur.comfortablePct,
-        customMonthly: cur.custom,
-        payExtra: cur.payExtra,
-        adoptedPlan: planKey,
-        adoptedLineId: nextAdoptedLineId,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: personalLoanPlanner.userId,
-        set: {
+    stmts.push(
+      db
+        .insert(personalLoanPlanner)
+        .values({
+          userId: user.id,
+          spareOverride: cur.spareOverride,
+          margin: cur.margin,
+          excludedMonthsJson: JSON.stringify(cur.excludedMonths),
+          comfortablePct: cur.comfortablePct,
+          customMonthly: cur.custom,
+          payExtra: cur.payExtra,
           adoptedPlan: planKey,
           adoptedLineId: nextAdoptedLineId,
           updatedAt: now,
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: personalLoanPlanner.userId,
+          set: {
+            adoptedPlan: planKey,
+            adoptedLineId: nextAdoptedLineId,
+            updatedAt: now,
+          },
+        }) as unknown as BatchItem<'sqlite'>,
+    );
+
+    await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 
     const updated = await computePlannerContext(db, user.id, today);
     return c.json(updated.response, 200);
   });
 
+  // §13 cost: ~10 statements (wallet, fund settings, linked owner loans + 4 child tables,
+  // wallet balance summary, planner + filtered confirmed alloc_transfers); reads small, writes 0.
   app.get('/me/personal/loans/funds/:walletId', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const walletId = c.req.param('walletId');
@@ -895,6 +965,8 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
     return c.json(view, 200);
   });
 
+  // §13 cost: ~14 statements (wallet + fund settings + linked-loan check + 1 upsert + buildFundView);
+  // reads small, writes 1 row.
   app.put('/me/personal/loans/funds/:walletId', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const walletId = c.req.param('walletId');
@@ -904,7 +976,7 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
-    const [wallet, existing] = await Promise.all([
+    const [wallet, existing, linkedLoan] = await Promise.all([
       db
         .select({ id: personalWallets.id })
         .from(personalWallets)
@@ -923,16 +995,31 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
           ),
         )
         .get(),
+      db
+        .select({ id: personalContractLoans.id })
+        .from(personalContractLoans)
+        .where(
+          and(
+            eq(personalContractLoans.userId, user.id),
+            eq(personalContractLoans.fundWalletId, walletId),
+            isNull(personalContractLoans.archivedAt),
+          ),
+        )
+        .limit(1)
+        .get(),
     ]);
 
     if (!wallet) {
       throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
     }
+    if (!linkedLoan) {
+      throw new ApiError('VALIDATION', 422, 'Wallet has no linked loan');
+    }
 
     let coverMonths = existing?.coverMonths ?? DEFAULT_COVER_MONTHS;
     if (body.coverMonths !== undefined) {
       coverMonths = parseNonNegInt(body.coverMonths, 'coverMonths');
-      if (coverMonths > 120) {
+      if (coverMonths < 1 || coverMonths > 120) {
         throw new ApiError('VALIDATION', 422, 'Invalid coverMonths');
       }
     }

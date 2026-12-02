@@ -382,6 +382,10 @@ describe('personal contract loan planner, cover and #122 hook', () => {
     ).plans;
     const currentShare = plansAfterShare.find((p) => p.id === sharePlan.id)!;
     expect(currentShare.fixed).toEqual([]);
+    // Old off-top fixed line was deleted atomically when switching to share mode
+    const oldOffTopPlan = plansAfterShare.find((p) => p.id === current1.id)!;
+    expect(oldOffTopPlan.fixed.find((f) => f.id === houseLine1!.id)).toBeUndefined();
+    expect(oldOffTopPlan.fixed).toHaveLength(1);
   });
 
   it('suggestion uses the loan cover as the fund target and allocationSuggest is unchanged', async () => {
@@ -446,7 +450,7 @@ describe('personal contract loan planner, cover and #122 hook', () => {
     });
   });
 
-  it('collected principal is added to the target', async () => {
+  it('collected principal is added to the target, ignores cover top-ups, and is unaffected by later plan edits', async () => {
     setVnDate('2026-06-01');
     const userId = 'u-lp-collected';
     const { sid } = await setupUser(userId, 'Owner');
@@ -474,18 +478,36 @@ describe('personal contract loan planner, cover and #122 hook', () => {
     });
     expect(adoptRes.status).toBe(200);
 
+    const plansNow = (
+      await json<AllocPlansResponse>(await call('/api/me/personal/allocation/plans', as(sid)))
+    ).plans;
+    const adoptedLine = plansNow[0]!.fixed.find((f) => f.walletId === wHouse)!;
+    expect(adoptedLine).toBeDefined();
+    expect(adoptedLine.amount).toBe(8_000_000);
+
     const beforeFund = await json<ContractLoanFundView>(
       await call(`/api/me/personal/loans/funds/${wHouse}`, as(sid)),
     );
     expect(beforeFund.collected).toBe(0);
     expect(beforeFund.target).toBe(beforeFund.cover);
 
-    // Accept and confirm an alloc_transfer of 8_000_000 into wHouse
+    // Accept and confirm an alloc_transfer into wHouse combining:
+    // - 8_000_000 from the adopted fixed line (counts)
+    // - 5_000_000 priority-fund cover top-up (must NOT count)
     const acceptRes = await postJson('/api/me/personal/allocation/accept', sid, {
-      amount: 8_000_000,
+      amount: 13_000_000,
       planId: plan.id,
       sourceWalletId: wSalary,
-      lines: [{ walletId: wHouse, amount: 8_000_000, parts: [] }],
+      lines: [
+        {
+          walletId: wHouse,
+          amount: 13_000_000,
+          parts: [
+            { kindId: null, amount: 8_000_000, lineId: adoptedLine.id, reason: 'fixed' },
+            { kindId: null, amount: 5_000_000, reason: 'priority_fund' },
+          ],
+        },
+      ],
     });
     expect(acceptRes.status).toBe(200);
     const accepted = await json<AcceptResponse>(acceptRes);
@@ -498,12 +520,30 @@ describe('personal contract loan planner, cover and #122 hook', () => {
     );
     expect(confirmRes.status).toBe(200);
 
-    // Collected principal (8_000_000) is now added to target
+    // Only the 8_000_000 adopted extra line is collected; the 5_000_000 cover top-up is not counted
     const afterFund = await json<ContractLoanFundView>(
       await call(`/api/me/personal/loans/funds/${wHouse}`, as(sid)),
     );
     expect(afterFund.collected).toBe(8_000_000);
     expect(afterFund.target).toBe(afterFund.cover + 8_000_000);
+
+    // Changing the adopted line's amount later (e.g. lowering to 4_000_000) does NOT change already-collected 8_000_000
+    await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      { comfortablePct: 25 },
+      'PUT',
+    );
+    const reAdoptRes = await postJson('/api/me/personal/loans/planner/adopt', sid, {
+      plan: 'comfortable',
+    });
+    expect(reAdoptRes.status).toBe(200);
+
+    const afterEditFund = await json<ContractLoanFundView>(
+      await call(`/api/me/personal/loans/funds/${wHouse}`, as(sid)),
+    );
+    expect(afterEditFund.collected).toBe(8_000_000);
+    expect(afterEditFund.target).toBe(afterEditFund.cover + 8_000_000);
 
     // Recording a principal payment on a later date clears collected
     setVnDate('2026-06-15');
@@ -561,6 +601,25 @@ describe('personal contract loan planner, cover and #122 hook', () => {
     expect(higher.coverMonths).toBe(12);
     expect(higher.stressMicro).toBe(40_000);
     expect(higher.cover).toBeGreaterThan(def.cover);
+
+    // coverMonths < 1 is rejected with 422
+    const badMonths = await postJson(
+      `/api/me/personal/loans/funds/${wHouse}`,
+      sid,
+      { coverMonths: 0 },
+      'PUT',
+    );
+    expect(badMonths.status).toBe(422);
+
+    // Wallet with no linked loan is rejected with 422
+    const wUnlinked = await createWallet(sid, { name: 'Ví khác' });
+    const badWallet = await postJson(
+      `/api/me/personal/loans/funds/${wUnlinked}`,
+      sid,
+      { coverMonths: 6 },
+      'PUT',
+    );
+    expect(badWallet.status).toBe(422);
   });
 
   it("wife's loan (paid_by other) is not in cover or plans", async () => {

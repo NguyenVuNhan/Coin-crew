@@ -1216,10 +1216,16 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid lines');
     }
 
+    interface ParsedAcceptPart {
+      kindId: string | null;
+      amount: number;
+      lineId?: string;
+      reason?: string;
+    }
     interface ParsedAcceptLine {
       walletId: string;
       amount: number;
-      parts: { kindId: string | null; amount: number }[];
+      parts: ParsedAcceptPart[];
     }
     const parsedLines: ParsedAcceptLine[] = [];
     for (const rawLine of body.lines) {
@@ -1237,7 +1243,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       ) {
         throw new ApiError('VALIDATION', 422, 'Invalid line.amount');
       }
-      const parts: { kindId: string | null; amount: number }[] = [];
+      const parts: ParsedAcceptPart[] = [];
       if (lineObj.parts !== undefined) {
         if (!Array.isArray(lineObj.parts)) {
           throw new ApiError('VALIDATION', 422, 'Invalid line.parts');
@@ -1261,7 +1267,26 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           ) {
             throw new ApiError('VALIDATION', 422, 'Invalid part.amount');
           }
-          parts.push({ kindId, amount: partObj.amount });
+          let lineId: string | undefined;
+          if (partObj.lineId !== undefined && partObj.lineId !== null) {
+            if (typeof partObj.lineId !== 'string' || partObj.lineId.trim().length === 0) {
+              throw new ApiError('VALIDATION', 422, 'Invalid part.lineId');
+            }
+            lineId = partObj.lineId.trim();
+          }
+          let reason: string | undefined;
+          if (partObj.reason !== undefined && partObj.reason !== null) {
+            if (typeof partObj.reason !== 'string' || partObj.reason.trim().length === 0) {
+              throw new ApiError('VALIDATION', 422, 'Invalid part.reason');
+            }
+            reason = partObj.reason.trim();
+          }
+          parts.push({
+            kindId,
+            amount: partObj.amount,
+            ...(lineId !== undefined ? { lineId } : {}),
+            ...(reason !== undefined ? { reason } : {}),
+          });
         }
       }
       parsedLines.push({
@@ -1331,7 +1356,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     // Merge lines by destination wallet; skip lines back into sourceWalletId or with amount <= 0
     const mergedByWallet = new Map<
       string,
-      { walletId: string; amount: number; partsByKind: Map<string | null, number> }
+      { walletId: string; amount: number; partsByKey: Map<string, ParsedAcceptPart> }
     >();
     const walletOrder: string[] = [];
 
@@ -1339,14 +1364,20 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       if (line.walletId === sourceWalletId || line.amount <= 0) continue;
       let entry = mergedByWallet.get(line.walletId);
       if (!entry) {
-        entry = { walletId: line.walletId, amount: 0, partsByKind: new Map() };
+        entry = { walletId: line.walletId, amount: 0, partsByKey: new Map() };
         mergedByWallet.set(line.walletId, entry);
         walletOrder.push(line.walletId);
       }
       entry.amount += line.amount;
       for (const p of line.parts) {
         if (p.amount <= 0) continue;
-        entry.partsByKind.set(p.kindId, (entry.partsByKind.get(p.kindId) ?? 0) + p.amount);
+        const pKey = `${p.kindId ?? ''}\0${p.lineId ?? ''}\0${p.reason ?? ''}`;
+        const existingPart = entry.partsByKey.get(pKey);
+        if (existingPart) {
+          existingPart.amount += p.amount;
+        } else {
+          entry.partsByKey.set(pKey, { ...p });
+        }
       }
     }
 
@@ -1360,10 +1391,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     for (const walletId of walletOrder) {
       const merged = mergedByWallet.get(walletId)!;
-      const parts = [...merged.partsByKind.entries()].map(([kindId, amount]) => ({
-        kindId,
-        amount,
-      }));
+      const parts = [...merged.partsByKey.values()];
 
       const draft: RecurringDraft = {
         type: 'transfer',
