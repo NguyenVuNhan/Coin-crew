@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Branch `feat/spreadsheet-import` off `main`; PR into `main`; never merge without the owner's test.
-- Migration `apps/api/migrations/0042_personal_imports.sql`, hand-written SQL, **only CREATE TABLE / CREATE INDEX**; `libs/api/db/src/schema.ts` kept in step by hand. Never run `drizzle-kit generate`.
+- Migration `apps/api/migrations/0045_personal_imports.sql`, hand-written SQL, **only CREATE TABLE / CREATE INDEX**; `libs/api/db/src/schema.ts` kept in step by hand. Never run `drizzle-kit generate`.
 - Never edit or delete an existing test. Never edit: `libs/api/db/src/commit.ts`, `computeBalances`, `computeShares`, `suggestTransfers`, `apps/api/src/trips/snapshot.ts`, `apps/api/src/me/balances.ts`, `apps/api/src/me/settle.ts`, `apps/api/src/me/ledger.ts`, `libs/api/auth/src/device.ts`, expense and payment routes.
 - ≤ 50 database queries per request. Part sizes: check ≤ 200 rows, send ≤ 50 rows, undo ≤ 15 transactions, confirm via existing batch (≤ 15).
 - Allowance: **2,500 rows per user per day, 6,000 per day app-wide**, counted at send in `personal_capture_counters` with scopes `import:user:<userId>` and `import:all`, window `d:<yyyy-mm-dd UTC>`.
@@ -50,7 +50,7 @@
 - `libs/shared/core/src/capture/match.ts` — group payment direction (Task 4).
 
 **API**
-- `apps/api/migrations/0042_personal_imports.sql`, `libs/api/db/src/schema.ts`.
+- `apps/api/migrations/0045_personal_imports.sql`, `libs/api/db/src/schema.ts`.
 - `apps/api/src/personal/imports.ts` — routes (check, create, rows, list, get, undo).
 - `apps/api/src/personal/importWrite.ts` — item/link/flag statement builders, allowance.
 - `apps/api/src/personal/importUndo.ts` — undo parts and restore.
@@ -71,7 +71,7 @@
 ### Task 1: Migration and schema
 
 **Files:**
-- Create: `apps/api/migrations/0042_personal_imports.sql`
+- Create: `apps/api/migrations/0045_personal_imports.sql`
 - Modify: `libs/api/db/src/schema.ts` (append after `personalWalletCredit`)
 - Test: `apps/api/test/schema-personal-imports.test.ts`
 
@@ -89,7 +89,7 @@ Tables (SQL names snake_case, follow `0041_personal_capture.sql` style with `-->
 - [ ] **Step 2:** `npm test -w apps/api -- schema-personal-imports` → FAIL (no such table).
 - [ ] **Step 3:** Write the SQL and the Drizzle tables.
 - [ ] **Step 4:** same command → PASS; `npm run typecheck` passes.
-- [ ] **Step 5: Commit** `feat(api): personal import tables (0042)`.
+- [ ] **Step 5: Commit** `feat(api): personal import tables (0045)`.
 
 ### Task 2: Amount and date parsing (core)
 
@@ -313,6 +313,6 @@ Tables (SQL names snake_case, follow `0041_personal_capture.sql` style with `-->
 
 - [ ] **Step 1:** `npm test`, `npm run typecheck`, `npm run lint` → all pass.
 - [ ] **Step 2:** `npm run e2e -- golden-path` and `npm run e2e -- walkthrough` → pass.
-- [ ] **Step 3:** Apply `0042` locally (`--local`), build, start the tunnel per the owner's routine, and walk through at 375px: import `gemini-sheet.csv`, answer the questions, confirm all fine, resolve one conflict, undo, re-import. Screenshots for the PR.
+- [ ] **Step 3:** Apply `0045` locally (`--local`), build, start the tunnel per the owner's routine, and walk through at 375px: import `gemini-sheet.csv`, answer the questions, confirm all fine, resolve one conflict, undo, re-import. Screenshots for the PR.
 - [ ] **Step 4:** Owner imports their real Gemini sheet (done-when 1) and approves.
 - [ ] **Step 5:** Push `feat/spreadsheet-import`, open the PR into `main` (closes #119; mention follow-up #163).

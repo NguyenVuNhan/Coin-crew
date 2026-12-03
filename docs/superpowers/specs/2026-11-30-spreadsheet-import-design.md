@@ -191,7 +191,7 @@ Mockup (throwaway): `.superpowers/brainstorm/335-1795994239/content/import-scree
 - **Tags**: `#import` always, `#gemini` for template files; created in `personal_tags` if missing (names stored without `#`, as tags are today). Owner can edit them like any tag.
 - Confirmed transactions get `source = 'import_sheet'` and `external_ref` = the row's exact-repeat key (minus prefix), so #113's unique index keeps them single too.
 
-## 8. Data (one new migration, next free number after `0041`; all new tables; `schema.ts` in step by hand)
+## 8. Data (one new migration, next free number after `0044`; all new tables; `schema.ts` in step by hand)
 
 - `personal_imports` (id, user_id, provider `gemini|sheet`, header_fingerprint, rows_hash, row_count, sent_count, unreadable_count, first_date, last_date, status `sending|done|undone`, created_at, undone_at).
 - `personal_import_items` (import_id, item_id, ref_key; primary key import_id + item_id; **no** foreign key cascade on item_id, so the list survives #118's 30-day purge of dismissed items, which turns them into `personal_capture_seen` tombstones). Undo deletes the tombstones for its `ref_key`s, so re-importing after undo brings every row back. **(my call)** **Undo uses this list, not the tags** **(my call, owner suggested tags; tags stay for viewing, the list makes undo exact even if a tag is removed)**. Transactions are reached through the item's `transaction_id` (and the transfer's pair through `transfer_id`).
