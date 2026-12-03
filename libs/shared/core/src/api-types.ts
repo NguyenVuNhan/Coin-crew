@@ -45,6 +45,8 @@ export type ApiErrorCode =
   | 'limit_needs_end'
   | 'not_running'
   | 'event_stopped'
+  | 'ALREADY_IMPORTED'
+  | 'IMPORT_LIMIT'
   | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
@@ -1693,4 +1695,58 @@ export interface ImportCheckResult {
 
 export interface ImportMappingResponse {
   mapping: ImportMapping | null;
+}
+
+export type ImportStatus = 'sending' | 'done' | 'undoing' | 'undone';
+
+export interface ImportView {
+  id: string;
+  provider: 'gemini' | 'sheet';
+  firstDate: string | null;
+  lastDate: string | null;
+  rowCount: number;
+  sentCount: number;
+  unreadableCount: number;
+  status: ImportStatus;
+  createdAt: string;
+  waiting: number;
+  confirmed: number;
+}
+
+export interface ImportCreateInput {
+  provider: 'gemini' | 'sheet';
+  headerFingerprint: string;
+  rowsHash: string;
+  rowCount: number;
+  unreadableCount: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  mapping: ImportMapping | null;
+}
+
+export interface ImportAssetCreate {
+  name: string;
+  unit: string;
+  decimals: number;
+  groupName: string;
+}
+
+export interface ImportAnswers {
+  wallets: Record<string, string>;
+  noWallet: string | null;
+  transferDestinations: Record<string, string>;
+  categories: Record<string, string>;
+  assets: Record<string, string | { create: ImportAssetCreate }>;
+}
+
+export interface ImportRowsInput {
+  rows: ImportRow[];
+  answers?: ImportAnswers;
+  last: boolean;
+}
+
+export interface ImportRowsResult {
+  sent: number;
+  skippedSeen: number;
+  import: ImportView;
 }
