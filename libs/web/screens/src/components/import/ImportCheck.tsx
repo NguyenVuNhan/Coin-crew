@@ -19,7 +19,11 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { CategoryPicker } from '../CategoryPicker';
+import { categoryIconName } from '../categoryIcon';
 import { formatImportCount } from '../../lib/importFormat';
+import type { ImportPreviewContext } from '../../lib/importPreview';
+import { ImportPreviewList } from './ImportPreviewSection';
 
 export interface ImportCheckProps {
   rows: ImportRow[];
@@ -31,12 +35,14 @@ export interface ImportCheckProps {
   wallets: WalletDetailView[];
   categories: CategoryView[];
   assets: AssetView[];
+  provider?: 'gemini' | 'sheet';
   onRetry: () => void;
   onCopyUnreadable: (text: string) => void;
   onSend: (rowsToSend: ImportRow[], answers: ImportAnswers) => void;
 }
 
 const FOLD_LIMIT = 4;
+const PREVIEW_INITIAL_LIMIT = 10;
 const UNREADABLE_VISIBLE_LIMIT = 50;
 
 function maxDecimalsForAsset(rows: ImportRow[], assetName: string): number {
@@ -64,6 +70,7 @@ export function ImportCheck({
   wallets,
   categories,
   assets,
+  provider = 'sheet',
   onRetry,
   onCopyUnreadable,
   onSend,
@@ -78,6 +85,12 @@ export function ImportCheck({
   const [createdAssetSpecs, setCreatedAssetSpecs] = useState<Record<string, ImportAssetCreate>>({});
 
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [showAllPreview, setShowAllPreview] = useState(false);
+  const [categorySheetTarget, setCategorySheetTarget] = useState<{
+    name: string;
+    nameKey: string;
+    type: 'expense' | 'income';
+  } | null>(null);
   const [assetSheetTarget, setAssetSheetTarget] = useState<{
     name: string;
     prevValue: string;
@@ -113,11 +126,78 @@ export function ImportCheck({
     setAssetAnswers(initAssets);
     setCreatedAssetSpecs({});
     setExpandedGroups({});
+    setShowAllPreview(false);
+    setCategorySheetTarget(null);
   }, [checkResult]);
 
   const activeWallets = useMemo(() => wallets.filter((w) => !w.archived), [wallets]);
   const activeCategories = useMemo(() => categories.filter((c) => !c.hidden), [categories]);
   const activeAssets = useMemo(() => assets.filter((a) => !a.hidden), [assets]);
+  const categoriesById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  );
+
+  const previewAssets = useMemo<AssetView[]>(() => {
+    const extras: AssetView[] = [];
+    for (const [assetName, spec] of Object.entries(createdAssetSpecs)) {
+      if (assetAnswers[assetName] !== '__create__') continue;
+      extras.push({
+        id: assetName,
+        name: spec.name,
+        unit: spec.unit,
+        groupName: spec.groupName,
+        decimals: spec.decimals,
+        hidden: false,
+        sortOrder: 999,
+        entryCount: 0,
+      });
+    }
+    return extras.length > 0 ? [...assets, ...extras] : assets;
+  }, [assets, createdAssetSpecs, assetAnswers]);
+
+  const previewCtx = useMemo<ImportPreviewContext>(
+    () => ({
+      walletIdByNameKey: walletAnswers,
+      noWalletId: noWalletAnswer || null,
+      toWalletIdByFromKey: transferDestAnswers,
+      categoryIdByKey: categoryAnswers,
+      assetIdByName: assetAnswers,
+      wallets,
+      categories,
+      assets: previewAssets,
+      provider,
+    }),
+    [
+      walletAnswers,
+      noWalletAnswer,
+      transferDestAnswers,
+      categoryAnswers,
+      assetAnswers,
+      wallets,
+      categories,
+      previewAssets,
+      provider,
+    ],
+  );
+
+  const creatingCategoryKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const [k, v] of Object.entries(categoryAnswers)) {
+      if (v === '__create__') set.add(k);
+    }
+    return set;
+  }, [categoryAnswers]);
+
+  const duplicateLines = useMemo(() => {
+    const set = new Set<number>();
+    if (checkResult) {
+      for (const r of checkResult.rows) {
+        if (r.status === 'duplicate') set.add(r.line);
+      }
+    }
+    return set;
+  }, [checkResult]);
 
   const walletDisplayByKey = useMemo(() => {
     const map = new Map<string, string>();
@@ -401,6 +481,38 @@ export function ImportCheck({
         </p>
       )}
 
+      {sendableRows.length > 0 && (
+        <section className="flex flex-col gap-2" data-testid="import-check-preview">
+          <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+            {t('import.previewTitle')}
+          </h2>
+          <ImportPreviewList
+            rows={
+              showAllPreview
+                ? sendableRows
+                : sendableRows.slice(0, PREVIEW_INITIAL_LIMIT)
+            }
+            ctx={previewCtx}
+            rowTestId="import-check-preview-row"
+            duplicateLines={duplicateLines}
+            creatingCategoryKeys={creatingCategoryKeys}
+          />
+          {!showAllPreview && sendableRows.length > PREVIEW_INITIAL_LIMIT && (
+            <Button
+              variant="ghost"
+              block
+              data-testid="import-check-preview-show-all"
+              onClick={() => setShowAllPreview(true)}
+              className="text-primary"
+            >
+              {t('import.previewShowAll', {
+                count: formatImportCount(sendableRows.length),
+              })}
+            </Button>
+          )}
+        </section>
+      )}
+
       {hasQuestions && (
         <section className="flex flex-col gap-4">
           <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
@@ -570,7 +682,11 @@ export function ImportCheck({
               <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
                 {visibleCategories.map((c) => {
                   const key = `${c.type}:${c.nameKey}`;
-                  const matchingCats = activeCategories.filter((cat) => cat.type === c.type);
+                  const selectedVal = categoryAnswers[key] ?? '';
+                  const chosenCat =
+                    selectedVal && selectedVal !== '__create__'
+                      ? categoriesById.get(selectedVal)
+                      : undefined;
                   const catLabel =
                     c.type === 'expense'
                       ? t('import.questionCategoryExpense', { name: c.name })
@@ -588,24 +704,51 @@ export function ImportCheck({
                           {t('import.rowCount', { count: formatImportCount(c.count) })}
                         </span>
                       </div>
-                      <NativeSelect
+                      <button
+                        type="button"
                         id={`import-q-cat-${key}`}
                         data-testid={`import-question-category-${c.type}-${c.nameKey}`}
-                        value={categoryAnswers[key] ?? ''}
-                        onChange={(e) =>
-                          setCategoryAnswers((prev) => ({ ...prev, [key]: e.target.value }))
+                        onClick={() =>
+                          setCategorySheetTarget({
+                            name: c.name,
+                            nameKey: c.nameKey,
+                            type: c.type,
+                          })
                         }
+                        className="min-h-11 w-full rounded-xl border border-input bg-card px-3 py-2 flex items-center justify-between gap-2 text-left text-base text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none cursor-pointer"
                       >
-                        <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
-                        <NativeSelectOption value="__create__">
-                          {t('import.createCategoryOption', { name: c.name })}
-                        </NativeSelectOption>
-                        {matchingCats.map((cat) => (
-                          <NativeSelectOption key={cat.id} value={cat.id}>
-                            {cat.name}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        <span className="flex min-w-0 items-center gap-2">
+                          {chosenCat ? (
+                            <>
+                              <span className="size-7 rounded-lg bg-secondary text-secondary-foreground flex items-center justify-center shrink-0">
+                                <Icon
+                                  name={categoryIconName(chosenCat.icon, c.type)}
+                                  size={16}
+                                />
+                              </span>
+                              <span className="truncate font-medium text-foreground">
+                                {chosenCat.name}
+                              </span>
+                            </>
+                          ) : selectedVal === '__create__' ? (
+                            <>
+                              <Icon name="plus" size={16} className="shrink-0 text-primary" />
+                              <span className="truncate font-medium text-foreground">
+                                {t('import.createCategoryOption', { name: c.name })}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="truncate text-muted-foreground">
+                              {t('import.leaveForLater')}
+                            </span>
+                          )}
+                        </span>
+                        <Icon
+                          name="chevronRight"
+                          size={18}
+                          className="shrink-0 text-muted-foreground"
+                        />
+                      </button>
                     </div>
                   );
                 })}
@@ -791,6 +934,66 @@ export function ImportCheck({
           {t('import.noBalanceChangeNote')}
         </p>
       </div>
+
+      <Sheet
+        open={categorySheetTarget !== null}
+        onClose={() => setCategorySheetTarget(null)}
+        title={
+          categorySheetTarget
+            ? categorySheetTarget.type === 'expense'
+              ? t('import.questionCategoryExpense', { name: categorySheetTarget.name })
+              : t('import.questionCategoryIncome', { name: categorySheetTarget.name })
+            : ''
+        }
+      >
+        {categorySheetTarget && (() => {
+          const activeKey = `${categorySheetTarget.type}:${categorySheetTarget.nameKey}`;
+          const currentVal = categoryAnswers[activeKey] ?? '';
+          const pickedCategoryId =
+            currentVal && currentVal !== '__create__' ? currentVal : null;
+          return (
+            <div
+              data-testid="import-category-sheet"
+              className="flex flex-col gap-4"
+            >
+              <CategoryPicker
+                type={categorySheetTarget.type}
+                categories={activeCategories}
+                recentIds={[]}
+                value={pickedCategoryId}
+                onChange={(categoryId) => {
+                  setCategoryAnswers((prev) => ({ ...prev, [activeKey]: categoryId }));
+                  setCategorySheetTarget(null);
+                }}
+              />
+              <div className="flex flex-col gap-2 pt-1">
+                <Button
+                  variant="secondary"
+                  block
+                  data-testid="import-category-create"
+                  onClick={() => {
+                    setCategoryAnswers((prev) => ({ ...prev, [activeKey]: '__create__' }));
+                    setCategorySheetTarget(null);
+                  }}
+                >
+                  {t('import.createCategoryOption', { name: categorySheetTarget.name })}
+                </Button>
+                <Button
+                  variant="ghost"
+                  block
+                  data-testid="import-category-later"
+                  onClick={() => {
+                    setCategoryAnswers((prev) => ({ ...prev, [activeKey]: '' }));
+                    setCategorySheetTarget(null);
+                  }}
+                >
+                  {t('import.leaveForLater')}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Sheet>
 
       <Sheet
         open={assetSheetTarget !== null}

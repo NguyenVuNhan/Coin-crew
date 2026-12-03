@@ -124,7 +124,7 @@ describe('ImportScreen', () => {
     expect(checkHandler).toHaveBeenCalledTimes(1);
   });
 
-  it('pasting messy.csv shows mapping screen with Ghi nợ/Ghi có pre-picked and a 5-row preview', async () => {
+  it('pasting messy.csv shows mapping screen with Ghi nợ/Ghi có pre-picked and preview rows', async () => {
     mockApi(
       baseApiRoutes({
         'GET /api/me/personal/imports/mapping/ngay%20giao%20dich%7Cnoi%20dung%7Cghi%20no%7Cghi%20co%7Cso%20tham%20chieu':
@@ -149,8 +149,9 @@ describe('ImportScreen', () => {
     expect(outSelect.selectedOptions[0]?.textContent).toBe('Ghi nợ');
     expect(inSelect.selectedOptions[0]?.textContent).toBe('Ghi có');
 
+    // 3 readable rows + 3 unreadable rows in messy.csv
     const previewRows = screen.getAllByTestId('import-map-preview-row');
-    expect(previewRows).toHaveLength(5);
+    expect(previewRows).toHaveLength(6);
   });
 
   it('lists each unreadable row on the check page with its reason text', async () => {
@@ -418,13 +419,13 @@ describe('ImportScreen', () => {
     expect(categoryGroup).toHaveTextContent('Chi · “Other”');
     expect(categoryGroup).toHaveTextContent('Thu · “Other”');
 
-    // Choose create option for wallet and expense category
+    // Choose create option for wallet and expense category (via category sheet)
     fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
       target: { value: '__create__' },
     });
-    fireEvent.change(screen.getByTestId('import-question-category-expense-OTHER'), {
-      target: { value: '__create__' },
-    });
+    fireEvent.click(screen.getByTestId('import-question-category-expense-OTHER'));
+    const catSheet = await screen.findByTestId('import-category-sheet');
+    fireEvent.click(within(catSheet).getByTestId('import-category-create'));
 
     fireEvent.click(screen.getByTestId('import-send'));
 
@@ -499,5 +500,193 @@ describe('ImportScreen', () => {
     } finally {
       document.execCommand = origExecCommand;
     }
+  });
+
+  it('mapping preview renders TransactionRow-style rows and tapping one opens import-preview-sheet', async () => {
+    mockApi(
+      baseApiRoutes({
+        'GET /api/me/personal/imports/mapping/ngay%20giao%20dich%7Cnoi%20dung%7Cghi%20no%7Cghi%20co%7Cso%20tham%20chieu':
+          { mapping: null },
+      }),
+    );
+
+    renderImportVi();
+
+    fireEvent.change(await screen.findByTestId('import-paste'), {
+      target: { value: messyFixtureCsv },
+    });
+    fireEvent.click(screen.getByTestId('import-read-paste'));
+
+    await screen.findByTestId('import-map-continue');
+
+    const previewRows = screen.getAllByTestId('import-map-preview-row');
+    const txButtons = previewRows.filter((el) => el.classList.contains('fsl-tx-row'));
+    expect(txButtons).toHaveLength(3);
+
+    fireEvent.click(txButtons[0]!);
+
+    const sheet = await screen.findByTestId('import-preview-sheet');
+    expect(sheet).toHaveTextContent('Chưa lưu — sẽ vào hộp chờ khi gửi');
+    expect(sheet).toHaveTextContent(/Dòng \d+ trong bảng tính/);
+    expect(within(sheet).queryByTestId('tx-detail-edit')).toBeNull();
+    expect(within(sheet).queryByTestId('tx-detail-delete')).toBeNull();
+  });
+
+  it('check preview updates live after choosing a wallet', async () => {
+    const checkHandler = (init?: RequestInit): Response => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as ImportCheckInput;
+      const result: ImportCheckResult = {
+        rows: body.rows.map((r) => ({
+          line: r.line,
+          status: 'new',
+          refKey: `sheet:ref:${r.line}`,
+        })),
+        unknown: {
+          wallets: [
+            { name: 'VCB 1111', nameKey: 'VCB 1111', count: 2, suggestedWalletId: null },
+          ],
+          noWalletCount: 0,
+          transferNoDestination: [],
+          categories: [],
+          assets: [],
+        },
+        allowance: { userLeft: 2500, appLeft: 6000 },
+      };
+      return Response.json(result);
+    };
+
+    mockApi(
+      baseApiRoutes({
+        'POST /api/me/personal/imports/check': checkHandler,
+      }),
+    );
+
+    renderImportVi();
+
+    const csv = [
+      'date,time,type,amount,currency,wallet,to_wallet,category,description,asset,quantity,reference',
+      '2026-11-18,09:00,expense,50000,VND,VCB 1111,,Food,Pho bo,,,REF1',
+    ].join('\n');
+
+    fireEvent.change(await screen.findByTestId('import-paste'), {
+      target: { value: csv },
+    });
+    fireEvent.click(screen.getByTestId('import-read-paste'));
+
+    const previewRow = await screen.findByTestId('import-check-preview-row');
+    expect(previewRow).toHaveTextContent('VCB 1111');
+    expect(previewRow).not.toHaveTextContent('Thẻ VCB');
+
+    fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
+      target: { value: 'w-vcb' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('import-check-preview-row')).toHaveTextContent('Thẻ VCB');
+    });
+  });
+
+  it('category sheet sends both { create } and a picked category id', async () => {
+    const checkHandler = (init?: RequestInit): Response => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as ImportCheckInput;
+      const result: ImportCheckResult = {
+        rows: body.rows.map((r) => ({
+          line: r.line,
+          status: 'new',
+          refKey: `sheet:ref:${r.line}`,
+        })),
+        unknown: {
+          wallets: [],
+          noWalletCount: 0,
+          transferNoDestination: [],
+          categories: [
+            { name: 'Food', nameKey: 'FOOD', type: 'expense', count: 1, suggestedCategoryId: null },
+            { name: 'Coffee', nameKey: 'COFFEE', type: 'expense', count: 1, suggestedCategoryId: null },
+          ],
+          assets: [],
+        },
+        allowance: { userLeft: 2500, appLeft: 6000 },
+      };
+      return Response.json(result);
+    };
+
+    const api = mockApi(
+      baseApiRoutes({
+        'POST /api/me/personal/imports/check': checkHandler,
+        'POST /api/me/personal/imports': {
+          id: 'imp-cat-test',
+          provider: 'gemini',
+          firstDate: '2026-11-18',
+          lastDate: '2026-11-18',
+          rowCount: 2,
+          sentCount: 0,
+          unreadableCount: 0,
+          status: 'sending',
+          createdAt: '2026-11-18T00:00:00.000Z',
+          waiting: 0,
+          confirmed: 0,
+        },
+        'POST /api/me/personal/imports/imp-cat-test/rows': {
+          sent: 2,
+          skippedSeen: 0,
+          import: {
+            id: 'imp-cat-test',
+            provider: 'gemini',
+            firstDate: '2026-11-18',
+            lastDate: '2026-11-18',
+            rowCount: 2,
+            sentCount: 2,
+            unreadableCount: 0,
+            status: 'done',
+            createdAt: '2026-11-18T00:00:00.000Z',
+            waiting: 2,
+            confirmed: 0,
+          },
+        },
+      }),
+    );
+
+    renderImportVi();
+
+    const csv = [
+      'date,time,type,amount,currency,wallet,to_wallet,category,description,asset,quantity,reference',
+      '2026-11-18,09:00,expense,50000,VND,Thẻ VCB,,Food,Pho bo,,,REF1',
+      '2026-11-18,10:00,expense,35000,VND,Thẻ VCB,,Coffee,Ca phe,,,REF2',
+    ].join('\n');
+
+    fireEvent.change(await screen.findByTestId('import-paste'), {
+      target: { value: csv },
+    });
+    fireEvent.click(screen.getByTestId('import-read-paste'));
+
+    // Pick existing category "Ăn uống" for Food
+    fireEvent.click(await screen.findByTestId('import-question-category-expense-FOOD'));
+    const foodSheet = await screen.findByTestId('import-category-sheet');
+    fireEvent.click(within(foodSheet).getByTestId('category-tile-cat-food'));
+    expect(screen.getByTestId('import-question-category-expense-FOOD')).toHaveTextContent('Ăn uống');
+
+    // Create new category for Coffee
+    fireEvent.click(screen.getByTestId('import-question-category-expense-COFFEE'));
+    const coffeeSheet = await screen.findByTestId('import-category-sheet');
+    fireEvent.click(within(coffeeSheet).getByTestId('import-category-create'));
+    expect(screen.getByTestId('import-question-category-expense-COFFEE')).toHaveTextContent(
+      'Tạo danh mục “Coffee”',
+    );
+
+    fireEvent.click(screen.getByTestId('import-send'));
+
+    await waitFor(() => {
+      const rowsCalls = api.calls.filter(
+        (c) => c.method === 'POST' && c.path === '/api/me/personal/imports/imp-cat-test/rows',
+      );
+      expect(rowsCalls.length).toBeGreaterThan(0);
+      const firstBody = rowsCalls[0]!.body as {
+        answers?: { categories?: Record<string, unknown> };
+      };
+      expect(firstBody.answers?.categories?.['expense:FOOD']).toBe('cat-food');
+      expect(firstBody.answers?.categories?.['expense:COFFEE']).toEqual({
+        create: { name: 'Coffee', type: 'expense' },
+      });
+    });
   });
 });

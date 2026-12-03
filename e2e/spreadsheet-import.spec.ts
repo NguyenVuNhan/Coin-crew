@@ -37,6 +37,13 @@ test('spreadsheet import: check, inbox group, confirm and undo', async ({ browse
     await expect(page.getByTestId('import-count-duplicate')).toContainText('3');
     await saveShot(page, testInfo, 'import-3-check', PHONE_VI);
 
+    // Tapping a preview row opens a read-only transaction view.
+    await page.getByTestId('import-check-preview-row').first().click();
+    await expect(page.getByTestId('import-preview-sheet')).toBeVisible();
+    await saveShot(page, testInfo, 'import-3b-preview', PHONE_VI);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('import-preview-sheet')).toBeHidden();
+
     await page.getByTestId('import-send').click();
     // Phones open the import's rows in card review first.
     await expect(page.getByRole('heading', { name: /1\/68/ })).toBeVisible({ timeout: 60_000 });

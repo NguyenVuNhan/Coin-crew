@@ -1,12 +1,10 @@
-import { useMemo, type JSX } from 'react';
+import { useMemo, useState, type JSX } from 'react';
 import {
-  formatMoney,
   readRows,
-  type CurrencyCode,
+  type AssetView,
+  type CategoryView,
   type ImportField,
   type ImportMapping,
-  type ImportRow,
-  type ImportUnreadable,
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -17,13 +15,16 @@ import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import type { ImportPreviewContext } from '../../lib/importPreview';
+import { ImportPreviewList } from './ImportPreviewSection';
 
 export interface ImportMappingProps {
   grid: SheetCell[][];
   headers: string[];
   mapping: ImportMapping;
   wallets: WalletDetailView[];
+  categories?: CategoryView[];
+  assets?: AssetView[];
   error?: string | null;
   onChange: (next: ImportMapping) => void;
   onContinue: () => void;
@@ -39,20 +40,22 @@ const OPTIONAL_FIELDS: readonly ImportField[] = [
   'quantity',
 ];
 
-type PreviewItem =
-  | { kind: 'row'; line: number; row: ImportRow }
-  | { kind: 'unreadable'; line: number; unreadable: ImportUnreadable };
+const PREVIEW_PAGE_SIZE = 10;
+const UNREADABLE_SCAN_LIMIT_LINE = 21;
 
 export function ImportMapping({
   grid,
   headers,
   mapping,
   wallets,
+  categories = [],
+  assets = [],
   error = null,
   onChange,
   onContinue,
 }: ImportMappingProps): JSX.Element {
   const t = useT();
+  const [visibleReadableCount, setVisibleReadableCount] = useState(PREVIEW_PAGE_SIZE);
   const activeWallets = useMemo(() => wallets.filter((w) => !w.archived), [wallets]);
 
   const setColumn = (field: ImportField, value: string) => {
@@ -96,16 +99,34 @@ export function ImportMapping({
       : mapping.inColumn !== undefined || mapping.outColumn !== undefined;
   const canContinue = hasDate && hasAmount;
 
-  const previewItems = useMemo<PreviewItem[]>(() => {
-    const sampleGrid = grid.slice(0, 6);
-    const { rows, unreadable } = readRows(sampleGrid, mapping, { headerRow: 0 });
-    const merged: PreviewItem[] = [
-      ...rows.map((row) => ({ kind: 'row' as const, line: row.line, row })),
-      ...unreadable.map((u) => ({ kind: 'unreadable' as const, line: u.line, unreadable: u })),
-    ];
-    merged.sort((a, b) => a.line - b.line);
-    return merged.slice(0, 5);
+  const { allReadable, previewUnreadable } = useMemo(() => {
+    const { rows, unreadable } = readRows(grid, mapping, { headerRow: 0 });
+    return {
+      allReadable: rows,
+      previewUnreadable: unreadable.filter((u) => u.line <= UNREADABLE_SCAN_LIMIT_LINE),
+    };
   }, [grid, mapping]);
+
+  const visibleReadable = useMemo(
+    () => allReadable.slice(0, visibleReadableCount),
+    [allReadable, visibleReadableCount],
+  );
+  const remainingReadable = allReadable.length - visibleReadable.length;
+
+  const previewCtx = useMemo<ImportPreviewContext>(
+    () => ({
+      walletIdByNameKey: {},
+      noWalletId: null,
+      toWalletIdByFromKey: {},
+      categoryIdByKey: {},
+      assetIdByName: {},
+      wallets,
+      categories,
+      assets,
+      provider: 'sheet',
+    }),
+    [wallets, categories, assets],
+  );
 
   const renderColumnOptions = () => (
     <>
@@ -304,53 +325,45 @@ export function ImportMapping({
 
       <section className="flex flex-col gap-2">
         <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
-          {t('import.mappingPreview', { count: previewItems.length })}
+          {t('import.previewTitle')}
         </h2>
-        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-          {previewItems.map((item) => {
-            if (item.kind === 'row') {
-              const { row } = item;
-              const isIncome = row.type === 'income';
-              const isExpense = row.type === 'expense';
-              const amountClass = isIncome
-                ? 'text-success'
-                : isExpense
-                  ? 'text-danger'
-                  : 'text-foreground';
-              const sign = isIncome ? '+' : isExpense ? '\u2212' : '';
-              return (
-                <div
-                  key={item.line}
-                  data-testid="import-map-preview-row"
-                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                >
-                  <span className="truncate text-foreground">
-                    {formatDayMonth(row.date)}
-                    {row.description ? ` · ${row.description}` : ''}
-                  </span>
-                  <span className={`font-semibold tabular-nums shrink-0 ${amountClass}`}>
-                    {sign}
-                    {formatMoney(row.amount, row.currency as CurrencyCode)}
-                  </span>
-                </div>
-              );
-            }
 
-            const { unreadable } = item;
-            return (
+        {visibleReadable.length > 0 && (
+          <ImportPreviewList
+            rows={visibleReadable}
+            ctx={previewCtx}
+            rowTestId="import-map-preview-row"
+          />
+        )}
+
+        {remainingReadable > 0 && (
+          <Button
+            variant="ghost"
+            block
+            data-testid="import-map-preview-more"
+            onClick={() => setVisibleReadableCount((c) => c + PREVIEW_PAGE_SIZE)}
+            className="text-primary"
+          >
+            {t('import.previewShowMore')}
+          </Button>
+        )}
+
+        {previewUnreadable.length > 0 && (
+          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+            {previewUnreadable.map((u) => (
               <div
-                key={item.line}
+                key={u.line}
                 data-testid="import-map-preview-row"
                 className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
               >
-                <span className="truncate text-muted-foreground">{unreadable.text}</span>
+                <span className="truncate text-muted-foreground">{u.text}</span>
                 <Pill tone="warning" className="shrink-0">
-                  {t(`import.reason.${unreadable.reason}`, { value: unreadable.value ?? '' })}
+                  {t(`import.reason.${u.reason}`, { value: u.value ?? '' })}
                 </Pill>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <div className="flex flex-col gap-1">

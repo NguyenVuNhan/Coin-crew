@@ -425,6 +425,8 @@ export function ImportScreen(): JSX.Element {
             headers={headers}
             mapping={mapping}
             wallets={walletsQuery.data?.wallets ?? []}
+            categories={categoriesQuery.data?.categories ?? []}
+            assets={assetsQuery.data?.assets ?? []}
             error={mappingError}
             onChange={(next) => {
               setMappingDirty(true);
@@ -446,6 +448,7 @@ export function ImportScreen(): JSX.Element {
             wallets={walletsQuery.data?.wallets ?? []}
             categories={categoriesQuery.data?.categories ?? []}
             assets={assetsQuery.data?.assets ?? []}
+            provider={provider}
             onRetry={() => runCheck(provider, fingerprint, parsedRows, unreadableRows)}
             onCopyUnreadable={(text) => void handleCopyUnreadable(text)}
             onSend={(rowsToSend, answers) => void executeSend(rowsToSend, answers)}

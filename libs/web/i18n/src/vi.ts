@@ -2737,6 +2737,14 @@ export const vi: Record<MessageKey, string> = {
   'import.assignPrompt': 'Dùng {target} cho {count} khoản “{name}” khác?', // REVIEW
   'import.assignApply': 'Dùng cho tất cả', // REVIEW
   'import.assignDone': 'Đã áp dụng cho {count} khoản', // REVIEW
+  'import.previewTitle': 'Xem trước giao dịch', // REVIEW
+  'import.previewNoCategory': 'Chưa chọn danh mục', // REVIEW
+  'import.previewNoWallet': 'Chưa chọn ví', // REVIEW
+  'import.previewShowMore': 'Xem thêm', // REVIEW
+  'import.previewShowAll': 'Xem tất cả {count}', // REVIEW
+  'import.previewLineInSheet': 'Dòng {line} trong bảng tính', // REVIEW
+  'import.previewUnsavedNote': 'Chưa lưu — sẽ vào hộp chờ khi gửi', // REVIEW
+  'import.previewSourceLabel': 'Nguồn', // REVIEW
   'inbox.cardProgressLabel': 'Tiến độ xem lại', // REVIEW
   'inbox.cardProgressValue': '{current} / {total}', // REVIEW
 };
