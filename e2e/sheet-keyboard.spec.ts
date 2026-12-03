@@ -58,6 +58,21 @@ test('phone sheets expand above the keyboard and settle back when it closes', as
     await name.fill('Đà Lạt');
     await name.press('Enter');
     await expect(eventSheet).toBeHidden();
+
+    // The bank chooser is a sheet on phones, with its search focused.
+    await page.goto('/me/bank');
+    await page.locator('#fsl-bank-select').click();
+    const bankSheet = page.getByRole('dialog');
+    const search = bankSheet.getByRole('combobox').last();
+    await expect(search).toBeFocused();
+    await page.setViewportSize(WITH_KEYBOARD);
+    await expectExpandedAboveKeyboard(page, bankSheet, search);
+    await search.fill('techcom');
+    await expect(bankSheet.getByRole('option', { name: /Techcombank/ }).first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('bank-keyboard-up.png') });
+    await bankSheet.getByRole('option', { name: /Techcombank/ }).first().click();
+    await expect(bankSheet).toBeHidden();
+    await expect(page.locator('#fsl-bank-select')).toContainText('Techcombank');
   } finally {
     await context.close();
   }
