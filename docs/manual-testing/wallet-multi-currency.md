@@ -10,10 +10,10 @@ Seeded by `npm run seed:local -- --reset` (`scripts/seed-local.mjs`), once per s
 
 - [ ] **Reset & seed.** Run `npm run seed:local -- --reset`, then open `/transactions` (refresh once if needed so the bumped sync epoch downloads the fresh copy).
 - [ ] **Seeded rows in the list.** Within the last 7 days, expect:
-  - **Lẩu Haidilao** (`Techcombank (seed)`): shows `120,00 CNY` and exact `432.000₫` (`rateMode: 'rate'`).
-  - **Trà sữa + quà** (`Techcombank (seed)`): shows `560,00 CNY` and `≈ 2.017.000₫` (`rateMode: 'total'`, bank total `2.017.000₫`).
-  - **Taxi** (`USD Card`): shows `85,00 CNY` and `$11.77` (`rateMode: 'rate'`, `rateSource: 'online'`).
-- [ ] **Transaction detail.** Open **Trà sữa + quà** and **Lẩu Haidilao**. Expect the foreign hero amount (`560,00 CNY` / `120,00 CNY`), converted wallet amount underneath (`≈ 2.017.000₫` / `432.000₫`), and the **"Tỷ giá"** fact row (`1 CNY ≈ 3.601,79₫` / `1 CNY = 3.600₫`).
+  - **Lẩu Haidilao** (`Techcombank (seed)`): shows `−120,00 CNY` with `≈ 432.000₫` underneath (`rateMode: 'rate'`).
+  - **Trà sữa + quà** (`Techcombank (seed)`): shows `−560,00 CNY` with exact `2.017.000₫` underneath, no `≈` (`rateMode: 'total'`, bank total).
+  - **Taxi** (`USD Card`): shows `−85,00 CNY` with `≈ 11,77 $` (`rateMode: 'rate'`, `rateSource: 'online'`).
+- [ ] **Transaction detail.** Open **Trà sữa + quà** and **Lẩu Haidilao**. Expect the foreign hero amount (`560,00 CNY` / `120,00 CNY`), converted wallet amount underneath (`2.017.000₫` / `≈ 432.000₫`), and the **"Tỷ giá"** fact row (`1 CNY ≈ 3.601,79₫ · Từ tổng ngân hàng` / `1 CNY = 3.600₫`).
 
 ---
 
@@ -36,8 +36,8 @@ Seeded by `npm run seed:local -- --reset` (`scripts/seed-local.mjs`), once per s
 ## 4. USD wallet case (`USD Card`)
 
 - [ ] **Switch wallet to `USD Card`.** On a new expense, pick **`USD Card`** (`USD`), then tap the currency pill (`Chọn tiền tệ (USD)`) and pick `CNY`.
-- [ ] **Pair-mode labels.** Expect **"Bao nhiêu USD bằng 1 CNY?"** and **"Hoặc nhập tổng bị trừ theo USD"** (placeholder `"Ví dụ: 16,61"`).
-- [ ] **Save & verify.** Enter `85` (`85,00 CNY`) with unit rate `0.13843` (or online rate) → tap **"Dùng tỷ giá này"** and save. Expect `$11.77` deducted from `USD Card` and row/detail showing `85,00 CNY` and `$11.77`.
+- [ ] **Pair-mode labels.** Expect **"Bao nhiêu CNY bằng 1 USD?"** (always strong currency first; it never flips) and **"Hoặc nhập tổng bị trừ theo USD"** (placeholder `"Ví dụ: 16,61"`).
+- [ ] **Save & verify.** Enter `85` (`85,00 CNY`) with unit rate `7,2239` (or the online rate). Typing `0,14` instead shows the far-off warning **"Tỷ giá này khác xa mức thường gặp…"** → tap **"Dùng tỷ giá này"** and save. Expect `11,77 $` deducted from `USD Card` and row/detail showing `85,00 CNY` and `≈ 11,77 $`.
 - [ ] **Switch back to wallet currency.** In the currency sheet, tap **"Dùng USD"** (or **"Chuyển về VND"** on a VND wallet) to return to the wallet's own currency.
 
 ---
