@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   assetQuantityLabel,
@@ -34,6 +34,13 @@ export interface TransactionRowProps {
   showDate?: boolean;
   showBeforeStartCue?: boolean;
   hideWalletName?: boolean;
+  alwaysShowWallet?: boolean;
+  fallbackWalletName?: string;
+  fallbackCounterpartName?: string;
+  fallbackCategoryName?: string;
+  missingCategoryLabel?: string;
+  badge?: ReactNode;
+  testId?: string;
   titleMode?: 'category' | 'detail';
   onOpenEntry?: (entry: EntryView) => void;
   onOpenGroup?: (row: GroupRow) => void;
@@ -51,6 +58,13 @@ export function TransactionRow({
   showDate = false,
   showBeforeStartCue = true,
   hideWalletName = false,
+  alwaysShowWallet = false,
+  fallbackWalletName,
+  fallbackCounterpartName,
+  fallbackCategoryName,
+  missingCategoryLabel,
+  badge,
+  testId,
   titleMode = 'category',
   onOpenEntry,
   onOpenGroup,
@@ -144,19 +158,29 @@ export function TransactionRow({
   const asset = entry.assetId ? assetMap.get(entry.assetId) : undefined;
   const assetName = asset?.name ?? entry.assetId ?? '';
   const entryWallet = walletById.get(entry.walletId);
-  const walletName = entryWallet?.name ?? '';
+  const walletName = entryWallet?.name ?? fallbackWalletName ?? '';
   const showWallet = Boolean(
-    walletName && shouldShowWalletName(wallets, entryWallet, hideWalletName),
+    walletName &&
+      !hideWalletName &&
+      (alwaysShowWallet ||
+        Boolean(!entryWallet && fallbackWalletName) ||
+        shouldShowWalletName(wallets, entryWallet, hideWalletName)),
   );
-  const counterpartName = entry.counterpartWalletId
-    ? walletById.get(entry.counterpartWalletId)?.name ?? ''
-    : '';
+  const counterpartName =
+    (entry.counterpartWalletId
+      ? walletById.get(entry.counterpartWalletId)?.name
+      : undefined) ??
+    fallbackCounterpartName ??
+    '';
 
   const trimmedNote = entry.note?.trim() ?? '';
   const genericEntryLabel = isExpense ? t('personalEntry.expense') : t('personalEntry.income');
   const isDetailStandard = titleMode === 'detail' && !isTransfer && !isTrade;
   const noteUsedAsTitle = isDetailStandard && Boolean(trimmedNote);
   const walletUsedAsTitle = isDetailStandard && !trimmedNote && Boolean(walletName);
+
+  const isMissingCategory =
+    !isTransfer && !isTrade && !isDetailStandard && !category && !fallbackCategoryName && Boolean(missingCategoryLabel);
 
   const title = isTransfer
     ? t('personalEntry.transfer')
@@ -166,7 +190,7 @@ export function TransactionRow({
         : t('transactions.sellAssetTitle', { asset: assetName })
       : isDetailStandard
         ? trimmedNote || walletName || genericEntryLabel
-        : (category?.name ?? genericEntryLabel);
+        : (category?.name ?? fallbackCategoryName ?? missingCategoryLabel ?? genericEntryLabel);
 
   const iconName: IconName = isTransfer
     ? 'swap'
@@ -264,7 +288,16 @@ export function TransactionRow({
         </span>
       )}
       <div className="min-w-0 flex-1 overflow-hidden flex flex-col gap-0.5">
-        <span className="text-sm font-semibold text-foreground truncate">{title}</span>
+        <span
+          className={cn(
+            'text-sm truncate',
+            isMissingCategory
+              ? 'font-medium text-muted-foreground'
+              : 'font-semibold text-foreground',
+          )}
+        >
+          {title}
+        </span>
         {(metaParts.length > 0 || isRecurring) && (
           <span className="text-xs text-muted-foreground truncate flex items-center gap-1">
             {metaParts.length > 0 && <span className="truncate">{metaParts.join(' · ')}</span>}
@@ -327,15 +360,18 @@ export function TransactionRow({
             {directionText}
           </span>
         )}
+        {badge}
       </div>
     </>
   );
+
+  const resolvedTestId = testId ?? `tx-row-${entry.id}`;
 
   if (onOpenEntry) {
     return (
       <button
         type="button"
-        data-testid={`tx-row-${entry.id}`}
+        data-testid={resolvedTestId}
         aria-label={ariaLabel}
         onClick={() => onOpenEntry(entry)}
         className={ROW_BASE_CLASS}
@@ -349,7 +385,7 @@ export function TransactionRow({
     <Link
       to={`/entries/${encodeURIComponent(entry.id)}`}
       state={{ entry }}
-      data-testid={`tx-row-${entry.id}`}
+      data-testid={resolvedTestId}
       aria-label={ariaLabel}
       className={cn(ROW_BASE_CLASS, 'no-underline')}
     >

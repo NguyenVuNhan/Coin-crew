@@ -2,7 +2,7 @@ import type { PlatformBridge, PlatformStorage, ShareCard, ZaloFriend } from '@cc
 
 /** Every recorded method, so `calls.share` etc. are always defined. */
 export type FakeCallName =
-  | 'share' | 'saveImage' | 'openExternal' | 'zaloAccessToken' | 'zaloUserInfo' | 'chatContext' | 'pickZaloFriends'
+  | 'share' | 'saveImage' | 'openExternal' | 'zaloAccessToken' | 'zaloUserInfo' | 'chatContext' | 'pickZaloFriends' | 'pickFile'
   | 'storage.get' | 'storage.set' | 'storage.remove';
 export type FakePlatform = PlatformBridge & { calls: Record<FakeCallName, unknown[][]>; store: Map<string, string> };
 
@@ -16,6 +16,7 @@ export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatf
     zaloUserInfo: [],
     chatContext: [],
     pickZaloFriends: [],
+    pickFile: [],
     'storage.get': [],
     'storage.set': [],
     'storage.remove': [],
@@ -101,6 +102,13 @@ export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatf
         return overrides.pickZaloFriends(max);
       }
       return [];
+    },
+    async pickFile(accept: string): Promise<File | null> {
+      record('pickFile', [accept]);
+      if (overrides.pickFile) {
+        return overrides.pickFile(accept);
+      }
+      return null;
     },
     calls,
     store,

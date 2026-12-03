@@ -687,7 +687,7 @@ export async function ingestCapture(
         if (isLikelyDuplicate(itemCandidate, cand)) {
           matchedFlags.push({ matchKind: 'group_expense', matchId: g.rootId });
         }
-      } else if (g.source === 'payment' && !g.iPaid) {
+      } else if (g.source === 'payment') {
         const cand: DupCandidate = {
           kind: 'group_payment',
           id: g.rootId,
@@ -696,7 +696,7 @@ export async function ingestCapture(
           walletId: g.link?.walletId ?? null,
           at: `${g.date}T${itemVnTime}:00+07:00`,
           hasTime: false,
-          direction: 'in',
+          direction: g.iPaid ? 'out' : 'in',
         };
         if (isLikelyDuplicate(itemCandidate, cand)) {
           matchedFlags.push({ matchKind: 'group_payment', matchId: g.rootId });

@@ -100,6 +100,12 @@ export function PersonalSettingsMenu(): JSX.Element {
       to: '/settings/capture',
     },
     {
+      id: 'import',
+      label: t('import.entryAction'),
+      icon: 'file-spreadsheet',
+      to: '/inbox/import',
+    },
+    {
       id: 'alloc-plans',
       label: t('alloc.plansTitle'),
       icon: 'pie-chart',

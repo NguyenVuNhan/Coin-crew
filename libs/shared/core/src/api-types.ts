@@ -45,6 +45,8 @@ export type ApiErrorCode =
   | 'limit_needs_end'
   | 'not_running'
   | 'event_stopped'
+  | 'ALREADY_IMPORTED'
+  | 'IMPORT_LIMIT'
   | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
@@ -943,7 +945,7 @@ export interface EntryView {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation';
+  source: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;
@@ -1266,7 +1268,7 @@ export interface CaptureItemResult {
 }
 
 export interface CaptureDraft {
-  type: 'expense' | 'income' | null;
+  type: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
   amount: number | null;
   currency: string | null;
   walletId: string | null;
@@ -1274,7 +1276,22 @@ export interface CaptureDraft {
   merchant: string | null;
   occurredAt: string;
   note: null;
-  tags: [];
+  tags: string[];
+  /** Transfer destination wallet (sheet imports). */
+  toWalletId?: string | null;
+  /** Asset for buy/sell (sheet imports). */
+  assetId?: string | null;
+  /** Asset quantity in the asset's smallest unit (per `decimals`). */
+  quantity?: number | null;
+  /** HH:MM from the sheet, when given. */
+  time?: string | null;
+}
+
+export interface CaptureSheetNames {
+  wallet: string | null;
+  toWallet: string | null;
+  category: string | null;
+  asset: string | null;
 }
 
 export interface CaptureMeta {
@@ -1288,6 +1305,9 @@ export interface CaptureMeta {
   merchantKey: string | null;
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
+  importId?: string;
+  warnings?: ImportWarning[];
+  sheet?: CaptureSheetNames;
 }
 
 import type { DupCandidate } from './capture/match';
@@ -1305,6 +1325,8 @@ export interface InboxFlagView {
   kind: DupCandidate['kind'];
   id: string;
   summary?: InboxFlagSummary | null;
+  /** True when the item is transfer/buy/sell and the matched transaction is expense/income. */
+  conflict?: boolean;
 }
 
 export type InboxItemView = PlannedItemView & {
@@ -1323,6 +1345,19 @@ export interface InboxResponse {
   dismissed: InboxItemView[];
   notPayment: InboxItemView[];
   oldestWaitingDays: number;
+  /** Import groups among waiting items (always sent by the server; optional so older fixtures still type-check). */
+  imports?: InboxImportGroup[];
+}
+
+export interface InboxImportGroup {
+  id: string;
+  provider: 'gemini' | 'sheet';
+  firstDate: string | null;
+  lastDate: string | null;
+  waiting: number;
+  fineCount: number;
+  duplicateCount: number;
+  tags: string[];
 }
 
 export interface BatchConfirmInput {
@@ -1553,3 +1588,221 @@ export interface AcceptResponse {
 }
 
 
+
+import type { DateOrder } from './import/dates';
+
+export type ImportRowType = 'expense' | 'income' | 'transfer' | 'buy' | 'sell';
+
+export type ImportWarning = 'reference_mangled';
+
+export interface ImportRow {
+  line: number;
+  date: string;
+  time: string | null;
+  type: ImportRowType;
+  amount: number;
+  currency: string;
+  wallet: string | null;
+  toWallet: string | null;
+  category: string | null;
+  description: string | null;
+  asset: string | null;
+  quantity: string | null;
+  reference: string | null;
+  warnings: ImportWarning[];
+}
+
+export interface ImportUnreadable {
+  line: number;
+  reason:
+    | 'bad_date'
+    | 'no_amount'
+    | 'bad_amount'
+    | 'unknown_type'
+    | 'no_asset'
+    | 'no_quantity'
+    | 'bad_currency';
+  value: string | null;
+  text: string;
+}
+
+export type ImportField =
+  | 'date'
+  | 'time'
+  | 'type'
+  | 'amount'
+  | 'currency'
+  | 'wallet'
+  | 'to_wallet'
+  | 'category'
+  | 'description'
+  | 'asset'
+  | 'quantity'
+  | 'reference';
+
+export interface ImportMapping {
+  columns: Partial<Record<ImportField, number>>;
+  amountStyle: 'signed' | 'in_out';
+  inColumn?: number;
+  outColumn?: number;
+  numberStyle: 'vi' | 'en';
+  dateOrder: DateOrder;
+  walletForAll: string | null;
+}
+
+export interface ImportCheckInput {
+  provider: 'gemini' | 'sheet';
+  headerFingerprint: string;
+  rows: ImportRow[];
+}
+
+export interface ImportCheckRowResult {
+  line: number;
+  status: 'new' | 'seen' | 'duplicate' | 'in_file_repeat';
+  refKey: string;
+  duplicateOf?: {
+    kind: DupCandidate['kind'];
+    id: string;
+    conflict: boolean;
+    line?: number;
+  };
+}
+
+export interface ImportCheckResult {
+  rows: ImportCheckRowResult[];
+  unknown: {
+    wallets: {
+      name: string;
+      nameKey: string;
+      count: number;
+      suggestedWalletId: string | null;
+    }[];
+    noWalletCount: number;
+    transferNoDestination: {
+      fromNameKey: string;
+      count: number;
+      suggestedWalletId: string | null;
+    }[];
+    categories: {
+      name: string;
+      nameKey: string;
+      type: 'expense' | 'income';
+      count: number;
+      suggestedCategoryId: string | null;
+    }[];
+    assets: {
+      name: string;
+      count: number;
+      suggestedAssetId: string | null;
+    }[];
+  };
+  allowance: {
+    userLeft: number;
+    appLeft: number;
+  };
+}
+
+export interface ImportMappingResponse {
+  mapping: ImportMapping | null;
+}
+
+export type ImportStatus = 'sending' | 'done' | 'undoing' | 'undone';
+
+export interface ImportView {
+  id: string;
+  provider: 'gemini' | 'sheet';
+  firstDate: string | null;
+  lastDate: string | null;
+  rowCount: number;
+  sentCount: number;
+  unreadableCount: number;
+  status: ImportStatus;
+  createdAt: string;
+  waiting: number;
+  confirmed: number;
+}
+
+export interface ImportCreateInput {
+  provider: 'gemini' | 'sheet';
+  headerFingerprint: string;
+  rowsHash: string;
+  rowCount: number;
+  unreadableCount: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  mapping: ImportMapping | null;
+}
+
+export interface ImportWalletCreate {
+  name: string;
+  currency?: string;
+  kind?: 'everyday' | 'investment';
+}
+
+export interface ImportCategoryCreate {
+  name: string;
+  type: 'expense' | 'income';
+}
+
+export interface ImportAssetCreate {
+  name: string;
+  unit: string;
+  decimals: number;
+  groupName: string;
+}
+
+export interface ImportAnswers {
+  wallets: Record<string, string | { create: ImportWalletCreate }>;
+  noWallet: string | null;
+  transferDestinations: Record<string, string>;
+  categories: Record<string, string | { create: ImportCategoryCreate }>;
+  assets: Record<string, string | { create: ImportAssetCreate }>;
+}
+
+export interface ImportAssignInput {
+  kind: 'wallet' | 'to_wallet' | 'category';
+  nameKey: string;
+  targetId: string;
+}
+
+export interface ImportAssignResult {
+  updated: number;
+}
+
+export interface ImportRowsInput {
+  rows: ImportRow[];
+  answers?: ImportAnswers;
+  last: boolean;
+}
+
+export interface ImportRowsResult {
+  sent: number;
+  skippedSeen: number;
+  import: ImportView;
+}
+
+export interface ImportUndoOversellWarning {
+  assetName: string;
+  date: string;
+}
+
+export interface ImportUndoPreview {
+  confirmed: number;
+  waiting: number;
+  replaced: number;
+  oversellWarnings: ImportUndoOversellWarning[];
+}
+
+export interface ImportDetailView extends ImportView {
+  undoPreview: ImportUndoPreview;
+}
+
+export interface ImportUndoResult {
+  done: boolean;
+  removed: number;
+  import: ImportView;
+}
+
+export interface ImportListResponse {
+  imports: ImportView[];
+}

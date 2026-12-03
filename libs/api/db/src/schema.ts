@@ -1489,3 +1489,110 @@ export const personalWalletRates = sqliteTable(
   },
   (t) => [index('personal_wallet_rates_user_idx').on(t.userId)],
 );
+
+/** Spreadsheet import batches (0045, #119). */
+export const personalImports = sqliteTable(
+  'personal_imports',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider', { enum: ['gemini', 'sheet'] }).notNull(),
+    headerFingerprint: text('header_fingerprint').notNull(),
+    rowsHash: text('rows_hash').notNull(),
+    rowCount: integer('row_count').notNull(),
+    sentCount: integer('sent_count').notNull().default(0),
+    unreadableCount: integer('unreadable_count').notNull().default(0),
+    firstDate: text('first_date'),
+    lastDate: text('last_date'),
+    status: text('status', { enum: ['sending', 'done', 'undoing', 'undone'] })
+      .notNull()
+      .default('sending'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    undoneAt: text('undone_at'),
+  },
+  (t) => [
+    index('personal_imports_user_created_idx').on(t.userId, t.createdAt),
+    uniqueIndex('personal_imports_active_hash_uq')
+      .on(t.userId, t.rowsHash)
+      .where(sql`${t.status} IN ('sending', 'done')`),
+    check('personal_imports_provider_check', sql`${t.provider} IN ('gemini', 'sheet')`),
+    check(
+      'personal_imports_status_check',
+      sql`${t.status} IN ('sending', 'done', 'undoing', 'undone')`,
+    ),
+  ],
+);
+
+/** Planned items belonging to an import; no FK on item_id so links survive 30-day capture purge (0045, #119). */
+export const personalImportItems = sqliteTable(
+  'personal_import_items',
+  {
+    importId: text('import_id')
+      .notNull()
+      .references(() => personalImports.id, { onDelete: 'cascade' }),
+    itemId: text('item_id').notNull(),
+    refKey: text('ref_key').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.importId, t.itemId] }),
+    index('personal_import_items_user_item_idx').on(t.userId, t.itemId),
+  ],
+);
+
+/** Snapshots of transactions replaced during import conflict resolution so undo can restore them (0045, #119). */
+export const personalImportReplaced = sqliteTable(
+  'personal_import_replaced',
+  {
+    importId: text('import_id')
+      .notNull()
+      .references(() => personalImports.id, { onDelete: 'cascade' }),
+    itemId: text('item_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    snapshot: text('snapshot').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.importId, t.itemId] })],
+);
+
+/** Remembered column mappings keyed by normalised header fingerprint (0045, #119). */
+export const personalImportMappings = sqliteTable(
+  'personal_import_mappings',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    headerFingerprint: text('header_fingerprint').notNull(),
+    mapping: text('mapping').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.headerFingerprint] })],
+);
+
+/** Remembered wallet, category and transfer-destination name mappings (0045, #119). */
+export const personalImportNames = sqliteTable(
+  'personal_import_names',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['wallet', 'category', 'to_wallet_default'] }).notNull(),
+    nameKey: text('name_key').notNull(),
+    targetId: text('target_id').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.nameKey] }),
+    check(
+      'personal_import_names_kind_check',
+      sql`${t.kind} IN ('wallet', 'category', 'to_wallet_default')`,
+    ),
+  ],
+);

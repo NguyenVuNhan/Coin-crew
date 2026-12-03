@@ -115,6 +115,7 @@ Full checklist: [person-history.md](./person-history.md)
 | Entries today, yesterday, 7 and 29 days ago; a Đà Lạt trip ~2 months ago | Quick picks: this week, last week, this month, last month, last 30 days |
 | No entries 8–10 months back; `Mua laptop cũ` ~26 months back | Empty-month auto-load; all-time search beyond loaded months |
 | Monthly transfers (`Rút tiền mặt`, `Nạp ví đầu tư`), `Cho Minh mượn` (kept out of reports) | Transfer rows, exclude-from-reports |
+| Wallets `VCB (seed)` (`VCB`), `ACB (seed)` (`ACB`), `Infina (seed)`, `Tikop (seed)`, `SSI (seed)` + `Thay nhớt` (`120.000₫`, `2026-11-16`) & `Chuyển khoản (đã ghi)` (`2.000.000₫`, `2026-11-19`) | Spreadsheet import (#119): bank-linked wallet suggestions, likely duplicate, `Khác loại` conflict ([spreadsheet-import.md](./spreadsheet-import.md)) |
 
 ---
 

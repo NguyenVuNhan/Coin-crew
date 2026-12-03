@@ -1,0 +1,7 @@
+Ngày giao dịch,Nội dung,Ghi nợ,Ghi có,Số tham chiếu
+31/11/2026,Bad date row,50.000,,REF001
+16/11/2026,Empty amounts row,,,REF002
+17/11/2026,Bad amount row,abc,,REF003
+18/11/2026,"Coffee, cake & snacks",1.245.000,,40309535656
+19/11/2026,VCB cashback,,126.547,REF005
+20/11/2026,Mangled reference row,85.000,,1.70762E+10

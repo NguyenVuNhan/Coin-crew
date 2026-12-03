@@ -1,20 +1,26 @@
 import { Hono, type Context } from 'hono';
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   participants,
+  personalAssets,
   personalCaptureAccounts,
   personalCaptureFlags,
   personalCaptureRaw,
   personalCaptureTemplates,
   personalCategories,
   personalGroupLinks,
+  personalImportItems,
+  personalImportReplaced,
+  personalImports,
   personalMerchantMemory,
   personalPlannedItems,
+  personalTags,
   personalTransactionFx,
   personalTransactions,
+  personalTransactionTags,
   personalWalletCredit,
   personalWalletSettings,
   personalWallets,
@@ -31,6 +37,7 @@ import {
   fingerprintOf,
   isLikelyDuplicate,
   isValidAmount,
+  isValidQuantity,
   learnCapture,
   learnNotPayment,
   looksFine,
@@ -42,6 +49,7 @@ import {
   vnDate,
   type BatchConfirmInput,
   type BatchConfirmResult,
+  type CalcEntry,
   type CaptureDraft,
   type CaptureMeta,
   type CaptureSlot,
@@ -51,6 +59,7 @@ import {
   type EntryInput,
   type InboxFlagSummary,
   type InboxFlagView,
+  type InboxImportGroup,
   type InboxItemView,
   type InboxResponse,
   type LearnedResponse,
@@ -61,9 +70,24 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { parseOccurredAt } from '../capture/ingest';
-import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
-import { prepareEntryWrite, walletNeedsReplay } from './entryWrite';
+import {
+  assetCountDeltaStmts,
+  markAllNonVndOrInvestmentReplayStmt,
+  signedPersonalAmount,
+  walletBalanceDeltaStmts,
+} from './balanceCache';
+import { deleteTransactionStmts } from './entryDelete';
+import { loadEntryFxMap } from './entryFx';
+import { parseEntryInput } from './entryInput';
+import {
+  assertNoOversell,
+  loadWalletTrades,
+  prepareEntryWrite,
+  walletNeedsReplay,
+  type EntryWriteOptions,
+} from './entryWrite';
 import { loadGroupRows } from './groupShares';
+import { chunk } from './importWrite';
 import { plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
 import { parseJson } from './validate';
 
@@ -111,24 +135,74 @@ function parseTemplateRow(
 function buildEntryInputFromCaptureDraft(
   draft: CaptureDraft | null,
   dueOn: string,
-): Extract<EntryInput, { type: 'expense' | 'income' }> {
+): EntryInput {
   if (!draft || draft.amount === null || draft.amount <= 0) {
     throw new ApiError('NEEDS_AMOUNT', 422, 'Missing amount');
   }
-  if (draft.type !== 'expense' && draft.type !== 'income') {
+  if (
+    draft.type !== 'expense' &&
+    draft.type !== 'income' &&
+    draft.type !== 'transfer' &&
+    draft.type !== 'buy' &&
+    draft.type !== 'sell'
+  ) {
     throw new ApiError('VALIDATION', 422, 'Missing entry type');
   }
   if (!draft.walletId) {
     throw new ApiError('VALIDATION', 422, 'Missing wallet');
   }
-  if (!draft.categoryId) {
-    throw new ApiError('VALIDATION', 422, 'Missing category');
-  }
 
   const occurred = new Date(draft.occurredAt);
   const validDate = !Number.isNaN(occurred.getTime());
   const date = validDate ? vnDate(occurred) : dueOn;
-  const time = validDate ? vnTimeHHMM(occurred) : null;
+  const time =
+    draft.time !== undefined
+      ? draft.time
+      : validDate
+        ? vnTimeHHMM(occurred)
+        : null;
+  const note = draft.note ?? draft.merchant ?? null;
+  const tags = draft.tags ?? [];
+
+  if (draft.type === 'transfer') {
+    if (!draft.toWalletId) {
+      throw new ApiError('VALIDATION', 422, 'Missing toWalletId');
+    }
+    return {
+      type: 'transfer',
+      fromWalletId: draft.walletId,
+      toWalletId: draft.toWalletId,
+      amountSent: draft.amount,
+      date,
+      time,
+      note,
+      tags,
+    };
+  }
+
+  if (draft.type === 'buy' || draft.type === 'sell') {
+    if (!draft.assetId) {
+      throw new ApiError('VALIDATION', 422, 'Missing assetId');
+    }
+    if (draft.quantity === null || draft.quantity === undefined || draft.quantity <= 0) {
+      throw new ApiError('VALIDATION', 422, 'Missing quantity');
+    }
+    return {
+      type: draft.type,
+      walletId: draft.walletId,
+      assetId: draft.assetId,
+      quantity: draft.quantity,
+      amount: draft.amount,
+      date,
+      time,
+      note,
+      tags,
+    };
+  }
+
+  if (!draft.categoryId) {
+    throw new ApiError('VALIDATION', 422, 'Missing category');
+  }
 
   return {
     type: draft.type,
@@ -137,8 +211,8 @@ function buildEntryInputFromCaptureDraft(
     amount: draft.amount,
     date,
     time,
-    note: draft.note ?? draft.merchant ?? null,
-    tags: draft.tags ?? [],
+    note,
+    tags,
   };
 }
 
@@ -401,8 +475,12 @@ export const captureKindHandler: PlannedKindHandler = {
     const entryInput: EntryInput =
       body.entry ?? buildEntryInputFromCaptureDraft(draft, item.dueOn);
 
+    const txSource = (
+      meta?.source === 'sheet' ? 'import_sheet' : 'capture'
+    ) as EntryWriteOptions['source'];
+
     const prepared = await prepareEntryWrite(db, userId, entryInput, {
-      source: 'capture',
+      source: txSource,
       externalRef: item.refKey,
       now,
     });
@@ -601,9 +679,10 @@ async function parseOptionalJson(c: Context): Promise<Record<string, unknown>> {
 export function inboxRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // Query cost: <= 7
+  // Query cost: <= 14 (even with 2,000 waiting sheet items)
   app.get('/me/personal/inbox', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
+    const importFilter = c.req.query('import')?.trim() || null;
     const db = getDb(c.env);
     const now = new Date();
     const nowIso = now.toISOString();
@@ -636,14 +715,13 @@ export function inboxRoutes(): Hono<AppBindings> {
         dismissed: [],
         notPayment: [],
         oldestWaitingDays: 0,
+        imports: [],
       };
       return c.json(empty, 200);
     }
 
     const captureRows = rows.filter((r) => r.kind === 'capture');
     const waitingCaptureRows = captureRows.filter((r) => r.status === 'waiting');
-    const allCaptureIds = captureRows.map((r) => r.id);
-    const waitingCaptureIds = waitingCaptureRows.map((r) => r.id);
 
     // Pre-parse capture drafts & metas
     const parsedCapture = new Map<
@@ -653,6 +731,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     let minDueOn: string | null = null;
     let maxDueOn: string | null = null;
     const foreignCurrencies = new Set<string>();
+    const waitingImportIds = new Set<string>();
 
     for (const r of captureRows) {
       if (!r.draft || !r.meta) continue;
@@ -660,17 +739,17 @@ export function inboxRoutes(): Hono<AppBindings> {
       const meta = JSON.parse(r.meta) as CaptureMeta;
       parsedCapture.set(r.id, { draft, meta });
 
-      if (
-        r.status === 'waiting' &&
-        !meta.notPayment &&
-        draft.amount !== null &&
-        draft.type !== null
-      ) {
-        if (minDueOn === null || r.dueOn < minDueOn) minDueOn = r.dueOn;
-        if (maxDueOn === null || r.dueOn > maxDueOn) maxDueOn = r.dueOn;
-        const draftCur = draft.currency ?? 'VND';
-        if (draftCur !== 'VND') {
-          foreignCurrencies.add(draftCur);
+      if (r.status === 'waiting' && !meta.notPayment) {
+        if (meta.importId) {
+          waitingImportIds.add(meta.importId);
+        }
+        if (draft.amount !== null && draft.type !== null) {
+          if (minDueOn === null || r.dueOn < minDueOn) minDueOn = r.dueOn;
+          if (maxDueOn === null || r.dueOn > maxDueOn) maxDueOn = r.dueOn;
+          const draftCur = draft.currency ?? 'VND';
+          if (draftCur !== 'VND') {
+            foreignCurrencies.add(draftCur);
+          }
         }
       }
     }
@@ -678,113 +757,145 @@ export function inboxRoutes(): Hono<AppBindings> {
     const d3From = minDueOn !== null ? addDaysYmd(minDueOn, -2) : null;
     const d3To = maxDueOn !== null ? addDaysYmd(maxDueOn, 2) : null;
 
-    const [walletRows, rawRows, flagRows, txCandidates, fxCandidates, groupRows] =
-      await Promise.all([
-        db
-          .select({
-            id: personalWallets.id,
-            name: personalWallets.name,
-            currency: personalWallets.currency,
-          })
-          .from(personalWallets)
-          .leftJoin(
-            personalWalletSettings,
-            eq(personalWalletSettings.walletId, personalWallets.id),
-          )
-          .where(
-            and(
-              eq(personalWallets.userId, user.id),
-              isNull(personalWalletSettings.archivedAt),
-            ),
-          )
-          .all(),
-        allCaptureIds.length > 0
-          ? db
-              .select({
-                itemId: personalCaptureRaw.itemId,
-                expiresAt: personalCaptureRaw.expiresAt,
-              })
-              .from(personalCaptureRaw)
-              .where(
-                and(
-                  eq(personalCaptureRaw.userId, user.id),
-                  inArray(personalCaptureRaw.itemId, allCaptureIds),
-                ),
-              )
-              .all()
-          : Promise.resolve([]),
-        waitingCaptureIds.length > 0
-          ? db
-              .select({
-                itemId: personalCaptureFlags.itemId,
-                matchKind: personalCaptureFlags.matchKind,
-                matchId: personalCaptureFlags.matchId,
-              })
-              .from(personalCaptureFlags)
-              .where(inArray(personalCaptureFlags.itemId, waitingCaptureIds))
-              .all()
-          : Promise.resolve([]),
-        d3From !== null && d3To !== null
-          ? db
-              .select({
-                id: personalTransactions.id,
-                walletId: personalTransactions.walletId,
-                walletName: personalWallets.name,
-                type: personalTransactions.type,
-                amount: personalTransactions.amount,
-                note: personalTransactions.note,
-                date: personalTransactions.date,
-                time: personalTransactions.time,
-                createdAt: personalTransactions.createdAt,
-                currency: personalWallets.currency,
-              })
-              .from(personalTransactions)
-              .innerJoin(
-                personalWallets,
-                eq(personalWallets.id, personalTransactions.walletId),
-              )
-              .where(
-                and(
-                  eq(personalTransactions.userId, user.id),
-                  inArray(personalTransactions.type, ['expense', 'income']),
-                  gte(personalTransactions.date, d3From),
-                  lte(personalTransactions.date, d3To),
-                ),
-              )
-              .all()
-          : Promise.resolve([]),
-        d3From !== null && d3To !== null && foreignCurrencies.size > 0
-          ? db
-              .select({
-                id: personalTransactions.id,
-                walletId: personalTransactions.walletId,
-                type: personalTransactions.type,
-                amount: personalTransactionFx.amount,
-                currency: personalTransactionFx.currency,
-                date: personalTransactions.date,
-                time: personalTransactions.time,
-                createdAt: personalTransactions.createdAt,
-              })
-              .from(personalTransactionFx)
-              .innerJoin(
-                personalTransactions,
-                eq(personalTransactions.id, personalTransactionFx.transactionId),
-              )
-              .where(
-                and(
-                  eq(personalTransactionFx.userId, user.id),
-                  inArray(personalTransactionFx.currency, [...foreignCurrencies]),
-                  inArray(personalTransactions.type, ['expense', 'income']),
-                  gte(personalTransactions.date, d3From),
-                  lte(personalTransactions.date, d3To),
-                ),
-              )
-              .all()
-          : Promise.resolve([]),
-        d3From !== null && d3To !== null
-          ? loadGroupRows(db, user.id, { from: d3From, to: d3To })
-          : Promise.resolve([]),
-      ]);
+    const [
+      walletRows,
+      rawRows,
+      flagRows,
+      txCandidates,
+      fxCandidates,
+      groupRows,
+      importRows,
+    ] = await Promise.all([
+      db
+        .select({
+          id: personalWallets.id,
+          name: personalWallets.name,
+          currency: personalWallets.currency,
+        })
+        .from(personalWallets)
+        .leftJoin(
+          personalWalletSettings,
+          eq(personalWalletSettings.walletId, personalWallets.id),
+        )
+        .where(
+          and(
+            eq(personalWallets.userId, user.id),
+            isNull(personalWalletSettings.archivedAt),
+          ),
+        )
+        .all(),
+      captureRows.length > 0
+        ? db
+            .select({
+              itemId: personalCaptureRaw.itemId,
+              expiresAt: personalCaptureRaw.expiresAt,
+            })
+            .from(personalCaptureRaw)
+            .where(
+              and(
+                eq(personalCaptureRaw.userId, user.id),
+                gt(personalCaptureRaw.expiresAt, nowIso),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+      waitingCaptureRows.length > 0
+        ? db
+            .select({
+              itemId: personalCaptureFlags.itemId,
+              matchKind: personalCaptureFlags.matchKind,
+              matchId: personalCaptureFlags.matchId,
+            })
+            .from(personalCaptureFlags)
+            .innerJoin(
+              personalPlannedItems,
+              eq(personalPlannedItems.id, personalCaptureFlags.itemId),
+            )
+            .where(
+              and(
+                eq(personalPlannedItems.userId, user.id),
+                eq(personalPlannedItems.status, 'waiting'),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+      d3From !== null && d3To !== null
+        ? db
+            .select({
+              id: personalTransactions.id,
+              walletId: personalTransactions.walletId,
+              walletName: personalWallets.name,
+              type: personalTransactions.type,
+              amount: personalTransactions.amount,
+              transferId: personalTransactions.transferId,
+              assetId: personalTransactions.assetId,
+              note: personalTransactions.note,
+              date: personalTransactions.date,
+              time: personalTransactions.time,
+              createdAt: personalTransactions.createdAt,
+              currency: personalWallets.currency,
+            })
+            .from(personalTransactions)
+            .innerJoin(
+              personalWallets,
+              eq(personalWallets.id, personalTransactions.walletId),
+            )
+            .where(
+              and(
+                eq(personalTransactions.userId, user.id),
+                gte(personalTransactions.date, d3From),
+                lte(personalTransactions.date, d3To),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+      d3From !== null && d3To !== null && foreignCurrencies.size > 0
+        ? db
+            .select({
+              id: personalTransactions.id,
+              walletId: personalTransactions.walletId,
+              type: personalTransactions.type,
+              amount: personalTransactionFx.amount,
+              transferId: personalTransactions.transferId,
+              assetId: personalTransactions.assetId,
+              currency: personalTransactionFx.currency,
+              date: personalTransactions.date,
+              time: personalTransactions.time,
+              createdAt: personalTransactions.createdAt,
+            })
+            .from(personalTransactionFx)
+            .innerJoin(
+              personalTransactions,
+              eq(personalTransactions.id, personalTransactionFx.transactionId),
+            )
+            .where(
+              and(
+                eq(personalTransactionFx.userId, user.id),
+                inArray(personalTransactionFx.currency, [...foreignCurrencies]),
+                gte(personalTransactions.date, d3From),
+                lte(personalTransactions.date, d3To),
+              ),
+            )
+            .all()
+        : Promise.resolve([]),
+      d3From !== null && d3To !== null
+        ? loadGroupRows(db, user.id, { from: d3From, to: d3To })
+        : Promise.resolve([]),
+      waitingImportIds.size > 0
+        ? db
+            .select({
+              id: personalImports.id,
+              provider: personalImports.provider,
+              firstDate: personalImports.firstDate,
+              lastDate: personalImports.lastDate,
+              createdAt: personalImports.createdAt,
+            })
+            .from(personalImports)
+            .where(eq(personalImports.userId, user.id))
+            .orderBy(desc(personalImports.createdAt))
+            .all()
+        : Promise.resolve([]),
+    ]);
 
     const walletCurrencyById = new Map<string, string>();
     const walletNameById = new Map<string, string>();
@@ -815,6 +926,43 @@ export function inboxRoutes(): Hono<AppBindings> {
       flagsByItem.set(f.itemId, list);
     }
 
+    // Index D3 candidates by amount so 2,000 waiting items run in O(N + M)
+    type D3TxCand = {
+      id: string;
+      walletId: string;
+      type: string;
+      amount: number;
+      transferId: string | null;
+      assetId: string | null;
+      currency: string;
+      date: string;
+      time: string | null;
+      createdAt: string;
+      createdVn: string;
+    };
+    const txByAmount = new Map<number, D3TxCand[]>();
+    const transferInByTransferId = new Map<string, { walletId: string }>();
+    for (const tx of txCandidates) {
+      if (tx.type === 'transfer_in' && tx.transferId) {
+        transferInByTransferId.set(tx.transferId, { walletId: tx.walletId });
+      }
+      const list = txByAmount.get(tx.amount) ?? [];
+      list.push({ ...tx, createdVn: vnDate(new Date(tx.createdAt)) });
+      txByAmount.set(tx.amount, list);
+    }
+    for (const fx of fxCandidates) {
+      const list = txByAmount.get(fx.amount) ?? [];
+      list.push({ ...fx, createdVn: vnDate(new Date(fx.createdAt)) });
+      txByAmount.set(fx.amount, list);
+    }
+
+    const groupByAmount = new Map<number, typeof groupRows>();
+    for (const g of groupRows) {
+      const list = groupByAmount.get(g.total) ?? [];
+      list.push(g);
+      groupByAmount.set(g.total, list);
+    }
+
     // D3: recompute flags against transactions and group rows created since the item
     const newD3Flags: {
       itemId: string;
@@ -829,111 +977,165 @@ export function inboxRoutes(): Hono<AppBindings> {
       if (meta.notPayment || draft.amount === null || draft.type === null) {
         continue;
       }
+
+      const matchingTxs = txByAmount.get(draft.amount);
+      const matchingGroups = groupByAmount.get(draft.amount);
+      if (!matchingTxs && !matchingGroups) continue;
+
       const ignored = getIgnoredFlags(meta);
 
       const occurredDate = new Date(draft.occurredAt);
       const itemVnTime = !Number.isNaN(occurredDate.getTime())
         ? vnTimeHHMM(occurredDate)
         : '00:00';
+      const primaryDirection: 'out' | 'in' =
+        draft.type === 'income' || draft.type === 'sell' ? 'in' : 'out';
       const itemCandidate: Omit<DupCandidate, 'kind' | 'id'> = {
         amount: draft.amount,
         currency: draft.currency ?? 'VND',
         walletId: draft.walletId,
         at: draft.occurredAt,
         hasTime: true,
-        direction: draft.type === 'expense' ? 'out' : 'in',
+        direction: primaryDirection,
       };
+      const destCandidate: Omit<DupCandidate, 'kind' | 'id'> | null =
+        draft.type === 'transfer' && draft.toWalletId
+          ? {
+              amount: draft.amount,
+              currency: draft.currency ?? 'VND',
+              walletId: draft.toWalletId,
+              at: draft.occurredAt,
+              hasTime: true,
+              direction: 'in',
+            }
+          : null;
 
-      for (const tx of [...txCandidates, ...fxCandidates]) {
-        if (ignored.has(`transaction:${tx.id}`)) continue;
-        const txCreatedVn = vnDate(new Date(tx.createdAt));
-        if (txCreatedVn < r.createdOn) continue;
+      if (matchingTxs) {
+        for (const tx of matchingTxs) {
+          if (ignored.has(`transaction:${tx.id}`)) continue;
+          if (tx.createdVn < r.createdOn) continue;
 
-        const txHasTime = tx.time !== null && tx.time.trim().length > 0;
-        const timeStr = txHasTime
-          ? tx.time!.trim().length === 5
-            ? `${tx.time!.trim()}:00`
-            : tx.time!.trim()
-          : `${itemVnTime}:00`;
-        const cand: DupCandidate = {
-          kind: 'transaction',
-          id: tx.id,
-          amount: tx.amount,
-          currency: tx.currency,
-          walletId: tx.walletId,
-          at: `${tx.date}T${timeStr}+07:00`,
-          hasTime: txHasTime,
-          direction: tx.type === 'expense' ? 'out' : 'in',
-        };
-        if (isLikelyDuplicate(itemCandidate, cand)) {
-          const key = `${r.id}:transaction:${tx.id}`;
-          if (!existingFlagKeys.has(key)) {
-            existingFlagKeys.add(key);
-            const list = flagsByItem.get(r.id) ?? [];
-            list.push({ kind: 'transaction', id: tx.id });
-            flagsByItem.set(r.id, list);
-            newD3Flags.push({
-              itemId: r.id,
-              matchKind: 'transaction',
-              matchId: tx.id,
-            });
+          const txHasTime = tx.time !== null && tx.time.trim().length > 0;
+          const timeStr = txHasTime
+            ? tx.time!.trim().length === 5
+              ? `${tx.time!.trim()}:00`
+              : tx.time!.trim()
+            : `${itemVnTime}:00`;
+          const buildCand = (direction: 'out' | 'in'): DupCandidate => ({
+            kind: 'transaction',
+            id: tx.id,
+            amount: tx.amount,
+            currency: tx.currency,
+            walletId: tx.walletId,
+            at: `${tx.date}T${timeStr}+07:00`,
+            hasTime: txHasTime,
+            direction,
+          });
+
+          let matched = false;
+          if (draft.type === 'expense') {
+            matched = tx.type === 'expense' && isLikelyDuplicate(itemCandidate, buildCand('out'));
+          } else if (draft.type === 'income') {
+            matched = tx.type === 'income' && isLikelyDuplicate(itemCandidate, buildCand('in'));
+          } else if (draft.type === 'transfer') {
+            if (tx.type === 'transfer_out') {
+              if (isLikelyDuplicate(itemCandidate, buildCand('out'))) {
+                const pair = tx.transferId ? transferInByTransferId.get(tx.transferId) : undefined;
+                matched = !draft.toWalletId || !pair || pair.walletId === draft.toWalletId;
+              }
+            } else if (tx.type === 'expense') {
+              matched = isLikelyDuplicate(itemCandidate, buildCand('out'));
+            } else if (tx.type === 'income' && destCandidate) {
+              matched = isLikelyDuplicate(destCandidate, buildCand('in'));
+            }
+          } else if (draft.type === 'buy') {
+            if (tx.type === 'buy') {
+              const assetOk = !draft.assetId || !tx.assetId || draft.assetId === tx.assetId;
+              matched = assetOk && isLikelyDuplicate(itemCandidate, buildCand('out'));
+            } else if (tx.type === 'expense') {
+              matched = isLikelyDuplicate(itemCandidate, buildCand('out'));
+            }
+          } else if (draft.type === 'sell') {
+            if (tx.type === 'sell') {
+              const assetOk = !draft.assetId || !tx.assetId || draft.assetId === tx.assetId;
+              matched = assetOk && isLikelyDuplicate(itemCandidate, buildCand('in'));
+            } else if (tx.type === 'income') {
+              matched = isLikelyDuplicate(itemCandidate, buildCand('in'));
+            }
+          }
+
+          if (matched) {
+            const key = `${r.id}:transaction:${tx.id}`;
+            if (!existingFlagKeys.has(key)) {
+              existingFlagKeys.add(key);
+              const list = flagsByItem.get(r.id) ?? [];
+              list.push({ kind: 'transaction', id: tx.id });
+              flagsByItem.set(r.id, list);
+              newD3Flags.push({
+                itemId: r.id,
+                matchKind: 'transaction',
+                matchId: tx.id,
+              });
+            }
           }
         }
       }
 
-      for (const g of groupRows) {
-        if (g.createdAt && vnDate(new Date(g.createdAt)) < r.createdOn) continue;
+      if (matchingGroups) {
+        for (const g of matchingGroups) {
+          if (g.createdAt && vnDate(new Date(g.createdAt)) < r.createdOn) continue;
 
-        if (g.source === 'expense' && g.iPaid) {
-          if (ignored.has(`group_expense:${g.rootId}`)) continue;
-          const cand: DupCandidate = {
-            kind: 'group_expense',
-            id: g.rootId,
-            amount: g.total,
-            currency: 'VND',
-            walletId: g.link?.walletId ?? null,
-            at: `${g.date}T${itemVnTime}:00+07:00`,
-            hasTime: false,
-            direction: 'out',
-          };
-          if (isLikelyDuplicate(itemCandidate, cand)) {
-            const key = `${r.id}:group_expense:${g.rootId}`;
-            if (!existingFlagKeys.has(key)) {
-              existingFlagKeys.add(key);
-              const list = flagsByItem.get(r.id) ?? [];
-              list.push({ kind: 'group_expense', id: g.rootId });
-              flagsByItem.set(r.id, list);
-              newD3Flags.push({
-                itemId: r.id,
-                matchKind: 'group_expense',
-                matchId: g.rootId,
-              });
+          if (g.source === 'expense' && g.iPaid) {
+            if (ignored.has(`group_expense:${g.rootId}`)) continue;
+            const cand: DupCandidate = {
+              kind: 'group_expense',
+              id: g.rootId,
+              amount: g.total,
+              currency: 'VND',
+              walletId: g.link?.walletId ?? null,
+              at: `${g.date}T${itemVnTime}:00+07:00`,
+              hasTime: false,
+              direction: 'out',
+            };
+            if (isLikelyDuplicate(itemCandidate, cand)) {
+              const key = `${r.id}:group_expense:${g.rootId}`;
+              if (!existingFlagKeys.has(key)) {
+                existingFlagKeys.add(key);
+                const list = flagsByItem.get(r.id) ?? [];
+                list.push({ kind: 'group_expense', id: g.rootId });
+                flagsByItem.set(r.id, list);
+                newD3Flags.push({
+                  itemId: r.id,
+                  matchKind: 'group_expense',
+                  matchId: g.rootId,
+                });
+              }
             }
-          }
-        } else if (g.source === 'payment' && !g.iPaid) {
-          if (ignored.has(`group_payment:${g.rootId}`)) continue;
-          const cand: DupCandidate = {
-            kind: 'group_payment',
-            id: g.rootId,
-            amount: g.total,
-            currency: 'VND',
-            walletId: g.link?.walletId ?? null,
-            at: `${g.date}T${itemVnTime}:00+07:00`,
-            hasTime: false,
-            direction: 'in',
-          };
-          if (isLikelyDuplicate(itemCandidate, cand)) {
-            const key = `${r.id}:group_payment:${g.rootId}`;
-            if (!existingFlagKeys.has(key)) {
-              existingFlagKeys.add(key);
-              const list = flagsByItem.get(r.id) ?? [];
-              list.push({ kind: 'group_payment', id: g.rootId });
-              flagsByItem.set(r.id, list);
-              newD3Flags.push({
-                itemId: r.id,
-                matchKind: 'group_payment',
-                matchId: g.rootId,
-              });
+          } else if (g.source === 'payment') {
+            if (ignored.has(`group_payment:${g.rootId}`)) continue;
+            const cand: DupCandidate = {
+              kind: 'group_payment',
+              id: g.rootId,
+              amount: g.total,
+              currency: 'VND',
+              walletId: g.link?.walletId ?? null,
+              at: `${g.date}T${itemVnTime}:00+07:00`,
+              hasTime: false,
+              direction: g.iPaid ? 'out' : 'in',
+            };
+            if (isLikelyDuplicate(itemCandidate, cand)) {
+              const key = `${r.id}:group_payment:${g.rootId}`;
+              if (!existingFlagKeys.has(key)) {
+                existingFlagKeys.add(key);
+                const list = flagsByItem.get(r.id) ?? [];
+                list.push({ kind: 'group_payment', id: g.rootId });
+                flagsByItem.set(r.id, list);
+                newD3Flags.push({
+                  itemId: r.id,
+                  matchKind: 'group_payment',
+                  matchId: g.rootId,
+                });
+              }
             }
           }
         }
@@ -941,23 +1143,28 @@ export function inboxRoutes(): Hono<AppBindings> {
     }
 
     if (newD3Flags.length > 0) {
-      await db
-        .insert(personalCaptureFlags)
-        .values(
-          newD3Flags.map((f) => ({
-            itemId: f.itemId,
-            matchKind: f.matchKind,
-            matchId: f.matchId,
-            createdAt: nowIso,
-          })),
-        )
-        .onConflictDoNothing()
-        .run();
+      const flagStmts = chunk(newD3Flags, 20).map(
+        (part) =>
+          db
+            .insert(personalCaptureFlags)
+            .values(
+              part.map((f) => ({
+                itemId: f.itemId,
+                matchKind: f.matchKind,
+                matchId: f.matchId,
+                createdAt: nowIso,
+              })),
+            )
+            .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
+      );
+      await db.batch(flagStmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
     }
 
-    // Load summaries for every flag in at most 3 extra batched queries.
+    // Load summaries for every flag in at most 3 extra batched queries (chunked for D1's 100-param limit).
     const txSummaryById = new Map<string, InboxFlagSummary>();
+    const txTypeById = new Map<string, string>();
     for (const tx of txCandidates) {
+      txTypeById.set(tx.id, tx.type);
       const trimmedTime = tx.time?.trim() || null;
       const at = trimmedTime
         ? `${tx.date}T${trimmedTime.length === 5 ? `${trimmedTime}:00` : trimmedTime}+07:00`
@@ -1022,82 +1229,96 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
     }
 
-    const [extraTxs, extraItems, extraGroups] = await Promise.all([
+    const [extraTxChunks, extraItemChunks, extraGroupChunks] = await Promise.all([
       missingTxIds.size > 0
-        ? db
-            .select({
-              id: personalTransactions.id,
-              amount: personalTransactions.amount,
-              currency: personalWallets.currency,
-              note: personalTransactions.note,
-              date: personalTransactions.date,
-              time: personalTransactions.time,
-              walletName: personalWallets.name,
-            })
-            .from(personalTransactions)
-            .innerJoin(
-              personalWallets,
-              eq(personalWallets.id, personalTransactions.walletId),
-            )
-            .where(
-              and(
-                eq(personalTransactions.userId, user.id),
-                inArray(personalTransactions.id, [...missingTxIds]),
-              ),
-            )
-            .all()
+        ? Promise.all(
+            chunk([...missingTxIds], 85).map((ids) =>
+              db
+                .select({
+                  id: personalTransactions.id,
+                  type: personalTransactions.type,
+                  amount: personalTransactions.amount,
+                  currency: personalWallets.currency,
+                  note: personalTransactions.note,
+                  date: personalTransactions.date,
+                  time: personalTransactions.time,
+                  walletName: personalWallets.name,
+                })
+                .from(personalTransactions)
+                .innerJoin(
+                  personalWallets,
+                  eq(personalWallets.id, personalTransactions.walletId),
+                )
+                .where(
+                  and(
+                    eq(personalTransactions.userId, user.id),
+                    inArray(personalTransactions.id, ids),
+                  ),
+                )
+                .all(),
+            ),
+          )
         : Promise.resolve([]),
       missingItemIds.size > 0
-        ? db
-            .select({
-              id: personalPlannedItems.id,
-              dueOn: personalPlannedItems.dueOn,
-              draft: personalPlannedItems.draft,
-            })
-            .from(personalPlannedItems)
-            .where(
-              and(
-                eq(personalPlannedItems.userId, user.id),
-                eq(personalPlannedItems.kind, 'capture'),
-                inArray(personalPlannedItems.id, [...missingItemIds]),
-              ),
-            )
-            .all()
+        ? Promise.all(
+            chunk([...missingItemIds], 85).map((ids) =>
+              db
+                .select({
+                  id: personalPlannedItems.id,
+                  dueOn: personalPlannedItems.dueOn,
+                  draft: personalPlannedItems.draft,
+                })
+                .from(personalPlannedItems)
+                .where(
+                  and(
+                    eq(personalPlannedItems.userId, user.id),
+                    eq(personalPlannedItems.kind, 'capture'),
+                    inArray(personalPlannedItems.id, ids),
+                  ),
+                )
+                .all(),
+            ),
+          )
         : Promise.resolve([]),
       missingGroupIds.size > 0
-        ? db
-            .select({
-              rootId: transactions.rootId,
-              type: transactions.type,
-              amount: transactions.amount,
-              amountConfirmed: transactions.amountConfirmed,
-              currency: transactions.currency,
-              description: transactions.description,
-              note: transactions.note,
-              spentOn: transactions.spentOn,
-              groupName: trips.name,
-            })
-            .from(transactions)
-            .innerJoin(trips, eq(trips.id, transactions.tripId))
-            .innerJoin(
-              participants,
-              and(
-                eq(participants.tripId, trips.id),
-                eq(participants.userId, user.id),
-                eq(participants.status, 'active'),
-              ),
-            )
-            .where(
-              and(
-                inArray(transactions.rootId, [...missingGroupIds]),
-                eq(transactions.isLatest, 1),
-              ),
-            )
-            .all()
+        ? Promise.all(
+            chunk([...missingGroupIds], 85).map((ids) =>
+              db
+                .select({
+                  rootId: transactions.rootId,
+                  type: transactions.type,
+                  amount: transactions.amount,
+                  amountConfirmed: transactions.amountConfirmed,
+                  currency: transactions.currency,
+                  description: transactions.description,
+                  note: transactions.note,
+                  spentOn: transactions.spentOn,
+                  groupName: trips.name,
+                })
+                .from(transactions)
+                .innerJoin(trips, eq(trips.id, transactions.tripId))
+                .innerJoin(
+                  participants,
+                  and(
+                    eq(participants.tripId, trips.id),
+                    eq(participants.userId, user.id),
+                    eq(participants.status, 'active'),
+                  ),
+                )
+                .where(
+                  and(
+                    inArray(transactions.rootId, ids),
+                    eq(transactions.isLatest, 1),
+                  ),
+                )
+                .all(),
+            ),
+          )
         : Promise.resolve([]),
     ]);
 
-    for (const tx of extraTxs) {
+    for (const tx of extraTxChunks.flat()) {
+      txTypeById.set(tx.id, tx.type);
       const trimmedTime = tx.time?.trim() || null;
       const at = trimmedTime
         ? `${tx.date}T${trimmedTime.length === 5 ? `${trimmedTime}:00` : trimmedTime}+07:00`
@@ -1112,7 +1333,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       });
     }
 
-    for (const row of extraItems) {
+    for (const row of extraItemChunks.flat()) {
       if (!row.draft) continue;
       const draft = JSON.parse(row.draft) as CaptureDraft;
       if (draft.amount === null) continue;
@@ -1130,7 +1351,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       });
     }
 
-    for (const g of extraGroups) {
+    for (const g of extraGroupChunks.flat()) {
       const amt = g.type === 'payment' ? (g.amountConfirmed ?? g.amount) : g.amount;
       groupSummaryById.set(g.rootId, {
         amount: amt,
@@ -1164,24 +1385,49 @@ export function inboxRoutes(): Hono<AppBindings> {
         return { ...base, capture: null, waitingDays };
       }
 
+      const isSpecialDraft =
+        cap.draft.type === 'transfer' ||
+        cap.draft.type === 'buy' ||
+        cap.draft.type === 'sell';
       const rawFlags = flagsByItem.get(row.id) ?? [];
-      const flags: InboxFlagView[] = rawFlags.map((f) => ({
-        kind: f.kind,
-        id: f.id,
-        summary:
-          f.kind === 'transaction'
-            ? (txSummaryById.get(f.id) ?? null)
-            : f.kind === 'item'
-              ? (itemSummaryById.get(f.id) ?? null)
-              : (groupSummaryById.get(f.id) ?? null),
-      }));
+      const flags: InboxFlagView[] = rawFlags.map((f) => {
+        const txType = f.kind === 'transaction' ? txTypeById.get(f.id) : undefined;
+        const conflict =
+          f.kind === 'transaction' &&
+          isSpecialDraft &&
+          (txType === 'expense' || txType === 'income');
+        return {
+          kind: f.kind,
+          id: f.id,
+          summary:
+            f.kind === 'transaction'
+              ? (txSummaryById.get(f.id) ?? null)
+              : f.kind === 'item'
+                ? (itemSummaryById.get(f.id) ?? null)
+                : (groupSummaryById.get(f.id) ?? null),
+          ...(conflict ? { conflict: true } : {}),
+        };
+      });
       const walletCurrency = cap.draft.walletId
         ? (walletCurrencyById.get(cap.draft.walletId) ?? null)
         : null;
+      const activeToWalletId =
+        cap.draft.toWalletId && activeWalletIds.has(cap.draft.toWalletId)
+          ? cap.draft.toWalletId
+          : null;
+      const toWalletCurrency = activeToWalletId
+        ? (walletCurrencyById.get(activeToWalletId) ?? null)
+        : null;
+      const crossCurrencyTransfer =
+        cap.draft.type === 'transfer' &&
+        walletCurrency !== null &&
+        toWalletCurrency !== null &&
+        walletCurrency !== toWalletCurrency;
       const fine =
         row.status === 'waiting' &&
         !cap.meta.notPayment &&
         cap.draft.type !== null &&
+        !crossCurrencyTransfer &&
         looksFine({
           trusted: cap.meta.trusted,
           explicitFields: cap.meta.explicitFields,
@@ -1191,6 +1437,12 @@ export function inboxRoutes(): Hono<AppBindings> {
           currency: cap.draft.currency ?? '',
           walletCurrency,
           amount: cap.draft.amount,
+          source: cap.meta.source,
+          type: cap.draft.type,
+          toWalletId: activeToWalletId,
+          assetId: cap.draft.assetId,
+          quantity: cap.draft.quantity,
+          warnings: cap.meta.warnings,
         });
 
       return {
@@ -1212,10 +1464,40 @@ export function inboxRoutes(): Hono<AppBindings> {
     >();
     const notPayment: InboxItemView[] = [];
     const dismissedRows: { row: PlannedItemRow; view: InboxItemView }[] = [];
+    const importStats = new Map<
+      string,
+      { waiting: number; fineCount: number; duplicateCount: number }
+    >();
     let oldestWaitingDays = 0;
 
     for (const row of rows) {
       const view = toInboxItemView(row);
+
+      if (
+        row.status === 'waiting' &&
+        row.kind === 'capture' &&
+        view.capture &&
+        !view.capture.meta.notPayment &&
+        view.capture.meta.importId
+      ) {
+        const impId = view.capture.meta.importId;
+        const stat = importStats.get(impId) ?? {
+          waiting: 0,
+          fineCount: 0,
+          duplicateCount: 0,
+        };
+        stat.waiting += 1;
+        if (view.capture.looksFine) stat.fineCount += 1;
+        if (view.capture.flags.length > 0) stat.duplicateCount += 1;
+        importStats.set(impId, stat);
+      }
+
+      if (importFilter !== null) {
+        if (row.kind !== 'capture' || view.capture?.meta.importId !== importFilter) {
+          continue;
+        }
+      }
+
       if (row.status === 'dismissed') {
         if (row.kind === 'capture') {
           dismissedRows.push({ row, view });
@@ -1242,6 +1524,22 @@ export function inboxRoutes(): Hono<AppBindings> {
         group.fineCount += 1;
       }
       daysMap.set(row.dueOn, group);
+    }
+
+    const imports: InboxImportGroup[] = [];
+    for (const imp of importRows) {
+      const stat = importStats.get(imp.id);
+      if (!stat || stat.waiting === 0) continue;
+      imports.push({
+        id: imp.id,
+        provider: imp.provider,
+        firstDate: imp.firstDate,
+        lastDate: imp.lastDate,
+        waiting: stat.waiting,
+        fineCount: stat.fineCount,
+        duplicateCount: stat.duplicateCount,
+        tags: imp.provider === 'gemini' ? ['import', 'gemini'] : ['import'],
+      });
     }
 
     const days = [...daysMap.entries()]
@@ -1275,6 +1573,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       dismissed: dismissedRows.map((d) => d.view),
       notPayment,
       oldestWaitingDays,
+      imports,
     };
 
     return c.json(response, 200);
@@ -1340,6 +1639,8 @@ export function inboxRoutes(): Hono<AppBindings> {
       itemRows,
       walletRows,
       categoryRows,
+      assetRows,
+      tagRows,
       creditRows,
       rawRows,
       templateRows,
@@ -1359,7 +1660,10 @@ export function inboxRoutes(): Hono<AppBindings> {
         .select({
           id: personalWallets.id,
           currency: personalWallets.currency,
+          startAmount: personalWallets.startAmount,
+          startDate: personalWallets.startDate,
           kind: personalWalletSettings.kind,
+          startCostVnd: personalWalletSettings.startCostVnd,
           archivedAt: personalWalletSettings.archivedAt,
         })
         .from(personalWallets)
@@ -1377,6 +1681,22 @@ export function inboxRoutes(): Hono<AppBindings> {
         })
         .from(personalCategories)
         .where(eq(personalCategories.userId, user.id))
+        .all(),
+      db
+        .select({
+          id: personalAssets.id,
+          hidden: personalAssets.hidden,
+        })
+        .from(personalAssets)
+        .where(eq(personalAssets.userId, user.id))
+        .all(),
+      db
+        .select({
+          id: personalTags.id,
+          name: personalTags.name,
+        })
+        .from(personalTags)
+        .where(eq(personalTags.userId, user.id))
         .all(),
       db
         .select({
@@ -1419,13 +1739,24 @@ export function inboxRoutes(): Hono<AppBindings> {
 
     const walletsById = new Map<
       string,
-      { id: string; currency: CurrencyCode; kind: WalletKind; archived: boolean }
+      {
+        id: string;
+        currency: CurrencyCode;
+        kind: WalletKind;
+        startAmount: number;
+        startDate: string;
+        startCostVnd: number | null;
+        archived: boolean;
+      }
     >();
     for (const w of walletRows) {
       walletsById.set(w.id, {
         id: w.id,
         currency: w.currency as CurrencyCode,
         kind: (w.kind ?? 'everyday') as WalletKind,
+        startAmount: w.startAmount,
+        startDate: w.startDate,
+        startCostVnd: w.startCostVnd ?? null,
         archived: w.archivedAt !== null && w.archivedAt !== undefined,
       });
     }
@@ -1441,6 +1772,59 @@ export function inboxRoutes(): Hono<AppBindings> {
         hidden: Boolean(cat.hidden),
       });
     }
+
+    const assetsById = new Map<string, { id: string; hidden: boolean }>();
+    for (const a of assetRows) {
+      assetsById.set(a.id, { id: a.id, hidden: Boolean(a.hidden) });
+    }
+
+    const tagsByLower = new Map<string, { id: string; name: string }>();
+    for (const t of tagRows) {
+      tagsByLower.set(t.name.toLowerCase(), t);
+    }
+
+    const planBatchTags = (names: string[]) => {
+      if (names.length === 0) {
+        return {
+          tags: [] as { id: string; name: string }[],
+          missing: [] as { id: string; name: string }[],
+          insertStmts: [] as BatchItem<'sqlite'>[],
+        };
+      }
+      const seenLower = new Set<string>();
+      const resolved: { id: string; name: string }[] = [];
+      const missing: { id: string; name: string }[] = [];
+      for (const rawName of names) {
+        const lower = rawName.toLowerCase();
+        if (seenLower.has(lower)) continue;
+        seenLower.add(lower);
+        const existing = tagsByLower.get(lower);
+        if (existing) {
+          resolved.push(existing);
+        } else {
+          const created = { id: newId(), name: rawName };
+          missing.push(created);
+          resolved.push(created);
+        }
+      }
+      const insertStmts: BatchItem<'sqlite'>[] =
+        missing.length > 0
+          ? [
+              db
+                .insert(personalTags)
+                .values(
+                  missing.map((t) => ({
+                    id: t.id,
+                    userId: user.id,
+                    name: t.name,
+                    createdAt: now,
+                  })),
+                )
+                .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
+            ]
+          : [];
+      return { tags: resolved, missing, insertStmts };
+    };
 
     const walletLimitSet = new Set<string>();
     for (const cr of creditRows) {
@@ -1489,29 +1873,11 @@ export function inboxRoutes(): Hono<AppBindings> {
             ? (JSON.parse(item.draft) as CaptureDraft)
             : null;
           const meta = item.meta ? (JSON.parse(item.meta) as CaptureMeta) : null;
+          if (meta?.warnings && meta.warnings.length > 0) {
+            throw new ApiError('NEEDS_REVIEW', 422, 'Item has warnings');
+          }
           const entryInput = buildEntryInputFromCaptureDraft(draft, item.dueOn);
-
-          const wallet = walletsById.get(entryInput.walletId);
-          if (!wallet) {
-            throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
-          }
-          if (wallet.archived) {
-            throw new ApiError('VALIDATION', 422, 'Wallet is archived');
-          }
-          if (draft?.currency && draft.currency !== wallet.currency) {
-            throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
-          }
-          if (!isValidAmount(entryInput.amount, wallet.currency)) {
-            throw new ApiError('VALIDATION', 422, 'Invalid amount');
-          }
-
-          const category = categoriesById.get(entryInput.categoryId);
-          if (!category) {
-            throw new ApiError('NOT_FOUND', 404, 'Category not found');
-          }
-          if (category.type !== entryInput.type || category.hidden) {
-            throw new ApiError('VALIDATION', 422, 'Invalid category');
-          }
+          const txSource = meta?.source === 'sheet' ? 'import_sheet' : 'capture';
 
           const rawText = rawByItemId.get(item.id) ?? null;
           let existingTemplate: CaptureTemplate | null = null;
@@ -1528,11 +1894,295 @@ export function inboxRoutes(): Hono<AppBindings> {
               templatesBySourceFp.get(`${meta.source}\0${rawFp}`) ?? null;
           }
 
-          const txId = newId();
+          const tagPlan = planBatchTags(entryInput.tags ?? []);
           const v = personalVersionExpr(user.id);
+          let primaryTxId: string;
+          let primaryWalletCurrency: CurrencyCode;
+          let primaryWalletId: string;
+          let writeStmts: BatchItem<'sqlite'>[];
+
+          if (entryInput.type === 'transfer') {
+            if (entryInput.fromWalletId === entryInput.toWalletId) {
+              throw new ApiError('VALIDATION', 422, 'Transfer wallets must differ');
+            }
+            const fromWallet = walletsById.get(entryInput.fromWalletId);
+            const toWallet = walletsById.get(entryInput.toWalletId);
+            if (!fromWallet || !toWallet) {
+              throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+            }
+            if (fromWallet.archived || toWallet.archived) {
+              throw new ApiError('VALIDATION', 422, 'Wallet is archived');
+            }
+            if (draft?.currency && draft.currency !== fromWallet.currency) {
+              throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
+            }
+            if (fromWallet.currency !== toWallet.currency) {
+              throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
+            }
+            if (!isValidAmount(entryInput.amountSent, fromWallet.currency)) {
+              throw new ApiError('VALIDATION', 422, 'Invalid amount');
+            }
+
+            const transferId = newId();
+            const outId = newId();
+            const inId = newId();
+            primaryTxId = outId;
+            primaryWalletCurrency = fromWallet.currency;
+            primaryWalletId = fromWallet.id;
+            const excludeInt = (entryInput.excludeFromReports ?? true) ? 1 : 0;
+
+            writeStmts = [
+              ...tagPlan.insertStmts,
+              db.insert(personalTransactions).values({
+                id: outId,
+                userId: user.id,
+                walletId: fromWallet.id,
+                type: 'transfer_out',
+                amount: entryInput.amountSent,
+                categoryId: null,
+                transferId,
+                date: entryInput.date,
+                time: entryInput.time ?? null,
+                note: entryInput.note ?? null,
+                excludeFromReports: excludeInt,
+                source: txSource,
+                externalRef: item.refKey,
+                createdAt: now,
+                updatedAt: now,
+                syncVersion: v,
+              }) as unknown as BatchItem<'sqlite'>,
+              db.insert(personalTransactions).values({
+                id: inId,
+                userId: user.id,
+                walletId: toWallet.id,
+                type: 'transfer_in',
+                amount: entryInput.amountSent,
+                categoryId: null,
+                transferId,
+                date: entryInput.date,
+                time: entryInput.time ?? null,
+                note: entryInput.note ?? null,
+                excludeFromReports: excludeInt,
+                source: txSource,
+                externalRef: `${item.refKey}:in`,
+                createdAt: now,
+                updatedAt: now,
+                syncVersion: v,
+              }) as unknown as BatchItem<'sqlite'>,
+              ...tagPlan.tags.map(
+                (t) =>
+                  db.insert(personalTransactionTags).values({
+                    transactionId: outId,
+                    tagId: t.id,
+                  }) as unknown as BatchItem<'sqlite'>,
+              ),
+              ...tagPlan.tags.map(
+                (t) =>
+                  db.insert(personalTransactionTags).values({
+                    transactionId: inId,
+                    tagId: t.id,
+                  }) as unknown as BatchItem<'sqlite'>,
+              ),
+              ...walletBalanceDeltaStmts(
+                db,
+                user.id,
+                [
+                  {
+                    walletId: fromWallet.id,
+                    netDelta: -entryInput.amountSent,
+                    countDelta: 1,
+                    needsReplay: walletNeedsReplay(fromWallet),
+                  },
+                  {
+                    walletId: toWallet.id,
+                    netDelta: entryInput.amountSent,
+                    countDelta: 1,
+                    needsReplay: walletNeedsReplay(toWallet),
+                  },
+                ],
+                now,
+              ),
+              ...(fromWallet.currency !== 'VND' || toWallet.currency !== 'VND'
+                ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)]
+                : []),
+            ];
+          } else if (entryInput.type === 'buy' || entryInput.type === 'sell') {
+            if (!isValidQuantity(entryInput.quantity)) {
+              throw new ApiError('VALIDATION', 422, 'Invalid quantity');
+            }
+            const wallet = walletsById.get(entryInput.walletId);
+            if (!wallet) {
+              throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+            }
+            if (wallet.archived) {
+              throw new ApiError('VALIDATION', 422, 'Wallet is archived');
+            }
+            if (wallet.kind !== 'investment') {
+              throw new ApiError('VALIDATION', 422, 'Wallet must be an investment wallet');
+            }
+            if (draft?.currency && draft.currency !== wallet.currency) {
+              throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
+            }
+            if (!isValidAmount(entryInput.amount, wallet.currency)) {
+              throw new ApiError('VALIDATION', 422, 'Invalid amount');
+            }
+            const asset = assetsById.get(entryInput.assetId);
+            if (!asset) {
+              throw new ApiError('NOT_FOUND', 404, 'Asset not found');
+            }
+            if (asset.hidden) {
+              throw new ApiError('VALIDATION', 422, 'Asset is hidden');
+            }
+
+            const txId = newId();
+            primaryTxId = txId;
+            primaryWalletCurrency = wallet.currency;
+            primaryWalletId = wallet.id;
+
+            const existingTrades = await loadWalletTrades(db, user.id, wallet.id);
+            const nextTrades: CalcEntry[] = [
+              ...existingTrades,
+              {
+                id: txId,
+                walletId: wallet.id,
+                type: entryInput.type,
+                amount: entryInput.amount,
+                date: entryInput.date,
+                time: entryInput.time ?? null,
+                createdAt: now,
+                transferId: null,
+                excludeFromReports: false,
+                assetId: entryInput.assetId,
+                quantity: entryInput.quantity,
+              },
+            ];
+            assertNoOversell(wallet, nextTrades);
+
+            writeStmts = [
+              ...tagPlan.insertStmts,
+              db.insert(personalTransactions).values({
+                id: txId,
+                userId: user.id,
+                walletId: wallet.id,
+                type: entryInput.type,
+                amount: entryInput.amount,
+                categoryId: null,
+                transferId: null,
+                assetId: entryInput.assetId,
+                quantity: entryInput.quantity,
+                date: entryInput.date,
+                time: entryInput.time ?? null,
+                note: entryInput.note ?? null,
+                excludeFromReports: 0,
+                source: txSource,
+                externalRef: item.refKey,
+                createdAt: now,
+                updatedAt: now,
+                syncVersion: v,
+              }) as unknown as BatchItem<'sqlite'>,
+              ...tagPlan.tags.map(
+                (t) =>
+                  db.insert(personalTransactionTags).values({
+                    transactionId: txId,
+                    tagId: t.id,
+                  }) as unknown as BatchItem<'sqlite'>,
+              ),
+              ...walletBalanceDeltaStmts(
+                db,
+                user.id,
+                [
+                  {
+                    walletId: wallet.id,
+                    netDelta: signedPersonalAmount(entryInput.type, entryInput.amount),
+                    countDelta: 1,
+                    needsReplay: true,
+                  },
+                ],
+                now,
+              ),
+              ...assetCountDeltaStmts(db, user.id, [
+                { assetId: entryInput.assetId, delta: 1 },
+              ]),
+            ];
+          } else if (entryInput.type === 'expense' || entryInput.type === 'income') {
+            const wallet = walletsById.get(entryInput.walletId);
+            if (!wallet) {
+              throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+            }
+            if (wallet.archived) {
+              throw new ApiError('VALIDATION', 422, 'Wallet is archived');
+            }
+            if (draft?.currency && draft.currency !== wallet.currency) {
+              throw new ApiError('NEEDS_AMOUNT', 422, 'Cần nhập số tiền theo tiền của ví');
+            }
+            if (!isValidAmount(entryInput.amount, wallet.currency)) {
+              throw new ApiError('VALIDATION', 422, 'Invalid amount');
+            }
+
+            const category = categoriesById.get(entryInput.categoryId);
+            if (!category) {
+              throw new ApiError('NOT_FOUND', 404, 'Category not found');
+            }
+            if (category.type !== entryInput.type || category.hidden) {
+              throw new ApiError('VALIDATION', 422, 'Invalid category');
+            }
+
+            const txId = newId();
+            primaryTxId = txId;
+            primaryWalletCurrency = wallet.currency;
+            primaryWalletId = wallet.id;
+
+            writeStmts = [
+              ...tagPlan.insertStmts,
+              db.insert(personalTransactions).values({
+                id: txId,
+                userId: user.id,
+                walletId: wallet.id,
+                type: entryInput.type,
+                amount: entryInput.amount,
+                categoryId: entryInput.categoryId,
+                transferId: null,
+                date: entryInput.date,
+                time: entryInput.time ?? null,
+                note: entryInput.note ?? null,
+                excludeFromReports: entryInput.excludeFromReports ? 1 : 0,
+                source: txSource,
+                externalRef: item.refKey,
+                createdAt: now,
+                updatedAt: now,
+                syncVersion: v,
+              }) as unknown as BatchItem<'sqlite'>,
+              ...tagPlan.tags.map(
+                (t) =>
+                  db.insert(personalTransactionTags).values({
+                    transactionId: txId,
+                    tagId: t.id,
+                  }) as unknown as BatchItem<'sqlite'>,
+              ),
+              ...walletBalanceDeltaStmts(
+                db,
+                user.id,
+                [
+                  {
+                    walletId: wallet.id,
+                    netDelta: signedPersonalAmount(
+                      entryInput.type,
+                      entryInput.amount,
+                    ),
+                    countDelta: 1,
+                    needsReplay: walletNeedsReplay(wallet),
+                  },
+                ],
+                now,
+              ),
+            ];
+          } else {
+            throw new ApiError('VALIDATION', 422, 'Missing entry type');
+          }
+
           const confirmed = extractConfirmedForLearning(
             entryInput,
-            wallet.currency,
+            primaryWalletCurrency,
             draft,
           );
           const { stmts: learningStmts, learnedTemplate } =
@@ -1544,7 +2194,7 @@ export function inboxRoutes(): Hono<AppBindings> {
               draft,
               rawText,
               existingTemplate,
-              walletHasLimit: walletLimitSet.has(wallet.id),
+              walletHasLimit: walletLimitSet.has(primaryWalletId),
               confirmed,
               now,
             });
@@ -1553,7 +2203,7 @@ export function inboxRoutes(): Hono<AppBindings> {
             .update(personalPlannedItems)
             .set({
               status: 'confirmed',
-              transactionId: txId,
+              transactionId: primaryTxId,
               resolvedAt: now,
             })
             .where(
@@ -1564,48 +2214,15 @@ export function inboxRoutes(): Hono<AppBindings> {
               ),
             ) as unknown as BatchItem<'sqlite'>;
 
-          const insertTxStmt = db.insert(personalTransactions).values({
-            id: txId,
-            userId: user.id,
-            walletId: wallet.id,
-            type: entryInput.type,
-            amount: entryInput.amount,
-            categoryId: entryInput.categoryId,
-            transferId: null,
-            date: entryInput.date,
-            time: entryInput.time ?? null,
-            note: entryInput.note ?? null,
-            excludeFromReports: entryInput.excludeFromReports ? 1 : 0,
-            source: 'capture',
-            externalRef: item.refKey,
-            createdAt: now,
-            updatedAt: now,
-            syncVersion: v,
-          }) as unknown as BatchItem<'sqlite'>;
-
-          const balanceStmts = walletBalanceDeltaStmts(
-            db,
-            user.id,
-            [
-              {
-                walletId: wallet.id,
-                netDelta: signedPersonalAmount(
-                  entryInput.type,
-                  entryInput.amount,
-                ),
-                countDelta: 1,
-                needsReplay: walletNeedsReplay(wallet),
-              },
-            ],
-            now,
-          );
-
           await commitPersonalWrite(db, user.id, () => [
             updateItemStmt,
-            insertTxStmt,
-            ...balanceStmts,
+            ...writeStmts,
             ...learningStmts,
           ]);
+
+          for (const createdTag of tagPlan.missing) {
+            tagsByLower.set(createdTag.name.toLowerCase(), createdTag);
+          }
 
           item.status = 'confirmed';
           if (learnedTemplate) {
@@ -2226,13 +2843,23 @@ export function inboxRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
 
-    const matchKind = body.matchKind;
-    if (
-      matchKind !== 'transaction' &&
-      matchKind !== 'item' &&
-      matchKind !== 'group_expense' &&
-      matchKind !== 'group_payment'
+    if (body.replace !== undefined && typeof body.replace !== 'boolean') {
+      throw new ApiError('VALIDATION', 422, 'replace must be a boolean');
+    }
+    const replace = body.replace === true;
+
+    const rawMatchKind = body.matchKind;
+    let matchKind: DupCandidate['kind'];
+    if (replace && rawMatchKind === undefined) {
+      matchKind = 'transaction';
+    } else if (
+      rawMatchKind === 'transaction' ||
+      rawMatchKind === 'item' ||
+      rawMatchKind === 'group_expense' ||
+      rawMatchKind === 'group_payment'
     ) {
+      matchKind = rawMatchKind;
+    } else {
       throw new ApiError('VALIDATION', 422, 'Invalid matchKind');
     }
 
@@ -2245,6 +2872,15 @@ export function inboxRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'same must be a boolean');
     }
     const same = body.same;
+
+    if (replace) {
+      if (!same) {
+        throw new ApiError('VALIDATION', 422, 'replace requires same: true');
+      }
+      if (matchKind !== 'transaction') {
+        throw new ApiError('VALIDATION', 422, 'replace only supports transaction conflicts');
+      }
+    }
 
     const db = getDb(c.env);
     const item = await db
@@ -2320,7 +2956,215 @@ export function inboxRoutes(): Hono<AppBindings> {
       return c.json({ ok: true }, 200);
     }
 
-    // "Same" — D4 / D5
+    // "Same" — D4 / D5 / D-I4b (conflict replace)
+    if (matchKind === 'transaction' && replace) {
+      if (
+        !itemDraft ||
+        (itemDraft.type !== 'transfer' &&
+          itemDraft.type !== 'buy' &&
+          itemDraft.type !== 'sell')
+      ) {
+        throw new ApiError(
+          'VALIDATION',
+          422,
+          'replace is only allowed for transfer, buy or sell conflicts',
+        );
+      }
+
+      const tx = await db
+        .select({
+          id: personalTransactions.id,
+          walletId: personalTransactions.walletId,
+          type: personalTransactions.type,
+          amount: personalTransactions.amount,
+          categoryId: personalTransactions.categoryId,
+          date: personalTransactions.date,
+          time: personalTransactions.time,
+          note: personalTransactions.note,
+          excludeFromReports: personalTransactions.excludeFromReports,
+          source: personalTransactions.source,
+          externalRef: personalTransactions.externalRef,
+        })
+        .from(personalTransactions)
+        .where(
+          and(
+            eq(personalTransactions.id, matchId),
+            eq(personalTransactions.userId, user.id),
+          ),
+        )
+        .get();
+
+      if (!tx) {
+        throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
+      }
+      if (tx.type !== 'expense' && tx.type !== 'income') {
+        throw new ApiError(
+          'VALIDATION',
+          422,
+          'replace is only allowed when matched transaction is expense or income',
+        );
+      }
+
+      const [oldTagRows, oldFxMap, importLink] = await Promise.all([
+        db
+          .select({ name: personalTags.name })
+          .from(personalTransactionTags)
+          .innerJoin(personalTags, eq(personalTags.id, personalTransactionTags.tagId))
+          .where(eq(personalTransactionTags.transactionId, tx.id))
+          .orderBy(sql`${personalTransactionTags}.rowid asc`)
+          .all(),
+        loadEntryFxMap(db, [tx.id]),
+        itemMeta?.importId
+          ? Promise.resolve({ importId: itemMeta.importId })
+          : db
+              .select({ importId: personalImportItems.importId })
+              .from(personalImportItems)
+              .where(
+                and(
+                  eq(personalImportItems.userId, user.id),
+                  eq(personalImportItems.itemId, item.id),
+                ),
+              )
+              .get(),
+      ]);
+
+      const oldTags = oldTagRows.map((r) => r.name);
+      const oldFx = oldFxMap.get(tx.id);
+      const snapshot = {
+        entry: {
+          type: tx.type as 'expense' | 'income',
+          walletId: tx.walletId,
+          amount: tx.amount,
+          categoryId: tx.categoryId!,
+          date: tx.date,
+          time: tx.time ?? null,
+          note: tx.note ?? null,
+          tags: oldTags,
+          excludeFromReports: Boolean(tx.excludeFromReports),
+          ...(oldFx ? { fx: oldFx } : {}),
+        },
+        source: tx.source,
+        externalRef: tx.externalRef ?? null,
+      };
+
+      const { stmts: deleteStmts } = await deleteTransactionStmts(db, user.id, tx.id, {
+        now,
+      });
+
+      const baseEntry: EntryInput =
+        body.entry !== undefined
+          ? parseEntryInput(body.entry)
+          : buildEntryInputFromCaptureDraft(itemDraft, item.dueOn);
+
+      // Merge old note and tags into the new entry
+      const oldNote = tx.note?.trim() || null;
+      const newNote = baseEntry.note?.trim() || null;
+      let mergedNote: string | null = newNote;
+      if (oldNote) {
+        if (!newNote) {
+          mergedNote = oldNote;
+        } else if (newNote.toLowerCase().includes(oldNote.toLowerCase())) {
+          mergedNote = newNote;
+        } else {
+          mergedNote = `${newNote} · ${oldNote}`.slice(0, 500);
+        }
+      }
+
+      const mergedTags: string[] = [];
+      const seenTagLower = new Set<string>();
+      for (const t of [...(baseEntry.tags ?? []), ...oldTags]) {
+        const lower = t.toLowerCase();
+        if (!seenTagLower.has(lower)) {
+          seenTagLower.add(lower);
+          mergedTags.push(t);
+        }
+      }
+
+      const mergedEntry: EntryInput = {
+        ...baseEntry,
+        note: mergedNote,
+        tags: mergedTags,
+      };
+
+      const txSource = (
+        itemMeta?.source === 'sheet' ? 'import_sheet' : 'capture'
+      ) as EntryWriteOptions['source'];
+
+      const prepared = await prepareEntryWrite(db, user.id, mergedEntry, {
+        source: txSource,
+        externalRef: item.refKey,
+        now,
+      });
+
+      const primaryEntry = prepared.entries[0]!;
+      const confirmed = extractConfirmedForLearning(
+        mergedEntry,
+        primaryEntry.currency,
+        itemDraft,
+      );
+      const { stmts: learningStmts } = buildLearningAndCleanupStmts({
+        db,
+        userId: user.id,
+        itemId: item.id,
+        meta: itemMeta,
+        draft: itemDraft,
+        rawText: null,
+        existingTemplate: null,
+        walletHasLimit: false,
+        confirmed,
+        now,
+      });
+
+      const replaceSnapshotStmts: BatchItem<'sqlite'>[] = importLink?.importId
+        ? [
+            db
+              .insert(personalImportReplaced)
+              .values({
+                importId: importLink.importId,
+                itemId: item.id,
+                userId: user.id,
+                snapshot: JSON.stringify(snapshot),
+                createdAt: now,
+              })
+              .onConflictDoUpdate({
+                target: [
+                  personalImportReplaced.importId,
+                  personalImportReplaced.itemId,
+                ],
+                set: {
+                  snapshot: JSON.stringify(snapshot),
+                  createdAt: now,
+                },
+              }) as unknown as BatchItem<'sqlite'>,
+          ]
+        : [];
+
+      const updateItemStmt = db
+        .update(personalPlannedItems)
+        .set({
+          status: 'confirmed',
+          transactionId: primaryEntry.id,
+          resolvedAt: now,
+        })
+        .where(
+          and(
+            eq(personalPlannedItems.id, item.id),
+            eq(personalPlannedItems.userId, user.id),
+            eq(personalPlannedItems.status, 'waiting'),
+          ),
+        ) as unknown as BatchItem<'sqlite'>;
+
+      await commitPersonalWrite(db, user.id, (v) => [
+        ...deleteStmts,
+        ...replaceSnapshotStmts,
+        ...prepared.items(v),
+        updateItemStmt,
+        ...learningStmts,
+      ]);
+
+      return c.json({ ok: true }, 200);
+    }
+
     if (matchKind === 'transaction') {
       const tx = await db
         .select({
