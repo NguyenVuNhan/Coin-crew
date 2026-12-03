@@ -1,6 +1,6 @@
 # Spreadsheet import with review (Sổ chi tiêu): manual checklist
 
-Seeded by `npm run seed:local -- --reset` (`scripts/seed-local.mjs`), once per signed-in user. Open **Chờ xác nhận** (`/transactions/inbox` or via **Sổ chi tiêu**) and tap **"Nhập từ bảng tính"** to test the full import flow (#119).
+Seeded by `npm run seed:local -- --reset` (`scripts/seed-local.mjs`), once per signed-in user. Open **Sổ chi tiêu** → ⚙ settings → **"Nhập từ bảng tính"** (or `/inbox/import`; also linked from **Chờ xác nhận** when items are waiting) to test the full import flow (#119).
 
 > **Note:** The checks below assume a fresh `npm run seed:local -- --reset`. Sample files live in [docs/manual-testing/samples/](./samples/).
 
