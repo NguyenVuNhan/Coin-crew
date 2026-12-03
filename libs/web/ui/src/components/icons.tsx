@@ -120,6 +120,7 @@ import {
   Wrench,
   X,
   Zap,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 export type IconName =
@@ -138,7 +139,8 @@ export type IconName =
   | 'utensils-crossed' | 'shopping-basket' | 'beer' | 'bike' | 'hotel' | 'square-parking' | 'car-taxi-front'
   | 'party-popper' | 'house' | 'tv' | 'sofa' | 'package' | 'paw-print' | 'key-round' | 'concierge-bell'
   | 'heart-handshake' | 'baby' | 'scale' | 'spray-can' | 'flame' | 'trash-2' | 'droplet'
-  | 'tag' | 'hand-coins' | 'handshake' | 'arrow-down-left' | 'arrow-up-right';
+  | 'tag' | 'hand-coins' | 'handshake' | 'arrow-down-left' | 'arrow-up-right'
+  | 'file-spreadsheet';
 
 const SHAPES: Record<IconName, LucideIcon> = {
   home: House,
@@ -253,6 +255,7 @@ const SHAPES: Record<IconName, LucideIcon> = {
   package: Package,
   'paw-print': PawPrint,
   'key-round': KeyRound,
+  'file-spreadsheet': FileSpreadsheet,
   'concierge-bell': ConciergeBell,
   'heart-handshake': HeartHandshake,
   baby: Baby,
