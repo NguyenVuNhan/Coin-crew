@@ -2684,4 +2684,5 @@ export const vi: Record<MessageKey, string> = {
   'import.undoDone': 'Đã hoàn tác {count} khoản', // REVIEW
   'import.error.unreadable': 'Không đọc được tệp này', // REVIEW
   'import.error.empty': 'Bảng tính không có dòng nào', // REVIEW
+  'import.error.tooLarge': 'Tệp quá lớn (tối đa 5 MB)', // REVIEW
 };

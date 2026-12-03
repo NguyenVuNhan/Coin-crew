@@ -2683,6 +2683,7 @@ export const en = {
   'import.undoDone': 'Undone {count} items',
   'import.error.unreadable': 'Could not read this file',
   'import.error.empty': 'Spreadsheet is empty',
+  'import.error.tooLarge': 'File is too large (max 5 MB)',
 } as const;
 
 export type MessageKey = keyof typeof en;

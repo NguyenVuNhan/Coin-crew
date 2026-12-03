@@ -8,6 +8,7 @@ import {
   personalCaptureAccounts,
   personalCaptureSeen,
   personalCategories,
+  personalImportItems,
   personalImportMappings,
   personalImportNames,
   personalImports,
@@ -27,6 +28,7 @@ import {
   MAX_ASSET_DECIMALS,
   foldVi,
   guessFromMemory,
+  isCurrencyCode,
   isLikelyDuplicate,
   merchantKey,
   nameKey,
@@ -34,10 +36,14 @@ import {
   vnDate,
   type CaptureDraft,
   type CaptureMeta,
+  type CurrencyCode,
   type DupCandidate,
   type GroupRow,
   type ImportAnswers,
   type ImportAssetCreate,
+  type ImportAssignInput,
+  type ImportAssignResult,
+  type ImportCategoryCreate,
   type ImportCheckInput,
   type ImportCheckResult,
   type ImportCheckRowResult,
@@ -47,7 +53,9 @@ import {
   type ImportRowType,
   type ImportRowsInput,
   type ImportRowsResult,
+  type ImportWalletCreate,
   type MemoryRow,
+  type WalletKind,
 } from '@cc/core';
 import { loadGroupRows } from './groupShares';
 import {
@@ -56,7 +64,9 @@ import {
   chunk,
   computeImportRefKey,
   insertAssetsStmts,
+  insertCategoriesStmts,
   insertImportItemsStmts,
+  insertWalletsStmts,
   loadImportItemCounts,
   parseImportQuantity,
   toImportView,
@@ -64,12 +74,14 @@ import {
   upsertMappingStmt,
   type ImportAssetInsert,
   type ImportCaptureFlagInsert,
+  type ImportCategoryInsert,
   type ImportItemLinkInsert,
   type ImportNameUpsert,
   type ImportPlannedItemInsert,
+  type ImportWalletInsert,
 } from './importWrite';
 import { getImportDetail, listUserImports, undoImportStep } from './importUndo';
-import { parseJson } from './validate';
+import { name1to40, parseJson } from './validate';
 
 const MAX_CHECK_ROWS = 200;
 const MAX_SEND_ROWS = 50;
@@ -241,18 +253,109 @@ function validateAssetCreate(raw: unknown): ImportAssetCreate {
   return { name, unit, decimals: obj.decimals, groupName };
 }
 
+function validateWalletCreate(raw: unknown): ImportWalletCreate {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid wallet create payload');
+  }
+  const obj = raw as Record<string, unknown>;
+  const name = name1to40(obj.name);
+
+  let currency: CurrencyCode = 'VND';
+  if (obj.currency !== undefined) {
+    if (!isCurrencyCode(obj.currency)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid wallet currency');
+    }
+    currency = obj.currency;
+  }
+
+  let kind: WalletKind = 'everyday';
+  if (obj.kind !== undefined) {
+    if (obj.kind !== 'everyday' && obj.kind !== 'investment') {
+      throw new ApiError('VALIDATION', 422, 'Invalid wallet kind');
+    }
+    kind = obj.kind;
+  }
+
+  return { name, currency, kind };
+}
+
+function validateCategoryCreate(raw: unknown): ImportCategoryCreate {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid category create payload');
+  }
+  const obj = raw as Record<string, unknown>;
+  const name = name1to40(obj.name);
+  if (obj.type !== 'expense' && obj.type !== 'income') {
+    throw new ApiError('VALIDATION', 422, 'Invalid category type');
+  }
+  return { name, type: obj.type };
+}
+
+function validateAssignInput(raw: unknown): ImportAssignInput {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid request body');
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.kind !== 'wallet' && obj.kind !== 'to_wallet' && obj.kind !== 'category') {
+    throw new ApiError('VALIDATION', 422, 'kind must be wallet, to_wallet, or category');
+  }
+  if (typeof obj.nameKey !== 'string' || obj.nameKey.trim().length === 0) {
+    throw new ApiError('VALIDATION', 422, 'nameKey must be a non-empty string');
+  }
+  if (typeof obj.targetId !== 'string' || obj.targetId.trim().length === 0) {
+    throw new ApiError('VALIDATION', 422, 'targetId must be a non-empty string');
+  }
+  return {
+    kind: obj.kind,
+    nameKey: obj.nameKey.trim(),
+    targetId: obj.targetId.trim(),
+  };
+}
+
 function validateAnswers(raw: unknown): ImportAnswers | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     throw new ApiError('VALIDATION', 422, 'answers must be an object');
   }
   const obj = raw as Record<string, unknown>;
-  const wallets = validateStringRecord(obj.wallets, 'answers.wallets');
+
+  const wallets: ImportAnswers['wallets'] = {};
+  if (obj.wallets !== undefined) {
+    if (!obj.wallets || typeof obj.wallets !== 'object' || Array.isArray(obj.wallets)) {
+      throw new ApiError('VALIDATION', 422, 'answers.wallets must be an object');
+    }
+    for (const [k, v] of Object.entries(obj.wallets as Record<string, unknown>)) {
+      if (typeof v === 'string') {
+        wallets[k] = v;
+      } else if (v && typeof v === 'object' && !Array.isArray(v) && 'create' in v) {
+        wallets[k] = { create: validateWalletCreate((v as { create: unknown }).create) };
+      } else {
+        throw new ApiError('VALIDATION', 422, 'Invalid answers.wallets entry');
+      }
+    }
+  }
+
   const transferDestinations = validateStringRecord(
     obj.transferDestinations,
     'answers.transferDestinations',
   );
-  const categories = validateStringRecord(obj.categories, 'answers.categories');
+
+  const categories: ImportAnswers['categories'] = {};
+  if (obj.categories !== undefined) {
+    if (!obj.categories || typeof obj.categories !== 'object' || Array.isArray(obj.categories)) {
+      throw new ApiError('VALIDATION', 422, 'answers.categories must be an object');
+    }
+    for (const [k, v] of Object.entries(obj.categories as Record<string, unknown>)) {
+      if (typeof v === 'string') {
+        categories[k] = v;
+      } else if (v && typeof v === 'object' && !Array.isArray(v) && 'create' in v) {
+        categories[k] = { create: validateCategoryCreate((v as { create: unknown }).create) };
+      } else {
+        throw new ApiError('VALIDATION', 422, 'Invalid answers.categories entry');
+      }
+    }
+  }
+
   if (obj.noWallet !== undefined && obj.noWallet !== null && typeof obj.noWallet !== 'string') {
     throw new ApiError('VALIDATION', 422, 'answers.noWallet must be a string or null');
   }
@@ -327,7 +430,7 @@ interface CategoryInfo {
 interface DuplicateContext {
   allTxCandidates: TxRow[];
   transferInByTransferId: Map<string, TxRow>;
-  waitingItems: { id: string; draft: CaptureDraft }[];
+  waitingItems: { id: string; draft: CaptureDraft; line?: number }[];
   groupRows: GroupRow[];
 }
 
@@ -834,7 +937,12 @@ function findDuplicateMatches(
       direction: wDir,
     };
     if (isLikelyDuplicate(primaryItem, cand)) {
-      matches.push({ kind: 'item', id: w.id, conflict: false });
+      matches.push({
+        kind: 'item',
+        id: w.id,
+        conflict: false,
+        ...(w.line !== undefined ? { line: w.line } : {}),
+      });
     }
   }
 
@@ -1178,6 +1286,28 @@ export function importRoutes(): Hono<AppBindings> {
           refKey,
         });
       }
+
+      // Add to waitingItems so subsequent rows in the same file detect within-file likely duplicates (spec D-I5)
+      const timeSec = normaliseTimeSec(row.time);
+      const occurredAt = new Date(`${row.date}T${timeSec ?? '00:00:00'}+07:00`).toISOString();
+      ctx.waitingItems.push({
+        id: `line:${row.line}`,
+        line: row.line,
+        draft: {
+          type: row.type,
+          amount: row.amount,
+          currency: row.currency,
+          walletId,
+          categoryId: null,
+          merchant: row.description?.trim() || null,
+          occurredAt,
+          note: null,
+          tags: [],
+          time: row.time,
+          ...(row.type === 'transfer' ? { toWalletId } : {}),
+          ...(row.type === 'buy' || row.type === 'sell' ? { assetId, quantity: null } : {}),
+        },
+      });
     }
 
     const result: ImportCheckResult = {
@@ -1338,6 +1468,8 @@ export function importRoutes(): Hono<AppBindings> {
 
     // Process answers: validate ownership, update in-memory maps, prepare DB upserts/inserts
     const nameUpserts: ImportNameUpsert[] = [];
+    const newWalletsToCreate: ImportWalletInsert[] = [];
+    const newCategoriesToCreate: ImportCategoryInsert[] = [];
     const newAssetsToCreate: ImportAssetInsert[] = [];
     let noWalletId: string | null = null;
     let maxAssetSortOrder = ctx.assetRows.reduce(
@@ -1348,6 +1480,40 @@ export function importRoutes(): Hono<AppBindings> {
     if (input.answers) {
       const { wallets, noWallet, transferDestinations, categories, assets } = input.answers;
 
+      const hasWalletCreates = Object.values(wallets).some((v) => typeof v !== 'string');
+      const hasCategoryCreates = Object.values(categories).some((v) => typeof v !== 'string');
+
+      const [walletMetaRow, catMaxRow] = await Promise.all([
+        hasWalletCreates
+          ? db
+              .select({
+                hasDefault: sql<number>`coalesce(max(${personalWallets.isDefault}), 0)`,
+                maxOrder: sql<number | null>`max(coalesce(${personalWalletSettings.sortOrder}, 0))`,
+              })
+              .from(personalWallets)
+              .leftJoin(
+                personalWalletSettings,
+                eq(personalWalletSettings.walletId, personalWallets.id),
+              )
+              .where(eq(personalWallets.userId, user.id))
+              .get()
+          : Promise.resolve(undefined),
+        hasCategoryCreates
+          ? db
+              .select({
+                maxOrder: sql<number | null>`max(${personalCategories.sortOrder})`,
+              })
+              .from(personalCategories)
+              .where(eq(personalCategories.userId, user.id))
+              .get()
+          : Promise.resolve(undefined),
+      ]);
+
+      let hasDefaultWallet = Boolean(walletMetaRow?.hasDefault);
+      let maxWalletSortOrder = walletMetaRow?.maxOrder ?? -1;
+      let maxCategorySortOrder = catMaxRow?.maxOrder ?? -1;
+      const defaultWalletStartDate = importRow.firstDate ?? vnDate(now);
+
       if (noWallet !== null) {
         if (!ctx.activeWalletById.has(noWallet)) {
           throw new ApiError('VALIDATION', 422, 'Unknown wallet in answers.noWallet');
@@ -1355,12 +1521,42 @@ export function importRoutes(): Hono<AppBindings> {
         noWalletId = noWallet;
       }
 
-      for (const [rawKey, walletId] of Object.entries(wallets)) {
-        if (!ctx.activeWalletById.has(walletId)) {
-          throw new ApiError('VALIDATION', 422, 'Unknown wallet in answers.wallets');
-        }
+      for (const [rawKey, answer] of Object.entries(wallets)) {
         const wk = nameKey(rawKey) || rawKey.trim().toUpperCase();
         if (!wk) continue;
+
+        let walletId: string;
+        if (typeof answer === 'string') {
+          if (!ctx.activeWalletById.has(answer)) {
+            throw new ApiError('VALIDATION', 422, 'Unknown wallet in answers.wallets');
+          }
+          walletId = answer;
+        } else {
+          const spec = answer.create;
+          const currency = (spec.currency ?? 'VND') as CurrencyCode;
+          const kind = (spec.kind ?? 'everyday') as WalletKind;
+          const isDefault = !hasDefaultWallet;
+          hasDefaultWallet = true;
+          maxWalletSortOrder += 1;
+          walletId = newId();
+
+          newWalletsToCreate.push({
+            id: walletId,
+            name: spec.name,
+            currency,
+            kind,
+            startDate: defaultWalletStartDate,
+            isDefault,
+            sortOrder: maxWalletSortOrder,
+          });
+          ctx.activeWalletById.set(walletId, {
+            id: walletId,
+            name: spec.name,
+            currency,
+            linkedBankCode: null,
+          });
+        }
+
         ctx.rememberedWallets.set(wk, walletId);
         nameUpserts.push({ kind: 'wallet', nameKey: wk, targetId: walletId });
       }
@@ -1375,11 +1571,7 @@ export function importRoutes(): Hono<AppBindings> {
         nameUpserts.push({ kind: 'to_wallet_default', nameKey: fk, targetId: walletId });
       }
 
-      for (const [rawKey, categoryId] of Object.entries(categories)) {
-        const cat = ctx.activeCategoryById.get(categoryId);
-        if (!cat) {
-          throw new ApiError('VALIDATION', 422, 'Unknown category in answers.categories');
-        }
+      for (const [rawKey, answer] of Object.entries(categories)) {
         let ck: string;
         if (rawKey.startsWith('expense:') || rawKey.startsWith('income:')) {
           ck = nameKey(rawKey.slice(rawKey.indexOf(':') + 1));
@@ -1387,7 +1579,36 @@ export function importRoutes(): Hono<AppBindings> {
           ck = nameKey(rawKey);
         }
         if (!ck) continue;
-        const typedKey = `${cat.type}:${ck}`;
+
+        let categoryId: string;
+        let catType: 'expense' | 'income';
+        if (typeof answer === 'string') {
+          const cat = ctx.activeCategoryById.get(answer);
+          if (!cat) {
+            throw new ApiError('VALIDATION', 422, 'Unknown category in answers.categories');
+          }
+          categoryId = answer;
+          catType = cat.type as 'expense' | 'income';
+        } else {
+          const spec = answer.create;
+          maxCategorySortOrder += 1;
+          categoryId = newId();
+          catType = spec.type;
+          newCategoriesToCreate.push({
+            id: categoryId,
+            type: spec.type,
+            name: spec.name,
+            icon: spec.type === 'income' ? 'coins' : 'receipt',
+            sortOrder: maxCategorySortOrder,
+          });
+          ctx.activeCategoryById.set(categoryId, {
+            id: categoryId,
+            type: spec.type,
+            name: spec.name,
+          });
+        }
+
+        const typedKey = `${catType}:${ck}`;
         ctx.rememberedCategories.set(typedKey, categoryId);
         if (!ctx.rememberedCategories.has(ck)) {
           ctx.rememberedCategories.set(ck, categoryId);
@@ -1549,6 +1770,12 @@ export function importRoutes(): Hono<AppBindings> {
         clue: memGuess?.clue ?? null,
         needsAmount: false,
         importId: importRow.id,
+        sheet: {
+          wallet: trimmedWallet || null,
+          toWallet: row.toWallet?.trim() || null,
+          category: row.category?.trim() || null,
+          asset: row.asset?.trim() || null,
+        },
         ...(row.warnings.length > 0 ? { warnings: row.warnings } : {}),
       };
 
@@ -1592,6 +1819,8 @@ export function importRoutes(): Hono<AppBindings> {
     const nextStatus = input.last ? 'done' : 'sending';
 
     const writeStmts: BatchItem<'sqlite'>[] = [
+      ...insertWalletsStmts(db, user.id, newWalletsToCreate, nowIsoStr),
+      ...insertCategoriesStmts(db, user.id, newCategoriesToCreate, nowIsoStr),
       ...insertAssetsStmts(db, user.id, newAssetsToCreate, nowIsoStr),
       ...upsertImportNamesStmts(db, user.id, nameUpserts, nowIsoStr),
       ...insertImportItemsStmts(db, plannedInserts, linkInserts, flagInserts),
@@ -1624,6 +1853,172 @@ export function importRoutes(): Hono<AppBindings> {
       import: toImportView(updatedRow, counts),
     };
 
+    return c.json(result, 200);
+  });
+
+  app.post('/me/personal/imports/:id/assign', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const importId = c.req.param('id');
+    const input = validateAssignInput(await parseJson<unknown>(c));
+    const db = getDb(c.env);
+    const nowIsoStr = nowIso();
+
+    const rawKey = input.nameKey;
+    const targetNameKey =
+      input.kind === 'category' && (rawKey.startsWith('expense:') || rawKey.startsWith('income:'))
+        ? nameKey(rawKey.slice(rawKey.indexOf(':') + 1))
+        : nameKey(rawKey);
+    if (!targetNameKey) {
+      throw new ApiError('VALIDATION', 422, 'Invalid nameKey');
+    }
+
+    const [importRow, walletTarget, categoryTarget, waitingRows] = await Promise.all([
+      db
+        .select({ id: personalImports.id })
+        .from(personalImports)
+        .where(and(eq(personalImports.id, importId), eq(personalImports.userId, user.id)))
+        .get(),
+      input.kind === 'wallet' || input.kind === 'to_wallet'
+        ? db
+            .select({ id: personalWallets.id })
+            .from(personalWallets)
+            .leftJoin(
+              personalWalletSettings,
+              eq(personalWalletSettings.walletId, personalWallets.id),
+            )
+            .where(
+              and(
+                eq(personalWallets.id, input.targetId),
+                eq(personalWallets.userId, user.id),
+                isNull(personalWalletSettings.archivedAt),
+              ),
+            )
+            .get()
+        : Promise.resolve(undefined),
+      input.kind === 'category'
+        ? db
+            .select({ id: personalCategories.id, type: personalCategories.type })
+            .from(personalCategories)
+            .where(
+              and(
+                eq(personalCategories.id, input.targetId),
+                eq(personalCategories.userId, user.id),
+                eq(personalCategories.hidden, 0),
+              ),
+            )
+            .get()
+        : Promise.resolve(undefined),
+      db
+        .select({
+          id: personalPlannedItems.id,
+          draft: personalPlannedItems.draft,
+          meta: personalPlannedItems.meta,
+        })
+        .from(personalImportItems)
+        .innerJoin(personalPlannedItems, eq(personalPlannedItems.id, personalImportItems.itemId))
+        .where(
+          and(
+            eq(personalImportItems.importId, importId),
+            eq(personalImportItems.userId, user.id),
+            eq(personalPlannedItems.status, 'waiting'),
+          ),
+        )
+        .all(),
+    ]);
+
+    if (!importRow) {
+      throw new ApiError('NOT_FOUND', 404, 'Import not found');
+    }
+    if ((input.kind === 'wallet' || input.kind === 'to_wallet') && !walletTarget) {
+      throw new ApiError('VALIDATION', 422, 'Unknown wallet targetId');
+    }
+    if (input.kind === 'category' && !categoryTarget) {
+      throw new ApiError('VALIDATION', 422, 'Unknown category targetId');
+    }
+
+    const matchingIds: string[] = [];
+    for (const row of waitingRows) {
+      if (!row.draft || !row.meta) continue;
+      let draft: CaptureDraft;
+      let meta: CaptureMeta;
+      try {
+        draft = JSON.parse(row.draft) as CaptureDraft;
+        meta = JSON.parse(row.meta) as CaptureMeta;
+      } catch {
+        continue;
+      }
+      const sheet = meta.sheet;
+      if (!sheet) continue;
+
+      if (input.kind === 'wallet') {
+        if (!draft.walletId && sheet.wallet && nameKey(sheet.wallet) === targetNameKey) {
+          matchingIds.push(row.id);
+        }
+      } else if (input.kind === 'to_wallet') {
+        if (
+          draft.type === 'transfer' &&
+          !draft.toWalletId &&
+          sheet.toWallet &&
+          nameKey(sheet.toWallet) === targetNameKey
+        ) {
+          matchingIds.push(row.id);
+        }
+      } else if (input.kind === 'category') {
+        if (
+          draft.type === categoryTarget!.type &&
+          !draft.categoryId &&
+          sheet.category &&
+          nameKey(sheet.category) === targetNameKey
+        ) {
+          matchingIds.push(row.id);
+        }
+      }
+    }
+
+    const jsonPath =
+      input.kind === 'wallet'
+        ? '$.walletId'
+        : input.kind === 'to_wallet'
+          ? '$.toWalletId'
+          : '$.categoryId';
+
+    const nameUpsert: ImportNameUpsert =
+      input.kind === 'category'
+        ? {
+            kind: 'category',
+            nameKey: `${categoryTarget!.type}:${targetNameKey}`,
+            targetId: input.targetId,
+          }
+        : {
+            kind: 'wallet',
+            nameKey: targetNameKey,
+            targetId: input.targetId,
+          };
+
+    const stmts: BatchItem<'sqlite'>[] = [
+      ...chunk(matchingIds, IN_CHUNK_SIZE).map(
+        (ids) =>
+          db
+            .update(personalPlannedItems)
+            .set({
+              draft: sql`json_set(${personalPlannedItems.draft}, ${jsonPath}, ${input.targetId})`,
+            })
+            .where(
+              and(
+                eq(personalPlannedItems.userId, user.id),
+                eq(personalPlannedItems.status, 'waiting'),
+                inArray(personalPlannedItems.id, ids),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+      ),
+      ...upsertImportNamesStmts(db, user.id, [nameUpsert], nowIsoStr),
+    ];
+
+    if (stmts.length > 0) {
+      await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+    }
+
+    const result: ImportAssignResult = { updated: matchingIds.length };
     return c.json(result, 200);
   });
 

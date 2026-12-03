@@ -12,6 +12,7 @@ import type {
 } from '@cc/core';
 import {
   PERSONAL_IMPORTS_KEY,
+  useAssignImportName,
   useImport,
   useImportCheck,
   useImportMapping,
@@ -260,5 +261,96 @@ describe('import hooks', () => {
     expect(mappingHook.result.current.data).toEqual({ mapping: null });
     expect(listHook.result.current.data?.imports).toHaveLength(1);
     expect(detailHook.result.current.data?.undoPreview.confirmed).toBe(10);
+  });
+
+  it('useImportCheck tracks progress, retries only failed parts, and does not invalidate inbox', async () => {
+    const qc = makeQueryClient();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    let failSecondOnce = true;
+
+    const { calls } = mockFetch({
+      'POST /api/me/personal/imports/check': (
+        _init: RequestInit | undefined,
+        _url: string,
+        body: unknown,
+      ) => {
+        const b = body as { rows: ImportRow[] };
+        const firstLine = b.rows[0]!.line;
+        if (firstLine === 202 && failSecondOnce) {
+          failSecondOnce = false;
+          return Response.json(
+            { error: { code: 'SERVER_ERROR', message: 'Temporary failure' } },
+            { status: 500 },
+          );
+        }
+        const result: ImportCheckResult = {
+          rows: b.rows.map((r) => ({ line: r.line, status: 'new', refKey: `k-${r.line}` })),
+          unknown: {
+            wallets: [],
+            noWalletCount: 0,
+            transferNoDestination: [],
+            categories: [],
+            assets: [],
+          },
+          allowance: { userLeft: 2500, appLeft: 6000 },
+        };
+        return Response.json(result);
+      },
+    });
+
+    const rows = Array.from({ length: 450 }, (_, idx) => makeRow(idx + 2));
+    const input = {
+      provider: 'sheet' as const,
+      headerFingerprint: 'date|amount',
+      rows,
+    };
+    const { result } = renderHook(() => useImportCheck(), { wrapper: makeWrapper(qc) });
+
+    // First attempt fails on part 2 (lines 202..401)
+    await act(async () => {
+      await expect(result.current.mutateAsync(input)).rejects.toThrow();
+    });
+    expect(calls).toHaveLength(2);
+    expect(result.current.progress).toEqual({ checked: 200, total: 450 });
+
+    // Retry skips part 1 and only sends part 2 and part 3
+    let merged!: ImportCheckResult;
+    await act(async () => {
+      merged = await result.current.mutateAsync(input);
+    });
+    expect(calls).toHaveLength(4);
+    expect((calls[2]!.body as { rows: ImportRow[] }).rows[0]!.line).toBe(202);
+    expect((calls[3]!.body as { rows: ImportRow[] }).rows[0]!.line).toBe(402);
+    expect(merged.rows).toHaveLength(450);
+    expect(result.current.progress).toEqual({ checked: 450, total: 450 });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: PERSONAL_INBOX_KEY });
+  });
+
+  it('useAssignImportName posts to /:id/assign and invalidates inbox', async () => {
+    const qc = makeQueryClient();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { calls } = mockFetch({
+      'POST /api/me/personal/imports/imp-1/assign': { updated: 5 },
+    });
+
+    const { result } = renderHook(() => useAssignImportName(), { wrapper: makeWrapper(qc) });
+    let res!: { updated: number };
+    await act(async () => {
+      res = await result.current.mutateAsync({
+        importId: 'imp-1',
+        kind: 'wallet',
+        nameKey: 'VCB 1111',
+        targetId: 'w-1',
+      });
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toEqual({
+      kind: 'wallet',
+      nameKey: 'VCB 1111',
+      targetId: 'w-1',
+    });
+    expect(res).toEqual({ updated: 5 });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: PERSONAL_INBOX_KEY });
   });
 });

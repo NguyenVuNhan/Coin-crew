@@ -634,4 +634,41 @@ describe('InboxScreen — spreadsheet import integration', () => {
       });
     });
   });
+
+  it('counts waiting age from createdOn (not dueOn) for imported rows and applies content-visibility', async () => {
+    const todayYmd = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const oldSheetItem: InboxItemView = {
+      ...makeSheetItem('imp-old-tx', {
+        importId: 'imp-1',
+        type: 'expense',
+        amount: 80_000,
+        merchant: 'Cơm trưa cũ',
+        looksFine: true,
+        dueOn: '2026-01-10',
+      }),
+      createdOn: todayYmd,
+      waitingDays: 0,
+    };
+
+    mockApi({
+      'GET /api/me/personal/inbox': {
+        days: [{ date: '2026-01-10', items: [oldSheetItem], fineCount: 1 }],
+        dismissed: [],
+        notPayment: [],
+        oldestWaitingDays: 0,
+        imports: [],
+      } satisfies InboxResponse,
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet] },
+      'GET /api/me/personal/categories': { categories: [foodCategory], recentIds: [] },
+      'GET /api/me/personal/assets': { assets: [] },
+    });
+
+    renderInboxVi();
+
+    const row = await screen.findByTestId('inbox-row-imp-old-tx');
+    expect(screen.queryByTestId('inbox-row-age-imp-old-tx')).not.toBeInTheDocument();
+    expect(row.querySelector('.bg-warning-soft')).toBeNull();
+    expect(row.className).toContain('[content-visibility:auto]');
+    expect(row.className).toContain('[contain-intrinsic-size:auto_72px]');
+  });
 });

@@ -1287,6 +1287,13 @@ export interface CaptureDraft {
   time?: string | null;
 }
 
+export interface CaptureSheetNames {
+  wallet: string | null;
+  toWallet: string | null;
+  category: string | null;
+  asset: string | null;
+}
+
 export interface CaptureMeta {
   source: string;
   templateId: string | null;
@@ -1300,6 +1307,7 @@ export interface CaptureMeta {
   needsAmount: boolean;
   importId?: string;
   warnings?: ImportWarning[];
+  sheet?: CaptureSheetNames;
 }
 
 import type { DupCandidate } from './capture/match';
@@ -1656,6 +1664,7 @@ export interface ImportCheckRowResult {
     kind: DupCandidate['kind'];
     id: string;
     conflict: boolean;
+    line?: number;
   };
 }
 
@@ -1724,6 +1733,17 @@ export interface ImportCreateInput {
   mapping: ImportMapping | null;
 }
 
+export interface ImportWalletCreate {
+  name: string;
+  currency?: string;
+  kind?: 'everyday' | 'investment';
+}
+
+export interface ImportCategoryCreate {
+  name: string;
+  type: 'expense' | 'income';
+}
+
 export interface ImportAssetCreate {
   name: string;
   unit: string;
@@ -1732,11 +1752,21 @@ export interface ImportAssetCreate {
 }
 
 export interface ImportAnswers {
-  wallets: Record<string, string>;
+  wallets: Record<string, string | { create: ImportWalletCreate }>;
   noWallet: string | null;
   transferDestinations: Record<string, string>;
-  categories: Record<string, string>;
+  categories: Record<string, string | { create: ImportCategoryCreate }>;
   assets: Record<string, string | { create: ImportAssetCreate }>;
+}
+
+export interface ImportAssignInput {
+  kind: 'wallet' | 'to_wallet' | 'category';
+  nameKey: string;
+  targetId: string;
+}
+
+export interface ImportAssignResult {
+  updated: number;
 }
 
 export interface ImportRowsInput {

@@ -842,4 +842,63 @@ describe('Task 7: Sheet rows in the inbox, payments made, type conflicts', () =>
     expect(inbox.imports![0]!.fineCount).toBe(TOTAL);
     expect(queryCount).toBeLessThanOrEqual(50);
   });
+
+  it('computes waitingDays from created_on (not due_on) for imported rows', async () => {
+    const userId = 'u-imp-inbox-age';
+    const { sid } = await setupUser(userId, 'AgeUser');
+    const vcb = await createWallet(sid, 'VCB');
+    const cats = (
+      await json<CategoriesResponse>(await call('/api/me/personal/categories', as(sid)))
+    ).categories;
+    const foodCat = cats.find((c) => c.type === 'expense')!;
+
+    const imp = await json<ImportView>(
+      await postJson('/api/me/personal/imports', sid, {
+        provider: 'sheet',
+        headerFingerprint: 'date|amount',
+        rowsHash: 'hash-age-test',
+        rowCount: 1,
+        unreadableCount: 0,
+        firstDate: '2026-01-15',
+        lastDate: '2026-01-15',
+        mapping: null,
+      }),
+    );
+
+    const oldRow: ImportRow = {
+      line: 2,
+      date: '2026-01-15',
+      time: '10:00',
+      type: 'expense',
+      amount: 75_000,
+      currency: 'VND',
+      wallet: 'VCB 1111',
+      toWallet: null,
+      category: 'Food',
+      description: 'Old lunch',
+      asset: null,
+      quantity: null,
+      reference: 'OLD-REF-1',
+      warnings: [],
+    };
+
+    const sendRes = await postJson(`/api/me/personal/imports/${imp.id}/rows`, sid, {
+      rows: [oldRow],
+      answers: {
+        wallets: { 'VCB 1111': vcb.id },
+        noWallet: null,
+        transferDestinations: {},
+        categories: { 'expense:FOOD': foodCat.id },
+        assets: {},
+      },
+      last: true,
+    });
+    expect(sendRes.status).toBe(200);
+
+    const inbox = await json<InboxResponse>(await call('/api/me/personal/inbox', as(sid)));
+    expect(inbox.oldestWaitingDays).toBe(0);
+    const item = inbox.days.flatMap((d) => d.items)[0]!;
+    expect(item.dueOn).toBe('2026-01-15');
+    expect(item.waitingDays).toBe(0);
+  });
 });

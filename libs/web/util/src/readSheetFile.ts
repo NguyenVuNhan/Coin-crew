@@ -1,7 +1,9 @@
 import { parseDelimited, type ImportRow } from '@cc/core';
 
 export type SheetCell = string | number | Date;
-export type SheetReadErrorCode = 'unreadable' | 'empty';
+export type SheetReadErrorCode = 'unreadable' | 'empty' | 'too_large';
+
+export const MAX_SHEET_FILE_BYTES = 5 * 1024 * 1024;
 
 export class SheetReadError extends Error {
   constructor(
@@ -36,6 +38,17 @@ function normalizeXlsxCell(cell: string | number | boolean | Date | null | undef
   return cell;
 }
 
+function decodeTextBuffer(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes);
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(bytes);
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
 /**
  * Read a `.csv`, `.tsv`, `.txt`, or `.xlsx` File in the browser into a 2D grid.
  * For `.xlsx`, lazily loads `read-excel-file/browser` and selects the `transactions` tab
@@ -44,12 +57,17 @@ function normalizeXlsxCell(cell: string | number | boolean | Date | null | undef
 export async function readSheetFile(
   file: File,
 ): Promise<{ grid: SheetCell[][]; sheetName: string | null }> {
+  if (file.size > MAX_SHEET_FILE_BYTES) {
+    throw new SheetReadError('too_large');
+  }
+
   const ext = fileExtension(file.name);
 
   if (ext === '.csv' || ext === '.tsv' || ext === '.txt' || (!ext && file.type.startsWith('text/'))) {
     let text: string;
     try {
-      text = await file.text();
+      const buffer = await file.arrayBuffer();
+      text = decodeTextBuffer(buffer);
     } catch (err) {
       throw new SheetReadError('unreadable', err instanceof Error ? err.message : undefined);
     }

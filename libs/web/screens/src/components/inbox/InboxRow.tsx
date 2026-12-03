@@ -63,15 +63,18 @@ export function formatInboxSource(
 }
 
 export function itemAgeDays(item: InboxItemView, todayYmd: string): number {
-  const txYmd = item.capture
-    ? isoToVnDateTime(item.capture.draft.occurredAt, item.dueOn).date
-    : item.dueOn;
+  const refYmd =
+    item.capture?.meta.source === 'sheet'
+      ? item.createdOn
+      : item.capture
+        ? isoToVnDateTime(item.capture.draft.occurredAt, item.dueOn).date
+        : item.dueOn;
   const [ty, tm, td] = todayYmd.split('-').map(Number);
-  const [xy, xm, xd] = txYmd.split('-').map(Number);
+  const [xy, xm, xd] = refYmd.split('-').map(Number);
   if (!ty || !tm || !td || !xy || !xm || !xd) return item.waitingDays;
   const todayMs = Date.UTC(ty, tm - 1, td);
-  const txMs = Date.UTC(xy, xm - 1, xd);
-  return Math.max(0, Math.round((todayMs - txMs) / 86_400_000));
+  const refMs = Date.UTC(xy, xm - 1, xd);
+  return Math.max(0, Math.round((todayMs - refMs) / 86_400_000));
 }
 
 export function isInboxItemFine(item: InboxItemView): boolean {
@@ -100,6 +103,7 @@ export interface InboxRowProps {
   onOpenFlag: (item: InboxItemView, flag: InboxFlagView) => void;
   onFocus?: (item: InboxItemView) => void;
   hintable?: boolean;
+  todayYmd?: string;
 }
 
 export function InboxRow({
@@ -117,6 +121,7 @@ export function InboxRow({
   onOpenFlag,
   onFocus,
   hintable = false,
+  todayYmd,
 }: InboxRowProps): JSX.Element {
   const t = useT();
   const capture = item.capture;
@@ -212,7 +217,7 @@ export function InboxRow({
     capture && !capture.meta.trusted && !capture.meta.explicitFields,
   );
   const flags = capture?.flags ?? [];
-  const ageDays = itemAgeDays(item, vnDate(new Date()));
+  const ageDays = itemAgeDays(item, todayYmd ?? vnDate(new Date()));
   const hasWarningState = flags.length > 0 || isForeign || needsAmount || ageDays > 3;
 
   const quickConfirmable = canQuickConfirm(item, walletsById);
@@ -268,7 +273,7 @@ export function InboxRow({
       data-testid={`inbox-row-${item.id}`}
       onFocus={() => onFocus?.(item)}
       className={cn(
-        'fsl-inbox-row flex flex-col',
+        'fsl-inbox-row flex flex-col [content-visibility:auto] [contain-intrinsic-size:auto_72px]',
         selected && 'fsl-inbox-row--selected bg-accent',
       )}
     >

@@ -816,6 +816,7 @@ export function InboxScreen(): JSX.Element {
                   onOpenFlag={(target, flag) => setDupTarget({ item: target, flag })}
                   onFocus={isWide ? (target) => setActiveItemId(target.id) : undefined}
                   hintable={dayIndex === 0 && rowIndex === 0}
+                  todayYmd={today}
                 />
               ))}
             </div>

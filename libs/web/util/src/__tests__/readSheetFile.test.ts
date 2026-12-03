@@ -92,6 +92,53 @@ describe('readSheetFile', () => {
       reason: 'unreadable',
     });
   });
+
+  it('decodes UTF-16LE text files by BOM', async () => {
+    const content = 'date,amount,description\n2026-11-16,120000,Phở bò';
+    const bytes = new Uint8Array(2 + content.length * 2);
+    bytes[0] = 0xff;
+    bytes[1] = 0xfe;
+    for (let i = 0; i < content.length; i++) {
+      const code = content.charCodeAt(i);
+      bytes[2 + i * 2] = code & 0xff;
+      bytes[2 + i * 2 + 1] = code >> 8;
+    }
+    const file = new File([bytes], 'bank-le.csv', { type: 'text/csv' });
+
+    const result = await readSheetFile(file);
+    expect(result.grid).toEqual([
+      ['date', 'amount', 'description'],
+      ['2026-11-16', '120000', 'Phở bò'],
+    ]);
+  });
+
+  it('decodes UTF-16BE text files by BOM', async () => {
+    const content = 'date,amount,description\n2026-11-16,50000,Cà phê';
+    const bytes = new Uint8Array(2 + content.length * 2);
+    bytes[0] = 0xfe;
+    bytes[1] = 0xff;
+    for (let i = 0; i < content.length; i++) {
+      const code = content.charCodeAt(i);
+      bytes[2 + i * 2] = code >> 8;
+      bytes[2 + i * 2 + 1] = code & 0xff;
+    }
+    const file = new File([bytes], 'bank-be.csv', { type: 'text/csv' });
+
+    const result = await readSheetFile(file);
+    expect(result.grid).toEqual([
+      ['date', 'amount', 'description'],
+      ['2026-11-16', '50000', 'Cà phê'],
+    ]);
+  });
+
+  it('throws SheetReadError("too_large") for files over 5 MB', async () => {
+    const over5Mb = new Uint8Array(5 * 1024 * 1024 + 1);
+    const file = new File([over5Mb], 'huge.csv', { type: 'text/csv' });
+    await expect(readSheetFile(file)).rejects.toMatchObject({
+      name: 'SheetReadError',
+      reason: 'too_large',
+    });
+  });
 });
 
 describe('rowsHash', () => {

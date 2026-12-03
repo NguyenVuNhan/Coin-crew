@@ -129,7 +129,21 @@ describe('POST /api/me/personal/imports/check', () => {
     const body = await json<ImportCheckResult>(res);
 
     expect(body.rows).toHaveLength(68);
-    expect(body.rows.every((r) => r.status === 'new')).toBe(true);
+    // Within-file likely duplicates on a fresh account (unmapped wallets):
+    // - line 51 (buy 1M no time) matches line 50 (transfer 1M 15:12, same day)
+    // - line 53 (expense 500k 17:23 VCB 1111) matches line 52 (expense 500k 17:22 VCB 1111, 1 min apart)
+    // - line 68 (expense 1M 18:45) matches line 67 (transfer 1M 18:40, 5 min apart)
+    const withinFileDups = body.rows.filter((r) => r.status === 'duplicate');
+    expect(withinFileDups.map((r) => ({ line: r.line, dupLine: r.duplicateOf?.line }))).toEqual([
+      { line: 51, dupLine: 50 },
+      { line: 53, dupLine: 52 },
+      { line: 68, dupLine: 67 },
+    ]);
+    expect(
+      body.rows
+        .filter((r) => ![51, 53, 68].includes(r.line))
+        .every((r) => r.status === 'new'),
+    ).toBe(true);
 
     // VCB 1111 appears in 44 rows as wallet + 1 row as to_wallet (Tikop -> VCB 1111) = 45
     const vcb = body.unknown.wallets.find((w) => w.nameKey === 'VCB 1111');
@@ -373,6 +387,99 @@ describe('POST /api/me/personal/imports/check', () => {
     expect(body.rows[1]!.status).toBe('new');
     // VCB 1111 is remembered in personal_import_names so it is not in unknown.wallets
     expect(body.unknown.wallets.find((w) => w.nameKey === 'VCB 1111')).toBeUndefined();
+  });
+
+  it('flags within-file likely duplicates (5 min apart, different refs) with duplicateOf.kind item and line', async () => {
+    const userId = 'u-imp-within-5m';
+    const { sid } = await setupUser(userId, 'Within5m');
+    await createVcbWallet(sid, userId);
+
+    const baseRow: ImportRow = {
+      line: 2,
+      date: '2026-11-26',
+      time: '17:20',
+      type: 'expense',
+      amount: 500_000,
+      currency: 'VND',
+      wallet: 'VCB 1111',
+      toWallet: null,
+      category: 'Other',
+      description: 'Wedding gift',
+      asset: null,
+      quantity: null,
+      reference: 'REF-AAA',
+      warnings: [],
+    };
+    const secondRow: ImportRow = {
+      ...baseRow,
+      line: 3,
+      time: '17:25',
+      reference: 'REF-BBB',
+    };
+
+    const res = await postJson('/api/me/personal/imports/check', sid, {
+      provider: 'gemini',
+      headerFingerprint: 'date|time|type|amount',
+      rows: [baseRow, secondRow],
+    });
+    expect(res.status).toBe(200);
+    const body = await json<ImportCheckResult>(res);
+
+    expect(body.rows).toHaveLength(2);
+    expect(body.rows[0]!.status).toBe('new');
+    expect(body.rows[1]!.status).toBe('duplicate');
+    expect(body.rows[1]!.duplicateOf).toEqual({
+      kind: 'item',
+      id: 'line:2',
+      conflict: false,
+      line: 2,
+    });
+  });
+
+  it('flags within-file likely duplicates without times on the same day', async () => {
+    const userId = 'u-imp-within-notime';
+    const { sid } = await setupUser(userId, 'WithinNoTime');
+    await createVcbWallet(sid, userId);
+
+    const row1: ImportRow = {
+      line: 2,
+      date: '2026-11-26',
+      time: null,
+      type: 'expense',
+      amount: 250_000,
+      currency: 'VND',
+      wallet: 'VCB 1111',
+      toWallet: null,
+      category: 'Food',
+      description: 'Lunch',
+      asset: null,
+      quantity: null,
+      reference: 'REF-1',
+      warnings: [],
+    };
+    const row2: ImportRow = {
+      ...row1,
+      line: 3,
+      reference: 'REF-2',
+    };
+
+    const res = await postJson('/api/me/personal/imports/check', sid, {
+      provider: 'sheet',
+      headerFingerprint: 'date|amount',
+      rows: [row1, row2],
+    });
+    expect(res.status).toBe(200);
+    const body = await json<ImportCheckResult>(res);
+
+    expect(body.rows).toHaveLength(2);
+    expect(body.rows[0]!.status).toBe('new');
+    expect(body.rows[1]!.status).toBe('duplicate');
+    expect(body.rows[1]!.duplicateOf).toEqual({
+      kind: 'item',
+      id: 'line:2',
+      conflict: false,
+      line: 2,
+    });
   });
 });
 

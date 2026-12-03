@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   useMutation,
   useQuery,
@@ -9,6 +9,8 @@ import {
 } from '@tanstack/react-query';
 import type {
   ImportAnswers,
+  ImportAssignInput,
+  ImportAssignResult,
   ImportCheckInput,
   ImportCheckResult,
   ImportCreateInput,
@@ -26,6 +28,7 @@ import { WALLETS_KEY } from './personal';
 import {
   PERSONAL_ASSETS_KEY,
   PERSONAL_BUDGETS_KEY,
+  PERSONAL_CATEGORIES_KEY,
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_LIST_KEY,
   PERSONAL_REPORT_KEY,
@@ -46,6 +49,10 @@ export interface SendImportRowsInput {
   importId: string;
   rows: ImportRow[];
   answers?: ImportAnswers;
+}
+
+export interface AssignImportNameInput extends ImportAssignInput {
+  importId: string;
 }
 
 function chunkArray<T>(items: T[], size: number): T[][] {
@@ -164,26 +171,63 @@ export function useImportCheck(): UseMutationResult<
   ImportCheckResult,
   ApiClientError,
   ImportCheckInput
-> {
-  const queryClient = useQueryClient();
-  return useMutation<ImportCheckResult, ApiClientError, ImportCheckInput>({
+> & { progress: { checked: number; total: number } } {
+  const [progress, setProgress] = useState<{ checked: number; total: number }>({
+    checked: 0,
+    total: 0,
+  });
+  const completedPartsRef = useRef<Map<number, { sig: string; result: ImportCheckResult }>>(
+    new Map(),
+  );
+
+  const mutation = useMutation<ImportCheckResult, ApiClientError, ImportCheckInput>({
     mutationFn: async (input) => {
+      const total = input.rows.length;
       const chunks = chunkArray(input.rows, CHECK_PART_SIZE);
       const parts: ImportCheckResult[] = [];
-      for (const rows of chunks) {
+      let checked = 0;
+
+      // Count already-completed matching parts upfront so progress starts accurately on retry
+      const chunkSigs = chunks.map((rows) =>
+        JSON.stringify({
+          provider: input.provider,
+          headerFingerprint: input.headerFingerprint,
+          rows,
+        }),
+      );
+      for (let i = 0; i < chunks.length; i++) {
+        const cached = completedPartsRef.current.get(i);
+        if (cached && cached.sig === chunkSigs[i]) {
+          checked += chunks[i]!.length;
+        }
+      }
+      setProgress({ checked, total });
+
+      for (let i = 0; i < chunks.length; i++) {
+        const rows = chunks[i]!;
+        const sig = chunkSigs[i]!;
+        const cached = completedPartsRef.current.get(i);
+        if (cached && cached.sig === sig) {
+          parts.push(cached.result);
+          continue;
+        }
         const res = await apiSend<ImportCheckResult>('/api/me/personal/imports/check', 'POST', {
           provider: input.provider,
           headerFingerprint: input.headerFingerprint,
           rows,
         });
+        completedPartsRef.current.set(i, { sig, result: res });
         parts.push(res);
+        checked += rows.length;
+        setProgress({ checked: Math.min(total, checked), total });
       }
+
+      completedPartsRef.current.clear();
       return mergeCheckResults(parts);
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
-    },
   });
+
+  return { ...mutation, progress };
 }
 
 export function useCreateImport(): UseMutationResult<
@@ -252,11 +296,32 @@ export function useSendImportRows(): UseMutationResult<
       await Promise.all([
         invalidateAfterImportChange(queryClient, variables.importId),
         queryClient.invalidateQueries({ queryKey: PERSONAL_ASSETS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
+        queryClient.invalidateQueries({ queryKey: PERSONAL_CATEGORIES_KEY }),
       ]);
     },
   });
 
   return { ...mutation, progress };
+}
+
+export function useAssignImportName(): UseMutationResult<
+  ImportAssignResult,
+  ApiClientError,
+  AssignImportNameInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<ImportAssignResult, ApiClientError, AssignImportNameInput>({
+    mutationFn: ({ importId, ...body }) =>
+      apiSend<ImportAssignResult>(
+        `/api/me/personal/imports/${encodeURIComponent(importId)}/assign`,
+        'POST',
+        body,
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
+    },
+  });
 }
 
 export function useImports(opts?: {

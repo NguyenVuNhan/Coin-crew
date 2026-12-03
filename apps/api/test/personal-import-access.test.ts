@@ -365,6 +365,7 @@ describe('Personal import access and privacy', () => {
       'merchantKey',
       'needsAmount',
       'notPayment',
+      'sheet',
       'source',
       'templateId',
       'trusted',

@@ -590,4 +590,157 @@ describe('POST /api/me/personal/imports & /:id/rows', () => {
       .all<{ match_kind: string; match_id: string }>();
     expect(flags.results).toEqual([{ match_kind: 'transaction', match_id: txId }]);
   });
+
+  it('creates wallets and categories inline on part 1, remembers them, and stores meta.sheet names', async () => {
+    const userId = 'u-send-inline-create';
+    const { sid } = await setupUser(userId, 'InlineCreate');
+    const { rows, fingerprint, firstDate, lastDate } = loadFixture();
+
+    const expenseRow = rows.find((r) => r.wallet === 'VCB 1111' && r.type === 'expense' && r.category)!;
+    const transferRow = rows.find((r) => r.type === 'transfer' && r.wallet === 'VCB 1111' && r.toWallet === 'ACB 3333')!;
+    const buyRow = rows.find((r) => r.type === 'buy' && r.asset === 'SSISCA')!;
+
+    const imp = await json<ImportView>(
+      await postJson('/api/me/personal/imports', sid, {
+        provider: 'gemini',
+        headerFingerprint: fingerprint,
+        rowsHash: 'hash-inline-create-1',
+        rowCount: 3,
+        unreadableCount: 0,
+        firstDate,
+        lastDate,
+        mapping: null,
+      }),
+    );
+
+    const spy = vi.spyOn(env.DB, 'prepare');
+    const res = await postJson(`/api/me/personal/imports/${imp.id}/rows`, sid, {
+      rows: [expenseRow, transferRow, buyRow],
+      answers: {
+        wallets: {
+          'VCB 1111': { create: { name: 'VCB Mới', currency: 'VND', kind: 'everyday' } },
+          'ACB 3333': { create: { name: 'ACB Mới' } },
+          SSI: { create: { name: 'SSI Chứng khoán', currency: 'VND', kind: 'investment' } },
+        },
+        noWallet: null,
+        transferDestinations: {},
+        categories: {
+          [`expense:${expenseRow.category!.toUpperCase()}`]: {
+            create: { name: 'Xe cộ mới', type: 'expense' },
+          },
+        },
+        assets: {},
+      },
+      last: true,
+    });
+    const queryCount = spy.mock.calls.length;
+    spy.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(queryCount).toBeLessThanOrEqual(50);
+
+    // Wallets created with startAmount = 0 and startDate = import.firstDate
+    const wallets = await env.DB.prepare(
+      `SELECT w.id, w.name, w.currency, w.start_amount, w.start_date, w.is_default, s.kind
+       FROM personal_wallets w
+       LEFT JOIN personal_wallet_settings s ON s.wallet_id = w.id
+       WHERE w.user_id = ?
+       ORDER BY s.sort_order ASC`,
+    )
+      .bind(userId)
+      .all<{
+        id: string;
+        name: string;
+        currency: string;
+        start_amount: number;
+        start_date: string;
+        is_default: number;
+        kind: string;
+      }>();
+    expect(wallets.results).toHaveLength(3);
+    expect(wallets.results[0]).toMatchObject({
+      name: 'VCB Mới',
+      currency: 'VND',
+      start_amount: 0,
+      start_date: firstDate,
+      is_default: 1,
+      kind: 'everyday',
+    });
+    expect(wallets.results[2]).toMatchObject({
+      name: 'SSI Chứng khoán',
+      currency: 'VND',
+      start_amount: 0,
+      start_date: firstDate,
+      is_default: 0,
+      kind: 'investment',
+    });
+
+    // Category created
+    const createdCat = await env.DB.prepare(
+      `SELECT id, name, type FROM personal_categories WHERE user_id = ? AND name = 'Xe cộ mới'`,
+    )
+      .bind(userId)
+      .first<{ id: string; name: string; type: string }>();
+    expect(createdCat).toBeDefined();
+    expect(createdCat!.type).toBe('expense');
+
+    // Remembered in personal_import_names
+    const names = await env.DB.prepare(
+      `SELECT kind, name_key, target_id FROM personal_import_names WHERE user_id = ?`,
+    )
+      .bind(userId)
+      .all<{ kind: string; name_key: string; target_id: string }>();
+    expect(
+      names.results.some(
+        (n) => n.kind === 'wallet' && n.name_key === 'VCB 1111' && n.target_id === wallets.results[0]!.id,
+      ),
+    ).toBe(true);
+    expect(
+      names.results.some(
+        (n) => n.kind === 'category' && n.target_id === createdCat!.id,
+      ),
+    ).toBe(true);
+
+    // Items have draft fields set and meta.sheet populated
+    const planned = await env.DB.prepare(
+      `SELECT draft, meta FROM personal_planned_items WHERE user_id = ? AND kind = 'capture'`,
+    )
+      .bind(userId)
+      .all<{ draft: string; meta: string }>();
+    expect(planned.results).toHaveLength(3);
+
+    const parsed = planned.results.map((r) => ({
+      draft: JSON.parse(r.draft) as CaptureDraft,
+      meta: JSON.parse(r.meta) as CaptureMeta,
+    }));
+
+    const expItem = parsed.find((p) => p.draft.type === 'expense')!;
+    expect(expItem.draft.walletId).toBe(wallets.results[0]!.id);
+    expect(expItem.draft.categoryId).toBe(createdCat!.id);
+    expect(expItem.meta.sheet).toEqual({
+      wallet: 'VCB 1111',
+      toWallet: null,
+      category: expenseRow.category,
+      asset: null,
+    });
+
+    const trItem = parsed.find((p) => p.draft.type === 'transfer')!;
+    expect(trItem.draft.walletId).toBe(wallets.results[0]!.id);
+    expect(trItem.draft.toWalletId).toBe(wallets.results[1]!.id);
+    expect(trItem.meta.sheet).toEqual({
+      wallet: 'VCB 1111',
+      toWallet: 'ACB 3333',
+      category: null,
+      asset: null,
+    });
+
+    const buyItem = parsed.find((p) => p.draft.type === 'buy')!;
+    expect(buyItem.draft.walletId).toBe(wallets.results[2]!.id);
+    expect(buyItem.meta.sheet).toEqual({
+      wallet: 'SSI',
+      toWallet: null,
+      category: null,
+      asset: 'SSISCA',
+    });
+  });
 });
