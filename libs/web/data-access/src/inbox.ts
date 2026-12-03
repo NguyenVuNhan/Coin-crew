@@ -52,6 +52,7 @@ export interface ResolveDuplicateInput {
   matchKind: DupCandidate['kind'];
   matchId: string;
   same: boolean;
+  replace?: boolean;
 }
 
 export type DeleteLearnedInput =
@@ -97,10 +98,17 @@ async function invalidateInboxWithMoney(queryClient: QueryClient): Promise<void>
 
 export function useInbox(opts?: {
   enabled?: boolean;
+  importId?: string | null;
 }): UseQueryResult<InboxResponse, ApiClientError> {
+  const importId = opts?.importId?.trim() || null;
   return useQuery<InboxResponse, ApiClientError>({
-    queryKey: PERSONAL_INBOX_KEY,
-    queryFn: () => apiFetch<InboxResponse>('/api/me/personal/inbox'),
+    queryKey: importId ? [...PERSONAL_INBOX_KEY, importId] : PERSONAL_INBOX_KEY,
+    queryFn: () =>
+      apiFetch<InboxResponse>(
+        importId
+          ? `/api/me/personal/inbox?import=${encodeURIComponent(importId)}`
+          : '/api/me/personal/inbox',
+      ),
     enabled: opts?.enabled ?? true,
   });
 }
@@ -163,11 +171,11 @@ export function useResolveDuplicate() {
   const queryClient = useQueryClient();
 
   return useMutation<{ ok: true }, ApiClientError, ResolveDuplicateInput>({
-    mutationFn: ({ id, matchKind, matchId, same }) =>
+    mutationFn: ({ id, matchKind, matchId, same, replace }) =>
       apiSend<{ ok: true }>(
         `/api/me/personal/inbox/${encodeURIComponent(id)}/resolve`,
         'POST',
-        { matchKind, matchId, same },
+        replace ? { matchKind, matchId, same, replace: true } : { matchKind, matchId, same },
       ),
     onSuccess: (_data, vars) =>
       vars.same ? invalidateInboxWithMoney(queryClient) : invalidateInbox(queryClient),

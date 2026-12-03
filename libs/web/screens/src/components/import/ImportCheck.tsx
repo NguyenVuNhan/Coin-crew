@@ -1,3 +1,5 @@
+import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import {
   type AssetView,
@@ -228,28 +230,27 @@ export function ImportCheck({
                   key={w.nameKey}
                   className="flex items-center justify-between gap-3 min-h-14 px-4 py-2.5"
                 >
-                  <label
+                  <Label
                     htmlFor={`import-q-wallet-${w.nameKey}`}
                     className="text-sm font-medium text-foreground min-w-0"
                   >
                     {t('import.questionWallet', { name: w.name, count: w.count })}
-                  </label>
-                  <select
+                  </Label>
+                  <NativeSelect
                     id={`import-q-wallet-${w.nameKey}`}
                     data-testid={`import-question-wallet-${w.nameKey}`}
-                    className={SELECT_CLASS}
                     value={walletAnswers[w.nameKey] ?? ''}
                     onChange={(e) =>
                       setWalletAnswers((prev) => ({ ...prev, [w.nameKey]: e.target.value }))
                     }
                   >
-                    <option value="">{t('import.leaveForLater')}</option>
+                    <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
                     {activeWallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
+                      <NativeSelectOption key={wallet.id} value={wallet.id}>
                         {wallet.name}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               ))}
             </div>
@@ -257,26 +258,25 @@ export function ImportCheck({
 
           {unknown.noWalletCount > 0 && (
             <div className="rounded-xl bg-card px-4 py-2.5 flex items-center justify-between gap-3 min-h-14">
-              <label
+              <Label
                 htmlFor="import-q-no-wallet"
                 className="text-sm font-medium text-foreground min-w-0"
               >
                 {t('import.questionNoWallet', { count: unknown.noWalletCount })}
-              </label>
-              <select
+              </Label>
+              <NativeSelect
                 id="import-q-no-wallet"
                 data-testid="import-question-no-wallet"
-                className={SELECT_CLASS}
                 value={noWalletAnswer}
                 onChange={(e) => setNoWalletAnswer(e.target.value)}
               >
-                <option value="">{t('import.leaveForLater')}</option>
+                <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
                 {activeWallets.map((wallet) => (
-                  <option key={wallet.id} value={wallet.id}>
+                  <NativeSelectOption key={wallet.id} value={wallet.id}>
                     {wallet.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           )}
 
@@ -287,7 +287,7 @@ export function ImportCheck({
                   key={td.fromNameKey}
                   className="flex items-center justify-between gap-3 min-h-14 px-4 py-2.5"
                 >
-                  <label
+                  <Label
                     htmlFor={`import-q-transfer-${td.fromNameKey}`}
                     className="text-sm font-medium text-foreground min-w-0"
                   >
@@ -295,11 +295,10 @@ export function ImportCheck({
                       name: td.fromNameKey,
                       count: td.count,
                     })}
-                  </label>
-                  <select
+                  </Label>
+                  <NativeSelect
                     id={`import-q-transfer-${td.fromNameKey}`}
                     data-testid={`import-question-transfer-${td.fromNameKey}`}
-                    className={SELECT_CLASS}
                     value={transferDestAnswers[td.fromNameKey] ?? ''}
                     onChange={(e) =>
                       setTransferDestAnswers((prev) => ({
@@ -308,13 +307,13 @@ export function ImportCheck({
                       }))
                     }
                   >
-                    <option value="">{t('import.leaveForLater')}</option>
+                    <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
                     {activeWallets.map((wallet) => (
-                      <option key={wallet.id} value={wallet.id}>
+                      <NativeSelectOption key={wallet.id} value={wallet.id}>
                         {wallet.name}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               ))}
             </div>
@@ -330,28 +329,27 @@ export function ImportCheck({
                     key={key}
                     className="flex items-center justify-between gap-3 min-h-14 px-4 py-2.5"
                   >
-                    <label
+                    <Label
                       htmlFor={`import-q-cat-${key}`}
                       className="text-sm font-medium text-foreground min-w-0"
                     >
                       {t('import.questionCategory', { name: c.name, count: c.count })}
-                    </label>
-                    <select
+                    </Label>
+                    <NativeSelect
                       id={`import-q-cat-${key}`}
                       data-testid={`import-question-category-${c.type}-${c.nameKey}`}
-                      className={SELECT_CLASS}
                       value={categoryAnswers[key] ?? ''}
                       onChange={(e) =>
                         setCategoryAnswers((prev) => ({ ...prev, [key]: e.target.value }))
                       }
                     >
-                      <option value="">{t('import.leaveForLater')}</option>
+                      <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
                       {matchingCats.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
+                        <NativeSelectOption key={cat.id} value={cat.id}>
                           {cat.name}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 );
               })}
@@ -365,29 +363,28 @@ export function ImportCheck({
                   key={a.name}
                   className="flex items-center justify-between gap-3 min-h-14 px-4 py-2.5"
                 >
-                  <label
+                  <Label
                     htmlFor={`import-q-asset-${a.name}`}
                     className="text-sm font-medium text-foreground min-w-0"
                   >
                     {t('import.questionAsset', { name: a.name, count: a.count })}
-                  </label>
-                  <select
+                  </Label>
+                  <NativeSelect
                     id={`import-q-asset-${a.name}`}
                     data-testid={`import-question-asset-${a.name}`}
-                    className={SELECT_CLASS}
                     value={assetAnswers[a.name] ?? ''}
                     onChange={(e) =>
                       setAssetAnswers((prev) => ({ ...prev, [a.name]: e.target.value }))
                     }
                   >
-                    <option value="">{t('import.leaveForLater')}</option>
-                    <option value="__create__">{t('import.createNewAsset')}</option>
+                    <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
+                    <NativeSelectOption value="__create__">{t('import.createNewAsset')}</NativeSelectOption>
                     {activeAssets.map((asset) => (
-                      <option key={asset.id} value={asset.id}>
+                      <NativeSelectOption key={asset.id} value={asset.id}>
                         {asset.name}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               ))}
             </div>

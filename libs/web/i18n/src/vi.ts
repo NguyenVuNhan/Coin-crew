@@ -2651,9 +2651,18 @@ export const vi: Record<MessageKey, string> = {
   'import.source.gemini': 'Gemini', // REVIEW
   'import.groupCount': '{count} khoản', // REVIEW
   'import.groupSummary': '{count} khoản · {duplicates} có thể trùng', // REVIEW
+  'import.groupTags': 'nhãn {tags}', // REVIEW
   'import.confirmFine': 'Xác nhận {count} khoản ổn', // REVIEW
   'import.confirmFineBanner': '{count} khoản ổn · Xác nhận hết', // REVIEW
   'import.skipDuplicates': 'Bỏ qua {count} khoản trùng', // REVIEW
+  'import.toastSkippedDuplicates': 'Đã bỏ qua {count} khoản trùng', // REVIEW
+  'import.toastConflictReplaced': 'Đã dùng bản trong bảng tính', // REVIEW
+  'import.transferLabel': 'Chuyển khoản', // REVIEW
+  'import.transferBetweenWallets': 'chuyển giữa ví', // REVIEW
+  'import.buyLabel': 'Mua', // REVIEW
+  'import.sellLabel': 'Bán', // REVIEW
+  'import.expenseLabel': 'Chi tiêu', // REVIEW
+  'import.incomeLabel': 'Thu nhập', // REVIEW
   'import.viewList': 'Xem danh sách', // REVIEW
   'import.conflictPill': 'Khác loại · cần xem', // REVIEW
   'import.conflictInSheet': 'Trong bảng tính', // REVIEW

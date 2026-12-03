@@ -1,3 +1,5 @@
+import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useMemo, type JSX } from 'react';
 import {
   formatMoney,
@@ -107,11 +109,11 @@ export function ImportMapping({
 
   const renderColumnOptions = () => (
     <>
-      <option value="">{t('import.noColumn')}</option>
+      <NativeSelectOption value="">{t('import.noColumn')}</NativeSelectOption>
       {headers.map((h, idx) => (
-        <option key={idx} value={String(idx)}>
+        <NativeSelectOption key={idx} value={String(idx)}>
           {h || `#${idx + 1}`}
-        </option>
+        </NativeSelectOption>
       ))}
     </>
   );
@@ -120,61 +122,57 @@ export function ImportMapping({
     <div className="fsl-import-mapping flex flex-col gap-5">
       <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
         <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-          <label htmlFor="import-map-date" className="text-sm font-semibold text-foreground">
+          <Label htmlFor="import-map-date" className="text-sm font-semibold text-foreground">
             {t('import.field.date')}
-          </label>
-          <select
+          </Label>
+          <NativeSelect
             id="import-map-date"
             data-testid="import-map-field-date"
-            className={SELECT_CLASS}
             value={mapping.columns.date !== undefined ? String(mapping.columns.date) : ''}
             onChange={(e) => setColumn('date', e.target.value)}
           >
             {renderColumnOptions()}
-          </select>
+          </NativeSelect>
         </div>
 
         <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-          <label htmlFor="import-map-amount-style" className="text-sm font-semibold text-foreground">
+          <Label htmlFor="import-map-amount-style" className="text-sm font-semibold text-foreground">
             {t('import.field.amount')}
-          </label>
-          <select
+          </Label>
+          <NativeSelect
             id="import-map-amount-style"
             data-testid="import-map-amount-style"
-            className={SELECT_CLASS}
             value={mapping.amountStyle}
             onChange={(e) => setAmountStyle(e.target.value as 'signed' | 'in_out')}
           >
-            <option value="signed">{t('import.amountStyleSigned')}</option>
-            <option value="in_out">{t('import.amountStyleInOut')}</option>
-          </select>
+            <NativeSelectOption value="signed">{t('import.amountStyleSigned')}</NativeSelectOption>
+            <NativeSelectOption value="in_out">{t('import.amountStyleInOut')}</NativeSelectOption>
+          </NativeSelect>
         </div>
 
         {mapping.amountStyle === 'signed' ? (
           <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-            <label htmlFor="import-map-amount" className="text-sm font-semibold text-foreground">
+            <Label htmlFor="import-map-amount" className="text-sm font-semibold text-foreground">
               {t('import.field.amount')}
-            </label>
-            <select
+            </Label>
+            <NativeSelect
               id="import-map-amount"
               data-testid="import-map-field-amount"
-              className={SELECT_CLASS}
               value={mapping.columns.amount !== undefined ? String(mapping.columns.amount) : ''}
               onChange={(e) => setColumn('amount', e.target.value)}
             >
               {renderColumnOptions()}
-            </select>
+            </NativeSelect>
           </div>
         ) : (
           <>
             <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-              <label htmlFor="import-map-out" className="text-sm font-semibold text-foreground">
+              <Label htmlFor="import-map-out" className="text-sm font-semibold text-foreground">
                 {t('import.field.out')}
-              </label>
-              <select
+              </Label>
+              <NativeSelect
                 id="import-map-out"
                 data-testid="import-map-field-out"
-                className={SELECT_CLASS}
                 value={mapping.outColumn !== undefined ? String(mapping.outColumn) : ''}
                 onChange={(e) =>
                   onChange({
@@ -184,16 +182,15 @@ export function ImportMapping({
                 }
               >
                 {renderColumnOptions()}
-              </select>
+              </NativeSelect>
             </div>
             <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-              <label htmlFor="import-map-in" className="text-sm font-semibold text-foreground">
+              <Label htmlFor="import-map-in" className="text-sm font-semibold text-foreground">
                 {t('import.field.in')}
-              </label>
-              <select
+              </Label>
+              <NativeSelect
                 id="import-map-in"
                 data-testid="import-map-field-in"
-                className={SELECT_CLASS}
                 value={mapping.inColumn !== undefined ? String(mapping.inColumn) : ''}
                 onChange={(e) =>
                   onChange({
@@ -203,75 +200,71 @@ export function ImportMapping({
                 }
               >
                 {renderColumnOptions()}
-              </select>
+              </NativeSelect>
             </div>
           </>
         )}
 
         <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-          <label htmlFor="import-map-description" className="text-sm font-semibold text-foreground">
+          <Label htmlFor="import-map-description" className="text-sm font-semibold text-foreground">
             {t('import.field.description')}
-          </label>
-          <select
+          </Label>
+          <NativeSelect
             id="import-map-description"
             data-testid="import-map-field-description"
-            className={SELECT_CLASS}
             value={mapping.columns.description !== undefined ? String(mapping.columns.description) : ''}
             onChange={(e) => setColumn('description', e.target.value)}
           >
             {renderColumnOptions()}
-          </select>
+          </NativeSelect>
         </div>
 
         <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-          <label htmlFor="import-map-reference" className="text-sm font-semibold text-foreground">
+          <Label htmlFor="import-map-reference" className="text-sm font-semibold text-foreground">
             {t('import.field.reference')}
-          </label>
-          <select
+          </Label>
+          <NativeSelect
             id="import-map-reference"
             data-testid="import-map-field-reference"
-            className={SELECT_CLASS}
             value={mapping.columns.reference !== undefined ? String(mapping.columns.reference) : ''}
             onChange={(e) => setColumn('reference', e.target.value)}
           >
             {renderColumnOptions()}
-          </select>
+          </NativeSelect>
         </div>
 
         <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-          <label htmlFor="import-map-wallet-mode" className="text-sm font-semibold text-foreground">
+          <Label htmlFor="import-map-wallet-mode" className="text-sm font-semibold text-foreground">
             {t('import.field.wallet')}
-          </label>
-          <select
+          </Label>
+          <NativeSelect
             id="import-map-wallet-mode"
             data-testid="import-map-wallet-mode"
-            className={SELECT_CLASS}
             value={mapping.walletForAll ?? '__by_column__'}
             onChange={(e) => setWalletMode(e.target.value)}
           >
-            <option value="__by_column__">{t('import.walletByColumn')}</option>
+            <NativeSelectOption value="__by_column__">{t('import.walletByColumn')}</NativeSelectOption>
             {activeWallets.map((w) => (
-              <option key={w.id} value={w.name}>
+              <NativeSelectOption key={w.id} value={w.name}>
                 {t('import.walletAllOption', { wallet: w.name })}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
 
         {mapping.walletForAll === null && (
           <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
-            <label htmlFor="import-map-wallet" className="text-sm font-semibold text-foreground">
+            <Label htmlFor="import-map-wallet" className="text-sm font-semibold text-foreground">
               {t('import.field.wallet')}
-            </label>
-            <select
+            </Label>
+            <NativeSelect
               id="import-map-wallet"
               data-testid="import-map-field-wallet"
-              className={SELECT_CLASS}
               value={mapping.columns.wallet !== undefined ? String(mapping.columns.wallet) : ''}
               onChange={(e) => setColumn('wallet', e.target.value)}
             >
               {renderColumnOptions()}
-            </select>
+            </NativeSelect>
           </div>
         )}
       </div>
@@ -286,21 +279,20 @@ export function ImportMapping({
               key={field}
               className="flex items-center justify-between gap-3 min-h-14 px-4 py-2"
             >
-              <label
+              <Label
                 htmlFor={`import-map-${field}`}
                 className="text-sm font-semibold text-foreground"
               >
                 {t(`import.field.${field}`)}
-              </label>
-              <select
+              </Label>
+              <NativeSelect
                 id={`import-map-${field}`}
                 data-testid={`import-map-field-${field}`}
-                className={SELECT_CLASS}
                 value={mapping.columns[field] !== undefined ? String(mapping.columns[field]) : ''}
                 onChange={(e) => setColumn(field, e.target.value)}
               >
                 {renderColumnOptions()}
-              </select>
+              </NativeSelect>
             </div>
           ))}
         </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   formatMoney,
@@ -35,7 +35,9 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Screen } from '../components/Screen';
+import { UndoImportSheet } from '../components/import/UndoImportSheet';
 import { DuplicateSheet } from '../components/inbox/DuplicateSheet';
+import { ImportGroupHeader } from '../components/inbox/ImportGroupHeader';
 import { InboxCardReview } from '../components/inbox/InboxCardReview';
 import { InboxItemPanel } from '../components/inbox/InboxItemPanel';
 import { InboxItemSheet } from '../components/inbox/InboxItemSheet';
@@ -88,8 +90,10 @@ export function InboxScreen(): JSX.Element {
     typeof window !== 'undefined' && typeof window.matchMedia === 'function';
   const isPhone = hasMatchMedia && !isWide;
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const importId = searchParams.get('import')?.trim() || null;
 
-  const inboxQuery = useInbox();
+  const inboxQuery = useInbox(importId ? { importId } : undefined);
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
   const assetsQuery = useAssets();
@@ -115,6 +119,9 @@ export function InboxScreen(): JSX.Element {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmingDay, setConfirmingDay] = useState<string | null>(null);
+  const [confirmingImportId, setConfirmingImportId] = useState<string | null>(null);
+  const [skippingImportId, setSkippingImportId] = useState<string | null>(null);
+  const [undoImportId, setUndoImportId] = useState<string | null>(null);
 
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
@@ -141,6 +148,10 @@ export function InboxScreen(): JSX.Element {
   const days = inboxQuery.data?.days ?? [];
   const notPayment = inboxQuery.data?.notPayment ?? [];
   const dismissed = inboxQuery.data?.dismissed ?? [];
+  const imports = inboxQuery.data?.imports ?? [];
+  const activeImportGroup = importId
+    ? (imports.find((g) => g.id === importId) ?? imports[0] ?? null)
+    : null;
 
   const waitingFlat = useMemo(
     () => days.flatMap((d) => d.items),
@@ -366,6 +377,59 @@ export function InboxScreen(): JSX.Element {
       );
     } catch (err) {
       setActionError(err);
+    }
+  };
+
+  const handleConfirmImportFine = async (groupId: string, fineIds: string[]) => {
+    if (fineIds.length === 0) return;
+    setActionError(null);
+    setConfirmingImportId(groupId);
+    try {
+      const res = await confirmBatch.mutateAsync({ ids: fineIds });
+      const okIds = res.results.filter((r) => r.ok).map((r) => r.id);
+      const ok = okIds.length;
+      const fail = res.results.length - ok;
+      if (ok > 0) {
+        setSessionConfirmed((n) => n + ok);
+        setResolvedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of okIds) next.add(id);
+          return next;
+        });
+      }
+      setToast(
+        fail > 0
+          ? t(ok === 1 ? 'inbox.toastBatchPartial_one' : 'inbox.toastBatchPartial', {
+              ok,
+              fail,
+            })
+          : t(ok === 1 ? 'inbox.toastBatchOk_one' : 'inbox.toastBatchOk', { ok }),
+      );
+    } catch (err) {
+      setActionError(err);
+    } finally {
+      setConfirmingImportId(null);
+    }
+  };
+
+  const handleSkipImportDuplicates = async (groupId: string, duplicateIds: string[]) => {
+    if (duplicateIds.length === 0) return;
+    setActionError(null);
+    setSkippingImportId(groupId);
+    let skipped = 0;
+    try {
+      for (const id of duplicateIds) {
+        await dismissItem.mutateAsync({ id, reason: 'duplicate' });
+        skipped += 1;
+        setResolvedIds((prev) => new Set(prev).add(id));
+      }
+      if (skipped > 0) {
+        setToast(t('import.toastSkippedDuplicates', { count: skipped }));
+      }
+    } catch (err) {
+      setActionError(err);
+    } finally {
+      setSkippingImportId(null);
     }
   };
 
@@ -655,6 +719,34 @@ export function InboxScreen(): JSX.Element {
       {actionError !== null && <InlineError error={actionError} />}
 
       {clearedCard}
+
+      {imports.map((group) => {
+        const groupItems = waitingFlat.filter(
+          (it) => it.capture?.meta.importId === group.id,
+        );
+        const fineIds = groupItems.filter(isInboxItemFine).map((it) => it.id);
+        const duplicateIds = groupItems
+          .filter(
+            (it) =>
+              (it.capture?.flags.length ?? 0) > 0 &&
+              !(it.capture?.flags ?? []).some((f) => f.conflict),
+          )
+          .map((it) => it.id);
+        return (
+          <ImportGroupHeader
+            key={group.id}
+            group={group}
+            fineIds={fineIds}
+            duplicateIds={duplicateIds}
+            confirming={confirmingImportId === group.id}
+            skipping={skippingImportId === group.id}
+            disabled={confirmBatch.isPending || dismissItem.isPending}
+            onConfirmFine={(ids) => void handleConfirmImportFine(group.id, ids)}
+            onSkipDuplicates={(ids) => void handleSkipImportDuplicates(group.id, ids)}
+            onUndo={(id) => setUndoImportId(id)}
+          />
+        );
+      })}
 
       {days.map((day, dayIndex) => {
         const showTrustHint =
@@ -995,11 +1087,13 @@ export function InboxScreen(): JSX.Element {
             <InboxCardReview
               waitingItems={waitingFlat}
               walletsById={walletsById}
+              importGroup={activeImportGroup}
               sessionConfirmed={sessionConfirmed}
               skippedIds={skippedIds}
               resolvedIds={resolvedIds}
               passCompleted={passCompleted}
               batchPending={confirmBatch.isPending}
+              onViewList={() => handleSwitchPhoneView('list')}
               onConfirmedItem={(item) => {
                 setSessionConfirmed((n) => n + 1);
                 setPassCompleted((n) => n + 1);
@@ -1011,13 +1105,17 @@ export function InboxScreen(): JSX.Element {
                 setPassCompleted((n) => n + 1);
               }}
               onDismissItem={handleRequestDismiss}
-              onDuplicateResolved={(item, same) => {
+              onDuplicateResolved={(item, same, replaced) => {
                 if (same) {
                   setPassCompleted((n) => n + 1);
                   setResolvedIds((prev) => new Set(prev).add(item.id));
                 }
                 setToast(
-                  same ? t('inbox.toastDupSame') : t('inbox.toastDupDifferent'),
+                  replaced
+                    ? t('import.toastConflictReplaced')
+                    : same
+                      ? t('inbox.toastDupSame')
+                      : t('inbox.toastDupDifferent'),
                 );
               }}
               onConfirmFineBatch={handleConfirmFineBatch}
@@ -1114,11 +1212,29 @@ export function InboxScreen(): JSX.Element {
         walletsById={walletsById}
         allItemsById={allItemsById}
         onClose={() => setDupTarget(null)}
-        onResolved={(same) => {
+        onResolved={(same, replaced) => {
           if (dupTarget && same) {
+            setResolvedIds((prev) => new Set(prev).add(dupTarget.item.id));
             advanceSelectionAfter(dupTarget.item.id);
           }
-          setToast(same ? t('inbox.toastDupSame') : t('inbox.toastDupDifferent'));
+          setToast(
+            replaced
+              ? t('import.toastConflictReplaced')
+              : same
+                ? t('inbox.toastDupSame')
+                : t('inbox.toastDupDifferent'),
+          );
+        }}
+      />
+
+      <UndoImportSheet
+        importId={undoImportId}
+        onClose={() => setUndoImportId(null)}
+        onUndone={(removed) => {
+          setToast(t('import.undoDone', { count: removed }));
+          if (importId && importId === undoImportId) {
+            setSearchParams({}, { replace: true });
+          }
         }}
       />
 

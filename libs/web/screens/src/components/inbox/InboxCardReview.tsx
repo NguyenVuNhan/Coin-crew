@@ -1,25 +1,51 @@
-import { useMemo, type JSX } from 'react';
-import type { InboxItemView, WalletDetailView } from '@cc/core';
+import { useMemo, useState, type JSX } from 'react';
+import {
+  formatMoney,
+  type CurrencyCode,
+  type InboxImportGroup,
+  type InboxItemView,
+  type WalletDetailView,
+} from '@cc/core';
 import { useT } from '@cc/web-i18n';
+import { useResolveDuplicate } from '@cc/web-data-access/inbox';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
+import { formatDayMonth } from '../../lib/scheduleWords';
+import { ConflictCompare } from './DuplicateSheet';
 import { InboxItemPanel } from './InboxItemPanel';
-import { isInboxItemFine } from './InboxRow';
+import { formatInboxSource, formatInboxVnTime, isInboxItemFine } from './InboxRow';
 import { canQuickConfirm } from './quickConfirm';
+
+function formatDateRange(
+  firstDate: string | null,
+  lastDate: string | null,
+): string | null {
+  if (!firstDate && !lastDate) return null;
+  if (firstDate && lastDate && firstDate !== lastDate) {
+    return `${formatDayMonth(firstDate)}–${formatDayMonth(lastDate)}`;
+  }
+  return formatDayMonth(firstDate ?? lastDate!);
+}
 
 export interface InboxCardReviewProps {
   /** Waiting items in list order (newest first); reversed internally to oldest first. */
   waitingItems: InboxItemView[];
   walletsById: Map<string, WalletDetailView>;
+  importGroup?: InboxImportGroup | null;
   sessionConfirmed: number;
   skippedIds: ReadonlySet<string>;
   resolvedIds: ReadonlySet<string>;
   passCompleted: number;
   batchPending?: boolean;
+  onViewList?: () => void;
   onConfirmedItem: (item: InboxItemView) => void;
   onLaterItem: (item: InboxItemView) => void;
   onDismissItem: (item: InboxItemView) => void;
-  onDuplicateResolved: (item: InboxItemView, same: boolean) => void;
+  onDuplicateResolved: (
+    item: InboxItemView,
+    same: boolean,
+    replaced?: boolean,
+  ) => void;
   onConfirmFineBatch: (fineIds: string[]) => Promise<void>;
   onReviewSkipped: () => void;
 }
@@ -27,11 +53,13 @@ export interface InboxCardReviewProps {
 export function InboxCardReview({
   waitingItems,
   walletsById,
+  importGroup = null,
   sessionConfirmed,
   skippedIds,
   resolvedIds,
   passCompleted,
   batchPending = false,
+  onViewList,
   onConfirmedItem,
   onLaterItem,
   onDismissItem,
@@ -40,6 +68,8 @@ export function InboxCardReview({
   onReviewSkipped,
 }: InboxCardReviewProps): JSX.Element {
   const t = useT();
+  const resolveDuplicate = useResolveDuplicate();
+  const [conflictError, setConflictError] = useState<unknown>(null);
 
   const orderedWaiting = useMemo(
     () => [...waitingItems].reverse().filter((it) => !resolvedIds.has(it.id)),
@@ -59,7 +89,9 @@ export function InboxCardReview({
   const fineItems = useMemo(
     () =>
       activeQueue.filter(
-        (it) => isInboxItemFine(it) && canQuickConfirm(it, walletsById),
+        (it) =>
+          isInboxItemFine(it) &&
+          (it.capture?.meta.source === 'sheet' || canQuickConfirm(it, walletsById)),
       ),
     [activeQueue, walletsById],
   );
@@ -135,8 +167,121 @@ export function InboxCardReview({
   const current = passCompleted + 1;
   const progressPct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
 
+  const importHeaderText = importGroup
+    ? [
+        importGroup.provider === 'gemini'
+          ? t('import.source.gemini')
+          : t('import.source.sheet'),
+        formatDateRange(importGroup.firstDate, importGroup.lastDate),
+        `${current}/${total}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+
+  const conflictFlag =
+    currentItem.capture?.flags.find((f) => f.conflict) ?? null;
+
+  const handleResolveConflict = async (same: boolean, replace?: boolean) => {
+    if (!conflictFlag) return;
+    setConflictError(null);
+    try {
+      await resolveDuplicate.mutateAsync({
+        id: currentItem.id,
+        matchKind: conflictFlag.kind,
+        matchId: conflictFlag.id,
+        same,
+        ...(replace ? { replace: true } : {}),
+      });
+      onDuplicateResolved(currentItem, same, replace);
+    } catch (err) {
+      setConflictError(err);
+    }
+  };
+
+  const renderConflictCard = () => {
+    if (!conflictFlag || !currentItem.capture) return null;
+    const cap = currentItem.capture;
+    const wallet = cap.draft.walletId ? walletsById.get(cap.draft.walletId) : undefined;
+    const toWallet = cap.draft.toWalletId
+      ? walletsById.get(cap.draft.toWalletId)
+      : undefined;
+    const currency = (cap.draft.currency ?? wallet?.currency ?? 'VND') as CurrencyCode;
+    const time = formatInboxVnTime(cap.draft.occurredAt);
+    const src = formatInboxSource(
+      cap.meta.source,
+      t('inbox.sourceRecurring'),
+      cap.draft.tags,
+    );
+    const metaLine = [formatDayMonth(currentItem.dueOn), time, src]
+      .filter(Boolean)
+      .join(' · ');
+    const title =
+      cap.draft.merchant?.trim() ||
+      (wallet && toWallet
+        ? `${wallet.name} → ${toWallet.name}`
+        : t('import.transferLabel'));
+
+    return (
+      <div
+        data-testid={`inbox-card-${currentItem.id}`}
+        className="fsl-inbox-card__surface rounded-xl bg-card border border-border p-5 flex flex-col gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          {metaLine && (
+            <div className="text-xs text-muted-foreground tabular-nums">{metaLine}</div>
+          )}
+          <div
+            data-testid="inbox-card-title"
+            className="text-lg font-semibold text-foreground leading-snug break-words"
+          >
+            {title}
+          </div>
+          {cap.draft.amount !== null && (
+            <div className="text-2xl font-bold text-foreground tabular-nums">
+              {formatMoney(cap.draft.amount, currency)}
+            </div>
+          )}
+        </div>
+
+        <ConflictCompare
+          item={currentItem}
+          flag={conflictFlag}
+          walletsById={walletsById}
+          pending={resolveDuplicate.isPending}
+          error={conflictError}
+          onUseSheet={() => void handleResolveConflict(true, true)}
+          onKeepOld={() => void handleResolveConflict(true, false)}
+          onKeepBoth={() => void handleResolveConflict(false, false)}
+          onLater={() => onLaterItem(currentItem)}
+        />
+      </div>
+    );
+  };
+
   return (
     <div data-testid="inbox-card-review" className="fsl-inbox-card flex flex-col gap-4">
+      {importHeaderText && (
+        <div
+          data-testid="inbox-card-import-header"
+          className="flex items-center justify-between gap-2 px-1"
+        >
+          <span className="text-sm font-semibold text-foreground tabular-nums truncate">
+            {importHeaderText}
+          </span>
+          {onViewList && (
+            <Button
+              variant="ghost"
+              data-testid="inbox-card-view-list"
+              onClick={onViewList}
+              className="min-h-11 px-2 text-xs text-primary shrink-0"
+            >
+              {t('import.viewList')}
+            </Button>
+          )}
+        </div>
+      )}
+
       <div
         role="progressbar"
         aria-valuenow={current}
@@ -171,14 +316,18 @@ export function InboxCardReview({
         </button>
       )}
 
-      <InboxItemPanel
-        item={currentItem}
-        variant="card"
-        onConfirmed={() => onConfirmedItem(currentItem)}
-        onLater={() => onLaterItem(currentItem)}
-        onDismiss={() => onDismissItem(currentItem)}
-        onDuplicateResolved={(same) => onDuplicateResolved(currentItem, same)}
-      />
+      {conflictFlag ? (
+        renderConflictCard()
+      ) : (
+        <InboxItemPanel
+          item={currentItem}
+          variant="card"
+          onConfirmed={() => onConfirmedItem(currentItem)}
+          onLater={() => onLaterItem(currentItem)}
+          onDismiss={() => onDismissItem(currentItem)}
+          onDuplicateResolved={(same) => onDuplicateResolved(currentItem, same)}
+        />
+      )}
     </div>
   );
 }

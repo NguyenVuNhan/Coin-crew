@@ -42,7 +42,11 @@ function androidSourceLabel(pkg: string): string {
   return segs[segs.length - 1] ?? pkg;
 }
 
-export function formatInboxSource(source: string | null | undefined, recurringLabel: string): string {
+export function formatInboxSource(
+  source: string | null | undefined,
+  recurringLabel: string,
+  tags?: readonly string[] | null,
+): string {
   if (!source) return recurringLabel;
   switch (source) {
     case 'apple_pay':
@@ -50,7 +54,7 @@ export function formatInboxSource(source: string | null | undefined, recurringLa
     case 'google_wallet':
       return 'Google Wallet';
     case 'sheet':
-      return 'Sheet';
+      return tags?.includes('gemini') ? 'Gemini' : 'Sheet';
     case 'shortcut':
       return 'Shortcut';
     default:
@@ -123,26 +127,59 @@ export function InboxRow({
   let amount: number | null;
   let currency: CurrencyCode;
   let isIncome: boolean;
+  let isTransfer = false;
   let subLine: string;
 
   if (capture) {
     const wallet = capture.draft.walletId
       ? walletsById.get(capture.draft.walletId)
       : undefined;
+    const toWallet = capture.draft.toWalletId
+      ? walletsById.get(capture.draft.toWalletId)
+      : undefined;
     const category = capture.draft.categoryId
       ? categoriesById.get(capture.draft.categoryId)
       : undefined;
-    title =
-      capture.draft.merchant?.trim() ||
-      category?.name ||
-      t('inbox.unknownMerchant');
-    isIncome = capture.draft.type === 'income';
-    icon = categoryIconName(category?.icon, isIncome ? 'income' : 'expense');
+    const asset = capture.draft.assetId
+      ? assetsById.get(capture.draft.assetId)
+      : undefined;
+    isTransfer = capture.draft.type === 'transfer';
+    const isTrade = capture.draft.type === 'buy' || capture.draft.type === 'sell';
+    isIncome = capture.draft.type === 'income' || capture.draft.type === 'sell';
+    const time = formatInboxVnTime(capture.draft.occurredAt);
+    const src = formatInboxSource(
+      capture.meta.source,
+      t('inbox.sourceRecurring'),
+      capture.draft.tags,
+    );
     amount = capture.draft.amount;
     currency = (capture.draft.currency ?? wallet?.currency ?? 'VND') as CurrencyCode;
-    const time = formatInboxVnTime(capture.draft.occurredAt);
-    const src = formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'));
-    subLine = [time, src, wallet?.name, category?.name].filter(Boolean).join(' · ');
+
+    if (isTransfer) {
+      icon = 'swap';
+      const pairLabel =
+        wallet && toWallet ? `${wallet.name} → ${toWallet.name}` : wallet?.name;
+      title =
+        capture.draft.merchant?.trim() || pairLabel || t('import.transferLabel');
+      subLine = [time, src, pairLabel || t('import.transferBetweenWallets')]
+        .filter(Boolean)
+        .join(' · ');
+    } else if (isTrade) {
+      icon = 'trending-up';
+      const tradeLabel =
+        capture.draft.type === 'buy' ? t('import.buyLabel') : t('import.sellLabel');
+      title =
+        capture.draft.merchant?.trim() ||
+        (asset ? `${tradeLabel} ${asset.name}` : tradeLabel);
+      subLine = [time, src, wallet?.name, asset?.name].filter(Boolean).join(' · ');
+    } else {
+      title =
+        capture.draft.merchant?.trim() ||
+        category?.name ||
+        t('inbox.unknownMerchant');
+      icon = categoryIconName(category?.icon, isIncome ? 'income' : 'expense');
+      subLine = [time, src, wallet?.name, category?.name].filter(Boolean).join(' · ');
+    }
   } else {
     title = draftTitle(item.draft, categoriesById, assetsById, t);
     icon = draftIcon(item.draft, categoriesById);
@@ -206,7 +243,9 @@ export function InboxRow({
 
   const amountText =
     amount !== null
-      ? `${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
+      ? isTransfer
+        ? formatMoney(amount, currency)
+        : `${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
       : '—';
 
   const hasFlagBar =
@@ -275,9 +314,11 @@ export function InboxRow({
               'text-sm font-semibold tabular-nums whitespace-nowrap',
               amount === null
                 ? 'text-muted-foreground'
-                : isIncome
-                  ? 'text-success'
-                  : 'text-danger',
+                : isTransfer
+                  ? 'text-foreground'
+                  : isIncome
+                    ? 'text-success'
+                    : 'text-danger',
             )}
           >
             {amountText}
@@ -317,7 +358,11 @@ export function InboxRow({
                 className="fsl-inbox-row__flag-btn inline-flex items-center min-h-11 -my-2 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
               >
                 <Pill tone="warning">
-                  {isGroup ? t('inbox.flagGroupDup') : t('inbox.flagDup')}
+                  {flag.conflict
+                    ? t('import.conflictPill')
+                    : isGroup
+                      ? t('inbox.flagGroupDup')
+                      : t('inbox.flagDup')}
                 </Pill>
               </button>
             );
