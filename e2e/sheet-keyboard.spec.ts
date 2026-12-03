@@ -17,10 +17,9 @@ async function box(locator: Locator) {
 
 async function expectExpandedAboveKeyboard(page: Page, sheet: Locator, field: Locator) {
   await expect(sheet).toHaveAttribute('data-expanded', '');
-  // Let the 200ms top/bottom transition settle before measuring.
-  await page.waitForTimeout(300);
+  // The sheet may still be sliding up from its open animation: wait until it has settled at the top.
+  await expect.poll(async () => (await box(sheet)).y, { message: 'only an 8px strip of page above the sheet' }).toBeLessThanOrEqual(12);
   const s = await box(sheet);
-  expect(s.y, 'only an 8px strip of page above the sheet').toBeLessThanOrEqual(12);
   expect(s.y + s.height, 'sheet sits on the keyboard').toBeGreaterThanOrEqual(WITH_KEYBOARD.height - 1);
   expect(s.y + s.height).toBeLessThanOrEqual(WITH_KEYBOARD.height + 1);
   const title = await box(sheet.getByRole('heading').first());
