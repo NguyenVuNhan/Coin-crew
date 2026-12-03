@@ -128,4 +128,49 @@ export const browserPlatform: PlatformBridge = {
   async pickZaloFriends(_max: number): Promise<ZaloFriend[] | null> {
     return null;
   },
+
+  async pickFile(accept: string): Promise<File | null> {
+    if (typeof document === 'undefined') return null;
+    return new Promise<File | null>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = accept;
+      input.style.display = 'none';
+
+      let settled = false;
+      let focusTimer: ReturnType<typeof setTimeout> | undefined;
+
+      const cleanup = () => {
+        input.removeEventListener('change', onChange);
+        input.removeEventListener('cancel', onCancel);
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('focus', onWindowFocus);
+        }
+        if (focusTimer !== undefined) clearTimeout(focusTimer);
+        input.remove();
+      };
+
+      const finish = (file: File | null) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(file);
+      };
+
+      const onChange = () => finish(input.files?.[0] ?? null);
+      const onCancel = () => finish(null);
+      const onWindowFocus = () => {
+        focusTimer = setTimeout(() => finish(null), 300);
+      };
+
+      input.addEventListener('change', onChange);
+      input.addEventListener('cancel', onCancel);
+      if (typeof window !== 'undefined') {
+        window.addEventListener('focus', onWindowFocus, { once: true });
+      }
+
+      document.body.appendChild(input);
+      input.click();
+    });
+  },
 };

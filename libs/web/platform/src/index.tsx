@@ -33,6 +33,7 @@ export interface PlatformBridge {
   zaloUserInfo(): Promise<{ name: string; avatar: string } | 'declined' | null>;
   chatContext(): Promise<{ type: 'user' | 'group'; id: string } | null>;
   pickZaloFriends(max: number): Promise<ZaloFriend[] | null>;
+  pickFile(accept: string): Promise<File | null>;
 }
 
 const PlatformContext = createContext<PlatformBridge>(browserPlatform);

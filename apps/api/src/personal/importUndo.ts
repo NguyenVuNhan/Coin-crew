@@ -22,6 +22,11 @@ import {
   type CalcWallet,
   type CurrencyCode,
   type EntryInput,
+  type ImportDetailView,
+  type ImportListResponse,
+  type ImportUndoOversellWarning,
+  type ImportUndoPreview,
+  type ImportUndoResult,
   type ImportView,
   type PersonalEntryType,
 } from '@cc/core';
@@ -29,38 +34,20 @@ import { deleteTransactionStmts } from './entryDelete';
 import { prepareEntryWrite, type EntryWriteOptions } from './entryWrite';
 import { loadImportItemCounts, toImportView } from './importWrite';
 
+export type {
+  ImportDetailView,
+  ImportListResponse,
+  ImportUndoOversellWarning,
+  ImportUndoPreview,
+  ImportUndoResult,
+};
+
 const MAX_LIST_IMPORTS = 50;
 // Keep each undo request well within the <= 50 D1 queries budget.
 // Each deleteTransactionStmts call does 1 SELECT + 5..7 batch statements (~6..8 queries).
 const UNDO_TX_BATCH = 5;
 // Each prepareEntryWrite call does 2..3 SELECTs + 3..5 batch statements (~6..8 queries).
 const UNDO_RESTORE_BATCH = 4;
-
-export interface ImportUndoOversellWarning {
-  assetName: string;
-  date: string;
-}
-
-export interface ImportUndoPreview {
-  confirmed: number;
-  waiting: number;
-  replaced: number;
-  oversellWarnings: ImportUndoOversellWarning[];
-}
-
-export interface ImportDetailView extends ImportView {
-  undoPreview: ImportUndoPreview;
-}
-
-export interface ImportUndoResult {
-  done: boolean;
-  removed: number;
-  import: ImportView;
-}
-
-export interface ImportListResponse {
-  imports: ImportView[];
-}
 
 interface ReplacedTxSnapshot {
   entry: EntryInput;

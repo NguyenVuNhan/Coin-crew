@@ -1750,3 +1750,29 @@ export interface ImportRowsResult {
   skippedSeen: number;
   import: ImportView;
 }
+
+export interface ImportUndoOversellWarning {
+  assetName: string;
+  date: string;
+}
+
+export interface ImportUndoPreview {
+  confirmed: number;
+  waiting: number;
+  replaced: number;
+  oversellWarnings: ImportUndoOversellWarning[];
+}
+
+export interface ImportDetailView extends ImportView {
+  undoPreview: ImportUndoPreview;
+}
+
+export interface ImportUndoResult {
+  done: boolean;
+  removed: number;
+  import: ImportView;
+}
+
+export interface ImportListResponse {
+  imports: ImportView[];
+}
