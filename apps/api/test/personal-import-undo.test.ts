@@ -17,7 +17,7 @@ import {
   type WalletDetailResponse,
   type WalletsResponse,
 } from '@cc/core';
-import geminiCsv from '../../../libs/shared/core/src/import/__fixtures__/gemini-sheet.csv?raw';
+import geminiCsv from './fixtures/gemini-sheet.csv?raw';
 import { purgeCapture } from '../src/capture/purge';
 import type {
   ImportDetailView,

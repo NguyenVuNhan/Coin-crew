@@ -14,7 +14,7 @@ import {
   type WalletDetailResponse,
 } from '@cc/core';
 import type { ImportListResponse } from '../src/personal/importUndo';
-import geminiCsv from '../../../libs/shared/core/src/import/__fixtures__/gemini-sheet.csv?raw';
+import geminiCsv from './fixtures/gemini-sheet.csv?raw';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
