@@ -68,6 +68,7 @@ import {
   type ImportNameUpsert,
   type ImportPlannedItemInsert,
 } from './importWrite';
+import { getImportDetail, listUserImports, undoImportStep } from './importUndo';
 import { parseJson } from './validate';
 
 const MAX_CHECK_ROWS = 200;
@@ -1623,6 +1624,29 @@ export function importRoutes(): Hono<AppBindings> {
       import: toImportView(updatedRow, counts),
     };
 
+    return c.json(result, 200);
+  });
+
+  app.get('/me/personal/imports', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const db = getDb(c.env);
+    const result = await listUserImports(db, user.id);
+    return c.json(result, 200);
+  });
+
+  app.get('/me/personal/imports/:id', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const importId = c.req.param('id');
+    const db = getDb(c.env);
+    const detail = await getImportDetail(db, user.id, importId);
+    return c.json(detail, 200);
+  });
+
+  app.post('/me/personal/imports/:id/undo', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const importId = c.req.param('id');
+    const db = getDb(c.env);
+    const result = await undoImportStep(db, user.id, importId);
     return c.json(result, 200);
   });
 
