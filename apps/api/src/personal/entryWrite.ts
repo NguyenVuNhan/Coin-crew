@@ -37,7 +37,7 @@ import {
 import { assertEntryFx, fxInsertStmt } from './entryFx';
 
 export interface EntryWriteOptions {
-  source: 'manual' | 'recurring' | 'capture' | 'allocation';
+  source: 'manual' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
   externalRef: string | null;
   now: string;
 }
@@ -383,7 +383,7 @@ export function buildEntryView(params: {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source?: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation';
+  source?: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
   externalRef?: string | null;
   createdAt: string;
   fx?: EntryFx;

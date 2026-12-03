@@ -945,7 +945,7 @@ export interface EntryView {
   note: string | null;
   tags: string[];
   excludeFromReports: boolean;
-  source: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation';
+  source: 'manual' | 'adjustment' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
   ruleId?: string | null;
   beforeStart: boolean;
   createdAt: string;

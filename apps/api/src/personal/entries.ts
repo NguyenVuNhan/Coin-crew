@@ -16,7 +16,6 @@ import {
 import {
   clearDeletions,
   commitPersonalWrite,
-  recordDeletions,
 } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
@@ -34,6 +33,7 @@ import {
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
+import { prepareTransactionDelete } from './entryDelete';
 import { assertEntryFx, fxInsertStmt, loadEntryFxMap, parseEntryFx } from './entryFx';
 import { parseEntryInput, parseNote, parseTags } from './entryInput';
 import {
@@ -717,68 +717,11 @@ export function entryRoutes(): Hono<AppBindings> {
     const id = c.req.param('id');
     const db = getDb(c.env);
 
-    const rows = await db
-      .select({
-        id: personalTransactions.id,
-        walletId: personalTransactions.walletId,
-        type: personalTransactions.type,
-        amount: personalTransactions.amount,
-        categoryId: personalTransactions.categoryId,
-        assetId: personalTransactions.assetId,
-        quantity: personalTransactions.quantity,
-        transferId: personalTransactions.transferId,
-        date: personalTransactions.date,
-        time: personalTransactions.time,
-        note: personalTransactions.note,
-        excludeFromReports: personalTransactions.excludeFromReports,
-        createdAt: personalTransactions.createdAt,
-        currency: personalWallets.currency,
-        startDate: personalWallets.startDate,
-        kind: personalWalletSettings.kind,
-      })
-      .from(personalTransactions)
-      .innerJoin(personalWallets, eq(personalWallets.id, personalTransactions.walletId))
-      .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
-      .where(
-        and(
-          eq(personalTransactions.userId, user.id),
-          or(
-            eq(personalTransactions.id, id),
-            sql`${personalTransactions.transferId} IS NOT NULL AND ${personalTransactions.transferId} = (SELECT ${personalTransactions.transferId} FROM ${personalTransactions} WHERE ${personalTransactions.id} = ${id} AND ${personalTransactions.userId} = ${user.id})`,
-          ),
-        ),
-      )
-      .all();
-
-    if (rows.length === 0) {
-      throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
-    }
-
-    const sortedRows = [...rows].sort((a, b) => {
-      if (a.type === 'transfer_out' && b.type === 'transfer_in') return -1;
-      if (a.type === 'transfer_in' && b.type === 'transfer_out') return 1;
-      return 0;
-    });
-
-    const txIds = sortedRows.map((r) => r.id);
-    const deletedIds = new Set(txIds);
-
-    for (const r of sortedRows) {
-      if (r.type === 'buy') {
-        const existingTrades = await loadWalletTrades(db, user.id, r.walletId);
-        assertNoOversell(
-          {
-            id: r.walletId,
-            currency: r.currency as CurrencyCode,
-            startAmount: 0,
-            startDate: r.startDate,
-            startCostVnd: null,
-            archived: false,
-          },
-          existingTrades.filter((t) => !deletedIds.has(t.id)),
-        );
-      }
-    }
+    const { stmts, deletedIds: txIds, rows: sortedRows } = await prepareTransactionDelete(
+      db,
+      user.id,
+      id,
+    );
 
     const tagRows = await db
       .select({
@@ -800,55 +743,7 @@ export function entryRoutes(): Hono<AppBindings> {
 
     const fxByTx = await loadEntryFxMap(db, txIds);
 
-    const now = nowIso();
-    const deleteTouchesNonVndTransfer =
-      sortedRows.some((r) => r.type === 'transfer_out' || r.type === 'transfer_in') &&
-      sortedRows.some((r) => r.currency !== 'VND');
-
-    await commitPersonalWrite(db, user.id, () => [
-      recordDeletions(db, user.id, inArray(personalTransactions.id, txIds)),
-      db
-        .delete(personalTransactionFx)
-        .where(inArray(personalTransactionFx.transactionId, txIds)),
-      db
-        .delete(personalTransactionTags)
-        .where(inArray(personalTransactionTags.transactionId, txIds)),
-      db
-        .delete(personalTransactions)
-        .where(
-          and(
-            eq(personalTransactions.userId, user.id),
-            inArray(personalTransactions.id, txIds),
-          ),
-        ),
-      ...walletBalanceDeltaStmts(
-        db,
-        user.id,
-        sortedRows.map((r) => ({
-          walletId: r.walletId,
-          netDelta: -signedPersonalAmount(r.type as PersonalEntryType, r.amount),
-          countDelta: -1,
-          needsReplay:
-            r.type === 'buy' ||
-            r.type === 'sell' ||
-            walletNeedsReplay({
-              currency: r.currency as CurrencyCode,
-              kind: (r.kind ?? 'everyday') as WalletKind,
-            }),
-        })),
-        now,
-      ),
-      ...assetCountDeltaStmts(
-        db,
-        user.id,
-        sortedRows
-          .filter((r) => r.assetId)
-          .map((r) => ({ assetId: r.assetId!, delta: -1 })),
-      ),
-      ...(deleteTouchesNonVndTransfer
-        ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)]
-        : []),
-    ]);
+    await commitPersonalWrite(db, user.id, () => stmts);
 
     const entries: EntryView[] = sortedRows.map((r) => {
       const other =
