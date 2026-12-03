@@ -2685,4 +2685,58 @@ export const vi: Record<MessageKey, string> = {
   'import.error.unreadable': 'Không đọc được tệp này', // REVIEW
   'import.error.empty': 'Bảng tính không có dòng nào', // REVIEW
   'import.error.tooLarge': 'Tệp quá lớn (tối đa 5 MB)', // REVIEW
+  'import.fileCardHeading': 'Tệp CSV hoặc Excel (.xlsx)', // REVIEW
+  'import.orDivider': 'hoặc', // REVIEW
+  'import.pasteLabel': 'Dán dữ liệu từ bảng tính', // REVIEW
+  'import.geminiSteps': '1. Sao chép câu lệnh · 2. Dán vào Gemini (đã bật Gmail) · 3. Tải bảng về rồi chọn tệp ở trên', // REVIEW
+  'import.resumeHint': 'Chọn lại cùng tệp ở trên để gửi tiếp', // REVIEW
+  'import.copyFailed': 'Không sao chép được', // REVIEW
+  'import.copiedUnreadable': 'Đã sao chép các dòng lỗi', // REVIEW
+  'import.field.amountStyle': 'Kiểu số tiền', // REVIEW
+  'import.field.amountColumn': 'Cột số tiền', // REVIEW
+  'import.field.outColumn': 'Cột tiền ra', // REVIEW
+  'import.field.inColumn': 'Cột tiền vào', // REVIEW
+  'import.field.walletColumn': 'Cột ví', // REVIEW
+  'import.numberStyleLabel': 'Kiểu số', // REVIEW
+  'import.numberStyleVi': '1.245.000', // REVIEW
+  'import.numberStyleEn': '1,245,000.50', // REVIEW
+  'import.dateOrderLabel': 'Kiểu ngày', // REVIEW
+  'import.dateOrderDmy': 'dd/mm/yyyy', // REVIEW
+  'import.dateOrderYmd': 'yyyy-mm-dd', // REVIEW
+  'import.dateOrderMdy': 'mm/dd/yyyy', // REVIEW
+  'import.mappingNeedDateAndAmount': 'Chọn cột Ngày và Số tiền', // REVIEW
+  'import.groupWallets': 'Ví · {count}', // REVIEW
+  'import.groupNoWallet': 'Chưa có ví', // REVIEW
+  'import.groupTransfers': 'Ví nhận chuyển khoản · {count}', // REVIEW
+  'import.groupCategories': 'Danh mục · {count}', // REVIEW
+  'import.groupAssets': 'Tài sản · {count}', // REVIEW
+  'import.rowCount': '{count} dòng', // REVIEW
+  'import.questionWalletLabel': '“{name}”', // REVIEW
+  'import.questionTransferDestLabel': 'Rút từ {name} về ví…', // REVIEW
+  'import.questionCategoryExpense': 'Chi · “{name}”', // REVIEW
+  'import.questionCategoryIncome': 'Thu · “{name}”', // REVIEW
+  'import.questionAssetLabel': '“{name}”', // REVIEW
+  'import.showMoreQuestions': 'Xem thêm {count}', // REVIEW
+  'import.createWalletOption': 'Tạo ví “{name}”', // REVIEW
+  'import.createCategoryOption': 'Tạo danh mục “{name}”', // REVIEW
+  'import.createAssetOption': 'Tạo tài sản “{name}”', // REVIEW
+  'import.createAssetConfigured': 'Tạo tài sản “{name}” ({unit}, {decimals} số lẻ)', // REVIEW
+  'import.createAssetTitle': 'Tạo tài sản “{name}”', // REVIEW
+  'import.createAssetUnit': 'Đơn vị', // REVIEW
+  'import.createAssetDecimals': 'Số chữ số thập phân', // REVIEW
+  'import.createAssetConfirm': 'Dùng tài sản này', // REVIEW
+  'import.defaultAssetUnit': 'đv', // REVIEW
+  'import.defaultAssetFundUnit': 'ccq', // REVIEW
+  'import.defaultAssetGroup': 'Khác', // REVIEW
+  'import.needWalletLaterNote': '{count} khoản sẽ cần chọn ví trong hộp chờ', // REVIEW
+  'import.checkingProgress': 'Đang kiểm tra {checked} / {total} dòng…', // REVIEW
+  'import.checkingLabel': 'Đang kiểm tra bảng tính…', // REVIEW
+  'import.unreadableMore': '+{count} dòng nữa', // REVIEW
+  'import.sendingProgressLabel': 'Tiến độ gửi vào hộp chờ', // REVIEW
+  'import.inSheetHint': 'Trong bảng tính: {name}', // REVIEW
+  'import.assignPrompt': 'Dùng {target} cho {count} khoản “{name}” khác?', // REVIEW
+  'import.assignApply': 'Dùng cho tất cả', // REVIEW
+  'import.assignDone': 'Đã áp dụng cho {count} khoản', // REVIEW
+  'inbox.cardProgressLabel': 'Tiến độ xem lại', // REVIEW
+  'inbox.cardProgressValue': '{current} / {total}', // REVIEW
 };

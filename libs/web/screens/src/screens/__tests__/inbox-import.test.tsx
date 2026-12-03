@@ -342,7 +342,8 @@ describe('InboxScreen — spreadsheet import integration', () => {
       '2 khoản ổn · Xác nhận hết',
     );
     expect(screen.getByTestId('inbox-card-import-header')).toHaveTextContent('Gemini');
-    expect(screen.getByTestId('inbox-card-import-header')).toHaveTextContent('1/2');
+    expect(screen.getByTestId('inbox-card-import-header')).not.toHaveTextContent('1/2');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1/2');
   });
 
   it('renders conflict flag with three choices and calls resolve with { same: true, replace: true, matchId }', async () => {
@@ -670,5 +671,148 @@ describe('InboxScreen — spreadsheet import integration', () => {
     expect(row.querySelector('.bg-warning-soft')).toBeNull();
     expect(row.className).toContain('[content-visibility:auto]');
     expect(row.className).toContain('[contain-intrinsic-size:auto_72px]');
+  });
+
+  it('hides confirmed and balance lines in UndoImportSheet when confirmed is 0', async () => {
+    const item = makeSheetItem('imp-zero-1', { importId: 'imp-zero', looksFine: true });
+    const importGroup: InboxImportGroup = {
+      id: 'imp-zero',
+      provider: 'sheet',
+      firstDate: '2026-11-16',
+      lastDate: '2026-11-29',
+      waiting: 4,
+      fineCount: 4,
+      duplicateCount: 0,
+      tags: ['import'],
+    };
+    const detail: ImportDetailView = {
+      id: 'imp-zero',
+      provider: 'sheet',
+      firstDate: '2026-11-16',
+      lastDate: '2026-11-29',
+      rowCount: 4,
+      sentCount: 4,
+      unreadableCount: 0,
+      status: 'done',
+      createdAt: '2026-11-29T00:00:00.000Z',
+      waiting: 4,
+      confirmed: 0,
+      undoPreview: {
+        confirmed: 0,
+        waiting: 4,
+        replaced: 0,
+        oversellWarnings: [],
+      },
+    };
+
+    mockApi({
+      'GET /api/me/personal/inbox': {
+        days: [{ date: '2026-11-19', items: [item], fineCount: 1 }],
+        dismissed: [],
+        notPayment: [],
+        oldestWaitingDays: 0,
+        imports: [importGroup],
+      } satisfies InboxResponse,
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet] },
+      'GET /api/me/personal/categories': { categories: [foodCategory], recentIds: [] },
+      'GET /api/me/personal/assets': { assets: [] },
+      'GET /api/me/personal/imports/imp-zero': detail,
+    });
+
+    renderInboxVi();
+
+    fireEvent.click(await screen.findByTestId('inbox-import-undo'));
+    const sheetBody = await screen.findByTestId('undo-import-sheet');
+
+    await waitFor(() => {
+      expect(sheetBody).toHaveTextContent('4 khoản đang chờ');
+    });
+    expect(sheetBody.textContent).not.toContain('giao dịch đã xác nhận');
+    expect(sheetBody.textContent).not.toContain('Số dư các ví trở lại');
+  });
+
+  it('shows sheet wallet hint on card and calls assign endpoint when applying to other items', async () => {
+    stubPhoneMatchMedia();
+
+    const makeSheetWalletItem = (id: string): InboxItemView => {
+      const base = makeSheetItem(id, {
+        importId: 'imp-assign',
+        walletId: null,
+        looksFine: false,
+      });
+      return {
+        ...base,
+        capture: {
+          ...base.capture!,
+          meta: {
+            ...base.capture!.meta,
+            sheet: {
+              wallet: 'VCB 1111',
+              toWallet: null,
+              category: null,
+              asset: null,
+            },
+          },
+        },
+      };
+    };
+
+    const item1 = makeSheetWalletItem('imp-a-1');
+    const item2 = makeSheetWalletItem('imp-a-2');
+    const item3 = makeSheetWalletItem('imp-a-3');
+
+    const api = mockApi({
+      'GET /api/me/personal/inbox': {
+        days: [{ date: '2026-11-19', items: [item1, item2, item3], fineCount: 0 }],
+        dismissed: [],
+        notPayment: [],
+        oldestWaitingDays: 0,
+        imports: [
+          {
+            id: 'imp-assign',
+            provider: 'gemini',
+            firstDate: '2026-11-16',
+            lastDate: '2026-11-29',
+            waiting: 3,
+            fineCount: 0,
+            duplicateCount: 0,
+            tags: ['import', 'gemini'],
+          },
+        ],
+      } satisfies InboxResponse,
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet, tikopWallet] },
+      'GET /api/me/personal/categories': { categories: [foodCategory], recentIds: [] },
+      'GET /api/me/personal/assets': { assets: [] },
+      'POST /api/me/personal/imports/imp-assign/assign': { updated: 2 },
+    });
+
+    renderInboxVi('/inbox?import=imp-assign');
+
+    const sheetHint = await screen.findByTestId('inbox-sheet-wallet-hint');
+    expect(sheetHint).toHaveTextContent('Trong bảng tính: VCB 1111');
+
+    // Open wallet picker sheet and pick Thẻ VCB
+    fireEvent.click(screen.getByTestId('inbox-panel-wallet-chip'));
+    const walletOption = await screen.findByRole('button', { name: /Thẻ VCB/i });
+    fireEvent.click(walletOption);
+
+    const assignPrompt = await screen.findByTestId('inbox-assign-prompt');
+    expect(assignPrompt).toHaveTextContent('Dùng Thẻ VCB cho 2 khoản “VCB 1111” khác?');
+
+    fireEvent.click(screen.getByTestId('inbox-assign-apply'));
+
+    await waitFor(() => {
+      const assignCalls = api.calls.filter(
+        (c) =>
+          c.method === 'POST' &&
+          c.path === '/api/me/personal/imports/imp-assign/assign',
+      );
+      expect(assignCalls).toHaveLength(1);
+      expect(assignCalls[0]?.body).toEqual({
+        kind: 'wallet',
+        nameKey: 'VCB 1111',
+        targetId: 'w-vcb',
+      });
+    });
   });
 });

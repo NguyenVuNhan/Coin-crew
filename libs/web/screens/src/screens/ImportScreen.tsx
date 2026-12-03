@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type JSX } from 'react';
-import { useNavigate } from 'react-router';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import {
   GEMINI_INSTRUCTION,
   guessMapping,
@@ -43,6 +43,14 @@ import { ImportSending } from '../components/import/ImportSending';
 
 type Step = 'entry' | 'mapping' | 'check' | 'sending';
 
+function parseStepParam(search: string): Step {
+  const param = new URLSearchParams(search).get('step');
+  if (param === 'mapping' || param === 'check' || param === 'sending') {
+    return param;
+  }
+  return 'entry';
+}
+
 function cellToHeaderString(cell: SheetCell | undefined): string {
   if (cell === undefined || cell === null) return '';
   if (typeof cell === 'string') return cell.trim();
@@ -63,9 +71,42 @@ function dateBounds(rows: ImportRow[]): { firstDate: string | null; lastDate: st
   return { firstDate: first, lastDate: last };
 }
 
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.writeText === 'function'
+  ) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+
+  if (typeof document === 'undefined' || !document.body) return false;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  textarea.style.pointerEvents = 'none';
+  document.body.appendChild(textarea);
+  try {
+    textarea.select();
+    return typeof document.execCommand === 'function' && document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+}
+
 export function ImportScreen(): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
+  const location = useLocation();
   const platform = usePlatform();
 
   const importsQuery = useImports();
@@ -80,6 +121,7 @@ export function ImportScreen(): JSX.Element {
   const [step, setStep] = useState<Step>('entry');
   const [readingFile, setReadingFile] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
+  const [mappingError, setMappingError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [grid, setGrid] = useState<SheetCell[][]>([]);
@@ -97,6 +139,53 @@ export function ImportScreen(): JSX.Element {
     answers: ImportAnswers;
   } | null>(null);
   const [sendError, setSendError] = useState<unknown>(null);
+
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const prevStepRef = useRef<Step>('entry');
+  const instructionRef = useRef<HTMLPreElement>(null);
+
+  const goToStep = useCallback(
+    (nextStep: Step) => {
+      setStep(nextStep);
+      const target =
+        nextStep === 'entry'
+          ? location.pathname
+          : `${location.pathname}?step=${nextStep}`;
+      navigate(target);
+    },
+    [location.pathname, navigate],
+  );
+
+  // Sync step with URL search param on browser/Android/Zalo Back navigation
+  useEffect(() => {
+    const urlStep = parseStepParam(location.search);
+    if (urlStep === step) return;
+    if (urlStep === 'entry') {
+      setStep('entry');
+      return;
+    }
+    if (urlStep === 'mapping' && grid.length > 0 && mapping !== null) {
+      setStep('mapping');
+      return;
+    }
+    if (urlStep === 'check' && (parsedRows.length > 0 || unreadableRows.length > 0)) {
+      setStep('check');
+      return;
+    }
+    if (urlStep === 'sending' && pendingSend !== null) {
+      setStep('sending');
+      return;
+    }
+    setStep('entry');
+  }, [location.search, step, grid.length, mapping, parsedRows.length, unreadableRows.length, pendingSend]);
+
+  // Move focus to the step heading whenever the active step changes
+  useEffect(() => {
+    if (prevStepRef.current !== step) {
+      prevStepRef.current = step;
+      stepHeadingRef.current?.focus();
+    }
+  }, [step]);
 
   const savedMappingQuery = useImportMapping(fingerprint, {
     enabled: step === 'mapping' && fingerprint.length > 0,
@@ -127,7 +216,7 @@ export function ImportScreen(): JSX.Element {
     ) => {
       setParsedRows(rows);
       setUnreadableRows(unreadable);
-      setStep('check');
+      goToStep('check');
       importCheck.reset();
       importCheck.mutate({
         provider: nextProvider,
@@ -135,7 +224,7 @@ export function ImportScreen(): JSX.Element {
         rows,
       });
     },
-    [importCheck],
+    [goToStep, importCheck],
   );
 
   const handleGridLoaded = useCallback(
@@ -145,6 +234,7 @@ export function ImportScreen(): JSX.Element {
         return;
       }
       setReadError(null);
+      setMappingError(null);
       const headerRow = nextGrid[0]!.map(cellToHeaderString);
       const fp = headerFingerprint(headerRow);
       setGrid(nextGrid);
@@ -167,9 +257,9 @@ export function ImportScreen(): JSX.Element {
       const guessed = guessMapping(headerRow, sampleStrings);
       setProvider('sheet');
       setMapping(guessed);
-      setStep('mapping');
+      goToStep('mapping');
     },
-    [runCheck, t],
+    [goToStep, runCheck, t],
   );
 
   const handlePickFile = useCallback(async () => {
@@ -183,6 +273,8 @@ export function ImportScreen(): JSX.Element {
     } catch (err) {
       if (err instanceof SheetReadError && err.reason === 'empty') {
         setReadError(t('import.error.empty'));
+      } else if (err instanceof SheetReadError && err.reason === 'too_large') {
+        setReadError(t('import.error.tooLarge'));
       } else {
         setReadError(t('import.error.unreadable'));
       }
@@ -205,22 +297,30 @@ export function ImportScreen(): JSX.Element {
   );
 
   const handleCopyInstruction = useCallback(async () => {
-    try {
-      await navigator.clipboard?.writeText(GEMINI_INSTRUCTION);
+    const ok = await copyTextWithFallback(GEMINI_INSTRUCTION);
+    if (ok) {
       setToast(t('import.copiedInstruction'));
-    } catch {
-      // ignore clipboard denial
+      return;
+    }
+    setToast(t('import.copyFailed'));
+    const el = instructionRef.current;
+    if (el && typeof window !== 'undefined' && typeof window.getSelection === 'function') {
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      } catch {
+        // ignore selection errors
+      }
     }
   }, [t]);
 
   const handleCopyUnreadable = useCallback(
     async (text: string) => {
-      try {
-        await navigator.clipboard?.writeText(text);
-        setToast(t('import.copyUnreadable'));
-      } catch {
-        // ignore clipboard denial
-      }
+      const ok = await copyTextWithFallback(text);
+      setToast(ok ? t('import.copiedUnreadable') : t('import.copyFailed'));
     },
     [t],
   );
@@ -228,14 +328,19 @@ export function ImportScreen(): JSX.Element {
   const handleMappingContinue = useCallback(() => {
     if (!mapping) return;
     const { rows, unreadable } = readRows(grid, mapping, { headerRow: 0 });
+    if (rows.length === 0 && unreadable.length === 0) {
+      setMappingError(t('import.error.empty'));
+      return;
+    }
+    setMappingError(null);
     runCheck('sheet', fingerprint, rows, unreadable);
-  }, [fingerprint, grid, mapping, runCheck]);
+  }, [fingerprint, grid, mapping, runCheck, t]);
 
   const executeSend = useCallback(
     async (rowsToSend: ImportRow[], answers: ImportAnswers) => {
       setPendingSend({ rows: rowsToSend, answers });
       setSendError(null);
-      setStep('sending');
+      goToStep('sending');
       try {
         const hash = await rowsHash(rowsToSend);
         const { firstDate, lastDate } = dateBounds(rowsToSend);
@@ -262,6 +367,7 @@ export function ImportScreen(): JSX.Element {
     [
       createImport,
       fingerprint,
+      goToStep,
       mapping,
       navigate,
       provider,
@@ -278,30 +384,35 @@ export function ImportScreen(): JSX.Element {
         : t('import.title');
 
   const handleBack =
-    step === 'mapping'
-      ? () => setStep('entry')
-      : step === 'check'
-        ? () => setStep(provider === 'sheet' ? 'mapping' : 'entry')
-        : step === 'sending' && sendError !== null
-          ? () => setStep('check')
-          : undefined;
+    step === 'mapping' || step === 'check' || (step === 'sending' && sendError !== null)
+      ? () => navigate(-1)
+      : undefined;
 
   return (
     <Screen
       title={title}
       back={step === 'entry' ? '/inbox' : undefined}
       onBack={handleBack}
-      wide
     >
       <div
         className="fsl-import-screen w-full max-w-[560px] mx-auto flex flex-col gap-5"
         data-testid="import-screen"
       >
+        <h2
+          ref={stepHeadingRef}
+          tabIndex={-1}
+          data-testid="import-step-heading"
+          className="sr-only focus:outline-none"
+        >
+          {title}
+        </h2>
+
         {step === 'entry' && (
           <ImportEntry
             imports={importsQuery.data?.imports ?? []}
             readingFile={readingFile}
             readError={readError}
+            instructionRef={instructionRef}
             onPickFile={() => void handlePickFile()}
             onReadPaste={handleReadPaste}
             onCopyInstruction={() => void handleCopyInstruction()}
@@ -314,8 +425,10 @@ export function ImportScreen(): JSX.Element {
             headers={headers}
             mapping={mapping}
             wallets={walletsQuery.data?.wallets ?? []}
+            error={mappingError}
             onChange={(next) => {
               setMappingDirty(true);
+              setMappingError(null);
               setMapping(next);
             }}
             onContinue={handleMappingContinue}
@@ -328,6 +441,7 @@ export function ImportScreen(): JSX.Element {
             unreadable={unreadableRows}
             checkResult={importCheck.data ?? null}
             loading={importCheck.isPending}
+            checkProgress={importCheck.progress}
             error={importCheck.error}
             wallets={walletsQuery.data?.wallets ?? []}
             categories={categoriesQuery.data?.categories ?? []}
@@ -348,7 +462,7 @@ export function ImportScreen(): JSX.Element {
                 void executeSend(pendingSend.rows, pendingSend.answers);
               }
             }}
-            onBack={() => setStep('check')}
+            onBack={() => navigate(-1)}
           />
         )}
       </div>
@@ -357,3 +471,5 @@ export function ImportScreen(): JSX.Element {
     </Screen>
   );
 }
+
+export default ImportScreen;

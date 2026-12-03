@@ -5,23 +5,13 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
 import { formatDayMonth } from '../../lib/scheduleWords';
 
 export interface UndoImportSheetProps {
   importId: string | null;
   onClose: () => void;
   onUndone: (removed: number) => void;
-}
-
-function formatDateRange(
-  firstDate: string | null,
-  lastDate: string | null,
-): string | null {
-  if (!firstDate && !lastDate) return null;
-  if (firstDate && lastDate && firstDate !== lastDate) {
-    return `${formatDayMonth(firstDate)}–${formatDayMonth(lastDate)}`;
-  }
-  return formatDayMonth(firstDate ?? lastDate!);
 }
 
 export function UndoImportSheet({
@@ -44,7 +34,7 @@ export function UndoImportSheet({
       ? t('import.source.gemini')
       : t('import.source.sheet')
     : null;
-  const range = data ? formatDateRange(data.firstDate, data.lastDate) : null;
+  const range = data ? formatImportDateRange(data.firstDate, data.lastDate) : null;
   const subtitle = [providerLabel, range].filter(Boolean).join(' · ');
 
   const handleConfirm = async () => {
@@ -80,22 +70,36 @@ export function UndoImportSheet({
               </p>
             )}
 
-            <div className="rounded-xl bg-muted/60 p-4 flex flex-col gap-2 text-sm text-foreground tabular-nums">
-              <p className="m-0 font-semibold">
-                {t('import.undoConfirmedCount', { count: preview.confirmed })}
-              </p>
-              <p className="m-0 font-semibold">
-                {t('import.undoWaitingCount', { count: preview.waiting })}
-              </p>
-              <p className="m-0 text-muted-foreground">
-                {t('import.undoBalancesRestored')}
-              </p>
-              {preview.replaced > 0 && (
-                <p className="m-0 text-muted-foreground">
-                  {t('import.undoReplacedNote', { count: preview.replaced })}
-                </p>
-              )}
-            </div>
+            {(preview.confirmed > 0 || preview.waiting > 0 || preview.replaced > 0) && (
+              <div className="rounded-xl bg-muted/60 p-4 flex flex-col gap-2 text-sm text-foreground tabular-nums">
+                {preview.confirmed > 0 && (
+                  <p className="m-0 font-semibold">
+                    {t('import.undoConfirmedCount', {
+                      count: formatImportCount(preview.confirmed),
+                    })}
+                  </p>
+                )}
+                {preview.waiting > 0 && (
+                  <p className="m-0 font-semibold">
+                    {t('import.undoWaitingCount', {
+                      count: formatImportCount(preview.waiting),
+                    })}
+                  </p>
+                )}
+                {preview.confirmed > 0 && (
+                  <p className="m-0 text-muted-foreground">
+                    {t('import.undoBalancesRestored')}
+                  </p>
+                )}
+                {preview.replaced > 0 && (
+                  <p className="m-0 text-muted-foreground">
+                    {t('import.undoReplacedNote', {
+                      count: formatImportCount(preview.replaced),
+                    })}
+                  </p>
+                )}
+              </div>
+            )}
 
             {preview.oversellWarnings.length > 0 && (
               <div
@@ -123,9 +127,9 @@ export function UndoImportSheet({
                 disabled={undoImport.isPending}
                 loading={undoImport.isPending}
                 onClick={() => void handleConfirm()}
-                className="border border-danger-soft text-danger hover:bg-danger-soft/50"
+                className="border border-danger/40 text-danger hover:bg-danger-soft/50"
               >
-                {t('import.undoConfirm', { count: totalCount })}
+                {t('import.undoConfirm', { count: formatImportCount(totalCount) })}
               </Button>
               <Button
                 variant="secondary"

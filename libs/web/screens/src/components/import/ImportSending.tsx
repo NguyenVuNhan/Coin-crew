@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { formatImportCount } from '../../lib/importFormat';
 
 export interface ImportSendingProps {
   sent: number;
@@ -20,21 +21,26 @@ export function ImportSending({
 }: ImportSendingProps): JSX.Element {
   const t = useT();
   const pct = total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0;
+  const sentFmt = formatImportCount(sent);
+  const totalFmt = formatImportCount(total);
 
   return (
     <div className="fsl-import-sending flex flex-col gap-4">
       <div className="rounded-xl bg-card p-5 flex flex-col gap-3">
         <div
           data-testid="import-progress"
+          aria-live="polite"
           className="text-lg font-semibold text-foreground tabular-nums"
         >
-          {t('import.sendingProgress', { sent, total })}
+          {t('import.sendingProgress', { sent: sentFmt, total: totalFmt })}
         </div>
         <div
           role="progressbar"
+          aria-label={t('import.sendingProgressLabel')}
           aria-valuenow={pct}
           aria-valuemin={0}
           aria-valuemax={100}
+          aria-valuetext={`${sentFmt} / ${totalFmt}`}
           className="h-2 w-full rounded-full bg-muted overflow-hidden"
         >
           <div

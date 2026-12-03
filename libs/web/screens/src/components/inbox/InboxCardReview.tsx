@@ -10,22 +10,12 @@ import { useT } from '@cc/web-i18n';
 import { useResolveDuplicate } from '@cc/web-data-access/inbox';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
+import { formatImportDateRange } from '../../lib/importFormat';
 import { formatDayMonth } from '../../lib/scheduleWords';
 import { ConflictCompare } from './DuplicateSheet';
 import { InboxItemPanel } from './InboxItemPanel';
 import { formatInboxSource, formatInboxVnTime, isInboxItemFine } from './InboxRow';
 import { canQuickConfirm } from './quickConfirm';
-
-function formatDateRange(
-  firstDate: string | null,
-  lastDate: string | null,
-): string | null {
-  if (!firstDate && !lastDate) return null;
-  if (firstDate && lastDate && firstDate !== lastDate) {
-    return `${formatDayMonth(firstDate)}–${formatDayMonth(lastDate)}`;
-  }
-  return formatDayMonth(firstDate ?? lastDate!);
-}
 
 export interface InboxCardReviewProps {
   /** Waiting items in list order (newest first); reversed internally to oldest first. */
@@ -172,8 +162,7 @@ export function InboxCardReview({
         importGroup.provider === 'gemini'
           ? t('import.source.gemini')
           : t('import.source.sheet'),
-        formatDateRange(importGroup.firstDate, importGroup.lastDate),
-        `${current}/${total}`,
+        formatImportDateRange(importGroup.firstDate, importGroup.lastDate),
       ]
         .filter(Boolean)
         .join(' · ')
@@ -212,6 +201,7 @@ export function InboxCardReview({
       cap.meta.source,
       t('inbox.sourceRecurring'),
       cap.draft.tags,
+      t('import.source.sheet'),
     );
     const metaLine = [formatDayMonth(currentItem.dueOn), time, src]
       .filter(Boolean)
@@ -284,9 +274,11 @@ export function InboxCardReview({
 
       <div
         role="progressbar"
+        aria-label={t('inbox.cardProgressLabel')}
         aria-valuenow={current}
         aria-valuemin={0}
         aria-valuemax={total}
+        aria-valuetext={t('inbox.cardProgressValue', { current, total })}
         data-testid="inbox-card-progress"
         className="h-1 w-full rounded-full bg-muted overflow-hidden"
       >
@@ -322,6 +314,7 @@ export function InboxCardReview({
         <InboxItemPanel
           item={currentItem}
           variant="card"
+          waitingItems={waitingItems}
           onConfirmed={() => onConfirmedItem(currentItem)}
           onLater={() => onLaterItem(currentItem)}
           onDismiss={() => onDismissItem(currentItem)}

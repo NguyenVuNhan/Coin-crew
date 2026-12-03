@@ -1,5 +1,6 @@
-import { useState, type JSX } from 'react';
+import { useState, type JSX, type RefObject } from 'react';
 import { Link } from 'react-router';
+import { FileSpreadsheet } from 'lucide-react';
 import { GEMINI_INSTRUCTION, TEMPLATE_HEADERS, type ImportView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
@@ -7,23 +8,17 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import { Label } from '@cc/web-ui/components/ui/label';
+import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
 
 export interface ImportEntryProps {
   imports: ImportView[];
   readingFile: boolean;
   readError: string | null;
+  instructionRef?: RefObject<HTMLPreElement | null>;
   onPickFile: () => void;
   onReadPaste: (text: string) => void;
   onCopyInstruction: () => void;
-}
-
-function formatDateRange(firstDate: string | null, lastDate: string | null): string | null {
-  if (!firstDate && !lastDate) return null;
-  if (firstDate && lastDate && firstDate !== lastDate) {
-    return `${formatDayMonth(firstDate)}–${formatDayMonth(lastDate)}`;
-  }
-  return formatDayMonth(firstDate ?? lastDate!);
 }
 
 function statusTone(status: ImportView['status']): 'neutral' | 'success' | 'warning' {
@@ -36,6 +31,7 @@ export function ImportEntry({
   imports,
   readingFile,
   readError,
+  instructionRef,
   onPickFile,
   onReadPaste,
   onCopyInstruction,
@@ -56,11 +52,11 @@ export function ImportEntry({
             aria-hidden="true"
             className="size-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center"
           >
-            <Icon name="download" size={22} />
+            <FileSpreadsheet size={22} aria-hidden="true" />
           </span>
           <div className="flex flex-col gap-1">
             <h2 className="m-0 text-base font-semibold text-foreground">
-              {t('import.pickFile')}
+              {t('import.fileCardHeading')}
             </h2>
             <p className="m-0 text-sm text-muted-foreground">
               {t('import.localOnlyNote')}
@@ -77,8 +73,18 @@ export function ImportEntry({
         </section>
       )}
 
+      <div className="flex items-center gap-3 px-1" aria-hidden="true">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs font-medium text-muted-foreground">{t('import.orDivider')}</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
       <section className="flex flex-col gap-2">
+        <Label htmlFor="import-paste-input" className="sr-only">
+          {t('import.pasteLabel')}
+        </Label>
         <textarea
+          id="import-paste-input"
           data-testid="import-paste"
           value={pasteText}
           onChange={(e) => setPasteText(e.target.value)}
@@ -99,10 +105,15 @@ export function ImportEntry({
 
       <details
         open={!hasPreviousImports}
-        className="fsl-import-gemini flex flex-col gap-2"
+        className="group fsl-import-gemini flex flex-col gap-2"
       >
-        <summary className="min-h-11 px-1 flex items-center justify-between text-sm font-semibold text-muted-foreground cursor-pointer select-none">
+        <summary className="min-h-11 px-1 flex items-center justify-between gap-2 text-sm font-semibold text-muted-foreground cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
           <span>{t('import.geminiFold')}</span>
+          <Icon
+            name="chevronRight"
+            size={16}
+            className="text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none shrink-0"
+          />
         </summary>
         <div className="rounded-xl bg-card p-4 flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
@@ -120,11 +131,18 @@ export function ImportEntry({
               ))}
             </div>
           </div>
-          <pre className="m-0 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs text-foreground font-sans leading-relaxed">
+          <p className="m-0 text-xs text-muted-foreground leading-relaxed">
+            {t('import.geminiSteps')}
+          </p>
+          <pre
+            ref={instructionRef}
+            data-testid="import-gemini-instruction"
+            className="m-0 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs text-foreground font-sans leading-relaxed"
+          >
             {GEMINI_INSTRUCTION}
           </pre>
           <Button
-            variant="primary"
+            variant="secondary"
             block
             data-testid="import-copy-instruction"
             onClick={onCopyInstruction}
@@ -136,19 +154,59 @@ export function ImportEntry({
       </details>
 
       {hasPreviousImports && (
-        <details className="fsl-import-history flex flex-col gap-2">
-          <summary className="min-h-11 px-1 flex items-center justify-between text-sm font-semibold text-muted-foreground cursor-pointer select-none">
-            <span>{t('import.previousImports', { count: imports.length })}</span>
+        <details className="group fsl-import-history flex flex-col gap-2">
+          <summary className="min-h-11 px-1 flex items-center justify-between gap-2 text-sm font-semibold text-muted-foreground cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+            <span>{t('import.previousImports', { count: formatImportCount(imports.length) })}</span>
+            <Icon
+              name="chevronRight"
+              size={16}
+              className="text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none shrink-0"
+            />
           </summary>
           <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
             {imports.map((imp) => {
-              const range = formatDateRange(imp.firstDate, imp.lastDate);
+              const range = formatImportDateRange(imp.firstDate, imp.lastDate);
               const providerLabel =
                 imp.provider === 'gemini'
                   ? t('import.source.gemini')
                   : t('import.source.sheet');
               const title = range ? `${providerLabel} · ${range}` : providerLabel;
               const count = imp.sentCount > 0 ? imp.sentCount : imp.rowCount;
+
+              if (imp.status === 'sending') {
+                return (
+                  <div
+                    key={imp.id}
+                    data-testid={`import-history-${imp.id}`}
+                    className="flex flex-col gap-2 px-4 py-3 text-foreground"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <span className="text-sm font-semibold truncate">{title}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {t('import.groupCount', { count: formatImportCount(count) })}
+                        </span>
+                      </div>
+                      <Pill tone={statusTone(imp.status)} className="shrink-0">
+                        {t(`import.status.${imp.status}`)}
+                      </Pill>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {t('import.resumeHint')}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        data-testid={`import-resume-${imp.id}`}
+                        onClick={onPickFile}
+                        className="min-h-11 px-3 text-xs shrink-0"
+                      >
+                        {t('import.resume')}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <Link
@@ -160,7 +218,7 @@ export function ImportEntry({
                   <div className="flex flex-col gap-0.5 min-w-0">
                     <span className="text-sm font-semibold truncate">{title}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {t('import.groupCount', { count })}
+                      {t('import.groupCount', { count: formatImportCount(count) })}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

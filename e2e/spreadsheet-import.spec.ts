@@ -21,6 +21,7 @@ test('spreadsheet import: check, inbox group, confirm and undo', async ({ browse
 
     // A non-template sheet opens the column mapping screen.
     await page.goto('/inbox/import');
+    await expect(page.getByTestId('import-pick-file')).toBeVisible();
     await saveShot(page, testInfo, 'import-1-entry', PHONE_VI);
     await page.getByTestId('import-paste').fill(messy);
     await page.getByTestId('import-read-paste').click();
@@ -31,7 +32,9 @@ test('spreadsheet import: check, inbox group, confirm and undo', async ({ browse
     await page.goto('/inbox/import');
     await page.getByTestId('import-paste').fill(gemini);
     await page.getByTestId('import-read-paste').click();
-    await expect(page.getByTestId('import-count-new')).toContainText('68');
+    // 65 new + 3 likely duplicates inside the file (two 500.000 gifts a minute apart, and two more pairs).
+    await expect(page.getByTestId('import-count-new')).toContainText('65');
+    await expect(page.getByTestId('import-count-duplicate')).toContainText('3');
     await saveShot(page, testInfo, 'import-3-check', PHONE_VI);
 
     await page.getByTestId('import-send').click();

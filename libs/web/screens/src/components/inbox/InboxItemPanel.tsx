@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   CURRENCIES,
   formatMoney,
+  nameKey,
   type CategoryView,
   type CurrencyCode,
   type EntryInput,
@@ -16,6 +17,7 @@ import {
   useInbox,
   useResolveDuplicate,
 } from '@cc/web-data-access/inbox';
+import { useAssignImportName } from '@cc/web-data-access/imports';
 import {
   useCategories,
   usePersonalList,
@@ -39,6 +41,7 @@ import { CategoryPicker } from '../CategoryPicker';
 import { categoryIconName } from '../categoryIcon';
 import { WalletIcon } from '../WalletIcon';
 import { WalletPickerSheet } from '../WalletPickerSheet';
+import { formatImportCount } from '../../lib/importFormat';
 import { formatDayMonth } from '../../lib/scheduleWords';
 import {
   CaptureClue,
@@ -54,6 +57,7 @@ import { formatInboxSource, formatInboxVnTime } from './InboxRow';
 export interface InboxItemPanelProps {
   item: InboxItemView;
   variant?: 'panel' | 'card';
+  waitingItems?: InboxItemView[];
   onDone?: () => void;
   onConfirmed?: () => void;
   onDismiss?: () => void;
@@ -62,9 +66,20 @@ export interface InboxItemPanelProps {
   onDuplicateResolved?: (same: boolean) => void;
 }
 
+interface PendingAssignPrompt {
+  importId: string;
+  kind: 'wallet' | 'category';
+  sheetName: string;
+  nameKey: string;
+  targetId: string;
+  targetLabel: string;
+  count: number;
+}
+
 export function InboxItemPanel({
   item,
   variant = 'panel',
+  waitingItems,
   onDone,
   onConfirmed,
   onDismiss,
@@ -76,6 +91,7 @@ export function InboxItemPanel({
   const confirmPlanned = useConfirmPlanned();
   const dismissItem = useDismissInboxItem();
   const resolveDuplicate = useResolveDuplicate();
+  const assignImportName = useAssignImportName();
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
   const inboxQuery = useInbox();
@@ -119,6 +135,7 @@ export function InboxItemPanel({
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [assignPrompt, setAssignPrompt] = useState<PendingAssignPrompt | null>(null);
 
   const selectedWallet = useMemo(
     () =>
@@ -165,6 +182,7 @@ export function InboxItemPanel({
     setWalletSheetOpen(false);
     setCategorySheetOpen(false);
     setRawOpen(false);
+    setAssignPrompt(null);
 
     const w = nextWalletId
       ? allWallets.find((itemW) => itemW.id === nextWalletId)
@@ -202,7 +220,12 @@ export function InboxItemPanel({
     : item.draft?.note?.trim() || t('inbox.sourceRecurring');
   const time = capture ? formatInboxVnTime(capture.draft.occurredAt) : null;
   const src = capture
-    ? formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'))
+    ? formatInboxSource(
+        capture.meta.source,
+        t('inbox.sourceRecurring'),
+        capture.draft.tags,
+        t('import.source.sheet'),
+      )
     : t('inbox.sourceRecurring');
   const dateLabel = formatDayMonth(item.dueOn);
   const metaLine = [time, dateLabel, src].filter(Boolean).join(' · ');
@@ -320,6 +343,110 @@ export function InboxItemPanel({
     for (const w of allWallets) map.set(w.id, w);
     return map;
   }, [allWallets]);
+
+  const waitingPool = useMemo(() => {
+    if (waitingItems) return waitingItems;
+    return (inboxQuery.data?.days ?? []).flatMap((d) => d.items);
+  }, [waitingItems, inboxQuery.data?.days]);
+
+  const maybePromptWalletAssign = (pickedWalletId: string) => {
+    const importId = capture?.meta.importId;
+    const sheetWallet = capture?.meta.sheet?.wallet?.trim();
+    if (!importId || !sheetWallet) {
+      setAssignPrompt(null);
+      return;
+    }
+    const targetWallet = allWallets.find((w) => w.id === pickedWalletId);
+    if (!targetWallet) {
+      setAssignPrompt(null);
+      return;
+    }
+    const key = nameKey(sheetWallet);
+    if (!key) {
+      setAssignPrompt(null);
+      return;
+    }
+    let count = 0;
+    for (const it of waitingPool) {
+      if (it.id === item.id) continue;
+      if (it.capture?.meta.importId !== importId) continue;
+      const otherSheetWallet = it.capture.meta.sheet?.wallet?.trim();
+      if (!otherSheetWallet || nameKey(otherSheetWallet) !== key) continue;
+      if (it.capture.draft.walletId === pickedWalletId) continue;
+      count++;
+    }
+    if (count > 0) {
+      setAssignPrompt({
+        importId,
+        kind: 'wallet',
+        sheetName: sheetWallet,
+        nameKey: key,
+        targetId: pickedWalletId,
+        targetLabel: targetWallet.name,
+        count,
+      });
+    } else {
+      setAssignPrompt(null);
+    }
+  };
+
+  const maybePromptCategoryAssign = (pickedCategoryId: string) => {
+    const importId = capture?.meta.importId;
+    const sheetCategory = capture?.meta.sheet?.category?.trim();
+    if (!importId || !sheetCategory) {
+      setAssignPrompt(null);
+      return;
+    }
+    const targetCat = categories.find((c) => c.id === pickedCategoryId);
+    if (!targetCat) {
+      setAssignPrompt(null);
+      return;
+    }
+    const key = nameKey(sheetCategory);
+    if (!key) {
+      setAssignPrompt(null);
+      return;
+    }
+    let count = 0;
+    for (const it of waitingPool) {
+      if (it.id === item.id) continue;
+      if (it.capture?.meta.importId !== importId) continue;
+      if (it.capture.draft.type !== entryType) continue;
+      const otherSheetCat = it.capture.meta.sheet?.category?.trim();
+      if (!otherSheetCat || nameKey(otherSheetCat) !== key) continue;
+      if (it.capture.draft.categoryId === pickedCategoryId) continue;
+      count++;
+    }
+    if (count > 0) {
+      setAssignPrompt({
+        importId,
+        kind: 'category',
+        sheetName: sheetCategory,
+        nameKey: `${entryType}:${key}`,
+        targetId: pickedCategoryId,
+        targetLabel: targetCat.name,
+        count,
+      });
+    } else {
+      setAssignPrompt(null);
+    }
+  };
+
+  const handleApplyAssign = async () => {
+    if (!assignPrompt) return;
+    setError(null);
+    try {
+      await assignImportName.mutateAsync({
+        importId: assignPrompt.importId,
+        kind: assignPrompt.kind,
+        nameKey: assignPrompt.nameKey,
+        targetId: assignPrompt.targetId,
+      });
+      setAssignPrompt(null);
+    } catch (err) {
+      setError(err);
+    }
+  };
 
   const allItemsById = useMemo(() => {
     const map = new Map<string, InboxItemView>();
@@ -450,6 +577,7 @@ export function InboxItemPanel({
               onClick={() => {
                 setCategoryId(cat.id);
                 setError(null);
+                maybePromptCategoryAssign(cat.id);
               }}
               className={cn(
                 'min-h-11 px-3 rounded-full text-sm font-medium inline-flex items-center gap-1.5 border cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -562,59 +690,95 @@ export function InboxItemPanel({
           />
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="inbox-panel-wallet-chip"
-            onClick={() => setWalletSheetOpen(true)}
-            className={cn(
-              'min-h-11 px-3.5 rounded-full text-sm inline-flex items-center gap-2 border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              selectedWallet
-                ? 'bg-muted text-foreground font-medium hover:bg-accent'
-                : 'bg-warning-soft text-warning-foreground font-semibold hover:bg-warning-soft/80',
-            )}
-          >
-            {selectedWallet ? (
-              <WalletIcon icon={selectedWallet.icon} size="xs" />
-            ) : (
-              <Icon name="wallet" size={16} className="text-warning-foreground shrink-0" />
-            )}
-            <span className="truncate max-w-[160px]">
-              {selectedWallet ? selectedWallet.name : t('inbox.pickWallet')}
-            </span>
-            <Icon
-              name="chevronDown"
-              size={16}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="inbox-panel-wallet-chip"
+              onClick={() => setWalletSheetOpen(true)}
               className={cn(
-                'shrink-0',
-                selectedWallet ? 'text-muted-foreground' : 'text-warning-foreground',
+                'min-h-11 px-3.5 rounded-full text-sm inline-flex items-center gap-2 border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                selectedWallet
+                  ? 'bg-muted text-foreground font-medium hover:bg-accent'
+                  : 'bg-warning-soft text-warning-foreground font-semibold hover:bg-warning-soft/80',
               )}
-            />
-          </button>
+            >
+              {selectedWallet ? (
+                <WalletIcon icon={selectedWallet.icon} size="xs" />
+              ) : (
+                <Icon name="wallet" size={16} className="text-warning-foreground shrink-0" />
+              )}
+              <span className="truncate max-w-[160px]">
+                {selectedWallet ? selectedWallet.name : t('inbox.pickWallet')}
+              </span>
+              <Icon
+                name="chevronDown"
+                size={16}
+                className={cn(
+                  'shrink-0',
+                  selectedWallet ? 'text-muted-foreground' : 'text-warning-foreground',
+                )}
+              />
+            </button>
 
-          <button
-            type="button"
-            data-testid="inbox-panel-category-chip"
-            onClick={() => setCategorySheetOpen(true)}
-            className={cn(
-              'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              !selectedCategory && 'text-muted-foreground',
-            )}
-          >
-            <Icon
-              name={
-                selectedCategory
-                  ? categoryIconName(selectedCategory.icon, entryType)
-                  : 'tag'
-              }
-              size={16}
-              className="text-muted-foreground shrink-0"
-            />
-            <span className="truncate max-w-[160px]">
-              {selectedCategory ? selectedCategory.name : t('inbox.pickCategory')}
-            </span>
-            <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
-          </button>
+            <button
+              type="button"
+              data-testid="inbox-panel-category-chip"
+              onClick={() => setCategorySheetOpen(true)}
+              className={cn(
+                'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                !selectedCategory && 'text-muted-foreground',
+              )}
+            >
+              <Icon
+                name={
+                  selectedCategory
+                    ? categoryIconName(selectedCategory.icon, entryType)
+                    : 'tag'
+                }
+                size={16}
+                className="text-muted-foreground shrink-0"
+              />
+              <span className="truncate max-w-[160px]">
+                {selectedCategory ? selectedCategory.name : t('inbox.pickCategory')}
+              </span>
+              <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
+            </button>
+          </div>
+
+          {capture?.meta.sheet?.wallet && (
+            <p
+              data-testid="inbox-sheet-wallet-hint"
+              className="m-0 px-1 text-xs text-muted-foreground"
+            >
+              {t('import.inSheetHint', { name: capture.meta.sheet.wallet })}
+            </p>
+          )}
+
+          {assignPrompt !== null && (
+            <div
+              data-testid="inbox-assign-prompt"
+              className="rounded-xl bg-secondary text-secondary-foreground px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium"
+            >
+              <span className="min-w-0 flex-1">
+                {t('import.assignPrompt', {
+                  target: assignPrompt.targetLabel,
+                  count: formatImportCount(assignPrompt.count),
+                  name: assignPrompt.sheetName,
+                })}
+              </span>
+              <Button
+                variant="primary"
+                data-testid="inbox-assign-apply"
+                disabled={assignImportName.isPending}
+                loading={assignImportName.isPending}
+                onClick={() => void handleApplyAssign()}
+                className="min-h-11 px-3 text-xs shrink-0"
+              >
+                {t('import.assignApply')}
+              </Button>
+            </div>
+          )}
         </div>
 
         {recentChipsRow}
@@ -745,6 +909,7 @@ export function InboxItemPanel({
         onPick={(id) => {
           setWalletId(id);
           setWalletSheetOpen(false);
+          maybePromptWalletAssign(id);
         }}
       />
 
@@ -767,6 +932,7 @@ export function InboxItemPanel({
           onChange={(cid) => {
             setCategoryId(cid);
             setCategorySheetOpen(false);
+            maybePromptCategoryAssign(cid);
           }}
         />
       </Sheet>

@@ -1,5 +1,3 @@
-import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useMemo, type JSX } from 'react';
 import {
   formatMoney,
@@ -14,7 +12,11 @@ import {
 import { useT } from '@cc/web-i18n';
 import type { SheetCell } from '@cc/web-util/readSheetFile';
 import { Button } from '@cc/web-ui/components/Button';
+import { Icon } from '@cc/web-ui/components/icons';
+import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
+import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { formatDayMonth } from '../../lib/scheduleWords';
 
 export interface ImportMappingProps {
@@ -22,6 +24,7 @@ export interface ImportMappingProps {
   headers: string[];
   mapping: ImportMapping;
   wallets: WalletDetailView[];
+  error?: string | null;
   onChange: (next: ImportMapping) => void;
   onContinue: () => void;
 }
@@ -36,9 +39,6 @@ const OPTIONAL_FIELDS: readonly ImportField[] = [
   'quantity',
 ];
 
-const SELECT_CLASS =
-  'min-h-11 max-w-[200px] rounded-full border border-input bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
 type PreviewItem =
   | { kind: 'row'; line: number; row: ImportRow }
   | { kind: 'unreadable'; line: number; unreadable: ImportUnreadable };
@@ -48,6 +48,7 @@ export function ImportMapping({
   headers,
   mapping,
   wallets,
+  error = null,
   onChange,
   onContinue,
 }: ImportMappingProps): JSX.Element {
@@ -88,6 +89,13 @@ export function ImportMapping({
     }
   };
 
+  const hasDate = mapping.columns.date !== undefined;
+  const hasAmount =
+    mapping.amountStyle === 'signed'
+      ? mapping.columns.amount !== undefined
+      : mapping.inColumn !== undefined || mapping.outColumn !== undefined;
+  const canContinue = hasDate && hasAmount;
+
   const previewItems = useMemo<PreviewItem[]>(() => {
     const sampleGrid = grid.slice(0, 6);
     const { rows, unreadable } = readRows(sampleGrid, mapping, { headerRow: 0 });
@@ -98,14 +106,6 @@ export function ImportMapping({
     merged.sort((a, b) => a.line - b.line);
     return merged.slice(0, 5);
   }, [grid, mapping]);
-
-  const numberStyleLabel = mapping.numberStyle === 'vi' ? '1.245.000' : '1,245,000.50';
-  const dateOrderLabel =
-    mapping.dateOrder === 'dmy'
-      ? 'dd/mm/yyyy'
-      : mapping.dateOrder === 'ymd'
-        ? 'yyyy-mm-dd'
-        : 'mm/dd/yyyy';
 
   const renderColumnOptions = () => (
     <>
@@ -120,8 +120,10 @@ export function ImportMapping({
 
   return (
     <div className="fsl-import-mapping flex flex-col gap-5">
+      {error !== null && <InlineError error={ownError(error)} />}
+
       <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+        <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-date" className="text-sm font-semibold text-foreground">
             {t('import.field.date')}
           </Label>
@@ -135,9 +137,9 @@ export function ImportMapping({
           </NativeSelect>
         </div>
 
-        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+        <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-amount-style" className="text-sm font-semibold text-foreground">
-            {t('import.field.amount')}
+            {t('import.field.amountStyle')}
           </Label>
           <NativeSelect
             id="import-map-amount-style"
@@ -151,9 +153,9 @@ export function ImportMapping({
         </div>
 
         {mapping.amountStyle === 'signed' ? (
-          <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <div className="flex flex-col gap-1.5 px-4 py-3">
             <Label htmlFor="import-map-amount" className="text-sm font-semibold text-foreground">
-              {t('import.field.amount')}
+              {t('import.field.amountColumn')}
             </Label>
             <NativeSelect
               id="import-map-amount"
@@ -166,9 +168,9 @@ export function ImportMapping({
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+            <div className="flex flex-col gap-1.5 px-4 py-3">
               <Label htmlFor="import-map-out" className="text-sm font-semibold text-foreground">
-                {t('import.field.out')}
+                {t('import.field.outColumn')}
               </Label>
               <NativeSelect
                 id="import-map-out"
@@ -184,9 +186,9 @@ export function ImportMapping({
                 {renderColumnOptions()}
               </NativeSelect>
             </div>
-            <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+            <div className="flex flex-col gap-1.5 px-4 py-3">
               <Label htmlFor="import-map-in" className="text-sm font-semibold text-foreground">
-                {t('import.field.in')}
+                {t('import.field.inColumn')}
               </Label>
               <NativeSelect
                 id="import-map-in"
@@ -205,7 +207,7 @@ export function ImportMapping({
           </>
         )}
 
-        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+        <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-description" className="text-sm font-semibold text-foreground">
             {t('import.field.description')}
           </Label>
@@ -219,7 +221,7 @@ export function ImportMapping({
           </NativeSelect>
         </div>
 
-        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+        <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-reference" className="text-sm font-semibold text-foreground">
             {t('import.field.reference')}
           </Label>
@@ -233,7 +235,7 @@ export function ImportMapping({
           </NativeSelect>
         </div>
 
-        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+        <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-wallet-mode" className="text-sm font-semibold text-foreground">
             {t('import.field.wallet')}
           </Label>
@@ -253,9 +255,9 @@ export function ImportMapping({
         </div>
 
         {mapping.walletForAll === null && (
-          <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <div className="flex flex-col gap-1.5 px-4 py-3">
             <Label htmlFor="import-map-wallet" className="text-sm font-semibold text-foreground">
-              {t('import.field.wallet')}
+              {t('import.field.walletColumn')}
             </Label>
             <NativeSelect
               id="import-map-wallet"
@@ -269,16 +271,18 @@ export function ImportMapping({
         )}
       </div>
 
-      <details className="flex flex-col gap-2">
-        <summary className="min-h-11 px-1 flex items-center text-sm font-semibold text-muted-foreground cursor-pointer select-none">
-          {t('import.mappingOptionalFold')}
+      <details className="group flex flex-col gap-2">
+        <summary className="min-h-11 px-1 flex items-center justify-between gap-2 text-sm font-semibold text-muted-foreground cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+          <span>{t('import.mappingOptionalFold')}</span>
+          <Icon
+            name="chevronRight"
+            size={16}
+            className="text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none shrink-0"
+          />
         </summary>
         <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
           {OPTIONAL_FIELDS.map((field) => (
-            <div
-              key={field}
-              className="flex items-center justify-between gap-3 min-h-14 px-4 py-2"
-            >
+            <div key={field} className="flex flex-col gap-1.5 px-4 py-3">
               <Label
                 htmlFor={`import-map-${field}`}
                 className="text-sm font-semibold text-foreground"
@@ -347,22 +351,75 @@ export function ImportMapping({
             );
           })}
         </div>
-        <p className="m-0 px-1 text-xs text-muted-foreground">
-          {t('import.mappingDetected', {
-            numberStyle: numberStyleLabel,
-            dateOrder: dateOrderLabel,
-          })}
-        </p>
+
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <div className="flex flex-col gap-1">
+            <Label
+              htmlFor="import-map-number-style"
+              className="px-1 text-xs font-semibold text-muted-foreground"
+            >
+              {t('import.numberStyleLabel')}
+            </Label>
+            <NativeSelect
+              id="import-map-number-style"
+              data-testid="import-map-number-style"
+              value={mapping.numberStyle}
+              onChange={(e) =>
+                onChange({
+                  ...mapping,
+                  numberStyle: e.target.value as ImportMapping['numberStyle'],
+                })
+              }
+            >
+              <NativeSelectOption value="vi">{t('import.numberStyleVi')}</NativeSelectOption>
+              <NativeSelectOption value="en">{t('import.numberStyleEn')}</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label
+              htmlFor="import-map-date-order"
+              className="px-1 text-xs font-semibold text-muted-foreground"
+            >
+              {t('import.dateOrderLabel')}
+            </Label>
+            <NativeSelect
+              id="import-map-date-order"
+              data-testid="import-map-date-order"
+              value={mapping.dateOrder}
+              onChange={(e) =>
+                onChange({
+                  ...mapping,
+                  dateOrder: e.target.value as ImportMapping['dateOrder'],
+                })
+              }
+            >
+              <NativeSelectOption value="dmy">{t('import.dateOrderDmy')}</NativeSelectOption>
+              <NativeSelectOption value="ymd">{t('import.dateOrderYmd')}</NativeSelectOption>
+              <NativeSelectOption value="mdy">{t('import.dateOrderMdy')}</NativeSelectOption>
+            </NativeSelect>
+          </div>
+        </div>
       </section>
 
-      <Button
-        variant="primary"
-        block
-        data-testid="import-map-continue"
-        onClick={onContinue}
-      >
-        {t('common.continue')}
-      </Button>
+      <div className="flex flex-col gap-1.5">
+        {!canContinue && (
+          <p
+            data-testid="import-map-hint"
+            className="m-0 text-center text-xs text-muted-foreground"
+          >
+            {t('import.mappingNeedDateAndAmount')}
+          </p>
+        )}
+        <Button
+          variant="primary"
+          block
+          data-testid="import-map-continue"
+          disabled={!canContinue}
+          onClick={onContinue}
+        >
+          {t('common.continue')}
+        </Button>
+      </div>
     </div>
   );
 }

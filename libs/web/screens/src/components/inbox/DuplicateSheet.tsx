@@ -109,6 +109,7 @@ export function ConflictCompare({
         capture.meta.source,
         t('inbox.sourceRecurring'),
         capture.draft.tags,
+        t('import.source.sheet'),
       )
     : null;
   const sheetMeta = [sheetDateTime, sheetSource].filter(Boolean).join(' · ');

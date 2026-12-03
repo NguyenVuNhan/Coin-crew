@@ -1,6 +1,7 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router';
-import type { ReactNode } from 'react';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
+import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Placeholder } from './screens/Placeholder';
 import { Landing } from './screens/Landing';
 import { MainScreen } from './screens/SpendingBook';
@@ -23,7 +24,6 @@ import { EventDetailScreen } from './screens/EventDetailScreen';
 import { RecurringScreen } from './screens/RecurringScreen';
 import { RuleDetailScreen } from './screens/RuleDetailScreen';
 import { InboxScreen } from './screens/InboxScreen';
-import { ImportScreen } from './screens/ImportScreen';
 import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
 import { AllocSuggestScreen } from './screens/AllocSuggestScreen';
 import { AllocPlansScreen } from './screens/AllocPlansScreen';
@@ -51,6 +51,8 @@ import { UndoSnackbarHost } from './components/UndoSnackbarHost';
 import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
 import { GuestGate } from './components/GuestGate';
+
+const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 
 function TripsRoute() {
   const { search } = useLocation();
@@ -125,7 +127,22 @@ export function App() {
       <Route path="/events/:id" element={<PersonalRoute><EventDetailScreen /></PersonalRoute>} />
 
       <Route path="/inbox" element={<PersonalRoute><InboxScreen /></PersonalRoute>} />
-      <Route path="/inbox/import" element={<PersonalRoute><ImportScreen /></PersonalRoute>} />
+      <Route
+        path="/inbox/import"
+        element={
+          <PersonalRoute>
+            <Suspense
+              fallback={
+                <div className="max-w-[480px] mx-auto p-4">
+                  <SkeletonList rows={4} />
+                </div>
+              }
+            >
+              <ImportScreen />
+            </Suspense>
+          </PersonalRoute>
+        }
+      />
       <Route path="/settings/capture" element={<PersonalRoute><CaptureKeysScreen /></PersonalRoute>} />
       <Route path="/recurring" element={<PersonalRoute><RecurringScreen /></PersonalRoute>} />
       <Route path="/recurring/:id" element={<PersonalRoute><RuleDetailScreen /></PersonalRoute>} />

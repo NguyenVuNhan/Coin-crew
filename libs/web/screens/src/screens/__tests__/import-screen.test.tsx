@@ -325,4 +325,179 @@ describe('ImportScreen', () => {
       expect(screen.getByTestId('location').textContent).toBe('/trips');
     });
   });
+
+  it('groups check questions with counts, folds over 4, and sends { create } when create option is chosen', async () => {
+    const checkHandler = (init?: RequestInit): Response => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as ImportCheckInput;
+      const result: ImportCheckResult = {
+        rows: body.rows.slice(0, 2).map((r) => ({
+          line: r.line,
+          status: 'new',
+          refKey: `sheet:ref:${r.line}`,
+        })),
+        unknown: {
+          wallets: [
+            { name: 'VCB 1111', nameKey: 'VCB 1111', count: 20, suggestedWalletId: null },
+            { name: 'ACB 2222', nameKey: 'ACB 2222', count: 15, suggestedWalletId: null },
+            { name: 'MoMo', nameKey: 'MOMO', count: 10, suggestedWalletId: null },
+            { name: 'Infina', nameKey: 'INFINA', count: 6, suggestedWalletId: null },
+            { name: 'Tikop', nameKey: 'TIKOP', count: 2, suggestedWalletId: null },
+          ],
+          noWalletCount: 0,
+          transferNoDestination: [
+            { fromNameKey: 'INFINA', count: 6, suggestedWalletId: null },
+          ],
+          categories: [
+            { name: 'Other', nameKey: 'OTHER', type: 'expense', count: 5, suggestedCategoryId: null },
+            { name: 'Other', nameKey: 'OTHER', type: 'income', count: 2, suggestedCategoryId: null },
+          ],
+          assets: [],
+        },
+        allowance: { userLeft: 2500, appLeft: 6000 },
+      };
+      return Response.json(result);
+    };
+
+    const api = mockApi(
+      baseApiRoutes({
+        'POST /api/me/personal/imports/check': checkHandler,
+        'POST /api/me/personal/imports': {
+          id: 'imp-created',
+          provider: 'gemini',
+          firstDate: '2026-11-16',
+          lastDate: '2026-11-29',
+          rowCount: 68,
+          sentCount: 0,
+          unreadableCount: 0,
+          status: 'sending',
+          createdAt: '2026-11-29T00:00:00.000Z',
+          waiting: 0,
+          confirmed: 0,
+        },
+        'POST /api/me/personal/imports/imp-created/rows': {
+          sent: 50,
+          skippedSeen: 0,
+          import: {
+            id: 'imp-created',
+            provider: 'gemini',
+            firstDate: '2026-11-16',
+            lastDate: '2026-11-29',
+            rowCount: 68,
+            sentCount: 68,
+            unreadableCount: 0,
+            status: 'done',
+            createdAt: '2026-11-29T00:00:00.000Z',
+            waiting: 68,
+            confirmed: 0,
+          },
+        },
+      }),
+    );
+
+    renderImportVi();
+
+    fireEvent.change(await screen.findByTestId('import-paste'), {
+      target: { value: geminiFixtureCsv },
+    });
+    fireEvent.click(screen.getByTestId('import-read-paste'));
+
+    const walletGroup = await screen.findByTestId('import-group-wallets');
+    expect(walletGroup).toHaveTextContent('Ví · 5');
+    // Folded after first 4 -> Tikop hidden until "Xem thêm 1" clicked
+    expect(screen.queryByTestId('import-question-wallet-TIKOP')).toBeNull();
+    fireEvent.click(screen.getByTestId('import-show-more-wallets'));
+    expect(screen.getByTestId('import-question-wallet-TIKOP')).toBeInTheDocument();
+
+    // Transfer destination uses display name "Infina", not "INFINA"
+    const transferGroup = screen.getByTestId('import-group-transfers');
+    expect(transferGroup).toHaveTextContent('Infina');
+
+    // Category labels include Chi / Thu
+    const categoryGroup = screen.getByTestId('import-group-categories');
+    expect(categoryGroup).toHaveTextContent('Danh mục · 2');
+    expect(categoryGroup).toHaveTextContent('Chi · “Other”');
+    expect(categoryGroup).toHaveTextContent('Thu · “Other”');
+
+    // Choose create option for wallet and expense category
+    fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
+      target: { value: '__create__' },
+    });
+    fireEvent.change(screen.getByTestId('import-question-category-expense-OTHER'), {
+      target: { value: '__create__' },
+    });
+
+    fireEvent.click(screen.getByTestId('import-send'));
+
+    await waitFor(() => {
+      const rowsCalls = api.calls.filter(
+        (c) => c.method === 'POST' && c.path === '/api/me/personal/imports/imp-created/rows',
+      );
+      expect(rowsCalls.length).toBeGreaterThan(0);
+      const firstBody = rowsCalls[0]!.body as {
+        answers?: {
+          wallets?: Record<string, unknown>;
+          categories?: Record<string, unknown>;
+        };
+      };
+      expect(firstBody.answers?.wallets?.['VCB 1111']).toEqual({
+        create: { name: 'VCB 1111' },
+      });
+      expect(firstBody.answers?.categories?.['expense:OTHER']).toEqual({
+        create: { name: 'Other', type: 'expense' },
+      });
+    });
+  });
+
+  it('disables Continue on mapping screen until date and amount are chosen', async () => {
+    mockApi(
+      baseApiRoutes({
+        'GET /api/me/personal/imports/mapping/col%20a%7Ccol%20b': { mapping: null },
+      }),
+    );
+
+    renderImportVi();
+
+    fireEvent.change(await screen.findByTestId('import-paste'), {
+      target: { value: 'Col A\tCol B\nfoo\tbar' },
+    });
+    fireEvent.click(screen.getByTestId('import-read-paste'));
+
+    const continueBtn = (await screen.findByTestId('import-map-continue')) as HTMLButtonElement;
+    expect(continueBtn.disabled).toBe(true);
+    expect(screen.getByTestId('import-map-hint')).toHaveTextContent('Chọn cột Ngày và Số tiền');
+
+    // Picking only date still keeps Continue disabled
+    fireEvent.change(screen.getByTestId('import-map-field-date'), { target: { value: '0' } });
+    expect(continueBtn.disabled).toBe(true);
+
+    // Picking amount enables Continue
+    fireEvent.change(screen.getByTestId('import-map-field-amount'), { target: { value: '1' } });
+    expect(continueBtn.disabled).toBe(false);
+    expect(screen.queryByTestId('import-map-hint')).toBeNull();
+  });
+
+  it('shows error toast when clipboard and execCommand fallback both fail', async () => {
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      clipboard: {
+        writeText: vi.fn().mockRejectedValue(new Error('denied')),
+      },
+    });
+    const origExecCommand = document.execCommand;
+    document.execCommand = vi.fn().mockReturnValue(false);
+
+    try {
+      mockApi(baseApiRoutes());
+      renderImportVi();
+
+      const copyBtn = await screen.findByTestId('import-copy-instruction');
+      fireEvent.click(copyBtn);
+
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent('Không sao chép được');
+      });
+    } finally {
+      document.execCommand = origExecCommand;
+    }
+  });
 });

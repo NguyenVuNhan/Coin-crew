@@ -46,6 +46,7 @@ export function formatInboxSource(
   source: string | null | undefined,
   recurringLabel: string,
   tags?: readonly string[] | null,
+  sheetLabel = 'Sheet',
 ): string {
   if (!source) return recurringLabel;
   switch (source) {
@@ -54,7 +55,7 @@ export function formatInboxSource(
     case 'google_wallet':
       return 'Google Wallet';
     case 'sheet':
-      return tags?.includes('gemini') ? 'Gemini' : 'Sheet';
+      return tags?.includes('gemini') ? 'Gemini' : sheetLabel;
     case 'shortcut':
       return 'Shortcut';
     default:
@@ -156,6 +157,7 @@ export function InboxRow({
       capture.meta.source,
       t('inbox.sourceRecurring'),
       capture.draft.tags,
+      t('import.source.sheet'),
     );
     amount = capture.draft.amount;
     currency = (capture.draft.currency ?? wallet?.currency ?? 'VND') as CurrencyCode;
@@ -218,7 +220,7 @@ export function InboxRow({
   );
   const flags = capture?.flags ?? [];
   const ageDays = itemAgeDays(item, todayYmd ?? vnDate(new Date()));
-  const hasWarningState = flags.length > 0 || isForeign || needsAmount || ageDays > 3;
+  const hasWarningState = flags.length > 0 || isForeign || needsAmount;
 
   const quickConfirmable = canQuickConfirm(item, walletsById);
   const actions: RowAction[] = selectMode
@@ -331,6 +333,7 @@ export function InboxRow({
           {fine && !selectMode && (
             <span
               data-testid={`inbox-row-tick-${item.id}`}
+              role="img"
               aria-label={t('inbox.looksFine')}
               title={t('inbox.looksFine')}
               className="fsl-inbox-row__tick text-success shrink-0 inline-flex items-center"
@@ -376,7 +379,7 @@ export function InboxRow({
           {needsAmount && <Pill tone="warning">{t('inbox.flagNeedsAmount')}</Pill>}
           {isUnfamiliar && <Pill tone="neutral">{t('inbox.flagUnfamiliar')}</Pill>}
           {ageDays > 3 && (
-            <Pill tone="warning" data-testid={`inbox-row-age-${item.id}`}>
+            <Pill tone="neutral" data-testid={`inbox-row-age-${item.id}`}>
               {t('inbox.waitingDays', { days: ageDays })}
             </Pill>
           )}
