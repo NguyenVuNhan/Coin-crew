@@ -11,6 +11,10 @@ export interface SheetProps {
   dismissible?: boolean;
   /** Where focus goes on close instead of the opener. */
   finalFocusRef?: RefObject<HTMLElement | null>;
+  /** Pinned bottom bar rendered after the scrolling body. */
+  footer?: ReactNode;
+  /** Focus the first text field when the sheet opens. */
+  autoFocusField?: boolean;
 }
 
 export function Sheet({
@@ -21,6 +25,8 @@ export function Sheet({
   className = '',
   dismissible = true,
   finalFocusRef,
+  footer,
+  autoFocusField,
 }: SheetProps) {
   return (
     <ResponsiveSheet
@@ -32,6 +38,8 @@ export function Sheet({
       dismissible={dismissible && typeof onClose === 'function'}
       className={cn('fsl-sheet', className)}
       finalFocusRef={finalFocusRef}
+      footer={footer}
+      autoFocusField={autoFocusField}
     >
       {children}
     </ResponsiveSheet>

@@ -1,10 +1,11 @@
-import type { JSX, ReactNode, RefObject } from "react"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import type { CSSProperties, JSX, ReactNode, RefObject } from "react"
+import { useRef, useSyncExternalStore } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "./button"
 import { Dialog, DialogContent, DialogTitle } from "./dialog"
 import { Drawer, DrawerContent, DrawerTitle } from "./drawer"
 import { useT } from "@cc/web-i18n"
+import { useKeyboard } from "@cc/web-util/useKeyboard"
 import { XIcon } from "lucide-react"
 
 export interface ResponsiveSheetProps {
@@ -14,11 +15,17 @@ export interface ResponsiveSheetProps {
   dismissible?: boolean /* default true */
   className?: string
   children: ReactNode
+  /** Pinned bottom bar rendered after the scrolling body. */
+  footer?: ReactNode
+  /** Focus the first text field when the sheet opens. */
+  autoFocusField?: boolean
   /** Where focus goes when the sheet closes, when not back to the opener (e.g. the next field after a pick). */
   finalFocusRef?: RefObject<HTMLElement | null>
 }
 
-const MEDIA_QUERY = "(min-width: 640px)"
+const MEDIA_QUERY = "(min-width: 640px) and (min-height: 500px)"
+const AUTO_FOCUS_FIELD_SELECTOR =
+  'input:not([type=hidden]):not([disabled]), textarea:not([disabled]), [contenteditable="true"]'
 
 function subscribe(callback: () => void) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -42,48 +49,7 @@ function getServerSnapshot(): boolean {
   return true
 }
 
-/** A keyboard shrinks the visual viewport by far more than browser chrome (a bottom address bar is ~60-80px). */
-const KEYBOARD_MIN_PX = 150
-
-/**
- * Tracks the on-screen keyboard for an open phone drawer and undoes vaul's keyboard sizing once it closes.
- * vaul (1.1.2, repositionInputs) sets an inline height/bottom while the keyboard is up, then on close
- * puts back the height it saw at the first keyboard, so the drawer stops following its content.
- */
-function useDrawerKeyboard(active: boolean, contentRef: RefObject<HTMLElement | null>): boolean {
-  const [keyboardOpen, setKeyboardOpen] = useState(false)
-  useEffect(() => {
-    const vv = typeof window === "undefined" ? undefined : window.visualViewport
-    if (!active || !vv) return
-    let frame = 0
-    const onResize = () => {
-      const el = document.activeElement
-      const typing =
-        el instanceof HTMLTextAreaElement ||
-        (el instanceof HTMLElement && el.isContentEditable) ||
-        (el instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit", "reset", "file", "range", "color"].includes(el.type))
-      const isOpen = typing && window.innerHeight - vv.height > KEYBOARD_MIN_PX
-      setKeyboardOpen(isOpen)
-      if (isOpen) return
-      // Run after vaul's own resize handler has written its stale height.
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const el = contentRef.current
-        if (!el) return
-        el.style.height = ""
-        el.style.bottom = ""
-      })
-    }
-    vv.addEventListener("resize", onResize)
-    return () => {
-      vv.removeEventListener("resize", onResize)
-      cancelAnimationFrame(frame)
-      setKeyboardOpen(false)
-    }
-  }, [active, contentRef])
-  return keyboardOpen
-}
-
+/** Whether the viewport is wide and tall enough for a dialog. */
 export function useMinWidth640(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
@@ -95,12 +61,23 @@ export function ResponsiveSheet({
   dismissible = true,
   className,
   children,
+  footer,
+  autoFocusField = false,
   finalFocusRef,
 }: ResponsiveSheetProps): JSX.Element {
-  const isWide = useMinWidth640()
+  const liveIsWide = useMinWidth640()
+  const lockedIsWideRef = useRef<boolean | null>(null)
+  if (open) {
+    if (lockedIsWideRef.current === null) {
+      lockedIsWideRef.current = liveIsWide
+    }
+  } else {
+    lockedIsWideRef.current = null
+  }
+  const isWide = lockedIsWideRef.current ?? liveIsWide
   const t = useT()
-  const drawerRef = useRef<HTMLDivElement | null>(null)
-  const keyboardOpen = useDrawerKeyboard(open && !isWide, drawerRef)
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const keyboard = useKeyboard(open && !isWide)
   // Radix returns focus only to its own Trigger; these sheets open from app buttons, so remember the opener ourselves.
   const openerRef = useRef<HTMLElement | null>(null)
   if (open && openerRef.current === null && typeof document !== "undefined") {
@@ -112,19 +89,29 @@ export function ResponsiveSheet({
     target?.focus()
     openerRef.current = null
   }
+  const handleOpenAutoFocus = (e: Event) => {
+    const container =
+      contentRef.current ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
+    const field = container?.querySelector<HTMLElement>(AUTO_FOCUS_FIELD_SELECTOR)
+    if (!field) return
+    e.preventDefault()
+    field.focus()
+  }
 
   if (isWide) {
     return (
       <Dialog open={open} onOpenChange={dismissible ? onOpenChange : () => {}}>
         <DialogContent
+          ref={contentRef}
           showCloseButton={false}
           aria-describedby={undefined}
           className={cn("flex max-h-[85dvh] flex-col sm:max-w-md", className)}
           onEscapeKeyDown={dismissible ? undefined : (e) => e.preventDefault()}
           onInteractOutside={dismissible ? undefined : (e) => e.preventDefault()}
+          {...(autoFocusField ? { onOpenAutoFocus: handleOpenAutoFocus } : {})}
           onCloseAutoFocus={returnFocus}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex shrink-0 items-center justify-between gap-2">
             <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
             {dismissible && (
               <Button
@@ -139,28 +126,60 @@ export function ResponsiveSheet({
           </div>
           {/* pb-1/-mb-1: room for a pressed button's 1px drop and its focus ring, so a bottom button never makes the body scroll. */}
           {/* Thin scrollbar on a clear track, so it doesn't sit as a grey bar against the card's rounded corner. */}
-          <div className="-mx-6 -mb-1 min-h-0 overflow-y-auto px-6 pb-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]">{children}</div>
+          <div className="-mx-6 -mb-1 min-h-0 flex-1 overflow-y-auto px-6 pb-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]">
+            {children}
+          </div>
+          {footer && <div className="fsl-sheet__footer shrink-0 pt-2">{footer}</div>}
         </DialogContent>
       </Dialog>
     )
   }
+
+  const available =
+    keyboard.open && typeof window !== "undefined"
+      ? window.innerHeight - keyboard.inset - keyboard.viewportTop
+      : Infinity
+  const compact = keyboard.open && available < 360
+
+  const expandedStyle: CSSProperties | undefined = keyboard.open
+    ? {
+        top: `calc(env(safe-area-inset-top, 0px) + ${keyboard.viewportTop + 8}px)`,
+        bottom: `${keyboard.inset}px`,
+        maxHeight: "none",
+        marginTop: 0,
+      }
+    : undefined
 
   return (
     <Drawer
       open={open}
       onOpenChange={dismissible ? onOpenChange : () => {}}
       dismissible={dismissible}
+      repositionInputs={false}
       autoFocus
     >
       <DrawerContent
-        ref={drawerRef}
+        ref={contentRef}
         aria-describedby={undefined}
-        data-keyboard-open={keyboardOpen ? "" : undefined}
-        // With the keyboard up the card sits flush on it: no inset strip of scrim, no rounded bottom.
-        className={cn(keyboardOpen && "pb-0 before:bottom-0 before:rounded-b-none", className)}
+        data-keyboard-open={keyboard.open ? "" : undefined}
+        data-expanded={keyboard.open ? "" : undefined}
+        data-compact={compact ? "" : undefined}
+        style={expandedStyle}
+        // With the keyboard up the card expands to fill the space above it: 8px strip at top, flush on the keyboard.
+        className={cn(
+          keyboard.open &&
+            "pb-0 before:inset-x-0 before:top-0 before:bottom-0 before:rounded-b-none",
+          className,
+        )}
+        {...(autoFocusField ? { onOpenAutoFocus: handleOpenAutoFocus } : {})}
         onCloseAutoFocus={returnFocus}
       >
-        <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
+        <div
+          className={cn(
+            "flex shrink-0 items-center justify-between gap-2 px-4",
+            compact ? "pt-2 pb-1" : "pt-4 pb-2",
+          )}
+        >
           <DrawerTitle className="text-lg font-semibold">{title}</DrawerTitle>
           {dismissible && (
             <Button
@@ -173,8 +192,25 @@ export function ResponsiveSheet({
             </Button>
           )}
         </div>
-        {/* scroll-pb: a field the browser scrolls into view stays clear of a pinned save bar. */}
-        <div className="px-4 pb-6 overflow-y-auto scroll-pb-24 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]">{children}</div>
+        <div
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto px-4 scroll-pb-4 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]",
+            footer && !compact ? "pb-2" : "pb-6",
+          )}
+        >
+          {children}
+          {footer && compact && <div className="fsl-sheet__footer pt-3">{footer}</div>}
+        </div>
+        {footer && !compact && (
+          <div
+            className={cn(
+              "fsl-sheet__footer relative shrink-0 px-4 pt-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:h-4 before:bg-linear-to-t before:from-popover before:to-transparent",
+              keyboard.open ? "pb-3" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]",
+            )}
+          >
+            {footer}
+          </div>
+        )}
       </DrawerContent>
     </Drawer>
   )
