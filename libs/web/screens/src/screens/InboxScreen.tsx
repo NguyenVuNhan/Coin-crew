@@ -626,21 +626,30 @@ export function InboxScreen(): JSX.Element {
 
   const listColumn = (
     <div className="flex flex-col gap-5 min-w-0">
-      <div className="flex items-center justify-between gap-2 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <span
           data-testid="inbox-summary"
           className="text-sm text-muted-foreground tabular-nums"
         >
           {summaryLine}
         </span>
-        <Link
-          to="/recurring"
-          data-testid="inbox-recurring-link"
-          className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-2 -my-2 -mr-2 no-underline"
-        >
-          <span>{t('inbox.recurringLink')}</span>
-          <Icon name="chevronRight" size={16} />
-        </Link>
+        <div className="flex items-center gap-1 -my-2 -mr-2">
+          <Link
+            to="/inbox/import"
+            data-testid="inbox-import-link"
+            className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-2 no-underline"
+          >
+            <span>{t('import.entryAction')}</span>
+          </Link>
+          <Link
+            to="/recurring"
+            data-testid="inbox-recurring-link"
+            className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-2 no-underline"
+          >
+            <span>{t('inbox.recurringLink')}</span>
+            <Icon name="chevronRight" size={16} />
+          </Link>
+        </div>
       </div>
 
       {actionError !== null && <InlineError error={actionError} />}
@@ -960,14 +969,24 @@ export function InboxScreen(): JSX.Element {
             title={t('inbox.emptyTitle')}
             body={t('inbox.emptyBody')}
             action={
-              <Button
-                variant="primary"
-                block
-                href="/settings/capture"
-                data-testid="inbox-empty-settings"
-              >
-                {t('inbox.emptyAction')}
-              </Button>
+              <div className="flex flex-col gap-2 w-full">
+                <Button
+                  variant="primary"
+                  block
+                  href="/settings/capture"
+                  data-testid="inbox-empty-settings"
+                >
+                  {t('inbox.emptyAction')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  block
+                  href="/inbox/import"
+                  data-testid="inbox-import-link"
+                >
+                  {t('import.entryAction')}
+                </Button>
+              </div>
             }
           />
         ) : showCardMode ? (

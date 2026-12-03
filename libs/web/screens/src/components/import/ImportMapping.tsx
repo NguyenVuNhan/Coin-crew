@@ -1,0 +1,376 @@
+import { useMemo, type JSX } from 'react';
+import {
+  formatMoney,
+  readRows,
+  type CurrencyCode,
+  type ImportField,
+  type ImportMapping,
+  type ImportRow,
+  type ImportUnreadable,
+  type WalletDetailView,
+} from '@cc/core';
+import { useT } from '@cc/web-i18n';
+import type { SheetCell } from '@cc/web-util/readSheetFile';
+import { Button } from '@cc/web-ui/components/Button';
+import { Pill } from '@cc/web-ui/components/Pill';
+import { formatDayMonth } from '../../lib/scheduleWords';
+
+export interface ImportMappingProps {
+  grid: SheetCell[][];
+  headers: string[];
+  mapping: ImportMapping;
+  wallets: WalletDetailView[];
+  onChange: (next: ImportMapping) => void;
+  onContinue: () => void;
+}
+
+const OPTIONAL_FIELDS: readonly ImportField[] = [
+  'time',
+  'type',
+  'currency',
+  'to_wallet',
+  'category',
+  'asset',
+  'quantity',
+];
+
+const SELECT_CLASS =
+  'min-h-11 max-w-[200px] rounded-full border border-input bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+type PreviewItem =
+  | { kind: 'row'; line: number; row: ImportRow }
+  | { kind: 'unreadable'; line: number; unreadable: ImportUnreadable };
+
+export function ImportMapping({
+  grid,
+  headers,
+  mapping,
+  wallets,
+  onChange,
+  onContinue,
+}: ImportMappingProps): JSX.Element {
+  const t = useT();
+  const activeWallets = useMemo(() => wallets.filter((w) => !w.archived), [wallets]);
+
+  const setColumn = (field: ImportField, value: string) => {
+    const nextCols = { ...mapping.columns };
+    if (value === '') {
+      delete nextCols[field];
+    } else {
+      nextCols[field] = Number(value);
+    }
+    onChange({ ...mapping, columns: nextCols });
+  };
+
+  const setAmountStyle = (style: 'signed' | 'in_out') => {
+    if (style === mapping.amountStyle) return;
+    const next: ImportMapping = { ...mapping, amountStyle: style };
+    if (style === 'signed') {
+      delete next.inColumn;
+      delete next.outColumn;
+    } else {
+      const nextCols = { ...next.columns };
+      delete nextCols.amount;
+      next.columns = nextCols;
+    }
+    onChange(next);
+  };
+
+  const setWalletMode = (value: string) => {
+    if (value === '__by_column__') {
+      onChange({ ...mapping, walletForAll: null });
+    } else {
+      const nextCols = { ...mapping.columns };
+      delete nextCols.wallet;
+      onChange({ ...mapping, columns: nextCols, walletForAll: value });
+    }
+  };
+
+  const previewItems = useMemo<PreviewItem[]>(() => {
+    const sampleGrid = grid.slice(0, 6);
+    const { rows, unreadable } = readRows(sampleGrid, mapping, { headerRow: 0 });
+    const merged: PreviewItem[] = [
+      ...rows.map((row) => ({ kind: 'row' as const, line: row.line, row })),
+      ...unreadable.map((u) => ({ kind: 'unreadable' as const, line: u.line, unreadable: u })),
+    ];
+    merged.sort((a, b) => a.line - b.line);
+    return merged.slice(0, 5);
+  }, [grid, mapping]);
+
+  const numberStyleLabel = mapping.numberStyle === 'vi' ? '1.245.000' : '1,245,000.50';
+  const dateOrderLabel =
+    mapping.dateOrder === 'dmy'
+      ? 'dd/mm/yyyy'
+      : mapping.dateOrder === 'ymd'
+        ? 'yyyy-mm-dd'
+        : 'mm/dd/yyyy';
+
+  const renderColumnOptions = () => (
+    <>
+      <option value="">{t('import.noColumn')}</option>
+      {headers.map((h, idx) => (
+        <option key={idx} value={String(idx)}>
+          {h || `#${idx + 1}`}
+        </option>
+      ))}
+    </>
+  );
+
+  return (
+    <div className="fsl-import-mapping flex flex-col gap-5">
+      <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <label htmlFor="import-map-date" className="text-sm font-semibold text-foreground">
+            {t('import.field.date')}
+          </label>
+          <select
+            id="import-map-date"
+            data-testid="import-map-field-date"
+            className={SELECT_CLASS}
+            value={mapping.columns.date !== undefined ? String(mapping.columns.date) : ''}
+            onChange={(e) => setColumn('date', e.target.value)}
+          >
+            {renderColumnOptions()}
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <label htmlFor="import-map-amount-style" className="text-sm font-semibold text-foreground">
+            {t('import.field.amount')}
+          </label>
+          <select
+            id="import-map-amount-style"
+            data-testid="import-map-amount-style"
+            className={SELECT_CLASS}
+            value={mapping.amountStyle}
+            onChange={(e) => setAmountStyle(e.target.value as 'signed' | 'in_out')}
+          >
+            <option value="signed">{t('import.amountStyleSigned')}</option>
+            <option value="in_out">{t('import.amountStyleInOut')}</option>
+          </select>
+        </div>
+
+        {mapping.amountStyle === 'signed' ? (
+          <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+            <label htmlFor="import-map-amount" className="text-sm font-semibold text-foreground">
+              {t('import.field.amount')}
+            </label>
+            <select
+              id="import-map-amount"
+              data-testid="import-map-field-amount"
+              className={SELECT_CLASS}
+              value={mapping.columns.amount !== undefined ? String(mapping.columns.amount) : ''}
+              onChange={(e) => setColumn('amount', e.target.value)}
+            >
+              {renderColumnOptions()}
+            </select>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+              <label htmlFor="import-map-out" className="text-sm font-semibold text-foreground">
+                {t('import.field.out')}
+              </label>
+              <select
+                id="import-map-out"
+                data-testid="import-map-field-out"
+                className={SELECT_CLASS}
+                value={mapping.outColumn !== undefined ? String(mapping.outColumn) : ''}
+                onChange={(e) =>
+                  onChange({
+                    ...mapping,
+                    outColumn: e.target.value === '' ? undefined : Number(e.target.value),
+                  })
+                }
+              >
+                {renderColumnOptions()}
+              </select>
+            </div>
+            <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+              <label htmlFor="import-map-in" className="text-sm font-semibold text-foreground">
+                {t('import.field.in')}
+              </label>
+              <select
+                id="import-map-in"
+                data-testid="import-map-field-in"
+                className={SELECT_CLASS}
+                value={mapping.inColumn !== undefined ? String(mapping.inColumn) : ''}
+                onChange={(e) =>
+                  onChange({
+                    ...mapping,
+                    inColumn: e.target.value === '' ? undefined : Number(e.target.value),
+                  })
+                }
+              >
+                {renderColumnOptions()}
+              </select>
+            </div>
+          </>
+        )}
+
+        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <label htmlFor="import-map-description" className="text-sm font-semibold text-foreground">
+            {t('import.field.description')}
+          </label>
+          <select
+            id="import-map-description"
+            data-testid="import-map-field-description"
+            className={SELECT_CLASS}
+            value={mapping.columns.description !== undefined ? String(mapping.columns.description) : ''}
+            onChange={(e) => setColumn('description', e.target.value)}
+          >
+            {renderColumnOptions()}
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <label htmlFor="import-map-reference" className="text-sm font-semibold text-foreground">
+            {t('import.field.reference')}
+          </label>
+          <select
+            id="import-map-reference"
+            data-testid="import-map-field-reference"
+            className={SELECT_CLASS}
+            value={mapping.columns.reference !== undefined ? String(mapping.columns.reference) : ''}
+            onChange={(e) => setColumn('reference', e.target.value)}
+          >
+            {renderColumnOptions()}
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+          <label htmlFor="import-map-wallet-mode" className="text-sm font-semibold text-foreground">
+            {t('import.field.wallet')}
+          </label>
+          <select
+            id="import-map-wallet-mode"
+            data-testid="import-map-wallet-mode"
+            className={SELECT_CLASS}
+            value={mapping.walletForAll ?? '__by_column__'}
+            onChange={(e) => setWalletMode(e.target.value)}
+          >
+            <option value="__by_column__">{t('import.walletByColumn')}</option>
+            {activeWallets.map((w) => (
+              <option key={w.id} value={w.name}>
+                {t('import.walletAllOption', { wallet: w.name })}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {mapping.walletForAll === null && (
+          <div className="flex items-center justify-between gap-3 min-h-14 px-4 py-2">
+            <label htmlFor="import-map-wallet" className="text-sm font-semibold text-foreground">
+              {t('import.field.wallet')}
+            </label>
+            <select
+              id="import-map-wallet"
+              data-testid="import-map-field-wallet"
+              className={SELECT_CLASS}
+              value={mapping.columns.wallet !== undefined ? String(mapping.columns.wallet) : ''}
+              onChange={(e) => setColumn('wallet', e.target.value)}
+            >
+              {renderColumnOptions()}
+            </select>
+          </div>
+        )}
+      </div>
+
+      <details className="flex flex-col gap-2">
+        <summary className="min-h-11 px-1 flex items-center text-sm font-semibold text-muted-foreground cursor-pointer select-none">
+          {t('import.mappingOptionalFold')}
+        </summary>
+        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          {OPTIONAL_FIELDS.map((field) => (
+            <div
+              key={field}
+              className="flex items-center justify-between gap-3 min-h-14 px-4 py-2"
+            >
+              <label
+                htmlFor={`import-map-${field}`}
+                className="text-sm font-semibold text-foreground"
+              >
+                {t(`import.field.${field}`)}
+              </label>
+              <select
+                id={`import-map-${field}`}
+                data-testid={`import-map-field-${field}`}
+                className={SELECT_CLASS}
+                value={mapping.columns[field] !== undefined ? String(mapping.columns[field]) : ''}
+                onChange={(e) => setColumn(field, e.target.value)}
+              >
+                {renderColumnOptions()}
+              </select>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+          {t('import.mappingPreview', { count: previewItems.length })}
+        </h2>
+        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          {previewItems.map((item) => {
+            if (item.kind === 'row') {
+              const { row } = item;
+              const isIncome = row.type === 'income';
+              const isExpense = row.type === 'expense';
+              const amountClass = isIncome
+                ? 'text-success'
+                : isExpense
+                  ? 'text-danger'
+                  : 'text-foreground';
+              const sign = isIncome ? '+' : isExpense ? '\u2212' : '';
+              return (
+                <div
+                  key={item.line}
+                  data-testid="import-map-preview-row"
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                >
+                  <span className="truncate text-foreground">
+                    {formatDayMonth(row.date)}
+                    {row.description ? ` · ${row.description}` : ''}
+                  </span>
+                  <span className={`font-semibold tabular-nums shrink-0 ${amountClass}`}>
+                    {sign}
+                    {formatMoney(row.amount, row.currency as CurrencyCode)}
+                  </span>
+                </div>
+              );
+            }
+
+            const { unreadable } = item;
+            return (
+              <div
+                key={item.line}
+                data-testid="import-map-preview-row"
+                className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+              >
+                <span className="truncate text-muted-foreground">{unreadable.text}</span>
+                <Pill tone="warning" className="shrink-0">
+                  {t(`import.reason.${unreadable.reason}`, { value: unreadable.value ?? '' })}
+                </Pill>
+              </div>
+            );
+          })}
+        </div>
+        <p className="m-0 px-1 text-xs text-muted-foreground">
+          {t('import.mappingDetected', {
+            numberStyle: numberStyleLabel,
+            dateOrder: dateOrderLabel,
+          })}
+        </p>
+      </section>
+
+      <Button
+        variant="primary"
+        block
+        data-testid="import-map-continue"
+        onClick={onContinue}
+      >
+        {t('common.continue')}
+      </Button>
+    </div>
+  );
+}

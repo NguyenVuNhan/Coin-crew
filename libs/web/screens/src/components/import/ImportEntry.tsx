@@ -1,0 +1,180 @@
+import { useState, type JSX } from 'react';
+import { Link } from 'react-router';
+import { GEMINI_INSTRUCTION, TEMPLATE_HEADERS, type ImportView } from '@cc/core';
+import { useT } from '@cc/web-i18n';
+import { Button } from '@cc/web-ui/components/Button';
+import { Icon } from '@cc/web-ui/components/icons';
+import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
+import { Pill } from '@cc/web-ui/components/Pill';
+import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { formatDayMonth } from '../../lib/scheduleWords';
+
+export interface ImportEntryProps {
+  imports: ImportView[];
+  readingFile: boolean;
+  readError: string | null;
+  onPickFile: () => void;
+  onReadPaste: (text: string) => void;
+  onCopyInstruction: () => void;
+}
+
+function formatDateRange(firstDate: string | null, lastDate: string | null): string | null {
+  if (!firstDate && !lastDate) return null;
+  if (firstDate && lastDate && firstDate !== lastDate) {
+    return `${formatDayMonth(firstDate)}–${formatDayMonth(lastDate)}`;
+  }
+  return formatDayMonth(firstDate ?? lastDate!);
+}
+
+function statusTone(status: ImportView['status']): 'neutral' | 'success' | 'warning' {
+  if (status === 'done') return 'success';
+  if (status === 'sending' || status === 'undoing') return 'warning';
+  return 'neutral';
+}
+
+export function ImportEntry({
+  imports,
+  readingFile,
+  readError,
+  onPickFile,
+  onReadPaste,
+  onCopyInstruction,
+}: ImportEntryProps): JSX.Element {
+  const t = useT();
+  const [pasteText, setPasteText] = useState('');
+  const hasPreviousImports = imports.length > 0;
+
+  return (
+    <div className="fsl-import-entry flex flex-col gap-5">
+      {readError !== null && <InlineError error={ownError(readError)} />}
+
+      {readingFile ? (
+        <SkeletonList rows={3} />
+      ) : (
+        <section className="rounded-xl bg-card p-5 flex flex-col items-center text-center gap-3">
+          <span
+            aria-hidden="true"
+            className="size-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center"
+          >
+            <Icon name="download" size={22} />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h2 className="m-0 text-base font-semibold text-foreground">
+              {t('import.pickFile')}
+            </h2>
+            <p className="m-0 text-sm text-muted-foreground">
+              {t('import.localOnlyNote')}
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            block
+            data-testid="import-pick-file"
+            onClick={onPickFile}
+          >
+            {t('import.pickFile')}
+          </Button>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <textarea
+          data-testid="import-paste"
+          value={pasteText}
+          onChange={(e) => setPasteText(e.target.value)}
+          placeholder={t('import.pastePlaceholder')}
+          rows={4}
+          className="w-full min-h-24 rounded-xl border border-input bg-card px-3 py-3 text-base text-foreground placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+        />
+        <Button
+          variant="secondary"
+          block
+          data-testid="import-read-paste"
+          disabled={readingFile || pasteText.trim().length === 0}
+          onClick={() => onReadPaste(pasteText)}
+        >
+          {t('import.readPaste')}
+        </Button>
+      </section>
+
+      <details
+        open={!hasPreviousImports}
+        className="fsl-import-gemini flex flex-col gap-2"
+      >
+        <summary className="min-h-11 px-1 flex items-center justify-between text-sm font-semibold text-muted-foreground cursor-pointer select-none">
+          <span>{t('import.geminiFold')}</span>
+        </summary>
+        <div className="rounded-xl bg-card p-4 flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-muted-foreground">
+              {t('import.templateColumnsLabel')}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {TEMPLATE_HEADERS.map((col) => (
+                <code
+                  key={col}
+                  className="rounded-md bg-muted px-2 py-0.5 text-xs text-foreground"
+                >
+                  {col}
+                </code>
+              ))}
+            </div>
+          </div>
+          <pre className="m-0 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs text-foreground font-sans leading-relaxed">
+            {GEMINI_INSTRUCTION}
+          </pre>
+          <Button
+            variant="primary"
+            block
+            data-testid="import-copy-instruction"
+            onClick={onCopyInstruction}
+          >
+            <Icon name="copy" size={16} />
+            <span>{t('import.copyInstruction')}</span>
+          </Button>
+        </div>
+      </details>
+
+      {hasPreviousImports && (
+        <details className="fsl-import-history flex flex-col gap-2">
+          <summary className="min-h-11 px-1 flex items-center justify-between text-sm font-semibold text-muted-foreground cursor-pointer select-none">
+            <span>{t('import.previousImports', { count: imports.length })}</span>
+          </summary>
+          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+            {imports.map((imp) => {
+              const range = formatDateRange(imp.firstDate, imp.lastDate);
+              const providerLabel =
+                imp.provider === 'gemini'
+                  ? t('import.source.gemini')
+                  : t('import.source.sheet');
+              const title = range ? `${providerLabel} · ${range}` : providerLabel;
+              const count = imp.sentCount > 0 ? imp.sentCount : imp.rowCount;
+
+              return (
+                <Link
+                  key={imp.id}
+                  to={`/inbox?import=${encodeURIComponent(imp.id)}`}
+                  data-testid={`import-history-${imp.id}`}
+                  className="flex items-center justify-between gap-3 min-h-14 px-4 py-3 text-foreground no-underline hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-sm font-semibold truncate">{title}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {t('import.groupCount', { count })}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Pill tone={statusTone(imp.status)}>
+                      {t(`import.status.${imp.status}`)}
+                    </Pill>
+                    <Icon name="chevronRight" size={16} className="text-muted-foreground" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
