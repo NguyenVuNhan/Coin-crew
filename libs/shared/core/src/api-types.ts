@@ -1639,3 +1639,58 @@ export interface ImportMapping {
   dateOrder: DateOrder;
   walletForAll: string | null;
 }
+
+export interface ImportCheckInput {
+  provider: 'gemini' | 'sheet';
+  headerFingerprint: string;
+  rows: ImportRow[];
+}
+
+export interface ImportCheckRowResult {
+  line: number;
+  status: 'new' | 'seen' | 'duplicate' | 'in_file_repeat';
+  refKey: string;
+  duplicateOf?: {
+    kind: DupCandidate['kind'];
+    id: string;
+    conflict: boolean;
+  };
+}
+
+export interface ImportCheckResult {
+  rows: ImportCheckRowResult[];
+  unknown: {
+    wallets: {
+      name: string;
+      nameKey: string;
+      count: number;
+      suggestedWalletId: string | null;
+    }[];
+    noWalletCount: number;
+    transferNoDestination: {
+      fromNameKey: string;
+      count: number;
+      suggestedWalletId: string | null;
+    }[];
+    categories: {
+      name: string;
+      nameKey: string;
+      type: 'expense' | 'income';
+      count: number;
+      suggestedCategoryId: string | null;
+    }[];
+    assets: {
+      name: string;
+      count: number;
+      suggestedAssetId: string | null;
+    }[];
+  };
+  allowance: {
+    userLeft: number;
+    appLeft: number;
+  };
+}
+
+export interface ImportMappingResponse {
+  mapping: ImportMapping | null;
+}
