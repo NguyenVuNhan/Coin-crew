@@ -132,6 +132,7 @@ export function CurrencyRateSheet({
   const rateId = useId();
   const vndId = useId();
   const vndHintId = useId();
+  const formId = useId();
 
   const isVndTarget = targetCurrency === 'VND';
   const includeEnumerableTargetTotal = rateProvider !== undefined || !isVndTarget;
@@ -542,7 +543,21 @@ export function CurrencyRateSheet({
           : null;
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} className="fsl-currency-rate-sheet">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      className="fsl-currency-rate-sheet"
+      footer={
+        showRate ? (
+          <div className="fsl-currency-rate__footer">
+            <Button variant="primary" block type="submit" form={formId} disabled={!canApply}>
+              {t('fx.apply')}
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
       {!showRate ? (
         <div className="flex flex-col gap-2">
           {pinnedCodes.length === 0 && (
@@ -560,6 +575,7 @@ export function CurrencyRateSheet({
         </div>
       ) : (
         <form
+          id={formId}
           className="fsl-currency-rate flex flex-col gap-4 pb-2"
           data-testid="fx-rate-step"
           onSubmit={(e) => {
@@ -704,13 +720,6 @@ export function CurrencyRateSheet({
               {isVndTarget ? t('fx.switchToVnd') : t('fx.switchToWallet', { code: targetCurrency })}
             </Button>
           )}
-
-          {/* Docked footer: flush with the sheet's bottom edge on phones (the -6 offsets cancel the scroll area's pb-6, so nothing scrolls visibly under it), with a short fade where content slides beneath. */}
-          <div className="fsl-currency-rate__footer sticky bottom-0 max-sm:-bottom-6 -mt-3 pt-3 max-sm:-mb-6 max-sm:pb-6 bg-popover before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:h-4 before:bg-linear-to-t before:from-popover before:to-transparent">
-            <Button variant="primary" block type="submit" disabled={!canApply}>
-              {t('fx.apply')}
-            </Button>
-          </div>
         </form>
       )}
     </Sheet>

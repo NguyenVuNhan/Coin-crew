@@ -164,7 +164,19 @@ export function SplitPeopleSheet({
   const displayedRecent = recent.slice(0, 3);
 
   return (
-    <Sheet open={open} onClose={onClose} title={t('splitSheet.title')} className="fsl-split-sheet">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('splitSheet.title')}
+      className="fsl-split-sheet"
+      footer={
+        <div className="fsl-split-sheet__footer">
+          <Button variant="primary" block onClick={onClose}>
+            {t('splitSheet.done')}
+          </Button>
+        </div>
+      }
+    >
       {displayedRecent.length > 0 && (
         <section className={cn('fsl-split-sheet__recent', 'mb-4')}>
           <h3 className={cn('fsl-split-sheet__section-title', 'm-0 mb-2 text-xs leading-4 font-semibold tracking-wider uppercase text-muted-foreground')}>
@@ -406,12 +418,6 @@ export function SplitPeopleSheet({
           )}
         </div>
       )}
-
-      <div className={cn('fsl-split-sheet__footer', 'sticky bottom-0 mt-4 pt-2 bg-card')}>
-        <Button variant="primary" block onClick={onClose}>
-          {t('splitSheet.done')}
-        </Button>
-      </div>
     </Sheet>
   );
 }
