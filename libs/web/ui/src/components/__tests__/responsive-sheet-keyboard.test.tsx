@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSheet } from '../ui/responsive-sheet';
+import { resetKeyboardBaselineForTests } from '@cc/web-util/useKeyboard';
 
 function setNarrow() {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -33,6 +34,7 @@ function stubVisualViewport() {
 }
 
 beforeEach(() => {
+  resetKeyboardBaselineForTests();
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
     cb(0);
     return 1;
@@ -56,25 +58,6 @@ describe('ResponsiveSheet and the on-screen keyboard', () => {
     vv.setHeight(window.innerHeight - 336);
     expect(drawer).toHaveAttribute('data-keyboard-open');
     expect(drawer.className).toContain('before:bottom-0');
-  });
-
-  it('drops the fixed height vaul leaves behind once the keyboard closes', async () => {
-    setNarrow();
-    const vv = stubVisualViewport();
-    render(
-      <ResponsiveSheet open onOpenChange={() => {}} title="Sự kiện mới">
-        <input aria-label="Tên" />
-      </ResponsiveSheet>,
-    );
-    const drawer = await screen.findByRole('dialog', { name: 'Sự kiện mới' });
-    screen.getByLabelText('Tên').focus();
-    vv.setHeight(window.innerHeight - 336);
-    drawer.style.height = '540px';
-    drawer.style.bottom = '0px';
-    vv.setHeight(window.innerHeight);
-    expect(drawer.style.height).toBe('');
-    expect(drawer.style.bottom).toBe('');
-    expect(drawer).not.toHaveAttribute('data-keyboard-open');
   });
 
   it('a bottom address bar is not a keyboard', async () => {

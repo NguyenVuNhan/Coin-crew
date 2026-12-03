@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useT } from '@cc/web-i18n';
 import { usePersonalArea } from '@cc/web-data-access/hooks';
+import { useKeyboard } from '@cc/web-util/useKeyboard';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Button } from '@cc/web-ui/components/Button';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
@@ -33,6 +34,8 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
   const shouldReplace = TAB_ROOTS.includes(location.pathname);
   const inGroup = location.pathname.startsWith('/t/') || location.pathname.startsWith('/j/');
   const showAddMenu = personalArea && !planHref && !inGroup;
+  // While typing on a phone the floating bar would ride up onto the keyboard and cover the field; step aside until it closes.
+  const keyboardOpen = useKeyboard().open;
 
   const navItems: readonly NavItem[] = [
     {
@@ -75,7 +78,8 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
       {/* Phone floating footer (below lg) */}
       <div
         data-testid="app-nav-bar"
-        className="fsl-app-nav__bar lg:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] inset-x-0 mx-auto w-full max-w-[480px] px-4 z-20 flex items-center justify-between pointer-events-none"
+        data-keyboard-open={keyboardOpen ? '' : undefined}
+        className="fsl-app-nav__bar lg:hidden data-keyboard-open:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] inset-x-0 mx-auto w-full max-w-[480px] px-4 z-20 flex items-center justify-between pointer-events-none"
       >
         <div className="pointer-events-auto flex items-center rounded-full bg-card shadow-lg p-1.5 border border-border">
           {navItems.map((item) => {

@@ -316,8 +316,8 @@ describe('EntryPage foreign currency (FX)', () => {
     const rateInput = await screen.findByTestId('fx-unit-rate-input');
     await user.clear(rateInput);
     await user.type(rateInput, '3600');
-    const rateForm = screen.getByTestId('fx-rate-step');
-    await user.click(within(rateForm).getByRole('button', { name: /dùng tỷ giá/i }));
+    // The apply button sits in the sheet footer, outside the form it submits.
+    await user.click(screen.getByRole('button', { name: /dùng tỷ giá/i }));
 
     const amountInput = screen.getByTestId('amount-input');
     await user.type(amountInput, '120');
@@ -487,7 +487,7 @@ describe('EntryPage foreign currency (FX)', () => {
     await user.type(await screen.findByTestId('currency-picker-search'), 'CNY');
     await user.click(await screen.findByTestId('currency-option-CNY'));
     await user.type(await screen.findByTestId('fx-unit-rate-input'), '3600');
-    await user.click(within(screen.getByTestId('fx-rate-step')).getByRole('button', { name: /dùng tỷ giá/i }));
+    await user.click(screen.getByRole('button', { name: /dùng tỷ giá/i }));
     await user.type(screen.getByTestId('amount-input'), '120');
 
     expect(await screen.findByTestId('fx-rate-strip')).toBeInTheDocument();

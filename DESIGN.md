@@ -469,6 +469,16 @@ Round initial avatars, 28 / 36 / 96px, in a soft pastel fill with dark text of t
 ### Sheets and dialogs
 On phones a sheet is a bottom drawer: white, 32px top corners, at most 85% of the screen tall, with an 18px semibold title. From 640px the same component opens as a centred dialog up to 448px wide. Always use the `Sheet` / `Modal` wrappers; focus moves in on open and returns on close.
 
+**With the on-screen keyboard (phones).** The sheet frame is fixed: the title row on top, the body scrolls, the optional footer stays pinned at the bottom.
+- **Keyboard down:** the sheet is as tall as its content (up to 85%), with the dimmed page above it.
+- **Keyboard up, it expands:** the sheet fills the visible space above the keyboard edge to edge, leaving only an 8px strip of dimmed page under the status bar. The drag handle hides, the title and close button stay, and the footer sits right on the keyboard. There is no animation of its own: the keyboard's motion is the transition. It stays expanded while the keyboard is on screen, even when focus moves to a row or button inside it, and goes back to its natural height once the keyboard has gone.
+- **Very little room (under 360px above the keyboard: landscape, split screen):** the title row tightens and the footer stops being pinned; it scrolls at the end of the body, so the focused field always has room.
+- **Which layout:** the dialog needs at least 640px of width and 500px of height, so a phone held sideways still gets the bottom sheet. The choice is made when the sheet opens and held until it closes, so rotating never throws away what was typed.
+- **Save bars go in `footer`**, never a hand-made sticky bar inside the body. A footer button that submits a form in the body uses the `form` attribute.
+- **`autoFocusField`** is for sheets whose job is typing (a new event's name, a search): the first field takes focus on open, so the keyboard comes up once and the sheet settles once. Pickers and choice sheets leave it off.
+- **No floating popup holds a text field on a phone.** A popover with a search (the bank chooser) opens as a sheet wherever sheets are used (see "Which layout"); on a dialog-sized screen it stays attached to its trigger, with the list never taller than the visible space. Bank rows show the short name over the full name, a match appears once, and the chosen bank has a check. Popovers with only buttons (the add menu, the gender choice) stay floating.
+- **Detection:** one hook, `useKeyboard()` in `@cc/web-util`, against the keyboard-free height, because Android Chrome, Firefox and Zalo's WebView resize differently. Both shells set `interactive-widget=resizes-content`, so Android shrinks the page for the keyboard. While the keyboard is up, the floating bottom nav hides; the People add bar and the snackbar ride above it.
+
 ### Navigation
 - **Phones:**
   - a floating white pill holding three 44px round icon links (home, groups, activity)

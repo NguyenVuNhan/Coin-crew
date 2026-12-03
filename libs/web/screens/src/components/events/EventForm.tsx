@@ -115,6 +115,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
   const limitId = useId();
   const limitErrorId = useId();
   const currencyLabelId = useId();
+  const formId = useId();
 
   const [name, setName] = useState(() => event?.name ?? '');
   const [start, setStart] = useState(() => event?.start ?? '');
@@ -326,8 +327,40 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
         open={open}
         onClose={onClose}
         title={isEdit && event ? event.name : t('events.newEvent')}
+        autoFocusField={!isEdit}
+        footer={
+          <div className="fsl-event-form__footer">
+            {activeError && (
+              <div className="mb-2">
+                <InlineError error={activeError} />
+              </div>
+            )}
+            <Button
+              type="submit"
+              form={formId}
+              variant="primary"
+              block
+              loading={isPending}
+              disabled={!canSubmit || isPending}
+              aria-describedby={showNameNeeded ? nameNeededId : undefined}
+              data-testid="event-form-submit"
+            >
+              {t('events.save')}
+            </Button>
+            {showNameNeeded && (
+              <p
+                id={nameNeededId}
+                data-testid="event-form-name-needed"
+                className="m-0 mt-1.5 text-center text-xs text-muted-foreground"
+              >
+                {t('events.nameNeeded')}
+              </p>
+            )}
+          </div>
+        }
       >
         <form
+          id={formId}
           className="fsl-event-form flex flex-col gap-4"
           data-testid="event-form"
           noValidate
@@ -589,32 +622,6 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
               )}
             </>
           )}
-
-          {activeError && <InlineError error={activeError} />}
-
-          {/* Pinned to the bottom of the sheet's scroll area, so it rides on top of the keyboard. */}
-          <div className="sticky -bottom-6 z-10 -mx-4 -mb-6 bg-popover px-4 pt-2 pb-7">
-            <Button
-              type="submit"
-              variant="primary"
-              block
-              loading={isPending}
-              disabled={!canSubmit || isPending}
-              aria-describedby={showNameNeeded ? nameNeededId : undefined}
-              data-testid="event-form-submit"
-            >
-              {t('events.save')}
-            </Button>
-            {showNameNeeded && (
-              <p
-                id={nameNeededId}
-                data-testid="event-form-name-needed"
-                className="m-0 mt-1.5 text-center text-xs text-muted-foreground"
-              >
-                {t('events.nameNeeded')}
-              </p>
-            )}
-          </div>
 
           {isEdit && (
             <Button

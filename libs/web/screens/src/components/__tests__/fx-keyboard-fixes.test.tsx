@@ -107,7 +107,10 @@ describe('P2 keyboard action key (enterKeyHint and Enter submit/pick)', () => {
     mockApi({});
     const { onApply, onClose } = setupRateSheet();
     await userEvent.click(rateInput());
-    await userEvent.keyboard('3600{Enter}');
+    await userEvent.keyboard('3600');
+    // The apply button lives in the sheet footer, tied to the form by its `form` attribute; browsers submit on Enter
+    // through it, but user-event only finds submit buttons inside the form, so submit the form as Enter would.
+    fireEvent.submit(screen.getByTestId('fx-rate-step'));
     expect(onApply).toHaveBeenCalledWith({
       currency: 'CNY',
       rate: 3600,
@@ -122,7 +125,10 @@ describe('P2 keyboard action key (enterKeyHint and Enter submit/pick)', () => {
     mockApi({});
     const { onApply, onClose } = setupRateSheet();
     await userEvent.click(vndInput());
-    await userEvent.keyboard('668450{Enter}');
+    await userEvent.keyboard('668450');
+    // The apply button lives in the sheet footer, tied to the form by its `form` attribute; browsers submit on Enter
+    // through it, but user-event only finds submit buttons inside the form, so submit the form as Enter would.
+    fireEvent.submit(screen.getByTestId('fx-rate-step'));
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
         currency: 'CNY',
@@ -176,12 +182,11 @@ describe('P2 keyboard action key (enterKeyHint and Enter submit/pick)', () => {
   });
 });
 
-describe('P2 sticky apply button for adjustResize WebViews', () => {
-  it('wraps the step-2 apply button in a sticky bottom-0 bg-popover container', () => {
+describe('P2 pinned apply button for adjustResize WebViews', () => {
+  it('puts the step-2 apply button in the sheet footer, tied to the rate form', () => {
     mockApi({});
     setupRateSheet();
-    const wrapper = applyButton().parentElement;
-    expect(wrapper).not.toBeNull();
-    expect(wrapper).toHaveClass('sticky', 'bottom-0', 'bg-popover');
+    expect(applyButton().closest('.fsl-sheet__footer')).not.toBeNull();
+    expect(applyButton()).toHaveAttribute('form', screen.getByTestId('fx-rate-step').id);
   });
 });
