@@ -140,10 +140,7 @@ const wifeLoanBase: ContractLoanBase = {
 
 const mainLoanView: ContractLoanView = {
   ...mainLoanBase,
-  upcoming: [
-    { kind: 'interest', date: '2026-12-25', amount: 247_000_000 },
-    { kind: 'extra_principal', date: '2026-12-25', amount: 8_000_000 },
-  ],
+  upcoming: [{ kind: 'interest', date: '2026-12-25', amount: 247_000_000 }],
   schedule: [
     {
       date: '2026-12-25',
@@ -203,46 +200,46 @@ const defaultFund: ContractLoanFundView = {
   coverMonths: 12,
   stressMicro: 20_000,
   cover: 300_000_000,
-  collected: 0,
   target: 300_000_000,
   have: 310_000_000,
 };
 
 const defaultPlanner: ContractLoanPlannerResponse = {
-  spare: { amount: 16_000_000, basedOn: ['2026-06', '2026-07', '2026-08'], weak: false, months: [] },
-  margin: 2_000_000,
-  available: 14_000_000,
-  fundingMode: 'off_top',
-  plans: [
+  setting: { mode: 'fixed', amount: 35_000_000, percent: 0 },
+  alreadySaved: {},
+  incomeEstimate: { amount: 58_400_000, months: ['2026-09', '2026-10', '2026-11'] },
+  paydayDay: 26,
+  loans: [
     {
-      key: 'contract',
-      monthlyExtra: 0,
-      endDate: '2046-12-15',
-      totalInterest: 4_120_000_000,
-      interestSaved: 0,
-      monthsSooner: 0,
-      finalLump: { date: '2046-12-15', amount: 2_600_000_000 },
-      months: [],
-    },
-    {
-      key: 'comfortable',
-      monthlyExtra: 8_000_000,
-      endDate: '2039-03-15',
-      totalInterest: 2_640_000_000,
-      interestSaved: 1_480_000_000,
-      monthsSooner: 93,
-      finalLump: null,
-      months: [],
+      id: 'loan-main',
+      name: 'Techcombank – HĐ chính',
+      rateMicro: 95_000,
+      principalLeft: 2_600_000_000,
     },
   ],
-  adopted: 'comfortable',
-  settings: {
-    spareOverride: null,
-    margin: 2_000_000,
-    excludedMonths: [],
-    comfortablePct: 50,
-    custom: null,
-    payExtra: 'interest_dates',
+  result: {
+    monthlyAmount: 35_000_000,
+    loans: [
+      {
+        loanId: 'loan-main',
+        forDate: '2027-12-25',
+        billEstimate: 238_500_000,
+        interestSaving: 19_900_000,
+        depositBefore: '2027-12-20',
+        requiredPrincipal: 0,
+        principal: 15_100_000,
+      },
+    ],
+    interestShort: 0,
+    requiredShort: 0,
+    endDate: '2036-05-26',
+    contractEndDate: '2046-12-15',
+    totalInterest: 1_340_000_000,
+    contractTotalInterest: 5_000_000_000,
+    bills: [
+      { loanId: 'loan-main', date: '2026-12-25', estimate: 247_000_000 },
+      { loanId: 'loan-main', date: '2027-12-25', estimate: 238_500_000 },
+    ],
   },
 };
 
@@ -338,7 +335,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(within(section).queryAllByTestId('loan-row')).toHaveLength(0);
   });
 
-  it('loan page shows principal left and end date first', async () => {
+  it('loan page shows principal left, end date, and planner row text', async () => {
     setupLoanDetailMocks();
     renderVi('/loans/loan-main');
 
@@ -347,12 +344,30 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
 
     await waitFor(() => {
       const endDate = screen.getByTestId('loan-end-date');
-      expect(endDate).toHaveTextContent('03/2039');
-      expect(endDate).toHaveTextContent('Thoải mái');
+      expect(endDate).toHaveTextContent('05/2036');
     });
+
+    const planRow = screen.getByTestId('loan-plan-row');
+    expect(planRow).toHaveTextContent('35.000.000₫/tháng · xong 05/2036');
 
     expect(screen.getByTestId('loan-upcoming')).toBeInTheDocument();
     expect(await screen.findByTestId('loan-cover-status')).toHaveTextContent('Đủ');
+  });
+
+  it('loan page planner row shows Chưa đặt when planner is unset', async () => {
+    setupLoanDetailMocks({
+      planner: {
+        ...defaultPlanner,
+        setting: null,
+        result: null,
+      },
+    });
+    renderVi('/loans/loan-main');
+
+    const planRow = await screen.findByTestId('loan-plan-row');
+    await waitFor(() => {
+      expect(planRow).toHaveTextContent('Chưa đặt');
+    });
   });
 
   it('cover short shows Turmeric pill with the missing amount in words', async () => {
@@ -731,5 +746,49 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
       interest: { kind: 'yearly', mmdd: '12-25' },
     });
     expect((editPayloads[0] as Record<string, unknown>).rates).toBeUndefined();
+  });
+
+  it('LoanFormScreen sends every: 2 when interval is set to every 2 years', async () => {
+    const user = userEvent.setup();
+    const createPayloads: unknown[] = [];
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanView] }),
+      'GET /api/me/personal/loans/loan-main': () => Response.json({ loan: mainLoanView }),
+      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
+      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
+      'POST /api/me/personal/loans': (init?: RequestInit) => {
+        createPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({ loan: mainLoanView }, { status: 201 });
+      },
+    });
+
+    renderVi('/loans/new');
+
+    await user.type(await screen.findByTestId('loan-form-name'), 'Vay 2 năm trả lãi');
+    const principalInput = within(screen.getByTestId('loan-form-principal')).getByRole('textbox');
+    await user.type(principalInput, '1000000000');
+
+    const startInput = screen.getByTestId('loan-form-start-date');
+    await user.clear(startInput);
+    await user.type(startInput, '2026-01-15');
+    await user.type(screen.getByTestId('loan-form-end-date'), '2036-01-15');
+
+    await user.click(screen.getByRole('radio', { name: 'Năm' }));
+    await user.type(await screen.findByTestId('loan-yearly-mmdd'), '12-25');
+    await user.selectOptions(screen.getByTestId('loan-interest-every'), '2');
+
+    await user.type(screen.getByTestId('loan-form-rate-a'), '7.0');
+    await user.type(screen.getByTestId('loan-form-rate-b'), '2.5');
+
+    await user.click(screen.getByTestId('loan-form-save'));
+    await waitFor(() => {
+      expect(createPayloads).toHaveLength(1);
+    });
+    expect(createPayloads[0]).toMatchObject({
+      interest: { kind: 'yearly', mmdd: '12-25', every: 2 },
+    });
   });
 });

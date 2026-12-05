@@ -29,7 +29,7 @@ import { AllocSuggestScreen } from './screens/AllocSuggestScreen';
 import { AllocPlansScreen } from './screens/AllocPlansScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { LoanFormScreen } from './screens/LoanFormScreen';
-import { LoanPlansScreen } from './screens/LoanPlansScreen';
+import { LoanPlannerScreen } from './screens/LoanPlannerScreen';
 import { LoanFundScreen } from './screens/LoanFundScreen';
 import { Groups } from './screens/Groups';
 import { MyActivity } from './screens/MyActivity';
@@ -154,7 +154,7 @@ export function App() {
       <Route path="/allocation/suggest" element={<PersonalRoute><AllocSuggestScreen /></PersonalRoute>} />
       <Route path="/allocation/plans" element={<PersonalRoute><AllocPlansScreen /></PersonalRoute>} />
       <Route path="/loans/new" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
-      <Route path="/loans/plans" element={<PersonalRoute><LoanPlansScreen /></PersonalRoute>} />
+      <Route path="/loans/plans" element={<PersonalRoute><LoanPlannerScreen /></PersonalRoute>} />
       <Route path="/loans/funds/:walletId" element={<PersonalRoute><LoanFundScreen /></PersonalRoute>} />
       <Route path="/loans/:id" element={<PersonalRoute><LoanScreen /></PersonalRoute>} />
       <Route path="/loans/:id/edit" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />

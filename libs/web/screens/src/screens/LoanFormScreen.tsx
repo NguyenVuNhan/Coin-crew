@@ -63,6 +63,7 @@ export function LoanFormScreen(): JSX.Element {
   const [startDate, setStartDate] = useState(() => vnDate(new Date()));
   const [endDate, setEndDate] = useState('');
   const [intervalKind, setIntervalKind] = useState<IntervalKind>('monthly');
+  const [intervalEvery, setIntervalEvery] = useState('1');
   const [weeklyDay, setWeeklyDay] = useState('1');
   const [monthlyDay, setMonthlyDay] = useState('');
   const [yearlyMmdd, setYearlyMmdd] = useState('');
@@ -93,8 +94,14 @@ export function LoanFormScreen(): JSX.Element {
     setEndDate(loan.endDate);
     setIntervalKind(loan.interest.kind);
     if (loan.interest.kind === 'weekly') setWeeklyDay(String(loan.interest.weekday));
-    if (loan.interest.kind === 'monthly') setMonthlyDay(String(loan.interest.day));
-    if (loan.interest.kind === 'yearly') setYearlyMmdd(loan.interest.mmdd);
+    if (loan.interest.kind === 'monthly') {
+      setMonthlyDay(String(loan.interest.day));
+      setIntervalEvery(String(loan.interest.every ?? 1));
+    }
+    if (loan.interest.kind === 'yearly') {
+      setYearlyMmdd(loan.interest.mmdd);
+      setIntervalEvery(String(loan.interest.every ?? 1));
+    }
     if (loan.interest.kind === 'dates') setCustomDates(loan.interest.dates.join(', '));
     setPrincipalMode(loan.principalMode);
     const firstRate = loan.rates[0];
@@ -124,12 +131,16 @@ export function LoanFormScreen(): JSX.Element {
     if (intervalKind === 'monthly') {
       const d = Number(monthlyDay);
       if (!Number.isInteger(d) || d < 1 || d > 31) return null;
-      return { kind: 'monthly', day: d };
+      const every = Number(intervalEvery);
+      if (!Number.isInteger(every) || every < 1 || every > 12) return null;
+      return every > 1 ? { kind: 'monthly', day: d, every } : { kind: 'monthly', day: d };
     }
     if (intervalKind === 'yearly') {
       const mmdd = yearlyMmdd.trim();
       if (!isValidYearlyMmdd(mmdd)) return null;
-      return { kind: 'yearly', mmdd };
+      const every = Number(intervalEvery);
+      if (!Number.isInteger(every) || every < 1 || every > 5) return null;
+      return every > 1 ? { kind: 'yearly', mmdd, every } : { kind: 'yearly', mmdd };
     }
     const dates = customDates
       .split(',')
@@ -335,7 +346,10 @@ export function LoanFormScreen(): JSX.Element {
             ariaLabelledBy="loan-interest-schedule-label"
             testId="loan-interest-schedule-group"
             value={intervalKind}
-            onChange={setIntervalKind}
+            onChange={(nextKind) => {
+              setIntervalKind(nextKind);
+              setIntervalEvery('1');
+            }}
             options={[
               { value: 'weekly', label: t('loans.formIntervalWeekly') },
               { value: 'monthly', label: t('loans.formIntervalMonthly') },
@@ -360,36 +374,78 @@ export function LoanFormScreen(): JSX.Element {
             </div>
           )}
           {intervalKind === 'monthly' && (
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="loan-monthly-day" className="text-xs text-muted-foreground">
-                {t('loans.formInterestDay')}
-              </Label>
-              <Input
-                id="loan-monthly-day"
-                type="number"
-                min={1}
-                max={31}
-                placeholder="25"
-                value={monthlyDay}
-                onChange={(e) => setMonthlyDay(e.target.value)}
-                className="text-base min-h-11 rounded-xl tabular-nums"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="loan-monthly-day" className="text-xs text-muted-foreground">
+                  {t('loans.formInterestDay')}
+                </Label>
+                <Input
+                  id="loan-monthly-day"
+                  type="number"
+                  min={1}
+                  max={31}
+                  placeholder="25"
+                  value={monthlyDay}
+                  onChange={(e) => setMonthlyDay(e.target.value)}
+                  className="text-base min-h-11 rounded-xl tabular-nums"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="loan-interest-every" className="text-xs text-muted-foreground">
+                  {t('loans.formInterestEvery')}
+                </Label>
+                <select
+                  id="loan-interest-every"
+                  data-testid="loan-interest-every"
+                  value={intervalEvery}
+                  onChange={(e) => setIntervalEvery(e.target.value)}
+                  className="min-h-11 rounded-xl border border-input bg-card px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                    <option key={n} value={String(n)}>
+                      {t('loans.intervalEveryMonths', { n: String(n) })}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
           {intervalKind === 'yearly' && (
             <div className="flex flex-col gap-1">
-              <Label htmlFor="loan-yearly-mmdd" className="text-xs text-muted-foreground">
-                {t('loans.formInterestYearly')}
-              </Label>
-              <Input
-                id="loan-yearly-mmdd"
-                data-testid="loan-yearly-mmdd"
-                value={yearlyMmdd}
-                onChange={(e) => setYearlyMmdd(e.target.value)}
-                placeholder="12-25"
-                aria-invalid={yearlyInvalid}
-                className="text-base min-h-11 rounded-xl tabular-nums"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="loan-yearly-mmdd" className="text-xs text-muted-foreground">
+                    {t('loans.formInterestYearly')}
+                  </Label>
+                  <Input
+                    id="loan-yearly-mmdd"
+                    data-testid="loan-yearly-mmdd"
+                    value={yearlyMmdd}
+                    onChange={(e) => setYearlyMmdd(e.target.value)}
+                    placeholder="12-25"
+                    aria-invalid={yearlyInvalid}
+                    className="text-base min-h-11 rounded-xl tabular-nums"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="loan-interest-every" className="text-xs text-muted-foreground">
+                    {t('loans.formInterestEvery')}
+                  </Label>
+                  <select
+                    id="loan-interest-every"
+                    data-testid="loan-interest-every"
+                    value={intervalEvery}
+                    onChange={(e) => setIntervalEvery(e.target.value)}
+                    className="min-h-11 rounded-xl border border-input bg-card px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={String(n)}>
+                        {t('loans.intervalEveryYears', { n: String(n) })}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
               {yearlyInvalid && (
                 <p
                   role="alert"

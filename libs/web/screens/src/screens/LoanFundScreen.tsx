@@ -149,15 +149,6 @@ export function LoanFundScreen(): JSX.Element {
                 {formatMoney(fund.cover, 'VND')}
               </span>
             </div>
-            <div className="flex items-baseline justify-between gap-2 py-2.5">
-              <span className="text-muted-foreground">{t('loans.fundPrincipalCollected')}</span>
-              <span
-                data-testid="loan-fund-collected"
-                className="font-semibold text-foreground tabular-nums"
-              >
-                {formatMoney(fund.collected, 'VND')}
-              </span>
-            </div>
             <div className="flex items-baseline justify-between gap-2 py-2.5 last:pb-0">
               <span className="text-muted-foreground">{t('loans.fundTarget')}</span>
               <span

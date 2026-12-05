@@ -5,7 +5,6 @@ import {
   type ContractLoanPaymentPart,
   type ContractLoanPaymentView,
   type LoanChange,
-  type LoanPlanKey,
 } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import {
@@ -31,19 +30,6 @@ import {
 import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates';
 import { LoanRateSheet } from '../components/loans/LoanRateSheet';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
-
-function planName(key: LoanPlanKey, t: ReturnType<typeof useT>): string {
-  switch (key) {
-    case 'contract':
-      return t('loans.plan.contract');
-    case 'comfortable':
-      return t('loans.plan.comfortable');
-    case 'fastest':
-      return t('loans.plan.fastest');
-    case 'custom':
-      return t('loans.plan.custom');
-  }
-}
 
 function paymentPartLabel(part: ContractLoanPaymentPart, t: ReturnType<typeof useT>): string {
   switch (part) {
@@ -78,12 +64,6 @@ export function LoanScreen(): JSX.Element {
   const [pendingDeletePayment, setPendingDeletePayment] =
     useState<ContractLoanPaymentView | null>(null);
 
-  const adoptedPlan = useMemo(() => {
-    const data = plannerQuery.data;
-    if (!data?.adopted) return null;
-    return data.plans.find((p) => p.key === data.adopted) ?? null;
-  }, [plannerQuery.data]);
-
   const sortedPayments = useMemo(() => {
     if (!loan) return [];
     return [...loan.payments].sort((a, b) => b.date.localeCompare(a.date));
@@ -110,15 +90,32 @@ export function LoanScreen(): JSX.Element {
   const fund = fundQuery.data;
   const coverShort = fund ? Math.max(0, fund.target - fund.have) : 0;
 
+  const planner = plannerQuery.data;
+  const plannerResult = planner?.result ?? null;
+  const hasPlannerSetting = Boolean(
+    planner?.setting && plannerResult && plannerResult.monthlyAmount > 0,
+  );
+
   const endDateLine =
     loan.paidBy === 'other'
       ? t('loans.otherPayerHeroMeta')
-      : adoptedPlan
-        ? t('loans.endByPlan', {
-            end: formatLoanMonthYear(adoptedPlan.endDate),
-            plan: planName(adoptedPlan.key, t),
+      : plannerResult?.endDate
+        ? t('loans.endByPlanner', {
+            end: formatLoanMonthYear(plannerResult.endDate),
           })
         : t('loans.endByContract', { end: formatLoanMonthYear(loan.endDate) });
+
+  const planRowText =
+    hasPlannerSetting && plannerResult
+      ? plannerResult.endDate
+        ? t('loans.planner.rowCurrent', {
+            amount: formatMoney(plannerResult.monthlyAmount, 'VND'),
+            end: formatLoanMonthYear(plannerResult.endDate),
+          })
+        : t('loans.planner.rowCurrentNoEnd', {
+            amount: formatMoney(plannerResult.monthlyAmount, 'VND'),
+          })
+      : t('loans.planner.rowUnset');
 
   const entryBase = `/entries/new?loan=${encodeURIComponent(loan.id)}`;
 
@@ -268,9 +265,7 @@ export function LoanScreen(): JSX.Element {
                       <div className="text-xs text-muted-foreground leading-snug">
                         {item.kind === 'interest'
                           ? t('loans.upcomingInterestMeta', { date: formattedDate })
-                          : adoptedPlan
-                            ? t('loans.upcomingPlanMeta', { plan: planName(adoptedPlan.key, t) })
-                            : formattedDate}
+                          : formattedDate}
                       </div>
                     </div>
                     <Amount
@@ -368,15 +363,7 @@ export function LoanScreen(): JSX.Element {
                   {t('loans.planRowTitle')}
                 </div>
                 <div className="text-xs text-muted-foreground truncate tabular-nums">
-                  {adoptedPlan
-                    ? t('loans.planRowCurrent', {
-                        plan: planName(adoptedPlan.key, t),
-                        amount: formatMoney(
-                          plannerQuery.data?.adoptedLineAmount ?? adoptedPlan.monthlyExtra,
-                          'VND',
-                        ),
-                      })
-                    : t('loans.planRowNone')}
+                  {planRowText}
                 </div>
               </div>
               <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />

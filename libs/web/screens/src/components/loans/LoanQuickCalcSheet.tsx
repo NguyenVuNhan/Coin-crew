@@ -1,0 +1,168 @@
+import { useEffect, useRef, useState, type JSX } from 'react';
+import { formatMoney, parseVnd } from '@cc/core';
+import { useLang, useT } from '@cc/web-i18n';
+import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
+import { formatVndDots, microToInput, parsePctToMicro } from './loanRates';
+
+export interface LoanQuickCalcSheetProps {
+  open: boolean;
+  onClose: () => void;
+  defaultLoanRateMicro: number;
+}
+
+export function LoanQuickCalcSheet({
+  open,
+  onClose,
+  defaultLoanRateMicro,
+}: LoanQuickCalcSheetProps): JSX.Element {
+  const t = useT();
+  const [lang] = useLang();
+
+  const [amountText, setAmountText] = useState(() => formatVndDots(100_000_000));
+  const [savingsRateText, setSavingsRateText] = useState(() => microToInput(55_000, lang));
+  const [termText, setTermText] = useState('12');
+  const [loanRateText, setLoanRateText] = useState(() =>
+    microToInput(defaultLoanRateMicro, lang),
+  );
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      setLoanRateText(microToInput(defaultLoanRateMicro, lang));
+    }
+    wasOpenRef.current = open;
+  }, [open, defaultLoanRateMicro, lang]);
+
+  const parsedAmount = parseVnd(amountText.trim());
+  const savingsMicro = parsePctToMicro(savingsRateText);
+  const loanMicro = parsePctToMicro(loanRateText);
+  const parsedMonths = (() => {
+    const n = Number(termText.trim());
+    if (!Number.isFinite(n) || n <= 0 || n > 600) return null;
+    return n;
+  })();
+
+  const days = parsedMonths !== null ? Math.round((parsedMonths * 365) / 12) : null;
+  const canCompute =
+    parsedAmount !== null &&
+    parsedAmount > 0 &&
+    savingsMicro !== null &&
+    loanMicro !== null &&
+    days !== null &&
+    days > 0;
+
+  const savingsInterest = canCompute
+    ? Math.round((parsedAmount * (savingsMicro / 1_000_000) * days) / 365)
+    : null;
+  const loanInterestSaved = canCompute
+    ? Math.round((parsedAmount * (loanMicro / 1_000_000) * days) / 365)
+    : null;
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t('loans.planner.quickCalcTitle')}
+      initialFocusRef={amountInputRef}
+    >
+      <div data-testid="loan-quick-calc-sheet" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="quick-calc-amount">{t('loans.planner.quickCalcAmount')}</Label>
+          <Input
+            ref={amountInputRef}
+            id="quick-calc-amount"
+            data-testid="quick-calc-amount"
+            type="text"
+            inputMode="numeric"
+            value={amountText}
+            onChange={(e) => setAmountText(e.target.value)}
+            className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="quick-calc-savings-rate">
+              {t('loans.planner.quickCalcSavingsRate')}
+            </Label>
+            <Input
+              id="quick-calc-savings-rate"
+              data-testid="quick-calc-savings-rate"
+              type="text"
+              inputMode="decimal"
+              value={savingsRateText}
+              onChange={(e) => setSavingsRateText(e.target.value)}
+              className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="quick-calc-term">{t('loans.planner.quickCalcTerm')}</Label>
+            <Input
+              id="quick-calc-term"
+              data-testid="quick-calc-term"
+              type="text"
+              inputMode="numeric"
+              value={termText}
+              onChange={(e) => setTermText(e.target.value)}
+              className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="quick-calc-loan-rate">{t('loans.planner.quickCalcLoanRate')}</Label>
+          <Input
+            id="quick-calc-loan-rate"
+            data-testid="quick-calc-loan-rate"
+            type="text"
+            inputMode="decimal"
+            value={loanRateText}
+            onChange={(e) => setLoanRateText(e.target.value)}
+            className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
+          />
+        </div>
+
+        {canCompute && savingsInterest !== null && loanInterestSaved !== null && (
+          <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+            <div className="flex items-baseline justify-between gap-3 px-4 py-3 text-sm">
+              <span className="text-muted-foreground">
+                {t('loans.planner.quickCalcSavingsResult')}
+              </span>
+              <span
+                data-testid="quick-calc-savings-result"
+                className="font-semibold text-foreground tabular-nums"
+              >
+                {formatMoney(savingsInterest, 'VND')}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 px-4 py-3 text-sm">
+              <span className="text-muted-foreground">
+                {t('loans.planner.quickCalcLoanResult')}
+              </span>
+              <span
+                data-testid="quick-calc-loan-result"
+                className="font-semibold text-foreground tabular-nums"
+              >
+                {formatMoney(loanInterestSaved, 'VND')}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {days !== null && parsedMonths !== null && (
+          <p className="m-0 text-xs text-muted-foreground tabular-nums">
+            {t('loans.planner.quickCalcDaysNote', {
+              days: String(days),
+              months: String(parsedMonths),
+            })}
+          </p>
+        )}
+
+        <p className="m-0 text-xs text-muted-foreground">{t('loans.planner.quickCalcNote')}</p>
+      </div>
+    </Sheet>
+  );
+}
