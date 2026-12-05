@@ -10,8 +10,8 @@
 
 export type LoanInterestSchedule =
   | { kind: 'weekly'; weekday: 0 | 1 | 2 | 3 | 4 | 5 | 6 }
-  | { kind: 'monthly'; day: number } // 1..31, clamps to month end
-  | { kind: 'yearly'; mmdd: string } // 'MM-DD'
+  | { kind: 'monthly'; day: number; every?: number } // 1..31, clamps to month end; every 1..12 (default 1)
+  | { kind: 'yearly'; mmdd: string; every?: number } // 'MM-DD'; every 1..5 (default 1)
   | { kind: 'dates'; dates: string[] }; // 'YYYY-MM-DD', sorted
 export type LoanPrincipalMode = 'free' | 'equal' | 'annuity';
 export interface LoanRateEntry {
@@ -131,26 +131,32 @@ export function interestDates(t: ContractLoanTerms, from: string, to: string): s
     return out;
   }
   const [fy, fm] = parts(from);
-  const [ty] = parts(to);
+  const [sy, sm] = parts(t.startDate);
   if (s.kind === 'monthly') {
-    let y = fy;
-    let m = fm;
-    for (;;) {
+    const step = Math.max(1, s.every ?? 1);
+    const anchorBase =
+      clampedDate(sy, sm, s.day) > t.startDate ? sy * 12 + (sm - 1) : sy * 12 + sm;
+    const fromMonths = fy * 12 + (fm - 1);
+    const startK = fromMonths > anchorBase ? Math.floor((fromMonths - anchorBase) / step) : 0;
+    for (let k = startK; ; k++) {
+      const totalMonths = anchorBase + k * step;
+      const y = Math.floor(totalMonths / 12);
+      const m = (totalMonths % 12) + 1;
       const d = clampedDate(y, m, s.day);
       if (d > to) break;
       if (d > from) out.push(d);
-      m += 1;
-      if (m > 12) {
-        m = 1;
-        y += 1;
-      }
     }
     return out;
   }
   const [mm = 1, dd = 1] = s.mmdd.split('-').map(Number);
-  for (let y = fy; y <= ty; y++) {
+  const step = Math.max(1, s.every ?? 1);
+  const anchorY = clampedDate(sy, mm, dd) > t.startDate ? sy : sy + 1;
+  const startK = fy > anchorY ? Math.floor((fy - anchorY) / step) : 0;
+  for (let k = startK; ; k++) {
+    const y = anchorY + k * step;
     const d = clampedDate(y, mm, dd);
-    if (d > from && d <= to) out.push(d);
+    if (d > to) break;
+    if (d > from) out.push(d);
   }
   return out;
 }

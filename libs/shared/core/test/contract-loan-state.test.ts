@@ -78,6 +78,57 @@ describe('contract loan rates and interest', () => {
     ).toEqual(['2027-02-28', '2027-03-31']);
   });
 
+  it('yearly interest dates every 2 years anchored after startDate', () => {
+    const t = terms({
+      startDate: '2024-03-15',
+      endDate: '2035-01-01',
+      interest: { kind: 'yearly', mmdd: '12-25', every: 2 },
+    });
+    expect(interestDates(t, '2024-03-15', '2031-01-01')).toEqual([
+      '2024-12-25',
+      '2026-12-25',
+      '2028-12-25',
+      '2030-12-25',
+    ]);
+    // Querying from a mid-schedule date keeps the same startDate anchor.
+    expect(interestDates(t, '2025-06-01', '2031-01-01')).toEqual([
+      '2026-12-25',
+      '2028-12-25',
+      '2030-12-25',
+    ]);
+  });
+
+  it('monthly day 31 every 3 months clamps to month end', () => {
+    const t = terms({
+      startDate: '2026-01-10',
+      endDate: '2030-01-01',
+      interest: { kind: 'monthly', day: 31, every: 3 },
+    });
+    expect(interestDates(t, '2026-01-10', '2026-08-01')).toEqual([
+      '2026-01-31',
+      '2026-04-30',
+      '2026-07-31',
+    ]);
+  });
+
+  it('every absent equals every 1', () => {
+    const withoutEvery = withSchedule({ kind: 'yearly', mmdd: '12-25' });
+    const withEvery1 = withSchedule({ kind: 'yearly', mmdd: '12-25', every: 1 });
+    expect(interestDates(withEvery1, '2026-01-01', '2028-12-31')).toEqual(
+      interestDates(withoutEvery, '2026-01-01', '2028-12-31'),
+    );
+  });
+
+  it('periodInterest over a 2-year period on 2.6B at 9.5% with no payments', () => {
+    const t = terms({
+      startDate: '2024-12-25',
+      endDate: '2030-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25', every: 2 },
+      rates: [{ fromDate: '2024-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+    });
+    expect(periodInterest(t, [], '2024-12-25', '2026-12-25')).toBe(494_000_000);
+  });
+
   it('principal payment lowers interest from that day', () => {
     const t = terms();
     const state = loanState(

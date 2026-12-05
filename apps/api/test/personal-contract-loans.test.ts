@@ -153,6 +153,52 @@ describe('personal contract loan routes', () => {
     expect(lateRes.status).toBe(422);
   });
 
+  it('validates and echoes interest schedule every interval', async () => {
+    setVnDate('2026-01-10');
+    const { sid } = await setupUser('u-loan-every', 'LoanEvery');
+
+    const yearlyRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({ interest: { kind: 'yearly', mmdd: '12-25', every: 2 } }),
+    );
+    expect(yearlyRes.status).toBe(201);
+    const created = (await json<ContractLoanResponse>(yearlyRes)).loan;
+    expect(created.interest).toEqual({ kind: 'yearly', mmdd: '12-25', every: 2 });
+
+    const getRes = await call(`/api/me/personal/loans/${created.id}`, as(sid));
+    expect(getRes.status).toBe(200);
+    const fetched = (await json<ContractLoanResponse>(getRes)).loan;
+    expect(fetched.interest).toEqual({ kind: 'yearly', mmdd: '12-25', every: 2 });
+
+    const monthlyRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({ interest: { kind: 'monthly', day: 15, every: 3 } }),
+    );
+    expect(monthlyRes.status).toBe(201);
+    expect((await json<ContractLoanResponse>(monthlyRes)).loan.interest).toEqual({
+      kind: 'monthly',
+      day: 15,
+      every: 3,
+    });
+
+    for (const bad of [
+      { kind: 'yearly', mmdd: '12-25', every: 0 },
+      { kind: 'yearly', mmdd: '12-25', every: 6 },
+      { kind: 'yearly', mmdd: '12-25', every: 1.5 },
+      { kind: 'monthly', day: 15, every: 0 },
+      { kind: 'monthly', day: 15, every: 13 },
+    ]) {
+      const res = await postJson(
+        '/api/me/personal/loans',
+        sid,
+        sampleLoanInput({ interest: bad }),
+      );
+      expect(res.status).toBe(422);
+    }
+  });
+
   it('adding a rate entry changes nextInterestEstimate', async () => {
     setVnDate('2026-02-01');
     const { sid } = await setupUser('u-loan-rate', 'LoanRate');

@@ -102,6 +102,14 @@ function parseMmdd(v: unknown): string {
   return v;
 }
 
+function parseEvery(v: unknown, max: number): number | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) {
+    throw new ApiError('VALIDATION', 422, 'Invalid interest interval');
+  }
+  return v;
+}
+
 function parseInterestSchedule(v: unknown): LoanInterestSchedule {
   if (!isPlainObject(v) || typeof v.kind !== 'string') {
     throw new ApiError('VALIDATION', 422, 'Invalid interest schedule');
@@ -121,10 +129,15 @@ function parseInterestSchedule(v: unknown): LoanInterestSchedule {
     if (typeof v.day !== 'number' || !Number.isInteger(v.day) || v.day < 1 || v.day > 31) {
       throw new ApiError('VALIDATION', 422, 'Invalid interest day');
     }
-    return { kind: 'monthly', day: v.day };
+    const every = parseEvery(v.every, 12);
+    return every === undefined
+      ? { kind: 'monthly', day: v.day }
+      : { kind: 'monthly', day: v.day, every };
   }
   if (v.kind === 'yearly') {
-    return { kind: 'yearly', mmdd: parseMmdd(v.mmdd) };
+    const mmdd = parseMmdd(v.mmdd);
+    const every = parseEvery(v.every, 5);
+    return every === undefined ? { kind: 'yearly', mmdd } : { kind: 'yearly', mmdd, every };
   }
   if (v.kind === 'dates') {
     if (!Array.isArray(v.dates) || v.dates.length === 0) {
