@@ -1567,23 +1567,57 @@ export interface BreakdownResponse {
   byAsset: BreakdownAssetRowView[];
 }
 
+export type AllocLoanSummaryItem =
+  | {
+      kind: 'interest';
+      loanId: string;
+      loanName: string;
+      amount: number;
+      short: number;
+      depositBefore: string;
+    }
+  | {
+      kind: 'cover';
+      walletId: string;
+      walletName: string;
+      amount: number;
+      short: number;
+      coverMonths: number;
+      stressMicro: number;
+      rateMicro: number;
+    }
+  | { kind: 'principal'; loanId: string; loanName: string; amount: number; short: number }
+  | { kind: 'assets'; amount: number };
+
+export interface AllocLoanSummary {
+  basis: 'payday' | 'estimate';
+  income: number;
+  incomeSource: 'actual' | 'average';
+  items: AllocLoanSummaryItem[];
+}
+
 export interface SuggestRequest {
   amount: number;
   planId?: string;
   sourceWalletId?: string;
   locks?: Record<string, number>;
+  basis?: 'payday' | 'estimate';
 }
 
 export interface SuggestResponse extends Suggestion {
   plan: AllocPlanView;
   billsWindowEnd: string;
+  loanSummary: AllocLoanSummary | null;
 }
+
+export type LoanAcceptReason = 'loan_interest' | 'loan_cover' | 'loan_principal';
+export type AcceptLineReason = ReasonCode | LoanAcceptReason;
 
 export interface AcceptLinePart {
   kindId: string | null;
   amount: number;
   lineId?: string | null;
-  reason?: ReasonCode;
+  reason?: AcceptLineReason;
 }
 
 export interface AcceptLineInput {

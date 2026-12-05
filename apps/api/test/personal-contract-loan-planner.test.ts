@@ -587,11 +587,11 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     expect(suggestRes.status).toBe(200);
     const suggest = await json<SuggestResponse>(suggestRes);
 
-    const priLine = suggest.lines.find(
-      (l) => l.reason === 'priority_fund' && l.walletId === wHouse,
+    const coverLine = suggest.lines.find(
+      (l) => l.key === `fixed:loan-cover:${wHouse}` && l.walletId === wHouse,
     );
-    expect(priLine).toBeDefined();
-    expect(priLine!.amount).toBe(fund.cover - fund.have);
+    expect(coverLine).toBeDefined();
+    expect(coverLine!.amount).toBe(fund.cover - fund.have);
 
     // Stored personal_alloc_wallets row stays untouched
     const allocWallets = (
@@ -619,7 +619,9 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       }),
     );
     expect(
-      suggestAfter.lines.find((l) => l.reason === 'priority_fund' && l.walletId === wHouse),
+      suggestAfter.lines.find(
+        (l) => l.key === `fixed:loan-cover:${wHouse}` && l.walletId === wHouse,
+      ),
     ).toBeUndefined();
   });
 
