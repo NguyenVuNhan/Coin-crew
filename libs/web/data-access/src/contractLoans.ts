@@ -16,7 +16,6 @@ import type {
   ContractLoanPaymentDeleteResponse,
   ContractLoanPaymentInput,
   ContractLoanPaymentResponse,
-  ContractLoanPlannerAdoptInput,
   ContractLoanPlannerInput,
   ContractLoanPlannerResponse,
   ContractLoanRateInput,
@@ -198,17 +197,11 @@ export function useSaveLoanPlanner() {
   return useMutation<ContractLoanPlannerResponse, ApiClientError, ContractLoanPlannerInput>({
     mutationFn: (input) =>
       apiSend<ContractLoanPlannerResponse>('/api/me/personal/loans/planner', 'PUT', input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
-  });
-}
-
-export function useAdoptLoanPlan() {
-  const queryClient = useQueryClient();
-
-  return useMutation<ContractLoanPlannerResponse, ApiClientError, ContractLoanPlannerAdoptInput>({
-    mutationFn: (input) =>
-      apiSend<ContractLoanPlannerResponse>('/api/me/personal/loans/planner/adopt', 'POST', input),
-    onSuccess: () => invalidateAllocationLinkQueries(queryClient),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
+        queryClient.invalidateQueries({ queryKey: ALLOC_SUGGEST_KEY }),
+      ]),
   });
 }
 

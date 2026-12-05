@@ -1607,7 +1607,7 @@ export interface SuggestRequest {
 export interface SuggestResponse extends Suggestion {
   plan: AllocPlanView;
   billsWindowEnd: string;
-  loanSummary: AllocLoanSummary | null;
+  loanSummary?: AllocLoanSummary | null; // optional: absent in older fixtures/clients
 }
 
 export type LoanAcceptReason = 'loan_interest' | 'loan_cover' | 'loan_principal';
