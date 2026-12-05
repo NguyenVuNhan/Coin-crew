@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loanState, type ContractLoanTerms } from '../src/contractLoan';
-import { buildSchedule, compareSchedules, prepayFee } from '../src/contractLoanSchedule';
+import { buildSchedule, prepayFee } from '../src/contractLoanSchedule';
 
 function terms(over: Partial<ContractLoanTerms> = {}): ContractLoanTerms {
   return {
@@ -281,25 +281,6 @@ describe('prepayFee', () => {
     expect(prepayFee(t, 100_000_000, '2026-10-25', 150_000_000)).toEqual({
       fee: 1_500_000,
       belowMin: false,
-    });
-  });
-});
-
-describe('compareSchedules', () => {
-  it('computes interestSaved, monthsSooner, and endDate', () => {
-    const t = terms({ principalMode: 'free' });
-    const state = loanState(t, [], [], '2026-01-25');
-    const base = buildSchedule(t, state, '2026-01-25');
-    const other = buildSchedule(t, state, '2026-01-25', {
-      extra: [{ date: '2026-07-25', amount: 1_200_000_000 }],
-    });
-
-    const expectedSaved =
-      base.reduce((s, r) => s + r.interest, 0) - other.reduce((s, r) => s + r.interest, 0);
-    expect(compareSchedules(base, other)).toEqual({
-      interestSaved: expectedSaved,
-      monthsSooner: 6,
-      endDate: '2026-07-25',
     });
   });
 });

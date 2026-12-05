@@ -9,7 +9,6 @@ import type {
   LoanState,
 } from './contractLoan';
 import type { LoanEndLump, ScheduleRow } from './contractLoanSchedule';
-import type { LoanPlanKey, LoanPlanView, SpareMonth } from './contractLoanPlan';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -1993,22 +1992,6 @@ export interface ContractLoanPlannerSettings {
   payExtra: 'interest_dates' | 'monthly';
 }
 
-export interface ContractLoanPlannerResponse {
-  spare: {
-    amount: number | null;
-    basedOn: string[];
-    weak: boolean;
-    months: SpareMonth[];
-  };
-  margin: number;
-  available: number;
-  fundingMode: LoanFundingMode;
-  plans: LoanPlanView[];
-  adopted: LoanPlanKey | null;
-  adoptedLineAmount?: number | null;
-  settings: ContractLoanPlannerSettings;
-}
-
 export interface ContractLoanPlannerInput {
   spareOverride?: number | null;
   margin?: number;
@@ -2016,10 +1999,6 @@ export interface ContractLoanPlannerInput {
   comfortablePct?: number;
   custom?: number | null;
   payExtra?: 'interest_dates' | 'monthly';
-}
-
-export interface ContractLoanPlannerAdoptInput {
-  plan: LoanPlanKey;
 }
 
 export interface ContractLoanFundView {

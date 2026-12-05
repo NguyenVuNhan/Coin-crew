@@ -1,6 +1,6 @@
 /**
- * Contract (bank) loans — future schedule, prepayment fee, and schedule comparison.
- * Spec: docs/superpowers/specs/2026-12-02-loan-planner-design.md §5.3, §5.5, §5.6.
+ * Contract (bank) loans — future schedule and prepayment fee.
+ * Spec: docs/superpowers/specs/2026-12-02-loan-planner-design.md §5.3, §5.5.
  */
 
 import {
@@ -326,27 +326,6 @@ export function prepayFee(
   const chargeable = Math.max(0, amount - freeLeft);
   const fee = Math.round((chargeable * feeBps) / 10_000);
   return { fee, belowMin };
-}
-
-/** Compare `other` schedule against `base`: interest saved, months sooner, and `other`'s end date. */
-export function compareSchedules(
-  base: ScheduleRow[],
-  other: ScheduleRow[],
-): { interestSaved: number; monthsSooner: number; endDate: string } {
-  const baseInterest = base.reduce((sum, r) => sum + r.interest, 0);
-  const otherInterest = other.reduce((sum, r) => sum + r.interest, 0);
-  const interestSaved = baseInterest - otherInterest;
-
-  const baseEnd = base.at(-1)?.date ?? '';
-  const endDate = other.at(-1)?.date ?? '';
-  let monthsSooner = 0;
-  if (baseEnd && endDate) {
-    const [by, bm, bd] = parts(baseEnd);
-    const [oy, om, od] = parts(endDate);
-    monthsSooner = (by - oy) * 12 + (bm - om) + Math.round((bd - od) / 30) || 0;
-  }
-
-  return { interestSaved, monthsSooner, endDate };
 }
 
 /**

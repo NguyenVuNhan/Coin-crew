@@ -46,3 +46,4 @@ export * from './import/refKey';
 export * from './contractLoan';
 export * from './contractLoanSchedule';
 export * from './contractLoanPlan';
+export * from './contractLoanMonthly';
