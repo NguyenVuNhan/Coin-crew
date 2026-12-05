@@ -1,6 +1,6 @@
 /**
  * Contract (bank) loans — shared loan-with-state shape and stressed interest cover target.
- * Spec: docs/superpowers/specs/2026-12-05-loan-planner-v2-design.md §8.
+ * Spec: docs/superpowers/specs/2026-12-02-loan-planner-design.md §7.
  */
 
 import {

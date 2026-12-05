@@ -8,7 +8,7 @@
 
 **Tech Stack:** Nx monorepo, TypeScript, Hono + Drizzle on Cloudflare D1, React + React Query, shadcn/Tailwind v4, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-loan-planner-v2-design.md` (revises `docs/superpowers/specs/2026-12-02-loan-planner-design.md`). Mockup: `docs/superpowers/mockups/loan-planner/3-planner-v2.html`.
+**Spec:** `docs/superpowers/specs/2026-12-02-loan-planner-design.md`. Mockup: `docs/superpowers/mockups/loan-planner/3-planner-v2.html`.
 
 ## Global Constraints
 

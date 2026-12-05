@@ -1,7 +1,7 @@
 /**
  * Contract (bank) loans — monthly interest-saving / principal split, end-date projection,
  * and upcoming interest bills.
- * Spec: docs/superpowers/specs/2026-12-05-loan-planner-v2-design.md §4–§6.
+ * Spec: docs/superpowers/specs/2026-12-02-loan-planner-design.md §8.
  */
 
 import {
