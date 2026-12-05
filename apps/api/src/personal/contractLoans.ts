@@ -4,14 +4,12 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
-  personalAllocPlanLines,
   personalContractLoanFees,
   personalContractLoanFigures,
   personalContractLoanPayments,
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
-  personalLoanPlanner,
   personalTransactions,
   personalWallets,
 } from '@cc/api-db/schema';
@@ -24,8 +22,6 @@ import {
   coverTarget,
   isValidAmount,
   loanState,
-  parts,
-  rateOn,
   scheduleEndLump,
   vnDate,
   type ContractLoanBase,
@@ -51,7 +47,6 @@ import {
   type LoanState,
   type LoanWithState,
 } from '@cc/core';
-import { loadCollectedForWallet } from './contractLoanPlanner';
 import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
 
@@ -456,25 +451,7 @@ export function toLoanBase(
   return { base, terms, state };
 }
 
-export interface AdoptedExtraInfo {
-  adoptedPlan: string | null;
-  extraAmount: number | null;
-  payExtra: 'interest_dates' | 'monthly';
-}
-
-function remainingMonthsUntil(today: string, targetDate: string): number {
-  const [ty, tm, td] = parts(today);
-  const [ny, nm, nd] = parts(targetDate);
-  return Math.max(0, (ny - ty) * 12 + (nm - tm) + (nd > td ? 1 : 0));
-}
-
-function buildUpcoming(
-  state: LoanState,
-  adopted: AdoptedExtraInfo,
-  isFirstExtraTarget: boolean,
-  today: string,
-  collectedSoFar: number,
-): ContractLoanUpcomingItem[] {
+function buildUpcoming(state: LoanState): ContractLoanUpcomingItem[] {
   if (state.paidOff) return [];
   const items: ContractLoanUpcomingItem[] = [];
   if (state.nextInterestDate !== null) {
@@ -484,167 +461,7 @@ function buildUpcoming(
       amount: state.nextInterestEstimate,
     });
   }
-  if (
-    isFirstExtraTarget &&
-    adopted.extraAmount !== null &&
-    adopted.extraAmount > 0 &&
-    state.nextInterestDate !== null
-  ) {
-    const rawExtra =
-      adopted.payExtra === 'interest_dates'
-        ? collectedSoFar +
-          remainingMonthsUntil(today, state.nextInterestDate) * adopted.extraAmount
-        : adopted.extraAmount;
-    if (rawExtra > 0) {
-      items.push({
-        kind: 'extra_principal',
-        date: state.nextInterestDate,
-        amount: Math.min(rawExtra, state.principalLeft),
-      });
-    }
-  }
   return items;
-}
-
-export async function loadAdoptedExtra(db: Db, userId: string): Promise<AdoptedExtraInfo> {
-  const planner = await db
-    .select({
-      adoptedPlan: personalLoanPlanner.adoptedPlan,
-      adoptedLineId: personalLoanPlanner.adoptedLineId,
-      customMonthly: personalLoanPlanner.customMonthly,
-      payExtra: personalLoanPlanner.payExtra,
-    })
-    .from(personalLoanPlanner)
-    .where(eq(personalLoanPlanner.userId, userId))
-    .get();
-
-  const payExtra: 'interest_dates' | 'monthly' = planner?.payExtra ?? 'interest_dates';
-  if (!planner?.adoptedPlan || planner.adoptedPlan === 'contract') {
-    return { adoptedPlan: planner?.adoptedPlan ?? null, extraAmount: null, payExtra };
-  }
-
-  let extraAmount: number | null =
-    planner.adoptedPlan === 'custom' ? planner.customMonthly : null;
-
-  if (planner.adoptedLineId) {
-    const line = await db
-      .select({ amount: personalAllocPlanLines.amount })
-      .from(personalAllocPlanLines)
-      .where(
-        and(
-          eq(personalAllocPlanLines.id, planner.adoptedLineId),
-          eq(personalAllocPlanLines.userId, userId),
-        ),
-      )
-      .get();
-    if (line?.amount !== null && line?.amount !== undefined) {
-      extraAmount = line.amount;
-    }
-  }
-
-  return { adoptedPlan: planner.adoptedPlan, extraAmount, payExtra };
-}
-
-/**
- * Determine whether `bundle.loan` receives extra principal first under the plan rule
- * (highest current rate among active owner-paid loans; tie -> earliest startDate).
- */
-export async function receivesExtraFirst(
-  db: Db,
-  userId: string,
-  bundle: LoadedLoanBundle,
-  state: LoanState,
-  today: string,
-  adopted: AdoptedExtraInfo,
-): Promise<boolean> {
-  if (
-    !adopted.adoptedPlan ||
-    adopted.adoptedPlan === 'contract' ||
-    !adopted.extraAmount ||
-    adopted.extraAmount <= 0 ||
-    bundle.loan.paidBy !== 'owner' ||
-    bundle.loan.archivedAt !== null ||
-    state.paidOff ||
-    today >= bundle.loan.endDate
-  ) {
-    return false;
-  }
-
-  const ownerLoans = await db
-    .select()
-    .from(personalContractLoans)
-    .where(
-      and(eq(personalContractLoans.userId, userId), eq(personalContractLoans.paidBy, 'owner')),
-    )
-    .all();
-
-  const peers = ownerLoans.filter(
-    (l) => l.id !== bundle.loan.id && l.archivedAt === null && today < l.endDate,
-  );
-  if (peers.length === 0) return true;
-
-  const peerIds = peers.map((l) => l.id);
-  const [peerRates, peerPayments, peerFigures] = await Promise.all([
-    db
-      .select()
-      .from(personalContractLoanRates)
-      .where(
-        and(
-          eq(personalContractLoanRates.userId, userId),
-          inArray(personalContractLoanRates.loanId, peerIds),
-        ),
-      )
-      .all(),
-    loadLoanPayments(db, userId, peerIds),
-    db
-      .select()
-      .from(personalContractLoanFigures)
-      .where(
-        and(
-          eq(personalContractLoanFigures.userId, userId),
-          inArray(personalContractLoanFigures.loanId, peerIds),
-        ),
-      )
-      .all(),
-  ]);
-
-  const ratesByLoan = groupBy(peerRates, (r) => r.loanId);
-  const paymentsByLoan = groupBy(peerPayments, (p) => p.loanId);
-  const figuresByLoan = groupBy(peerFigures, (f) => f.loanId);
-
-  const curRate = rateOn(
-    bundle.rates.map((r) => ({
-      fromDate: r.fromDate,
-      partAMicro: r.partAMicro,
-      partBMicro: r.partBMicro,
-    })),
-    today,
-  );
-
-  for (const peer of peers) {
-    const pRates = ratesByLoan.get(peer.id) ?? [];
-    if (pRates.length === 0) continue;
-    const { terms: pTerms, state: pState } = toLoanBase(
-      peer,
-      pRates,
-      [],
-      paymentsByLoan.get(peer.id) ?? [],
-      figuresByLoan.get(peer.id) ?? [],
-      today,
-    );
-    if (pState.paidOff) continue;
-    const pRate = rateOn(pTerms.rates, today);
-    if (
-      pRate > curRate ||
-      (pRate === curRate &&
-        (peer.startDate < bundle.loan.startDate ||
-          (peer.startDate === bundle.loan.startDate && peer.id < bundle.loan.id)))
-    ) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 export interface LoadedLoanBundle {
@@ -780,9 +597,6 @@ export async function loadLoanBundle(
 export function buildLoanView(
   bundle: LoadedLoanBundle,
   today: string,
-  adopted: AdoptedExtraInfo,
-  isFirstExtraTarget: boolean,
-  collectedSoFar = 0,
 ): { view: ContractLoanView; terms: ContractLoanTerms; state: LoanState } {
   const { base, terms, state } = toLoanBase(
     bundle.loan,
@@ -794,7 +608,7 @@ export function buildLoanView(
   );
   const schedule = buildSchedule(terms, state, today);
   const endLump = scheduleEndLump(terms, schedule);
-  const upcoming = buildUpcoming(state, adopted, isFirstExtraTarget, today, collectedSoFar);
+  const upcoming = buildUpcoming(state);
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
     id: p.id,
     date: p.date,
@@ -816,24 +630,6 @@ export function buildLoanView(
     terms,
     state,
   };
-}
-
-export async function loadUpcomingCollected(
-  db: Db,
-  userId: string,
-  bundle: LoadedLoanBundle,
-  adopted: AdoptedExtraInfo,
-  isFirstExtra: boolean,
-  today: string,
-): Promise<number> {
-  if (
-    !isFirstExtra ||
-    adopted.payExtra !== 'interest_dates' ||
-    !bundle.loan.fundWalletId
-  ) {
-    return 0;
-  }
-  return loadCollectedForWallet(db, userId, bundle.loan.fundWalletId, today);
 }
 
 interface FundCoverContext {
@@ -967,10 +763,7 @@ async function withChange<T>(
   today: string,
   mutate: (bundle: LoadedLoanBundle) => Promise<{ result: T; nextBundle: LoadedLoanBundle }>,
 ): Promise<{ result: T; loan: ContractLoanView; change: LoanChange }> {
-  const [bundle, adopted] = await Promise.all([
-    loadLoanBundle(db, userId, loanId),
-    loadAdoptedExtra(db, userId),
-  ]);
+  const bundle = await loadLoanBundle(db, userId, loanId);
   if (!bundle) {
     throw new ApiError('NOT_FOUND', 404, 'Loan not found');
   }
@@ -983,7 +776,7 @@ async function withChange<T>(
     today,
   );
 
-  const before = buildLoanView(bundle, today, adopted, false);
+  const before = buildLoanView(bundle, today);
   const beforeEndDate = before.view.schedule.at(-1)?.date ?? null;
   const beforeCoverShort = computeCoverShort(
     fundCtx,
@@ -995,31 +788,7 @@ async function withChange<T>(
 
   const { result, nextBundle } = await mutate(bundle);
 
-  const afterBase = toLoanBase(
-    nextBundle.loan,
-    nextBundle.rates,
-    nextBundle.fees,
-    nextBundle.payments,
-    nextBundle.figures,
-    today,
-  );
-  const isFirstExtra = await receivesExtraFirst(
-    db,
-    userId,
-    nextBundle,
-    afterBase.state,
-    today,
-    adopted,
-  );
-  const collectedSoFar = await loadUpcomingCollected(
-    db,
-    userId,
-    nextBundle,
-    adopted,
-    isFirstExtra,
-    today,
-  );
-  const after = buildLoanView(nextBundle, today, adopted, isFirstExtra, collectedSoFar);
+  const after = buildLoanView(nextBundle, today);
   const afterEndDate = after.view.schedule.at(-1)?.date ?? null;
   const afterCoverShort = computeCoverShort(
     fundCtx,
@@ -1170,55 +939,24 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       payments: [],
       figures: [],
     };
-    const adopted = await loadAdoptedExtra(db, user.id);
-    const { state } = toLoanBase(loanRow, rateRows, feeRows, [], [], today);
-    const isFirstExtra = await receivesExtraFirst(db, user.id, bundle, state, today, adopted);
-    const collectedSoFar = await loadUpcomingCollected(
-      db,
-      user.id,
-      bundle,
-      adopted,
-      isFirstExtra,
-      today,
-    );
-    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra, collectedSoFar);
+    const { view } = buildLoanView(bundle, today);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 201);
   });
 
-  // §13 cost: 6-12 queries (5 bundle + planner + optional peer rank & collected when plan adopted); reads tens-hundreds; writes 0.
+  // §13 cost: 5 queries (loan + 4 child tables); reads tens-hundreds; writes 0.
   app.get('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const [bundle, adopted] = await Promise.all([
-      loadLoanBundle(db, user.id, loanId),
-      loadAdoptedExtra(db, user.id),
-    ]);
+    const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
     }
 
-    const { state } = toLoanBase(
-      bundle.loan,
-      bundle.rates,
-      bundle.fees,
-      bundle.payments,
-      bundle.figures,
-      today,
-    );
-    const isFirstExtra = await receivesExtraFirst(db, user.id, bundle, state, today, adopted);
-    const collectedSoFar = await loadUpcomingCollected(
-      db,
-      user.id,
-      bundle,
-      adopted,
-      isFirstExtra,
-      today,
-    );
-    const { view } = buildLoanView(bundle, today, adopted, isFirstExtra, collectedSoFar);
+    const { view } = buildLoanView(bundle, today);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });
@@ -1382,25 +1120,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       payments: bundle.payments,
       figures: bundle.figures,
     };
-    const adopted = await loadAdoptedExtra(db, user.id);
-    const { state } = toLoanBase(
-      updatedLoan,
-      nextRates,
-      nextFees,
-      bundle.payments,
-      bundle.figures,
-      today,
-    );
-    const isFirstExtra = await receivesExtraFirst(db, user.id, nextBundle, state, today, adopted);
-    const collectedSoFar = await loadUpcomingCollected(
-      db,
-      user.id,
-      nextBundle,
-      adopted,
-      isFirstExtra,
-      today,
-    );
-    const { view } = buildLoanView(nextBundle, today, adopted, isFirstExtra, collectedSoFar);
+    const { view } = buildLoanView(nextBundle, today);
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });

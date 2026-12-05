@@ -34,15 +34,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
-import {
-  buildLoanView,
-  loadAdoptedExtra,
-  loadLoanBundle,
-  loadUpcomingCollected,
-  receivesExtraFirst,
-  toLoanBase,
-  type LoadedLoanBundle,
-} from './contractLoans';
+import { buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
 import { parseNote, parseTags } from './entryInput';
 import { prepareEntryWrite, walletNeedsReplay } from './entryWrite';
 import { parseJson, requireDate } from './validate';
@@ -126,28 +118,6 @@ function toPaymentView(p: PaymentRow): ContractLoanPaymentView {
     source: p.source,
     createdAt: p.createdAt,
   };
-}
-
-async function rebuildLoanView(db: Db, userId: string, bundle: LoadedLoanBundle, today: string) {
-  const adopted = await loadAdoptedExtra(db, userId);
-  const { state } = toLoanBase(
-    bundle.loan,
-    bundle.rates,
-    bundle.fees,
-    bundle.payments,
-    bundle.figures,
-    today,
-  );
-  const isFirstExtra = await receivesExtraFirst(db, userId, bundle, state, today, adopted);
-  const collectedSoFar = await loadUpcomingCollected(
-    db,
-    userId,
-    bundle,
-    adopted,
-    isFirstExtra,
-    today,
-  );
-  return buildLoanView(bundle, today, adopted, isFirstExtra, collectedSoFar).view;
 }
 
 export function contractLoanPaymentRoutes(): Hono<AppBindings> {
@@ -401,7 +371,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
             : 0,
     );
     const nextBundle: LoadedLoanBundle = { ...bundle, payments: nextPayments };
-    const loan = await rebuildLoanView(db, user.id, nextBundle, today);
+    const loan = buildLoanView(nextBundle, today).view;
 
     const resBody: ContractLoanPaymentResponse = {
       payment: toPaymentView(paymentRow),
@@ -488,7 +458,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       ...bundle,
       payments: bundle.payments.filter((p) => p.id !== payment.id),
     };
-    const loan = await rebuildLoanView(db, user.id, nextBundle, today);
+    const loan = buildLoanView(nextBundle, today).view;
 
     const resBody: ContractLoanPaymentDeleteResponse = { ok: true, loan };
     return c.json(resBody, 200);

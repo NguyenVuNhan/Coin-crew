@@ -431,39 +431,11 @@ describe('personal contract loan routes', () => {
     expect(paysCount?.n).toBe(0);
   });
 
-  it('shows adopted extra_principal in upcoming only on the highest-rate active owner loan', async () => {
+  it('upcoming returns only the next interest item (no extra_principal)', async () => {
     setVnDate('2026-02-01');
-    const userId = 'u-loan-extra-first';
-    const { sid } = await setupUser(userId, 'ExtraFirst');
+    const userId = 'u-loan-upcoming';
+    const { sid } = await setupUser(userId, 'Upcoming');
 
-    const fundWallet = (
-      await json<WalletDetailResponse>(
-        await addWallet(sid, {
-          name: 'Quỹ nhà',
-          currency: 'VND',
-          startAmount: 200_000_000,
-          startDate: '2026-01-01',
-        }),
-      )
-    ).wallet;
-
-    // Lower-rate bonus loan (8.0%)
-    const bonusLoan = (
-      await json<ContractLoanResponse>(
-        await postJson(
-          '/api/me/personal/loans',
-          sid,
-          sampleLoanInput({
-            name: 'Techcombank – HĐ phụ',
-            principal: 500_000_000,
-            rates: [{ fromDate: '2026-01-01', partAMicro: 80_000, partBMicro: 0 }],
-            fundWalletId: fundWallet.id,
-          }),
-        ),
-      )
-    ).loan;
-
-    // Higher-rate main loan (11.0%)
     const mainLoan = (
       await json<ContractLoanResponse>(
         await postJson(
@@ -473,37 +445,13 @@ describe('personal contract loan routes', () => {
             name: 'Techcombank – HĐ chính',
             principal: 2_000_000_000,
             rates: [{ fromDate: '2026-01-01', partAMicro: 85_000, partBMicro: 25_000 }],
-            fundWalletId: fundWallet.id,
           }),
         ),
       )
     ).loan;
 
-    // Seed an adopted plan and its fixed line (15M/month extra principal)
-    const now = '2026-02-01T00:00:00.000Z';
-    await env.DB.prepare(
-      "INSERT INTO personal_alloc_plans (id, user_id, name, is_current, created_at, updated_at) VALUES ('plan-1', ?, 'Lương', 1, ?, ?)",
-    )
-      .bind(userId, now, now)
-      .run();
-    await env.DB.prepare(
-      "INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, wallet_id, amount) VALUES ('line-extra-1', 'plan-1', ?, 'fixed', 0, ?, 15000000)",
-    )
-      .bind(userId, fundWallet.id)
-      .run();
-    await env.DB.prepare(
-      "INSERT INTO personal_loan_planner (user_id, adopted_plan, adopted_line_id, updated_at) VALUES (?, 'comfortable', 'line-extra-1', ?)",
-    )
-      .bind(userId, now)
-      .run();
-
     const mainDetail = (
       await json<ContractLoanResponse>(await call(`/api/me/personal/loans/${mainLoan.id}`, as(sid)))
-    ).loan;
-    const bonusDetail = (
-      await json<ContractLoanResponse>(
-        await call(`/api/me/personal/loans/${bonusLoan.id}`, as(sid)),
-      )
     ).loan;
 
     expect(mainDetail.upcoming).toEqual([
@@ -511,19 +459,6 @@ describe('personal contract loan routes', () => {
         kind: 'interest',
         date: mainDetail.state.nextInterestDate,
         amount: mainDetail.state.nextInterestEstimate,
-      },
-      {
-        kind: 'extra_principal',
-        date: mainDetail.state.nextInterestDate,
-        amount: 15_000_000,
-      },
-    ]);
-
-    expect(bonusDetail.upcoming).toEqual([
-      {
-        kind: 'interest',
-        date: bonusDetail.state.nextInterestDate,
-        amount: bonusDetail.state.nextInterestEstimate,
       },
     ]);
   });

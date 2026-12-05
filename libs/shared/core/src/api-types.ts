@@ -9,6 +9,12 @@ import type {
   LoanState,
 } from './contractLoan';
 import type { LoanEndLump, ScheduleRow } from './contractLoanSchedule';
+import type {
+  AlreadySaved,
+  PlannerMode,
+  PlannerResult,
+  PlannerSetting,
+} from './contractLoanMonthly';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -1623,7 +1629,7 @@ export interface ContractLoanPaymentView {
 }
 
 export interface ContractLoanUpcomingItem {
-  kind: 'interest' | 'extra_principal';
+  kind: 'interest';
   date: string;
   amount: number;
 }
@@ -1981,31 +1987,26 @@ export interface ContractLoanPartDefaultsResponse {
   fee: ContractLoanPartDefault;
 }
 
-export type LoanFundingMode = 'off_top' | 'share';
-
-export interface ContractLoanPlannerSettings {
-  spareOverride: number | null;
-  margin: number;
-  excludedMonths: string[];
-  comfortablePct: number;
-  custom: number | null;
-  payExtra: 'interest_dates' | 'monthly';
+export interface ContractLoanPlannerResponse {
+  setting: PlannerSetting | null;
+  alreadySaved: Record<string, AlreadySaved>;
+  incomeEstimate: { amount: number; months: string[] };
+  paydayDay: number;
+  loans: { id: string; name: string; rateMicro: number; principalLeft: number }[];
+  result: PlannerResult | null;
 }
 
 export interface ContractLoanPlannerInput {
-  spareOverride?: number | null;
-  margin?: number;
-  excludedMonths?: string[];
-  comfortablePct?: number;
-  custom?: number | null;
-  payExtra?: 'interest_dates' | 'monthly';
+  mode?: PlannerMode;
+  amount?: number;
+  percent?: number;
+  alreadySaved?: Record<string, AlreadySaved | null>;
 }
 
 export interface ContractLoanFundView {
   coverMonths: number;
   stressMicro: number;
   cover: number;
-  collected: number;
   target: number;
   have: number;
 }

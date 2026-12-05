@@ -1783,35 +1783,25 @@ export const personalLoanFundSettings = sqliteTable(
 );
 
 /** Per-user loan repayment planner settings and adopted plan (0043, #123). */
+/** Per-user loan repayment planner settings and per-loan already-saved amounts (0044, #123). */
 export const personalLoanPlanner = sqliteTable(
   'personal_loan_planner',
   {
     userId: text('user_id')
       .primaryKey()
       .references(() => users.id, { onDelete: 'cascade' }),
-    spareOverride: integer('spare_override'),
-    margin: integer('margin').notNull().default(0),
-    excludedMonthsJson: text('excluded_months_json').notNull().default('[]'),
-    comfortablePct: integer('comfortable_pct').notNull().default(50),
-    customMonthly: integer('custom_monthly'),
-    payExtra: text('pay_extra', { enum: ['interest_dates', 'monthly'] })
+    mode: text('mode', { enum: ['fixed', 'percent'] })
       .notNull()
-      .default('interest_dates'),
-    adoptedPlan: text('adopted_plan', {
-      enum: ['contract', 'comfortable', 'fastest', 'custom'],
-    }),
-    adoptedLineId: text('adopted_line_id'),
+      .default('fixed'),
+    amount: integer('amount').notNull().default(0),
+    percent: integer('percent').notNull().default(0),
+    savedJson: text('saved_json').notNull().default('{}'),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [
-    check(
-      'personal_loan_planner_pay_extra_check',
-      sql`${t.payExtra} IN ('interest_dates', 'monthly')`,
-    ),
-    check(
-      'personal_loan_planner_adopted_plan_check',
-      sql`${t.adoptedPlan} IS NULL OR ${t.adoptedPlan} IN ('contract', 'comfortable', 'fastest', 'custom')`,
-    ),
+    check('personal_loan_planner_mode_check', sql`${t.mode} IN ('fixed', 'percent')`),
+    check('personal_loan_planner_amount_check', sql`${t.amount} >= 0`),
+    check('personal_loan_planner_percent_check', sql`${t.percent} BETWEEN 0 AND 100`),
   ],
 );
 
