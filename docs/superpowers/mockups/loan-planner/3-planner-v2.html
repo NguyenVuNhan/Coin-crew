@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>Loan planner v2</title><style>*{box-sizing:border-box}body{margin:0;background:#e7e5e4;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:#1c1917;display:flex;gap:24px;padding:24px;align-items:flex-start}
+.phone{width:375px;background:#f6f7f4;border-radius:28px;overflow:hidden;border:1px solid #d6d3d1;min-height:760px}
+.cap{font:600 14px system-ui;color:#57534e;margin:0 0 8px 4px}
+.hdr{height:56px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px;border-bottom:1px solid #e7e5e4;position:relative}
+.hdr .b{position:absolute;left:8px;width:44px;height:44px;border-radius:999px;display:grid;place-items:center;color:#57534e}
+.c{padding:16px;display:flex;flex-direction:column;gap:12px}
+.lbl{font-size:14px;font-weight:600;color:#57534e;margin:4px 4px 0}
+.card{background:#fff;border-radius:20px;padding:16px}
+.tn{font-variant-numeric:tabular-nums}
+.muted{color:#57534e;font-size:14px}.sub{color:#78716c;font-size:12px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.acc{background:#ccfbf1;color:#134e4a}.neu{background:#efefeb;color:#57534e}.ok{background:#d1fae5;color:#047857}
+.btn{height:44px;border-radius:999px;border:0;font:600 14px inherit;padding:0 20px;width:100%}
+.pri{background:#0f766e;color:#fff}.sec{background:#ccfbf1;color:#134e4a}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-top:1px solid #e7e5e4;font-size:14px}
+.row:first-child{border-top:0}
+.sel{outline:2px solid #0f766e}
+.seg{display:flex;background:#efefeb;border-radius:999px;padding:4px}.seg div{flex:1;text-align:center;height:36px;line-height:36px;border-radius:999px;font-size:14px;font-weight:600;color:#57534e}.seg .on{background:#fff;color:#1c1917}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:10px 6px;text-align:right}th{font-weight:600;color:#57534e;font-size:12px}td:first-child,th:first-child{text-align:left;color:#57534e}tr+tr td{border-top:1px solid #e7e5e4}
+.big{font-size:22px;font-weight:700}.green{color:#047857}
+.bul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.6}.bul li{margin:2px 0}
+.inp{height:48px;border:1px solid #d6d3d1;border-radius:14px;display:flex;align-items:center;justify-content:flex-end;padding:0 14px;font-size:18px;font-weight:600}
+.warn{background:#fef3c7;color:#92400e}.hint{background:#f0fdfa;border-radius:14px;padding:10px 12px;font-size:13px;color:#134e4a}
+.link{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;color:#0f766e}
+.note{max-width:300px;font:14px/1.5 system-ui;color:#44403c}</style><div><p class="cap">1 · Kế hoạch trả nợ</p><div class="phone"><div class="hdr"><span class="b">‹</span>Kế hoạch trả nợ</div><div class="c">
+<div class="card"><div class="muted">Mỗi tháng dành cho khoản vay</div>
+<div class="seg" style="margin:10px 0"><div class="on">Số cố định</div><div>% thu nhập</div></div>
+<div class="inp tn">35.000.000₫</div>
+<div class="sub" style="margin-top:6px">Lặp lại mỗi tháng. Dùng cho Gợi ý phân bổ.</div></div>
+<div class="lbl">Tháng này chia</div>
+<div class="card">
+<div class="row"><span><b>Để dành lãi</b><div class="sub">cho kỳ lãi 25/12/2027 · ≈ 238.500.000₫</div></span><b class="tn">19.900.000₫</b></div>
+<div class="hint">Gửi tiết kiệm kỳ hạn đáo hạn <b>trước 25/12/2027</b> (ví dụ 20/12/2027) để có tiền trả lãi đúng hạn.</div>
+<div class="row"><span><b>Trả gốc</b><div class="sub">phần còn lại</div></span><b class="tn">15.100.000₫</b></div></div>
+<div class="card"><div class="muted">Xong nợ dự kiến</div><div class="big tn">05/2036</div>
+<div class="sub">nếu mỗi tháng trả gốc như trên · lãi suất hiện tại 9,5%</div>
+<div class="row"><span class="muted">Theo hợp đồng</span><span class="tn">03/2046</span></div>
+<div class="row"><span class="muted">Tổng lãi còn lại</span><span class="tn">≈ 1,34 tỷ <span class="sub">(hợp đồng ≈ 5,00 tỷ)</span></span></div></div>
+<div class="lbl">Kỳ lãi sắp tới</div>
+<div class="card">
+<div class="row"><span>25/12/2026<div class="sub">tính trên gốc đã trả · chờ ngân hàng xác nhận</div></span><b class="tn">251.151.370₫</b></div>
+<div class="row"><span>25/12/2027<div class="sub">nếu theo kế hoạch trên</div></span><b class="tn">≈ 238.500.000₫</b></div></div>
+<div class="card"><div class="link"><span>Máy tính nhanh: gửi tiết kiệm hay trả trước?</span><span>›</span></div><div class="sub">Không ảnh hưởng kế hoạch</div></div>
+<p class="sub">Số liệu ước tính. Ngân hàng là nơi quyết định.</p></div></div></div><div><p class="cap">2 · Gợi ý phân bổ — trước ngày lương</p><div class="phone"><div class="hdr"><span class="b">‹</span>Gợi ý phân bổ</div><div class="c">
+<div class="card"><div style="display:flex;justify-content:space-between"><b>Lương tháng</b><span class="pill neu">Ngày 26</span></div>
+<ul class="bul">
+<li>Thu nhập ước tính mỗi kỳ: <b class="tn">58.400.000₫</b> <span class="sub">(TB 3 tháng)</span></li>
+<li>Có thể phân bổ <b class="tn">19.900.000₫</b> để dành lãi <b>HĐ chính</b></li>
+<li>Có thể phân bổ <b class="tn">15.100.000₫</b> trả gốc <b>HĐ chính</b></li>
+<li>Quỹ nhà đã đủ 12 tháng lãi (lãi +2%) · không cần thêm</li>
+<li>Có thể phân bổ <b class="tn">23.400.000₫</b> vào tài sản</li></ul></div>
+<div class="lbl">Tài sản</div><div class="card"><div class="row"><span>ETF · 60%</span><span class="tn">14.040.000₫</span></div><div class="row"><span>Crypto · 40%</span><span class="tn">9.360.000₫</span></div></div>
+<button class="btn sec">Phân bổ sớm</button></div></div></div><div><p class="cap">3 · Gợi ý phân bổ — ngày lương (lãi tăng)</p><div class="phone"><div class="hdr"><span class="b">‹</span>Gợi ý phân bổ</div><div class="c">
+<div class="card"><div style="display:flex;justify-content:space-between"><b>Lương tháng</b><span class="pill acc">Hôm nay</span></div>
+<ul class="bul">
+<li>Thu nhập kỳ này: <b class="tn">60.000.000₫</b></li>
+<li>Phân bổ <b class="tn">19.900.000₫</b> để dành lãi <b>HĐ chính</b> <span class="sub">→ gửi kỳ hạn đáo hạn trước 25/12/2027</span></li>
+<li>Phân bổ <b class="tn">15.100.000₫</b> trả gốc <b>HĐ chính</b></li>
+<li><span class="pill warn">Quỹ nhà</span> Thêm <b class="tn">3.200.000₫</b> để giữ đủ 12 tháng lãi (lãi suất mới 11,0% +2%)</li>
+<li>Phân bổ <b class="tn">21.800.000₫</b> vào tài sản</li></ul></div>
+<div class="lbl">Tài sản</div><div class="card"><div class="row"><span>ETF · 60%</span><span class="tn">13.080.000₫</span></div><div class="row"><span>Crypto · 40%</span><span class="tn">8.720.000₫</span></div></div>
+<button class="btn pri">Ghi các khoản chuyển</button></div></div></div><div class="note"><p class="cap">Notes</p><ul>
+<li><b>Gone:</b> the 4 plan cards, Áp dụng, "Số cố định lấy ra trước", spare estimate.</li>
+<li>Interest saving = next period's interest (after recorded principal payments) spread over the months left until the due date.</li>
+<li>Interest every 1/2/3 years is set on the loan form, not here.</li>
+<li>% thu nhập mode: uses that month's real income on payday, the 3-month average before. If it doesn't cover the interest saving, it says so.</li>
+<li>Numbers are illustrative (seed loan 2,6 tỷ at 9,5%).</li></ul></div>
