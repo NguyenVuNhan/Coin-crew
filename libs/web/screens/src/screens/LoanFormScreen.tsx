@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useEffect, useMemo, useState, type FormEvent, type JSX } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import {
@@ -394,19 +395,19 @@ export function LoanFormScreen(): JSX.Element {
                 <Label htmlFor="loan-interest-every" className="text-xs text-muted-foreground">
                   {t('loans.formInterestEvery')}
                 </Label>
-                <select
+                <NativeSelect
                   id="loan-interest-every"
                   data-testid="loan-interest-every"
                   value={intervalEvery}
                   onChange={(e) => setIntervalEvery(e.target.value)}
-                  className="min-h-11 rounded-xl border border-input bg-card px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="text-base tabular-nums"
                 >
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
-                    <option key={n} value={String(n)}>
+                    <NativeSelectOption key={n} value={String(n)}>
                       {t('loans.intervalEveryMonths', { n: String(n) })}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             </div>
           )}
@@ -431,19 +432,19 @@ export function LoanFormScreen(): JSX.Element {
                   <Label htmlFor="loan-interest-every" className="text-xs text-muted-foreground">
                     {t('loans.formInterestEvery')}
                   </Label>
-                  <select
+                  <NativeSelect
                     id="loan-interest-every"
                     data-testid="loan-interest-every"
                     value={intervalEvery}
                     onChange={(e) => setIntervalEvery(e.target.value)}
-                    className="min-h-11 rounded-xl border border-input bg-card px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="text-base tabular-nums"
                   >
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={String(n)}>
+                      <NativeSelectOption key={n} value={String(n)}>
                         {t('loans.intervalEveryYears', { n: String(n) })}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               {yearlyInvalid && (
