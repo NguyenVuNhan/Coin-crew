@@ -941,6 +941,7 @@ export const vi: Record<MessageKey, string> = {
   'account.zaloAccount': 'Tài khoản Zalo',
   'error.lastIdentity': 'Hãy liên kết thêm một cách đăng nhập khác trước.',
   'error.mergeStale': 'Yêu cầu gộp này không còn hiệu lực.',
+  'error.alreadyClaimed': 'Đã có người khác xin nhận tên này. Hãy hỏi quản trị viên nhóm.',
   'account.methods': 'Cách đăng nhập',
   'account.methodsHint': 'Quản lý các tài khoản bạn dùng để đăng nhập',
   'account.whyLink': 'Vì sao nên liên kết?',

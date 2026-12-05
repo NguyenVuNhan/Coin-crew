@@ -6,6 +6,7 @@ import { normalizeName, findSimilarNames } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';
+import { acceptProposal } from '@cc/web-data-access/people';
 import { formatAgo } from '@cc/web-util/time';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
 import { useTrip } from '../lib/tripBase';
@@ -211,7 +212,22 @@ export function WhoAreYou() {
     setSimilarMatch(null);
   }
 
-  async function handlePickPerson(participantId: string, becomeMember = false) {
+  /**
+   * A signed-in user saying "Yes, I'm <name>": the claim is sent from here, not handed on in the address, because
+   * the group page that used to send it is closed to guests (GuestGate). An admin approves it; when someone has
+   * already said this guest is the caller, the tap is the caller's agreement and that proposal goes on instead.
+   */
+  async function claimMembership(participantId: string) {
+    try {
+      await apiSend(`/api/trips/${tripId}/membership`, 'POST', { participantId }, tripId);
+    } catch (err) {
+      const proposalId = err instanceof ApiClientError && err.code === 'PROPOSAL_PENDING' ? err.details.proposalId : null;
+      if (typeof proposalId !== 'string') throw err;
+      await acceptProposal(proposalId, queryClient);
+    }
+  }
+
+  async function handlePickPerson(participantId: string, claim = false) {
     if (!tripId) return;
     setActionError(null);
     setIsSubmitting(true);
@@ -222,11 +238,16 @@ export function WhoAreYou() {
         { participantId },
         tripId,
       );
+      if (claim) await claimMembership(participantId);
       // Drop the cached "no name yet" view: the trip page would otherwise send us straight back here.
       queryClient.removeQueries({ queryKey: ['trip', tripId] });
       queryClient.removeQueries({ queryKey: ['expense-pay', tripId] });
-      if (searchParams.get('next') !== null || becomeMember) {
-        navigate(becomeMember ? `${target}${target.includes('?') ? '&' : '?'}becomeMember=1` : target, { replace: true });
+      if (claim) {
+        queryClient.invalidateQueries({ queryKey: ['picker', tripId] });
+        queryClient.invalidateQueries({ queryKey: ['me'] });
+      }
+      if (searchParams.get('next') !== null || claim) {
+        navigate(target, { replace: true });
       } else {
         goBack();
       }

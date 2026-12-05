@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildAttendanceSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildAttendanceSeedSql, buildClaimSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -383,4 +383,24 @@ test('buildPersonalSeedSql: seeds USD Card wallet and three personal_transaction
 
   const withoutFx = buildPersonalSeedSql([owner('abcdef1234')], NOW, { hasFx: false });
   assert.equal(rows(withoutFx, 'personal_transaction_fx').length, 0);
+});
+
+test('buildClaimSeedSql: a group the owner is not in, with a look-alike guest, run by their other account or a mock admin', () => {
+  const solo = buildClaimSeedSql([owner('abcdef1234', { name: 'Nguyễn Phạm Quang Định' })], NOW);
+  const trip = rows(solo, 'trips').find((t) => t.id === 'seed-abcdef12-claim');
+  assert.equal(trip.group_token, 'seed-abcdef12-claim-g');
+  assert.notEqual(trip.organiser_user_id, 'abcdef1234');
+  const people = rows(solo, 'participants').filter((p) => p.trip_id === trip.id);
+  assert.ok(people.every((p) => p.user_id !== 'abcdef1234'), 'the owner is not a member');
+  assert.equal(people.find((p) => p.user_id === null && p.name === 'Định')?.normalized_name, 'dinh');
+  const admin = people.find((p) => p.is_admin === 1);
+  assert.equal(admin.user_id, trip.organiser_user_id);
+  assert.ok(rows(solo, 'users').some((u) => u.id === admin.user_id), 'a mock admin account');
+  const shares = rows(solo, 'transaction_shares').reduce((s, r) => s + r.amount, 0);
+  assert.equal(shares, rows(solo, 'transactions')[0].amount);
+
+  const pair = buildClaimSeedSql([owner('abcdef1234'), owner('zzzzzz9999', { name: 'Second' })], NOW);
+  assert.equal(rows(pair, 'trips').find((t) => t.id === 'seed-abcdef12-claim').organiser_user_id, 'zzzzzz9999');
+  assert.equal(rows(pair, 'users').length, 0, 'no mock admin when a real one exists');
+  assert.ok(pair.every((s) => s.startsWith('INSERT OR IGNORE')));
 });

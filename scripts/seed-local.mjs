@@ -132,6 +132,7 @@ export function seedRefs(ownerId) {
     attClubTripId: `seed-${o}-att-club`,
     shanghaiTripId: `seed-${o}-shanghai`,
     shanghaiGroupToken: `seed-${o}-mc-g`,
+    claimGroupToken: `seed-${o}-claim-g`,
   };
 }
 
@@ -387,6 +388,58 @@ export function buildAttendanceSeedSql(owners, now) {
  * Pure: builds SQL for "Thượng Hải" (multi-currency travel group) per real owner,
  * with CNY (bank-total & unit-rate), VND-only, JPY (exact amounts), and a partial payment.
  */
+/**
+ * Pure: "Nhận tên (seed)", a group the owner is NOT in, with a guest named like the owner (the last word of their
+ * name, as "Định" for "Nguyễn Phạm Quang Định"), for claiming a name as a signed-in user
+ * (docs/manual-testing/claim-identity.md). Its admin is another real account when there is one, so the owner can
+ * approve the claim from there too; otherwise a mock admin.
+ */
+export function buildClaimSeedSql(owners, now) {
+  const setup = new Date(Date.parse(now) - 3 * DAY).toISOString();
+  const out = [];
+  for (const owner of owners) {
+    const o = ownerTag(owner.id);
+    const id = (s) => `seed-${o}-claim-${s}`;
+    const ownerName = (owner.name || 'Me').trim().slice(0, 40) || 'Me';
+    const guestName = ownerName.split(/\s+/).at(-1) || ownerName;
+    const other = owners.find((u) => u.id !== owner.id);
+    let adminUserId = other?.id;
+    let adminName = other ? (other.name || 'Admin').trim().slice(0, 40) || 'Admin' : 'Lan';
+    if (!other) {
+      adminUserId = id('lan');
+      out.push(insert('users', { id: adminUserId, google_sub: `seed-claim-lan-${o}`, name: adminName, custom_profile: 0, created_at: setup }));
+    }
+    const tripId = `seed-${o}-claim`;
+    out.push(insert('trips', {
+      id: tripId, name: 'Nhận tên (seed)', preset: 'trip', currency: 'VND', fewest_transfers: 0, round_transfers: 0,
+      default_lang: 'vi', organiser_user_id: adminUserId, group_token: id('g'), view_token: id('v'), version: 1, created_at: setup,
+    }));
+    let order = 0;
+    const person = (slug, name, extra = {}) => {
+      const pid = id(slug);
+      out.push(insert('participants', {
+        id: pid, trip_id: tripId, name, normalized_name: normalizeName(name), user_id: null, is_admin: 0,
+        status: 'active', sort_order: order++, created_at: setup, ...extra,
+      }));
+      return pid;
+    };
+    const admin = person('admin', adminName, { user_id: adminUserId, is_admin: 1 });
+    const guest = person('guest', guestName);
+    const thao = person('thao', 'Thảo');
+    const txId = id('e1');
+    out.push(insert('transactions', {
+      id: txId, root_id: txId, parent_id: null, is_latest: 1, trip_id: tripId, currency: 'VND', spent_on: setup.slice(0, 10),
+      created_at: setup, updated_at: setup, type: 'expense', description: 'Lẩu', amount: 450000, amount_confirmed: null,
+      payer_id: admin, to_id: null, split_mode: 'amounts', status: 'approved', created_by_participant_id: admin,
+      confirmed_by_participant_id: null,
+    }));
+    for (const pid of [admin, guest, thao]) {
+      out.push(insert('transaction_shares', { transaction_id: txId, participant_id: pid, input_value: 150000, input_auto: 0, amount: 150000 }));
+    }
+  }
+  return out;
+}
+
 export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true } = {}) {
   const end = Date.parse(now);
   const setup = new Date(end - 10 * DAY).toISOString();
@@ -913,6 +966,7 @@ function main() {
     ...buildSeedSql(owners, now),
     ...buildAttendanceSeedSql(owners, now),
     ...buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency }),
+    ...buildClaimSeedSql(owners, now),
     ...personalSql,
   ];
 
@@ -959,6 +1013,7 @@ function main() {
     console.log(`  ${short(u.id)}: S16 /people/in/${r.hoianTripId}/${r.giangPid}   S17 /j/${r.dalatGroupToken}   S18 /r/${r.requestToken}`);
     console.log(`  ${short(u.id)}: Attendance /t/${r.attClubTripId}/expenses/new?mode=planning   Awards /t/${r.attClubTripId}/awards`);
     console.log(`  ${short(u.id)}: Multi-currency /t/${r.shanghaiTripId}   Guest /j/${r.shanghaiGroupToken}`);
+    console.log(`  ${short(u.id)}: Claim a name /j/${r.claimGroupToken}`);
   }
 }
 

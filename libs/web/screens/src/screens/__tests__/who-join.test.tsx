@@ -47,19 +47,57 @@ describe('WhoAreYou: joining without approval', () => {
     expect(screen.queryByText('Joining as a guest')).toBeNull();
   });
 
-  it('a look-alike name asks first; "Yes" picks that name and asks to become a member', async () => {
+  it('a look-alike name asks first; "Yes" picks that name and sends the claim for an admin to approve', async () => {
     const { calls } = mockApi({
       'GET /api/trips/t-1/people/picker': signedIn({ account: { name: 'Binh', needsGender: false } }),
       'POST /api/trips/t-1/people/check-name': { matches: [{ id: PIDS.B, name: 'Bình', reason: 'same' }] },
       'POST /api/trips/t-1/people/pick': null,
+      'POST /api/trips/t-1/membership': { requestId: 'mr-1' },
     });
     renderAt(<WhoAreYou />, route);
     await userEvent.click(await screen.findByRole('button', { name: 'Not on the list? Join as Binh' }));
     expect(await screen.findByText('"Binh" looks like "Bình", who\'s already in this trip.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: "Yes, I'm Bình" }));
-    await waitFor(() => expect(calls.find((c) => c.path === '/api/trips/t-1/people/pick')?.body).toEqual({ participantId: PIDS.B }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/t\/t-1$/));
+    const paths = calls.map((c) => c.path);
+    expect(paths.indexOf('/api/trips/t-1/people/pick')).toBeLessThan(paths.indexOf('/api/trips/t-1/membership'));
+    expect(calls.find((c) => c.path === '/api/trips/t-1/people/pick')?.body).toEqual({ participantId: PIDS.B });
+    expect(calls.find((c) => c.path === '/api/trips/t-1/membership')?.body).toEqual({ participantId: PIDS.B });
     expect(calls.some((c) => c.path === '/api/trips/t-1/join')).toBe(false);
+  });
+
+  it('"Yes" agrees to a claim someone already made for this name (still waiting on an admin when needed)', async () => {
+    const { calls } = mockApi({
+      'GET /api/trips/t-1/people/picker': signedIn({ account: { name: 'Binh', needsGender: false } }),
+      'POST /api/trips/t-1/people/check-name': { matches: [{ id: PIDS.B, name: 'Bình', reason: 'same' }] },
+      'POST /api/trips/t-1/people/pick': null,
+      'POST /api/trips/t-1/membership': () =>
+        Response.json(
+          { error: { code: 'PROPOSAL_PENDING', message: 'Someone already said this is you.', proposalId: 'pr-5', requestedByName: 'Minh' } },
+          { status: 409 },
+        ),
+      'POST /api/me/proposals/pr-5/accept': { status: 'waiting' },
+    });
+    renderAt(<WhoAreYou />, route);
+    await userEvent.click(await screen.findByRole('button', { name: 'Not on the list? Join as Binh' }));
+    await userEvent.click(await screen.findByRole('button', { name: "Yes, I'm Bình" }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/t\/t-1$/));
+    expect(calls.some((c) => c.path === '/api/me/proposals/pr-5/accept')).toBe(true);
+  });
+
+  it('"Yes" on a name someone else already claimed says so and stays on the picker', async () => {
+    mockApi({
+      'GET /api/trips/t-1/people/picker': signedIn({ account: { name: 'Binh', needsGender: false } }),
+      'POST /api/trips/t-1/people/check-name': { matches: [{ id: PIDS.B, name: 'Bình', reason: 'same' }] },
+      'POST /api/trips/t-1/people/pick': null,
+      'POST /api/trips/t-1/membership': () =>
+        Response.json({ error: { code: 'ALREADY_CLAIMED', message: 'Someone already claimed this person, ask the owner' } }, { status: 409 }),
+    });
+    renderAt(<WhoAreYou />, route);
+    await userEvent.click(await screen.findByRole('button', { name: 'Not on the list? Join as Binh' }));
+    await userEvent.click(await screen.findByRole('button', { name: "Yes, I'm Bình" }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else already asked to be this person. Ask a group admin.');
+    expect(screen.getByTestId('location')).toHaveTextContent('/t/t-1/who');
   });
 
   it('"No, add me" joins as someone new', async () => {

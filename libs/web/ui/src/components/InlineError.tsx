@@ -20,6 +20,7 @@ const CODE_COPY: Record<string, MessageKey> = {
   MERGE_STALE: 'error.mergeStale',
   FUND_SHORT: 'error.fundShort',
   RATING_LIMIT: 'error.ratingLimit',
+  ALREADY_CLAIMED: 'error.alreadyClaimed',
 };
 
 function oversellDate(error: unknown): string | undefined {
