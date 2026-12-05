@@ -154,28 +154,71 @@ Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**,
 | --- | --- |
 | **Ví `Quỹ nhà`** | Balance `310.000.000₫` (start `776.000.000₫` minus 3 seeded payments), linked as a #122 priority fund (`personal_alloc_wallets`, cover `12` months, stress `+2,0%`) |
 | **Loan 1: `Techcombank – HĐ chính`** | Principal `2.800.000.000₫`, `2024-03-15` → `2046-03-15`, yearly interest on `25/12`, free principal, rate `9,5%` (`7,0% + 2,5%` from start), linked to `Quỹ nhà`. Seeded payments: `266.000.000₫` interest (`2025-12-25`), `150.000.000₫` principal (`2025-12-25`), `50.000.000₫` principal (`2026-11-10`) → **`2.600.000.000₫` remaining** |
-| **Loan 2: `Techcombank – HĐ ưu đãi`** | Principal `1.200.000.000₫`, `paid_by = 'other'` ("Người khác trả"), rate `6,5%` (`6,5% + 0%`), not linked to `Quỹ nhà`, excluded from cover and plans |
-| **6-month spare window** | 6 complete months of income/spending (~`14.000.000₫`/month spare) with 1 irregular month 3 months back (`Đóng học phí (chi đột xuất)` `12.000.000₫`) so toggling irregular months is immediately visible |
-| **Distribution plan `Lương tháng`** | Current plan (`is_current = 1`), fixed-day trigger on day **26**, percentage lines: `40%` `Techcombank (seed)`, `35%` `ETF`, `25%` `Crypto` (off-the-top funding mode) |
+| **Loan 2: `Techcombank – HĐ ưu đãi`** | Principal `1.200.000.000₫`, `paid_by = 'other'` ("Người khác trả"), rate `6,5%` (`6,5% + 0%`), not linked to `Quỹ nhà`, excluded from cover and planner |
+| **Planner (`personal_loan_planner`)** | Fixed `35.000.000₫`/month (`mode = 'fixed'`, `amount = 35000000`, `saved_json = '{}'`) |
+| **Distribution plan `Lương tháng`** | Current plan (`is_current = 1`), fixed-day trigger on day **26**, percentage lines: `40%` `Techcombank (seed)`, `35%` `ETF`, `25%` `Crypto` (no loan fixed line) |
 
 ### What each screen should show
 
 - **Sổ chi tiêu → Kế hoạch → Khoản vay:** Under **Phân bổ**, chip `Lương tháng ✓` (fixed day 26) with its 40% / 35% / 25% lines. Under **Khoản vay**, two rows: `Techcombank – HĐ chính` (`2.600.000.000₫` còn nợ gốc, lãi `9,5%`) and `Techcombank – HĐ ưu đãi` (`1.200.000.000₫`, pill `Người khác trả`), plus `+ Thêm`.
-- **Loan page (`Techcombank – HĐ chính`):** Hero `2.600.000.000₫` còn nợ gốc + contract end date `03/2046`. **Sắp tới** shows next `25/12` yearly interest estimate (with `Ghi`). **Quỹ nhà** row shows pill `Đủ` (`310.000.000₫` ≥ ~`299.000.000₫` 12-month cover at `9,5% + 2,0%`). **Lãi suất** shows `9,5% = 7,0% + 2,5%`. **Kế hoạch trả nợ** shows `Chưa chọn`. **Đã trả** lists the `10/11` `50.000.000₫` principal, `25/12/2025` `150.000.000₫` principal, and `25/12/2025` `266.000.000₫` interest payments.
+- **Loan page (`Techcombank – HĐ chính`):** Hero `2.600.000.000₫` còn nợ gốc + contract end date `03/2046`. **Sắp tới** shows next `25/12` yearly interest estimate (with `Ghi`). **Quỹ nhà** row shows pill `Đủ` (`310.000.000₫` ≥ ~`299.000.000₫` 12-month cover at `9,5% + 2,0%`). **Lãi suất** shows `9,5% = 7,0% + 2,5%`. **Kế hoạch trả nợ** row shows `35.000.000₫/tháng · xong <MM/YYYY>` (or `Chưa đặt` if cleared). **Đã trả** lists the `10/11` `50.000.000₫` principal, `25/12/2025` `150.000.000₫` principal, and `25/12/2025` `266.000.000₫` interest payments.
+- **Kế hoạch trả nợ (`/loans/plans`):** **Mỗi tháng dành cho khoản vay** has segmented **Số cố định / % thu nhập** prefilled at `35.000.000₫` (recomputes live as you type; saves on blur/confirm; `% thu nhập` shows the 3-month average income basis). **Tháng này chia** splits into **Để dành lãi** (with `Gửi tiết kiệm kỳ hạn đáo hạn trước <date> (ví dụ <date - 5 days>)`) and **Trả gốc**. **Xong nợ dự kiến** compares plan vs contract end date and total remaining interest. **Kỳ lãi sắp tới** lists the next two interest dates with `ước tính · ngân hàng quyết định`. Optional **Máy tính nhanh** sheet compares savings interest vs loan prepayment.
 - **`+` Thêm giao dịch (loan row):** Opening from `Ghi khoản trả` (or tapping `+` → **Khoản vay ngân hàng**) pre-selects `Techcombank – HĐ chính` with **Trả gốc / Trả lãi** switch. `Trả gốc` defaults to `Không tính vào báo cáo` + tags `#HĐ-chính #Gốc`; `Trả lãi` defaults to `Tính vào báo cáo` + tags `#HĐ-chính #Lãi` and displays the estimated interest as a hint only.
-- **Kế hoạch trả nợ:** Top card shows median spare from the last 6 complete months; tapping **Sửa** lists all 6 months with the irregular `Đóng học phí` month clearly lower and toggleable. Stacked plan cards compare **Chỉ theo hợp đồng**, **Thoải mái**, **Nhanh nhất**, and **Tự đặt**; tapping a card expands the next 12 months; **Áp dụng** updates `Lương tháng` with the extra-principal fixed line.
-- **Quỹ nhà:** Shows `310.000.000₫` in fund, 12-month stressed interest cover (~`299.000.000₫`), collected extra principal, and read-only target computed from the loan. **Cách tính mục tiêu** lets you edit cover months (`12`) and stress margin (`+2,0%`).
-- **Gợi ý phân bổ (payday distribution):** Triggered for `Lương tháng` (day 26). Under **Lấy ra trước**, shows `Quỹ nhà · giữ đủ 12 tháng lãi` (`0₫` while covered, or the shortfall after a rate hike) and `Quỹ nhà · trả thêm gốc` (from the adopted loan plan), before splitting the rest 40% / 35% / 25%.
+- **Quỹ nhà:** Shows `310.000.000₫` in fund, 12-month stressed interest cover (~`299.000.000₫`), and read-only target computed from the loan. **Cách tính mục tiêu** lets you edit cover months (`12`) and stress margin (`+2,0%`).
+- **Gợi ý phân bổ (before payday & on day 26):** Bullet-list summary at the top:
+  - **Before payday:** `Thu nhập ước tính mỗi kỳ: X (TB 3 tháng)`, `Có thể phân bổ A để dành lãi Techcombank – HĐ chính` (`→ gửi kỳ hạn đáo hạn trước <date>`), `Có thể phân bổ B trả gốc Techcombank – HĐ chính`, the `Quỹ nhà` cover line, and `Có thể phân bổ C vào tài sản` (remaining income split 40% / 35% / 25%).
+  - **On day 26 (payday):** `Thu nhập kỳ này: X`, `Phân bổ A để dành lãi …`, `Phân bổ B trả gốc …`, the `Quỹ nhà` cover line, and `Phân bổ C vào tài sản`.
+- **Cover line after a rate change:** While `Quỹ nhà` covers 12 months at `+2,0%`, the bullet reads `Quỹ nhà đã đủ 12 tháng lãi (lãi +2%) · không cần thêm`. After a rate hike (e.g. `7,0% + 4,0% = 11,0%`), it flips to `Quỹ nhà · thêm X để giữ đủ 12 tháng lãi (lãi suất mới 11% +2%)`.
 
 ### 10-step demo checklist
 
 - [ ] **1. Vào Kế hoạch.** Open Sổ chi tiêu (`/transactions`) → tap **Kế hoạch**. Expect **Phân bổ** (`Lương tháng`) and **Khoản vay** together on one screen.
 - [ ] **2. Danh sách khoản vay.** Check the **Khoản vay** list: `Techcombank – HĐ chính` (`2.600.000.000₫`) and `Techcombank – HĐ ưu đãi` (`1.200.000.000₫`) with neutral pill `Người khác trả`.
-- [ ] **3. Thêm khoản vay.** Tap **+ Thêm** to inspect the loan form (name, principal, start/end dates, yearly/monthly/weekly/custom interest schedule, principal mode, two-part rate, house fund picker, `Người khác trả` switch, collapsed `Nâng cao`). Go back.
-- [ ] **4. Trang khoản vay.** Tap `Techcombank – HĐ chính`. Expect hero `2.600.000.000₫`, **Sắp tới** (`25/12` interest), **Quỹ nhà** (`Đủ`), **Lãi suất** (`9,5% = 7,0% + 2,5%`), **Đã trả** (3 payments), and muted bank-authority disclaimer.
-- [ ] **5. So sánh kế hoạch.** Tap **Kế hoạch trả nợ**. Tap **Sửa** on the spare card to verify the 6 months + irregular `Đóng học phí` month. Select **Thoải mái** → expand its 12-month rows → tap **Áp dụng "Thoải mái"**.
-- [ ] **6. Ngày phân bổ.** Open **Gợi ý phân bổ** for `Lương tháng` (day 26). Expect **Lấy ra trước** to include `Quỹ nhà · trả thêm gốc` from the adopted plan, with remaining amount split 40% / 35% / 25%.
+- [ ] **3. Thêm khoản vay.** Tap **+ Thêm** to inspect the loan form (name, principal, start/end dates, yearly/monthly/weekly/custom interest schedule with `every N` interval, principal mode, two-part rate, house fund picker, `Người khác trả` switch, collapsed `Nâng cao`). Go back.
+- [ ] **4. Trang khoản vay.** Tap `Techcombank – HĐ chính`. Expect hero `2.600.000.000₫`, **Sắp tới** (`25/12` interest), **Quỹ nhà** (`Đủ`), **Lãi suất** (`9,5% = 7,0% + 2,5%`), **Kế hoạch trả nợ** (`35.000.000₫/tháng · xong …`), **Đã trả** (3 payments), and muted bank-authority disclaimer.
+- [ ] **5. Kế hoạch trả nợ.** Tap **Kế hoạch trả nợ** (`/loans/plans`). Verify `35.000.000₫` fixed mode, **Tháng này chia** (`Để dành lãi` + deposit maturity hint + `Trả gốc`), **Xong nợ dự kiến**, and **Kỳ lãi sắp tới**. Switch to **% thu nhập** to see the 3-month average income basis and live recompute, then switch back to `35.000.000₫`.
+- [ ] **6. Gợi ý phân bổ (trước & đúng ngày 26).** Open **Gợi ý phân bổ** for `Lương tháng` before payday to verify the `TB 3 tháng` estimate bullets (`Có thể phân bổ …`), then trigger/open on day 26 to verify `Thu nhập kỳ này` (`Phân bổ …`), with remaining amount split 40% / 35% / 25%.
 - [ ] **7. Ghi khoản trả.** Back on `Techcombank – HĐ chính`, tap **Ghi khoản trả** (or a **Sắp tới** row). Confirm the `+` entry screen opens with `Techcombank – HĐ chính` selected, switch between **Trả gốc** and **Trả lãi**, enter an amount, and save.
 - [ ] **8. Giao dịch tạo ra.** Open the created transaction in `Quỹ nhà` / Sổ chi tiêu and check **Báo cáo**: principal payment carries `#HĐ-chính #Gốc` and is excluded from reports; interest carries `#HĐ-chính #Lãi` and counts in reports.
 - [ ] **9. Lãi suất đổi.** On `Techcombank – HĐ chính`, tap **Lãi suất** (`✎`) and add a rate change (e.g. `7,0% + 4,0% = 11,0%`). Expect a one-line change note, **Quỹ nhà** flipping from `Đủ` to `Thiếu …`, and **Gợi ý phân bổ** adding the cover top-up.
 - [ ] **10. Quỹ nhà.** Tap **Quỹ nhà** from the loan page. Expect balance, 12-month stressed cover, collected principal, and read-only target; tap **Cách tính mục tiêu** to adjust cover months or stress margin (`+2,0%` → `+3,0%`) and see the target recompute.
+- [ ] **9. Lãi suất đổi.** On `Techcombank – HĐ chính`, tap **Lãi suất** (`✎`) and add a rate change (e.g. `7,0% + 4,0% = 11,0%`). Expect a one-line change note, **Quỹ nhà** flipping from `Đủ` to `Thiếu …`, and **Gợi ý phân bổ** updating the cover bullet to `Quỹ nhà · thêm … để giữ đủ 12 tháng lãi`.
+- [ ] **10. Quỹ nhà.** Tap **Quỹ nhà** from the loan page. Expect balance, 12-month stressed cover, and read-only target; tap **Cách tính mục tiêu** to adjust cover months or stress margin (`+2,0%` → `+3,0%`) and see the target recompute.
+
+### Resetting a local DB that applied the old `0044`
+
+If your local D1 database already applied the earlier `0044_personal_contract_loans.sql` (which had `adopted_plan` / `spare` columns), either:
+
+1. **Full local reset (recommended):**
+   ```sh
+   rm -rf apps/api/.wrangler/state
+   npx --workspace=@cc/api wrangler d1 migrations apply fsl --local
+   npm run seed:local
+   ```
+2. **Manual SQL (keep existing local data):**
+   ```sql
+   DROP TABLE IF EXISTS personal_loan_planner;
+   CREATE TABLE `personal_loan_planner` (
+     `user_id` text PRIMARY KEY NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
+     `mode` text NOT NULL DEFAULT 'fixed' CHECK (`mode` IN ('fixed', 'percent')),
+     `amount` integer NOT NULL DEFAULT 0 CHECK (`amount` >= 0),
+     `percent` integer NOT NULL DEFAULT 0 CHECK (`percent` BETWEEN 0 AND 100),
+     `saved_json` text NOT NULL DEFAULT '{}',
+     `updated_at` text NOT NULL
+   );
+   ```
+   Then run `npm run seed:local` to insert the `35.000.000₫` planner row.
+
+---
+
+## Thượng Hải (multi-currency)
+
+Full checklist: [group-multi-currency.md](./group-multi-currency.md)
+
+Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**, **An**, **Bình**):
+
+- **Lẩu Trùng Khánh** — `185,00 CNY` paid by You, bank total `668.450₫` (`rateMode: 'total'`, rate `3613.243243`), split equally (`61,67` / `61,67` / `61,66 CNY`).
+- **Vé tàu cao tốc** — `300,00 CNY` paid by Bình at rate `3.600₫` (`1.080.000₫`), split equally (`100,00 CNY` / `360.000₫` each).
+- **Sim 4G** — `300.000₫` VND-only paid by You, split equally.
+- **Đồ ăn sân bay** — `1.200 JPY` paid by An at rate `168₫` (`201.600₫`), exact split (`700 JPY` You / `500 JPY` An).
+- **Partial payment** — `An → You` `100.000₫` (`confirmed`), so An's pay screen shows the remaining-after-paid line.

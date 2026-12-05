@@ -130,11 +130,37 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
       .prepare('SELECT * FROM personal_alloc_plans WHERE user_id = ? AND is_current = 1')
       .get(OWNER.id);
     assert.ok(currentPlan, 'expected a current distribution plan');
+    assert.equal(currentPlan.name, 'Lương tháng');
     const dayTrigger = db
       .prepare('SELECT * FROM personal_alloc_plan_day_triggers WHERE plan_id = ?')
       .get(currentPlan.id);
     assert.ok(dayTrigger, 'current distribution plan must have a fixed-day trigger');
-    assert.ok(dayTrigger.day >= 1 && dayTrigger.day <= 28);
+    assert.equal(dayTrigger.day, 26);
+
+    const planLines = db
+      .prepare('SELECT * FROM personal_alloc_plan_lines WHERE plan_id = ? ORDER BY sort_order')
+      .all(currentPlan.id);
+    assert.deepEqual(
+      planLines.map((l) => l.bps),
+      [4000, 3500, 2500],
+    );
+    const houseFundLines = db
+      .prepare(
+        "SELECT * FROM personal_alloc_plan_lines WHERE user_id = ? AND (target_id = ? OR wallet_id = ? OR line_type = 'fixed')",
+      )
+      .all(OWNER.id, fundWallet.id, fundWallet.id);
+    assert.equal(houseFundLines.length, 0, 'no fixed line may target Quỹ nhà');
+
+    // Loan planner v2 row: fixed 35.000.000₫, saved_json '{}'.
+    const planner = db
+      .prepare('SELECT * FROM personal_loan_planner WHERE user_id = ?')
+      .get(OWNER.id);
+    assert.ok(planner, 'expected a personal_loan_planner row');
+    assert.equal(planner.mode, 'fixed');
+    assert.equal(planner.amount, 35000000);
+    assert.equal(planner.percent, 0);
+    assert.equal(planner.saved_json, '{}');
+    assert.ok(planner.updated_at, 'planner.updated_at must be set');
 
     // 6 complete months of income/spending with one irregular month (spare drops noticeably).
     const monthly = db
@@ -171,6 +197,10 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
     assert.equal(
       db.prepare('SELECT count(*) AS c FROM personal_contract_loan_payments WHERE loan_id = ?').get(main.id).c,
       3,
+    );
+    assert.equal(
+      db.prepare('SELECT count(*) AS c FROM personal_loan_planner WHERE user_id = ?').get(OWNER.id).c,
+      1,
     );
   } finally {
     cleanup();

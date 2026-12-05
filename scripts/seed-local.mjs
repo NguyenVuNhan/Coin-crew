@@ -1018,6 +1018,11 @@ export function buildLoanSeedSql(owners, now) {
       target_type: 'category', target_id: cat('invest-crypto'), wallet_id: null, rule_id: null, amount: null, bps: 2500,
     }));
 
+    // --- Loan planner v2 setting: fixed 35.000.000₫/month, saved_json '{}'.
+    out.push(personalInsert('personal_loan_planner', {
+      user_id: uid, mode: 'fixed', amount: 35000000, percent: 0, saved_json: '{}', updated_at: nowIso,
+    }));
+
     out.push(`INSERT INTO personal_sync_state (user_id, version, epoch, purged_version, updated_at) VALUES (${lit(uid)}, 1, 1, 0, ${lit(nowIso)}) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, epoch = epoch + 1, updated_at = excluded.updated_at;`);
   }
   return out;
