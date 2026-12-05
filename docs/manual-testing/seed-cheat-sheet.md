@@ -40,6 +40,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 - **S17 — Guest group link (Đà Lạt, pick Hà in private window):** `/j/seed-<o>-dalat-g`
 - **S18 — Public request link (An, open in private window):** `/r/seed-r-<o>-an00000000000000`
 - **Thượng Hải (multi-currency):** `/t/seed-<o>-shanghai` (guest link: `/j/seed-<o>-mc-g`)
+- **Nhận tên (claim a name while signed in):** `/j/seed-<o>-claim-g` (you are not in it; checklist `docs/manual-testing/claim-identity.md`)
 
 ---
 

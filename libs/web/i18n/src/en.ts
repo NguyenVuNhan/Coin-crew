@@ -940,6 +940,7 @@ export const en = {
   'account.zaloAccount': 'Zalo account',
   'error.lastIdentity': 'Link another way to sign in first.',
   'error.mergeStale': 'This merge request is no longer valid.',
+  'error.alreadyClaimed': 'Someone else already asked to be this person. Ask a group admin.',
   'account.methods': 'Sign-in methods',
   'account.methodsHint': 'Manage the accounts you sign in with',
   'account.whyLink': 'Why link it?',
