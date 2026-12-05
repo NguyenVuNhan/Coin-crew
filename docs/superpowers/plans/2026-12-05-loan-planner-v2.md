@@ -15,7 +15,7 @@
 - Phase 2 rules from #123 unchanged: `requirePersonal` on every route, 404 for another user's data; ≤50 D1 queries per request and ~10 ms CPU (old spec §13; keep the core benchmark); money is integer ₫, rates in millionths; nothing new visible with the personal switch off; no "ledger" naming; no "loan" alone for code names (use `contractLoan…` / `personal_loan…`); same screens in `apps/web` and `apps/zalo`.
 - `libs/shared/core/src/allocationSuggest.ts` is not edited.
 - Never edit or delete a test that exists on `main`. Tests created in this branch (#123) may be rewritten or deleted when the code they cover is removed.
-- Migration `apps/api/migrations/0044_personal_contract_loans.sql` is edited in place (unmerged); `libs/api/db/src/schema.ts` kept in step by hand; never run `drizzle-kit generate`.
+- Migration `apps/api/migrations/0044_personal_contract_loans.sql` (renumbered `0046` in the rebase onto main) is edited in place (unmerged); `libs/api/db/src/schema.ts` kept in step by hand; never run `drizzle-kit generate`.
 - New vi strings carry `// REVIEW`; copy from the spec and mockup verbatim where given.
 - UI: DESIGN.md rules, app wrappers (`Button`, `Sheet`, `Modal`…), `min-h-11` targets, `tabular-nums` money, `text-base` fields, no raw hex; keep `fsl-*`/`data-testid` hooks on kept elements.
 - The wife's contract (`paid_by = 'other'`) is excluded from the planner, the split and the cover.

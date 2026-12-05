@@ -10,7 +10,7 @@ Mockup: `docs/superpowers/mockups/loan-planner/3-planner-v2.html` (owner: "looks
 
 Lines marked **(owner)** were said or confirmed by the owner in the brainstorms on 2026-12-02 and 2026-12-05. Lines marked **(my call)** were proposed by the writer or builder; the owner may overrule them.
 
-> **The 11 Phase 2 rules in issue #123 apply unchanged.** In short: additive migrations only (new tables and indexes; never a column on an existing table); do not edit the group money code listed in the issue; never edit or delete an existing test; at most 50 queries per request and inside the daily row limits; nothing new visible or reachable with the personal switch off; personal data private; hand-written SQL migrations (next free number `0043`); money is whole numbers; no push, SMS or email about personal money; do not use the name "ledger", and not "loan" alone for code that could be confused with Phase 1 person-to-person loans in the direct group (use `personal_loan…` / `contractLoan…`); same screens in `apps/web` and `apps/zalo`.
+> **The 11 Phase 2 rules in issue #123 apply unchanged.** In short: additive migrations only (new tables and indexes; never a column on an existing table); do not edit the group money code listed in the issue; never edit or delete an existing test; at most 50 queries per request and inside the daily row limits; nothing new visible or reachable with the personal switch off; personal data private; hand-written SQL migrations (next free number `0046`; `0043`–`0045` went to group multi-currency #167, wallet currencies #169 and imports #172); money is whole numbers; no push, SMS or email about personal money; do not use the name "ledger", and not "loan" alone for code that could be confused with Phase 1 person-to-person loans in the direct group (use `personal_loan…` / `contractLoan…`); same screens in `apps/web` and `apps/zalo`.
 
 ---
 
@@ -194,9 +194,9 @@ Mode: **Operate**, inside the existing Friendly Ledger world (DESIGN.md); no new
 
 **Anti-goals for the screens:** a bank-app look (dense tables of figures; the contract schedule is a grouped list, not a grid); accent colour on any amount; more than one primary per view.
 
-## 11. Data (migration `0043`, new tables only)
+## 11. Data (migration `0046`, new tables only)
 
-All rows carry `user_id`; every query filters by it. `apps/api/migrations/0044_personal_contract_loans.sql` is hand-written; `libs/api/db/src/schema.ts` follows by hand.
+All rows carry `user_id`; every query filters by it. `apps/api/migrations/0046_personal_contract_loans.sql` is hand-written; `libs/api/db/src/schema.ts` follows by hand.
 
 - `personal_contract_loans` (`id`, `user_id`, `name`, `lender`, `principal`, `start_date`, `end_date`, `interest_json` [weekly / monthly `{ day, every? }` / yearly `{ mmdd, every? }` / dates; missing `every` reads as 1], `principal_mode` `free|equal|annuity`, `grace_end` null, `shorten_on_prepay` 0/1, `day_count` `skip_first|skip_last`, `fee_free_per_year`, `min_prepay`, `paid_by` `owner|other`, `fund_wallet_id` null → `personal_wallets`, `archived_at` null, `created_at`, `updated_at`).
 - `personal_contract_loan_rates` (`id`, `loan_id`, `user_id`, `from_date`, `part_a_micro`, `part_b_micro`).

@@ -185,9 +185,9 @@ Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**,
 - [ ] **9. Lãi suất đổi.** On `Techcombank – HĐ chính`, tap **Lãi suất** (`✎`) and add a rate change (e.g. `7,0% + 4,0% = 11,0%`). Expect a one-line change note, **Quỹ nhà** flipping from `Đủ` to `Thiếu …`, and **Gợi ý phân bổ** updating the cover bullet to `Quỹ nhà · thêm … để giữ đủ 12 tháng lãi`.
 - [ ] **10. Quỹ nhà.** Tap **Quỹ nhà** from the loan page. Expect balance, 12-month stressed cover, and read-only target; tap **Cách tính mục tiêu** to adjust cover months or stress margin (`+2,0%` → `+3,0%`) and see the target recompute.
 
-### Resetting a local DB that applied the old `0044`
+### Resetting a local DB that applied an older loan migration
 
-If your local D1 database already applied the earlier `0044_personal_contract_loans.sql` (which had `adopted_plan` / `spare` columns), either:
+The loan tables now live in `0046_personal_contract_loans.sql`. If your local D1 database already applied the earlier `0043_personal_contract_loans.sql` or `0044_personal_contract_loans.sql` (older names, with `adopted_plan` / `spare` columns), the new file will fail on existing tables, so either:
 
 1. **Full local reset (recommended):**
    ```sh
@@ -208,17 +208,3 @@ If your local D1 database already applied the earlier `0044_personal_contract_lo
    );
    ```
    Then run `npm run seed:local` to insert the `35.000.000₫` planner row.
-
----
-
-## Thượng Hải (multi-currency)
-
-Full checklist: [group-multi-currency.md](./group-multi-currency.md)
-
-Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**, **An**, **Bình**):
-
-- **Lẩu Trùng Khánh** — `185,00 CNY` paid by You, bank total `668.450₫` (`rateMode: 'total'`, rate `3613.243243`), split equally (`61,67` / `61,67` / `61,66 CNY`).
-- **Vé tàu cao tốc** — `300,00 CNY` paid by Bình at rate `3.600₫` (`1.080.000₫`), split equally (`100,00 CNY` / `360.000₫` each).
-- **Sim 4G** — `300.000₫` VND-only paid by You, split equally.
-- **Đồ ăn sân bay** — `1.200 JPY` paid by An at rate `168₫` (`201.600₫`), exact split (`700 JPY` You / `500 JPY` An).
-- **Partial payment** — `An → You` `100.000₫` (`confirmed`), so An's pay screen shows the remaining-after-paid line.
