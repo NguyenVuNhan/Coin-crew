@@ -2,17 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../en';
 import { vi } from '../vi';
 
-describe('Loan planner v2 i18n keys', () => {
+describe('Loan planner v3 i18n keys', () => {
   const requiredKeys = [
     'loans.planner.title',
-    'loans.planner.monthlyBudget',
-    'loans.planner.modeFixed',
-    'loans.planner.modePercent',
-    'loans.planner.thisMonthSplit',
     'loans.planner.saveInterest',
     'loans.planner.payPrincipal',
     'loans.planner.depositHint',
-    'loans.planner.alreadySaved',
     'loans.planner.projectedEnd',
     'loans.planner.byContract',
     'loans.planner.totalRemainingInterest',
@@ -21,6 +16,13 @@ describe('Loan planner v2 i18n keys', () => {
     'loans.planner.shortRequiredPrincipal',
     'loans.planner.quickCalcTitle',
     'loans.planner.quickCalcNote',
+    'loans.planner.inPlanPill',
+    'loans.planner.notInPlanPill',
+    'loans.planner.addToPlan',
+    'loans.planner.editInPlan',
+    'loans.planner.perPaydayFixed',
+    'loans.planner.perPaydayPercent',
+    'loans.planner.savedBreakdown',
     'loans.intervalEveryMonths',
     'loans.intervalEveryYears',
     'alloc.loanSummary.incomeActual',
@@ -37,17 +39,14 @@ describe('Loan planner v2 i18n keys', () => {
     'alloc.loanSummary.shortSuffix',
   ] as const;
 
-  it('defines all planner v2 keys in both vi and en', () => {
+  it('defines all planner v3 keys in both vi and en', () => {
     for (const key of requiredKeys) {
       expect(vi[key as keyof typeof vi]).toBeDefined();
       expect(en[key as keyof typeof en]).toBeDefined();
     }
   });
 
-  it('uses the exact Vietnamese copy from the v2 spec', () => {
-    expect(vi['loans.planner.monthlyBudget' as keyof typeof vi]).toBe(
-      'Mỗi tháng dành cho khoản vay',
-    );
+  it('uses the exact Vietnamese copy from the v3 spec', () => {
     expect(vi['loans.planner.depositHint' as keyof typeof vi]).toBe(
       'Gửi tiết kiệm kỳ hạn đáo hạn trước {date} (ví dụ {example})',
     );

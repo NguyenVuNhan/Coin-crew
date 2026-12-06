@@ -151,16 +151,72 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
       .all(OWNER.id, fundWallet.id, fundWallet.id);
     assert.equal(houseFundLines.length, 0, 'no fixed line may target Quỹ nhà');
 
-    // Loan planner v2 row: fixed 35.000.000₫, saved_json '{}'.
+    // Loan planner v3 row: saved_json '{}' only (budget lives on personal_alloc_plan_loans).
     const planner = db
       .prepare('SELECT * FROM personal_loan_planner WHERE user_id = ?')
       .get(OWNER.id);
     assert.ok(planner, 'expected a personal_loan_planner row');
-    assert.equal(planner.mode, 'fixed');
-    assert.equal(planner.amount, 35000000);
-    assert.equal(planner.percent, 0);
     assert.equal(planner.saved_json, '{}');
     assert.ok(planner.updated_at, 'planner.updated_at must be set');
+
+    // Plan loan line: current plan, owner's loan, fixed 35.000.000₫.
+    const planLoan = db
+      .prepare('SELECT * FROM personal_alloc_plan_loans WHERE plan_id = ? AND loan_id = ?')
+      .get(currentPlan.id, main.id);
+    assert.ok(planLoan, 'expected a personal_alloc_plan_loans row for main loan');
+    assert.equal(planLoan.mode, 'fixed');
+    assert.equal(planLoan.amount, 35000000);
+    assert.equal(planLoan.bps, null);
+
+    // One confirmed alloc_transfer (2 months ago, 3.000.000₫) with a loan-int part and real transfer pair.
+    const confirmedTransfers = db
+      .prepare(
+        "SELECT * FROM personal_planned_items WHERE user_id = ? AND kind = 'alloc_transfer' AND status = 'confirmed'",
+      )
+      .all(OWNER.id);
+    assert.equal(confirmedTransfers.length, 1);
+    const confirmedItem = confirmedTransfers[0];
+    assert.ok(confirmedItem.transaction_id, 'confirmed alloc_transfer must link to a transaction');
+    const confirmedMeta = JSON.parse(confirmedItem.meta);
+    assert.ok(
+      confirmedMeta.parts.some(
+        (p) => p.lineId === `loan-int:${main.id}` && p.amount === 3000000,
+      ),
+      'confirmed alloc_transfer must carry loan-int part of 3.000.000₫',
+    );
+    const confirmedTx = db
+      .prepare('SELECT * FROM personal_transactions WHERE id = ?')
+      .get(confirmedItem.transaction_id);
+    assert.ok(confirmedTx, 'missing personal_transactions row for confirmed alloc_transfer');
+    assert.equal(confirmedTx.type, 'transfer_in');
+    assert.equal(confirmedTx.wallet_id, main.fund_wallet_id);
+    assert.equal(confirmedTx.amount, 3000000);
+    assert.equal(confirmedTx.date, '2026-10-02');
+    assert.ok(confirmedTx.transfer_id, 'confirmed transfer must have a transfer_id');
+    const transferPair = db
+      .prepare('SELECT * FROM personal_transactions WHERE transfer_id = ? ORDER BY type')
+      .all(confirmedTx.transfer_id);
+    assert.equal(transferPair.length, 2);
+    assert.deepEqual(
+      transferPair.map((t) => t.type),
+      ['transfer_in', 'transfer_out'],
+    );
+
+    // One waiting group of 3 alloc_transfer items (same meta.suggestionItemId, dueOn today).
+    const waitingTransfers = db
+      .prepare(
+        "SELECT * FROM personal_planned_items WHERE user_id = ? AND kind = 'alloc_transfer' AND status = 'waiting' ORDER BY id",
+      )
+      .all(OWNER.id);
+    assert.equal(waitingTransfers.length, 3);
+    const suggestionIds = new Set(
+      waitingTransfers.map((item) => JSON.parse(item.meta).suggestionItemId),
+    );
+    assert.equal(suggestionIds.size, 1, 'waiting group must share one meta.suggestionItemId');
+    assert.ok([...suggestionIds][0], 'meta.suggestionItemId must be non-empty');
+    for (const item of waitingTransfers) {
+      assert.equal(item.due_on, '2026-12-02');
+    }
 
     // 6 complete months of income/spending with one irregular month (spare drops noticeably).
     const monthly = db
@@ -201,6 +257,14 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
     assert.equal(
       db.prepare('SELECT count(*) AS c FROM personal_loan_planner WHERE user_id = ?').get(OWNER.id).c,
       1,
+    );
+    assert.equal(
+      db.prepare('SELECT count(*) AS c FROM personal_alloc_plan_loans WHERE user_id = ?').get(OWNER.id).c,
+      1,
+    );
+    assert.equal(
+      db.prepare("SELECT count(*) AS c FROM personal_planned_items WHERE user_id = ? AND kind = 'alloc_transfer'").get(OWNER.id).c,
+      4,
     );
   } finally {
     cleanup();

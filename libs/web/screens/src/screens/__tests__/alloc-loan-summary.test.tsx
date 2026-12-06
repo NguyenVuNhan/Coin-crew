@@ -45,9 +45,9 @@ const meOn = {
   personalArea: true,
 };
 
-const ledger = { tripId: 't-led', ownerPid: 'p-me' };
+const quickBook = { tripId: 't-led', ownerPid: 'p-me' };
 
-function ledgerView(): TripView {
+function quickBookView(): TripView {
   return tripView({
     trip: {
       id: 't-led',
@@ -232,8 +232,8 @@ function makeSuggestion(loanSummary: AllocLoanSummary | null | undefined): Sugge
 function baseHandlers(extra: Record<string, unknown> = {}) {
   return {
     'GET /api/me': meOn,
-    'GET /api/me/ledger': ledger,
-    'GET /api/trips/t-led': ledgerView(),
+    'GET /api/me/ledger': quickBook,
+    'GET /api/trips/t-led': quickBookView(),
     'GET /api/me/personal/wallets': { wallets },
     'GET /api/me/personal/categories': { categories, recentIds: [] },
     'GET /api/me/personal/assets': { assets: [] },

@@ -876,8 +876,9 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
  * Pure: Contract loan planner fixtures (#123), per owner.
  * Seeds a "Quỹ nhà" wallet (~310.000.000₫) with a #122 fund link, two Techcombank loans
  * ("Techcombank – HĐ chính" with 2 principal + 1 yearly interest payments, and
- * "Techcombank – HĐ ưu đãi" with paid_by='other'), one irregular expense 3 months back
- * inside the 6-month spare window, and a current distribution plan with a fixed day trigger.
+ * "Techcombank – HĐ ưu đãi" with paid_by='other'), one irregular expense 3 months back,
+ * a current distribution plan with a fixed day trigger and loan line, one confirmed
+ * alloc_transfer (3.000.000₫), and one waiting group of 3 alloc_transfer items.
  */
 export function buildLoanSeedSql(owners, now) {
   const VN = 7 * 3600000;
@@ -895,11 +896,11 @@ export function buildLoanSeedSql(owners, now) {
     const cat = (key) => `${uid}:${key}`;
     const bankWallet = pid('w-bank');
 
-    // --- House fund wallet ("Quỹ nhà"): balance 310.000.000₫ after the 3 seeded loan payments (466.000.000₫).
+    // --- House fund wallet ("Quỹ nhà"): balance 310.000.000₫ (773M start + 3M saved transfer - 466M payments).
     const houseFundWallet = lid('w-house-fund');
     out.push(personalInsert('personal_wallets', {
       id: houseFundWallet, user_id: uid, name: 'Quỹ nhà', currency: 'VND',
-      start_amount: 776000000, start_date: '2024-03-15', is_default: 0,
+      start_amount: 773000000, start_date: '2024-03-15', is_default: 0,
       created_at: setup, updated_at: setup,
     }));
     out.push(personalInsert('personal_wallet_settings', {
@@ -983,7 +984,7 @@ export function buildLoanSeedSql(owners, now) {
       from_date: '2024-03-15', part_a_micro: 65000, part_b_micro: 0,
     }));
 
-    // --- One irregular month inside the 6-month spare window (3 months back).
+    // --- One irregular month (3 months back).
     const base = new Date(todayMs);
     const irregularDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 3, 15));
     const irregularStamp = new Date(Date.parse(`${irregularDate}T10:00:00.000Z`) - VN).toISOString();
@@ -1018,10 +1019,94 @@ export function buildLoanSeedSql(owners, now) {
       target_type: 'category', target_id: cat('invest-crypto'), wallet_id: null, rule_id: null, amount: null, bps: 2500,
     }));
 
-    // --- Loan planner v2 setting: fixed 35.000.000₫/month, saved_json '{}'.
-    out.push(personalInsert('personal_loan_planner', {
-      user_id: uid, mode: 'fixed', amount: 35000000, percent: 0, saved_json: '{}', updated_at: nowIso,
+    // --- Plan loan line: current plan, owner's loan, fixed 35.000.000₫.
+    out.push(personalInsert('personal_alloc_plan_loans', {
+      plan_id: planId, loan_id: mainLoanId, user_id: uid, mode: 'fixed',
+      amount: 35000000, bps: null, sort_order: 0,
     }));
+
+    // --- Loan planner v3 setting: saved_json '{}' only.
+    out.push(personalInsert('personal_loan_planner', {
+      user_id: uid, saved_json: '{}', updated_at: nowIso,
+    }));
+
+    // --- Confirmed alloc_transfer (2 months ago, 3.000.000₫) so "Đã để dành" counts a real transfer.
+    const confirmedDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 2, base.getUTCDate()));
+    const confirmedStamp = new Date(Date.parse(`${confirmedDate}T10:00:00.000Z`) - VN).toISOString();
+    const confirmedSugId = lid('sug-past');
+    const confirmedRefKey = `alloc:${confirmedSugId}:${houseFundWallet}`;
+    const confirmedTransferId = lid('xfer-saved-int');
+    const confirmedOutId = lid('tx-saved-int-out');
+    const confirmedInId = lid('tx-saved-int-in');
+    out.push(personalInsert('personal_transactions', {
+      id: confirmedOutId, user_id: uid, wallet_id: bankWallet, type: 'transfer_out', amount: 3000000,
+      category_id: null, transfer_id: confirmedTransferId, asset_id: null, quantity: null,
+      date: confirmedDate, time: null, note: 'Để dành lãi HĐ chính', exclude_from_reports: 1,
+      source: 'allocation', external_ref: null, created_at: confirmedStamp, updated_at: confirmedStamp, sync_version: 0,
+    }));
+    out.push(personalInsert('personal_transactions', {
+      id: confirmedInId, user_id: uid, wallet_id: houseFundWallet, type: 'transfer_in', amount: 3000000,
+      category_id: null, transfer_id: confirmedTransferId, asset_id: null, quantity: null,
+      date: confirmedDate, time: null, note: 'Để dành lãi HĐ chính', exclude_from_reports: 1,
+      source: 'allocation', external_ref: null, created_at: confirmedStamp, updated_at: confirmedStamp, sync_version: 0,
+    }));
+    out.push(personalInsert('personal_planned_items', {
+      id: lid('pi-saved-int'), user_id: uid, kind: 'alloc_transfer', ref_key: confirmedRefKey,
+      rule_id: null, due_on: confirmedDate,
+      draft: JSON.stringify({
+        type: 'transfer', walletId: bankWallet, toWalletId: houseFundWallet, amount: 3000000,
+        tags: [], note: 'Để dành lãi HĐ chính', excludeFromReports: true,
+      }),
+      meta: JSON.stringify({
+        planId, suggestionItemId: confirmedSugId, sourceWalletId: bankWallet,
+        parts: [{ kindId: null, amount: 3000000, lineId: `loan-int:${mainLoanId}`, reason: 'loan_interest' }],
+      }),
+      status: 'confirmed', transaction_id: confirmedInId, created_on: confirmedDate, resolved_at: confirmedStamp,
+    }));
+
+    // --- Waiting group of 3 alloc_transfer items (dueOn today) for the confirm page.
+    const todayDate = dayStr(todayMs);
+    const waitingSugId = lid('sug-today');
+    const waitingTransfers = [
+      {
+        slug: 'wait-house',
+        toWalletId: houseFundWallet,
+        amount: 35000000,
+        note: 'Quỹ nhà',
+        parts: [
+          { kindId: null, amount: 22000000, lineId: `loan-int:${mainLoanId}`, reason: 'loan_interest' },
+          { kindId: null, amount: 13000000, lineId: `loan-prin:${mainLoanId}`, reason: 'loan_principal' },
+        ],
+      },
+      {
+        slug: 'wait-etf',
+        toWalletId: pid('w-ssi'),
+        amount: 3500000,
+        note: 'ETF',
+        parts: [{ kindId: `category:${cat('invest-etf')}`, amount: 3500000 }],
+      },
+      {
+        slug: 'wait-crypto',
+        toWalletId: pid('w-tikop'),
+        amount: 2500000,
+        note: 'Crypto',
+        parts: [{ kindId: `category:${cat('invest-crypto')}`, amount: 2500000 }],
+      },
+    ];
+    for (const wt of waitingTransfers) {
+      out.push(personalInsert('personal_planned_items', {
+        id: lid(`pi-${wt.slug}`), user_id: uid, kind: 'alloc_transfer',
+        ref_key: `alloc:${waitingSugId}:${wt.toWalletId}`, rule_id: null, due_on: todayDate,
+        draft: JSON.stringify({
+          type: 'transfer', walletId: bankWallet, toWalletId: wt.toWalletId, amount: wt.amount,
+          tags: [], note: wt.note, excludeFromReports: true,
+        }),
+        meta: JSON.stringify({
+          planId, suggestionItemId: waitingSugId, sourceWalletId: bankWallet, parts: wt.parts,
+        }),
+        status: 'waiting', transaction_id: null, created_on: todayDate, resolved_at: null,
+      }));
+    }
 
     out.push(`INSERT INTO personal_sync_state (user_id, version, epoch, purged_version, updated_at) VALUES (${lit(uid)}, 1, 1, 0, ${lit(nowIso)}) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, epoch = epoch + 1, updated_at = excluded.updated_at;`);
   }
@@ -1030,6 +1115,8 @@ export function buildLoanSeedSql(owners, now) {
 
 // Rows that hang off seeded trips or mock users; deleted by --reset when the table exists.
 const RESET_SQL = [
+  ['personal_planned_items', "DELETE FROM personal_planned_items WHERE id LIKE 'seed-%';"],
+  ['personal_alloc_plan_loans', "DELETE FROM personal_alloc_plan_loans WHERE plan_id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_alloc_plan_day_triggers', "DELETE FROM personal_alloc_plan_day_triggers WHERE plan_id LIKE 'seed-%';"],
   ['personal_alloc_plan_services', "DELETE FROM personal_alloc_plan_services WHERE plan_id LIKE 'seed-%';"],
   ['personal_alloc_plan_lines', "DELETE FROM personal_alloc_plan_lines WHERE id LIKE 'seed-%' OR plan_id LIKE 'seed-%';"],

@@ -250,7 +250,6 @@ export function LoanScreen(): JSX.Element {
               className="rounded-xl bg-card divide-y divide-border overflow-hidden"
             >
               {loan.upcoming.map((item, idx) => {
-                const part = item.kind === 'interest' ? 'interest' : 'principal';
                 const formattedDate = formatLoanDayMonthSmart(item.date);
                 return (
                   <div
@@ -259,25 +258,21 @@ export function LoanScreen(): JSX.Element {
                   >
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-sm text-foreground truncate">
-                        {item.kind === 'interest'
-                          ? t('loans.upcomingInterest', { date: formattedDate })
-                          : t('loans.upcomingExtraPrincipal')}
+                        {t('loans.upcomingInterest', { date: formattedDate })}
                       </div>
                       <div className="text-xs text-muted-foreground leading-snug">
-                        {item.kind === 'interest'
-                          ? t('loans.upcomingInterestMeta', { date: formattedDate })
-                          : formattedDate}
+                        {t('loans.upcomingInterestMeta', { date: formattedDate })}
                       </div>
                     </div>
                     <Amount
                       value={item.amount}
-                      approximate={item.kind === 'interest'}
+                      approximate
                       size="sm"
                       tone="neutral"
                     />
                     <Button
                       variant="secondary"
-                      href={`${entryBase}&part=${part}`}
+                      href={`${entryBase}&part=interest`}
                       className="min-h-11 px-3 text-xs gap-1 shrink-0"
                     >
                       <Icon name="plus" size={14} />
