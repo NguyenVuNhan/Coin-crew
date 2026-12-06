@@ -916,12 +916,16 @@ export function AllocSuggestScreen(): JSX.Element {
                         const walletName = line.walletId
                           ? walletsById.get(line.walletId)?.name ?? line.walletId
                           : t('alloc.reason.fixed');
-                        const isLoanInt = line.key.startsWith('loan-int:');
-                        const isLoanPrin = line.key.startsWith('loan-prin:');
+                        // Fixed line keys are `fixed:<lineId>` (the API's loan lines: loan-int:/loan-prin:).
+                        const fixedLineId = line.key.startsWith('fixed:')
+                          ? line.key.slice('fixed:'.length)
+                          : line.key;
+                        const isLoanInt = fixedLineId.startsWith('loan-int:');
+                        const isLoanPrin = fixedLineId.startsWith('loan-prin:');
                         const loanId = isLoanInt
-                          ? line.key.slice('loan-int:'.length)
+                          ? fixedLineId.slice('loan-int:'.length)
                           : isLoanPrin
-                            ? line.key.slice('loan-prin:'.length)
+                            ? fixedLineId.slice('loan-prin:'.length)
                             : null;
                         const summaryItem = loanId
                           ? displaySuggestion.loanSummary?.items.find(

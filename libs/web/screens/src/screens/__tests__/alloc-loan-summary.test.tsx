@@ -528,7 +528,7 @@ describe('AllocSuggestScreen loanSummary', () => {
       ...makeSuggestion(customCoverSummary),
       lines: [
         {
-          key: 'loan-int:loan-main',
+          key: 'fixed:loan-int:loan-main',
           section: 'fixed',
           kindId: null,
           walletId: 'w-house',
@@ -537,7 +537,7 @@ describe('AllocSuggestScreen loanSummary', () => {
           locked: false,
         },
         {
-          key: 'loan-prin:loan-main',
+          key: 'fixed:loan-prin:loan-main',
           section: 'fixed',
           kindId: null,
           walletId: 'w-house',
@@ -562,11 +562,11 @@ describe('AllocSuggestScreen loanSummary', () => {
     expect(card).not.toHaveTextContent('Quỹ nhà đã đủ');
     expect(card).not.toHaveTextContent('vào tài sản');
 
-    const intLine = screen.getByTestId('alloc-line-loan-int:loan-main');
+    const intLine = screen.getByTestId('alloc-line-fixed:loan-int:loan-main');
     expect(intLine).toHaveTextContent('Lãi · Techcombank – HĐ chính');
     expect(intLine).toHaveTextContent('→ Quỹ nhà');
 
-    const prinLine = screen.getByTestId('alloc-line-loan-prin:loan-main');
+    const prinLine = screen.getByTestId('alloc-line-fixed:loan-prin:loan-main');
     expect(prinLine).toHaveTextContent('Gốc · Techcombank – HĐ chính');
     expect(prinLine).toHaveTextContent('→ Quỹ nhà');
   });
