@@ -279,6 +279,8 @@ describe('AllocPlansScreen loan lines', () => {
 
     const amountInput = within(loanRow).getByTestId('alloc-plan-loan-amount-loan-house');
     expect(amountInput).toHaveValue('');
+    expect(amountInput).toHaveAttribute('aria-invalid', 'true');
+    expect(amountInput).toHaveAccessibleDescription(/Vay mua nhà/);
     expect(amountInput).toHaveAttribute('aria-label', 'Vay mua nhà · Mỗi kỳ');
     expect(within(loanRow).getByTestId('alloc-plan-loan-remove-loan-house')).toHaveAttribute(
       'aria-label',

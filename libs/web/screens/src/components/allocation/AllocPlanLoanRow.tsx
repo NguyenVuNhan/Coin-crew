@@ -23,6 +23,7 @@ export interface AllocPlanLoanRowProps {
   name: string;
   mode: AllocPlanLoanMode;
   value: string;
+  invalid?: boolean;
   projectedEnd: string | null;
   /** The loan's yearly minimum principal (spec §18.3); shown in the meta when > 0. */
   minPrincipalPerYear?: number;
@@ -36,6 +37,7 @@ export function AllocPlanLoanRow({
   name,
   mode,
   value,
+  invalid = false,
   projectedEnd,
   minPrincipalPerYear = 0,
   onChange,
@@ -65,6 +67,13 @@ export function AllocPlanLoanRow({
     minPrincipalPerYear > 0
       ? t('alloc.loanMinPrincipal', { amount: formatMoney(minPrincipalPerYear, 'VND') })
       : null;
+
+  const errorId = invalid ? `alloc-loan-error-${loanId}` : undefined;
+  const error = invalid && (
+    <p id={errorId} className="m-0 pl-12 text-xs text-destructive">
+      {t(mode === 'fixed' ? 'alloc.fixLoanAmount' : 'alloc.fixLoanPercent', { name: displayName })}
+    </p>
+  );
 
   const removeButton = (
     <button
@@ -100,6 +109,8 @@ export function AllocPlanLoanRow({
           <div className="relative flex items-center w-40 shrink-0">
             <Input
               ref={amountInputRef}
+              aria-invalid={invalid}
+              aria-describedby={errorId}
               data-testid={`alloc-plan-loan-amount-${loanId}`}
               type="text"
               inputMode="numeric"
@@ -117,6 +128,7 @@ export function AllocPlanLoanRow({
             </span>
           </div>
         </div>
+        {error}
         {minPrincipalLine && (
           <div
             data-testid={`alloc-plan-loan-min-${loanId}`}
@@ -145,10 +157,12 @@ export function AllocPlanLoanRow({
         <div className="flex items-center gap-1 shrink-0">
           <Input
             ref={inputRef}
+            aria-invalid={invalid}
+            aria-describedby={errorId}
             data-testid={`alloc-plan-loan-pct-${loanId}`}
             type="text"
             inputMode="decimal"
-            aria-label={displayName}
+            aria-label={t('alloc.loanPctLabel', { name: displayName })}
             placeholder="0"
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -158,6 +172,7 @@ export function AllocPlanLoanRow({
           {removeButton}
         </div>
       </div>
+      {error}
       {minPrincipalLine && (
         <div
           data-testid={`alloc-plan-loan-min-${loanId}`}

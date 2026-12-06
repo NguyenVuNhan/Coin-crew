@@ -4,8 +4,6 @@ import { vnDate } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
-import { Button } from '@cc/web-ui/components/Button';
-import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -46,7 +44,7 @@ export function LoansSection(): JSX.Element {
 
   return (
     <section data-testid="loans-section" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2 px-1">
+      {(loans.length > 0 || loansQuery.isPending || loansQuery.error) && <div className="flex items-center justify-between gap-2 px-1">
         <h2 className="m-0 text-sm font-semibold text-muted-foreground">
           {t('loans.sectionTitle')}
         </h2>
@@ -59,23 +57,18 @@ export function LoansSection(): JSX.Element {
             {t('loans.addShort')}
           </Link>
         )}
-      </div>
+      </div>}
 
       {loansQuery.isPending ? (
         <SkeletonList rows={2} />
       ) : loansQuery.error ? (
         <InlineError error={loansQuery.error} onRetry={loansQuery.refetch} />
       ) : loans.length === 0 ? (
-        <EmptyState
-          icon="house"
-          title={t('loans.sectionTitle')}
-          body={t('loans.emptyBody')}
-          action={
-            <Button variant="primary" block href="/loans/new" data-testid="loans-empty-add">
-              {t('loans.addLoan')}
-            </Button>
-          }
-        />
+        <Link to="/loans/new" data-testid="loans-empty-add"
+          className="flex items-center gap-2 min-h-11 px-4 rounded-xl bg-card text-sm font-semibold text-primary no-underline focus-visible:ring-2 focus-visible:ring-ring">
+          <Icon name="plus" size={16} />
+          {t('loans.addLoan')}
+        </Link>
       ) : (
         <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
           {loans.map((loan) => {

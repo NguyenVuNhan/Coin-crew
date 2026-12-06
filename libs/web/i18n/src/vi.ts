@@ -144,6 +144,9 @@ export const vi: Record<MessageKey, string> = {
   'home.stillCounting': 'Vẫn đang tính thêm vài nhóm…',
   'home.waiting': 'Đang chờ bạn xác nhận',
 
+  'book.partialBalance': 'Tổng tạm tính · chưa quy đổi: {wallets}',
+  'book.allBudgets': 'Tất cả ngân sách',
+  'book.allTransactions': 'Tất cả giao dịch',
   'book.title': 'Sổ chi tiêu', // REVIEW
   'book.emptyTitle': 'Bắt đầu bằng một chiếc ví', // REVIEW
   'book.emptyBody': 'Ví là nơi bạn giữ tiền: tiền mặt, tài khoản ngân hàng, quỹ đầu tư. Tạo ví đầu tiên để bắt đầu.', // REVIEW
@@ -2541,6 +2544,31 @@ export const vi: Record<MessageKey, string> = {
 
   'alloc.plansTitle': 'Kế hoạch phân bổ', // REVIEW
   'alloc.newPlan': 'Kế hoạch mới', // REVIEW
+  'alloc.fixTarget': 'Kiểm tra tỷ lệ của {name}',
+  'alloc.invalidPct': 'Nhập từ 0 đến 100%, tối đa hai chữ số thập phân',
+  'alloc.targetPctLabel': 'Tỷ lệ mục tiêu của {name} (%)',
+  'alloc.walletPctLabel': 'Tỷ lệ chia cho ví {name} (%)',
+  'alloc.loanPctLabel': 'Tỷ lệ thu nhập mỗi kỳ dành cho {name} (%)',
+  'alloc.deleteSuccessor': 'Xóa “{name}”? “{next}” sẽ trở thành kế hoạch đang dùng.',
+  'alloc.deleteInactive': 'Xóa “{name}”? “{next}” vẫn là kế hoạch đang dùng.',
+  'alloc.deleteLast': 'Xóa “{name}”? Bạn sẽ không còn kế hoạch đang dùng.',
+  'alloc.activateFailed': 'Không thể đặt làm kế hoạch đang dùng',
+  'alloc.deleteFailed': 'Không thể xóa kế hoạch',
+  'alloc.allPlans': 'Tất cả kế hoạch ({count})',
+  'alloc.saveBeforeActivate': 'Lưu thay đổi trước khi dùng kế hoạch này.',
+  'alloc.amountRule': 'Quy tắc định kỳ',
+  'alloc.fixedAmountFor': 'Số tiền cố định cho {name} (₫)',
+  'alloc.moreWallets': '+{count} ví',
+  'alloc.savedWithNewEdits': 'Đã lưu thay đổi trước đó. Các chỉnh sửa mới chưa được lưu.',
+  'alloc.planOptions': 'Tùy chọn kế hoạch',
+  'alloc.planName': 'Tên kế hoạch',
+  'alloc.makeCurrent': 'Dùng làm kế hoạch hiện tại',
+  'alloc.inUse': 'Đang dùng',
+  'alloc.discardPrompt': 'Bỏ các thay đổi chưa lưu của kế hoạch này?',
+  'alloc.fixLoanAmount': 'Nhập số tiền từ 0 đồng cho {name}',
+  'alloc.fixLoanPercent': 'Nhập tỷ lệ từ 0,01% đến 100% cho {name}',
+  'alloc.fixSplit': 'Chỉnh tỷ lệ chia ví của {name} cho đủ 100%',
+  'alloc.fixTotal': 'Chỉnh tổng tỷ lệ mong muốn cho đủ 100%',
   'alloc.renamePlan': 'Đổi tên kế hoạch', // REVIEW
   'alloc.deletePlan': 'Xóa kế hoạch', // REVIEW
   'alloc.targetPctSection': 'Tỷ lệ mong muốn', // REVIEW

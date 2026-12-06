@@ -1,4 +1,5 @@
-import { BrowserRouter } from 'react-router';
+import { useEffect, useState } from 'react';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { DEFAULT_THEME, type MeResponse } from '@cc/core';
 import { applyTheme, readCachedTheme } from '@cc/web-ui/lib/theme';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -71,14 +72,20 @@ export function AppRoot({
   platform?: PlatformBridge;
   basename?: string;
 } = {}) {
+  const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter> | null>(null);
+  useEffect(() => {
+    const instance = createBrowserRouter([{
+      path: '*',
+      element: <NavHistoryProvider><App /></NavHistoryProvider>,
+    }], { basename });
+    setRouter(instance);
+    return () => instance.dispose();
+  }, [basename]);
+
   return (
     <PlatformProvider platform={platform}>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter basename={basename}>
-          <NavHistoryProvider>
-            <App />
-          </NavHistoryProvider>
-        </BrowserRouter>
+        {router && <RouterProvider router={router} />}
       </QueryClientProvider>
     </PlatformProvider>
   );

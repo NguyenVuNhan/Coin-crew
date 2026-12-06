@@ -1,5 +1,5 @@
-import { useSearchParams } from 'react-router';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Link, useBlocker, useSearchParams } from 'react-router';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   allocTargetKey,
   formatMoney,
@@ -78,7 +78,7 @@ interface FixedDraft {
   kindId: string | null;
   walletId: string;
   ruleId: string | null;
-  amount: number | null;
+  amountText: string;
 }
 
 interface LoanLineDraft {
@@ -106,6 +106,18 @@ function parsePctToBps(text: string): number {
   return Math.round(n * 100);
 }
 
+function validPercent(text: string): boolean {
+  // A newly added target starts empty and represents zero until an amount is entered.
+  if (text === '') return true;
+  const value = text.trim().replace(',', '.');
+  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value) && Number(value) <= 100;
+}
+
+function splitDifference(kind: KindDraft): number {
+  return kind.services.length === 0 ? 0 :
+    10_000 - kind.services.reduce((sum, item) => sum + parsePctToBps(item.pctText), 0);
+}
+
 function bpsToPctText(bps: number): string {
   const pct = bps / 100;
   return Number.isInteger(pct) ? String(pct) : String(pct);
@@ -113,7 +125,7 @@ function bpsToPctText(bps: number): string {
 
 function formatPctDiff(diffBps: number): string {
   const pct = Math.abs(diffBps) / 100;
-  return Number.isInteger(pct) ? String(pct) : pct.toFixed(1).replace(/\.0$/, '');
+  return String(pct);
 }
 
 function leanPresetLabel(preset: LeanPreset, t: ReturnType<typeof useT>): string {
@@ -167,6 +179,39 @@ interface FixedLineDisplayItem {
   walletName: string;
   walletIcon?: string | null;
   amount: number;
+}
+
+function WalletSummary({ labels }: { labels: string[] }) {
+  const t = useT();
+  const container = useRef<HTMLSpanElement>(null);
+  const measure = useRef<HTMLSpanElement>(null);
+  const [compact, setCompact] = useState(false);
+  const full = labels.join(' · ') || t('personalEntry.pickWallet');
+
+  useEffect(() => {
+    const box = container.current;
+    const text = measure.current;
+    if (!box || !text || labels.length < 2) return;
+    const update = () => setCompact(text.offsetWidth > box.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [full, labels.length]);
+
+  return (
+    <span ref={container} title={full} className="relative flex min-w-0 flex-1 gap-1 overflow-hidden">
+      <span ref={measure} aria-hidden="true" className="invisible absolute w-max whitespace-nowrap">{full}</span>
+      {compact && labels.length > 1 ? (
+        <>
+          <span className="truncate">{labels[0]}</span>
+          <span className="shrink-0">{t('alloc.moreWallets', { count: labels.length - 1 })}</span>
+        </>
+      ) : <span className="truncate">{full}</span>}
+    </span>
+  );
 }
 
 function FixedLinesRow({
@@ -333,30 +378,27 @@ export function AllocPlansScreen(): JSX.Element {
   const isPlanLoanEligible = (loan: ContractLoanBase | undefined): boolean =>
     Boolean(loan && loan.paidBy === 'owner' && !loan.archivedAt);
 
-  const loadPlanIntoDraft = (plan: AllocPlanView) => {
-    setName(plan.name);
-    setLeanPreset(plan.leanPreset);
-    setRoundStep(plan.roundStep);
-    setPriorityCapPct(plan.priorityCapPct);
-    setTrigger({
-      ruleId: plan.trigger.ruleId,
-      categoryId: plan.trigger.categoryId,
-      walletId: plan.trigger.walletId,
-      dayOfMonth: plan.trigger.dayOfMonth ?? null,
-    });
-    setFixedLines(
-      plan.fixed
+  const draftFromPlan = (plan?: AllocPlanView) => ({
+    name: plan?.name ?? t('alloc.newPlan'),
+    leanPreset: plan?.leanPreset ?? 'normal',
+    roundStep: plan?.roundStep ?? 10_000,
+    priorityCapPct: plan?.priorityCapPct ?? 50,
+    trigger: {
+      ruleId: plan?.trigger.ruleId ?? null,
+      categoryId: plan?.trigger.categoryId ?? null,
+      walletId: plan?.trigger.walletId ?? null,
+      dayOfMonth: plan?.trigger.dayOfMonth ?? null,
+    },
+    fixedLines: (plan?.fixed ?? [])
         .filter((f) => Boolean(f.walletId))
         .map((f, idx) => ({
           key: f.id || `fix-${idx}`,
           kindId: f.kindId,
           walletId: f.walletId!,
           ruleId: f.ruleId,
-          amount: f.amount,
+          amountText: f.amount === null ? '' : formatVndGroupedInput(String(f.amount)),
         })),
-    );
-    setKindsDraft(
-      plan.kinds.map((k) => ({
+    kindsDraft: (plan?.kinds ?? []).map((k) => ({
         key: allocTargetKey({ type: k.targetType, id: k.targetId }),
         pctText: bpsToPctText(k.targetBps),
         services: k.services.map((s) => ({
@@ -364,9 +406,7 @@ export function AllocPlansScreen(): JSX.Element {
           pctText: bpsToPctText(s.bps),
         })),
       })),
-    );
-    setLoanLines(
-      (plan.loans ?? [])
+    loanLines: (plan?.loans ?? [])
         .filter((l) => !loansLoaded || isPlanLoanEligible(loanById.get(l.loanId)))
         .map((l) => ({
           loanId: l.loanId,
@@ -374,12 +414,28 @@ export function AllocPlansScreen(): JSX.Element {
           amountText: l.mode === 'fixed' && l.amount !== null ? formatVndGroupedInput(String(l.amount)) : '',
           pctText: l.mode === 'percent' && l.bps !== null ? bpsToPctText(l.bps) : '',
         })),
-    );
+  });
+
+  const baseline = useRef<ReturnType<typeof draftFromPlan> | null>(null);
+  const loadPlanIntoDraft = (plan?: AllocPlanView) => {
+    const draft = draftFromPlan(plan);
+    baseline.current = draft;
+    setName(draft.name);
+    setLeanPreset(draft.leanPreset);
+    setRoundStep(draft.roundStep);
+    setPriorityCapPct(draft.priorityCapPct);
+    setTrigger(draft.trigger);
+    setFixedLines(draft.fixedLines);
+    setKindsDraft(draft.kindsDraft);
+    setLoanLines(draft.loanLines);
     savePlan.reset();
   };
 
   useEffect(() => {
     if (!loansLoaded) return;
+    if (baseline.current) {
+      baseline.current.loanLines = baseline.current.loanLines.filter((l) => isPlanLoanEligible(loanById.get(l.loanId)));
+    }
     setLoanLines((prev) => {
       const next = prev.filter((l) => isPlanLoanEligible(loanById.get(l.loanId)));
       return next.length === prev.length ? prev : next;
@@ -389,15 +445,7 @@ export function AllocPlansScreen(): JSX.Element {
   const startNewPlanDraft = () => {
     setSelectedId('new');
     hydratedKeyRef.current = 'new';
-    setName(t('alloc.newPlan'));
-    setLeanPreset('normal');
-    setRoundStep(10_000);
-    setPriorityCapPct(50);
-    setTrigger({ ruleId: null, categoryId: null, walletId: null, dayOfMonth: null });
-    setFixedLines([]);
-    setKindsDraft([]);
-    setLoanLines([]);
-    savePlan.reset();
+    loadPlanIntoDraft();
   };
 
   useEffect(() => {
@@ -489,32 +537,27 @@ export function AllocPlansScreen(): JSX.Element {
     [kindsDraft],
   );
 
-  const isTotalExact = kindsDraft.length > 0 && totalKindBps === 10_000;
+  const invalidTarget = kindsDraft.find((kind) => !validPercent(kind.pctText));
+  const isTotalExact = !invalidTarget && kindsDraft.length > 0 && totalKindBps === 10_000;
 
-  const servicesValid = useMemo(
+  const invalidSplit = useMemo(
     () =>
-      kindsDraft.every((k) => {
-        if (k.services.length === 0) return true;
-        const sum = k.services.reduce((acc, s) => acc + parsePctToBps(s.pctText), 0);
-        return sum === 10_000;
-      }),
+      kindsDraft.find((kind) => splitDifference(kind) !== 0 ||
+        kind.services.some((item) => !validPercent(item.pctText))),
     [kindsDraft],
   );
 
-  const loansValid = useMemo(
-    () =>
-      loanLines.every((l) => {
-        if (l.mode === 'fixed') {
-          const amt = parseLoanFixedAmount(l.amountText);
-          return amt !== null && amt >= 0;
-        }
-        const bps = parsePctToBps(l.pctText);
-        return bps >= 1 && bps <= 10_000;
-      }),
-    [loanLines],
+  const invalidLoanIds = new Set(loanLines.filter((line) => {
+    if (line.mode === 'percent') return !validPercent(line.pctText) || parsePctToBps(line.pctText) < 1;
+    const amount = parseLoanFixedAmount(line.amountText);
+    return amount === null || amount < 0 || !Number.isSafeInteger(amount);
+  }).map((line) => line.loanId));
+  const invalidLoan = loanLines.find((line) => invalidLoanIds.has(line.loanId));
+  const invalidFixed = fixedLines.find((line) =>
+    !line.ruleId && !Number.isSafeInteger(parseLoanFixedAmount(line.amountText)),
   );
 
-  const canSave = name.trim().length > 0 && isTotalExact && servicesValid && loansValid;
+  const canSave = name.trim().length > 0 && isTotalExact && !invalidSplit && !invalidLoan && !invalidFixed;
 
   /** Held assets the plan leaves out (not a line, and not inside a wallet line). */
   const excludedAssets = useMemo(() => {
@@ -600,7 +643,42 @@ export function AllocPlansScreen(): JSX.Element {
     }
   }, [focusLoanId, loanLines]);
 
-  const handleSelectPlan = (plan: AllocPlanView) => {
+  const draft = { name, leanPreset, roundStep, priorityCapPct, trigger, fixedLines, kindsDraft, loanLines };
+  const draftSnapshot = JSON.stringify(draft);
+  const latestDraftSnapshot = useRef(draftSnapshot);
+  useLayoutEffect(() => {
+    latestDraftSnapshot.current = draftSnapshot;
+  }, [draftSnapshot]);
+
+  const dirty = baseline.current !== null && draftSnapshot !== JSON.stringify(baseline.current);
+  const discardPrompt = t('alloc.discardPrompt');
+
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirty && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(discardPrompt)) blocker.proceed();
+    else blocker.reset();
+  }, [blocker, discardPrompt]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
+
+  const handleSelectPlan = (plan?: AllocPlanView) => {
+    if ((plan?.id ?? 'new') === selectedId || savePlan.isPending) return;
+    if (dirty && !window.confirm(discardPrompt)) return;
+    if (!plan) {
+      startNewPlanDraft();
+      return;
+    }
     setSelectedId(plan.id);
     hydratedKeyRef.current = plan.id;
     loadPlanIntoDraft(plan);
@@ -711,7 +789,7 @@ export function AllocPlansScreen(): JSX.Element {
     () => serviceDraft.reduce((sum, s) => sum + parsePctToBps(s.pctText), 0),
     [serviceDraft],
   );
-  const serviceTotalExact = serviceDraft.length === 0 || totalServiceBps === 10_000;
+  const serviceTotalExact = serviceDraft.length === 0 || (totalServiceBps === 10_000 && serviceDraft.every((item) => validPercent(item.pctText)));
 
   const commitServiceDraft = () => {
     if (!serviceKindId || !serviceTotalExact) return;
@@ -738,7 +816,7 @@ export function AllocPlansScreen(): JSX.Element {
         kindId: null,
         walletId: newFixedWalletId,
         ruleId,
-        amount: ruleId ? null : parsedAmount,
+        amountText: parsedAmount === null || ruleId ? '' : formatVndGroupedInput(String(parsedAmount)),
       },
     ]);
     setNewFixedWalletId('');
@@ -817,7 +895,7 @@ export function AllocPlansScreen(): JSX.Element {
         kindId: f.kindId,
         walletId: f.walletId,
         ruleId: f.ruleId,
-        amount: f.amount,
+        amount: parseLoanFixedAmount(f.amountText),
       })),
       kinds: kindsDraft.flatMap((k) => {
         const target = parseAllocTargetKey(k.key);
@@ -859,9 +937,15 @@ export function AllocPlansScreen(): JSX.Element {
         onSuccess: (res) => {
           setSelectedId(res.plan.id);
           hydratedKeyRef.current = res.plan.id;
-          loadPlanIntoDraft(res.plan);
+          const editedDuringSave = latestDraftSnapshot.current !== draftSnapshot;
+          if (editedDuringSave) {
+            // Keep local row keys and input formatting when comparing subsequent edits.
+            baseline.current = draft;
+          } else {
+            loadPlanIntoDraft(res.plan);
+          }
           showUndo({
-            message: t('personalEntry.saved'),
+            message: t(editedDuringSave ? 'alloc.savedWithNewEdits' : 'personalEntry.saved'),
             actionLabel: t('common.close'),
             onAction: () => {},
           });
@@ -872,6 +956,12 @@ export function AllocPlansScreen(): JSX.Element {
 
   const handleDeleteCurrentPlan = () => {
     if (!activePlan) return;
+    // The plans query uses the same sort order and creation-time tie-break as deletion.
+    const successor = plans.find((plan) => plan.id !== activePlan.id && (activePlan.isCurrent || plan.isCurrent));
+    const question = successor
+      ? t(activePlan.isCurrent ? 'alloc.deleteSuccessor' : 'alloc.deleteInactive', { name: activePlan.name, next: successor.name })
+      : t('alloc.deleteLast', { name: activePlan.name });
+    if (!window.confirm(question)) return;
     deletePlan.mutate(activePlan.id, {
       onSuccess: () => {
         setMetaSheetOpen(false);
@@ -881,8 +971,9 @@ export function AllocPlansScreen(): JSX.Element {
     });
   };
 
+  const activationNeedsSave = dirty || (metaSheetOpen && metaNameDraft.trim() !== name);
   const handleSetCurrent = () => {
-    if (!activePlan || activePlan.isCurrent) return;
+    if (!activePlan || activePlan.isCurrent || activationNeedsSave || savePlan.isPending) return;
     setCurrentPlan.mutate(activePlan.id, {
       onSuccess: () => {
         setMetaSheetOpen(false);
@@ -898,7 +989,7 @@ export function AllocPlansScreen(): JSX.Element {
         const amt =
           f.ruleId && ruleById.get(f.ruleId)
             ? ruleById.get(f.ruleId)!.draft.amount
-            : (f.amount ?? 0);
+            : (parseLoanFixedAmount(f.amountText) ?? 0);
         return {
           key: f.key,
           walletName: wallet?.name ?? f.walletId,
@@ -942,22 +1033,40 @@ export function AllocPlansScreen(): JSX.Element {
     return '—';
   }, [trigger, categoryById, walletById, ruleById, t]);
 
-  const kindServiceMeta = (kind: KindDraft): string => {
-    if (kind.services.length > 1) {
-      return kind.services
-        .map((s) => `${walletById.get(s.walletId)?.name ?? s.walletId} ${s.pctText || '0'}%`)
-        .join(' · ');
-    }
-    if (kind.services.length === 1) {
-      const s = kind.services[0]!;
-      return walletById.get(s.walletId)?.name ?? s.walletId;
-    }
-    const linked = walletsForKey(kind.key);
-    if (linked.length > 0) {
-      return linked.map((id) => walletById.get(id)?.name ?? id).join(', ');
-    }
-    return t('personalEntry.pickWallet');
+  const walletLabels = (kind: KindDraft): string[] => {
+    if (kind.services.length) return kind.services.map((service) => {
+      const wallet = walletById.get(service.walletId)?.name ?? service.walletId;
+      return kind.services.length > 1 ? `${wallet} ${service.pctText || '0'}%` : wallet;
+    });
+    return walletsForKey(kind.key).map((id) => walletById.get(id)?.name ?? id);
   };
+
+  const saveBlocker = (() => {
+    if (invalidFixed) return {
+      label: t('alloc.fixLoanAmount', { name: walletById.get(invalidFixed.walletId)?.name ?? invalidFixed.walletId }),
+      fix: () => setFixedSheetOpen(true),
+    };
+    if (invalidTarget) return {
+      label: t('alloc.fixTarget', { name: allocTargetName(invalidTarget.key, targetLookup) }),
+      fix: () => pctInputRefs.current.get(invalidTarget.key)?.focus(),
+    };
+    if (invalidLoan) {
+      const label = loanById.get(invalidLoan.loanId)?.name || t('alloc.loanSummary.unknownLoan');
+      return {
+        label: t(invalidLoan.mode === 'fixed' ? 'alloc.fixLoanAmount' : 'alloc.fixLoanPercent', { name: label }),
+        fix: () => loanInputRefs.current.get(invalidLoan.loanId)?.focus(),
+      };
+    }
+    if (invalidSplit) return {
+      label: t('alloc.fixSplit', { name: allocTargetName(invalidSplit.key, targetLookup) }),
+      fix: () => openServiceSheet(invalidSplit),
+    };
+    if (!isTotalExact) return {
+      label: kindsDraft.length ? t('alloc.fixTotal') : t('alloc.addKindToPlan'),
+      fix: () => kindsDraft.length ? pctInputRefs.current.get(kindsDraft[0]!.key)?.focus() : openAddKindSheet(),
+    };
+    return null;
+  })();
 
   if (plansQuery.isPending && plans.length === 0) {
     return (
@@ -983,81 +1092,107 @@ export function AllocPlansScreen(): JSX.Element {
         <button
           type="button"
           data-testid="alloc-plan-edit-meta"
-          aria-label={t('alloc.renamePlan')}
-          title={t('alloc.renamePlan')}
+          aria-label={t('alloc.planOptions')}
+          title={t('alloc.planOptions')}
           onClick={() => {
+            deletePlan.reset();
+            setCurrentPlan.reset();
             setMetaNameDraft(name);
             setMetaSheetOpen(true);
           }}
           className="inline-flex items-center justify-center size-11 rounded-full text-muted-foreground hover:bg-muted bg-transparent border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Icon name="edit" size={18} />
+          <Icon name="ellipsis" size={18} />
         </button>
       }
       bottomBar={
-        <Button
-          type="button"
-          variant="primary"
-          block
-          data-testid="alloc-plan-save"
-          loading={savePlan.isPending}
-          disabled={!canSave || savePlan.isPending}
-          onClick={handleSave}
-        >
-          {t('alloc.savePlan')}
-        </Button>
+        <div className="w-full">
+          {saveBlocker && (
+            <button type="button" onClick={saveBlocker.fix} className="min-h-11 w-full text-sm font-medium text-primary underline">
+              {saveBlocker.label}
+            </button>
+          )}
+          <Button
+            type="button"
+            variant="primary"
+            block
+            data-testid="alloc-plan-save"
+            loading={savePlan.isPending}
+            disabled={!canSave || savePlan.isPending}
+            onClick={handleSave}
+          >
+            {t('alloc.savePlan')}
+          </Button>
+        </div>
       }
     >
       <div className="flex flex-col gap-4 w-full pb-4">
-        <LoansSection />
-
         {/* Distribution plan section label + Plan chips */}
         <div className="flex flex-col gap-2">
-          <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
-            {t('alloc.plansSectionTitle')}
-          </h2>
-          <div
-            data-testid="alloc-plan-chips"
-            className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-          >
-          {plans.map((p) => {
-            const isSelected = selectedId === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                data-testid={`alloc-plan-chip-${p.id}`}
-                aria-pressed={isSelected}
-                onClick={() => handleSelectPlan(p)}
-                className={cn(
-                  'shrink-0 min-h-11 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  p.isCurrent
-                    ? 'bg-secondary text-secondary-foreground border border-transparent'
-                    : isSelected
-                      ? 'bg-primary text-primary-foreground border border-transparent'
-                      : 'bg-card text-foreground border border-border hover:bg-muted',
-                )}
-              >
-                {p.isCurrent ? `${p.name} ✓` : p.name}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            data-testid="alloc-plan-add"
-            aria-label={t('alloc.newPlan')}
-            onClick={startNewPlanDraft}
-            className={cn(
-              'shrink-0 size-11 rounded-full grid place-items-center border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              selectedId === 'new'
-                ? 'bg-secondary text-secondary-foreground border-primary'
-                : 'bg-card text-foreground border-border hover:bg-muted',
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+              {t('alloc.plansSectionTitle')}
+            </h2>
+            {plans.length > 1 && (
+              <label className="relative flex items-center gap-1 px-2 min-h-11 rounded-lg focus-within:ring-2 focus-within:ring-ring text-sm font-semibold text-primary">
+                {t('alloc.allPlans', { count: plans.length })}
+                <Icon name="chevronDown" size={16} />
+                <select
+                  aria-label={t('alloc.allPlans', { count: plans.length })}
+                  className="absolute inset-0 w-full opacity-0 cursor-pointer"
+                  value={selectedId ?? ''}
+                  onChange={(event) => handleSelectPlan(plans.find((plan) => plan.id === event.target.value))}
+                >
+                  {selectedId === 'new' && <option value="new">{t('alloc.newPlan')}</option>}
+                  {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+                </select>
+              </label>
             )}
-          >
-            <Icon name="plus" size={18} />
-          </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <div
+              data-testid="alloc-plan-chips"
+              className="flex min-w-0 items-center gap-2 overflow-x-auto py-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {plans.map((p) => {
+                const isSelected = selectedId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-testid={`alloc-plan-chip-${p.id}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectPlan(p)}
+                    className={cn(
+                      'shrink-0 min-h-11 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isSelected
+                          ? 'bg-primary text-primary-foreground border border-transparent'
+                          : 'bg-card text-foreground border border-border hover:bg-muted',
+                    )}
+                  >
+                    {p.name}{p.isCurrent && <span className="ml-2 text-xs">{t('alloc.inUse')}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              data-testid="alloc-plan-add"
+              aria-label={t('alloc.newPlan')}
+              onClick={() => handleSelectPlan()}
+              className={cn(
+                'shrink-0 size-11 rounded-full grid place-items-center border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                selectedId === 'new'
+                  ? 'bg-secondary text-secondary-foreground border-primary'
+                  : 'bg-card text-foreground border-border hover:bg-muted',
+              )}
+            >
+              <Icon name="plus" size={18} />
+            </button>
           </div>
         </div>
+
+        <LoansSection />
 
         {/* Target fixed amounts section (renders above percentages when there is any fixed line) */}
         {hasAnyFixed && (
@@ -1086,6 +1221,7 @@ export function AllocPlansScreen(): JSX.Element {
                   <AllocPlanLoanRow
                     key={line.loanId}
                     loanId={line.loanId}
+                    invalid={invalidLoanIds.has(line.loanId)}
                     name={loan?.name ?? t('alloc.loanSummary.unknownLoan')}
                     mode="fixed"
                     value={line.amountText}
@@ -1114,13 +1250,14 @@ export function AllocPlansScreen(): JSX.Element {
               {t('alloc.targetPctSection')}
             </h2>
             <span
+              id="alloc-target-total"
               data-testid="alloc-plan-total"
               className={cn(
                 'text-sm tabular-nums',
                 isTotalExact ? 'text-success font-semibold' : 'text-muted-foreground font-medium',
               )}
             >
-              {isTotalExact
+              {invalidTarget ? t('alloc.invalidPct') : isTotalExact
                 ? t('alloc.pctExact')
                 : totalKindBps < 10_000
                   ? t('alloc.pctRemaining', { pct: formatPctDiff(10_000 - totalKindBps) })
@@ -1132,6 +1269,7 @@ export function AllocPlansScreen(): JSX.Element {
           <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
             {kindsDraft.map((item) => {
               const kindName = allocTargetName(item.key, targetLookup);
+              const diff = splitDifference(item);
               return (
                 <div
                   key={item.key}
@@ -1148,10 +1286,18 @@ export function AllocPlansScreen(): JSX.Element {
                     <span className="font-semibold text-sm text-foreground truncate">
                       {kindName}
                     </span>
-                    <span className="text-xs text-muted-foreground truncate flex items-center gap-1">
-                      <span className="truncate">{kindServiceMeta(item)}</span>
+                    <span className="w-full text-xs text-muted-foreground flex items-center gap-1">
+                      <WalletSummary labels={walletLabels(item)} />
                       <Icon name="chevronRight" size={14} className="shrink-0" />
                     </span>
+                    {diff !== 0 && (
+                      <span className="text-xs font-medium text-destructive">
+                        {t(diff > 0 ? 'alloc.pctRemaining' : 'alloc.pctOver', { pct: formatPctDiff(diff) })}
+                      </span>
+                    )}
+                    {!validPercent(item.pctText) && (
+                      <span id={`pct-error-${item.key}`} className="text-xs text-destructive">{t('alloc.invalidPct')}</span>
+                    )}
                   </button>
                   <div className="flex items-center gap-1 shrink-0">
                     <Input
@@ -1163,7 +1309,10 @@ export function AllocPlansScreen(): JSX.Element {
                       data-testid={`alloc-plan-kind-pct-${item.key}`}
                       type="text"
                       inputMode="decimal"
-                      aria-label={kindName}
+                      placeholder="0"
+                      aria-label={t('alloc.targetPctLabel', { name: kindName })}
+                      aria-invalid={!validPercent(item.pctText)}
+                      aria-describedby={validPercent(item.pctText) ? 'alloc-target-total' : `pct-error-${item.key}`}
                       value={item.pctText}
                       onChange={(e) => handleKindPctChange(item.key, e.target.value)}
                       className="w-20 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
@@ -1180,6 +1329,7 @@ export function AllocPlansScreen(): JSX.Element {
                 <AllocPlanLoanRow
                   key={line.loanId}
                   loanId={line.loanId}
+                  invalid={invalidLoanIds.has(line.loanId)}
                   name={loan?.name ?? t('alloc.loanSummary.unknownLoan')}
                   mode="percent"
                   value={line.pctText}
@@ -1291,11 +1441,11 @@ export function AllocPlansScreen(): JSX.Element {
       <Sheet
         open={metaSheetOpen}
         onClose={() => setMetaSheetOpen(false)}
-        title={t('alloc.renamePlan')}
+        title={t('alloc.planOptions')}
       >
         <div data-testid="alloc-meta-sheet" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="alloc-plan-name-input">{t('alloc.plansTitle')}</Label>
+            <Label htmlFor="alloc-plan-name-input">{t('alloc.planName')}</Label>
             <Input
               id="alloc-plan-name-input"
               data-testid="alloc-plan-name-input"
@@ -1323,10 +1473,21 @@ export function AllocPlansScreen(): JSX.Element {
               variant="secondary"
               block
               loading={setCurrentPlan.isPending}
+              disabled={deletePlan.isPending || savePlan.isPending || activationNeedsSave}
+              aria-describedby={activationNeedsSave ? 'alloc-activation-hint' : undefined}
               onClick={handleSetCurrent}
             >
-              {`${activePlan.name} ✓`}
+              {t('alloc.makeCurrent')}
             </Button>
+          )}
+          {activePlan && !activePlan.isCurrent && activationNeedsSave && (
+            <p id="alloc-activation-hint" className="m-0 text-sm text-muted-foreground">{t('alloc.saveBeforeActivate')}</p>
+          )}
+          {setCurrentPlan.error && (
+            <div role="alert">
+              <p className="text-sm font-semibold">{t('alloc.activateFailed')}</p>
+              <InlineError error={setCurrentPlan.error} onRetry={handleSetCurrent} />
+            </div>
           )}
           {activePlan && (
             <Button
@@ -1335,10 +1496,17 @@ export function AllocPlansScreen(): JSX.Element {
               block
               data-testid="alloc-plan-delete"
               loading={deletePlan.isPending}
+              disabled={setCurrentPlan.isPending}
               onClick={handleDeleteCurrentPlan}
             >
               {t('alloc.deletePlan')}
             </Button>
+          )}
+          {deletePlan.error && (
+            <div role="alert">
+              <p className="text-sm font-semibold">{t('alloc.deleteFailed')}</p>
+              <InlineError error={deletePlan.error} onRetry={handleDeleteCurrentPlan} />
+            </div>
           )}
         </div>
       </Sheet>
@@ -1559,6 +1727,7 @@ export function AllocPlansScreen(): JSX.Element {
             >
               {serviceDraft.length === 0
                 ? '—'
+                : serviceDraft.some((item) => !validPercent(item.pctText)) ? t('alloc.invalidPct')
                 : totalServiceBps === 10_000
                   ? t('alloc.pctExact')
                   : totalServiceBps < 10_000
@@ -1582,7 +1751,9 @@ export function AllocPlansScreen(): JSX.Element {
                     data-testid={`alloc-service-pct-${s.walletId}`}
                     type="text"
                     inputMode="decimal"
-                    aria-label={wName}
+                    placeholder="0"
+                    aria-label={t('alloc.walletPctLabel', { name: wName })}
+                    aria-invalid={!validPercent(s.pctText)}
                     value={s.pctText}
                     onChange={(e) =>
                       setServiceDraft((prev) =>
@@ -1705,14 +1876,29 @@ export function AllocPlansScreen(): JSX.Element {
                 const amt =
                   f.ruleId && ruleById.get(f.ruleId)
                     ? ruleById.get(f.ruleId)!.draft.amount
-                    : (f.amount ?? 0);
+                    : (parseLoanFixedAmount(f.amountText) ?? 0);
                 return (
                   <div key={f.key} className="flex items-center gap-3 px-4 py-2.5 min-h-12">
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-sm text-foreground truncate">{wName}</div>
-                      <div className="text-xs text-muted-foreground tabular-nums">
-                        {formatMoney(amt, 'VND')}
-                      </div>
+                      {f.ruleId ? (
+                        <Link to={`/recurring/${encodeURIComponent(f.ruleId)}`}
+                          className="inline-flex items-center min-h-11 gap-1 text-sm text-primary underline">
+                          {formatMoney(amt, 'VND')} · {ruleById.get(f.ruleId)?.draft.note || t('alloc.amountRule')}
+                        </Link>
+                      ) : (
+                        <label className="inline-flex items-center gap-2">
+                          <Input type="text" inputMode="numeric" value={f.amountText}
+                            aria-label={t('alloc.fixedAmountFor', { name: wName })}
+                            aria-invalid={!Number.isSafeInteger(parseLoanFixedAmount(f.amountText))}
+                            onChange={(event) => {
+                              const amountText = formatVndGroupedInput(event.target.value);
+                              setFixedLines((lines) => lines.map((line) => line.key === f.key ? { ...line, amountText } : line));
+                            }}
+                            className="min-h-11 w-36 text-right tabular-nums" />
+                          <span aria-hidden="true">₫</span>
+                        </label>
+                      )}
                     </div>
                     <button
                       type="button"

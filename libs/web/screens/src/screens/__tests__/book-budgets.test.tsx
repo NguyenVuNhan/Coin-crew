@@ -177,6 +177,19 @@ function mockApp(me: unknown, budgets: BudgetDef[], rows: CountedSpendRow[] = sp
 }
 
 describe('BookBudgets on Sổ chi tiêu', () => {
+  it('keeps budget navigation available and recovers after retry', async () => {
+    let failed = true;
+    mockApp(meOn, [], [], {
+      'GET /api/me/personal/budgets': () => failed ? new Response(null, { status: 503 }) : Response.json({ budgets: [] }),
+    });
+    renderAt(<App />, { route: '/trips' });
+    const card = await screen.findByTestId('book-budgets');
+    expect(within(card).getByRole('link', { name: 'All budgets' })).toHaveAttribute('href', '/budgets');
+    failed = false;
+    within(card).getByRole('button', { name: 'Try again' }).click();
+    expect(await within(card).findByTestId('book-budgets-empty')).toBeVisible();
+  });
+
   it('shows the two most urgent active budgets in orderBudgets order with no amounts', async () => {
     mockApp(meOn, [fineDef, endedDef, fastDef, overDef]);
     renderAt(<App />, { route: '/trips' });

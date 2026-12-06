@@ -189,6 +189,34 @@ describe('Spending book (Sổ chi tiêu)', () => {
       expect(screen.queryByText('Taxi')).not.toBeInTheDocument();
     });
 
+    it('names unvalued wallets when the summary fails and the total is partial', async () => {
+      mockApp(meOn, {
+        'GET /api/me/personal/summary': () => new Response(null, { status: 503 }),
+        'GET /api/me/personal/wallets': { wallets: [cash, { ...cash, id: 'usd', name: 'Travel USD', currency: 'USD', balance: 100, vndValue: null }] },
+      });
+      renderApp('/trips');
+      const total = await screen.findByTestId('book-total');
+      expect(total).toHaveTextContent('Partial balance · awaiting conversion: Travel USD');
+      expect(total).toHaveTextContent('2.320.000₫');
+    });
+
+    it('requires a loaded preference before showing the count-loans switch', async () => {
+      let failed = true;
+      mockApp(meOn, {
+        'GET /api/me/personal/group-settings': () => failed
+          ? new Response(null, { status: 503 })
+          : Response.json({ settings: { countLoans: true, defaultGroupCategoryId: null } }),
+      });
+      renderApp('/trips');
+      await userEvent.click(await screen.findByTestId('personal-settings-btn'));
+      const dialog = await screen.findByRole('dialog');
+      expect(await within(dialog).findByRole('alert')).toBeVisible();
+      expect(within(dialog).queryByRole('switch')).toBeNull();
+      failed = false;
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+      expect(await within(dialog).findByRole('switch')).toBeChecked();
+    });
+
     it('the people row shows the total and opens the people page', async () => {
       mockApp(meOn);
       renderApp('/trips');

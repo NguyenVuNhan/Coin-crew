@@ -6,6 +6,7 @@ import { useBudgetsProgress } from '@cc/web-data-access/budgets';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
+import { InlineError } from '@cc/web-ui/components/InlineError';
 import { BudgetBar } from './BudgetBar';
 import { budgetStateWords, type BudgetStateWordsResult } from './budgetWords';
 
@@ -37,11 +38,11 @@ function cardStateWords(
  */
 export function BookBudgets({ show = true }: { show?: boolean }): JSX.Element | null {
   const t = useT();
-  const { groups, defs, isPending, error } = useBudgetsProgress();
+  const { groups, defs, isPending, error, retry } = useBudgetsProgress();
 
   const defById = useMemo(() => new Map(defs.map((d) => [d.id, d])), [defs]);
 
-  if (!show || isPending || error) {
+  if (!show || (isPending && !error)) {
     return null;
   }
 
@@ -58,6 +59,7 @@ export function BookBudgets({ show = true }: { show?: boolean }): JSX.Element | 
         </h2>
         <Link
           to="/budgets"
+          aria-label={t('book.allBudgets')}
           data-testid="book-budgets-all"
           className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-2 -my-2 -mr-2"
         >
@@ -66,7 +68,7 @@ export function BookBudgets({ show = true }: { show?: boolean }): JSX.Element | 
         </Link>
       </div>
       <div className="bg-card rounded-xl overflow-hidden divide-y divide-border">
-        {top.length === 0 ? (
+        {error ? <InlineError error={error} onRetry={retry} /> : top.length === 0 ? (
           <div
             data-testid="book-budgets-empty"
             className="fsl-book__budgets-empty p-5 flex flex-col items-start gap-4 text-left w-full text-card-foreground"
