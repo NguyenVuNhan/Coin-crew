@@ -118,9 +118,9 @@ function renderEntryPage(initialEntries: string[]) {
   );
 }
 
-// Vay/Nợ is folded into Chia với ai? on the entry page; the AddMenu shortcut still opens it via ?type=loan-debt.
+// Vay/Nợ is folded into Chia với ai? on the entry page, so the AddMenu no longer offers it.
 describe('Review Round 2 — Vay/Nợ shortcut', () => {
-  it('AddMenu Vay/Nợ item links to /entries/new?type=loan-debt', async () => {
+  it('AddMenu has no Vay/Nợ item', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': {
@@ -138,7 +138,7 @@ describe('Review Round 2 — Vay/Nợ shortcut', () => {
     );
     await user.click(screen.getAllByTestId('nav-add')[0]!);
 
-    const loanDebtItem = await screen.findByTestId('add-menu-loan-debt');
-    expect(loanDebtItem).toHaveAttribute('href', '/entries/new?type=loan-debt');
+    expect(await screen.findByTestId('add-menu-expense')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-menu-loan-debt')).toBeNull();
   });
 });

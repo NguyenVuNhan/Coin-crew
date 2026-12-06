@@ -497,6 +497,47 @@ describe('EntryPage — Split with one of my groups', () => {
     ]);
   });
 
+  it('a group member as "Paid by" saves the group expense with that member as payer', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi(
+      baseRoutes({
+        'POST /api/trips/g-dalat/expenses': () =>
+          Response.json({ expenseId: 'gexp-1' }, { status: 201 }),
+        'PUT /api/me/personal/group-links/gexp-1': () =>
+          Response.json({
+            link: { walletId: 'w-bank', categoryId: 'cat-food', tagIds: [], intent: 'shared', excludeFromReports: false },
+          }),
+      }),
+    );
+
+    renderAt(<App />, { route: '/entries/new' });
+    await finishAmount(user, '400000');
+    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await openPeopleSheet(user);
+    await user.click((await screen.findAllByTestId('split-group-pill'))[0]!);
+    await screen.findByTestId('split-group-members');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    await user.click(await screen.findByTestId('entry-payer-chip'));
+    await user.click(await screen.findByTestId('entry-payer-option-gp-minh'));
+    expect(within(screen.getByTestId('entry-people')).getByText('Minh paid · your share 100.000₫')).toBeInTheDocument();
+
+    await user.type(screen.getByTestId('entry-note-input'), 'Taxi');
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/api/trips/g-dalat/expenses')).toBe(true);
+    });
+    const body = calls.find((c) => c.method === 'POST' && c.path === '/api/trips/g-dalat/expenses')!
+      .body as Record<string, unknown>;
+    expect(body.payerId).toBe('gp-minh');
+    expect(body.entries).toEqual([
+      { participantId: 'gp-me', value: 1 },
+      { participantId: 'gp-minh', value: 1 },
+      { participantId: 'gp-lan', value: 1 },
+      { participantId: 'gp-hoa', value: 1 },
+    ]);
+  });
+
   it('disables save when nobody is ticked, and tapping the picked group pill again returns to people', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());

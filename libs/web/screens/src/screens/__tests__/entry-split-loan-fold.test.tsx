@@ -182,22 +182,6 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     expect(screen.queryByTestId('category-tile-u-1:borrow')).not.toBeInTheDocument();
   });
 
-  it(`?type=loan-debt asks for the amount first, then opens the people sheet with "I'm part of this" OFF`, async () => {
-    const user = userEvent.setup();
-    mockApi(baseRoutes());
-    renderAt(<App />, { route: '/entries/new?type=loan-debt' });
-
-    const expenseTab = await screen.findByTestId('entry-tab-expense');
-    expect(expenseTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByTestId('split-part-of-this-switch')).not.toBeInTheDocument();
-
-    await finishAmount(user, '50000');
-    const partOfThisSwitch = await screen.findByTestId('split-part-of-this-switch');
-    expect(partOfThisSwitch).toHaveAttribute('role', 'switch');
-    expect(partOfThisSwitch).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText('Off: they owe you all of it (a loan)')).toBeInTheDocument();
-  });
-
   it('blocks save when people are chosen and note is empty, then sends intent: loan with lend category and note as description when switch is OFF', async () => {
     const user = userEvent.setup();
     const { calls } = mockApi(
@@ -432,6 +416,87 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
       amount: 200_000,
       payerId: 'p-minh',
     });
+  });
+
+  it('"Paid by" Minh: you stay in the split, the wallet is not used, and it saves with Minh as payer', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi(
+      baseRoutes({
+        'POST /api/trips/t-led/expenses': () =>
+          Response.json({ expenseId: 'ex-1' }, { status: 201 }),
+        'PUT /api/me/personal/group-links/ex-1': () =>
+          Response.json({
+            link: { walletId: 'w-bank', categoryId: 'cat-food', tagIds: [], intent: 'shared', excludeFromReports: false },
+          }),
+      }),
+    );
+
+    renderAt(<App />, { route: '/entries/new' });
+    await finishAmount(user, '300000');
+    await user.click(await screen.findByTestId('category-tile-cat-food'));
+
+    // Switch off first: picking another payer turns it back on and locks it.
+    await user.click(within(await screen.findByTestId('entry-people')).getAllByRole('button')[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
+    await user.click(await screen.findByTestId('split-part-of-this-switch'));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    const chip = await screen.findByTestId('entry-payer-chip');
+    expect(chip).toHaveTextContent('Paid byYou');
+    await user.click(chip);
+    await user.click(await screen.findByTestId('entry-payer-option-p-minh'));
+    expect(screen.getByTestId('entry-payer-chip')).toHaveTextContent('Paid byMinh');
+
+    expect(screen.getByTestId('entry-outcome')).toHaveTextContent('Minh paid · You owe Minh 150.000₫');
+    expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('Not from a wallet');
+
+    await user.click(within(screen.getByTestId('entry-people')).getAllByRole('button')[0]!);
+    const sw = await screen.findByTestId('split-part-of-this-switch');
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(sw).toBeDisabled();
+    expect(screen.getByText("On: Minh paid, so you're in it")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    await user.type(screen.getByTestId('entry-note-input'), 'Dinner');
+    const saveBtn = screen.getByTestId('entry-save-btn');
+    expect(saveBtn).toHaveTextContent('Save · You owe Minh 150.000₫');
+    await user.click(saveBtn);
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'PUT' && c.path === '/api/me/personal/group-links/ex-1')).toBe(true);
+    });
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/api/trips/t-led/expenses')?.body).toMatchObject({
+      amount: 300_000,
+      payerId: 'p-minh',
+      entries: [
+        { participantId: 'p-me', value: 1 },
+        { participantId: 'p-minh', value: 1 },
+      ],
+    });
+    expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/me/personal/group-links/ex-1')?.body).toMatchObject({
+      intent: 'shared',
+      categoryId: 'cat-food',
+    });
+  });
+
+  it('"Paid by" back to You restores the normal split', async () => {
+    const user = userEvent.setup();
+    mockApi(baseRoutes());
+    renderAt(<App />, { route: '/entries/new' });
+    await finishAmount(user, '300000');
+    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await user.click(within(await screen.findByTestId('entry-people')).getAllByRole('button')[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    await user.click(await screen.findByTestId('entry-payer-chip'));
+    await user.click(await screen.findByTestId('entry-payer-option-p-minh'));
+    await user.click(screen.getByTestId('entry-payer-chip'));
+    await user.click(await screen.findByTestId('entry-payer-option-p-me'));
+
+    expect(screen.getByTestId('entry-payer-chip')).toHaveTextContent('Paid byYou');
+    expect(screen.getByTestId('entry-outcome')).toHaveTextContent('Minh owes you 150.000₫');
+    expect(screen.getByTestId('entry-wallet-row')).not.toHaveTextContent('Not from a wallet');
   });
 
   it('requires note for shared splits too', async () => {

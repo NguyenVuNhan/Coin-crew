@@ -134,8 +134,10 @@ export function useQuickSplit(args: {
   kind: QuickSplitKind;
   amount: number | null;
   forceFlipped?: boolean;
+  /** Someone else in the split paid (a shared split only); ignored when they aren't picked. */
+  payerOverride?: string | null;
 }): QuickSplit {
-  const { view, me, kind, amount, forceFlipped = false } = args;
+  const { view, me, kind, amount, forceFlipped = false, payerOverride = null } = args;
   const queryClient = useQueryClient();
   const { data: groupPeople } = useGroupPeople();
 
@@ -178,14 +180,21 @@ export function useQuickSplit(args: {
     setFlippedState(false);
   }
 
-  const flipped = forceFlipped ? otherChosen.length > 0 : flippedState && canFlip;
+  const overridePayer =
+    kind === 'shared' && payerOverride !== null && otherChosen.includes(payerOverride)
+      ? payerOverride
+      : null;
+  const flipped = forceFlipped
+    ? otherChosen.length > 0
+    : overridePayer !== null || (flippedState && canFlip);
 
   const payerId = useMemo(() => {
     if (!flipped) return me ?? '';
+    if (overridePayer) return overridePayer;
     if (kind === 'loan') return otherChosen[0] ?? me ?? '';
     if (customPayerId && otherChosen.includes(customPayerId)) return customPayerId;
     return otherChosen[0] ?? me ?? '';
-  }, [flipped, kind, me, otherChosen, customPayerId]);
+  }, [flipped, overridePayer, kind, me, otherChosen, customPayerId]);
 
   const splitParticipants = useMemo(() => {
     if (chosen.size === 0) return [];

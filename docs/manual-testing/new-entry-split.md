@@ -5,7 +5,7 @@ Seed first: `npm run seed:local` (or `-- --reset`). It gives you ledger people (
 Test on a phone first (keypad flow), then on a computer (two columns from 1024px).
 
 ## Tabs and categories
-1. `/entries/new`: tabs are **Chi · Thu · Chuyển**. No Vay/Nợ tab, no transfer tile in the grid.
+1. The **+** menu offers only Khoản chi and Khoản thu (no Vay/Nợ). `/entries/new`: tabs are **Chi · Thu · Chuyển**. No Vay/Nợ tab, no transfer tile in the grid.
 2. With the keypad open, "Gần đây" shows up to 4 recent categories. On **Thu**, the row is filled even with few incomes.
 3. After Xong, the amount folds to one line with the wallet chip beside it. A big amount (15.000.000₫) is never cut. On a narrow phone the chip shrinks or wraps under it.
 4. Save says **Chọn danh mục** until a category is picked. Tapping it jumps to the grid.
@@ -15,11 +15,18 @@ Test on a phone first (keypad flow), then on a computer (two columns from 1024px
 6. Pick An → the row reads "Phần bạn … · An nợ bạn …". **Cho việc gì** is now required: the placeholder reads "Ví dụ: Cà phê" and the reason line sits under it.
 7. Save → the snackbar restates it ("Đã lưu · An nợ bạn …") with **Thêm khoản nữa** (no Close).
 
+## Someone else paid ("Người trả")
+- With An picked, a **Người trả: Bạn ⌄** chip sits beside **Cách chia**. Pick **An** → the row reads "An trả · Bạn nợ An …". The wallet chip says **Không trừ ví**. Save reads "Lưu · Bạn nợ An …".
+- In the sheet, "Tôi cũng chia phần" is on and locked ("Bật: An trả nên bạn có phần"), even if it was off before.
+- Save → in Sổ chi tiêu only your share counts as spending, and the wallet balance doesn't change.
+- Pick **Bạn** again → back to "An nợ bạn …". Untick An in the sheet → the payer goes back to you.
+- With a group: pick a member as Người trả → the row reads "<tên> trả · phần bạn …", and the group expense shows that member as payer.
+
 ## Lending (old Vay/Nợ)
 8. In the sheet, turn **Tôi cũng chia phần** off (it sits at the top of the sheet) → it becomes a loan. The category grid is replaced by a read-only **Danh mục: Cho vay** row, "Khoản vay không tính vào chi tiêu". The note reason reads "Để An biết khoản vay này là gì".
 9. Turn the switch back on → the grid returns with nothing picked.
 10. **Thu** with a person = borrowing ("Vay"): only one lender can be picked, and the category is fixed to Đi vay.
-11. Old links: `/entries/new?type=loan-debt` opens Chi with the switch off. After the amount's Xong the people sheet opens by itself (phones only). Closing it puts focus back on the "Chia với ai?" row.
+11. Closing the people sheet puts focus back on the "Chia với ai?" row. `/entries/new?type=loan-debt` is gone: it opens a normal Chi entry.
 12. Open the seeded **Cho Dũng mượn** from Sổ chi tiêu: it should open and edit as a loan to Dũng.
 
 ## Split with a group

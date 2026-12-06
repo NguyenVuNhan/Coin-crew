@@ -134,7 +134,7 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     expect(screen.getByTestId('entry-tab-transfer')).toHaveTextContent('Chuyển');
   });
 
-  it('R1: AddMenu lists Khoản chi, Khoản thu, Vay/Nợ and drops Chuyển tiền / Với người khác', async () => {
+  it('R1: AddMenu lists Khoản chi and Khoản thu only (no Vay/Nợ, Chuyển tiền or Với người khác)', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': {
@@ -154,7 +154,7 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
 
     expect(await screen.findByTestId('add-menu-expense')).toHaveTextContent('Expense');
     expect(screen.getByTestId('add-menu-income')).toHaveTextContent('Income');
-    expect(screen.getByTestId('add-menu-loan-debt')).toHaveTextContent('Loan/Debt');
+    expect(screen.queryByTestId('add-menu-loan-debt')).toBeNull();
     expect(screen.queryByTestId('add-menu-transfer')).toBeNull();
     expect(screen.queryByTestId('add-menu-with-people')).toBeNull();
   });

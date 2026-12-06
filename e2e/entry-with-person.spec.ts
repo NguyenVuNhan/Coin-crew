@@ -226,11 +226,11 @@ for (const variant of MATRIX) {
         const ledger = await getDirectLedger(user.page);
         const minhPid = await addLedgerPerson(user.page, 'Minh');
 
-        await openEntry(user.page, 'loan-debt');
+        await openEntry(user.page, 'expense');
         await typeAmount(user.page, variant, '50000');
-        await pickPeople(user.page, ['Minh']);
+        await pickPeople(user.page, ['Minh'], { lend: true });
 
-        // Taps after amount (phone): (1) key-done, (2) Minh, (3) entry-save-btn -> 3 taps.
+        // Taps after amount (phone): (1) key-done, (2) open the people sheet, (3) Minh, (4) the switch, (5) Done, (6) entry-save-btn.
         await Promise.all([
           user.page.waitForResponse(
             (res) =>
@@ -315,9 +315,9 @@ for (const variant of MATRIX) {
         const minhPid = await addLedgerPerson(user.page, 'Minh');
         const lanPid = await addLedgerPerson(user.page, 'Lan');
 
-        await openEntry(user.page, 'loan-debt');
+        await openEntry(user.page, 'expense');
         await typeAmount(user.page, variant, '100000');
-        await pickPeople(user.page, ['Minh', 'Lan']);
+        await pickPeople(user.page, ['Minh', 'Lan'], { lend: true });
 
         await expect(user.page.getByTestId('entry-outcome')).toContainText(
           variant.lang === 'vi'
@@ -586,11 +586,11 @@ for (const variant of MATRIX) {
         });
         expect(settingsRes.ok()).toBe(true);
 
-        await openEntry(user.page, 'loan-debt');
+        await openEntry(user.page, 'expense');
         await typeAmount(user.page, variant, '50000');
-        await pickPeople(user.page, ['Minh']);
+        await pickPeople(user.page, ['Minh'], { lend: true });
 
-        // Taps after amount (phone): (1) key-done, (2) Minh, (3) entry-save-btn -> 3 taps.
+        // Taps after amount (phone): (1) key-done, (2) open the people sheet, (3) Minh, (4) the switch, (5) Done, (6) entry-save-btn.
         await Promise.all([
           user.page.waitForResponse(
             (res) =>

@@ -1386,7 +1386,6 @@ export const vi: Record<MessageKey, string> = {
   'walletForm.lockedHint': 'Không thể đổi loại ví và tiền tệ khi đã có giao dịch.', // REVIEW
   'addMenu.expense': 'Khoản chi', // REVIEW
   'addMenu.income': 'Khoản thu', // REVIEW
-  'addMenu.loanDebt': 'Vay/Nợ', // REVIEW
   'addMenu.transfer': 'Chuyển tiền', // REVIEW
   'addMenu.withPeople': 'Với người khác', // REVIEW
   'personalEntry.newTitle': 'Thêm giao dịch', // REVIEW
@@ -1777,6 +1776,12 @@ export const vi: Record<MessageKey, string> = {
   'entry.saveLent': 'Lưu · Cho {name} vay {amount}',
   'entry.saveBorrowed': 'Lưu · Vay {name} {amount}',
   'entry.me': 'Bạn', // REVIEW
+  'entry.paidBy': 'Người trả',
+  'entry.whoPaid': 'Ai trả?',
+  'entry.partOfThisHintPaidBy': 'Bật: {name} trả nên bạn có phần',
+  'entry.saveOwe': 'Lưu · Bạn nợ {name} {amount}',
+  'entry.notFromWallet': 'Không trừ ví',
+  'entry.groupSummaryOwe': '{name} trả · phần bạn {mine}',
   'entry.flip': 'Đổi người trả', // REVIEW
   'outcome.myShare': 'Phần bạn {amount}', // REVIEW
   'outcome.owesMe': '{name} nợ bạn {amount}', // REVIEW

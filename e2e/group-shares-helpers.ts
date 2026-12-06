@@ -539,7 +539,7 @@ export interface DirectLedgerView {
 /** Opens `/entries/new` (optionally with `?type=...`) and waits for the amount field or keypad. */
 export async function openEntry(
   page: Page,
-  type?: 'expense' | 'income' | 'loan-debt',
+  type?: 'expense' | 'income',
 ): Promise<void> {
   const path = type ? `/entries/new?type=${type}` : '/entries/new';
   await page.goto(path);
@@ -571,13 +571,19 @@ export async function directView(page: Page): Promise<DirectLedgerView> {
 }
 
 /** Picks people on the entry page the way a group expense does: open the "Chia cho" line, add each, Xong. */
-export async function pickPeople(page: Page, names: readonly string[]): Promise<void> {
-  // The Vay/Nợ shortcut opens the people sheet by itself after the amount (phones); open it otherwise.
-  if (!(await page.getByRole('dialog').isVisible())) {
-    await page.getByTestId('entry-people').getByRole('button').first().click();
-  }
+/** Picks people under "Chia với ai?"; `lend` turns "Tôi cũng chia phần" off so it saves as a loan. */
+export async function pickPeople(
+  page: Page,
+  names: readonly string[],
+  { lend = false }: { lend?: boolean } = {},
+): Promise<void> {
+  await page.getByTestId('entry-people').getByRole('button').first().click();
   for (const name of names) {
     await page.getByRole('button', { name: new RegExp(`^(Thêm|Add) ${name}$`) }).click();
+  }
+  if (lend) {
+    const partOfThis = page.getByTestId('split-part-of-this-switch');
+    if ((await partOfThis.getAttribute('aria-checked')) === 'true') await partOfThis.click();
   }
   await page.getByRole('button', { name: /^(Xong|Done)$/ }).click();
   // "Cho việc gì" is required once someone is picked.

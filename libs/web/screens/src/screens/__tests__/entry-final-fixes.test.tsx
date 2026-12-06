@@ -407,14 +407,14 @@ describe('EntryPage — final critique & audit fixes', () => {
     expect(noteInput).toHaveAttribute('aria-describedby', hint.id);
   });
 
-  // Item 5: Focus after loan shortcut's auto-opened sheet closes
-  it('moves focus to the split row button when the ?type=loan-debt auto-opened sheet closes', async () => {
+  // Item 5: Focus goes back to the split row when the people sheet closes
+  it('moves focus to the split row button when the people sheet closes', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());
-    renderAt(<App />, { route: '/entries/new?type=loan-debt' });
+    renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '50000');
-    // Sheet opened automatically after keypad Done
+    await user.click(within(await screen.findByTestId('entry-people')).getByRole('button'));
     const doneBtn = await screen.findByRole('button', { name: 'Done' });
     await user.click(doneBtn);
 
@@ -422,17 +422,6 @@ describe('EntryPage — final critique & audit fixes', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(splitBtn);
     });
-  });
-
-  // Item 17: ?type=loan-debt on desktop does NOT auto-open the sheet
-  it('does not auto-open the people sheet for ?type=loan-debt on desktop mouse layout', async () => {
-    mockMedia({ wide: true, mouse: true });
-    mockApi(baseRoutes());
-    renderAt(<App />, { route: '/entries/new?type=loan-debt' });
-
-    await screen.findByTestId('amount-input');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('split-part-of-this-switch')).not.toBeInTheDocument();
   });
 
   // Item 6: Folded amount never clipped (class & structure)

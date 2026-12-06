@@ -130,6 +130,7 @@ import {
 import { EntryEventRow } from '../components/events/EntryEventRow';
 import { SplitWithPeople, type GroupSplitOption } from '../components/quickShare/SplitWithPeople';
 import { SplitFold } from '../components/quickShare/SplitFold';
+import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip';
 import { formatOutcomeSentence } from '../components/quickShare/OutcomeSentence';
 import { useCategoryGuess } from '../components/quickShare/useCategoryGuess';
 import { entriesForSave, useQuickSplit } from '../components/quickShare/useQuickSplit';
@@ -191,24 +192,20 @@ function parseInitialType(
   type: FormEntryType;
   transfer: boolean;
   trade: boolean;
-  openLoanSplit: boolean;
 } {
   if (rawTile === 'buy') {
-    return { tab: 'expense', type: 'expense', transfer: false, trade: true, openLoanSplit: false };
+    return { tab: 'expense', type: 'expense', transfer: false, trade: true };
   }
   if (rawTile === 'sell') {
-    return { tab: 'income', type: 'income', transfer: false, trade: true, openLoanSplit: false };
-  }
-  if (rawType === 'loan-debt') {
-    return { tab: 'expense', type: 'expense', transfer: false, trade: false, openLoanSplit: true };
+    return { tab: 'income', type: 'income', transfer: false, trade: true };
   }
   if (rawType === 'income') {
-    return { tab: 'income', type: 'income', transfer: false, trade: false, openLoanSplit: false };
+    return { tab: 'income', type: 'income', transfer: false, trade: false };
   }
   if (rawType === 'transfer') {
-    return { tab: 'transfer', type: 'expense', transfer: true, trade: false, openLoanSplit: false };
+    return { tab: 'transfer', type: 'expense', transfer: true, trade: false };
   }
-  return { tab: 'expense', type: 'expense', transfer: false, trade: false, openLoanSplit: false };
+  return { tab: 'expense', type: 'expense', transfer: false, trade: false };
 }
 
 function nowDatetimeLocal(): string {
@@ -515,10 +512,8 @@ export function EntryPage(): JSX.Element {
   );
   const [activeTab, setActiveTab] = useState<TabValue>(initial.tab);
   const [entryType, setEntryType] = useState<FormEntryType>(initial.type);
-  const [iAmPartOfThis, setIAmPartOfThis] = useState<boolean>(() => !initial.openLoanSplit);
+  const [iAmPartOfThis, setIAmPartOfThis] = useState<boolean>(true);
   const [splitSheetOpen, setSplitSheetOpen] = useState(false);
-  // ?type=loan-debt (the "Vay/Nợ" shortcut): amount first like every entry, then on phones the people sheet opens on Done.
-  const pendingLoanSheetRef = useRef(initial.openLoanSplit);
   const isLoanMode = entryType === 'income' || !iAmPartOfThis;
   // Reading group settings is what creates the "Cho vay" / "Đi vay" starters on a new account.
   const groupSettingsQuery = useGroupSettings({ enabled: isLoanMode || isDirectEdit });
@@ -678,13 +673,7 @@ export function EntryPage(): JSX.Element {
     if (isEdit || isPlannedConfirm) return;
     if (prevTypeParamRef.current === typeParam) return;
     prevTypeParamRef.current = typeParam;
-    if (typeParam === 'loan-debt') {
-      setActiveTab('expense');
-      setEntryType('expense');
-      setIsTransferMode(false);
-      setIAmPartOfThis(false);
-      pendingLoanSheetRef.current = true;
-    } else if (typeParam === 'transfer') {
+    if (typeParam === 'transfer') {
       setActiveTab('transfer');
       setEntryType('expense');
       setIsTransferMode(true);
@@ -1188,12 +1177,15 @@ export function EntryPage(): JSX.Element {
     Boolean(ledger && directView);
 
   const quickSplitKind = isLoanMode ? 'loan' : 'shared';
+  // "Paid by": someone else in the split paid (Expense only). One id, valid in whichever split is active.
+  const [payerOverride, setPayerOverride] = useState<string | null>(null);
   const quickSplit = useQuickSplit({
     view: directView ?? null,
     me: ledger?.ownerPid ?? null,
     kind: quickSplitKind,
     amount: primaryMinor,
     forceFlipped: entryType === 'income',
+    payerOverride: entryType === 'expense' ? payerOverride : null,
   });
 
   const canPickGroup = canShare && !isEdit && !isPlannedConfirm && entryType === 'expense';
@@ -1236,6 +1228,7 @@ export function EntryPage(): JSX.Element {
     me: myGroupParticipantId,
     kind: quickSplitKind,
     amount: primaryMinor,
+    payerOverride: entryType === 'expense' ? payerOverride : null,
   });
   const setGroupQuickSplitChosen = groupQuickSplit.setChosen;
   useEffect(() => {
@@ -1276,6 +1269,7 @@ export function EntryPage(): JSX.Element {
       setPickedGroupId(groupId);
       setGroupMembersInitKey(null);
       setGroupChosenIds(new Set());
+      setPayerOverride(null);
       groupQuickSplitReset();
       if (groupId !== null) {
         quickSplit.setChosen(new Set());
@@ -1432,6 +1426,48 @@ export function EntryPage(): JSX.Element {
     }
     return map;
   }, [quickSplit.people, ledger?.ownerPid, t]);
+
+  // "Paid by": you, or one of the people / group members in the split (Expense only).
+  const activeSplitState = activeGroup ? groupQuickSplit : quickSplit;
+  const splitMeId = activeGroup ? myGroupParticipantId : (ledger?.ownerPid ?? null);
+  const setActiveSplitFlipped = activeSplitState.setFlipped;
+  // Also true when an edit loads an expense someone else paid.
+  const someoneElsePaid =
+    entryType === 'expense' && isActiveSplit && quickSplitKind === 'shared' && activeSplitState.flipped;
+  const payerOptions = useMemo<PayerOption[]>(() => {
+    if (entryType !== 'expense' || !isActiveSplit || !splitMeId) return [];
+    const people = activeGroup ? groupActivePeople : quickSplit.people;
+    const chosen = activeGroup ? groupChosenIds : quickSplit.chosen;
+    const others = people.filter((p) => p.id !== splitMeId && chosen.has(p.id));
+    if (others.length === 0) return [];
+    const meView = people.find((p) => p.id === splitMeId);
+    return [
+      { id: splitMeId, name: t('entry.me'), avatarUrl: meView?.avatarUrl ?? null },
+      ...others.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl ?? null })),
+    ];
+  }, [entryType, isActiveSplit, splitMeId, activeGroup, groupActivePeople, quickSplit.people, groupChosenIds, quickSplit.chosen, t]);
+  const payerDisplayName = someoneElsePaid
+    ? (payerOptions.find((o) => o.id === activeSplitState.payerId)?.name ?? null)
+    : null;
+  const handlePickPayer = useCallback(
+    (id: string) => {
+      if (id === splitMeId) {
+        setPayerOverride(null);
+        setActiveSplitFlipped(false);
+        return;
+      }
+      // Someone else paid: it's your expense only if you're in it.
+      setIAmPartOfThis(true);
+      setPayerOverride(id);
+    },
+    [splitMeId, setActiveSplitFlipped],
+  );
+  // The payer was unticked (or the split went away): back to you.
+  useEffect(() => {
+    if (payerOverride !== null && isActiveSplit && !payerOptions.some((o) => o.id === payerOverride)) {
+      setPayerOverride(null);
+    }
+  }, [payerOverride, isActiveSplit, payerOptions]);
 
   const otherChosenNames = useMemo(() => {
     if (!canShare || quickSplit.chosen.size === 0) return [];
@@ -2013,13 +2049,7 @@ export function EntryPage(): JSX.Element {
     if (formatted !== activeExpr) {
       setActiveExpr(formatted);
     }
-    const willOpenLoanSheet =
-      pendingLoanSheetRef.current && minor > 0 && quickSplit.chosen.size === 0;
-    finishAmountOrClose(minor, !willOpenLoanSheet);
-    if (willOpenLoanSheet) {
-      pendingLoanSheetRef.current = false;
-      setSplitSheetOpen(true);
-    }
+    finishAmountOrClose(minor, true);
   };
 
   const handleKeypadEscape = () => {
@@ -2383,7 +2413,7 @@ export function EntryPage(): JSX.Element {
               description,
               amount: amountToSave,
               spentOn: date,
-              payerId: myGroupParticipantId,
+              payerId: groupQuickSplit.payerId || myGroupParticipantId,
               mode: groupQuickSplit.mode,
               entries,
             },
@@ -3099,10 +3129,24 @@ export function EntryPage(): JSX.Element {
             name: otherChosenNames.join(', '),
           })
         : null;
+    const oweSaveLabel =
+      someoneElsePaid && !activeGroup && activeMinor !== null && activeMinor > 0
+        ? (() => {
+            const myShare = quickSplit.outcome?.myShare ?? null;
+            return myShare !== null && myShare > 0
+              ? t('entry.saveOwe', {
+                  name: payerDisplayName ?? '',
+                  amount: formatMoney(myShare, activeCurrency),
+                })
+              : null;
+          })()
+        : null;
     const saveLabel = isCaptureConfirm
       ? t('inbox.confirmOne')
       : groupSaveLabel
         ? groupSaveLabel
+        : oweSaveLabel
+          ? oweSaveLabel
         : loanSaveLabel
           ? loanSaveLabel
           : needsCategoryPrompt
@@ -3454,8 +3498,17 @@ export function EntryPage(): JSX.Element {
                   )}
                 >
                   <WalletIcon icon={selectedWallet?.icon} size="xs" />
-                  <span className={cn('min-w-0 truncate', !selectedWallet && 'text-muted-foreground')}>
-                    {selectedWallet ? selectedWallet.name : t('personalEntry.pickWallet')}
+                  <span
+                    className={cn(
+                      'min-w-0 truncate',
+                      (!selectedWallet || someoneElsePaid) && 'text-muted-foreground',
+                    )}
+                  >
+                    {someoneElsePaid
+                      ? t('entry.notFromWallet')
+                      : selectedWallet
+                        ? selectedWallet.name
+                        : t('personalEntry.pickWallet')}
                   </span>
                   {selectedWallet && selectedWallet.currency !== 'VND' && (
                     <span
@@ -4096,7 +4149,11 @@ export function EntryPage(): JSX.Element {
                     partOfThis={
                       entryType === 'expense'
                         ? {
-                            checked: iAmPartOfThis,
+                            checked: iAmPartOfThis || someoneElsePaid,
+                            disabled: someoneElsePaid,
+                            hint: someoneElsePaid
+                              ? t('entry.partOfThisHintPaidBy', { name: payerDisplayName ?? '' })
+                              : undefined,
                             onChange: (next) => {
                               setIAmPartOfThis(next);
                               if (next) {
@@ -4136,6 +4193,7 @@ export function EntryPage(): JSX.Element {
                             onRetry: refetchPickedGroupView,
                             amount: primaryMinor,
                             myShare: groupMyShare,
+                            payerName: someoneElsePaid ? payerDisplayName : null,
                           }
                         : undefined
                     }
@@ -4147,6 +4205,15 @@ export function EntryPage(): JSX.Element {
                     split={activeGroup ? groupQuickSplit : quickSplit}
                     amount={primaryMinor}
                     names={activeGroup ? groupQuickSplitNames : quickSplitNames}
+                    leading={
+                      payerOptions.length > 1 ? (
+                        <PayerChip
+                          options={payerOptions}
+                          payerId={someoneElsePaid ? activeSplitState.payerId : (splitMeId ?? '')}
+                          onChange={handlePickPayer}
+                        />
+                      ) : undefined
+                    }
                   />
                 </div>
               )}

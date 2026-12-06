@@ -68,15 +68,6 @@ export function AddMenu({ addHref, align, side, variant }: AddMenuProps): JSX.El
           <Icon name="wallet" size={18} />
           <span>{t('addMenu.income')}</span>
         </Link>
-        <Link
-          to="/entries/new?type=loan-debt"
-          data-testid="add-menu-loan-debt"
-          onClick={close}
-          className={ITEM_CLASS}
-        >
-          <Icon name="users" size={18} />
-          <span>{t('addMenu.loanDebt')}</span>
-        </Link>
       </PopoverContent>
     </Popover>
   );

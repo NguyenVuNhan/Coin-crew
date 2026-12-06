@@ -42,6 +42,8 @@ export interface GroupSplitControl {
   amount: number | null;
   /** My share under the group's chosen split mode (null when it can't be worked out); equal split when omitted. */
   myShare?: number | null;
+  /** Someone else in the group paid; the row then says what you owe them. */
+  payerName?: string | null;
 }
 
 export interface SplitWithPeopleProps {
@@ -55,8 +57,12 @@ export interface SplitWithPeopleProps {
   partOfThis?: {
     checked: boolean;
     onChange(next: boolean): void;
+    /** Locked on (e.g. someone else paid, so you're in it). */
+    disabled?: boolean;
+    /** Replaces the on/off hint. */
+    hint?: string;
   };
-  /** Optional controlled open state for the people sheet (e.g. `?type=loan-debt` opens it immediately). */
+  /** Optional controlled open state for the people sheet. */
   open?: boolean;
   onOpenChange?(open: boolean): void;
   /** One person only (Income: who lent you this). Picking someone replaces the previous pick. */
@@ -187,7 +193,12 @@ export function SplitWithPeople({
               : res?.ok
                 ? (res.shares.find((s) => s.participantId === groupSplit.myParticipantId)?.amount ?? 0)
                 : null;
-          if (myShare !== null) {
+          if (myShare !== null && groupSplit.payerName) {
+            secondary = t('entry.groupSummaryOwe', {
+              name: groupSplit.payerName,
+              mine: formatMoney(myShare, 'VND'),
+            });
+          } else if (myShare !== null) {
             const owed = groupSplit.amount - myShare;
             secondary = t('entry.groupSummaryShared', {
               mine: formatMoney(myShare, 'VND'),
@@ -253,13 +264,15 @@ export function SplitWithPeople({
             id="split-part-of-this-hint"
             className="text-sm font-normal text-muted-foreground leading-snug"
           >
-            {partOfThis.checked ? t('entry.partOfThisHintOn') : t('entry.partOfThisHintOff')}
+            {partOfThis.hint ??
+              (partOfThis.checked ? t('entry.partOfThisHintOn') : t('entry.partOfThisHintOff'))}
           </span>
         </div>
         <Switch
           id="split-part-of-this-switch"
           checked={partOfThis.checked}
           onCheckedChange={partOfThis.onChange}
+          disabled={partOfThis.disabled}
           aria-describedby="split-part-of-this-hint"
           data-testid="split-part-of-this-switch"
         />
