@@ -227,9 +227,11 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(within(card).getByText('Vay mua xe')).toBeInTheDocument();
     expect(within(card).getByText('Chưa trong kế hoạch')).toBeInTheDocument();
     expect(
-      within(card).getByText('Thêm vào “Số cố định” hoặc “Tỷ lệ mong muốn” để bật kế hoạch.'),
+      within(card).getByText('Chọn số cố định hoặc tỷ lệ để dành mỗi kỳ.'),
     ).toBeInTheDocument();
 
+    expect(within(card).getByTestId('planner-open-quick-calc').previousElementSibling)
+      .toBe(within(card).getByTestId('planner-upcoming-bills-loan-car'));
     const addLink = within(card).getByRole('link', { name: 'Thêm vào kế hoạch phân bổ' });
     expect(addLink).toHaveAttribute('href', '/allocation/plans');
 
@@ -270,7 +272,7 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(within(card).getByText('Mỗi kỳ: 35.000.000₫ (số cố định)')).toBeInTheDocument();
 
     const editLink = within(card).getByRole('link', { name: /Sửa trong kế hoạch/i });
-    expect(editLink).toHaveAttribute('href', '/allocation/plans');
+    expect(editLink).toHaveAttribute('href', '/allocation/plans?plan=p-1&loan=loan-main');
 
     const lm = fixedLoan.result!.loans[0]!;
     const expectedEnd = `${fixedLoan.result!.endDate!.slice(5, 7)}/${fixedLoan.result!.endDate!.slice(0, 4)}`;
@@ -291,7 +293,10 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
 
   it('quick calculator sheet compares Lãi tiết kiệm vs Lãi vay tiết kiệm được without saving', async () => {
     const user = userEvent.setup();
-    const initial = makePlannerResponse([makeInPlanLoan()]);
+    const initial = makePlannerResponse([
+      makeInPlanLoan(),
+      { ...makeNotInPlanLoan(), rateMicro: 70_000 },
+    ]);
 
     mockApi({
       'GET /api/me': () => Response.json(meOn),
@@ -300,7 +305,9 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
 
     renderVi('/loans/plans');
 
-    await user.click(await screen.findByTestId('planner-open-quick-calc'));
+    const shortcut = await screen.findByTestId('planner-open-quick-calc');
+    expect(shortcut.previousElementSibling).toBe(screen.getByTestId('planner-upcoming-bills-loan-main'));
+    await user.click(shortcut);
     const sheet = await screen.findByTestId('loan-quick-calc-sheet');
     expect(within(sheet).getByTestId('quick-calc-loan-rate')).toHaveValue('9,5');
 
@@ -318,6 +325,28 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
 
     expect(within(sheet).getByTestId('quick-calc-savings-result')).toHaveTextContent('6.000.000₫');
     expect(within(sheet).getByTestId('quick-calc-loan-result')).toHaveTextContent('9.500.000₫');
+    await user.selectOptions(within(sheet).getByRole('combobox'), 'loan-car');
+    expect(within(sheet).getByTestId('quick-calc-loan-rate')).toHaveValue('7,0');
+    expect(within(sheet).getByTestId('quick-calc-loan-result')).toHaveTextContent('7.000.000₫');
+  });
+
+  it('keeps the known bill visible when income cannot fund a percentage forecast', async () => {
+    const loan = makeInPlanLoan({ mode: 'percent', incomeAmount: 0, saved: 100_000 });
+    const response = makePlannerResponse([{
+      ...loan,
+      result: null,
+      nextInterestBill: { date: '2027-01-15', estimate: 400_000 },
+    }], { incomeAmount: 0 });
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
+    });
+    renderVi('/loans/plans');
+    const card = await screen.findByTestId('planner-loan-card-loan-main');
+    expect(card).toHaveTextContent('15/01/2027');
+    expect(card).toHaveTextContent('Còn thiếu 300.000₫');
+    expect(card).toHaveTextContent('Thu nhập ước tính bằng 0');
+    expect(card.querySelector('a[href="/entries/new?type=income"]')).toBeInTheDocument();
   });
 
   it('the old progress, counted list and typed field are gone; the minimum principal shows when set', async () => {
@@ -391,6 +420,12 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
       'textbox',
     );
     await user.clear(input);
+    const save = within(sheet).getByTestId('planner-saved-before-save');
+    expect(save).toBeDisabled();
+    await user.type(input, '0');
+    expect(save).toBeEnabled();
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    await user.clear(input);
     await user.type(input, '26000000');
     await user.click(within(sheet).getByTestId('planner-saved-before-save'));
 
@@ -434,7 +469,7 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(within(savedNow).getByRole('link')).toHaveAttribute('href', '/wallets/w-house');
 
     expect(within(card).getByTestId('planner-covered-next-loan-main')).toHaveTextContent(
-      'Kỳ lãi 25/12/2026 đã đủ trong Tiết kiệm nhà. Số để dành mỗi kỳ từ nay là cho kỳ 25/12/2027.',
+      'Tiền để dành mỗi kỳ sẽ dùng cho kỳ lãi 25/12/2027.',
     );
 
     const bills = within(card).getByTestId('planner-upcoming-bills-loan-main');

@@ -436,8 +436,8 @@ describe('AllocPlansScreen loan lines', () => {
         savedBody = body;
       },
     });
-    renderVi('/allocation/plans');
-
+    renderVi(`/allocation/plans?plan=${basePlanNoFixed.id}&loan=loan-house`);
+    await waitFor(() => expect(screen.getByTestId('alloc-plan-loan-amount-loan-house')).toHaveFocus());
     expect(await screen.findByTestId('alloc-plan-loan-amount-loan-house')).toHaveValue('35.000.000');
 
     await user.click(screen.getByTestId('alloc-plan-add-kind'));

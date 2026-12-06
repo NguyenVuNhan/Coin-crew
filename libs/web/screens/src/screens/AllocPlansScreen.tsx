@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   allocTargetKey,
@@ -272,7 +273,8 @@ export function AllocPlansScreen(): JSX.Element {
     [rulesQuery.data?.rules],
   );
 
-  const [selectedId, setSelectedId] = useState<string | 'new' | null>(null);
+  const [params] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('plan'));
   const [name, setName] = useState('');
   const [leanPreset, setLeanPreset] = useState<LeanPreset>('normal');
   const [roundStep, setRoundStep] = useState<number>(10_000);
@@ -308,7 +310,7 @@ export function AllocPlansScreen(): JSX.Element {
   const [newKindFormOpen, setNewKindFormOpen] = useState(false);
   const [createdKindId, setCreatedKindId] = useState<string | null>(null);
   const [focusKindId, setFocusKindId] = useState<string | null>(null);
-  const [focusLoanId, setFocusLoanId] = useState<string | null>(null);
+  const [focusLoanId, setFocusLoanId] = useState<string | null>(() => params.get('loan'));
   const pctInputRefs = useRef(new Map<string, HTMLInputElement>());
   const loanInputRefs = useRef(new Map<string, HTMLInputElement>());
   /** The add-kind sheet hands focus to the new line's % field when it closes. */

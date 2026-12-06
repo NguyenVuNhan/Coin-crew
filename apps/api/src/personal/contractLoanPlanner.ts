@@ -428,6 +428,9 @@ function buildPlannerResponse(
     return {
       id: l.id,
       name: l.name,
+      nextInterestBill: l.state.nextInterestDate
+        ? { date: l.state.nextInterestDate, estimate: l.state.nextInterestEstimate }
+        : null,
       rateMicro: rateOn(l.terms.rates, today),
       principalLeft: l.state.principalLeft,
       minPrincipalPerYear: l.terms.minPrincipalPerYear ?? 0,

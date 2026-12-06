@@ -176,6 +176,7 @@ describe('personal contract loan planner v4, saving balance, cover and #122 hook
       principalLeft: 2_000_000_000,
       minPrincipalPerYear: 120_000_000,
       fundWalletId: wHouse,
+      nextInterestBill: { date: '2026-12-15', estimate: 15_616_438 },
       saved: 12_000_000,
       planLine: null,
       result: null,

@@ -9,13 +9,13 @@ import { formatVndDots, microToInput, parsePctToMicro } from './loanRates';
 export interface LoanQuickCalcSheetProps {
   open: boolean;
   onClose: () => void;
-  defaultLoanRateMicro: number;
+  loans: ReadonlyArray<{ id: string; name: string; rateMicro: number }>;
 }
 
 export function LoanQuickCalcSheet({
   open,
   onClose,
-  defaultLoanRateMicro,
+  loans,
 }: LoanQuickCalcSheetProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
@@ -23,6 +23,9 @@ export function LoanQuickCalcSheet({
   const [amountText, setAmountText] = useState(() => formatVndDots(100_000_000));
   const [savingsRateText, setSavingsRateText] = useState(() => microToInput(55_000, lang));
   const [termText, setTermText] = useState('12');
+  const [loanId, setLoanId] = useState(loans[0]?.id);
+  const selectedLoan = loans.find((loan) => loan.id === loanId) ?? loans[0];
+  const defaultLoanRateMicro = selectedLoan?.rateMicro ?? 0;
   const [loanRateText, setLoanRateText] = useState(() =>
     microToInput(defaultLoanRateMicro, lang),
   );
@@ -113,6 +116,17 @@ export function LoanQuickCalcSheet({
         </div>
 
         <div className="flex flex-col gap-1.5">
+          <Label htmlFor="quick-calc-loan">{t('loans.planner.rateSource')}</Label>
+          <select id="quick-calc-loan" value={selectedLoan?.id ?? ''} className="min-h-11 rounded-xl border border-input bg-background px-3"
+            onChange={(event) => {
+              const loan = loans.find((item) => item.id === event.target.value);
+              if (loan) {
+                setLoanId(loan.id);
+                setLoanRateText(microToInput(loan.rateMicro, lang));
+              }
+            }}>
+            {loans.map((loan) => <option key={loan.id} value={loan.id}>{loan.name}</option>)}
+          </select>
           <Label htmlFor="quick-calc-loan-rate">{t('loans.planner.quickCalcLoanRate')}</Label>
           <Input
             id="quick-calc-loan-rate"

@@ -2059,6 +2059,7 @@ export interface ContractLoanPartDefaultsResponse {
 }
 
 export interface ContractLoanPlannerLoanView {
+  nextInterestBill?: { date: string; estimate: number } | null;
   id: string;
   name: string;
   rateMicro: number;

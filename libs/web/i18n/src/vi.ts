@@ -2930,13 +2930,15 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.title': 'Kế hoạch trả nợ', // REVIEW
   'loans.planner.saveInterest': 'Mỗi kỳ để dành lãi', // REVIEW
   'loans.planner.payPrincipal': 'Mỗi kỳ trả gốc', // REVIEW
+  'loans.planner.depositMaturity': 'Ngày đáo hạn gợi ý: {example}.',
   'loans.planner.depositHint': 'Gửi tiết kiệm kỳ hạn đáo hạn trước {date} (ví dụ {example})', // REVIEW
   'loans.planner.projectedEnd': 'Xong nợ dự kiến', // REVIEW
   'loans.planner.byContract': 'Theo hợp đồng', // REVIEW
   'loans.planner.totalRemainingInterest': 'Tổng lãi còn lại', // REVIEW
-  'loans.planner.upcomingInterest': 'Kỳ lãi sắp tới', // REVIEW
+  'loans.planner.upcomingInterest': 'Các kỳ lãi sau', // REVIEW
   'loans.planner.shortInterest': 'Chưa đủ để dành lãi · thiếu {amount}/tháng', // REVIEW
   'loans.planner.shortRequiredPrincipal': 'Chưa đủ gốc bắt buộc · thiếu {amount}', // REVIEW
+  'loans.planner.quickCalcShortcut': 'Máy tính nhanh',
   'loans.planner.quickCalcTitle': 'Máy tính nhanh: gửi tiết kiệm hay trả trước?', // REVIEW
   'loans.planner.quickCalcNote': 'Không ảnh hưởng kế hoạch', // REVIEW
   'loans.planner.rowCurrent': '{amount}/tháng · xong {end}', // REVIEW
@@ -2956,16 +2958,24 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.quickCalcDaysNote': 'Tính cho cùng {days} ngày ({months} tháng).', // REVIEW
   'loans.planner.inPlanPill': 'Trong kế hoạch “{plan}”', // REVIEW
   'loans.planner.notInPlanPill': 'Chưa trong kế hoạch', // REVIEW
-  'loans.planner.notInPlanHint': 'Thêm vào “Số cố định” hoặc “Tỷ lệ mong muốn” để bật kế hoạch.', // REVIEW
+  'loans.planner.notInPlanHint': 'Chọn số cố định hoặc tỷ lệ để dành mỗi kỳ.', // REVIEW
   'loans.planner.addToPlan': 'Thêm vào kế hoạch phân bổ', // REVIEW
   'loans.planner.editInPlan': 'Sửa trong kế hoạch', // REVIEW
   'loans.planner.perPaydayFixed': 'Mỗi kỳ: {amount} (số cố định)', // REVIEW
   'loans.planner.perPaydayPercent': 'Mỗi kỳ: {pct}% thu nhập ≈ {amount}', // REVIEW
   'loans.planner.nextBillLabel': 'Lãi phải trả {date}', // REVIEW
+  'loans.planner.nextBill': 'Kỳ lãi kế tiếp',
+  'loans.planner.stillNeeded': 'Còn thiếu {amount}',
+  'loans.planner.billUnknown': 'Chưa có ước tính cho kỳ lãi kế tiếp.',
+  'loans.planner.noIncomeForecast': 'Thu nhập ước tính bằng 0 nên chưa có tiền phân bổ theo tỷ lệ. Bổ sung khoản thu VND còn thiếu trong 3 tháng trọn vẹn gần nhất hoặc sửa kế hoạch để dùng số tiền cố định.',
+  'loans.planner.zeroForecast': 'Mỗi kỳ chưa dành tiền cho khoản vay. Hãy sửa mức phân bổ để xem dự kiến trả hết nợ.',
+  'loans.planner.noForecast': 'Chưa có dự kiến trả hết nợ cho khoản vay này.',
+  'loans.planner.walletUnavailable': 'Chưa tải được thông tin ví tiết kiệm.',
+  'loans.planner.rateSource': 'Khoản vay lấy lãi suất',
   'loans.planner.billReached': 'Đã đủ', // REVIEW
   'loans.planner.billSavedOf': 'Đã có {saved} / cần {bill}', // REVIEW
   'loans.planner.billReachedNext': 'Tiền để dành tiếp theo cho kỳ {next}.', // REVIEW
-  'loans.planner.coveredThenNext': 'Kỳ lãi {covered} đã đủ trong {wallet}. Số để dành mỗi kỳ từ nay là cho kỳ {next}.', // REVIEW
+  'loans.planner.coveredThenNext': 'Tiền để dành mỗi kỳ sẽ dùng cho kỳ lãi {next}.', // REVIEW
   'loans.planner.savedNow': 'Đang có trong {wallet}', // REVIEW
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW
   'loans.intervalEveryMonths': 'mỗi {n} tháng', // REVIEW
