@@ -11,6 +11,7 @@ import {
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
+  personalSavingGoals,
   personalTransactions,
   personalWalletSettings,
   personalWallets,
@@ -820,9 +821,15 @@ async function withChange<T>(
 async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | null): Promise<void> {
   if (!fundWalletId) return;
   const wallet = await db
-    .select({ id: personalWallets.id, kind: personalWalletSettings.kind })
+    .select({
+      id: personalWallets.id,
+      kind: personalWalletSettings.kind,
+      archivedAt: personalWalletSettings.archivedAt,
+      savingGoalWalletId: personalSavingGoals.walletId,
+    })
     .from(personalWallets)
     .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
+    .leftJoin(personalSavingGoals, eq(personalSavingGoals.walletId, personalWallets.id))
     .where(and(eq(personalWallets.id, fundWalletId), eq(personalWallets.userId, userId)))
     .get();
   if (!wallet) {
@@ -830,6 +837,12 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
   }
   if ((wallet.kind ?? 'everyday') !== 'saving') {
     throw new ApiError('VALIDATION', 422, 'Fund wallet must be a saving wallet');
+  }
+  if (wallet.archivedAt !== null) {
+    throw new ApiError('VALIDATION', 422, 'Fund wallet is archived');
+  }
+  if (wallet.savingGoalWalletId !== null) {
+    throw new ApiError('VALIDATION', 422, 'Saving wallet has its own goal');
   }
 }
 

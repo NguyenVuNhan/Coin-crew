@@ -2052,6 +2052,7 @@ export interface ContractLoanPartDefault {
 }
 
 export interface ContractLoanPartDefaultsResponse {
+  contractTagId: string | null;
   principal: ContractLoanPartDefault;
   interest: ContractLoanPartDefault;
   fee: ContractLoanPartDefault;

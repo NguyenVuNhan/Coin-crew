@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -7,6 +7,7 @@ import {
   personalContractLoanPartDefaults,
   personalContractLoanPayments,
   personalContractLoans,
+  personalTags,
   personalTransactions,
   personalTransactionTags,
   personalWallets,
@@ -47,6 +48,8 @@ const PART_TAG: Record<ContractLoanPaymentPart, string> = {
   interest: 'Lãi',
   fee: 'Phí',
 };
+
+const PART_TAG_LOWERS = new Set(Object.values(PART_TAG).map((t) => t.toLowerCase()));
 
 const CONTRACT_TAG_PREFIX = 'HĐ-';
 const MAX_TAG_LENGTH = 30;
@@ -123,13 +126,13 @@ function toPaymentView(p: PaymentRow): ContractLoanPaymentView {
 export function contractLoanPaymentRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // §13 cost: 2 queries (loan + part defaults); reads ≤ 4 rows; writes 0.
+  // §13 cost: 3 queries (loan + part defaults + payment tag counts; +1 fallback tag lookup only when no non-part payment tags); writes 0.
   app.get('/me/personal/loans/:id/part-defaults', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
     const db = getDb(c.env);
 
-    const [loan, rows] = await Promise.all([
+    const [loan, rows, paymentTags] = await Promise.all([
       db
         .select({ id: personalContractLoans.id, name: personalContractLoans.name })
         .from(personalContractLoans)
@@ -145,6 +148,26 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
           ),
         )
         .all(),
+      db
+        .select({
+          tagId: personalTransactionTags.tagId,
+          name: personalTags.name,
+        })
+        .from(personalContractLoanPayments)
+        .innerJoin(
+          personalTransactionTags,
+          eq(personalTransactionTags.transactionId, personalContractLoanPayments.transactionId),
+        )
+        .innerJoin(personalTags, eq(personalTags.id, personalTransactionTags.tagId))
+        .where(
+          and(
+            eq(personalContractLoanPayments.userId, user.id),
+            eq(personalContractLoanPayments.loanId, loanId),
+          ),
+        )
+        .groupBy(personalTransactionTags.tagId, personalTags.name)
+        .orderBy(desc(sql`count(*)`), asc(personalTags.name))
+        .all(),
     ]);
 
     if (!loan) {
@@ -153,6 +176,22 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
 
     const byPart = new Map(rows.map((r) => [r.part, r]));
     const contractTag = contractTagName(loan.name);
+
+    let contractTagId: string | null =
+      paymentTags.find((t) => !PART_TAG_LOWERS.has(t.name.toLowerCase()))?.tagId ?? null;
+    if (contractTagId === null) {
+      const fallbackTag = await db
+        .select({ id: personalTags.id })
+        .from(personalTags)
+        .where(
+          and(
+            eq(personalTags.userId, user.id),
+            sql`lower(${personalTags.name}) = lower(${contractTag})`,
+          ),
+        )
+        .get();
+      contractTagId = fallbackTag?.id ?? null;
+    }
 
     const buildPart = (part: ContractLoanPaymentPart): ContractLoanPartDefault => {
       const saved = byPart.get(part);
@@ -170,6 +209,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     };
 
     const resBody: ContractLoanPartDefaultsResponse = {
+      contractTagId,
       principal: buildPart('principal'),
       interest: buildPart('interest'),
       fee: buildPart('fee'),

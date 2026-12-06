@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -451,7 +451,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
           and(
             eq(personalWallets.userId, user.id),
             isNull(personalWalletSettings.archivedAt),
-            or(isNull(personalWalletSettings.kind), eq(personalWalletSettings.kind, 'everyday')),
+            or(isNull(personalWalletSettings.kind), ne(personalWalletSettings.kind, 'investment')),
           ),
         )
         .orderBy(sql`coalesce(${personalWalletSettings.sortOrder}, 0) asc`, asc(personalWallets.createdAt))

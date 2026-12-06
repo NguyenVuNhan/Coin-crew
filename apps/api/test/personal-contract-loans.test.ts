@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
   ContractLoanFigureResponse,
+  ContractLoanPartDefaultsResponse,
   ContractLoanRateResponse,
   ContractLoanResponse,
   ContractLoansResponse,
@@ -798,5 +799,237 @@ describe('personal contract loan routes', () => {
       sampleLoanInput({ minPrincipalPerYear: -1 }),
     );
     expect(badRes.status).toBe(422);
+  });
+
+  it('archiving, kind-changing, or deleting a fund wallet clears loan fundWalletId, and archived/goal saving wallets are rejected (I2, I3)', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-fund-lifecycle', 'FundLifecycle');
+
+    // Need a default everyday wallet so saving wallets can be archived/deleted
+    await addWallet(sid, { name: 'Ví chính', kind: 'everyday', startAmount: 0 });
+
+    const savingForArchive = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, { name: 'Quỹ archive', kind: 'saving', startAmount: 50_000_000 }),
+      )
+    ).wallet;
+    const savingForKind = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, { name: 'Quỹ đổi loại', kind: 'saving', startAmount: 10_000_000 }),
+      )
+    ).wallet;
+    const savingForDelete = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, { name: 'Quỹ xoá', kind: 'saving', startAmount: 0 }),
+      )
+    ).wallet;
+    const savingWithGoal = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Quỹ du lịch',
+          kind: 'saving',
+          startAmount: 5_000_000,
+          savingGoal: { targetAmount: 20_000_000, targetDate: '2027-06-30' },
+        }),
+      )
+    ).wallet;
+
+    // I2 API: saving wallet with its own amount goal is rejected with 422
+    const goalPostRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({ fundWalletId: savingWithGoal.id }),
+    );
+    expect(goalPostRes.status).toBe(422);
+    const goalPostBody = await json<{ error?: { message?: string } }>(goalPostRes);
+    expect(goalPostBody.error?.message).toBe('Saving wallet has its own goal');
+
+    // Create three loans pointing at the three non-goal saving wallets
+    const loanArchive = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ name: 'HĐ archive', fundWalletId: savingForArchive.id }),
+        ),
+      )
+    ).loan;
+    const loanKind = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ name: 'HĐ kind', fundWalletId: savingForKind.id }),
+        ),
+      )
+    ).loan;
+    const loanDelete = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ name: 'HĐ delete', fundWalletId: savingForDelete.id }),
+        ),
+      )
+    ).loan;
+
+    // PUT with saving wallet that has its own goal -> 422
+    const goalPutRes = await postJson(
+      `/api/me/personal/loans/${loanArchive.id}`,
+      sid,
+      sampleLoanInput({ name: 'HĐ archive', fundWalletId: savingWithGoal.id }),
+      'PUT',
+    );
+    expect(goalPutRes.status).toBe(422);
+
+    // 1. Archive -> loan.fundWalletId becomes null
+    const archiveRes = await postJson(
+      `/api/me/personal/wallets/${savingForArchive.id}`,
+      sid,
+      { archived: true },
+      'PATCH',
+    );
+    expect(archiveRes.status).toBe(200);
+    const afterArchive = (
+      await json<ContractLoanResponse>(
+        await call(`/api/me/personal/loans/${loanArchive.id}`, as(sid)),
+      )
+    ).loan;
+    expect(afterArchive.fundWalletId).toBeNull();
+
+    // Archived saving wallet is rejected as fundWalletId (422)
+    expect(
+      (
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ fundWalletId: savingForArchive.id }),
+        )
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await postJson(
+          `/api/me/personal/loans/${loanArchive.id}`,
+          sid,
+          sampleLoanInput({ name: 'HĐ archive', fundWalletId: savingForArchive.id }),
+          'PUT',
+        )
+      ).status,
+    ).toBe(422);
+
+    // 2. Kind change away from saving -> loan.fundWalletId becomes null
+    const kindRes = await postJson(
+      `/api/me/personal/wallets/${savingForKind.id}`,
+      sid,
+      { kind: 'everyday' },
+      'PATCH',
+    );
+    expect(kindRes.status).toBe(200);
+    const afterKind = (
+      await json<ContractLoanResponse>(
+        await call(`/api/me/personal/loans/${loanKind.id}`, as(sid)),
+      )
+    ).loan;
+    expect(afterKind.fundWalletId).toBeNull();
+
+    // 3. Delete saving wallet -> loan.fundWalletId becomes null
+    const delRes = await call(`/api/me/personal/wallets/${savingForDelete.id}`, {
+      method: 'DELETE',
+      ...as(sid),
+    });
+    expect(delRes.status).toBe(200);
+    const afterDelete = (
+      await json<ContractLoanResponse>(
+        await call(`/api/me/personal/loans/${loanDelete.id}`, as(sid)),
+      )
+    ).loan;
+    expect(afterDelete.fundWalletId).toBeNull();
+  });
+
+  it('GET part-defaults returns contractTagId from payments (surviving loan rename), falls back by name when no payments, and 404s for another user (I7)', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-tag-id', 'TagIdOwner');
+    const { sid: sidOther } = await setupUser('u-loan-tag-id-other', 'TagIdOther');
+
+    const wallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, { name: 'Ví chính', kind: 'everyday', startAmount: 500_000_000 }),
+      )
+    ).wallet;
+
+    const created = (
+      await json<ContractLoanResponse>(
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ name: 'Vay nhà A' }),
+        ),
+      )
+    ).loan;
+
+    // Another user -> 404
+    const otherRes = await call(`/api/me/personal/loans/${created.id}/part-defaults`, as(sidOther));
+    expect(otherRes.status).toBe(404);
+
+    // No payments and no matching tag yet -> contractTagId is null
+    const initialDefaults = await json<ContractLoanPartDefaultsResponse>(
+      await call(`/api/me/personal/loans/${created.id}/part-defaults`, as(sid)),
+    );
+    expect(initialDefaults.contractTagId).toBeNull();
+
+    // Create a tag matching contractTagName('Vay nhà A') = 'HĐ-vay-nhà-a' via an unrelated entry
+    const seedTagEntry = await postJson('/api/me/personal/transactions', sid, {
+      type: 'expense',
+      walletId: wallet.id,
+      categoryId: 'u-loan-tag-id:food',
+      amount: 100_000,
+      date: '2026-02-01',
+      tags: ['HĐ-vay-nhà-a'],
+    });
+    expect(seedTagEntry.status).toBe(201);
+
+    const fallbackDefaults = await json<ContractLoanPartDefaultsResponse>(
+      await call(`/api/me/personal/loans/${created.id}/part-defaults`, as(sid)),
+    );
+    expect(fallbackDefaults.contractTagId).toBeTypeOf('string');
+    const expectedTagId = fallbackDefaults.contractTagId!;
+
+    // Record two payments with the contract tag (and an extra tag on only one)
+    const pay1 = await postJson(`/api/me/personal/loans/${created.id}/payments`, sid, {
+      part: 'interest',
+      amount: 10_000_000,
+      date: '2026-02-10',
+      source: 'wallet',
+      walletId: wallet.id,
+      categoryId: 'u-loan-tag-id:food',
+      tags: ['HĐ-vay-nhà-a', 'Lãi', 'ExtraTag'],
+    });
+    expect(pay1.status).toBe(201);
+    const pay2 = await postJson(`/api/me/personal/loans/${created.id}/payments`, sid, {
+      part: 'principal',
+      amount: 20_000_000,
+      date: '2026-02-10',
+      source: 'wallet',
+      walletId: wallet.id,
+      categoryId: 'u-loan-tag-id:food',
+      tags: ['HĐ-vay-nhà-a', 'Gốc'],
+    });
+    expect(pay2.status).toBe(201);
+
+    // Rename the loan so contractTagName(loan.name) no longer matches 'HĐ-vay-nhà-a'
+    const renameRes = await postJson(
+      `/api/me/personal/loans/${created.id}`,
+      sid,
+      sampleLoanInput({ name: 'Khoản vay mới đổi tên' }),
+      'PUT',
+    );
+    expect(renameRes.status).toBe(200);
+
+    // contractTagId still resolves to the most-used non-part payment tag id
+    const afterRenameDefaults = await json<ContractLoanPartDefaultsResponse>(
+      await call(`/api/me/personal/loans/${created.id}/part-defaults`, as(sid)),
+    );
+    expect(afterRenameDefaults.contractTagId).toBe(expectedTagId);
   });
 });

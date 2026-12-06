@@ -182,7 +182,7 @@ export function pickFallbackVndWallet(
   }
 
   for (const w of wallets) {
-    if (w.currency === 'VND' && !w.archived && (w.kind === undefined || w.kind === 'everyday')) {
+    if (w.currency === 'VND' && !w.archived && w.kind !== 'investment') {
       return w.id;
     }
   }

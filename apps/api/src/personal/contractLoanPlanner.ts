@@ -340,8 +340,7 @@ export async function loadPlannerContext(
       if (da !== dbDate) return da < dbDate ? -1 : 1;
       return a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0;
     });
-    const rawBal =
-      walletSummary.vndValues.get(walletId) ?? walletSummary.walletBalances.get(walletId) ?? 0;
+    const rawBal = walletSummary.vndValues.get(walletId) ?? 0;
     let remaining = Math.max(0, rawBal);
     for (let i = 0; i < sorted.length; i++) {
       const item = sorted[i]!;
@@ -552,7 +551,7 @@ async function buildFundView(
     stressMicro,
   );
 
-  const have = summary.vndValues.get(walletId) ?? summary.walletBalances.get(walletId) ?? 0;
+  const have = summary.vndValues.get(walletId) ?? 0;
 
   let earliestDate: string | null = null;
   let earliestAmount = 0;

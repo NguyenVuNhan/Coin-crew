@@ -796,4 +796,46 @@ describe('personal contract loan planner v4, saving balance, cover and #122 hook
     const resOff = await runAllocDayTriggers(env, new Date('2026-12-07T08:00:00.000Z'));
     expect(resOff.queued).toBe(0);
   });
+
+  it('counts 0 saved for a non-VND saving wallet with no VND value (M1)', async () => {
+    setVnDate('2026-06-05');
+    const { sid } = await setupUser('u-lp-non-vnd', 'NonVndOwner');
+
+    // USD saving wallet with raw minor-unit balance 100_000 ($1,000.00) and no VND rate/startCostVnd
+    const usdWallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Quỹ USD',
+          kind: 'saving',
+          currency: 'USD',
+          startAmount: 0,
+        }),
+      )
+    ).wallet;
+    // Add an income entry in USD (no rate set -> cachedVndValue stays null)
+    const entryRes = await postJson('/api/me/personal/transactions', sid, {
+      type: 'income',
+      walletId: usdWallet.id,
+      categoryId: 'u-lp-non-vnd:salary',
+      amount: 100_000,
+      date: '2026-06-01',
+    });
+    expect(entryRes.status).toBe(201);
+
+    const loan = await createLoan(sid, {
+      name: 'HĐ USD fund',
+      fundWalletId: usdWallet.id,
+    });
+
+    const planner = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    const loanEntry = planner.loans.find((l) => l.id === loan.id)!;
+    expect(loanEntry.saved).toBe(0);
+
+    const fund = await json<ContractLoanFundView>(
+      await call(`/api/me/personal/loans/funds/${usdWallet.id}`, as(sid)),
+    );
+    expect(fund.have).toBe(0);
+  });
 });

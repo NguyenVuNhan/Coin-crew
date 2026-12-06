@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalContractLoans,
   personalSavingGoals,
   personalTransactions,
   personalWalletBalances,
@@ -1024,7 +1025,9 @@ export function walletRoutes(): Hono<AppBindings> {
       .get();
     const entryCount = Number(countRow?.count ?? 0);
 
-    if ((nextKind !== currentKind || nextCurrency !== currentCurrency) && entryCount > 0) {
+    const investmentKindChanged =
+      (nextKind === 'investment') !== (currentKind === 'investment');
+    if ((investmentKindChanged || nextCurrency !== currentCurrency) && entryCount > 0) {
       throw new ApiError('IN_USE', 409, 'Wallet has entries.');
     }
 
@@ -1173,6 +1176,20 @@ export function walletRoutes(): Hono<AppBindings> {
       );
     } else if (currentSavingGoal !== null) {
       stmts.push(db.delete(personalSavingGoals).where(eq(personalSavingGoals.walletId, walletId)));
+    }
+
+    if ((nextArchived && !currentArchivedAt) || (currentKind === 'saving' && nextKind !== 'saving')) {
+      stmts.push(
+        db
+          .update(personalContractLoans)
+          .set({ fundWalletId: null, updatedAt: now })
+          .where(
+            and(
+              eq(personalContractLoans.userId, user.id),
+              eq(personalContractLoans.fundWalletId, walletId),
+            ),
+          ),
+      );
     }
 
     const isNonVndOrInv =

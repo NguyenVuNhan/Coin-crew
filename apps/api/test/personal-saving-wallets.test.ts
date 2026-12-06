@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { WalletDetailResponse, WalletDetailsResponse } from '@cc/core';
 import { call, json, memberSid } from './helpers';
-import { addWallet, postJson, switchOn } from './personal-helpers';
+import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 
@@ -21,6 +21,7 @@ const deleteWallet = (id: string, sid: string) =>
   });
 
 afterEach(async () => {
+  await env.DB.prepare('DELETE FROM personal_transactions').run();
   await env.DB.prepare('DELETE FROM personal_wallets').run();
 });
 
@@ -227,5 +228,51 @@ describe('saving wallets and savingGoal API (§18.1, §18.7)', () => {
       .bind(wallet.id)
       .first();
     expect(afterRow).toBeNull();
+  });
+
+  it('allows switching kind between everyday and saving when wallet has entries, while still blocking investment and currency changes (I4)', async () => {
+    const sid = await memberSid('u-save-switch-entries', 'SwitchEntries');
+    await switchOn('u-save-switch-entries');
+    await seedLegacyStarters('u-save-switch-entries');
+
+    const createRes = await addWallet(sid, {
+      name: 'Quỹ nhà',
+      kind: 'everyday',
+      currency: 'VND',
+      startAmount: 10_000_000,
+    });
+    expect(createRes.status).toBe(201);
+    const { wallet } = await json<WalletDetailResponse>(createRes);
+
+    // Record an entry so entryCount > 0
+    const entryRes = await postJson('/api/me/personal/transactions', sid, {
+      type: 'income',
+      walletId: wallet.id,
+      categoryId: 'u-save-switch-entries:salary',
+      amount: 5_000_000,
+      date: '2026-06-01',
+    });
+    expect(entryRes.status).toBe(201);
+
+    // everyday -> saving is allowed even with entries
+    const toSaving = await patchWallet(wallet.id, sid, { kind: 'saving' });
+    expect(toSaving.status).toBe(200);
+    expect((await json<WalletDetailResponse>(toSaving)).wallet.kind).toBe('saving');
+
+    // saving -> everyday is allowed even with entries
+    const toEveryday = await patchWallet(wallet.id, sid, { kind: 'everyday' });
+    expect(toEveryday.status).toBe(200);
+    expect((await json<WalletDetailResponse>(toEveryday)).wallet.kind).toBe('everyday');
+
+    // everyday -> investment is still blocked (409 IN_USE)
+    const toInvest = await patchWallet(wallet.id, sid, { kind: 'investment' });
+    expect(toInvest.status).toBe(409);
+
+    // currency change is still blocked (409 IN_USE)
+    const changeCurrency = await patchWallet(wallet.id, sid, {
+      currency: 'USD',
+      startCostVnd: 10_000_000,
+    });
+    expect(changeCurrency.status).toBe(409);
   });
 });
