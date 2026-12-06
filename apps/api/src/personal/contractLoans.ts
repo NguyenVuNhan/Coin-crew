@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalAllocPlanLoans,
   personalContractLoanFees,
   personalContractLoanFigures,
   personalContractLoanPayments,
@@ -1109,6 +1110,19 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       for (const f of nextFees) {
         stmts.push(db.insert(personalContractLoanFees).values(f));
       }
+    }
+
+    if (updatedLoan.paidBy !== 'owner' || updatedLoan.archivedAt !== null) {
+      stmts.push(
+        db
+          .delete(personalAllocPlanLoans)
+          .where(
+            and(
+              eq(personalAllocPlanLoans.loanId, loanId),
+              eq(personalAllocPlanLoans.userId, user.id),
+            ),
+          ),
+      );
     }
 
     await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);

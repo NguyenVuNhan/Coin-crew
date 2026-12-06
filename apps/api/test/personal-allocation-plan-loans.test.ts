@@ -305,6 +305,87 @@ describe('personal allocation plan loan lines', () => {
     expect(list.plans[0]!.loans).toEqual([]);
   });
 
+  it('editing a loan to paidBy other removes its plan lines and subsequent plan PUT with remaining lines succeeds', async () => {
+    const { sid } = await setupUser('u-plan-loan-paidby-other', 'Owner');
+    const loanA = await createLoan(sid, { name: 'Khoản A' });
+    const loanB = await createLoan(sid, { name: 'Khoản B' });
+
+    const createRes = await postJson('/api/me/personal/allocation/plans', sid, {
+      name: 'Kế hoạch chính',
+      loans: [
+        { loanId: loanA, mode: 'fixed', amount: 25_000_000 },
+        { loanId: loanB, mode: 'percent', bps: 1500 },
+      ],
+    });
+    expect(createRes.status).toBe(201);
+    const planId = (await json<AllocPlanResponse>(createRes)).plan.id;
+
+    // Edit loanA to paidBy: 'other'
+    const editRes = await putJson(
+      `/api/me/personal/loans/${loanA}`,
+      sid,
+      sampleLoanInput({ name: 'Khoản A', paidBy: 'other' }),
+    );
+    expect(editRes.status).toBe(200);
+
+    // GET plans shows no line for loanA, only loanB remains
+    const listAfterEdit = await json<AllocPlansResponse>(
+      await call('/api/me/personal/allocation/plans', as(sid)),
+    );
+    expect(listAfterEdit.plans).toHaveLength(1);
+    expect(listAfterEdit.plans[0]!.loans).toEqual([
+      { loanId: loanB, mode: 'percent', amount: null, bps: 1500 },
+    ]);
+
+    // PUT plan with remaining lines succeeds
+    const putPlanRes = await putJson(`/api/me/personal/allocation/plans/${planId}`, sid, {
+      name: 'Kế hoạch đã cập nhật',
+      loans: [{ loanId: loanB, mode: 'percent', bps: 2000 }],
+    });
+    expect(putPlanRes.status).toBe(200);
+    expect((await json<AllocPlanResponse>(putPlanRes)).plan.loans).toEqual([
+      { loanId: loanB, mode: 'percent', amount: null, bps: 2000 },
+    ]);
+  });
+
+  it('PUT omitting a now-archived loan succeeds, and paid-off loans are accepted', async () => {
+    const { sid } = await setupUser('u-plan-loan-m9', 'Owner');
+    const loanArchivedLater = await createLoan(sid, { name: 'Khoản lưu trữ sau' });
+    const loanPaidOff = await createLoan(sid, { name: 'Khoản đã trả xong' });
+
+    const createRes = await postJson('/api/me/personal/allocation/plans', sid, {
+      name: 'Kế hoạch',
+      loans: [
+        { loanId: loanArchivedLater, mode: 'fixed', amount: 10_000_000 },
+        { loanId: loanPaidOff, mode: 'fixed', amount: 5_000_000 },
+      ],
+    });
+    expect(createRes.status).toBe(201);
+    const planId = (await json<AllocPlanResponse>(createRes)).plan.id;
+
+    // Pay off loanPaidOff and archive loanArchivedLater directly in DB
+    const payRes = await postJson(`/api/me/personal/loans/${loanPaidOff}/payments`, sid, {
+      part: 'principal',
+      amount: 2_000_000_000,
+      date: '2026-06-01',
+      source: 'other',
+    });
+    expect(payRes.status).toBe(201);
+    await env.DB.prepare('UPDATE personal_contract_loans SET archived_at = ? WHERE id = ?')
+      .bind('2026-06-02T00:00:00.000Z', loanArchivedLater)
+      .run();
+
+    // PUT omitting the archived loan and keeping the paid-off loan succeeds
+    const putRes = await putJson(`/api/me/personal/allocation/plans/${planId}`, sid, {
+      name: 'Kế hoạch sau khi lưu trữ',
+      loans: [{ loanId: loanPaidOff, mode: 'fixed', amount: 5_000_000 }],
+    });
+    expect(putRes.status).toBe(200);
+    expect((await json<AllocPlanResponse>(putRes)).plan.loans).toEqual([
+      { loanId: loanPaidOff, mode: 'fixed', amount: 5_000_000, bps: null },
+    ]);
+  });
+
   it('plans without loan lines return loans: []', async () => {
     const { sid } = await setupUser('u-plan-loan-empty', 'Owner');
 

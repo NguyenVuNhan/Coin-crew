@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
@@ -302,102 +302,115 @@ export async function loadPlannerContext(
       ? and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.id, planId))
       : and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.isCurrent, 1));
 
-  const [plannerRow, incomeEstimate, planRow, rawLoanLines, countedRows, ownerLoans] =
-    await Promise.all([
-      db
-        .select()
-        .from(personalLoanPlanner)
-        .where(eq(personalLoanPlanner.userId, userId))
-        .get(),
-      loadIncomeEstimate(db, userId, today),
-      db
-        .select({
-          id: personalAllocPlans.id,
-          name: personalAllocPlans.name,
-          day: personalAllocPlanDayTriggers.day,
-        })
-        .from(personalAllocPlans)
-        .leftJoin(
-          personalAllocPlanDayTriggers,
-          and(
-            eq(personalAllocPlanDayTriggers.planId, personalAllocPlans.id),
-            eq(personalAllocPlanDayTriggers.userId, personalAllocPlans.userId),
-          ),
-        )
-        .where(planWhere)
-        .get(),
-      planId !== undefined
-        ? db
-            .select({
-              planId: personalAllocPlanLoans.planId,
-              loanId: personalAllocPlanLoans.loanId,
-              mode: personalAllocPlanLoans.mode,
-              amount: personalAllocPlanLoans.amount,
-              bps: personalAllocPlanLoans.bps,
-            })
-            .from(personalAllocPlanLoans)
-            .where(
-              and(
-                eq(personalAllocPlanLoans.userId, userId),
-                eq(personalAllocPlanLoans.planId, planId),
-              ),
-            )
-            .orderBy(asc(personalAllocPlanLoans.sortOrder))
-            .all()
-        : db
-            .select({
-              planId: personalAllocPlanLoans.planId,
-              loanId: personalAllocPlanLoans.loanId,
-              mode: personalAllocPlanLoans.mode,
-              amount: personalAllocPlanLoans.amount,
-              bps: personalAllocPlanLoans.bps,
-            })
-            .from(personalAllocPlanLoans)
-            .innerJoin(
-              personalAllocPlans,
-              and(
-                eq(personalAllocPlans.id, personalAllocPlanLoans.planId),
-                eq(personalAllocPlans.userId, personalAllocPlanLoans.userId),
-              ),
-            )
-            .where(
-              and(
-                eq(personalAllocPlans.userId, userId),
-                eq(personalAllocPlans.isCurrent, 1),
-              ),
-            )
-            .orderBy(asc(personalAllocPlanLoans.sortOrder))
-            .all(),
-      db
-        .select({
-          plannedItemId: personalPlannedItems.id,
-          transactionId: personalTransactions.id,
-          dueOn: personalPlannedItems.dueOn,
-          txDate: personalTransactions.date,
-          txAmount: personalTransactions.amount,
-          meta: personalPlannedItems.meta,
-        })
-        .from(personalPlannedItems)
-        .innerJoin(
-          personalTransactions,
-          and(
-            eq(personalTransactions.id, personalPlannedItems.transactionId),
-            eq(personalTransactions.userId, personalPlannedItems.userId),
-          ),
-        )
-        .where(
-          and(
-            eq(personalPlannedItems.userId, userId),
-            eq(personalPlannedItems.kind, 'alloc_transfer'),
-            eq(personalPlannedItems.status, 'confirmed'),
-            isNotNull(personalPlannedItems.transactionId),
-            like(personalPlannedItems.meta, '%loan-int:%'),
-          ),
-        )
-        .orderBy(asc(personalPlannedItems.dueOn), asc(personalPlannedItems.id))
-        .all(),
-      loadActiveOwnerLoans(db, userId, today),
-    ]);
+  const [plannerRow, incomeEstimate, planRow, rawLoanLines, ownerLoans] = await Promise.all([
+    db
+      .select()
+      .from(personalLoanPlanner)
+      .where(eq(personalLoanPlanner.userId, userId))
+      .get(),
+    loadIncomeEstimate(db, userId, today),
+    db
+      .select({
+        id: personalAllocPlans.id,
+        name: personalAllocPlans.name,
+        day: personalAllocPlanDayTriggers.day,
+      })
+      .from(personalAllocPlans)
+      .leftJoin(
+        personalAllocPlanDayTriggers,
+        and(
+          eq(personalAllocPlanDayTriggers.planId, personalAllocPlans.id),
+          eq(personalAllocPlanDayTriggers.userId, personalAllocPlans.userId),
+        ),
+      )
+      .where(planWhere)
+      .get(),
+    planId !== undefined
+      ? db
+          .select({
+            planId: personalAllocPlanLoans.planId,
+            loanId: personalAllocPlanLoans.loanId,
+            mode: personalAllocPlanLoans.mode,
+            amount: personalAllocPlanLoans.amount,
+            bps: personalAllocPlanLoans.bps,
+          })
+          .from(personalAllocPlanLoans)
+          .where(
+            and(
+              eq(personalAllocPlanLoans.userId, userId),
+              eq(personalAllocPlanLoans.planId, planId),
+            ),
+          )
+          .orderBy(asc(personalAllocPlanLoans.sortOrder))
+          .all()
+      : db
+          .select({
+            planId: personalAllocPlanLoans.planId,
+            loanId: personalAllocPlanLoans.loanId,
+            mode: personalAllocPlanLoans.mode,
+            amount: personalAllocPlanLoans.amount,
+            bps: personalAllocPlanLoans.bps,
+          })
+          .from(personalAllocPlanLoans)
+          .innerJoin(
+            personalAllocPlans,
+            and(
+              eq(personalAllocPlans.id, personalAllocPlanLoans.planId),
+              eq(personalAllocPlans.userId, personalAllocPlanLoans.userId),
+            ),
+          )
+          .where(
+            and(
+              eq(personalAllocPlans.userId, userId),
+              eq(personalAllocPlans.isCurrent, 1),
+            ),
+          )
+          .orderBy(asc(personalAllocPlanLoans.sortOrder))
+          .all(),
+    loadActiveOwnerLoans(db, userId, today),
+  ]);
+
+  let minCutoff: string | null = null;
+  for (const l of ownerLoans) {
+    if (l.withState.state.paidOff) continue;
+    const cutoff = l.withState.state.lastInterestDate ?? l.withState.terms.startDate;
+    if (minCutoff === null || cutoff < minCutoff) {
+      minCutoff = cutoff;
+    }
+  }
+
+  const countedRows =
+    minCutoff !== null
+      ? await db
+          .select({
+            plannedItemId: personalPlannedItems.id,
+            transactionId: personalTransactions.id,
+            dueOn: personalPlannedItems.dueOn,
+            txDate: personalTransactions.date,
+            txAmount: personalTransactions.amount,
+            meta: personalPlannedItems.meta,
+          })
+          .from(personalPlannedItems)
+          .innerJoin(
+            personalTransactions,
+            and(
+              eq(personalTransactions.id, personalPlannedItems.transactionId),
+              eq(personalTransactions.userId, personalPlannedItems.userId),
+            ),
+          )
+          .where(
+            and(
+              eq(personalPlannedItems.userId, userId),
+              eq(personalPlannedItems.kind, 'alloc_transfer'),
+              eq(personalPlannedItems.status, 'confirmed'),
+              isNotNull(personalPlannedItems.transactionId),
+              gt(personalPlannedItems.dueOn, minCutoff),
+              like(personalPlannedItems.meta, '%loan-int:%'),
+            ),
+          )
+          .orderBy(asc(personalPlannedItems.dueOn), asc(personalPlannedItems.id))
+          .all()
+      : [];
 
   const plan = planRow ? { id: planRow.id, name: planRow.name } : null;
   const planLines: LoadedPlannerLoanPlanLine[] = plan

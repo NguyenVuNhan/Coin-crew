@@ -10,7 +10,7 @@ import type {
   SuggestResponse,
   WalletDetailResponse,
 } from '@cc/core';
-import { call, json, memberSid } from './helpers';
+import { app, call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
@@ -18,6 +18,23 @@ const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 function setVnDate(ymd: string): void {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(`${ymd}T08:00:00.000Z`));
+}
+
+function countingEnv() {
+  const counter = { queries: 0 };
+  const DB = new Proxy(env.DB, {
+    get(target, prop) {
+      if (prop === 'prepare') {
+        return (q: string) => {
+          counter.queries += 1;
+          return target.prepare(q);
+        };
+      }
+      const value = Reflect.get(target, prop) as unknown;
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  return { env: { ...env, DB }, counter };
 }
 
 async function setupUser(userId: string, name: string) {
@@ -645,6 +662,54 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
       { kindId: null, amount: covLine.amount, lineId: `loan-cover:${wHouse}`, reason: 'loan_cover' },
       { kindId: null, amount: prinLine.amount, lineId: `loan-prin:${loan.id}`, reason: 'loan_principal' },
     ]);
+  });
+
+  it('POST /me/personal/allocation/suggest with a loan in the plan stays within query budget (<= 50 queries)', async () => {
+    setVnDate('2026-06-05');
+    const userId = 'u-ls-budget';
+    const { sid } = await setupUser(userId, 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 150_000_000 });
+    const kEtf = await createKind(sid, 'ETF');
+
+    const loan = await createLoan(sid, {
+      name: 'Techcombank – HĐ chính',
+      fundWalletId: wHouse,
+    });
+    await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      roundStep: 1,
+      priorityCapPct: 50,
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'fixed', amount: 35_000_000 }],
+    });
+    await addTx(sid, {
+      type: 'income',
+      walletId: wSalary,
+      amount: 80_000_000,
+      categoryId: `${userId}:salary`,
+      date: '2026-05-05',
+    });
+
+    const probe = countingEnv();
+    const sugRes = await app.request(
+      '/api/me/personal/allocation/suggest',
+      {
+        method: 'POST',
+        headers: { Cookie: `sid=${sid}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: 60_000_000,
+          sourceWalletId: wSalary,
+          basis: 'payday',
+        }),
+      },
+      probe.env,
+    );
+    expect(sugRes.status).toBe(200);
+    const sug = await json<SuggestResponse>(sugRes);
+    expect(sug.loanSummary).not.toBeNull();
+    expect(probe.counter.queries).toBeLessThanOrEqual(50);
   });
 
   it('returns loanSummary: null and unchanged suggestion for a non-loan user (regression)', async () => {
