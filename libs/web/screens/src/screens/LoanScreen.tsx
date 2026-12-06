@@ -1,3 +1,4 @@
+import { formatLoanDate } from '../components/loans/loanDate';
 import { useRef, useState, type JSX } from 'react';
 import { Link, useParams } from 'react-router';
 import { formatMoney, type LoanChange } from '@cc/core';
@@ -20,7 +21,6 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { GoalProgress, percent } from '../components/SavingGoalCard';
 import { Screen } from '../components/Screen';
 import {
-  formatLoanDayMonth,
   formatLoanDayMonthSmart,
   formatLoanMonthYear,
 } from '../components/loans/LoansSection';
@@ -570,7 +570,7 @@ export function LoanScreen(): JSX.Element {
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-foreground tabular-nums">
-                      {formatLoanDayMonth(row.date)}/{row.date.slice(0, 4)}
+                      <time dateTime={row.date}>{formatLoanDate(row.date, lang)}</time>
                     </div>
                     <div className="text-xs text-muted-foreground tabular-nums">
                       {t('loans.planRowDetail', {

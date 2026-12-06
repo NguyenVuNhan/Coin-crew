@@ -2871,6 +2871,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.rateSheetSub': 'Nhập khi ngân hàng báo lãi suất mới.', // REVIEW
   'loans.rateSheetFromDate': 'Từ ngày', // REVIEW
   'loans.rateSheetParts': 'Phần cố định · Phần thả nổi', // REVIEW
+  'loans.rateSheetInvalid': 'Nhập tỷ lệ từ 0 đến 100, ví dụ 7,5.',
   'loans.rateSheetTotal': '= {total}% / năm', // REVIEW
   'loans.rateSheetSave': 'Lưu lãi suất', // REVIEW
 

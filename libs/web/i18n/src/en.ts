@@ -2870,6 +2870,7 @@ export const en = {
   'loans.rateSheetSub': 'Enter when your bank announces a new rate.',
   'loans.rateSheetFromDate': 'From date',
   'loans.rateSheetParts': 'Fixed part · Floating part',
+  'loans.rateSheetInvalid': 'Enter a percentage from 0 to 100, for example 7.5.',
   'loans.rateSheetTotal': '= {total}% / year',
   'loans.rateSheetSave': 'Save rate',
 

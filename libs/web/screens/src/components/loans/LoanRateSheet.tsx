@@ -1,3 +1,4 @@
+import { formatLoanDate } from './loanDate';
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 import { vnDate, type ContractLoanRateResponse } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
@@ -46,6 +47,7 @@ export function LoanRateSheet({
 
   const partAMicro = parsePctToMicro(partAText);
   const partBMicro = parsePctToMicro(partBText);
+  const writtenDate = formatLoanDate(fromDate, lang);
   const valid =
     Boolean(fromDate) && partAMicro !== null && partBMicro !== null && partAMicro + partBMicro >= 0;
 
@@ -84,11 +86,17 @@ export function LoanRateSheet({
             id="loan-rate-from-date"
             data-testid="loan-rate-from-date"
             type="date"
+            aria-describedby={writtenDate ? 'loan-rate-date-hint' : undefined}
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             className="text-base min-h-11 rounded-xl"
             required
           />
+          {writtenDate && (
+            <time id="loan-rate-date-hint" dateTime={fromDate} className="text-sm text-muted-foreground">
+              {writtenDate}
+            </time>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -105,10 +113,17 @@ export function LoanRateSheet({
                 data-testid="loan-rate-part-a"
                 type="text"
                 inputMode="decimal"
+                aria-invalid={partAMicro === null}
+                aria-describedby={partAMicro === null ? 'loan-rate-part-a-error' : undefined}
                 value={partAText}
                 onChange={(e) => setPartAText(e.target.value)}
                 className="text-base min-h-11 rounded-xl tabular-nums"
               />
+              {partAMicro === null && (
+                <p id="loan-rate-part-a-error" role="status" className="m-0 text-xs text-destructive">
+                  {t('loans.rateSheetInvalid')}
+                </p>
+              )}
             </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="loan-rate-part-b" className="text-xs text-muted-foreground">
@@ -119,10 +134,17 @@ export function LoanRateSheet({
                 data-testid="loan-rate-part-b"
                 type="text"
                 inputMode="decimal"
+                aria-invalid={partBMicro === null}
+                aria-describedby={partBMicro === null ? 'loan-rate-part-b-error' : undefined}
                 value={partBText}
                 onChange={(e) => setPartBText(e.target.value)}
                 className="text-base min-h-11 rounded-xl tabular-nums"
               />
+              {partBMicro === null && (
+                <p id="loan-rate-part-b-error" role="status" className="m-0 text-xs text-destructive">
+                  {t('loans.rateSheetInvalid')}
+                </p>
+              )}
             </div>
           </div>
           {partAMicro !== null && partBMicro !== null && (

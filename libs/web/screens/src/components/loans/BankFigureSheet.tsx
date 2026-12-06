@@ -1,3 +1,4 @@
+import { formatLoanDate } from './loanDate';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import {
   formatMoney,
@@ -87,11 +88,7 @@ export function BankFigureSheet({
     wasOpenRef.current = open;
   }, [open, appPrincipalLeft, addFigure]);
 
-  const statementDay = Date.parse(date);
-  const writtenDate = Number.isFinite(statementDay)
-    ? new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(statementDay)
-    : '';
-
+  const writtenDate = formatLoanDate(date, lang);
   const parsedPrincipal = parseDotVnd(principalText);
   const parsedInterest = interestText.trim() ? parseDotVnd(interestText) : null;
   const showPrincipalError = principalTouched && (parsedPrincipal === null || parsedPrincipal < 0);
