@@ -393,8 +393,10 @@ function runRound(
 
       const saving = ceilTo1000(Math.max(0, billEst - already), paydaysLeft);
       const periodReq = computeScheduledPrincipal(s, date, billEst);
-      const reqPerPayday =
+      const baseReqPerPayday =
         paydaysLeft <= 1 ? periodReq : Math.round(periodReq / paydaysLeft);
+      const minPerPayday = ceilTo1000(s.meta.loan.terms.minPrincipalPerYear ?? 0, 12);
+      const reqPerPayday = Math.max(baseReqPerPayday, minPerPayday);
 
       s.currentBillEst = billEst;
       s.currentSaving = saving;

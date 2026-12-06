@@ -14,7 +14,6 @@ import type {
   ContractLoanPaymentDeleteResponse,
   ContractLoanPaymentInput,
   ContractLoanPaymentResponse,
-  ContractLoanPlannerInput,
   ContractLoanPlannerResponse,
   ContractLoanRateInput,
   ContractLoanRateResponse,
@@ -39,7 +38,6 @@ import {
   useRecordLoanPayment,
   useSaveLoan,
   useSaveLoanFund,
-  useSaveLoanPlanner,
 } from '../contractLoans';
 
 type Handler = (init: RequestInit | undefined, url: string) => Response | Promise<Response>;
@@ -96,6 +94,7 @@ const sampleLoanBase: ContractLoanBase = {
   dayCount: 'skip_first',
   feeFreePerYear: 0,
   minPrepay: 0,
+  minPrincipalPerYear: 0,
   paidBy: 'owner',
   fundWalletId: 'w-house',
   archivedAt: null,
@@ -133,6 +132,9 @@ const samplePlannerRes: ContractLoanPlannerResponse = {
       name: 'HĐ chính',
       rateMicro: 9_500_000,
       principalLeft: 2_600_000_000,
+      minPrincipalPerYear: 0,
+      fundWalletId: 'w-house',
+      saved: 0,
       planLine: {
         planId: 'plan-1',
         planName: 'Kế hoạch chính',
@@ -141,8 +143,6 @@ const samplePlannerRes: ContractLoanPlannerResponse = {
         bps: null,
         perPayday: 35_000_000,
       },
-      counted: { forDate: '2026-12-25', total: 0, transfers: [] },
-      typed: null,
       result: null,
     },
   ],
@@ -352,22 +352,19 @@ describe('contractLoans data hooks', () => {
     ]);
   });
 
-  it('GET planner returns the response; PUT invalidates LOANS_KEY and ALLOC_SUGGEST_KEY; saving fund invalidates allocation plans and suggest', async () => {
-    const plannerInput: ContractLoanPlannerInput = {
-      alreadySaved: { 'loan-1': { amount: 5_000_000, forDate: '2026-12-25' } },
-    };
+  it('GET planner returns the response; saving fund invalidates allocation plans and suggest', async () => {
     const fundView: ContractLoanFundView = {
       coverMonths: 12,
       stressMicro: 2_000_000,
       cover: 300_000_000,
       target: 300_000_000,
       have: 310_000_000,
+      nextBill: null,
     };
     const fundInput: ContractLoanFundInput = { coverMonths: 12, stressMicro: 3_000_000 };
 
     const { calls } = mockApi({
       'GET /api/me/personal/loans/planner': samplePlannerRes,
-      'PUT /api/me/personal/loans/planner': samplePlannerRes,
       'GET /api/me/personal/loans/funds/w-house': fundView,
       'PUT /api/me/personal/loans/funds/w-house': { ...fundView, stressMicro: 3_000_000 },
     });
@@ -379,13 +376,6 @@ describe('contractLoans data hooks', () => {
     const { result: plannerHook } = renderHook(() => useLoanPlanner(), { wrapper });
     await waitFor(() => expect(plannerHook.current.isSuccess).toBe(true));
     expect(plannerHook.current.data).toEqual(samplePlannerRes);
-
-    const { result: savePlannerHook } = renderHook(() => useSaveLoanPlanner(), { wrapper });
-    await act(async () => {
-      await savePlannerHook.current.mutateAsync(plannerInput);
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: LOANS_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_SUGGEST_KEY });
 
     invalidateSpy.mockClear();
 

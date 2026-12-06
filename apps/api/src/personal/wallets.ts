@@ -397,7 +397,7 @@ export async function loadCachedWalletsSummary(
 }
 
 function isWalletKind(v: unknown): v is WalletKind {
-  return v === 'everyday' || v === 'investment';
+  return v === 'everyday' || v === 'investment' || v === 'saving';
 }
 
 function parseOptionalIcon(v: unknown): string | null {

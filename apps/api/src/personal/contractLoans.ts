@@ -12,6 +12,7 @@ import {
   personalContractLoans,
   personalLoanFundSettings,
   personalTransactions,
+  personalWalletSettings,
   personalWallets,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -228,6 +229,7 @@ interface ParsedLoanInput {
   dayCount: 'skip_first' | 'skip_last';
   feeFreePerYear: number;
   minPrepay: number;
+  minPrincipalPerYear: number;
   paidBy: LoanPaidBy;
   fundWalletId: string | null;
   rates: LoanRateEntry[] | undefined;
@@ -281,7 +283,7 @@ function parseLoanInput(body: unknown, opts: { requireRates: boolean }): ParsedL
     }
   }
 
-  let shortenOnPrepay = false;
+  let shortenOnPrepay = true;
   if (body.shortenOnPrepay !== undefined) {
     if (typeof body.shortenOnPrepay !== 'boolean') {
       throw new ApiError('VALIDATION', 422, 'Invalid shortenOnPrepay');
@@ -304,6 +306,10 @@ function parseLoanInput(body: unknown, opts: { requireRates: boolean }): ParsedL
     body.feeFreePerYear === undefined ? 0 : parseNonNegInt(body.feeFreePerYear, 'feeFreePerYear');
   const minPrepay =
     body.minPrepay === undefined ? 0 : parseNonNegInt(body.minPrepay, 'minPrepay');
+  const minPrincipalPerYear =
+    body.minPrincipalPerYear === undefined
+      ? 0
+      : parseNonNegInt(body.minPrincipalPerYear, 'minPrincipalPerYear');
 
   let paidBy: LoanPaidBy = 'owner';
   if (body.paidBy !== undefined) {
@@ -344,6 +350,7 @@ function parseLoanInput(body: unknown, opts: { requireRates: boolean }): ParsedL
     dayCount,
     feeFreePerYear,
     minPrepay,
+    minPrincipalPerYear,
     paidBy,
     fundWalletId,
     rates,
@@ -372,6 +379,7 @@ function toTerms(loan: LoanRow, rates: RateRow[], fees: FeeRow[]): ContractLoanT
     })),
     feeFreePerYear: loan.feeFreePerYear,
     minPrepay: loan.minPrepay,
+    minPrincipalPerYear: loan.minPrincipalPerYear,
   };
 }
 
@@ -438,6 +446,7 @@ export function toLoanBase(
     dayCount: loan.dayCount,
     feeFreePerYear: loan.feeFreePerYear,
     minPrepay: loan.minPrepay,
+    minPrincipalPerYear: loan.minPrincipalPerYear,
     paidBy: loan.paidBy,
     fundWalletId: loan.fundWalletId,
     archivedAt: loan.archivedAt,
@@ -811,12 +820,16 @@ async function withChange<T>(
 async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | null): Promise<void> {
   if (!fundWalletId) return;
   const wallet = await db
-    .select({ id: personalWallets.id })
+    .select({ id: personalWallets.id, kind: personalWalletSettings.kind })
     .from(personalWallets)
+    .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
     .where(and(eq(personalWallets.id, fundWalletId), eq(personalWallets.userId, userId)))
     .get();
   if (!wallet) {
     throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+  }
+  if ((wallet.kind ?? 'everyday') !== 'saving') {
+    throw new ApiError('VALIDATION', 422, 'Fund wallet must be a saving wallet');
   }
 }
 
@@ -903,6 +916,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       dayCount: input.dayCount,
       feeFreePerYear: input.feeFreePerYear,
       minPrepay: input.minPrepay,
+      minPrincipalPerYear: input.minPrincipalPerYear,
       paidBy: input.paidBy,
       fundWalletId: input.fundWalletId,
       archivedAt: null,
@@ -966,6 +980,9 @@ export function contractLoanRoutes(): Hono<AppBindings> {
   app.put('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
+    if (loanId === 'planner') {
+      throw new ApiError('NOT_FOUND', 404, 'Not found');
+    }
     const rawBody = await parseJson(c);
     const input = parseLoanInput(rawBody, { requireRates: false });
 
@@ -1020,6 +1037,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       dayCount: input.dayCount,
       feeFreePerYear: input.feeFreePerYear,
       minPrepay: input.minPrepay,
+      minPrincipalPerYear: input.minPrincipalPerYear,
       paidBy: input.paidBy,
       fundWalletId: input.fundWalletId,
       updatedAt: now,
@@ -1041,6 +1059,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
           dayCount: updatedLoan.dayCount,
           feeFreePerYear: updatedLoan.feeFreePerYear,
           minPrepay: updatedLoan.minPrepay,
+          minPrincipalPerYear: updatedLoan.minPrincipalPerYear,
           paidBy: updatedLoan.paidBy,
           fundWalletId: updatedLoan.fundWalletId,
           updatedAt: now,

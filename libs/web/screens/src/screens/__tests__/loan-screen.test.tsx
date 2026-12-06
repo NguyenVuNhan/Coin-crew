@@ -103,6 +103,7 @@ const mainLoanBase: ContractLoanBase = {
   dayCount: 'skip_first',
   feeFreePerYear: 0,
   minPrepay: 0,
+  minPrincipalPerYear: 0,
   paidBy: 'owner',
   fundWalletId: 'w-house',
   archivedAt: null,
@@ -202,6 +203,7 @@ const defaultFund: ContractLoanFundView = {
   cover: 300_000_000,
   target: 300_000_000,
   have: 310_000_000,
+  nextBill: null,
 };
 
 const defaultPlanner: ContractLoanPlannerResponse = {
@@ -213,6 +215,9 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       name: 'Techcombank – HĐ chính',
       rateMicro: 95_000,
       principalLeft: 2_600_000_000,
+      minPrincipalPerYear: 0,
+      fundWalletId: 'w-house',
+      saved: 0,
       planLine: {
         planId: 'p-1',
         planName: 'Kế hoạch chính',
@@ -221,8 +226,6 @@ const defaultPlanner: ContractLoanPlannerResponse = {
         bps: null,
         perPayday: 35_000_000,
       },
-      counted: { forDate: '2027-12-25', total: 0, transfers: [] },
-      typed: null,
       result: {
         monthlyAmount: 35_000_000,
         loans: [

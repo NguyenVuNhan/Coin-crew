@@ -63,7 +63,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_day_triggers').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
-  await env.DB.prepare('DELETE FROM personal_loan_planner').run();
   await env.DB.prepare('DELETE FROM personal_loan_fund_settings').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_part_defaults').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_figures').run();

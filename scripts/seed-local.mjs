@@ -1025,11 +1025,6 @@ export function buildLoanSeedSql(owners, now) {
       amount: 35000000, bps: null, sort_order: 0,
     }));
 
-    // --- Loan planner v3 setting: saved_json '{}' only.
-    out.push(personalInsert('personal_loan_planner', {
-      user_id: uid, saved_json: '{}', updated_at: nowIso,
-    }));
-
     // --- Confirmed alloc_transfer (2 months ago, 3.000.000₫) so "Đã để dành" counts a real transfer.
     const confirmedMonthStart = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 2, 1));
     const confirmedMonthDays = new Date(

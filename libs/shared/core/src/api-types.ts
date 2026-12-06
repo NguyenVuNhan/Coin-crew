@@ -801,7 +801,7 @@ export interface AttendanceView {
   pendingSessions: number;
 }
 
-export type WalletKind = 'everyday' | 'investment';
+export type WalletKind = 'everyday' | 'investment' | 'saving';
 
 export interface WalletView {
   id: string;
@@ -1712,6 +1712,7 @@ export interface ContractLoanInput {
   dayCount?: 'skip_first' | 'skip_last';
   feeFreePerYear?: number;
   minPrepay?: number;
+  minPrincipalPerYear?: number;
   paidBy?: LoanPaidBy;
   fundWalletId?: string | null;
   rates?: LoanRateEntry[];
@@ -1732,6 +1733,7 @@ export interface ContractLoanBase {
   dayCount: 'skip_first' | 'skip_last';
   feeFreePerYear: number;
   minPrepay: number;
+  minPrincipalPerYear: number;
   paidBy: LoanPaidBy;
   fundWalletId: string | null;
   archivedAt: string | null;
@@ -2046,18 +2048,14 @@ export interface ContractLoanPartDefaultsResponse {
   fee: ContractLoanPartDefault;
 }
 
-export interface CountedSavingTransfer {
-  plannedItemId: string;
-  transactionId: string;
-  date: string;
-  amount: number;
-}
-
 export interface ContractLoanPlannerLoanView {
   id: string;
   name: string;
   rateMicro: number;
   principalLeft: number;
+  minPrincipalPerYear: number;
+  fundWalletId: string | null;
+  saved: number;
   planLine: {
     planId: string;
     planName: string;
@@ -2066,12 +2064,6 @@ export interface ContractLoanPlannerLoanView {
     bps: number | null;
     perPayday: number;
   } | null;
-  counted: {
-    forDate: string | null;
-    total: number;
-    transfers: CountedSavingTransfer[];
-  };
-  typed: AlreadySaved | null;
   result: PlannerResult | null;
 }
 
@@ -2081,16 +2073,13 @@ export interface ContractLoanPlannerResponse {
   loans: ContractLoanPlannerLoanView[];
 }
 
-export interface ContractLoanPlannerInput {
-  alreadySaved?: Record<string, AlreadySaved | null>;
-}
-
 export interface ContractLoanFundView {
   coverMonths: number;
   stressMicro: number;
   cover: number;
   target: number;
   have: number;
+  nextBill: { date: string; amount: number; depositBefore: string } | null;
 }
 
 export interface ContractLoanFundInput {

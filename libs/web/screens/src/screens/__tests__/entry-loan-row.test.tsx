@@ -95,6 +95,7 @@ const sampleLoan: ContractLoanBase = {
   dayCount: 'skip_first',
   feeFreePerYear: 0,
   minPrepay: 0,
+  minPrincipalPerYear: 0,
   paidBy: 'owner',
   fundWalletId: 'w-house',
   archivedAt: null,

@@ -151,14 +151,6 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
       .all(OWNER.id, fundWallet.id, fundWallet.id);
     assert.equal(houseFundLines.length, 0, 'no fixed line may target Quỹ nhà');
 
-    // Loan planner v3 row: saved_json '{}' only (budget lives on personal_alloc_plan_loans).
-    const planner = db
-      .prepare('SELECT * FROM personal_loan_planner WHERE user_id = ?')
-      .get(OWNER.id);
-    assert.ok(planner, 'expected a personal_loan_planner row');
-    assert.equal(planner.saved_json, '{}');
-    assert.ok(planner.updated_at, 'planner.updated_at must be set');
-
     // Plan loan line: current plan, owner's loan, fixed 35.000.000₫.
     const planLoan = db
       .prepare('SELECT * FROM personal_alloc_plan_loans WHERE plan_id = ? AND loan_id = ?')
@@ -253,10 +245,6 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
     assert.equal(
       db.prepare('SELECT count(*) AS c FROM personal_contract_loan_payments WHERE loan_id = ?').get(main.id).c,
       3,
-    );
-    assert.equal(
-      db.prepare('SELECT count(*) AS c FROM personal_loan_planner WHERE user_id = ?').get(OWNER.id).c,
-      1,
     );
     assert.equal(
       db.prepare('SELECT count(*) AS c FROM personal_alloc_plan_loans WHERE user_id = ?').get(OWNER.id).c,

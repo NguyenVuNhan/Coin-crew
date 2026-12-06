@@ -36,6 +36,7 @@ export interface ContractLoanTerms {
   fees: LoanFeeTier[];
   feeFreePerYear: number;
   minPrepay: number;
+  minPrincipalPerYear?: number;
 }
 export interface LoanPaymentPart {
   date: string;

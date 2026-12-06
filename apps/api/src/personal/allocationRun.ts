@@ -935,7 +935,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         ? loadLoanFundOverrides(db, user.id, planToday)
         : Promise.resolve(new Map<string, { target: number; priority: true; dueMmdd: null }>()),
       anyOwnLoan
-        ? loadPlannerContext(db, user.id, planToday, selectedPlan.id)
+        ? loadPlannerContext(db, user.id, planToday, selectedPlan.id, summary)
         : Promise.resolve(null),
     ]);
 

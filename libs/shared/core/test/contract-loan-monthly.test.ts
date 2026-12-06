@@ -302,6 +302,72 @@ describe('planLoanMonthly', () => {
     expect(res.loans[0]!.interestSaving + res.loans[0]!.principal).toBe(8_000_000);
   });
 
+  it('minPrincipalPerYear 120M -> requiredPrincipal >= 10M/payday and smaller plan gives requiredShort > 0', () => {
+    const today = '2026-01-25';
+    const loan = makeLoan(
+      'min-yr',
+      {
+        principal: 1_000_000_000,
+        startDate: today,
+        endDate: '2036-01-25',
+        interest: { kind: 'monthly', day: 25 },
+        principalMode: 'free',
+        minPrincipalPerYear: 120_000_000,
+        rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }], // ~8M interest/month
+      },
+      today,
+    );
+
+    // Budget 15M: interestSaving ~8M, principalPart ~7M < 10M required -> requiredShort > 0
+    const shortRes = planLoanMonthly({
+      loans: [loan],
+      today,
+      paydayDay: 25,
+      setting: { mode: 'fixed', amount: 15_000_000, percent: 0 },
+      income: 0,
+    });
+    expect(shortRes.interestShort).toBe(0);
+    expect(shortRes.loans[0]!.requiredPrincipal).toBeGreaterThanOrEqual(10_000_000);
+    expect(shortRes.loans[0]!.requiredPrincipal).toBe(10_000_000);
+    expect(shortRes.requiredShort).toBeGreaterThan(0);
+    expect(shortRes.requiredShort).toBe(10_000_000 - shortRes.loans[0]!.principal);
+
+    // Budget 25M: covers interestSaving + 10M required -> requiredShort = 0
+    const okRes = planLoanMonthly({
+      loans: [loan],
+      today,
+      paydayDay: 25,
+      setting: { mode: 'fixed', amount: 25_000_000, percent: 0 },
+      income: 0,
+    });
+    expect(okRes.interestShort).toBe(0);
+    expect(okRes.loans[0]!.requiredPrincipal).toBe(10_000_000);
+    expect(okRes.requiredShort).toBe(0);
+
+    // Non-divisible yearly minimum 100M -> ceil(100M / 12 / 1000) * 1000 = 8_334_000
+    const oddLoan = makeLoan(
+      'min-yr-odd',
+      {
+        principal: 1_000_000_000,
+        startDate: today,
+        endDate: '2036-01-25',
+        interest: { kind: 'monthly', day: 25 },
+        principalMode: 'free',
+        minPrincipalPerYear: 100_000_000,
+        rates: [{ fromDate: today, partAMicro: 70_000, partBMicro: 25_000 }],
+      },
+      today,
+    );
+    const oddRes = planLoanMonthly({
+      loans: [oddLoan],
+      today,
+      paydayDay: 25,
+      setting: { mode: 'fixed', amount: 25_000_000, percent: 0 },
+      income: 0,
+    });
+    expect(oddRes.loans[0]!.requiredPrincipal).toBe(8_334_000);
+  });
+
   it('paid-off loan in the list produces no row and no NaN', () => {
     const today = '2026-02-01';
     const paid = makeLoan(

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   formatMoney,
@@ -7,10 +7,8 @@ import {
   vnDate,
   type AlreadySaved,
   type ContractLoanBase,
-  type ContractLoanPlannerInput,
   type ContractLoanPlannerLoanView,
   type ContractLoanPlannerResponse,
-  type CountedSavingTransfer,
   type PlannerLoan,
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
@@ -62,6 +60,7 @@ const mainLoanBase: ContractLoanBase = {
   dayCount: 'skip_first',
   feeFreePerYear: 0,
   minPrepay: 0,
+  minPrincipalPerYear: 0,
   paidBy: 'owner',
   fundWalletId: 'w-house',
   archivedAt: null,
@@ -115,8 +114,7 @@ function makeInPlanLoan(opts?: {
   bps?: number;
   incomeAmount?: number;
   paydayDay?: number;
-  countedTransfers?: CountedSavingTransfer[];
-  typed?: AlreadySaved | null;
+  saved?: number;
 }): ContractLoanPlannerLoanView {
   const id = opts?.id ?? mainLoanBase.id;
   const name = opts?.name ?? mainLoanBase.name;
@@ -129,20 +127,15 @@ function makeInPlanLoan(opts?: {
   const perPayday =
     mode === 'fixed' ? (amount ?? 0) : Math.round((incomeAmount * (bps ?? 0)) / 10_000);
 
-  const transfers = opts?.countedTransfers ?? [];
-  const countedTotal = transfers.reduce((s, tr) => s + tr.amount, 0);
-  const typed = opts?.typed ?? null;
+  const saved = opts?.saved ?? 0;
   const forDate = mainLoanBase.state.nextInterestDate!;
-  const combinedSaved: AlreadySaved | null =
-    countedTotal + (typed?.amount ?? 0) > 0
-      ? { amount: countedTotal + (typed?.amount ?? 0), forDate }
-      : null;
+  const alreadySaved: AlreadySaved | null = saved > 0 ? { amount: saved, forDate } : null;
 
   const baseLoan = { ...mainLoanBase, id, name };
   const result =
     perPayday > 0
       ? planLoanMonthly({
-          loans: [toPlannerLoan(baseLoan, combinedSaved)],
+          loans: [toPlannerLoan(baseLoan, alreadySaved)],
           today,
           paydayDay,
           setting: { mode: 'fixed', amount: perPayday, percent: 0 },
@@ -155,6 +148,9 @@ function makeInPlanLoan(opts?: {
     name,
     rateMicro: 95_000,
     principalLeft: baseLoan.state.principalLeft,
+    minPrincipalPerYear: 0,
+    fundWalletId: 'w-house',
+    saved,
     planLine: {
       planId: 'p-1',
       planName,
@@ -163,12 +159,6 @@ function makeInPlanLoan(opts?: {
       bps,
       perPayday,
     },
-    counted: {
-      forDate,
-      total: countedTotal,
-      transfers,
-    },
-    typed,
     result,
   };
 }
@@ -179,9 +169,10 @@ function makeNotInPlanLoan(opts?: { id?: string; name?: string }): ContractLoanP
     name: opts?.name ?? 'Vay mua xe',
     rateMicro: 85_000,
     principalLeft: 300_000_000,
+    minPrincipalPerYear: 0,
+    fundWalletId: 'w-house',
+    saved: 0,
     planLine: null,
-    counted: { forDate: `${nextYear}-12-25`, total: 0, transfers: [] },
-    typed: null,
     result: null,
   };
 }
@@ -226,21 +217,14 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(screen.queryByTestId('planner-percent-input')).toBeNull();
   });
 
-  it('in-plan card shows per-payday amount and counted breakdown', async () => {
-    const user = userEvent.setup();
-    const forDate = mainLoanBase.state.nextInterestDate!;
-    const transfers: CountedSavingTransfer[] = [
-      { plannedItemId: 'pi-1', transactionId: 'tx-1', date: '2026-10-26', amount: 8_000_000 },
-      { plannedItemId: 'pi-2', transactionId: 'tx-2', date: '2026-11-26', amount: 8_000_000 },
-    ];
+  it('in-plan card shows per-payday amount, end date, and upcoming bills', async () => {
     const fixedLoan = makeInPlanLoan({
       id: 'loan-main',
       name: 'Vay mua nhà',
       planName: 'Lương tháng',
       mode: 'fixed',
       amount: 35_000_000,
-      countedTransfers: transfers,
-      typed: { amount: 10_000_000, forDate },
+      saved: 26_000_000,
     });
     const pctLoan = makeInPlanLoan({
       id: 'loan-pct',
@@ -271,21 +255,6 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(within(card).getByTestId('planner-projected-end-loan-main')).toHaveTextContent(
       expectedEnd,
     );
-    expect(within(card).getByRole('progressbar')).toBeInTheDocument();
-    expect(
-      within(card).getByText(
-        'Đã để dành 26.000.000₫ = 16.000.000₫ từ 2 chuyển khoản đã xác nhận + 10.000.000₫ bạn nhập',
-      ),
-    ).toBeInTheDocument();
-
-    // Expandable counted transfers list
-    expect(within(card).queryByTestId('planner-counted-list-loan-main')).toBeNull();
-    const toggle = within(card).getByTestId('planner-counted-toggle-loan-main');
-    await user.click(toggle);
-    const list = within(card).getByTestId('planner-counted-list-loan-main');
-    expect(within(list).getByText('26/10/2026')).toBeInTheDocument();
-    expect(within(list).getByText('26/11/2026')).toBeInTheDocument();
-    expect(within(list).getAllByText('8.000.000₫')).toHaveLength(2);
 
     // Saving per payday & upcoming bills
     expect(within(card).getByTestId('planner-interest-saving-loan-main')).toHaveTextContent(
@@ -298,144 +267,13 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(within(pctCard).getByText('Mỗi kỳ: 30% thu nhập ≈ 17.520.000₫')).toBeInTheDocument();
   });
 
-  it('typed field saves alreadySaved only and queues a second blur while saving', async () => {
-    const user = userEvent.setup();
-    const putPayloads: Array<Record<string, unknown>> = [];
-    const resolvers: Array<() => void> = [];
-    const initialLoan = makeInPlanLoan();
-    const expectedForDate = initialLoan.result!.loans[0]!.forDate;
-    let current = makePlannerResponse([initialLoan]);
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans/planner': () => Response.json(current),
-      'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-        putPayloads.push(body);
-        const input = body as ContractLoanPlannerInput;
-        const nextTyped = input.alreadySaved?.['loan-main'] ?? null;
-        current = makePlannerResponse([makeInPlanLoan({ typed: nextTyped })]);
-        return new Promise<Response>((resolve) => {
-          resolvers.push(() => resolve(Response.json(current)));
-        });
-      },
-    });
-
-    renderVi('/loans/plans');
-
-    const savedInput = await screen.findByTestId('planner-already-saved-loan-main');
-    expect(screen.getByLabelText('Bạn nhập thêm (ngoài app)')).toBe(savedInput);
-
-    // First edit + blur (starts first PUT, kept pending)
-    await user.clear(savedInput);
-    await user.type(savedInput, '10.000.000');
-    await user.tab();
-
-    await waitFor(() => {
-      expect(putPayloads).toHaveLength(1);
-    });
-    expect(putPayloads[0]).toEqual({
-      alreadySaved: {
-        'loan-main': { amount: 10_000_000, forDate: expectedForDate },
-      },
-    });
-    expect(Object.keys(putPayloads[0]!)).toEqual(['alreadySaved']);
-
-    // Second edit + blur while first PUT is still in flight — must queue, not drop
-    await user.click(savedInput);
-    await user.clear(savedInput);
-    await user.type(savedInput, '25.000.000');
-    await user.tab();
-
-    // Still only 1 in-flight request
-    expect(putPayloads).toHaveLength(1);
-
-    // Settle first request -> queued second save fires automatically
-    act(() => {
-      resolvers.shift()?.();
-    });
-
-    await waitFor(() => {
-      expect(putPayloads).toHaveLength(2);
-    });
-    expect(putPayloads[1]).toEqual({
-      alreadySaved: {
-        'loan-main': { amount: 25_000_000, forDate: expectedForDate },
-      },
-    });
-    expect(Object.keys(putPayloads[1]!)).toEqual(['alreadySaved']);
-
-    // Settle second request
-    act(() => {
-      resolvers.shift()?.();
-    });
-  });
-
-  it('re-blurring the same value after a failed PUT retries the save', async () => {
-    const user = userEvent.setup();
-    const putPayloads: Array<Record<string, unknown>> = [];
-    const initialLoan = makeInPlanLoan();
-    const expectedForDate = initialLoan.result!.loans[0]!.forDate;
-    let current = makePlannerResponse([initialLoan]);
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans/planner': () => Response.json(current),
-      'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-        putPayloads.push(body);
-        if (putPayloads.length === 1) {
-          return new Response(JSON.stringify({ error: 'save failed' }), {
-            status: 500,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-        const input = body as ContractLoanPlannerInput;
-        const nextTyped = input.alreadySaved?.['loan-main'] ?? null;
-        current = makePlannerResponse([makeInPlanLoan({ typed: nextTyped })]);
-        return Response.json(current);
-      },
-    });
-
-    renderVi('/loans/plans');
-
-    const savedInput = await screen.findByTestId('planner-already-saved-loan-main');
-    await user.clear(savedInput);
-    await user.type(savedInput, '10.000.000');
-    await user.tab();
-
-    await waitFor(() => {
-      expect(putPayloads).toHaveLength(1);
-    });
-    // Wait for the error state from the failed PUT
-    await screen.findByRole('alert');
-
-    // Re-focus and blur the exact same value without editing -> must send a second PUT
-    await user.click(savedInput);
-    await user.tab();
-
-    await waitFor(() => {
-      expect(putPayloads).toHaveLength(2);
-    });
-    expect(putPayloads[1]).toEqual({
-      alreadySaved: {
-        'loan-main': { amount: 10_000_000, forDate: expectedForDate },
-      },
-    });
-  });
-
   it('quick calculator sheet compares Lãi tiết kiệm vs Lãi vay tiết kiệm được without saving', async () => {
     const user = userEvent.setup();
-    let putCalled = false;
     const initial = makePlannerResponse([makeInPlanLoan()]);
 
     mockApi({
       'GET /api/me': () => Response.json(meOn),
       'GET /api/me/personal/loans/planner': () => Response.json(initial),
-      'PUT /api/me/personal/loans/planner': () => {
-        putCalled = true;
-        return Response.json(initial);
-      },
     });
 
     renderVi('/loans/plans');
@@ -458,48 +296,5 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
 
     expect(within(sheet).getByTestId('quick-calc-savings-result')).toHaveTextContent('6.000.000₫');
     expect(within(sheet).getByTestId('quick-calc-loan-result')).toHaveTextContent('9.500.000₫');
-    expect(putCalled).toBe(false);
-  });
-
-  it('simplifies saved breakdown when only counted or only typed, labels per-payday lines, and exposes progressbar a11y attributes', async () => {
-    const forDate = mainLoanBase.state.nextInterestDate!;
-    const countedOnly = makeInPlanLoan({
-      id: 'loan-counted',
-      name: 'Vay chỉ chuyển khoản',
-      countedTransfers: [
-        { plannedItemId: 'pi-1', transactionId: 'tx-1', date: '2026-10-26', amount: 3_000_000 },
-      ],
-      typed: null,
-    });
-    const typedOnly = makeInPlanLoan({
-      id: 'loan-typed',
-      name: 'Vay chỉ nhập tay',
-      countedTransfers: [],
-      typed: { amount: 12_000_000, forDate },
-    });
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans/planner': () =>
-        Response.json(makePlannerResponse([countedOnly, typedOnly])),
-    });
-
-    renderVi('/loans/plans');
-
-    const countedCard = await screen.findByTestId('planner-loan-card-loan-counted');
-    expect(
-      within(countedCard).getByText('Đã để dành 3.000.000₫ từ 1 chuyển khoản đã xác nhận'),
-    ).toBeInTheDocument();
-    expect(countedCard).not.toHaveTextContent('+ 0₫ bạn nhập');
-    expect(within(countedCard).getByText('Mỗi kỳ để dành lãi')).toBeInTheDocument();
-    expect(within(countedCard).getByText('Mỗi kỳ trả gốc')).toBeInTheDocument();
-
-    const bar = within(countedCard).getByRole('progressbar');
-    expect(bar).toHaveAttribute('aria-label');
-    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('3.000.000₫'));
-
-    const typedCard = screen.getByTestId('planner-loan-card-loan-typed');
-    expect(within(typedCard).getByText('Đã để dành 12.000.000₫ bạn nhập')).toBeInTheDocument();
-    expect(typedCard).not.toHaveTextContent('chuyển khoản đã xác nhận');
   });
 });

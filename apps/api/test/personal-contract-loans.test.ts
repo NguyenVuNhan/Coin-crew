@@ -52,7 +52,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_day_triggers').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
-  await env.DB.prepare('DELETE FROM personal_loan_planner').run();
   await env.DB.prepare('DELETE FROM personal_loan_fund_settings').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_part_defaults').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_figures').run();
@@ -262,6 +261,7 @@ describe('personal contract loan routes', () => {
         await addWallet(sid, {
           name: 'Quỹ nhà',
           currency: 'VND',
+          kind: 'saving',
           startAmount: 100_000_000,
           startDate: '2026-01-01',
         }),
@@ -686,5 +686,117 @@ describe('personal contract loan routes', () => {
       sampleLoanInput({ fundWalletId: walletB.id }),
     );
     expect(res.status).toBe(404);
+  });
+
+  it('rejects non-saving fundWalletId with 422 on POST and PUT, accepts saving wallet', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-saving-fw', 'SavingFw');
+
+    const everydayWallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Ví thường',
+          currency: 'VND',
+          kind: 'everyday',
+          startAmount: 0,
+          startDate: '2026-01-01',
+        }),
+      )
+    ).wallet;
+    const investWallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Ví đầu tư',
+          currency: 'VND',
+          kind: 'investment',
+          startAmount: 0,
+          startDate: '2026-01-01',
+        }),
+      )
+    ).wallet;
+    const savingWallet = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Quỹ nhà',
+          currency: 'VND',
+          kind: 'saving',
+          startAmount: 0,
+          startDate: '2026-01-01',
+        }),
+      )
+    ).wallet;
+
+    expect(
+      (
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ fundWalletId: everydayWallet.id }),
+        )
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await postJson(
+          '/api/me/personal/loans',
+          sid,
+          sampleLoanInput({ fundWalletId: investWallet.id }),
+        )
+      ).status,
+    ).toBe(422);
+
+    const createRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({ fundWalletId: savingWallet.id }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await json<ContractLoanResponse>(createRes)).loan;
+    expect(created.fundWalletId).toBe(savingWallet.id);
+
+    // PUT changing fundWalletId to non-saving -> 422
+    expect(
+      (
+        await postJson(
+          `/api/me/personal/loans/${created.id}`,
+          sid,
+          sampleLoanInput({ fundWalletId: everydayWallet.id }),
+          'PUT',
+        )
+      ).status,
+    ).toBe(422);
+  });
+
+  it('reads/writes minPrincipalPerYear and defaults shortenOnPrepay to true', async () => {
+    setVnDate('2026-02-10');
+    const { sid } = await setupUser('u-loan-min-yr', 'MinYr');
+
+    const { shortenOnPrepay: _omit, ...inputWithoutShorten } = sampleLoanInput({
+      minPrincipalPerYear: 120_000_000,
+    });
+    const createRes = await postJson('/api/me/personal/loans', sid, inputWithoutShorten);
+    expect(createRes.status).toBe(201);
+    const created = (await json<ContractLoanResponse>(createRes)).loan;
+    expect(created.minPrincipalPerYear).toBe(120_000_000);
+    expect(created.shortenOnPrepay).toBe(true);
+
+    // Update minPrincipalPerYear via PUT
+    const putRes = await postJson(
+      `/api/me/personal/loans/${created.id}`,
+      sid,
+      sampleLoanInput({ minPrincipalPerYear: 100_000_000 }),
+      'PUT',
+    );
+    expect(putRes.status).toBe(200);
+    const updated = (await json<ContractLoanResponse>(putRes)).loan;
+    expect(updated.minPrincipalPerYear).toBe(100_000_000);
+
+    // Negative minPrincipalPerYear -> 422
+    const badRes = await postJson(
+      '/api/me/personal/loans',
+      sid,
+      sampleLoanInput({ minPrincipalPerYear: -1 }),
+    );
+    expect(badRes.status).toBe(422);
   });
 });

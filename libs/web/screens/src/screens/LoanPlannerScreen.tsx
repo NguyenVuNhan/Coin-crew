@@ -1,30 +1,19 @@
-import { useCallback, useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import {
-  formatMoney,
-  parseVnd,
-  type AlreadySaved,
-  type ContractLoanPlannerLoanView,
-} from '@cc/core';
+import { formatMoney } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
-import {
-  useLoanPlanner,
-  useSaveLoanPlanner,
-} from '@cc/web-data-access/contractLoans';
+import { useLoanPlanner } from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
-import { Input } from '@cc/web-ui/components/ui/input';
-import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '../components/Screen';
 import { formatLoanMonthYear } from '../components/loans/LoansSection';
 import {
   formatCompactVnd,
   formatLoanRatePct,
-  formatVndDots,
 } from '../components/loans/loanRates';
 import { LoanQuickCalcSheet } from '../components/loans/LoanQuickCalcSheet';
 
@@ -42,149 +31,13 @@ function formatBpsPct(bps: number, lang: string): string {
   return lang === 'vi' ? raw.replace('.', ',') : raw;
 }
 
-function savedEquals(a: AlreadySaved | null | undefined, b: AlreadySaved | null | undefined): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return a.amount === b.amount && a.forDate === b.forDate;
-}
-
 export function LoanPlannerScreen(): JSX.Element {
   const t = useT();
   const [lang] = useLang();
 
   const plannerQuery = useLoanPlanner();
-  const savePlanner = useSaveLoanPlanner();
-
   const planner = plannerQuery.data;
-
-  const [alreadySavedText, setAlreadySavedText] = useState<Record<string, string>>({});
-  const [dirtySavedIds, setDirtySavedIds] = useState<Set<string>>(() => new Set());
-  const [expandedCountedIds, setExpandedCountedIds] = useState<Set<string>>(() => new Set());
-  const [hydrated, setHydrated] = useState(false);
   const [quickCalcOpen, setQuickCalcOpen] = useState(false);
-
-  const inFlightRef = useRef(false);
-  const queuedSavesRef = useRef<Map<string, AlreadySaved | null>>(new Map());
-  const lastSentRef = useRef<Map<string, AlreadySaved | null>>(new Map());
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!planner) return;
-    setAlreadySavedText((prev) => {
-      const next: Record<string, string> = {};
-      for (const l of planner.loans) {
-        if (hydrated && dirtySavedIds.has(l.id)) {
-          next[l.id] = prev[l.id] ?? '';
-        } else if (l.typed && l.typed.amount > 0) {
-          next[l.id] = formatVndDots(l.typed.amount);
-        }
-      }
-      return next;
-    });
-    if (!hydrated) setHydrated(true);
-  }, [planner, hydrated, dirtySavedIds]);
-
-  const sendSave = useCallback(
-    (payload: Record<string, AlreadySaved | null>) => {
-      inFlightRef.current = true;
-      for (const [loanId, val] of Object.entries(payload)) {
-        lastSentRef.current.set(loanId, val);
-      }
-
-      savePlanner.mutate(
-        { alreadySaved: payload },
-        {
-          onSuccess: () => {
-            if (!mountedRef.current) return;
-            setDirtySavedIds((prev) => {
-              let changed = false;
-              const next = new Set(prev);
-              for (const loanId of Object.keys(payload)) {
-                if (!queuedSavesRef.current.has(loanId) && next.delete(loanId)) {
-                  changed = true;
-                }
-              }
-              return changed ? next : prev;
-            });
-          },
-          onError: () => {
-            for (const loanId of Object.keys(payload)) {
-              lastSentRef.current.delete(loanId);
-            }
-          },
-          onSettled: () => {
-            inFlightRef.current = false;
-            if (!mountedRef.current || queuedSavesRef.current.size === 0) return;
-            const nextPayload: Record<string, AlreadySaved | null> = {};
-            for (const [loanId, val] of queuedSavesRef.current.entries()) {
-              nextPayload[loanId] = val;
-            }
-            queuedSavesRef.current.clear();
-            sendSave(nextPayload);
-          },
-        },
-      );
-    },
-    [savePlanner],
-  );
-
-  const commitAlreadySaved = useCallback(
-    (loan: ContractLoanPlannerLoanView, forDate: string) => {
-      if (!planner || !forDate) return;
-      const raw = (alreadySavedText[loan.id] ?? '').trim();
-      const parsed = raw === '' ? 0 : parseVnd(raw);
-      if (parsed === null || parsed < 0) return;
-
-      const nextVal: AlreadySaved | null = parsed > 0 ? { amount: parsed, forDate } : null;
-      const baseline = lastSentRef.current.has(loan.id)
-        ? lastSentRef.current.get(loan.id)
-        : loan.typed && loan.typed.forDate === forDate
-          ? loan.typed
-          : null;
-
-      if (savedEquals(nextVal, baseline) && !queuedSavesRef.current.has(loan.id)) {
-        setDirtySavedIds((prev) => {
-          if (!prev.has(loan.id)) return prev;
-          const next = new Set(prev);
-          next.delete(loan.id);
-          return next;
-        });
-        return;
-      }
-
-      if (inFlightRef.current) {
-        queuedSavesRef.current.set(loan.id, nextVal);
-        return;
-      }
-
-      sendSave({ [loan.id]: nextVal });
-    },
-    [planner, alreadySavedText, sendSave],
-  );
-
-  const handleEnterKey =
-    (onCommit: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        onCommit();
-      }
-    };
-
-  const toggleCountedList = (loanId: string) => {
-    setExpandedCountedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(loanId)) next.delete(loanId);
-      else next.add(loanId);
-      return next;
-    });
-  };
 
   const firstLoan = planner?.loans[0] ?? null;
   const backHref = firstLoan ? `/loans/${encodeURIComponent(firstLoan.id)}` : '/allocation/plans';
@@ -214,8 +67,6 @@ export function LoanPlannerScreen(): JSX.Element {
           <EmptyState title={t('loans.planner.noActiveLoans')} />
         ) : (
           <>
-            {savePlanner.error && <InlineError error={savePlanner.error} />}
-
             {planner.loans.map((loan) => {
               if (!loan.planLine) {
                 return (
@@ -242,25 +93,8 @@ export function LoanPlannerScreen(): JSX.Element {
                 );
               }
 
-              const { planLine, result, counted } = loan;
+              const { planLine, result } = loan;
               const lm = result?.loans[0] ?? null;
-              const forDate = lm?.forDate ?? counted.forDate ?? loan.typed?.forDate ?? '';
-
-              const rawTyped = (alreadySavedText[loan.id] ?? '').trim();
-              const parsedTyped = rawTyped === '' ? 0 : parseVnd(rawTyped);
-              const serverTypedAmount =
-                loan.typed && (!forDate || loan.typed.forDate === forDate) ? loan.typed.amount : 0;
-              const typedAmount =
-                dirtySavedIds.has(loan.id) && parsedTyped !== null && parsedTyped >= 0
-                  ? parsedTyped
-                  : serverTypedAmount;
-
-              const savedTotal = counted.total + typedAmount;
-              const billEstimate = lm?.billEstimate ?? 0;
-              const progressPct =
-                billEstimate > 0
-                  ? Math.min(100, Math.max(0, Math.round((savedTotal / billEstimate) * 100)))
-                  : 0;
 
               const perPaydayText =
                 planLine.mode === 'fixed'
@@ -271,9 +105,6 @@ export function LoanPlannerScreen(): JSX.Element {
                       pct: formatBpsPct(planLine.bps ?? 0, lang),
                       amount: formatMoney(planLine.perPayday, 'VND'),
                     });
-
-              const savedInputId = `planner-already-saved-${loan.id}`;
-              const isCountedExpanded = expandedCountedIds.has(loan.id);
 
               return (
                 <section
@@ -371,101 +202,6 @@ export function LoanPlannerScreen(): JSX.Element {
                           </span>
                         </span>
                       </div>
-
-                      {/* Next interest bill + progress bar + breakdown */}
-                      {lm && (
-                        <div className="flex flex-col gap-2 py-2.5">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-muted-foreground tabular-nums">
-                              {t('loans.planner.nextBillLabel', {
-                                date: formatFullDate(lm.forDate),
-                              })}
-                            </span>
-                            <span className="font-semibold text-foreground tabular-nums shrink-0">
-                              {formatMoney(lm.billEstimate, 'VND')}
-                            </span>
-                          </div>
-
-                          <div
-                            role="progressbar"
-                            aria-label={t('loans.planner.nextBillLabel', {
-                              date: formatFullDate(lm.forDate),
-                            })}
-                            aria-valuenow={savedTotal}
-                            aria-valuemin={0}
-                            aria-valuemax={lm.billEstimate}
-                            aria-valuetext={`${formatMoney(savedTotal, 'VND')} / ${formatMoney(lm.billEstimate, 'VND')}`}
-                            className="h-2.5 w-full rounded-full bg-muted overflow-hidden"
-                          >
-                            <div
-                              className="h-full rounded-full bg-primary transition-all motion-reduce:transition-none"
-                              style={{ width: `${progressPct}%` }}
-                            />
-                          </div>
-
-                          <p className="m-0 text-xs text-subtle-foreground tabular-nums">
-                            {typedAmount === 0
-                              ? t('loans.planner.savedBreakdownCountedOnly', {
-                                  total: formatMoney(savedTotal, 'VND'),
-                                  n: String(counted.transfers.length),
-                                })
-                              : counted.total === 0
-                                ? t('loans.planner.savedBreakdownTypedOnly', {
-                                    total: formatMoney(savedTotal, 'VND'),
-                                  })
-                                : t('loans.planner.savedBreakdown', {
-                                    total: formatMoney(savedTotal, 'VND'),
-                                    counted: formatMoney(counted.total, 'VND'),
-                                    n: String(counted.transfers.length),
-                                    typed: formatMoney(typedAmount, 'VND'),
-                                  })}
-                          </p>
-
-                          {counted.transfers.length > 0 && (
-                            <div className="flex flex-col gap-1">
-                              <Button
-                                variant="ghost"
-                                data-testid={`planner-counted-toggle-${loan.id}`}
-                                aria-expanded={isCountedExpanded}
-                                onClick={() => toggleCountedList(loan.id)}
-                                className="w-full justify-between min-h-11 rounded-lg px-2 text-xs font-semibold text-primary"
-                              >
-                                <span>
-                                  {t('loans.planner.countedTransfersToggle', {
-                                    n: String(counted.transfers.length),
-                                  })}
-                                </span>
-                                <Icon
-                                  name={isCountedExpanded ? 'chevronUp' : 'chevronDown'}
-                                  size={16}
-                                  className="shrink-0"
-                                />
-                              </Button>
-
-                              {isCountedExpanded && (
-                                <ul
-                                  data-testid={`planner-counted-list-${loan.id}`}
-                                  className="m-0 p-0 list-none divide-y divide-border rounded-xl bg-muted/40 px-3"
-                                >
-                                  {counted.transfers.map((tr) => (
-                                    <li
-                                      key={tr.plannedItemId}
-                                      className="flex items-baseline justify-between gap-2 py-2 text-xs tabular-nums"
-                                    >
-                                      <span className="text-muted-foreground">
-                                        {formatFullDate(tr.date)}
-                                      </span>
-                                      <span className="font-semibold text-foreground">
-                                        {formatMoney(tr.amount, 'VND')}
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
                   )}
 
@@ -501,47 +237,6 @@ export function LoanPlannerScreen(): JSX.Element {
                           date: formatFullDate(lm.forDate),
                           example: formatFullDate(lm.depositBefore),
                         })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Typed extra (outside app) field */}
-                  {forDate && (
-                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
-                      <Label
-                        htmlFor={savedInputId}
-                        className="text-xs font-medium text-muted-foreground"
-                      >
-                        {t('loans.planner.typedExtraLabel')}
-                      </Label>
-                      <div className="relative flex items-center w-40 shrink-0">
-                        <Input
-                          id={savedInputId}
-                          data-testid={savedInputId}
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="0"
-                          value={alreadySavedText[loan.id] ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setAlreadySavedText((prev) => ({ ...prev, [loan.id]: val }));
-                            setDirtySavedIds((prev) => {
-                              if (prev.has(loan.id)) return prev;
-                              const next = new Set(prev);
-                              next.add(loan.id);
-                              return next;
-                            });
-                          }}
-                          onBlur={() => commitAlreadySaved(loan, forDate)}
-                          onKeyDown={handleEnterKey(() => commitAlreadySaved(loan, forDate))}
-                          className="text-base font-semibold tabular-nums text-right min-h-11 pr-7 rounded-xl"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute right-2.5 text-sm font-semibold text-muted-foreground"
-                        >
-                          ₫
-                        </span>
                       </div>
                     </div>
                   )}

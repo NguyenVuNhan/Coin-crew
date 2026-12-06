@@ -1615,12 +1615,13 @@ export const personalContractLoans = sqliteTable(
       .notNull()
       .default('free'),
     graceEnd: text('grace_end'),
-    shortenOnPrepay: integer('shorten_on_prepay').notNull().default(0),
+    shortenOnPrepay: integer('shorten_on_prepay').notNull().default(1),
     dayCount: text('day_count', { enum: ['skip_first', 'skip_last'] })
       .notNull()
       .default('skip_first'),
     feeFreePerYear: integer('fee_free_per_year').notNull().default(0),
     minPrepay: integer('min_prepay').notNull().default(0),
+    minPrincipalPerYear: integer('min_principal_per_year').notNull().default(0),
     paidBy: text('paid_by', { enum: ['owner', 'other'] }).notNull().default('owner'),
     fundWalletId: text('fund_wallet_id').references(() => personalWallets.id, {
       onDelete: 'set null',
@@ -1791,15 +1792,6 @@ export const personalLoanFundSettings = sqliteTable(
   },
   (t) => [index('personal_loan_fund_settings_user_idx').on(t.userId)],
 );
-
-/** Per-user loan repayment planner typed already-saved amounts (0046, #123). */
-export const personalLoanPlanner = sqliteTable('personal_loan_planner', {
-  userId: text('user_id')
-    .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  savedJson: text('saved_json').notNull().default('{}'),
-  updatedAt: text('updated_at').notNull(),
-});
 
 /** Fixed day-of-month trigger for an allocation plan (0046, #123, L3). */
 export const personalAllocPlanDayTriggers = sqliteTable(

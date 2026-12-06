@@ -48,6 +48,7 @@ async function createWallet(
   sid: string,
   input: {
     name: string;
+    kind?: 'everyday' | 'investment' | 'saving';
     startAmount?: number;
     startDate?: string;
   },
@@ -55,7 +56,7 @@ async function createWallet(
   const res = await addWallet(sid, {
     name: input.name,
     currency: 'VND',
-    kind: 'everyday',
+    kind: input.kind ?? 'everyday',
     startAmount: input.startAmount ?? 0,
     startDate: input.startDate ?? '2026-01-01',
   });
@@ -123,7 +124,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
   await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
-  await env.DB.prepare('DELETE FROM personal_loan_planner').run();
   await env.DB.prepare('DELETE FROM personal_loan_fund_settings').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_part_defaults').run();
   await env.DB.prepare('DELETE FROM personal_contract_loan_figures').run();
@@ -152,7 +152,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     setVnDate('2026-06-05');
     const { sid } = await setupUser('u-ls-noline', 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 250_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 250_000_000 });
     const kEtf = await createKind(sid, 'ETF');
 
     await createLoan(sid, { fundWalletId: wHouse });
@@ -184,8 +184,8 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     setVnDate('2026-06-05');
     const { sid } = await setupUser('u-ls-1', 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    // 226M covers 12 months of stressed interest on 2B at 9.5% + 2% = 11.5% (~225.6M)
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 226_000_000 });
+    // 50M < ~185M yearly bill so interestSaving > 0; cover also needs top-up
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 50_000_000 });
     const kEtf = await createKind(sid, 'ETF');
 
     const ownLoan = await createLoan(sid, {
@@ -201,7 +201,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     await createPlan(sid, {
       name: 'Kế hoạch chính',
       roundStep: 1,
-      priorityCapPct: 100,
+      priorityCapPct: 10,
       trigger: { walletId: wSalary, dayOfMonth: 5 },
       kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
       loans: [{ loanId: ownLoan.id, mode: 'fixed', amount: 35_000_000 }],
@@ -211,8 +211,11 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
       await call('/api/me/personal/loans/planner', as(sid)),
     );
     const plannedLoan = planner.loans[0]!.result!.loans[0]!;
+    const fundBefore = await json<ContractLoanFundView>(
+      await call(`/api/me/personal/loans/funds/${wHouse}`, as(sid)),
+    );
 
-    // 1. Payday 60M -> interest, cover (0), principal, assets
+    // 1. Payday 60M -> interest, cover (capped at 10% = 6M), principal, assets
     const sugRes = await postJson('/api/me/personal/allocation/suggest', sid, {
       amount: 60_000_000,
       sourceWalletId: wSalary,
@@ -241,6 +244,8 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
       'assets',
     ]);
 
+    const expectedCoverNeed = Math.max(0, fundBefore.cover - 50_000_000 - plannedLoan.interestSaving);
+    const expectedCoverFunded = Math.min(expectedCoverNeed, 6_000_000);
     const [intItem, covItem, prinItem, assetsItem] = sug.loanSummary!.items;
     expect(intItem).toEqual({
       kind: 'interest',
@@ -254,8 +259,8 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
       kind: 'cover',
       walletId: wHouse,
       walletName: 'Quỹ nhà',
-      amount: 0,
-      short: 0,
+      amount: expectedCoverFunded,
+      short: expectedCoverNeed - expectedCoverFunded,
       coverMonths: 12,
       stressMicro: 20_000,
       rateMicro: 95_000,
@@ -269,7 +274,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     });
     expect(assetsItem).toEqual({
       kind: 'assets',
-      amount: 60_000_000 - plannedLoan.interestSaving - plannedLoan.principal,
+      amount: 60_000_000 - plannedLoan.interestSaving - expectedCoverFunded - plannedLoan.principal,
     });
 
     // Wife's loan never appears in summary or lines
@@ -278,7 +283,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     // Loan fund is not duplicated in priority_fund lines
     expect(sug.lines.some((l) => l.reason === 'priority_fund' && l.walletId === wHouse)).toBe(false);
 
-    // 2. Add a rate entry of +4 points (9.5% -> 13.5%, stressed 15.5% -> ~310M > 226M + saving)
+    // 2. Add a rate entry of +4 points (9.5% -> 13.5%)
     const rateRes = await postJson(`/api/me/personal/loans/${ownLoan.id}/rates`, sid, {
       fromDate: '2026-06-05',
       partAMicro: 70_000,
@@ -307,8 +312,8 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     if (covAfter && covAfter.kind === 'cover') {
       expect(covAfter.amount).toBeGreaterThan(0);
       expect(covAfter.rateMicro).toBe(135_000);
-      const expectedCoverNeed = Math.max(0, fundAfterRate.cover - 226_000_000 - newSaving);
-      expect(covAfter.amount).toBe(expectedCoverNeed);
+      const expectedAfterNeed = Math.max(0, fundAfterRate.cover - 50_000_000 - newSaving);
+      expect(covAfter.amount + covAfter.short).toBe(expectedAfterNeed);
     }
 
     // 3. Short income (10M) -> interest partly funded, short > 0 on interest, principal amount 0
@@ -340,7 +345,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     const userId = 'u-ls-2';
     const { sid } = await setupUser(userId, 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 260_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 0 });
     const kEtf = await createKind(sid, 'ETF');
 
     // Smaller loan so monthly interest (~7.9M) fits inside 12M budget -> both interest & principal > 0
@@ -353,7 +358,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     await createPlan(sid, {
       name: 'Kế hoạch chính',
       roundStep: 1,
-      priorityCapPct: 100,
+      priorityCapPct: 0,
       trigger: { walletId: wSalary, dayOfMonth: 5 },
       kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
       loans: [{ loanId: loan.id, mode: 'percent', bps: 3000 }], // 30%
@@ -441,7 +446,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     setVnDate('2027-01-09');
     const { sid } = await setupUser('u-ls-payday-date', 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 250_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 0 });
     const kEtf = await createKind(sid, 'ETF');
 
     // Monthly interest on the 15th:
@@ -493,7 +498,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     setVnDate('2026-06-05');
     const { sid } = await setupUser('u-ls-cover-short', 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 50_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 50_000_000 });
     const kEtf = await createKind(sid, 'ETF');
 
     await createLoan(sid, { fundWalletId: wHouse });
@@ -603,7 +608,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     setVnDate('2026-06-05');
     const { sid } = await setupUser('u-ls-accept', 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 50_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 0 });
     const kEtf = await createKind(sid, 'ETF');
 
     const loan = await createLoan(sid, {
@@ -669,7 +674,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     const userId = 'u-ls-budget';
     const { sid } = await setupUser(userId, 'Owner');
     const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
-    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 150_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 150_000_000 });
     const kEtf = await createKind(sid, 'ETF');
 
     const loan = await createLoan(sid, {
@@ -750,5 +755,59 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
       walletId: wSave,
       amount: 20_000_000,
     });
+  });
+
+  it('uses saving wallet balance as alreadySaved when computing payday interest saving', async () => {
+    setVnDate('2026-06-05');
+    const { sid } = await setupUser('u-ls-saved-bal', 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 300_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 0 });
+    const kEtf = await createKind(sid, 'ETF');
+
+    const loan = await createLoan(sid, {
+      name: 'Techcombank – HĐ chính',
+      fundWalletId: wHouse,
+    });
+    await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      roundStep: 1,
+      priorityCapPct: 0,
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'fixed', amount: 35_000_000 }],
+    });
+
+    const sug0 = await json<SuggestResponse>(
+      await postJson('/api/me/personal/allocation/suggest', sid, {
+        amount: 60_000_000,
+        sourceWalletId: wSalary,
+        basis: 'payday',
+      }),
+    );
+    const int0 = sug0.loanSummary!.items.find((i) => i.kind === 'interest')!;
+    expect(int0.kind).toBe('interest');
+    const savingAt0 = int0.kind === 'interest' ? int0.amount : 0;
+    expect(savingAt0).toBeGreaterThan(0);
+
+    // Transfer 250M into Quỹ nhà -> covers the entire ~185M bill -> interest saving drops to 0
+    await addTx(sid, {
+      type: 'transfer',
+      fromWalletId: wSalary,
+      toWalletId: wHouse,
+      amountSent: 250_000_000,
+      date: '2026-06-04',
+    });
+
+    const sugFull = await json<SuggestResponse>(
+      await postJson('/api/me/personal/allocation/suggest', sid, {
+        amount: 60_000_000,
+        sourceWalletId: wSalary,
+        basis: 'payday',
+      }),
+    );
+    const intFull = sugFull.loanSummary!.items.find((i) => i.kind === 'interest')!;
+    const prinFull = sugFull.loanSummary!.items.find((i) => i.kind === 'principal')!;
+    expect(intFull.kind === 'interest' && intFull.amount).toBe(0);
+    expect(prinFull.kind === 'principal' && prinFull.amount).toBe(35_000_000);
   });
 });

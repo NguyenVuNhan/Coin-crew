@@ -10,10 +10,11 @@ CREATE TABLE `personal_contract_loans` (
   `interest_json` text NOT NULL,
   `principal_mode` text NOT NULL DEFAULT 'free' CHECK (`principal_mode` IN ('free', 'equal', 'annuity')),
   `grace_end` text,
-  `shorten_on_prepay` integer NOT NULL DEFAULT 0 CHECK (`shorten_on_prepay` IN (0, 1)),
+  `shorten_on_prepay` integer NOT NULL DEFAULT 1 CHECK (`shorten_on_prepay` IN (0, 1)),
   `day_count` text NOT NULL DEFAULT 'skip_first' CHECK (`day_count` IN ('skip_first', 'skip_last')),
   `fee_free_per_year` integer NOT NULL DEFAULT 0,
   `min_prepay` integer NOT NULL DEFAULT 0,
+  `min_principal_per_year` integer NOT NULL DEFAULT 0,
   `paid_by` text NOT NULL DEFAULT 'owner' CHECK (`paid_by` IN ('owner', 'other')),
   `fund_wallet_id` text REFERENCES `personal_wallets`(`id`) ON DELETE SET NULL,
   `archived_at` text,
@@ -106,12 +107,6 @@ CREATE TABLE `personal_loan_fund_settings` (
 );
 --> statement-breakpoint
 CREATE INDEX `personal_loan_fund_settings_user_idx` ON `personal_loan_fund_settings` (`user_id`);
---> statement-breakpoint
-CREATE TABLE `personal_loan_planner` (
-  `user_id` text PRIMARY KEY NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
-  `saved_json` text NOT NULL DEFAULT '{}',
-  `updated_at` text NOT NULL
-);
 --> statement-breakpoint
 CREATE TABLE `personal_alloc_plan_day_triggers` (
   `plan_id` text PRIMARY KEY NOT NULL REFERENCES `personal_alloc_plans`(`id`) ON DELETE CASCADE,
