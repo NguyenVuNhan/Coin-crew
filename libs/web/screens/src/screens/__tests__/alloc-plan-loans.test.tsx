@@ -1,0 +1,411 @@
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type {
+  AllocPlanInput,
+  AllocPlanView,
+  CategoryView,
+  ContractLoanBase,
+  ContractLoanPlannerResponse,
+  PlannedItemView,
+  SuggestRequest,
+  WalletDetailView,
+} from '@cc/core';
+import { setLang } from '@cc/web-i18n';
+import { renderAt, mockApi } from '../../test/render';
+import { App } from '../../App';
+import { hideUndo } from '../../components/UndoSnackbarHost';
+
+function renderVi(route: string) {
+  const res = renderAt(<App />, { route });
+  act(() => {
+    setLang('vi');
+  });
+  return res;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  hideUndo();
+  setLang('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  hideUndo();
+});
+
+const meOn = {
+  user: { id: 'u-me', email: 'me@example.com', name: 'Me', consentAt: '2026-10-12T00:00:00.000Z' },
+  signIn: { zalo: true },
+  mergeRequests: { incoming: [], outgoing: [] },
+  personalArea: true,
+};
+
+const wallets: WalletDetailView[] = [
+  {
+    id: 'w-bank',
+    name: 'Ví ngân hàng',
+    currency: 'VND',
+    balance: 50_000_000,
+    isDefault: true,
+    kind: 'everyday',
+    startAmount: 50_000_000,
+    startDate: '2026-01-01',
+    startCostVnd: null,
+    vndValue: 50_000_000,
+    icon: 'wallet',
+    sortOrder: 0,
+    archived: false,
+    entryCount: 5,
+    excludeFromReports: false,
+  },
+  {
+    id: 'w-house',
+    name: 'Quỹ trả nợ nhà',
+    currency: 'VND',
+    balance: 100_000_000,
+    isDefault: false,
+    kind: 'everyday',
+    startAmount: 100_000_000,
+    startDate: '2026-01-01',
+    startCostVnd: null,
+    vndValue: 100_000_000,
+    icon: 'house',
+    sortOrder: 1,
+    archived: false,
+    entryCount: 1,
+    excludeFromReports: false,
+  },
+];
+
+const categories: CategoryView[] = [
+  {
+    id: 'k-sav',
+    parentId: null,
+    type: 'expense',
+    name: 'Tiết kiệm',
+    icon: 'piggy-bank',
+    hidden: false,
+    sortOrder: 0,
+  },
+  {
+    id: 'k-inv',
+    parentId: null,
+    type: 'expense',
+    name: 'Đầu tư',
+    icon: 'trending-up',
+    hidden: false,
+    sortOrder: 1,
+  },
+];
+
+function makeLoan(overrides: Partial<ContractLoanBase> & { id: string; name: string }): ContractLoanBase {
+  return {
+    lender: 'Techcombank',
+    principal: 1_000_000_000,
+    startDate: '2025-01-01',
+    endDate: '2035-01-01',
+    interest: { kind: 'yearly', mmdd: '03-15', every: 1 },
+    principalMode: 'free',
+    graceEnd: null,
+    shortenOnPrepay: true,
+    dayCount: 'skip_first',
+    feeFreePerYear: 0,
+    minPrepay: 0,
+    paidBy: 'owner',
+    fundWalletId: 'w-house',
+    archivedAt: null,
+    rates: [{ id: 'r1', fromDate: '2025-01-01', partAMicro: 80_000, partBMicro: 0 }],
+    fees: [],
+    figures: [],
+    state: {
+      principalLeft: 900_000_000,
+      interestAccrued: 0,
+      interestOverdue: 0,
+      lastInterestDate: null,
+      nextInterestDate: '2027-03-15',
+      nextInterestEstimate: 72_000_000,
+      figureDiff: null,
+      paidOff: false,
+    },
+    createdAt: '2025-01-01T00:00:00.000Z',
+    updatedAt: '2025-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const sampleLoans: ContractLoanBase[] = [
+  makeLoan({ id: 'loan-house', name: 'Vay mua nhà' }),
+  makeLoan({ id: 'loan-car', name: 'Vay mua xe' }),
+  makeLoan({ id: 'loan-wife', name: 'Vay của vợ', paidBy: 'other' }),
+  makeLoan({
+    id: 'loan-paid',
+    name: 'Vay đã xong',
+    state: {
+      principalLeft: 0,
+      interestAccrued: 0,
+      interestOverdue: 0,
+      lastInterestDate: null,
+      nextInterestDate: null,
+      nextInterestEstimate: 0,
+      figureDiff: null,
+      paidOff: true,
+    },
+  }),
+  makeLoan({ id: 'loan-archived', name: 'Vay đã lưu trữ', archivedAt: '2026-01-01T00:00:00.000Z' }),
+];
+
+const emptyPlanner: ContractLoanPlannerResponse = {
+  incomeEstimate: { amount: 40_000_000, months: ['2026-09', '2026-10', '2026-11'] },
+  paydayDay: 5,
+  loans: [],
+};
+
+const basePlanNoFixed: AllocPlanView = {
+  id: 'p-1',
+  name: 'Lương tháng',
+  isCurrent: true,
+  sortOrder: 0,
+  leanPreset: 'normal',
+  roundStep: 10_000,
+  priorityCapPct: 50,
+  trigger: { ruleId: null, categoryId: null, walletId: 'w-bank' },
+  fixed: [],
+  kinds: [
+    { targetType: 'category', targetId: 'k-sav', targetBps: 6000, services: [] },
+    { targetType: 'category', targetId: 'k-inv', targetBps: 4000, services: [] },
+  ],
+  loans: [],
+};
+
+function setupApi(opts?: {
+  plans?: AllocPlanView[];
+  loans?: ContractLoanBase[];
+  planner?: ContractLoanPlannerResponse;
+  onSavePlan?: (body: AllocPlanInput) => void;
+}) {
+  const plans = opts?.plans ?? [basePlanNoFixed];
+  const loans = opts?.loans ?? sampleLoans;
+  const planner = opts?.planner ?? emptyPlanner;
+
+  return mockApi({
+    'GET /api/me': () => Response.json(meOn),
+    'GET /api/me/personal/allocation/plans': () => Response.json({ plans }),
+    'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+    'GET /api/me/personal/categories': () => Response.json({ categories, recentIds: [] }),
+    'GET /api/me/personal/recurring/rules': () => Response.json({ rules: [] }),
+    'GET /api/me/personal/assets': () => Response.json({ assets: [] }),
+    'GET /api/me/personal/holdings': () => Response.json({ holdings: [] }),
+    'GET /api/me/personal/loans': () => Response.json({ loans }),
+    'GET /api/me/personal/loans/planner': () => Response.json(planner),
+    'PUT /api/me/personal/allocation/plans/p-1': (init?: RequestInit) => {
+      const parsed = init?.body ? (JSON.parse(String(init.body)) as AllocPlanInput) : undefined;
+      if (parsed) opts?.onSavePlan?.(parsed);
+      return Response.json({
+        plan: {
+          ...plans[0]!,
+          loans: (parsed?.loans ?? []).map((l) => ({
+            loanId: l.loanId,
+            mode: l.mode,
+            amount: l.amount ?? null,
+            bps: l.bps ?? null,
+          })),
+        },
+      });
+    },
+  });
+}
+
+describe('AllocPlansScreen loan lines', () => {
+  it('fixed section hidden with no fixed lines; alloc-adv-fixed row shows under percent list', async () => {
+    setupApi({ plans: [basePlanNoFixed] });
+    renderVi('/allocation/plans');
+
+    const total = await screen.findByTestId('alloc-plan-total');
+    expect(total).toHaveTextContent('100% ✓');
+
+    expect(screen.queryByTestId('alloc-fixed-section')).toBeNull();
+    expect(screen.queryByText('Số cố định mong muốn')).toBeNull();
+
+    const fixedRow = screen.getByTestId('alloc-adv-fixed');
+    expect(fixedRow).toHaveTextContent('Thêm số cố định');
+    expect(fixedRow).toHaveTextContent('—');
+
+    // alloc-adv-fixed sits after the percent list and before Nâng cao
+    const addKindBtn = screen.getByTestId('alloc-plan-add-kind');
+    const leanRow = screen.getByTestId('alloc-adv-lean');
+    expect(
+      addKindBtn.compareDocumentPosition(fixedRow) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      fixedRow.compareDocumentPosition(leanRow) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('adding a loan as fixed shows the section and saves loans:[{loanId, mode:"fixed", amount}]', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupApi({
+      plans: [basePlanNoFixed],
+      onSavePlan: (body) => {
+        savedBody = body;
+      },
+    });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-plan-add-kind'));
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+
+    const loanTab = within(sheet).getByTestId('alloc-add-tab-loan');
+    expect(loanTab).toHaveTextContent('Khoản vay');
+    await user.click(loanTab);
+
+    // Only own, unpaid, unarchived loans are offered
+    expect(within(sheet).getByTestId('alloc-add-loan-loan-house')).toHaveTextContent('Vay mua nhà');
+    expect(within(sheet).getByTestId('alloc-add-loan-loan-car')).toHaveTextContent('Vay mua xe');
+    expect(within(sheet).queryByTestId('alloc-add-loan-loan-wife')).toBeNull();
+    expect(within(sheet).queryByTestId('alloc-add-loan-loan-paid')).toBeNull();
+    expect(within(sheet).queryByTestId('alloc-add-loan-loan-archived')).toBeNull();
+
+    await user.click(within(sheet).getByTestId('alloc-add-loan-loan-house'));
+    expect(within(sheet).getByTestId('alloc-add-loan-mode-fixed')).toHaveTextContent('Số cố định');
+    expect(within(sheet).getByTestId('alloc-add-loan-mode-percent')).toHaveTextContent('% thu nhập');
+    await user.click(within(sheet).getByTestId('alloc-add-loan-mode-fixed'));
+    await user.click(within(sheet).getByTestId('alloc-add-kind-confirm'));
+
+    // Fixed section now appears above percent list
+    const fixedSection = await screen.findByTestId('alloc-fixed-section');
+    expect(screen.getByRole('heading', { name: 'Số cố định mong muốn' })).toBeInTheDocument();
+    const loanRow = within(fixedSection).getByTestId('alloc-plan-loan-loan-house');
+    expect(loanRow).toHaveTextContent('Vay mua nhà');
+    expect(loanRow).toHaveTextContent('Lãi + gốc');
+
+    const amountInput = within(loanRow).getByTestId('alloc-plan-loan-amount-loan-house');
+    expect(amountInput).toHaveValue('');
+    await waitFor(() => expect(amountInput).toHaveFocus());
+
+    await user.type(amountInput, '35000000');
+
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.loans).toEqual([
+      { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
+    ]);
+  });
+
+  it('percent loan excluded from 100% total', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupApi({
+      plans: [basePlanNoFixed],
+      onSavePlan: (body) => {
+        savedBody = body;
+      },
+    });
+    renderVi('/allocation/plans');
+
+    await user.click(await screen.findByTestId('alloc-plan-add-kind'));
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    await user.click(within(sheet).getByTestId('alloc-add-tab-loan'));
+    await user.click(within(sheet).getByTestId('alloc-add-loan-loan-car'));
+    await user.click(within(sheet).getByTestId('alloc-add-loan-mode-percent'));
+    await user.click(within(sheet).getByTestId('alloc-add-kind-confirm'));
+
+    const loanRow = await screen.findByTestId('alloc-plan-loan-loan-car');
+    expect(loanRow).toHaveTextContent('Vay mua xe');
+    expect(loanRow).toHaveTextContent('% thu nhập · không tính vào 100%');
+
+    const pctInput = within(loanRow).getByTestId('alloc-plan-loan-pct-loan-car');
+    expect(pctInput).toHaveValue('');
+    await waitFor(() => expect(pctInput).toHaveFocus());
+
+    await user.type(pctInput, '30');
+
+    // Still 100% ✓ because percent loans are excluded from totalKindBps
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
+    expect(screen.getByTestId('alloc-plan-save')).toBeEnabled();
+
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.loans).toEqual([
+      { loanId: 'loan-car', mode: 'percent', amount: null, bps: 3000 },
+    ]);
+
+    // Removing the loan row removes it from the list
+    await user.click(screen.getByTestId('alloc-plan-loan-remove-loan-car'));
+    expect(screen.queryByTestId('alloc-plan-loan-loan-car')).toBeNull();
+  });
+
+  it('plan fixture without loans key renders', async () => {
+    const legacyPlan: AllocPlanView = {
+      id: 'p-1',
+      name: 'Kế hoạch cũ',
+      isCurrent: true,
+      sortOrder: 0,
+      leanPreset: 'normal',
+      roundStep: 10_000,
+      priorityCapPct: 50,
+      trigger: { ruleId: null, categoryId: null, walletId: 'w-bank' },
+      fixed: [],
+      kinds: [
+        { targetType: 'category', targetId: 'k-sav', targetBps: 10000, services: [] },
+      ],
+    };
+    setupApi({ plans: [legacyPlan] });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
+    expect(screen.getByTestId('alloc-plan-kind-category:k-sav')).toHaveTextContent('Tiết kiệm');
+  });
+
+  it('AllocSuggestScreen passes planned item dueOn as paydayDate when basis is payday', async () => {
+    let capturedSuggest: SuggestRequest | null = null;
+    const plannedItem: PlannedItemView = {
+      id: 'pi-suggest-1',
+      kind: 'alloc_suggestion',
+      ruleId: null,
+      dueOn: '2027-01-05',
+      createdOn: '2027-01-05',
+      status: 'waiting',
+      draft: {
+        type: 'income',
+        walletId: 'w-bank',
+        amount: 40_000_000,
+        tags: [],
+        note: 'Phân bổ lương',
+      },
+      meta: { planId: 'p-1', amount: 40_000_000, sourceWalletId: 'w-bank' },
+    };
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [basePlanNoFixed] }),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+      'GET /api/me/personal/categories': () => Response.json({ categories, recentIds: [] }),
+      'GET /api/me/personal/recurring/rules': () => Response.json({ rules: [] }),
+      'GET /api/me/personal/assets': () => Response.json({ assets: [] }),
+      'GET /api/me/personal/planned': () => Response.json({ items: [plannedItem] }),
+      'POST /api/me/personal/allocation/suggest': (init?: RequestInit) => {
+        capturedSuggest = init?.body ? (JSON.parse(String(init.body)) as SuggestRequest) : null;
+        return Response.json({
+          plan: basePlanNoFixed,
+          billsWindowEnd: '2027-02-05',
+          lines: [],
+          transfers: [],
+          advice: [],
+          shortfall: 0,
+          unassigned: 0,
+          loanSummary: null,
+        });
+      },
+    });
+
+    renderVi('/allocation/suggest?itemId=pi-suggest-1');
+
+    await waitFor(() => expect(capturedSuggest).not.toBeNull());
+    expect(capturedSuggest!.basis).toBe('payday');
+    expect(capturedSuggest!.paydayDate).toBe('2027-01-05');
+  });
+});

@@ -521,6 +521,7 @@ export function AllocSuggestScreen(): JSX.Element {
     if (effectivePlanId) req.planId = effectivePlanId;
     if (effectiveSourceWalletId) req.sourceWalletId = effectiveSourceWalletId;
     if (Object.keys(locks).length > 0) req.locks = locks;
+    if (basis === 'payday' && waitingItem?.dueOn) req.paydayDate = waitingItem.dueOn;
     return req;
   }, [
     waitingForPlannedItem,
@@ -530,6 +531,7 @@ export function AllocSuggestScreen(): JSX.Element {
     effectivePlanId,
     effectiveSourceWalletId,
     locks,
+    waitingItem?.dueOn,
   ]);
 
   const suggestionQuery = useSuggestion(suggestRequest, { enabled: suggestRequest !== null });

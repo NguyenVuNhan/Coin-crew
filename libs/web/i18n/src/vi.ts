@@ -2532,6 +2532,14 @@ export const vi: Record<MessageKey, string> = {
   'alloc.addTabCategory': 'Danh mục', // REVIEW
   'alloc.addTabAsset': 'Tài sản', // REVIEW
   'alloc.addTabWallet': 'Ví', // REVIEW
+  'alloc.addTabLoan': 'Khoản vay', // REVIEW
+  'alloc.fixedSection': 'Số cố định mong muốn', // REVIEW
+  'alloc.addFixedRow': 'Thêm số cố định', // REVIEW
+  'alloc.loanModeFixed': 'Số cố định', // REVIEW
+  'alloc.loanModePercent': '% thu nhập', // REVIEW
+  'alloc.loanPctNote': '% thu nhập · không tính vào 100%', // REVIEW
+  'alloc.loanLineMeta': 'Lãi + gốc · xong dự kiến {end}', // REVIEW
+  'alloc.loanLineMetaNone': 'Lãi + gốc', // REVIEW
   'alloc.newKindCategory': 'Tạo danh mục mới', // REVIEW
   'alloc.newKindNotOnHint': 'Bật danh mục này cho ví đang giữ nó trong Danh mục', // REVIEW
   'alloc.excludedKindNote': '{names} không có trong kế hoạch nên không được chia thêm.', // REVIEW

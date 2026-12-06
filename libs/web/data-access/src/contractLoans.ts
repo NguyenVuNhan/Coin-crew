@@ -196,7 +196,11 @@ export function useSaveLoanPlanner() {
 
   return useMutation<ContractLoanPlannerResponse, ApiClientError, ContractLoanPlannerInput>({
     mutationFn: (input) =>
-      apiSend<ContractLoanPlannerResponse>('/api/me/personal/loans/planner', 'PUT', input),
+      apiSend<ContractLoanPlannerResponse>(
+        '/api/me/personal/loans/planner',
+        'PUT',
+        input.alreadySaved !== undefined ? { alreadySaved: input.alreadySaved } : {},
+      ),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: LOANS_KEY }),

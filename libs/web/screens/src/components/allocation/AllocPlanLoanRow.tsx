@@ -1,0 +1,91 @@
+import type { JSX } from 'react';
+import type { AllocPlanLoanMode } from '@cc/core';
+import { useT } from '@cc/web-i18n';
+import { Icon } from '@cc/web-ui/components/icons';
+import { Input } from '@cc/web-ui/components/ui/input';
+import { formatLoanMonthYear } from '../loans/LoansSection';
+
+export interface AllocPlanLoanRowProps {
+  loanId: string;
+  name: string;
+  mode: AllocPlanLoanMode;
+  value: string;
+  projectedEnd: string | null;
+  onChange: (next: string) => void;
+  onRemove: () => void;
+  inputRef?: (el: HTMLInputElement | null) => void;
+}
+
+export function AllocPlanLoanRow({
+  loanId,
+  name,
+  mode,
+  value,
+  projectedEnd,
+  onChange,
+  onRemove,
+  inputRef,
+}: AllocPlanLoanRowProps): JSX.Element {
+  const t = useT();
+
+  const meta =
+    mode === 'percent'
+      ? t('alloc.loanPctNote')
+      : projectedEnd
+        ? t('alloc.loanLineMeta', { end: formatLoanMonthYear(projectedEnd) })
+        : t('alloc.loanLineMetaNone');
+
+  return (
+    <div
+      data-testid={`alloc-plan-loan-${loanId}`}
+      className="flex items-center gap-3 px-4 py-2.5 min-h-14"
+    >
+      <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
+        <Icon name="house" size={18} />
+      </span>
+      <div className="flex-1 min-w-0 flex flex-col justify-center">
+        <span className="font-semibold text-sm text-foreground truncate">{name}</span>
+        <span className="text-xs text-muted-foreground truncate">{meta}</span>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        {mode === 'fixed' ? (
+          <Input
+            ref={inputRef}
+            data-testid={`alloc-plan-loan-amount-${loanId}`}
+            type="text"
+            inputMode="numeric"
+            aria-label={name}
+            placeholder="0"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-32 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
+          />
+        ) : (
+          <>
+            <Input
+              ref={inputRef}
+              data-testid={`alloc-plan-loan-pct-${loanId}`}
+              type="text"
+              inputMode="decimal"
+              aria-label={name}
+              placeholder="0"
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              className="w-20 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
+            />
+            <span className="text-sm text-muted-foreground">%</span>
+          </>
+        )}
+        <button
+          type="button"
+          data-testid={`alloc-plan-loan-remove-${loanId}`}
+          aria-label={t('transactions.delete')}
+          onClick={onRemove}
+          className="inline-flex items-center justify-center size-11 rounded-full text-muted-foreground hover:bg-muted bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
