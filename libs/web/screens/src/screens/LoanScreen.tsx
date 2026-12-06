@@ -91,9 +91,10 @@ export function LoanScreen(): JSX.Element {
   const coverShort = fund ? Math.max(0, fund.target - fund.have) : 0;
 
   const planner = plannerQuery.data;
-  const plannerResult = planner?.result ?? null;
+  const loanPlanEntry = planner?.loans.find((l) => l.id === loan.id) ?? null;
+  const plannerResult = loanPlanEntry?.result ?? null;
   const hasPlannerSetting = Boolean(
-    planner?.setting && plannerResult && plannerResult.monthlyAmount > 0,
+    loanPlanEntry?.planLine && plannerResult && plannerResult.monthlyAmount > 0,
   );
 
   const endDateLine =

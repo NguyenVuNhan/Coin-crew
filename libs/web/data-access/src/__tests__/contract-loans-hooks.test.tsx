@@ -125,12 +125,27 @@ const sampleLoanView: ContractLoanView = {
 };
 
 const samplePlannerRes: ContractLoanPlannerResponse = {
-  setting: { mode: 'fixed', amount: 35_000_000, percent: 0 },
-  alreadySaved: {},
   incomeEstimate: { amount: 50_000_000, months: ['2026-09', '2026-10', '2026-11'] },
   paydayDay: 1,
-  loans: [{ id: 'loan-1', name: 'HĐ chính', rateMicro: 9_500_000, principalLeft: 2_600_000_000 }],
-  result: null,
+  loans: [
+    {
+      id: 'loan-1',
+      name: 'HĐ chính',
+      rateMicro: 9_500_000,
+      principalLeft: 2_600_000_000,
+      planLine: {
+        planId: 'plan-1',
+        planName: 'Kế hoạch chính',
+        mode: 'fixed',
+        amount: 35_000_000,
+        bps: null,
+        perPayday: 35_000_000,
+      },
+      counted: { forDate: '2026-12-25', total: 0, transfers: [] },
+      typed: null,
+      result: null,
+    },
+  ],
 };
 
 afterEach(() => {
@@ -338,7 +353,9 @@ describe('contractLoans data hooks', () => {
   });
 
   it('GET planner returns the response; PUT invalidates LOANS_KEY and ALLOC_SUGGEST_KEY; saving fund invalidates allocation plans and suggest', async () => {
-    const plannerInput: ContractLoanPlannerInput = { mode: 'fixed', amount: 35_000_000 };
+    const plannerInput: ContractLoanPlannerInput = {
+      alreadySaved: { 'loan-1': { amount: 5_000_000, forDate: '2026-12-25' } },
+    };
     const fundView: ContractLoanFundView = {
       coverMonths: 12,
       stressMicro: 2_000_000,

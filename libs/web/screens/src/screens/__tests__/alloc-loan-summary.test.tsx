@@ -156,19 +156,12 @@ const paydayPlannedItem: PlannedItemView = {
 };
 
 const samplePlannerResponse: ContractLoanPlannerResponse = {
-  setting: {
-    mode: 'fixed',
-    amount: 35_000_000,
-    percent: 0,
-  },
-  alreadySaved: {},
   incomeEstimate: {
     amount: 58_400_000,
     months: ['2026-09', '2026-10', '2026-11'],
   },
   paydayDay: 26,
   loans: [],
-  result: null,
 };
 
 const sampleLoan: ContractLoanBase = {

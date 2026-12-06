@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loanState, type ContractLoanTerms, type LoanPaymentPart } from '../src/contractLoan';
 import {
+  loanLineAmount,
   paydaysBetween,
   planLoanMonthly,
   type AlreadySaved,
@@ -57,6 +58,38 @@ describe('paydaysBetween', () => {
     expect(dates).toHaveLength(12);
     expect(dates[0]).toBe('2026-12-26');
     expect(dates[dates.length - 1]).toBe('2027-11-26');
+  });
+});
+
+describe('loanLineAmount', () => {
+  it('returns fixed amount for fixed mode', () => {
+    expect(
+      loanLineAmount({ mode: 'fixed', amount: 35_000_000, bps: null }, 0),
+    ).toBe(35_000_000);
+  });
+
+  it('computes rounded percent of income from bps', () => {
+    expect(
+      loanLineAmount({ mode: 'percent', amount: null, bps: 3000 }, 40_000_000),
+    ).toBe(12_000_000);
+  });
+
+  it('returns 0 for percent mode with income 0', () => {
+    expect(
+      loanLineAmount({ mode: 'percent', amount: null, bps: 3000 }, 0),
+    ).toBe(0);
+  });
+
+  it('returns 0 for null amount and never returns negative', () => {
+    expect(
+      loanLineAmount({ mode: 'fixed', amount: null, bps: null }, 50_000_000),
+    ).toBe(0);
+    expect(
+      loanLineAmount({ mode: 'fixed', amount: -5_000_000, bps: null }, 50_000_000),
+    ).toBe(0);
+    expect(
+      loanLineAmount({ mode: 'percent', amount: null, bps: 3000 }, -10_000_000),
+    ).toBe(0);
   });
 });
 

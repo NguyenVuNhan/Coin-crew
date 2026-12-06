@@ -81,25 +81,35 @@ export function LoanPlannerScreen(): JSX.Element {
   const [hydrated, setHydrated] = useState(false);
   const [quickCalcOpen, setQuickCalcOpen] = useState(false);
 
+  const firstPlannerLoan = planner?.loans[0] ?? null;
+  const legacySetting: PlannerSetting | null = firstPlannerLoan?.planLine
+    ? {
+        mode: firstPlannerLoan.planLine.mode,
+        amount: firstPlannerLoan.planLine.amount ?? 0,
+        percent: Math.round((firstPlannerLoan.planLine.bps ?? 0) / 100),
+      }
+    : null;
+  const legacyResult: PlannerResult | null = firstPlannerLoan?.result ?? null;
+
   useEffect(() => {
     if (!planner) return;
     if (!hydrated || !dirtySetting) {
-      const nextMode: PlannerMode = planner.setting?.mode ?? 'fixed';
+      const nextMode: PlannerMode = legacySetting?.mode ?? 'fixed';
       setMode(nextMode);
       setAmountText(
-        planner.setting && planner.setting.amount > 0
-          ? formatVndDots(planner.setting.amount)
+        legacySetting && legacySetting.amount > 0
+          ? formatVndDots(legacySetting.amount)
           : '',
       );
       setPercentText(
-        planner.setting && planner.setting.percent > 0 ? String(planner.setting.percent) : '',
+        legacySetting && legacySetting.percent > 0 ? String(legacySetting.percent) : '',
       );
     }
     if (!hydrated || !dirtySaved) {
       const nextSaved: Record<string, string> = {};
-      for (const [loanId, entry] of Object.entries(planner.alreadySaved)) {
-        if (entry.amount > 0) {
-          nextSaved[loanId] = formatVndDots(entry.amount);
+      for (const l of planner.loans) {
+        if (l.typed && l.typed.amount > 0) {
+          nextSaved[l.id] = formatVndDots(l.typed.amount);
         }
       }
       setAlreadySavedText(nextSaved);
@@ -153,8 +163,8 @@ export function LoanPlannerScreen(): JSX.Element {
   const displayResult: PlannerResult | null = useMemo(() => {
     if (!planner) return null;
     const isDirty = dirtySetting || dirtySaved;
-    if (!isDirty) return planner.result;
-    if (!liveSetting || activeOwnerLoans.length === 0) return planner.result;
+    if (!isDirty) return legacyResult;
+    if (!liveSetting || activeOwnerLoans.length === 0) return legacyResult;
 
     const hasInput =
       liveSetting.mode === 'fixed' ? liveSetting.amount > 0 : liveSetting.percent > 0;
@@ -162,13 +172,13 @@ export function LoanPlannerScreen(): JSX.Element {
 
     const today = vnDate(new Date());
     const forDateByLoan = new Map<string, string>();
-    for (const lm of planner.result?.loans ?? []) {
+    for (const lm of legacyResult?.loans ?? []) {
       forDateByLoan.set(lm.loanId, lm.forDate);
     }
 
     const plannerLoans: PlannerLoan[] = activeOwnerLoans.map((loan) => {
       const raw = alreadySavedText[loan.id]?.trim() ?? '';
-      const serverEntry = planner.alreadySaved[loan.id] ?? null;
+      const serverEntry = planner.loans.find((l) => l.id === loan.id)?.typed ?? null;
       let saved: AlreadySaved | null = serverEntry;
       if (dirtySaved) {
         const parsed = raw === '' ? 0 : parseVnd(raw);
@@ -193,39 +203,11 @@ export function LoanPlannerScreen(): JSX.Element {
       setting: liveSetting,
       income: planner.incomeEstimate.amount,
     });
-  }, [planner, dirtySetting, dirtySaved, liveSetting, activeOwnerLoans, alreadySavedText]);
+  }, [planner, legacyResult, dirtySetting, dirtySaved, liveSetting, activeOwnerLoans, alreadySavedText]);
 
   const commitSetting = () => {
     if (!planner || !liveSetting || savePlanner.isPending) return;
-    if (liveSetting.mode === 'fixed') {
-      if (parsedAmount === null) return;
-      const unchanged =
-        planner.setting?.mode === 'fixed' && planner.setting.amount === parsedAmount;
-      if (unchanged) {
-        setDirtySetting(false);
-        return;
-      }
-      savePlanner.mutate(
-        { mode: 'fixed', amount: parsedAmount },
-        {
-          onSuccess: () => setDirtySetting(false),
-        },
-      );
-    } else {
-      if (parsedPercent === null) return;
-      const unchanged =
-        planner.setting?.mode === 'percent' && planner.setting.percent === parsedPercent;
-      if (unchanged) {
-        setDirtySetting(false);
-        return;
-      }
-      savePlanner.mutate(
-        { mode: 'percent', percent: parsedPercent },
-        {
-          onSuccess: () => setDirtySetting(false),
-        },
-      );
-    }
+    setDirtySetting(false);
   };
 
   const commitAlreadySaved = (loanId: string, forDate: string) => {
@@ -234,7 +216,7 @@ export function LoanPlannerScreen(): JSX.Element {
     const parsed = raw === '' ? 0 : parseVnd(raw);
     if (parsed === null || parsed < 0) return;
 
-    const existing = planner.alreadySaved[loanId];
+    const existing = planner.loans.find((l) => l.id === loanId)?.typed ?? null;
     const existingAmt = existing && existing.forDate === forDate ? existing.amount : 0;
     if (parsed === existingAmt) {
       setDirtySaved(false);

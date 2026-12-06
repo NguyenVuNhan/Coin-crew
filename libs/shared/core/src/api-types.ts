@@ -1591,6 +1591,7 @@ export type AllocLoanSummaryItem =
       amount: number;
       short: number;
       depositBefore: string;
+      noFund?: boolean;
     }
   | {
       kind: 'cover';
@@ -1602,7 +1603,14 @@ export type AllocLoanSummaryItem =
       stressMicro: number;
       rateMicro: number;
     }
-  | { kind: 'principal'; loanId: string; loanName: string; amount: number; short: number }
+  | {
+      kind: 'principal';
+      loanId: string;
+      loanName: string;
+      amount: number;
+      short: number;
+      noFund?: boolean;
+    }
   | { kind: 'assets'; amount: number };
 
 export interface AllocLoanSummary {
@@ -1618,6 +1626,7 @@ export interface SuggestRequest {
   sourceWalletId?: string;
   locks?: Record<string, number>;
   basis?: 'payday' | 'estimate';
+  paydayDate?: string;
 }
 
 export interface SuggestResponse extends Suggestion {
@@ -2037,19 +2046,42 @@ export interface ContractLoanPartDefaultsResponse {
   fee: ContractLoanPartDefault;
 }
 
-export interface ContractLoanPlannerResponse {
-  setting: PlannerSetting | null;
-  alreadySaved: Record<string, AlreadySaved>;
-  incomeEstimate: { amount: number; months: string[] };
-  paydayDay: number;
-  loans: { id: string; name: string; rateMicro: number; principalLeft: number }[];
+export interface CountedSavingTransfer {
+  plannedItemId: string;
+  transactionId: string;
+  date: string;
+  amount: number;
+}
+
+export interface ContractLoanPlannerLoanView {
+  id: string;
+  name: string;
+  rateMicro: number;
+  principalLeft: number;
+  planLine: {
+    planId: string;
+    planName: string;
+    mode: AllocPlanLoanMode;
+    amount: number | null;
+    bps: number | null;
+    perPayday: number;
+  } | null;
+  counted: {
+    forDate: string | null;
+    total: number;
+    transfers: CountedSavingTransfer[];
+  };
+  typed: AlreadySaved | null;
   result: PlannerResult | null;
 }
 
+export interface ContractLoanPlannerResponse {
+  incomeEstimate: { amount: number; months: string[] };
+  paydayDay: number;
+  loans: ContractLoanPlannerLoanView[];
+}
+
 export interface ContractLoanPlannerInput {
-  mode?: PlannerMode;
-  amount?: number;
-  percent?: number;
   alreadySaved?: Record<string, AlreadySaved | null>;
 }
 

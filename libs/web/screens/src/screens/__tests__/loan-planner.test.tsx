@@ -129,8 +129,6 @@ function makePlannerResponse(opts?: {
     : null;
 
   return {
-    setting,
-    alreadySaved,
     incomeEstimate: { amount: incomeAmount, months: ['2026-09', '2026-10', '2026-11'] },
     paydayDay,
     loans: [
@@ -139,9 +137,24 @@ function makePlannerResponse(opts?: {
         name: mainLoanBase.name,
         rateMicro: 95_000,
         principalLeft: mainLoanBase.state.principalLeft,
+        planLine: setting
+          ? {
+              planId: 'p-1',
+              planName: 'Kế hoạch chính',
+              mode: setting.mode,
+              amount: setting.mode === 'fixed' ? setting.amount : null,
+              bps: setting.mode === 'percent' ? setting.percent * 100 : null,
+              perPayday:
+                setting.mode === 'fixed'
+                  ? setting.amount
+                  : Math.round((incomeAmount * setting.percent) / 100),
+            }
+          : null,
+        counted: { forDate: mainLoanBase.state.nextInterestDate, total: 0, transfers: [] },
+        typed: alreadySaved[mainLoanBase.id] ?? null,
+        result,
       },
     ],
-    result,
   };
 }
 
@@ -181,12 +194,6 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
       'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
         const body = JSON.parse(String(init?.body ?? '{}')) as ContractLoanPlannerInput;
         putPayloads.push(body);
-        const nextSetting: PlannerSetting = {
-          mode: body.mode ?? current.setting?.mode ?? 'fixed',
-          amount: body.amount ?? current.setting?.amount ?? 0,
-          percent: body.percent ?? current.setting?.percent ?? 0,
-        };
-        current = makePlannerResponse({ setting: nextSetting, alreadySaved: current.alreadySaved });
         return Response.json(current);
       },
     });
@@ -272,7 +279,7 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     const user = userEvent.setup();
     const putPayloads: ContractLoanPlannerInput[] = [];
     let current = makePlannerResponse();
-    const expectedForDate = current.result!.loans[0]!.forDate;
+    const expectedForDate = current.loans[0]!.result!.loans[0]!.forDate;
 
     mockApi({
       'GET /api/me': () => Response.json(meOn),
@@ -281,14 +288,17 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
       'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
         const body = JSON.parse(String(init?.body ?? '{}')) as ContractLoanPlannerInput;
         putPayloads.push(body);
-        const nextSaved = { ...current.alreadySaved };
+        const nextSaved: Record<string, { amount: number; forDate: string }> = {};
+        if (current.loans[0]?.typed) {
+          nextSaved[mainLoanBase.id] = current.loans[0].typed;
+        }
         if (body.alreadySaved) {
           for (const [k, v] of Object.entries(body.alreadySaved)) {
             if (v === null) delete nextSaved[k];
             else nextSaved[k] = v;
           }
         }
-        current = makePlannerResponse({ setting: current.setting, alreadySaved: nextSaved });
+        current = makePlannerResponse({ alreadySaved: nextSaved });
         return Response.json(current);
       },
     });

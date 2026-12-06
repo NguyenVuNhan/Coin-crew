@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalAllocPlanDayTriggers,
+  personalAllocPlanLoans,
   personalAllocPlans,
   personalContractLoanFees,
   personalContractLoanFigures,
@@ -11,6 +12,8 @@ import {
   personalContractLoans,
   personalLoanFundSettings,
   personalLoanPlanner,
+  personalPlannedItems,
+  personalTransactions,
   personalWallets,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -19,16 +22,19 @@ import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import {
   coverTarget,
+  loanLineAmount,
   planLoanMonthly,
   rateOn,
   vnDate,
+  type AllocPlanLoanMode,
   type AlreadySaved,
   type ContractLoanFundView,
+  type ContractLoanPlannerLoanView,
   type ContractLoanPlannerResponse,
+  type CountedSavingTransfer,
   type LoanWithState,
   type PlannerLoan,
   type PlannerResult,
-  type PlannerSetting,
 } from '@cc/core';
 import { loadLoanPayments, toLoanBase } from './contractLoans';
 import { loadCachedWalletsSummary } from './wallets';
@@ -45,10 +51,27 @@ interface ActiveOwnerLoan {
   withState: LoanWithState;
 }
 
+export interface LoadedPlannerLoanPlanLine {
+  planId: string;
+  planName: string;
+  loanId: string;
+  mode: AllocPlanLoanMode;
+  amount: number | null;
+  bps: number | null;
+}
+
 export interface LoadedPlannerContext {
-  setting: PlannerSetting | null;
+  plan: { id: string; name: string } | null;
+  planLines: LoadedPlannerLoanPlanLine[];
+  planLineByLoanId: Map<string, LoadedPlannerLoanPlanLine>;
   plannerLoans: PlannerLoan[];
+  countedByLoanId: Map<
+    string,
+    { forDate: string | null; total: number; transfers: CountedSavingTransfer[] }
+  >;
+  typedByLoanId: Map<string, AlreadySaved | null>;
   paydayDay: number;
+  hasDayTrigger: boolean;
   incomeEstimate: { amount: number; months: string[] };
   fundByLoanId: Map<string, string>;
 }
@@ -230,53 +253,227 @@ async function loadActiveOwnerLoans(
   return out;
 }
 
+function parseLoanIntParts(
+  meta: string | null,
+): { totalParts: number; byLoanId: Map<string, number> } | null {
+  if (!meta) return null;
+  try {
+    const parsed = JSON.parse(meta) as { parts?: unknown };
+    if (!Array.isArray(parsed.parts)) return null;
+    const byLoanId = new Map<string, number>();
+    let totalParts = 0;
+    for (const raw of parsed.parts) {
+      if (!isPlainObject(raw)) continue;
+      totalParts += 1;
+      const lineId = typeof raw.lineId === 'string' ? raw.lineId : null;
+      const amt =
+        typeof raw.amount === 'number' && Number.isFinite(raw.amount)
+          ? Math.max(0, Math.round(raw.amount))
+          : 0;
+      if (lineId !== null && lineId.startsWith('loan-int:')) {
+        const loanId = lineId.slice('loan-int:'.length);
+        if (loanId.length > 0) {
+          byLoanId.set(loanId, (byLoanId.get(loanId) ?? 0) + amt);
+        }
+      }
+    }
+    return byLoanId.size > 0 ? { totalParts, byLoanId } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Loads planner setting, active unpaid own loans (with non-stale alreadySaved),
- * payday day-of-month, 3-month income average, and fund-wallet map.
- * Used by both planner routes and distribution suggestion (#123 Task 4).
+ * Loads the run/current plan's loan lines, active unpaid own loans (with counted + typed
+ * alreadySaved), payday day-of-month, 3-month income average, and fund-wallet map.
+ * Used by both planner routes and distribution suggestion (#123 §17).
+ *
+ * §13 cost: ~10 statements (planner row, 3-month income aggregate, plan + day trigger,
+ * plan loan lines, counted savings join, loans + 4 child tables); writes 0.
  */
 export async function loadPlannerContext(
   db: Db,
   userId: string,
   today: string,
+  planId?: string,
 ): Promise<LoadedPlannerContext> {
-  const [plannerRow, incomeEstimate, dayRow, ownerLoans] = await Promise.all([
-    db
-      .select()
-      .from(personalLoanPlanner)
-      .where(eq(personalLoanPlanner.userId, userId))
-      .get(),
-    loadIncomeEstimate(db, userId, today),
-    db
-      .select({ day: personalAllocPlanDayTriggers.day })
-      .from(personalAllocPlanDayTriggers)
-      .innerJoin(
-        personalAllocPlans,
-        and(
-          eq(personalAllocPlans.id, personalAllocPlanDayTriggers.planId),
-          eq(personalAllocPlans.userId, personalAllocPlanDayTriggers.userId),
-        ),
-      )
-      .where(
-        and(
-          eq(personalAllocPlanDayTriggers.userId, userId),
-          eq(personalAllocPlans.isCurrent, 1),
-        ),
-      )
-      .get(),
-    loadActiveOwnerLoans(db, userId, today),
-  ]);
+  const planWhere =
+    planId !== undefined
+      ? and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.id, planId))
+      : and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.isCurrent, 1));
 
-  const setting: PlannerSetting | null = null;
+  const [plannerRow, incomeEstimate, planRow, rawLoanLines, countedRows, ownerLoans] =
+    await Promise.all([
+      db
+        .select()
+        .from(personalLoanPlanner)
+        .where(eq(personalLoanPlanner.userId, userId))
+        .get(),
+      loadIncomeEstimate(db, userId, today),
+      db
+        .select({
+          id: personalAllocPlans.id,
+          name: personalAllocPlans.name,
+          day: personalAllocPlanDayTriggers.day,
+        })
+        .from(personalAllocPlans)
+        .leftJoin(
+          personalAllocPlanDayTriggers,
+          and(
+            eq(personalAllocPlanDayTriggers.planId, personalAllocPlans.id),
+            eq(personalAllocPlanDayTriggers.userId, personalAllocPlans.userId),
+          ),
+        )
+        .where(planWhere)
+        .get(),
+      planId !== undefined
+        ? db
+            .select({
+              planId: personalAllocPlanLoans.planId,
+              loanId: personalAllocPlanLoans.loanId,
+              mode: personalAllocPlanLoans.mode,
+              amount: personalAllocPlanLoans.amount,
+              bps: personalAllocPlanLoans.bps,
+            })
+            .from(personalAllocPlanLoans)
+            .where(
+              and(
+                eq(personalAllocPlanLoans.userId, userId),
+                eq(personalAllocPlanLoans.planId, planId),
+              ),
+            )
+            .orderBy(asc(personalAllocPlanLoans.sortOrder))
+            .all()
+        : db
+            .select({
+              planId: personalAllocPlanLoans.planId,
+              loanId: personalAllocPlanLoans.loanId,
+              mode: personalAllocPlanLoans.mode,
+              amount: personalAllocPlanLoans.amount,
+              bps: personalAllocPlanLoans.bps,
+            })
+            .from(personalAllocPlanLoans)
+            .innerJoin(
+              personalAllocPlans,
+              and(
+                eq(personalAllocPlans.id, personalAllocPlanLoans.planId),
+                eq(personalAllocPlans.userId, personalAllocPlanLoans.userId),
+              ),
+            )
+            .where(
+              and(
+                eq(personalAllocPlans.userId, userId),
+                eq(personalAllocPlans.isCurrent, 1),
+              ),
+            )
+            .orderBy(asc(personalAllocPlanLoans.sortOrder))
+            .all(),
+      db
+        .select({
+          plannedItemId: personalPlannedItems.id,
+          transactionId: personalTransactions.id,
+          dueOn: personalPlannedItems.dueOn,
+          txDate: personalTransactions.date,
+          txAmount: personalTransactions.amount,
+          meta: personalPlannedItems.meta,
+        })
+        .from(personalPlannedItems)
+        .innerJoin(
+          personalTransactions,
+          and(
+            eq(personalTransactions.id, personalPlannedItems.transactionId),
+            eq(personalTransactions.userId, personalPlannedItems.userId),
+          ),
+        )
+        .where(
+          and(
+            eq(personalPlannedItems.userId, userId),
+            eq(personalPlannedItems.kind, 'alloc_transfer'),
+            eq(personalPlannedItems.status, 'confirmed'),
+            isNotNull(personalPlannedItems.transactionId),
+            like(personalPlannedItems.meta, '%loan-int:%'),
+          ),
+        )
+        .orderBy(asc(personalPlannedItems.dueOn), asc(personalPlannedItems.id))
+        .all(),
+      loadActiveOwnerLoans(db, userId, today),
+    ]);
+
+  const plan = planRow ? { id: planRow.id, name: planRow.name } : null;
+  const planLines: LoadedPlannerLoanPlanLine[] = plan
+    ? rawLoanLines
+        .filter((l) => l.planId === plan.id)
+        .map((l) => ({
+          planId: plan.id,
+          planName: plan.name,
+          loanId: l.loanId,
+          mode: l.mode,
+          amount: l.amount,
+          bps: l.bps,
+        }))
+    : [];
+  const planLineByLoanId = new Map(planLines.map((l) => [l.loanId, l]));
+
+  const parsedCountedRows = countedRows
+    .map((row) => {
+      const parsed = parseLoanIntParts(row.meta);
+      return parsed ? { row, parsed } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const rawSaved = parseSavedJson(plannerRow?.savedJson);
   const plannerLoans: PlannerLoan[] = [];
+  const countedByLoanId = new Map<
+    string,
+    { forDate: string | null; total: number; transfers: CountedSavingTransfer[] }
+  >();
+  const typedByLoanId = new Map<string, AlreadySaved | null>();
   const fundByLoanId = new Map<string, string>();
 
   for (const l of ownerLoans) {
     if (l.withState.state.paidOff) continue;
+
+    const cutoff = l.withState.state.lastInterestDate ?? l.withState.terms.startDate;
+    const transfers: CountedSavingTransfer[] = [];
+    let countedTotal = 0;
+    for (const { row, parsed } of parsedCountedRows) {
+      const partAmount = parsed.byLoanId.get(l.row.id);
+      if (partAmount === undefined) continue;
+      if (row.dueOn <= cutoff) continue;
+      const txAmount = Math.max(0, Math.round(row.txAmount));
+      const amt = parsed.totalParts === 1 ? txAmount : Math.min(partAmount, txAmount);
+      if (amt <= 0) continue;
+      transfers.push({
+        plannedItemId: row.plannedItemId,
+        transactionId: row.transactionId,
+        date: row.txDate,
+        amount: amt,
+      });
+      countedTotal += amt;
+    }
+
+    const nextInterestDate = l.withState.state.nextInterestDate;
+    countedByLoanId.set(l.row.id, {
+      forDate: nextInterestDate,
+      total: countedTotal,
+      transfers,
+    });
+
     const saved = rawSaved[l.row.id];
-    const alreadySaved = saved !== undefined && saved.forDate > today ? saved : null;
+    const typed: AlreadySaved | null =
+      saved !== undefined && saved.forDate > today ? saved : null;
+    typedByLoanId.set(l.row.id, typed);
+
+    const typedForNext =
+      typed !== null && nextInterestDate !== null && typed.forDate === nextInterestDate
+        ? typed.amount
+        : 0;
+    const combinedSaved = countedTotal + typedForNext;
+    const alreadySaved: AlreadySaved | null =
+      nextInterestDate !== null && combinedSaved > 0
+        ? { forDate: nextInterestDate, amount: combinedSaved }
+        : null;
+
     plannerLoans.push({
       id: l.row.id,
       terms: l.withState.terms,
@@ -290,9 +487,14 @@ export async function loadPlannerContext(
   }
 
   return {
-    setting,
+    plan,
+    planLines,
+    planLineByLoanId,
     plannerLoans,
-    paydayDay: dayRow?.day ?? 1,
+    countedByLoanId,
+    typedByLoanId,
+    paydayDay: planRow?.day ?? 1,
+    hasDayTrigger: planRow?.day !== null && planRow?.day !== undefined,
     incomeEstimate,
     fundByLoanId,
   };
@@ -302,41 +504,58 @@ function buildPlannerResponse(
   ctx: LoadedPlannerContext,
   today: string,
 ): ContractLoanPlannerResponse {
-  const alreadySaved: Record<string, AlreadySaved> = {};
-  for (const l of ctx.plannerLoans) {
-    if (l.alreadySaved !== null) {
-      alreadySaved[l.id] = l.alreadySaved;
-    }
-  }
+  const loans: ContractLoanPlannerLoanView[] = ctx.plannerLoans.map((l) => {
+    const line = ctx.planLineByLoanId.get(l.id) ?? null;
+    const perPayday = line !== null ? loanLineAmount(line, ctx.incomeEstimate.amount) : 0;
+    const planLine =
+      line !== null
+        ? {
+            planId: line.planId,
+            planName: line.planName,
+            mode: line.mode,
+            amount: line.amount,
+            bps: line.bps,
+            perPayday,
+          }
+        : null;
 
-  const loans = ctx.plannerLoans.map((l) => ({
-    id: l.id,
-    name: l.name,
-    rateMicro: rateOn(l.terms.rates, today),
-    principalLeft: l.state.principalLeft,
-  }));
-
-  let result: PlannerResult | null = null;
-  if (ctx.setting !== null && ctx.plannerLoans.length > 0) {
-    const computed = planLoanMonthly({
-      loans: ctx.plannerLoans,
-      today,
-      paydayDay: ctx.paydayDay,
-      setting: ctx.setting,
-      income: ctx.incomeEstimate.amount,
-    });
-    if (computed.loans.length > 0) {
-      result = computed;
+    let result: PlannerResult | null = null;
+    if (planLine !== null && perPayday > 0) {
+      const computed = planLoanMonthly({
+        loans: [l],
+        today,
+        paydayDay: ctx.paydayDay,
+        setting: { mode: 'fixed', amount: perPayday, percent: 0 },
+        income: ctx.incomeEstimate.amount,
+      });
+      if (computed.loans.length > 0) {
+        result = computed;
+      }
     }
-  }
+
+    const counted = ctx.countedByLoanId.get(l.id) ?? {
+      forDate: l.state.nextInterestDate,
+      total: 0,
+      transfers: [],
+    };
+    const typed = ctx.typedByLoanId.get(l.id) ?? null;
+
+    return {
+      id: l.id,
+      name: l.name,
+      rateMicro: rateOn(l.terms.rates, today),
+      principalLeft: l.state.principalLeft,
+      planLine,
+      counted,
+      typed,
+      result,
+    };
+  });
 
   return {
-    setting: ctx.setting,
-    alreadySaved,
     incomeEstimate: ctx.incomeEstimate,
     paydayDay: ctx.paydayDay,
     loans,
-    result,
   };
 }
 
@@ -460,7 +679,7 @@ async function buildFundView(
 export function contractLoanPlannerRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // §13 cost: ~8 statements (planner row, 3-month income aggregate, day trigger, loans + 4 child tables); writes 0.
+  // §13 cost: ~10 statements (planner row, 3-month income aggregate, plan + day trigger, plan loan lines, counted savings join, loans + 4 child tables); writes 0.
   app.get('/me/personal/loans/planner', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
@@ -469,7 +688,7 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
     return c.json(buildPlannerResponse(ctx, today), 200);
   });
 
-  // §13 cost: ~11 statements (read planner row + optional loan ownership check + 1 upsert + loadPlannerContext); writes 1 row.
+  // §13 cost: ~13 statements (read planner row + optional loan ownership check + 1 upsert + loadPlannerContext); writes 1 row.
   app.put('/me/personal/loans/planner', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const body = await parseJson<unknown>(c);

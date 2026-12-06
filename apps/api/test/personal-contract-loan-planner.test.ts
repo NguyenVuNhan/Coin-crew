@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
+  AcceptResponse,
   AllocPlanInput,
   AllocPlanResponse,
   AllocPlansResponse,
@@ -118,6 +119,53 @@ async function addTx(sid: string, body: Record<string, unknown>) {
   return res;
 }
 
+async function acceptAndConfirmTransfer(
+  sid: string,
+  opts: {
+    date: string;
+    planId: string;
+    sourceWalletId: string;
+    toWalletId: string;
+    amount: number;
+    parts: { kindId: string | null; amount: number; lineId?: string; reason?: string }[];
+    confirm?: boolean;
+    skip?: boolean;
+  },
+): Promise<{ plannedItemId: string; transactionId: string | null }> {
+  setVnDate(opts.date);
+  const acceptRes = await postJson('/api/me/personal/allocation/accept', sid, {
+    amount: opts.amount,
+    planId: opts.planId,
+    sourceWalletId: opts.sourceWalletId,
+    lines: [
+      {
+        walletId: opts.toWalletId,
+        amount: opts.amount,
+        parts: opts.parts,
+      },
+    ],
+  });
+  expect(acceptRes.status).toBe(200);
+  const accepted = await json<AcceptResponse>(acceptRes);
+  expect(accepted.items).toHaveLength(1);
+  const plannedItemId = accepted.items[0]!.id;
+
+  if (opts.skip) {
+    const skipRes = await postJson(`/api/me/personal/planned/${plannedItemId}/skip`, sid, {});
+    expect(skipRes.status).toBe(200);
+    return { plannedItemId, transactionId: null };
+  }
+
+  if (opts.confirm === false) {
+    return { plannedItemId, transactionId: null };
+  }
+
+  const confirmRes = await postJson(`/api/me/personal/planned/${plannedItemId}/confirm`, sid, {});
+  expect(confirmRes.status).toBe(200);
+  const confirmed = await json<{ transactionId: string | null }>(confirmRes);
+  return { plannedItemId, transactionId: confirmed.transactionId };
+}
+
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -125,6 +173,7 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_recurring_rule_tags').run();
   await env.DB.prepare('DELETE FROM personal_recurring_rules').run();
   await env.DB.prepare('DELETE FROM personal_wallet_rates').run();
+  await env.DB.prepare('DELETE FROM personal_alloc_plan_loans').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_day_triggers').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_services').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
@@ -154,8 +203,8 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM user_personal_settings').run();
 });
 
-describe('personal contract loan planner v2, cover and #122 hook', () => {
-  it('GET before any PUT returns setting: null and result: null', async () => {
+describe('personal contract loan planner v3, counted savings, cover and #122 hook', () => {
+  it('GET: loan not in the current plan -> planLine null, result null', async () => {
     setVnDate('2026-12-02');
     const { sid } = await setupUser('u-lp-empty', 'Owner');
     const wHouse = await createWallet(sid, { name: 'Quỹ nhà' });
@@ -165,64 +214,84 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     expect(res.status).toBe(200);
     const body = await json<ContractLoanPlannerResponse>(res);
 
-    expect(body.setting).toBeNull();
-    expect(body.result).toBeNull();
-    expect(body.alreadySaved).toEqual({});
     expect(body.incomeEstimate).toEqual({ amount: 0, months: [] });
     expect(body.paydayDay).toBe(1);
-    expect(body.loans).toEqual([
-      {
-        id: loan.id,
-        name: loan.name,
-        rateMicro: 95_000,
-        principalLeft: 2_000_000_000,
-      },
-    ]);
+    expect(body.loans).toHaveLength(1);
+    expect(body.loans[0]).toEqual({
+      id: loan.id,
+      name: loan.name,
+      rateMicro: 95_000,
+      principalLeft: 2_000_000_000,
+      planLine: null,
+      counted: { forDate: '2026-12-15', total: 0, transfers: [] },
+      typed: null,
+      result: null,
+    });
   });
 
-  it('PUT fixed 35.000.000 computes interestSaving > 0 and persists setting', async () => {
+  it('GET: fixed line -> planLine.perPayday = amount and result.loans[0].loanId = loan', async () => {
     setVnDate('2026-12-02');
     const { sid } = await setupUser('u-lp-fixed', 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 100_000_000 });
     const wHouse = await createWallet(sid, { name: 'Quỹ nhà' });
+    const kEtf = await createKind(sid, 'ETF');
     const loan = await createLoan(sid, { fundWalletId: wHouse });
 
-    const putRes = await postJson(
-      '/api/me/personal/loans/planner',
-      sid,
-      { mode: 'fixed', amount: 35_000_000 },
-      'PUT',
-    );
-    expect(putRes.status).toBe(200);
-    const body = await json<ContractLoanPlannerResponse>(putRes);
+    const plan = await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'fixed', amount: 35_000_000 }],
+    });
 
-    expect(body.setting).toEqual({ mode: 'fixed', amount: 35_000_000, percent: 0 });
-    expect(body.result).not.toBeNull();
-    expect(body.result!.monthlyAmount).toBe(35_000_000);
-    expect(body.result!.loans).toHaveLength(1);
-    expect(body.result!.loans[0]!.loanId).toBe(loan.id);
-    expect(body.result!.loans[0]!.interestSaving).toBeGreaterThan(0);
-    expect(body.result!.loans[0]!.principal).toBeGreaterThan(0);
-
-    // Persisted on subsequent GET
     const getRes = await call('/api/me/personal/loans/planner', as(sid));
     expect(getRes.status).toBe(200);
-    const getBody = await json<ContractLoanPlannerResponse>(getRes);
-    expect(getBody.setting).toEqual({ mode: 'fixed', amount: 35_000_000, percent: 0 });
-    expect(getBody.result!.monthlyAmount).toBe(35_000_000);
+    const body = await json<ContractLoanPlannerResponse>(getRes);
+
+    expect(body.paydayDay).toBe(5);
+    expect(body.loans).toHaveLength(1);
+    const lv = body.loans[0]!;
+    expect(lv.planLine).toEqual({
+      planId: plan.id,
+      planName: 'Kế hoạch chính',
+      mode: 'fixed',
+      amount: 35_000_000,
+      bps: null,
+      perPayday: 35_000_000,
+    });
+    expect(lv.result).not.toBeNull();
+    expect(lv.result!.monthlyAmount).toBe(35_000_000);
+    expect(lv.result!.loans).toHaveLength(1);
+    expect(lv.result!.loans[0]!.loanId).toBe(loan.id);
+    expect(lv.result!.loans[0]!.interestSaving).toBeGreaterThan(0);
+    expect(lv.result!.loans[0]!.principal).toBeGreaterThan(0);
   });
 
-  it('PUT percent 30 uses 3-month income average (excluding transfers, excluded, incomplete month) and skips empty months', async () => {
+  it('GET: percent line uses incomeEstimate.amount (3-month average excluding transfers, excluded, incomplete month)', async () => {
     setVnDate('2026-12-02');
     const userId = 'u-lp-percent';
     const { sid } = await setupUser(userId, 'Owner');
     const wMain = await createWallet(sid, { name: 'Bank', startAmount: 100_000_000 });
     const wHouse = await createWallet(sid, { name: 'Quỹ nhà' });
-    await createLoan(sid, { fundWalletId: wHouse });
+    const kEtf = await createKind(sid, 'ETF');
+    const loan = await createLoan(sid, { fundWalletId: wHouse });
+
+    const plan = await createPlan(sid, {
+      name: 'Kế hoạch %',
+      trigger: { walletId: wMain, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'percent', bps: 3000 }],
+    });
+
+    // Without income history -> perPayday 0 and result null
+    const emptyBody = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    expect(emptyBody.loans[0]!.planLine?.perPayday).toBe(0);
+    expect(emptyBody.loans[0]!.result).toBeNull();
 
     const incomeCat = `${userId}:salary`;
-
-    // 2 complete months with income in the 3-month window (2026-09, 2026-10, 2026-11):
-    // 2026-09 = 80M, 2026-10 = no data (skipped), 2026-11 = 100M -> avg = 90M
+    // 2026-09 = 80M, 2026-10 = empty (skipped), 2026-11 = 100M -> avg = 90M
     await addTx(sid, {
       type: 'income',
       walletId: wMain,
@@ -237,8 +306,7 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       categoryId: incomeCat,
       date: '2026-11-05',
     });
-
-    // Older than 3 complete months (2026-08) -> ignored
+    // Older than 3 complete months -> ignored
     await addTx(sid, {
       type: 'income',
       walletId: wMain,
@@ -246,7 +314,6 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       categoryId: incomeCat,
       date: '2026-08-05',
     });
-
     // Transfer in window -> ignored
     await addTx(sid, {
       type: 'transfer',
@@ -255,8 +322,7 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       amountSent: 20_000_000,
       date: '2026-10-10',
     });
-
-    // Excluded income in window -> ignored
+    // Excluded income -> ignored
     await addTx(sid, {
       type: 'income',
       walletId: wMain,
@@ -265,8 +331,7 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       date: '2026-10-12',
       excludeFromReports: true,
     });
-
-    // Current incomplete month (2026-12) -> ignored
+    // Incomplete current month -> ignored
     await addTx(sid, {
       type: 'income',
       walletId: wMain,
@@ -275,43 +340,304 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       date: '2026-12-01',
     });
 
-    const putRes = await postJson(
-      '/api/me/personal/loans/planner',
-      sid,
-      { mode: 'percent', percent: 30 },
-      'PUT',
-    );
-    expect(putRes.status).toBe(200);
-    const body = await json<ContractLoanPlannerResponse>(putRes);
+    const getRes = await call('/api/me/personal/loans/planner', as(sid));
+    expect(getRes.status).toBe(200);
+    const body = await json<ContractLoanPlannerResponse>(getRes);
 
     expect(body.incomeEstimate).toEqual({
       amount: 90_000_000,
       months: ['2026-09', '2026-11'],
     });
-    expect(body.setting).toEqual({ mode: 'percent', amount: 0, percent: 30 });
-    expect(body.result).not.toBeNull();
-    expect(body.result!.monthlyAmount).toBe(Math.round(90_000_000 * 0.3));
+    const lv = body.loans[0]!;
+    expect(lv.planLine).toEqual({
+      planId: plan.id,
+      planName: 'Kế hoạch %',
+      mode: 'percent',
+      amount: null,
+      bps: 3000,
+      perPayday: 27_000_000,
+    });
+    expect(lv.result).not.toBeNull();
+    expect(lv.result!.monthlyAmount).toBe(27_000_000);
   });
 
-  it('rejects invalid planner inputs with 422 (percent > 100, negative amount, bad mode)', async () => {
-    setVnDate('2026-12-02');
-    const { sid } = await setupUser('u-lp-val', 'Owner');
+  it('counted: sums confirmed loan-int transfers after lastInterestDate; ignores before lastInterestDate, waiting, and skipped', async () => {
+    setVnDate('2026-06-05');
+    const { sid } = await setupUser('u-lp-counted', 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 200_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà' });
+    const kEtf = await createKind(sid, 'ETF');
 
-    expect(
-      (await postJson('/api/me/personal/loans/planner', sid, { mode: 'percent', percent: 101 }, 'PUT'))
-        .status,
-    ).toBe(422);
-    expect(
-      (await postJson('/api/me/personal/loans/planner', sid, { mode: 'percent', percent: -1 }, 'PUT'))
-        .status,
-    ).toBe(422);
-    expect(
-      (await postJson('/api/me/personal/loans/planner', sid, { mode: 'fixed', amount: -500 }, 'PUT'))
-        .status,
-    ).toBe(422);
-    expect(
-      (await postJson('/api/me/personal/loans/planner', sid, { mode: 'bogus' }, 'PUT')).status,
-    ).toBe(422);
+    const loan = await createLoan(sid, {
+      startDate: '2024-12-25',
+      endDate: '2035-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      rates: [{ fromDate: '2024-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      fundWalletId: wHouse,
+    });
+    const plan = await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'fixed', amount: 35_000_000 }],
+    });
+
+    // Confirmed BEFORE lastInterestDate (2025-12-25) -> ignored
+    await acceptAndConfirmTransfer(sid, {
+      date: '2025-11-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 10_000_000,
+      parts: [{ kindId: null, amount: 10_000_000, lineId: `loan-int:${loan.id}` }],
+    });
+
+    // Two confirmed AFTER lastInterestDate (2025-12-25) -> summed
+    const t1 = await acceptAndConfirmTransfer(sid, {
+      date: '2026-02-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 15_000_000,
+      parts: [{ kindId: null, amount: 15_000_000, lineId: `loan-int:${loan.id}` }],
+    });
+    const t2 = await acceptAndConfirmTransfer(sid, {
+      date: '2026-03-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 16_000_000,
+      parts: [{ kindId: null, amount: 16_000_000, lineId: `loan-int:${loan.id}` }],
+    });
+
+    // Waiting (unconfirmed) -> ignored
+    await acceptAndConfirmTransfer(sid, {
+      date: '2026-04-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 12_000_000,
+      parts: [{ kindId: null, amount: 12_000_000, lineId: `loan-int:${loan.id}` }],
+      confirm: false,
+    });
+
+    // Skipped -> ignored
+    await acceptAndConfirmTransfer(sid, {
+      date: '2026-05-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 14_000_000,
+      parts: [{ kindId: null, amount: 14_000_000, lineId: `loan-int:${loan.id}` }],
+      skip: true,
+    });
+
+    setVnDate('2026-06-05');
+    const body = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    const lv = body.loans[0]!;
+    expect(lv.counted.forDate).toBe('2026-12-25');
+    expect(lv.counted.total).toBe(31_000_000);
+    expect(lv.counted.transfers).toEqual([
+      {
+        plannedItemId: t1.plannedItemId,
+        transactionId: t1.transactionId!,
+        date: '2026-02-05',
+        amount: 15_000_000,
+      },
+      {
+        plannedItemId: t2.plannedItemId,
+        transactionId: t2.transactionId!,
+        date: '2026-03-05',
+        amount: 16_000_000,
+      },
+    ]);
+  });
+
+  it('counted: merged transfer caps by part and tx amount; editing tx updates count; deleting tx drops it', async () => {
+    setVnDate('2026-06-05');
+    const { sid } = await setupUser('u-lp-merged', 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 200_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà' });
+    const kEtf = await createKind(sid, 'ETF');
+
+    const loan = await createLoan(sid, {
+      startDate: '2025-12-25',
+      endDate: '2035-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      fundWalletId: wHouse,
+    });
+    const plan = await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'fixed', amount: 35_000_000 }],
+    });
+
+    // Merged transfer: loan-int 3M + loan-prin 20M = 23M
+    const merged = await acceptAndConfirmTransfer(sid, {
+      date: '2026-03-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 23_000_000,
+      parts: [
+        { kindId: null, amount: 3_000_000, lineId: `loan-int:${loan.id}` },
+        { kindId: null, amount: 20_000_000, lineId: `loan-prin:${loan.id}` },
+      ],
+    });
+    expect(merged.transactionId).not.toBeNull();
+
+    setVnDate('2026-06-05');
+    const initial = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    expect(initial.loans[0]!.counted.total).toBe(3_000_000);
+    expect(initial.loans[0]!.counted.transfers).toHaveLength(1);
+    expect(initial.loans[0]!.counted.transfers[0]!.amount).toBe(3_000_000);
+
+    // Edit transaction down to 2M -> counts 2M
+    const patchRes = await postJson(
+      `/api/me/personal/transactions/${merged.transactionId}`,
+      sid,
+      {
+        type: 'transfer',
+        fromWalletId: wSalary,
+        toWalletId: wHouse,
+        amountSent: 2_000_000,
+        date: '2026-03-05',
+      },
+      'PATCH',
+    );
+    expect(patchRes.status).toBe(200);
+
+    const afterEdit = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    expect(afterEdit.loans[0]!.counted.total).toBe(2_000_000);
+    expect(afterEdit.loans[0]!.counted.transfers[0]!.amount).toBe(2_000_000);
+
+    // Delete transaction -> drops it
+    const delRes = await call(`/api/me/personal/transactions/${merged.transactionId}`, {
+      method: 'DELETE',
+      ...as(sid),
+    });
+    expect(delRes.status).toBe(200);
+
+    const afterDel = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    expect(afterDel.loans[0]!.counted.total).toBe(0);
+    expect(afterDel.loans[0]!.counted.transfers).toEqual([]);
+  });
+
+  it('alreadySaved passed to engine = counted.total + typed.amount when typed.forDate equals nextInterestDate', async () => {
+    setVnDate('2026-06-05');
+    const { sid } = await setupUser('u-lp-combined', 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 300_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà' });
+    const kEtf = await createKind(sid, 'ETF');
+
+    const loan = await createLoan(sid, {
+      startDate: '2025-12-25',
+      endDate: '2035-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+      fundWalletId: wHouse,
+    });
+    const plan = await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [{ loanId: loan.id, mode: 'fixed', amount: 35_000_000 }],
+    });
+
+    // Baseline saving with 0 saved
+    const baseBody = await json<ContractLoanPlannerResponse>(
+      await call('/api/me/personal/loans/planner', as(sid)),
+    );
+    const baseSaving = baseBody.loans[0]!.result!.loans[0]!.interestSaving;
+    const billEst = baseBody.loans[0]!.result!.loans[0]!.billEstimate;
+    expect(baseSaving).toBeGreaterThan(0);
+
+    // Counted transfer of 100M
+    await acceptAndConfirmTransfer(sid, {
+      date: '2026-05-05',
+      planId: plan.id,
+      sourceWalletId: wSalary,
+      toWalletId: wHouse,
+      amount: 100_000_000,
+      parts: [{ kindId: null, amount: 100_000_000, lineId: `loan-int:${loan.id}` }],
+    });
+
+    setVnDate('2026-06-05');
+    // Typed amount of remaining bill so counted + typed >= billEst -> interestSaving drops to 0
+    const typedAmt = Math.max(1_000_000, billEst - 100_000_000 + 5_000_000);
+    const putRes = await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      {
+        alreadySaved: {
+          [loan.id]: { amount: typedAmt, forDate: '2026-12-25' },
+        },
+      },
+      'PUT',
+    );
+    expect(putRes.status).toBe(200);
+    const combined = await json<ContractLoanPlannerResponse>(putRes);
+    const lv = combined.loans[0]!;
+    expect(lv.counted.total).toBe(100_000_000);
+    expect(lv.typed).toEqual({ amount: typedAmt, forDate: '2026-12-25' });
+    expect(lv.result!.loans[0]!.interestSaving).toBe(0);
+    expect(lv.result!.loans[0]!.principal).toBe(35_000_000);
+
+    // If typed.forDate does NOT match nextInterestDate, only counted.total is passed to the engine
+    const mismatchRes = await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      {
+        alreadySaved: {
+          [loan.id]: { amount: typedAmt, forDate: '2027-12-25' },
+        },
+      },
+      'PUT',
+    );
+    expect(mismatchRes.status).toBe(200);
+    const mismatch = await json<ContractLoanPlannerResponse>(mismatchRes);
+    const savingWithCountedOnly = mismatch.loans[0]!.result!.loans[0]!.interestSaving;
+    expect(savingWithCountedOnly).toBeGreaterThan(0);
+    expect(savingWithCountedOnly).toBeLessThan(baseSaving);
+  });
+
+  it('PUT accepts only alreadySaved; mode/amount/percent are ignored', async () => {
+    setVnDate('2026-06-01');
+    const { sid } = await setupUser('u-lp-put-only', 'Owner');
+    const loan = await createLoan(sid, {
+      startDate: '2025-12-25',
+      endDate: '2035-12-25',
+      interest: { kind: 'yearly', mmdd: '12-25' },
+      rates: [{ fromDate: '2025-12-25', partAMicro: 70_000, partBMicro: 25_000 }],
+    });
+
+    // Sending bogus mode/amount/percent does NOT fail validation and does NOT affect planLine/result
+    const putRes = await postJson(
+      '/api/me/personal/loans/planner',
+      sid,
+      {
+        mode: 'bogus',
+        amount: -999,
+        percent: 999,
+        alreadySaved: { [loan.id]: { amount: 12_000_000, forDate: '2026-12-25' } },
+      },
+      'PUT',
+    );
+    expect(putRes.status).toBe(200);
+    const body = await json<ContractLoanPlannerResponse>(putRes);
+    expect(body.loans[0]!.planLine).toBeNull();
+    expect(body.loans[0]!.result).toBeNull();
+    expect(body.loans[0]!.typed).toEqual({ amount: 12_000_000, forDate: '2026-12-25' });
   });
 
   it('validates alreadySaved ownership (404 for another user loan), drops stale forDate, and clears with null', async () => {
@@ -332,8 +658,6 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       '/api/me/personal/loans/planner',
       owner.sid,
       {
-        mode: 'fixed',
-        amount: 35_000_000,
         alreadySaved: { [otherLoan.id]: { amount: 10_000_000, forDate: '2026-12-25' } },
       },
       'PUT',
@@ -345,24 +669,20 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       '/api/me/personal/loans/planner',
       owner.sid,
       {
-        mode: 'fixed',
-        amount: 35_000_000,
         alreadySaved: { [ownerLoan.id]: { amount: 50_000_000, forDate: '2026-12-25' } },
       },
       'PUT',
     );
     expect(okRes.status).toBe(200);
     const okBody = await json<ContractLoanPlannerResponse>(okRes);
-    expect(okBody.alreadySaved).toEqual({
-      [ownerLoan.id]: { amount: 50_000_000, forDate: '2026-12-25' },
-    });
+    expect(okBody.loans[0]!.typed).toEqual({ amount: 50_000_000, forDate: '2026-12-25' });
 
     // When time moves past forDate (2026-12-26), stale alreadySaved is not returned
     setVnDate('2026-12-26');
     const staleRes = await call('/api/me/personal/loans/planner', as(owner.sid));
     expect(staleRes.status).toBe(200);
     const staleBody = await json<ContractLoanPlannerResponse>(staleRes);
-    expect(staleBody.alreadySaved).toEqual({});
+    expect(staleBody.loans[0]!.typed).toBeNull();
 
     // Back to before forDate: clearing with null removes it
     setVnDate('2026-06-01');
@@ -374,7 +694,7 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     );
     expect(clearRes.status).toBe(200);
     const clearBody = await json<ContractLoanPlannerResponse>(clearRes);
-    expect(clearBody.alreadySaved).toEqual({});
+    expect(clearBody.loans[0]!.typed).toBeNull();
   });
 
   it("wife's loan (paid_by other) is absent from planner loans and cover", async () => {
@@ -394,22 +714,10 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     expect(fundOnlyOther.cover).toBe(0);
     expect(fundOnlyOther.target).toBe(0);
 
-    const plannerOnlyOther = await json<ContractLoanPlannerResponse>(
-      await postJson(
-        '/api/me/personal/loans/planner',
-        sid,
-        { mode: 'fixed', amount: 35_000_000 },
-        'PUT',
-      ),
-    );
-    expect(plannerOnlyOther.loans).toEqual([]);
-    expect(plannerOnlyOther.result).toBeNull();
-
     const getOnlyOther = await json<ContractLoanPlannerResponse>(
       await call('/api/me/personal/loans/planner', as(sid)),
     );
     expect(getOnlyOther.loans).toEqual([]);
-    expect(getOnlyOther.result).toBeNull();
 
     const ownerLoan = await createLoan(sid, {
       name: 'HĐ chính',
@@ -445,12 +753,6 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     const other = await setupUser('u-lp-iso-2', 'Other');
     const wHouse = await createWallet(owner.sid, { name: 'Quỹ nhà' });
     await createLoan(owner.sid, { fundWalletId: wHouse });
-    await postJson(
-      '/api/me/personal/loans/planner',
-      owner.sid,
-      { mode: 'fixed', amount: 35_000_000 },
-      'PUT',
-    );
 
     // Second account cannot read or update owner's fund settings -> 404
     expect(
@@ -471,10 +773,7 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     const otherPlanner = await json<ContractLoanPlannerResponse>(
       await call('/api/me/personal/loans/planner', as(other.sid)),
     );
-    expect(otherPlanner.setting).toBeNull();
-    expect(otherPlanner.result).toBeNull();
     expect(otherPlanner.loans).toEqual([]);
-    expect(otherPlanner.alreadySaved).toEqual({});
     expect(otherPlanner.incomeEstimate).toEqual({ amount: 0, months: [] });
 
     // Switch off -> 403 on planner and fund routes
@@ -485,7 +784,7 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
         await postJson(
           '/api/me/personal/loans/planner',
           owner.sid,
-          { mode: 'fixed', amount: 10_000_000 },
+          { alreadySaved: {} },
           'PUT',
         )
       ).status,
@@ -511,8 +810,18 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
     const { sid } = await setupUser(userId, 'Owner');
     const wMain = await createWallet(sid, { name: 'Bank', startAmount: 100_000_000 });
     const wHouse = await createWallet(sid, { name: 'Quỹ nhà', startAmount: 50_000_000 });
-    await createLoan(sid, { name: 'HĐ 1', fundWalletId: wHouse });
-    await createLoan(sid, { name: 'HĐ 2', fundWalletId: wHouse });
+    const kEtf = await createKind(sid, 'ETF');
+    const l1 = await createLoan(sid, { name: 'HĐ 1', fundWalletId: wHouse });
+    const l2 = await createLoan(sid, { name: 'HĐ 2', fundWalletId: wHouse });
+    await createPlan(sid, {
+      name: 'Kế hoạch chính',
+      trigger: { walletId: wMain, dayOfMonth: 5 },
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      loans: [
+        { loanId: l1.id, mode: 'fixed', amount: 25_000_000 },
+        { loanId: l2.id, mode: 'percent', bps: 1500 },
+      ],
+    });
     await addTx(sid, {
       type: 'income',
       walletId: wMain,
@@ -532,7 +841,9 @@ describe('personal contract loan planner v2, cover and #122 hook', () => {
       {
         method: 'PUT',
         headers: { Cookie: `sid=${sid}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'fixed', amount: 35_000_000 }),
+        body: JSON.stringify({
+          alreadySaved: { [l1.id]: { amount: 5_000_000, forDate: '2026-12-15' } },
+        }),
       },
       putProbe.env,
     );

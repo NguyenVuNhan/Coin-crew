@@ -131,6 +131,19 @@ function computeMonthlyAmount(setting: PlannerSetting, income: number): number {
   return Math.max(0, Math.round((Math.max(0, income) * pct) / 100));
 }
 
+/** Per-payday VND budget for a plan loan line (fixed ₫ or bps of income); never negative. */
+export function loanLineAmount(
+  line: { mode: 'fixed' | 'percent'; amount: number | null; bps: number | null },
+  income: number,
+): number {
+  if (line.mode === 'fixed') {
+    return Math.max(0, Math.round(line.amount ?? 0));
+  }
+  const inc = Math.max(0, income);
+  const bps = Math.max(0, line.bps ?? 0);
+  return Math.max(0, Math.round((inc * bps) / 10_000));
+}
+
 function isInGrace(t: ContractLoanTerms, dates: string[], idx: number): boolean {
   const isLast = idx === dates.length - 1;
   return !isLast && t.graceEnd !== null && dates[idx]! < t.graceEnd;

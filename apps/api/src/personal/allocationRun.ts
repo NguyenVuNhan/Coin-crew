@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -13,7 +13,6 @@ import {
   personalAssets,
   personalCategories,
   personalCategoryVisibility,
-  personalContractLoans,
   personalLoanFundSettings,
   personalPlannedItems,
   personalRecurringRules,
@@ -32,6 +31,7 @@ import {
   buildSuggestion,
   heldByKindAndWallet,
   isCategoryVisibleIn,
+  loanLineAmount,
   nextDueDate,
   nextOccurrenceAfter,
   occurrencesBetween,
@@ -73,7 +73,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
-import { parseJson } from './validate';
+import { parseJson, requireDate } from './validate';
 import { loadLoanFundOverrides, loadPlannerContext } from './contractLoanPlanner';
 
 interface AllocWalletRow {
@@ -107,7 +107,7 @@ function estimateMonthlyPaydaysLeft(today: string, dueDate: string): number {
 export async function loadPlanViews(
   db: Db,
   userId: string,
-  only: { planId?: string; currentOnly?: boolean } = {},
+  only: { planId?: string; currentOnly?: boolean; outOwnLoan?: { value: boolean } } = {},
 ): Promise<AllocPlanView[]> {
   const planWhere =
     only.planId !== undefined
@@ -129,6 +129,11 @@ export async function loadPlanViews(
         triggerCategoryId: personalAllocPlans.triggerCategoryId,
         triggerWalletId: personalAllocPlans.triggerWalletId,
         triggerDay: personalAllocPlanDayTriggers.day,
+        ...(only.outOwnLoan
+          ? {
+              hasOwnLoan: sql<number>`EXISTS (SELECT 1 FROM personal_contract_loans WHERE user_id = ${userId} AND paid_by = 'owner' AND archived_at IS NULL)`,
+            }
+          : {}),
       })
       .from(personalAllocPlans)
       .leftJoin(
@@ -179,6 +184,10 @@ export async function loadPlanViews(
       .orderBy(asc(personalAllocPlanLoans.sortOrder))
       .all(),
   ]);
+
+  if (only.outOwnLoan && plans.length > 0) {
+    only.outOwnLoan.value = Boolean((plans[0] as { hasOwnLoan?: number }).hasOwnLoan);
+  }
 
   const servicesByLine = new Map<string, AllocPlanServiceView[]>();
   for (const s of services) {
@@ -846,13 +855,19 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       basis = body.basis;
     }
 
+    let paydayDate: string | null = null;
+    if (body.paydayDate !== undefined && body.paydayDate !== null) {
+      paydayDate = requireDate(body.paydayDate);
+    }
+
     const db = getDb(c.env);
     const today = vnDate(new Date());
+    const planToday = basis === 'payday' && paydayDate !== null ? paydayDate : today;
+    const ownLoanFlag = { value: false };
     const [
       summary,
       assetRows,
       allocWallets,
-      anyOwnLoan,
       plans,
       earmarkRows,
       activeRules,
@@ -870,22 +885,12 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         .from(personalAllocWallets)
         .where(eq(personalAllocWallets.userId, user.id))
         .all(),
-      db
-        .select({ id: personalContractLoans.id })
-        .from(personalContractLoans)
-        .where(
-          and(
-            eq(personalContractLoans.userId, user.id),
-            eq(personalContractLoans.paidBy, 'owner'),
-            isNull(personalContractLoans.archivedAt),
-          ),
-        )
-        .limit(1)
-        .get(),
       loadPlanViews(
         db,
         user.id,
-        planIdParam !== null ? { planId: planIdParam } : { currentOnly: true },
+        planIdParam !== null
+          ? { planId: planIdParam, outOwnLoan: ownLoanFlag }
+          : { currentOnly: true, outOwnLoan: ownLoanFlag },
       ),
       db
         .select({
@@ -923,13 +928,14 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       throw new ApiError('NOT_FOUND', 404, 'Plan not found');
     }
 
+    const anyOwnLoan = ownLoanFlag.value;
     const [categories, loanFundOverrides, plannerCtx] = await Promise.all([
       loadCategoryWallets(db, user.id, summary.wallets),
       anyOwnLoan
-        ? loadLoanFundOverrides(db, user.id, today)
+        ? loadLoanFundOverrides(db, user.id, planToday)
         : Promise.resolve(new Map<string, { target: number; priority: true; dueMmdd: null }>()),
       anyOwnLoan
-        ? loadPlannerContext(db, user.id, today)
+        ? loadPlannerContext(db, user.id, planToday, selectedPlan.id)
         : Promise.resolve(null),
     ]);
 
@@ -1204,13 +1210,12 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       }
     }
 
-    // Loan lines (interest -> cover -> principal) prepended ahead of the plan's fixed lines (#123 Task 4)
+    // Loan lines (interest -> cover -> principal) prepended ahead of the plan's fixed lines (#123 §17)
     const plannerLoans = plannerCtx?.plannerLoans ?? [];
+    const planLoanLines = plannerCtx?.planLines ?? [];
     const fundByLoanId = plannerCtx?.fundByLoanId ?? new Map<string, string>();
     const incomeEstimateAmount = plannerCtx?.incomeEstimate.amount ?? 0;
-    const hasLoanPlanner = plannerCtx !== null && plannerCtx.setting !== null && plannerLoans.length > 0;
     const hasLoanFund = loanFundOverrides.size > 0;
-    const includeLoanSummary = hasLoanPlanner || hasLoanFund;
 
     const useAverageIncome =
       amount === 0 ||
@@ -1218,15 +1223,10 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     const summaryIncome = amount > 0 ? amount : incomeEstimateAmount;
     const incomeSource: 'actual' | 'average' = useAverageIncome ? 'average' : 'actual';
 
-    const plannerResult = hasLoanPlanner
-      ? planLoanMonthly({
-          loans: plannerLoans,
-          today,
-          paydayDay: plannerCtx.paydayDay,
-          setting: plannerCtx.setting!,
-          income: summaryIncome,
-        })
-      : null;
+    const effectivePaydayDay =
+      basis === 'payday' && paydayDate !== null && !(plannerCtx?.hasDayTrigger ?? false)
+        ? Math.max(1, Math.min(28, Number(paydayDate.slice(8, 10))))
+        : (plannerCtx?.paydayDay ?? 1);
 
     const loanById = new Map(plannerLoans.map((l) => [l.id, l]));
     const interestFixed: SuggestPlan['fixed'] = [];
@@ -1240,67 +1240,84 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       requested: number;
       depositBefore: string;
       key: string;
+      noFund: boolean;
     }[] = [];
     const plannedPrincipalMeta: {
       loanId: string;
       loanName: string;
       requested: number;
       key: string;
+      noFund: boolean;
     }[] = [];
 
-    if (plannerResult) {
-      for (const lm of plannerResult.loans) {
-        const loan = loanById.get(lm.loanId);
-        const loanName = loan?.name ?? lm.loanId;
-        const fundWalletId = fundByLoanId.get(lm.loanId) ?? null;
-        const fundActive = isActiveWallet(fundWalletId);
+    for (const line of planLoanLines) {
+      const loan = loanById.get(line.loanId);
+      if (!loan) continue;
+      const budget = loanLineAmount(line, summaryIncome);
+      const res = planLoanMonthly({
+        loans: [loan],
+        today: planToday,
+        paydayDay: effectivePaydayDay,
+        setting: { mode: 'fixed', amount: budget, percent: 0 },
+        income: summaryIncome,
+      });
+      const lm = res.loans[0];
+      if (!lm) continue;
 
-        const intReq = Math.max(0, Math.round(lm.interestSaving));
-        const intId = `loan-int:${lm.loanId}`;
-        plannedInterestMeta.push({
-          loanId: lm.loanId,
-          loanName,
-          requested: intReq,
-          depositBefore: lm.depositBefore,
-          key: `fixed:${intId}`,
-        });
-        if (fundActive && intReq > 0) {
-          interestFixed.push({
-            id: intId,
-            walletId: fundWalletId,
-            amount: intReq,
-            ruleId: null,
-            label: loanName,
-          });
-          interestSavingByWallet.set(
-            fundWalletId,
-            (interestSavingByWallet.get(fundWalletId) ?? 0) + intReq,
-          );
-        }
+      const loanName = loan.name;
+      const fundWalletId = fundByLoanId.get(lm.loanId) ?? null;
+      const fundActive = isActiveWallet(fundWalletId);
 
-        const prinReq = Math.max(0, Math.round(lm.principal));
-        const prinId = `loan-prin:${lm.loanId}`;
-        plannedPrincipalMeta.push({
-          loanId: lm.loanId,
-          loanName,
-          requested: prinReq,
-          key: `fixed:${prinId}`,
+      const intReq = Math.max(0, Math.round(lm.interestSaving));
+      const intId = `loan-int:${lm.loanId}`;
+      plannedInterestMeta.push({
+        loanId: lm.loanId,
+        loanName,
+        requested: intReq,
+        depositBefore: lm.depositBefore,
+        key: `fixed:${intId}`,
+        noFund: !fundActive,
+      });
+      if (fundActive && intReq > 0) {
+        interestFixed.push({
+          id: intId,
+          walletId: fundWalletId,
+          amount: intReq,
+          ruleId: null,
+          label: loanName,
         });
-        if (fundActive && prinReq > 0) {
-          principalFixed.push({
-            id: prinId,
-            walletId: fundWalletId,
-            amount: prinReq,
-            ruleId: null,
-            label: loanName,
-          });
-        }
+        interestSavingByWallet.set(
+          fundWalletId,
+          (interestSavingByWallet.get(fundWalletId) ?? 0) + intReq,
+        );
+      }
+
+      const prinReq = Math.max(0, Math.round(lm.principal));
+      const prinId = `loan-prin:${lm.loanId}`;
+      plannedPrincipalMeta.push({
+        loanId: lm.loanId,
+        loanName,
+        requested: prinReq,
+        key: `fixed:${prinId}`,
+        noFund: !fundActive,
+      });
+      if (fundActive && prinReq > 0) {
+        principalFixed.push({
+          id: prinId,
+          walletId: fundWalletId,
+          amount: prinReq,
+          ruleId: null,
+          label: loanName,
+        });
       }
     }
+
+    const includeLoanSummary = plannedInterestMeta.length > 0 || hasLoanFund;
 
     const plannedCoverMeta: {
       walletId: string;
       walletName: string;
+      need: number;
       requested: number;
       coverMonths: number;
       stressMicro: number;
@@ -1326,7 +1343,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         let rateMicro = 0;
         for (const l of plannerLoans) {
           if (fundByLoanId.get(l.id) === walletId) {
-            const r = rateOn(l.terms.rates, today);
+            const r = rateOn(l.terms.rates, planToday);
             if (r > rateMicro) rateMicro = r;
           }
         }
@@ -1335,6 +1352,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         plannedCoverMeta.push({
           walletId,
           walletName,
+          need: rawNeed,
           requested,
           coverMonths,
           stressMicro,
@@ -1404,9 +1422,10 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           kind: 'interest',
           loanId: m.loanId,
           loanName: m.loanName,
-          amount: funded,
-          short: Math.max(0, m.requested - funded),
+          amount: m.noFund ? 0 : funded,
+          short: m.noFund ? 0 : Math.max(0, m.requested - funded),
           depositBefore: m.depositBefore,
+          ...(m.noFund ? { noFund: true } : {}),
         });
       }
       for (const m of plannedCoverMeta) {
@@ -1416,7 +1435,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           walletId: m.walletId,
           walletName: m.walletName,
           amount: funded,
-          short: Math.max(0, m.requested - funded),
+          short: Math.max(0, m.need - funded),
           coverMonths: m.coverMonths,
           stressMicro: m.stressMicro,
           rateMicro: m.rateMicro,
@@ -1428,8 +1447,9 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           kind: 'principal',
           loanId: m.loanId,
           loanName: m.loanName,
-          amount: funded,
-          short: Math.max(0, m.requested - funded),
+          amount: m.noFund ? 0 : funded,
+          short: m.noFund ? 0 : Math.max(0, m.requested - funded),
+          ...(m.noFund ? { noFund: true } : {}),
         });
       }
       const assetsAmount = suggestion.lines

@@ -205,8 +205,6 @@ const defaultFund: ContractLoanFundView = {
 };
 
 const defaultPlanner: ContractLoanPlannerResponse = {
-  setting: { mode: 'fixed', amount: 35_000_000, percent: 0 },
-  alreadySaved: {},
   incomeEstimate: { amount: 58_400_000, months: ['2026-09', '2026-10', '2026-11'] },
   paydayDay: 26,
   loans: [
@@ -215,32 +213,42 @@ const defaultPlanner: ContractLoanPlannerResponse = {
       name: 'Techcombank – HĐ chính',
       rateMicro: 95_000,
       principalLeft: 2_600_000_000,
+      planLine: {
+        planId: 'p-1',
+        planName: 'Kế hoạch chính',
+        mode: 'fixed',
+        amount: 35_000_000,
+        bps: null,
+        perPayday: 35_000_000,
+      },
+      counted: { forDate: '2027-12-25', total: 0, transfers: [] },
+      typed: null,
+      result: {
+        monthlyAmount: 35_000_000,
+        loans: [
+          {
+            loanId: 'loan-main',
+            forDate: '2027-12-25',
+            billEstimate: 238_500_000,
+            interestSaving: 19_900_000,
+            depositBefore: '2027-12-20',
+            requiredPrincipal: 0,
+            principal: 15_100_000,
+          },
+        ],
+        interestShort: 0,
+        requiredShort: 0,
+        endDate: '2036-05-26',
+        contractEndDate: '2046-12-15',
+        totalInterest: 1_340_000_000,
+        contractTotalInterest: 5_000_000_000,
+        bills: [
+          { loanId: 'loan-main', date: '2026-12-25', estimate: 247_000_000 },
+          { loanId: 'loan-main', date: '2027-12-25', estimate: 238_500_000 },
+        ],
+      },
     },
   ],
-  result: {
-    monthlyAmount: 35_000_000,
-    loans: [
-      {
-        loanId: 'loan-main',
-        forDate: '2027-12-25',
-        billEstimate: 238_500_000,
-        interestSaving: 19_900_000,
-        depositBefore: '2027-12-20',
-        requiredPrincipal: 0,
-        principal: 15_100_000,
-      },
-    ],
-    interestShort: 0,
-    requiredShort: 0,
-    endDate: '2036-05-26',
-    contractEndDate: '2046-12-15',
-    totalInterest: 1_340_000_000,
-    contractTotalInterest: 5_000_000_000,
-    bills: [
-      { loanId: 'loan-main', date: '2026-12-25', estimate: 247_000_000 },
-      { loanId: 'loan-main', date: '2027-12-25', estimate: 238_500_000 },
-    ],
-  },
 };
 
 function setupAllocPlansMocks(loans: ContractLoanBase[]) {
@@ -358,8 +366,13 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     setupLoanDetailMocks({
       planner: {
         ...defaultPlanner,
-        setting: null,
-        result: null,
+        loans: [
+          {
+            ...defaultPlanner.loans[0]!,
+            planLine: null,
+            result: null,
+          },
+        ],
       },
     });
     renderVi('/loans/loan-main');
