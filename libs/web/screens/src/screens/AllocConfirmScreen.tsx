@@ -27,6 +27,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { cn } from '@cc/web-ui/lib/utils';
 import { groupAllocTransfers } from '../components/allocation/allocTransferGroups';
+import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
 import { Screen } from '../components/Screen';
 import { TransactionRow } from '../components/TransactionRow';
 import { showUndo } from '../components/UndoSnackbarHost';
@@ -96,6 +97,96 @@ function summarizeGroupParts(items: PlannedItemView[]): SummaryBuckets {
   };
 }
 
+function describeConfirmItem(
+  item: PlannedItemView,
+  loansById: Map<string, ContractLoanBase>,
+  walletsById: Map<string, WalletDetailView>,
+  targetLookup: AllocTargetLookup,
+  t: ReturnType<typeof useT>,
+): { title: string; hasInterest: boolean } {
+  const rawParts = Array.isArray(item.meta?.parts) ? (item.meta.parts as MetaPart[]) : [];
+  if (rawParts.length === 0) {
+    return { title: t('alloc.confirmRowAssets'), hasInterest: false };
+  }
+
+  const interestLoanIds = new Set<string>();
+  const principalLoanIds = new Set<string>();
+  const coverWalletIds = new Set<string>();
+  const kindNames: string[] = [];
+
+  for (const part of rawParts) {
+    const amount =
+      typeof part.amount === 'number' && Number.isFinite(part.amount) ? part.amount : 0;
+    if (amount <= 0) continue;
+
+    const lineId = typeof part.lineId === 'string' ? part.lineId : '';
+    const reason = typeof part.reason === 'string' ? part.reason : '';
+
+    if (reason === 'loan_interest' || lineId.startsWith('loan-int:')) {
+      const loanId = lineId.startsWith('loan-int:') ? lineId.slice('loan-int:'.length) : 'unknown';
+      interestLoanIds.add(loanId);
+    } else if (reason === 'loan_principal' || lineId.startsWith('loan-prin:')) {
+      const loanId = lineId.startsWith('loan-prin:')
+        ? lineId.slice('loan-prin:'.length)
+        : 'unknown';
+      principalLoanIds.add(loanId);
+    } else if (reason === 'loan_cover' || lineId.startsWith('loan-cover:')) {
+      const walletId = lineId.startsWith('loan-cover:')
+        ? lineId.slice('loan-cover:'.length)
+        : (item.draft?.toWalletId ?? 'fund');
+      coverWalletIds.add(walletId);
+    } else if (typeof part.kindId === 'string' && part.kindId.length > 0) {
+      const resolved = allocTargetName(part.kindId, targetLookup);
+      if (resolved && resolved !== part.kindId && !kindNames.includes(resolved)) {
+        kindNames.push(resolved);
+      }
+    }
+  }
+
+  const hasInterest = interestLoanIds.size > 0;
+  const loanName = (id: string) => loansById.get(id)?.name ?? t('alloc.loanSummary.unknownLoan');
+
+  if (interestLoanIds.size > 0 && principalLoanIds.size > 0) {
+    const firstLoanId = [...interestLoanIds][0]!;
+    if (principalLoanIds.has(firstLoanId)) {
+      return {
+        title: t('alloc.confirmRowLoanBoth', { loan: loanName(firstLoanId) }),
+        hasInterest: true,
+      };
+    }
+    return {
+      title: t('alloc.confirmRowInterest', { loan: loanName(firstLoanId) }),
+      hasInterest: true,
+    };
+  }
+  if (interestLoanIds.size > 0) {
+    const firstLoanId = [...interestLoanIds][0]!;
+    return {
+      title: t('alloc.confirmRowInterest', { loan: loanName(firstLoanId) }),
+      hasInterest: true,
+    };
+  }
+  if (principalLoanIds.size > 0) {
+    const firstLoanId = [...principalLoanIds][0]!;
+    return {
+      title: t('alloc.confirmRowPrincipal', { loan: loanName(firstLoanId) }),
+      hasInterest: false,
+    };
+  }
+  if (coverWalletIds.size > 0) {
+    const firstWalletId = [...coverWalletIds][0]!;
+    const walletName = walletsById.get(firstWalletId)?.name ?? firstWalletId;
+    return {
+      title: t('alloc.confirmRowCover', { wallet: walletName }),
+      hasInterest: false,
+    };
+  }
+  if (kindNames.length > 0) {
+    return { title: kindNames.join(' · '), hasInterest: false };
+  }
+  return { title: t('alloc.confirmRowAssets'), hasInterest: false };
+}
+
 function buildSyntheticTransferRow(
   item: PlannedItemView,
   walletsById: Map<string, WalletDetailView>,
@@ -103,6 +194,13 @@ function buildSyntheticTransferRow(
   const draft = item.draft;
   const walletId = draft?.walletId ?? '';
   const fromWallet = walletId ? walletsById.get(walletId) : undefined;
+  const toWallet = draft?.toWalletId ? walletsById.get(draft.toWalletId) : undefined;
+  const routeNote =
+    fromWallet && toWallet
+      ? `${fromWallet.name} → ${toWallet.name}`
+      : toWallet
+        ? `→ ${toWallet.name}`
+        : (fromWallet?.name ?? draft?.note ?? null);
   const entry: EntryView = {
     id: item.id,
     walletId,
@@ -111,10 +209,10 @@ function buildSyntheticTransferRow(
     currency: fromWallet?.currency ?? 'VND',
     categoryId: null,
     transferId: null,
-    counterpartWalletId: draft?.toWalletId ?? null,
+    counterpartWalletId: null,
     date: item.dueOn,
     time: null,
-    note: draft?.note ?? null,
+    note: routeNote,
     tags: draft?.tags ?? [],
     excludeFromReports: draft?.excludeFromReports ?? true,
     source: 'allocation',
@@ -161,6 +259,15 @@ export function AllocConfirmScreen(): JSX.Element {
     for (const l of loans) map.set(l.id, l);
     return map;
   }, [loans]);
+
+  const targetLookup = useMemo<AllocTargetLookup>(
+    () => ({
+      categoriesById: new Map(categories.map((c) => [c.id, c])),
+      assetsById: new Map(assets.map((a) => [a.id, a])),
+      walletsById,
+    }),
+    [categories, assets, walletsById],
+  );
 
   const liveGroup = useMemo(() => {
     const groups = groupAllocTransfers(plannedQuery.data?.items ?? []);
@@ -342,21 +449,20 @@ export function AllocConfirmScreen(): JSX.Element {
                 {group.items.map((item) => {
                   const checked = !uncheckedIds.has(item.id);
                   const syntheticRow = buildSyntheticTransferRow(item, walletsById);
-                  const toWalletName = item.draft?.toWalletId
-                    ? walletsById.get(item.draft.toWalletId)?.name
-                    : undefined;
-                  const rowAriaLabel =
-                    item.draft?.note?.trim() ||
-                    (toWalletName
-                      ? `${t('personalEntry.transfer')} → ${toWalletName}`
-                      : t('personalEntry.transfer'));
+                  const { title: purposeTitle, hasInterest } = describeConfirmItem(
+                    item,
+                    loansById,
+                    walletsById,
+                    targetLookup,
+                    t,
+                  );
 
                   return (
                     <div
                       key={item.id}
                       data-testid={`alloc-confirm-row-${item.id}`}
                       className={cn(
-                        'flex items-center pl-4 transition-opacity motion-reduce:transition-none',
+                        'flex items-center pl-1 transition-opacity motion-reduce:transition-none',
                         !checked && 'opacity-50',
                       )}
                     >
@@ -365,18 +471,25 @@ export function AllocConfirmScreen(): JSX.Element {
                           data-testid={`alloc-confirm-check-${item.id}`}
                           checked={checked}
                           disabled={running}
-                          aria-label={rowAriaLabel}
+                          aria-label={purposeTitle}
                           onCheckedChange={(val) => handleToggle(item.id, val === true)}
                         />
                       </div>
                       <div className="flex-1 min-w-0">
                         <TransactionRow
                           row={syntheticRow}
+                          title={purposeTitle}
                           wallets={wallets}
                           categories={categories}
                           assets={assets}
-                          showDate
-                          alwaysShowWallet
+                          hideWalletName
+                          badge={
+                            hasInterest ? (
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                {t('alloc.confirmCountsToSaved')}
+                              </span>
+                            ) : undefined
+                          }
                           onOpenEntry={() =>
                             navigate(`/entries/new?planned=${encodeURIComponent(item.id)}`)
                           }

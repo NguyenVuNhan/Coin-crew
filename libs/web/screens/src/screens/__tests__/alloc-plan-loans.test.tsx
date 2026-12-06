@@ -229,7 +229,7 @@ describe('AllocPlansScreen loan lines', () => {
 
     const fixedRow = screen.getByTestId('alloc-adv-fixed');
     expect(fixedRow).toHaveTextContent('Thêm số cố định');
-    expect(fixedRow).toHaveTextContent('—');
+    expect(fixedRow).not.toHaveTextContent('—');
 
     // alloc-adv-fixed sits after the percent list and before Nâng cao
     const addKindBtn = screen.getByTestId('alloc-plan-add-kind');
@@ -282,10 +282,16 @@ describe('AllocPlansScreen loan lines', () => {
 
     const amountInput = within(loanRow).getByTestId('alloc-plan-loan-amount-loan-house');
     expect(amountInput).toHaveValue('');
+    expect(amountInput).toHaveAttribute('aria-label', 'Vay mua nhà · Mỗi kỳ');
+    expect(within(loanRow).getByTestId('alloc-plan-loan-remove-loan-house')).toHaveAttribute(
+      'aria-label',
+      'Xóa Vay mua nhà',
+    );
     await waitFor(() => expect(amountInput).toHaveFocus());
 
     await user.type(amountInput, '35000000');
     expect(amountInput).toHaveValue('35.000.000');
+    expect(screen.getByTestId('alloc-fixed-total')).toHaveTextContent('35.000.000₫ / kỳ');
 
     await user.click(screen.getByTestId('alloc-plan-save'));
     await waitFor(() => expect(savedBody).not.toBeNull());

@@ -460,4 +460,46 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(within(sheet).getByTestId('quick-calc-loan-result')).toHaveTextContent('9.500.000₫');
     expect(putCalled).toBe(false);
   });
+
+  it('simplifies saved breakdown when only counted or only typed, labels per-payday lines, and exposes progressbar a11y attributes', async () => {
+    const forDate = mainLoanBase.state.nextInterestDate!;
+    const countedOnly = makeInPlanLoan({
+      id: 'loan-counted',
+      name: 'Vay chỉ chuyển khoản',
+      countedTransfers: [
+        { plannedItemId: 'pi-1', transactionId: 'tx-1', date: '2026-10-26', amount: 3_000_000 },
+      ],
+      typed: null,
+    });
+    const typedOnly = makeInPlanLoan({
+      id: 'loan-typed',
+      name: 'Vay chỉ nhập tay',
+      countedTransfers: [],
+      typed: { amount: 12_000_000, forDate },
+    });
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () =>
+        Response.json(makePlannerResponse([countedOnly, typedOnly])),
+    });
+
+    renderVi('/loans/plans');
+
+    const countedCard = await screen.findByTestId('planner-loan-card-loan-counted');
+    expect(
+      within(countedCard).getByText('Đã để dành 3.000.000₫ từ 1 chuyển khoản đã xác nhận'),
+    ).toBeInTheDocument();
+    expect(countedCard).not.toHaveTextContent('+ 0₫ bạn nhập');
+    expect(within(countedCard).getByText('Mỗi kỳ để dành lãi')).toBeInTheDocument();
+    expect(within(countedCard).getByText('Mỗi kỳ trả gốc')).toBeInTheDocument();
+
+    const bar = within(countedCard).getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-label');
+    expect(bar).toHaveAttribute('aria-valuetext', expect.stringContaining('3.000.000₫'));
+
+    const typedCard = screen.getByTestId('planner-loan-card-loan-typed');
+    expect(within(typedCard).getByText('Đã để dành 12.000.000₫ bạn nhập')).toBeInTheDocument();
+    expect(typedCard).not.toHaveTextContent('chuyển khoản đã xác nhận');
+  });
 });

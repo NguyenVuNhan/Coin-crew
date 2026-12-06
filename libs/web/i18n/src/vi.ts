@@ -2535,17 +2535,19 @@ export const vi: Record<MessageKey, string> = {
   'alloc.addTabLoan': 'Khoản vay', // REVIEW
   'alloc.addLoanNoneLeft': 'Mọi khoản vay đã có trong kế hoạch', // REVIEW
   'alloc.fixedSection': 'Số cố định mong muốn', // REVIEW
+  'alloc.fixedSectionTotal': '{amount} / kỳ', // REVIEW
   'alloc.addFixedRow': 'Thêm số cố định', // REVIEW
   'alloc.loanModeFixed': 'Số cố định', // REVIEW
   'alloc.loanModePercent': '% thu nhập', // REVIEW
   'alloc.loanPctNote': '% thu nhập · không tính vào 100%', // REVIEW
   'alloc.loanLineMeta': 'Lãi + gốc · xong dự kiến {end}', // REVIEW
   'alloc.loanLineMetaNone': 'Lãi + gốc', // REVIEW
+  'alloc.loanPerPayday': 'Mỗi kỳ', // REVIEW
   'alloc.newKindCategory': 'Tạo danh mục mới', // REVIEW
   'alloc.newKindNotOnHint': 'Bật danh mục này cho ví đang giữ nó trong Danh mục', // REVIEW
   'alloc.excludedKindNote': '{names} không có trong kế hoạch nên không được chia thêm.', // REVIEW
   'alloc.advancedSection': 'Nâng cao', // REVIEW
-  'alloc.fixedLinesTitle': 'Số cố định lấy ra trước', // REVIEW
+  'alloc.fixedLinesTitle': 'Thêm số cố định', // REVIEW
   'alloc.leanTitle': 'Mức nghiêng', // REVIEW
   'alloc.leanNormalDesc': 'Vừa · danh mục nào dưới mục tiêu được nhiều hơn, nhưng danh mục nào cũng có phần', // REVIEW
   'alloc.leanNone': 'Không nghiêng', // REVIEW
@@ -2926,8 +2928,8 @@ export const vi: Record<MessageKey, string> = {
   'loans.formSaveReasonInterest': 'Nhập lịch trả lãi hợp lệ.', // REVIEW
   'loans.formSaveReasonRate': 'Nhập lãi suất hợp lệ (0–100%).', // REVIEW
   'loans.planner.title': 'Kế hoạch trả nợ', // REVIEW
-  'loans.planner.saveInterest': 'Để dành lãi', // REVIEW
-  'loans.planner.payPrincipal': 'Trả gốc', // REVIEW
+  'loans.planner.saveInterest': 'Mỗi kỳ để dành lãi', // REVIEW
+  'loans.planner.payPrincipal': 'Mỗi kỳ trả gốc', // REVIEW
   'loans.planner.depositHint': 'Gửi tiết kiệm kỳ hạn đáo hạn trước {date} (ví dụ {example})', // REVIEW
   'loans.planner.projectedEnd': 'Xong nợ dự kiến', // REVIEW
   'loans.planner.byContract': 'Theo hợp đồng', // REVIEW
@@ -2940,7 +2942,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.rowCurrent': '{amount}/tháng · xong {end}', // REVIEW
   'loans.planner.rowCurrentNoEnd': '{amount}/tháng', // REVIEW
   'loans.planner.rowUnset': 'Chưa đặt', // REVIEW
-  'loans.planner.projectedEndSub': 'nếu mỗi tháng trả gốc như trên · lãi suất hiện tại {rate}%', // REVIEW
+  'loans.planner.projectedEndSub': 'nếu mỗi kỳ trả gốc như trên · lãi suất hiện tại {rate}%', // REVIEW
   'loans.planner.contractInterestSub': '(hợp đồng {amount})', // REVIEW
   'loans.planner.billFirstSub': 'tính trên gốc đã trả · chờ ngân hàng xác nhận', // REVIEW
   'loans.planner.billPlannedSub': 'nếu theo kế hoạch trên', // REVIEW
@@ -2961,6 +2963,8 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.perPaydayPercent': 'Mỗi kỳ: {pct}% thu nhập ≈ {amount}', // REVIEW
   'loans.planner.nextBillLabel': 'Lãi phải trả {date}', // REVIEW
   'loans.planner.savedBreakdown': 'Đã để dành {total} = {counted} từ {n} chuyển khoản đã xác nhận + {typed} bạn nhập', // REVIEW
+  'loans.planner.savedBreakdownCountedOnly': 'Đã để dành {total} từ {n} chuyển khoản đã xác nhận', // REVIEW
+  'loans.planner.savedBreakdownTypedOnly': 'Đã để dành {total} bạn nhập', // REVIEW
   'loans.planner.countedTransfersToggle': '{n} chuyển khoản đã xác nhận', // REVIEW
   'loans.planner.typedExtraLabel': 'Bạn nhập thêm (ngoài app)', // REVIEW
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW
@@ -2975,7 +2979,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.loanSummary.paydayAssets': 'Phân bổ {amount} vào tài sản', // REVIEW
   'alloc.loanSummary.estimateAssets': 'Có thể phân bổ {amount} vào tài sản', // REVIEW
   'alloc.loanSummary.depositBefore': '→ gửi kỳ hạn đáo hạn trước {date}', // REVIEW
-  'alloc.loanSummary.coverOk': 'Quỹ nhà đã đủ {months} tháng lãi (lãi +{stress}) · không cần thêm', // REVIEW
+  'alloc.loanSummary.coverOk': '{wallet} đã đủ {months} tháng lãi (lãi +{stress}) · không cần thêm', // REVIEW
   'alloc.loanSummary.coverTopUp': '{wallet} · thêm {amount} để giữ đủ {months} tháng lãi (lãi suất {rate} +{stress})', // REVIEW
   'alloc.loanSummary.shortSuffix': '· thiếu {amount}', // REVIEW
   'alloc.loanSummary.noFund': 'Chưa chọn quỹ cho khoản vay này — chọn ở trang khoản vay', // REVIEW
@@ -2987,7 +2991,13 @@ export const vi: Record<MessageKey, string> = {
   'alloc.confirmSummaryTotal': 'Tổng phân bổ', // REVIEW
   'alloc.confirmSummaryCover': '{wallet} · bổ sung {amount}', // REVIEW
   'alloc.confirmSelectedCount': '{total} chuyển khoản · đã chọn {selected}', // REVIEW
-  'alloc.confirmRowHint': 'Bấm vào dòng để sửa như giao dịch gần đây (số tiền, ví, ngày, ghi chú). Khoản bỏ chọn bị bỏ qua, không ghi.', // REVIEW
+  'alloc.confirmRowHint': 'Bấm vào dòng để sửa số tiền, ví, ngày hoặc ghi chú. Bỏ chọn = bỏ qua kỳ này, không ghi.', // REVIEW
+  'alloc.confirmRowInterest': 'Lãi · {loan}', // REVIEW
+  'alloc.confirmRowPrincipal': 'Gốc · {loan}', // REVIEW
+  'alloc.confirmRowLoanBoth': 'Lãi + gốc · {loan}', // REVIEW
+  'alloc.confirmRowCover': 'Bổ sung quỹ · {wallet}', // REVIEW
+  'alloc.confirmRowAssets': 'Vào tài sản', // REVIEW
+  'alloc.confirmCountsToSaved': 'tính vào Đã để dành', // REVIEW
   'alloc.confirmSubmit': 'Xác nhận {count} chuyển khoản · {total}', // REVIEW
   'alloc.confirmSkipAll': 'Bỏ qua {count} chuyển khoản', // REVIEW
   'alloc.confirmDoneToast': 'Đã xác nhận {count} chuyển khoản', // REVIEW

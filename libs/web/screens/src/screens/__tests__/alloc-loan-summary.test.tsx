@@ -485,6 +485,91 @@ describe('AllocSuggestScreen loanSummary', () => {
     expect(card).not.toHaveTextContent('để dành lãi');
     expect(card).not.toHaveTextContent('trả gốc');
   });
+
+  it('uses the actual fund wallet name in coverOk, names fixed loan lines with shortfall, and hides 0₫ assets bullet when nothing is short', async () => {
+    const customCoverSummary: AllocLoanSummary = {
+      basis: 'estimate',
+      income: 35_000_000,
+      incomeSource: 'average',
+      items: [
+        {
+          kind: 'interest',
+          loanId: 'loan-main',
+          loanName: 'Techcombank – HĐ chính',
+          amount: 20_000_000,
+          short: 0,
+          depositBefore: '2027-12-20',
+        },
+        {
+          kind: 'cover',
+          walletId: 'w-house',
+          walletName: 'Quỹ dự phòng riêng',
+          amount: 0,
+          short: 0,
+          coverMonths: 12,
+          stressMicro: 20_000,
+          rateMicro: 95_000,
+        },
+        {
+          kind: 'principal',
+          loanId: 'loan-main',
+          loanName: 'Techcombank – HĐ chính',
+          amount: 15_000_000,
+          short: 0,
+        },
+        {
+          kind: 'assets',
+          amount: 0,
+        },
+      ],
+    };
+
+    const sug: SuggestResponse = {
+      ...makeSuggestion(customCoverSummary),
+      lines: [
+        {
+          key: 'loan-int:loan-main',
+          section: 'fixed',
+          kindId: null,
+          walletId: 'w-house',
+          amount: 20_000_000,
+          reason: 'fixed',
+          locked: false,
+        },
+        {
+          key: 'loan-prin:loan-main',
+          section: 'fixed',
+          kindId: null,
+          walletId: 'w-house',
+          amount: 15_000_000,
+          reason: 'fixed',
+          locked: false,
+        },
+      ],
+    };
+
+    mockApi(
+      baseHandlers({
+        'GET /api/me/personal/planned': { items: [] },
+        'POST /api/me/personal/allocation/suggest': sug,
+      }),
+    );
+
+    renderVi('/allocation/suggest');
+
+    const card = await screen.findByTestId('alloc-loan-summary');
+    expect(card).toHaveTextContent('Quỹ dự phòng riêng đã đủ 12 tháng lãi (lãi +2%) · không cần thêm');
+    expect(card).not.toHaveTextContent('Quỹ nhà đã đủ');
+    expect(card).not.toHaveTextContent('vào tài sản');
+
+    const intLine = screen.getByTestId('alloc-line-loan-int:loan-main');
+    expect(intLine).toHaveTextContent('Lãi · Techcombank – HĐ chính');
+    expect(intLine).toHaveTextContent('→ Quỹ nhà');
+
+    const prinLine = screen.getByTestId('alloc-line-loan-prin:loan-main');
+    expect(prinLine).toHaveTextContent('Gốc · Techcombank – HĐ chính');
+    expect(prinLine).toHaveTextContent('→ Quỹ nhà');
+  });
 });
 
 describe('AllocPlansScreen loan funding UI cleanup', () => {

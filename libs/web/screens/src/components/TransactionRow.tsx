@@ -40,6 +40,7 @@ export interface TransactionRowProps {
   fallbackCategoryName?: string;
   missingCategoryLabel?: string;
   badge?: ReactNode;
+  title?: string;
   testId?: string;
   titleMode?: 'category' | 'detail';
   onOpenEntry?: (entry: EntryView) => void;
@@ -64,6 +65,7 @@ export function TransactionRow({
   fallbackCategoryName,
   missingCategoryLabel,
   badge,
+  title: titleOverride,
   testId,
   titleMode = 'category',
   onOpenEntry,
@@ -182,7 +184,7 @@ export function TransactionRow({
   const isMissingCategory =
     !isTransfer && !isTrade && !isDetailStandard && !category && !fallbackCategoryName && Boolean(missingCategoryLabel);
 
-  const title = isTransfer
+  const computedTitle = isTransfer
     ? t('personalEntry.transfer')
     : isTrade
       ? isBuy
@@ -191,6 +193,7 @@ export function TransactionRow({
       : isDetailStandard
         ? trimmedNote || walletName || genericEntryLabel
         : (category?.name ?? fallbackCategoryName ?? missingCategoryLabel ?? genericEntryLabel);
+  const title = titleOverride ?? computedTitle;
 
   const iconName: IconName = isTransfer
     ? 'swap'

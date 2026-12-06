@@ -151,6 +151,9 @@ function LoanSummaryCard({
       : null;
 
   const seenNoFundLoanIds = new Set<string>();
+  const hasAnyShort = orderedItems.some(
+    (item) => item.kind !== 'assets' && item.short > 0,
+  );
 
   return (
     <section
@@ -246,6 +249,7 @@ function LoanSummaryCard({
                       stress,
                     })
                   : t('alloc.loanSummary.coverOk', {
+                      wallet: item.walletName,
                       months: item.coverMonths,
                       stress,
                     })}
@@ -259,6 +263,10 @@ function LoanSummaryCard({
                 )}
               </li>
             );
+          }
+
+          if (item.amount === 0 && !hasAnyShort) {
+            return null;
           }
 
           return (
@@ -908,6 +916,35 @@ export function AllocSuggestScreen(): JSX.Element {
                         const walletName = line.walletId
                           ? walletsById.get(line.walletId)?.name ?? line.walletId
                           : t('alloc.reason.fixed');
+                        const isLoanInt = line.key.startsWith('loan-int:');
+                        const isLoanPrin = line.key.startsWith('loan-prin:');
+                        const loanId = isLoanInt
+                          ? line.key.slice('loan-int:'.length)
+                          : isLoanPrin
+                            ? line.key.slice('loan-prin:'.length)
+                            : null;
+                        const summaryItem = loanId
+                          ? displaySuggestion.loanSummary?.items.find(
+                              (it) =>
+                                (it.kind === 'interest' || it.kind === 'principal') &&
+                                it.kind === (isLoanInt ? 'interest' : 'principal') &&
+                                it.loanId === loanId,
+                            )
+                          : undefined;
+                        const loanSummaryItem =
+                          summaryItem &&
+                          (summaryItem.kind === 'interest' || summaryItem.kind === 'principal')
+                            ? summaryItem
+                            : null;
+                        const rowTitle =
+                          isLoanInt || isLoanPrin
+                            ? t(isLoanInt ? 'alloc.confirmRowInterest' : 'alloc.confirmRowPrincipal', {
+                                loan:
+                                  loanSummaryItem?.loanName ?? t('alloc.loanSummary.unknownLoan'),
+                              })
+                            : walletName;
+                        const shortAmt = loanSummaryItem?.short ?? 0;
+
                         return (
                           <div
                             key={line.key}
@@ -922,10 +959,29 @@ export function AllocSuggestScreen(): JSX.Element {
                             </span>
                             <div className="flex-1 min-w-0">
                               <div className="text-sm font-semibold text-foreground truncate">
-                                {walletName}
+                                {rowTitle}
                               </div>
-                              <div className="text-xs text-muted-foreground">
-                                {reasonText(line, displaySuggestion.billsWindowEnd, t)}
+                              <div className="text-xs text-muted-foreground tabular-nums">
+                                {isLoanInt || isLoanPrin ? (
+                                  <>
+                                    <span>{`→ ${walletName}`}</span>
+                                    {shortAmt > 0 ? (
+                                      <span className="font-semibold text-warning">
+                                        {' '}
+                                        {t('alloc.loanSummary.shortSuffix', {
+                                          amount: formatMoney(shortAmt, 'VND'),
+                                        })}
+                                      </span>
+                                    ) : line.reason === 'short' ? (
+                                      <span className="font-semibold text-warning">
+                                        {' · '}
+                                        {reasonText(line, displaySuggestion.billsWindowEnd, t)}
+                                      </span>
+                                    ) : null}
+                                  </>
+                                ) : (
+                                  reasonText(line, displaySuggestion.billsWindowEnd, t)
+                                )}
                               </div>
                             </div>
                             <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap shrink-0">

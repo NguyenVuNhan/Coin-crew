@@ -161,27 +161,63 @@ function PickerRow({
   );
 }
 
+interface FixedLineDisplayItem {
+  key: string;
+  walletName: string;
+  walletIcon?: string | null;
+  amount: number;
+}
+
 function FixedLinesRow({
-  title,
-  summary,
+  items,
+  addLabel,
   onClick,
 }: {
-  title: string;
-  summary: string;
+  items: FixedLineDisplayItem[];
+  addLabel: string;
   onClick(): void;
 }): JSX.Element {
+  if (items.length === 0) {
+    return (
+      <button
+        type="button"
+        data-testid="alloc-adv-fixed"
+        onClick={onClick}
+        className="flex items-center gap-2 w-full min-h-11 px-4 py-3 text-sm font-semibold text-primary bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Icon name="plus" size={16} />
+        <span>{addLabel}</span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       data-testid="alloc-adv-fixed"
       onClick={onClick}
-      className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex flex-col w-full divide-y divide-border text-left bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex-1 min-w-0">
-        <div className="font-semibold text-sm text-foreground">{title}</div>
-        <div className="text-xs text-muted-foreground truncate tabular-nums">{summary}</div>
+      {items.map((item) => (
+        <div
+          key={item.key}
+          className="flex items-center gap-3 w-full px-4 py-3 min-h-11 hover:bg-muted transition-colors"
+        >
+          <WalletIcon icon={item.walletIcon} size="sm" />
+          <div className="flex-1 min-w-0 flex items-baseline justify-between gap-2">
+            <span className="font-semibold text-sm text-foreground truncate">
+              {item.walletName}{' '}
+            </span>
+            <span className="text-sm font-semibold tabular-nums text-foreground shrink-0">
+              {formatMoney(item.amount, 'VND')}
+            </span>
+          </div>
+        </div>
+      ))}
+      <div className="flex items-center gap-2 w-full min-h-11 px-4 py-3 text-sm font-semibold text-primary hover:bg-muted transition-colors">
+        <Icon name="plus" size={16} />
+        <span>{addLabel}</span>
       </div>
-      <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
     </button>
   );
 }
@@ -835,20 +871,33 @@ export function AllocPlansScreen(): JSX.Element {
     });
   };
 
-  // Summary strings for "Nâng cao" rows
-  const fixedSummary = useMemo(() => {
-    if (fixedLines.length === 0) return '—';
-    return fixedLines
-      .map((f) => {
-        const wName = walletById.get(f.walletId)?.name ?? f.walletId;
+  // Display rows & total for "Số cố định mong muốn"
+  const fixedDisplayItems = useMemo<FixedLineDisplayItem[]>(
+    () =>
+      fixedLines.map((f) => {
+        const wallet = walletById.get(f.walletId);
         const amt =
           f.ruleId && ruleById.get(f.ruleId)
             ? ruleById.get(f.ruleId)!.draft.amount
             : (f.amount ?? 0);
-        return `${wName} ${formatMoney(amt, 'VND')}`;
-      })
-      .join(' · ');
-  }, [fixedLines, walletById, ruleById]);
+        return {
+          key: f.key,
+          walletName: wallet?.name ?? f.walletId,
+          walletIcon: wallet?.icon ?? null,
+          amount: amt,
+        };
+      }),
+    [fixedLines, walletById, ruleById],
+  );
+
+  const fixedSectionTotal = useMemo(() => {
+    const loansSum = fixedLoanLines.reduce(
+      (sum, l) => sum + (parseLoanFixedAmount(l.amountText) ?? 0),
+      0,
+    );
+    const walletsSum = fixedDisplayItems.reduce((sum, item) => sum + item.amount, 0);
+    return loansSum + walletsSum;
+  }, [fixedLoanLines, fixedDisplayItems]);
 
   const leanSummary = useMemo(() => {
     const normalDesc = t('alloc.leanNormalDesc');
@@ -994,9 +1043,19 @@ export function AllocPlansScreen(): JSX.Element {
         {/* Target fixed amounts section (renders above percentages when there is any fixed line) */}
         {hasAnyFixed && (
           <div className="flex flex-col gap-2">
-            <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
-              {t('alloc.fixedSection')}
-            </h2>
+            <div className="flex items-baseline justify-between gap-2 px-1">
+              <h2 className="m-0 text-sm font-semibold text-muted-foreground">
+                {t('alloc.fixedSection')}
+              </h2>
+              <span
+                data-testid="alloc-fixed-total"
+                className="text-sm font-medium text-muted-foreground tabular-nums"
+              >
+                {t('alloc.fixedSectionTotal', {
+                  amount: formatMoney(fixedSectionTotal, 'VND'),
+                })}
+              </span>
+            </div>
             <div
               data-testid="alloc-fixed-section"
               className="rounded-xl bg-card divide-y divide-border overflow-hidden"
@@ -1020,8 +1079,8 @@ export function AllocPlansScreen(): JSX.Element {
               })}
 
               <FixedLinesRow
-                title={t('alloc.fixedSection')}
-                summary={fixedSummary}
+                items={fixedDisplayItems}
+                addLabel={t('alloc.addFixedRow')}
                 onClick={() => setFixedSheetOpen(true)}
               />
             </div>
@@ -1138,8 +1197,8 @@ export function AllocPlansScreen(): JSX.Element {
         {!hasAnyFixed && (
           <div className="rounded-xl bg-card overflow-hidden">
             <FixedLinesRow
-              title={t('alloc.addFixedRow')}
-              summary={fixedSummary}
+              items={fixedDisplayItems}
+              addLabel={t('alloc.addFixedRow')}
               onClick={() => setFixedSheetOpen(true)}
             />
           </div>
@@ -1541,7 +1600,7 @@ export function AllocPlansScreen(): JSX.Element {
                   <span className="text-sm text-muted-foreground">%</span>
                   <button
                     type="button"
-                    aria-label={t('transactions.delete')}
+                    aria-label={`${t('transactions.delete')} ${wName}`}
                     onClick={() =>
                       setServiceDraft((prev) => prev.filter((item) => item.walletId !== s.walletId))
                     }
@@ -1601,6 +1660,24 @@ export function AllocPlansScreen(): JSX.Element {
         title={t('alloc.fixedLinesTitle')}
       >
         <div data-testid="alloc-fixed-sheet" className="flex flex-col gap-4">
+          {pickableLoans.length > 0 && (
+            <div className="rounded-xl bg-background overflow-hidden">
+              <PickerRow
+                testId="alloc-fixed-add-loan"
+                label={t('alloc.addTabLoan')}
+                onClick={() => {
+                  setFixedSheetOpen(false);
+                  setAddTab('loan');
+                  openAddKindSheet();
+                }}
+              >
+                <span className="text-sm font-semibold text-primary">
+                  {t('alloc.loanModeFixed')}
+                </span>
+              </PickerRow>
+            </div>
+          )}
+
           {fixedLines.length > 0 && (
             <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
               {fixedLines.map((f) => {
@@ -1619,7 +1696,7 @@ export function AllocPlansScreen(): JSX.Element {
                     </div>
                     <button
                       type="button"
-                      aria-label={t('transactions.delete')}
+                      aria-label={`${t('transactions.delete')} ${wName}`}
                       onClick={() =>
                         setFixedLines((prev) => prev.filter((item) => item.key !== f.key))
                       }

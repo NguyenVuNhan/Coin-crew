@@ -489,4 +489,110 @@ describe('AllocConfirmScreen', () => {
     expect(summary).not.toHaveTextContent('loan-home');
     expect(summary).not.toHaveTextContent('unknown');
   });
+
+  it('names each confirm row by purpose, shows route meta and "tính vào Đã để dành" on interest rows', async () => {
+    const coverAndSingleParts: PlannedItemView[] = [
+      threeTransfers[0]!,
+      {
+        id: 'pi-int-only',
+        kind: 'alloc_transfer',
+        ruleId: null,
+        dueOn: '2027-01-05',
+        draft: {
+          type: 'transfer',
+          walletId: 'w-salary',
+          toWalletId: 'w-house',
+          amount: 5_000_000,
+          tags: [],
+          note: null,
+          excludeFromReports: true,
+        },
+        status: 'waiting',
+        meta: {
+          planId: 'p-monthly',
+          suggestionItemId: 'sug-jan',
+          sourceWalletId: 'w-salary',
+          parts: [{ kindId: null, amount: 5_000_000, lineId: 'loan-int:loan-home', reason: 'loan_interest' }],
+        },
+        createdOn: '2027-01-05',
+      },
+      {
+        id: 'pi-prin-only',
+        kind: 'alloc_transfer',
+        ruleId: null,
+        dueOn: '2027-01-05',
+        draft: {
+          type: 'transfer',
+          walletId: 'w-salary',
+          toWalletId: 'w-house',
+          amount: 10_000_000,
+          tags: [],
+          note: null,
+          excludeFromReports: true,
+        },
+        status: 'waiting',
+        meta: {
+          planId: 'p-monthly',
+          suggestionItemId: 'sug-jan',
+          sourceWalletId: 'w-salary',
+          parts: [{ kindId: null, amount: 10_000_000, lineId: 'loan-prin:loan-home', reason: 'loan_principal' }],
+        },
+        createdOn: '2027-01-05',
+      },
+      {
+        id: 'pi-cover',
+        kind: 'alloc_transfer',
+        ruleId: null,
+        dueOn: '2027-01-05',
+        draft: {
+          type: 'transfer',
+          walletId: 'w-salary',
+          toWalletId: 'w-house',
+          amount: 2_000_000,
+          tags: [],
+          note: null,
+          excludeFromReports: true,
+        },
+        status: 'waiting',
+        meta: {
+          planId: 'p-monthly',
+          suggestionItemId: 'sug-jan',
+          sourceWalletId: 'w-salary',
+          parts: [{ kindId: null, amount: 2_000_000, lineId: 'loan-cover:w-house', reason: 'loan_cover' }],
+        },
+        createdOn: '2027-01-05',
+      },
+      threeTransfers[1]!,
+    ];
+
+    mockApi(baseHandlers({ 'GET /api/me/personal/planned': { items: coverAndSingleParts } }));
+
+    renderVi('/allocation/confirm/sug-jan');
+
+    const bothRow = await screen.findByTestId('alloc-confirm-row-pi-tr-1');
+    expect(bothRow).toHaveTextContent('Lãi + gốc · Vay mua nhà');
+    expect(bothRow).toHaveTextContent('Lương → Quỹ nhà');
+    expect(bothRow).toHaveTextContent('tính vào Đã để dành');
+    expect(within(bothRow).getByTestId('alloc-confirm-check-pi-tr-1')).toHaveAttribute(
+      'aria-label',
+      'Lãi + gốc · Vay mua nhà',
+    );
+
+    const intRow = screen.getByTestId('alloc-confirm-row-pi-int-only');
+    expect(intRow).toHaveTextContent('Lãi · Vay mua nhà');
+    expect(intRow).toHaveTextContent('tính vào Đã để dành');
+
+    const prinRow = screen.getByTestId('alloc-confirm-row-pi-prin-only');
+    expect(prinRow).toHaveTextContent('Gốc · Vay mua nhà');
+    expect(prinRow).not.toHaveTextContent('tính vào Đã để dành');
+
+    const coverRow = screen.getByTestId('alloc-confirm-row-pi-cover');
+    expect(coverRow).toHaveTextContent('Bổ sung quỹ · Quỹ nhà');
+    expect(coverRow).not.toHaveTextContent('tính vào Đã để dành');
+
+    const assetRow = screen.getByTestId('alloc-confirm-row-pi-tr-2');
+    expect(assetRow).toHaveTextContent('Quỹ khẩn cấp');
+    expect(assetRow).toHaveTextContent('Lương → Tiết kiệm');
+    expect(assetRow).not.toHaveTextContent('tính vào Đã để dành');
+  });
 });

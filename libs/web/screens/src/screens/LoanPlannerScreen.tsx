@@ -282,11 +282,11 @@ export function LoanPlannerScreen(): JSX.Element {
                   className="rounded-xl bg-card p-4 flex flex-col gap-3"
                 >
                   {/* Header: loan name + in-plan pill */}
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="m-0 text-base font-semibold text-foreground min-w-0">
+                  <div className="flex flex-col items-start gap-1.5">
+                    <h2 className="m-0 text-base font-semibold text-foreground">
                       {loan.name}
                     </h2>
-                    <Pill tone="accent" className="shrink-0">
+                    <Pill tone="accent">
                       {t('loans.planner.inPlanPill', { plan: planLine.planName })}
                     </Pill>
                   </div>
@@ -388,24 +388,37 @@ export function LoanPlannerScreen(): JSX.Element {
 
                           <div
                             role="progressbar"
+                            aria-label={t('loans.planner.nextBillLabel', {
+                              date: formatFullDate(lm.forDate),
+                            })}
                             aria-valuenow={savedTotal}
                             aria-valuemin={0}
                             aria-valuemax={lm.billEstimate}
+                            aria-valuetext={`${formatMoney(savedTotal, 'VND')} / ${formatMoney(lm.billEstimate, 'VND')}`}
                             className="h-2.5 w-full rounded-full bg-muted overflow-hidden"
                           >
                             <div
-                              className="h-full rounded-full bg-primary transition-all"
+                              className="h-full rounded-full bg-primary transition-all motion-reduce:transition-none"
                               style={{ width: `${progressPct}%` }}
                             />
                           </div>
 
                           <p className="m-0 text-xs text-subtle-foreground tabular-nums">
-                            {t('loans.planner.savedBreakdown', {
-                              total: formatMoney(savedTotal, 'VND'),
-                              counted: formatMoney(counted.total, 'VND'),
-                              n: String(counted.transfers.length),
-                              typed: formatMoney(typedAmount, 'VND'),
-                            })}
+                            {typedAmount === 0
+                              ? t('loans.planner.savedBreakdownCountedOnly', {
+                                  total: formatMoney(savedTotal, 'VND'),
+                                  n: String(counted.transfers.length),
+                                })
+                              : counted.total === 0
+                                ? t('loans.planner.savedBreakdownTypedOnly', {
+                                    total: formatMoney(savedTotal, 'VND'),
+                                  })
+                                : t('loans.planner.savedBreakdown', {
+                                    total: formatMoney(savedTotal, 'VND'),
+                                    counted: formatMoney(counted.total, 'VND'),
+                                    n: String(counted.transfers.length),
+                                    typed: formatMoney(typedAmount, 'VND'),
+                                  })}
                           </p>
 
                           {counted.transfers.length > 0 && (

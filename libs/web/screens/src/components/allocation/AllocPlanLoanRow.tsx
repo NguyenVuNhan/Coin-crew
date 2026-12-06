@@ -3,7 +3,6 @@ import { parseVnd, type AllocPlanLoanMode } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
-import { AmountField } from '../AmountField';
 import { formatLoanMonthYear } from '../loans/LoansSection';
 
 export function formatVndGroupedInput(raw: string): string {
@@ -64,7 +63,7 @@ export function AllocPlanLoanRow({
     <button
       type="button"
       data-testid={`alloc-plan-loan-remove-${loanId}`}
-      aria-label={t('transactions.delete')}
+      aria-label={`${t('transactions.delete')} ${displayName}`}
       onClick={onRemove}
       className="inline-flex items-center justify-center size-11 rounded-full text-muted-foreground hover:bg-muted bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -73,10 +72,11 @@ export function AllocPlanLoanRow({
   );
 
   if (mode === 'fixed') {
+    const perPaydayLabel = t('alloc.loanPerPayday');
     return (
       <div
         data-testid={`alloc-plan-loan-${loanId}`}
-        className="flex flex-col gap-2 px-4 py-2.5"
+        className="flex flex-col gap-1.5 px-4 py-2.5"
       >
         <div className="flex items-center gap-3 min-h-11">
           <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
@@ -88,17 +88,27 @@ export function AllocPlanLoanRow({
           </div>
           {removeButton}
         </div>
-        <div className="rounded-xl bg-background">
-          <AmountField
-            label={t('personalEntry.amountBoxLabel')}
-            value={value}
-            currency="VND"
-            onChange={onChange}
-            inputRef={amountInputRef}
-            inputTestId={`alloc-plan-loan-amount-${loanId}`}
-            parseValue={parseLoanFixedAmount}
-            sanitizeValue={formatVndGroupedInput}
-          />
+        <div className="pl-12 flex items-center justify-between gap-3 min-h-11">
+          <span className="text-sm text-muted-foreground">{perPaydayLabel}</span>
+          <div className="relative flex items-center w-40 shrink-0">
+            <Input
+              ref={amountInputRef}
+              data-testid={`alloc-plan-loan-amount-${loanId}`}
+              type="text"
+              inputMode="numeric"
+              aria-label={`${displayName} · ${perPaydayLabel}`}
+              placeholder="0"
+              value={value}
+              onChange={(e) => onChange(formatVndGroupedInput(e.target.value))}
+              className="w-40 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right pr-7"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2.5 text-sm font-semibold text-muted-foreground"
+            >
+              ₫
+            </span>
+          </div>
         </div>
       </div>
     );
