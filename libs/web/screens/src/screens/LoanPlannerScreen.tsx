@@ -182,7 +182,7 @@ export function LoanPlannerScreen(): JSX.Element {
 
   return (
     <Screen title={t('loans.planner.title')} back={backHref}>
-      <div className="flex flex-col gap-4 w-full pb-6">
+      <div className="flex flex-col gap-4 w-full min-w-0 [overflow-wrap:anywhere] pb-6">
         {planner.loans.length === 0 ? (
           <EmptyState title={t('loans.planner.noActiveLoans')} />
         ) : (
@@ -201,7 +201,7 @@ export function LoanPlannerScreen(): JSX.Element {
                         <span>≈ {formatMoney(firstBill.estimate, 'VND')}</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <Pill tone={firstBillCovered ? 'success' : 'neutral'}>
+                        <Pill className="max-w-full whitespace-normal" tone={firstBillCovered ? 'success' : 'neutral'}>
                           {firstBillCovered ? t('loans.planner.billReached') : t('loans.planner.stillNeeded', {
                             amount: formatMoney(firstBill.estimate - loan.saved, 'VND'),
                           })}
@@ -231,11 +231,11 @@ export function LoanPlannerScreen(): JSX.Element {
                     data-testid={`planner-loan-card-${loan.id}`}
                     className="rounded-xl bg-muted/60 border border-border p-4 flex flex-col gap-3"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <h2 className="m-0 text-base font-semibold text-muted-foreground min-w-0">
                         {loan.name}
                       </h2>
-                      <Pill tone="neutral" className="shrink-0">
+                      <Pill tone="neutral" className="max-w-full whitespace-normal">
                         {t('loans.planner.notInPlanPill')}
                       </Pill>
                     </div>
@@ -289,7 +289,7 @@ export function LoanPlannerScreen(): JSX.Element {
                     <h2 className="m-0 text-base font-semibold text-foreground">
                       {loan.name}
                     </h2>
-                    <Pill tone="accent">
+                    <Pill tone="accent" className="max-w-full whitespace-normal">
                       {t('loans.planner.inPlanPill', { plan: planLine.planName })}
                     </Pill>
                   </div>
@@ -365,41 +365,41 @@ export function LoanPlannerScreen(): JSX.Element {
                       {fundWallet && (
                         <div
                           data-testid={`planner-saved-now-${loan.id}`}
-                          className="flex items-baseline justify-between gap-3 text-sm pt-2 border-t border-border"
+                          className="flex flex-wrap items-baseline justify-between gap-3 text-sm pt-2 border-t border-border"
                         >
                           <Link
                             to={`/wallets/${encodeURIComponent(fundWallet.id)}`}
-                            className="text-primary font-medium no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                            className="inline-flex items-center min-h-11 text-primary font-medium no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                           >
                             {t('loans.planner.savedNow', { wallet: fundWallet.name })}
                           </Link>
-                          <span className="font-semibold text-foreground tabular-nums shrink-0">
+                          <span className="max-w-full font-semibold text-foreground tabular-nums">
                             {formatMoney(loan.saved, 'VND')}
                           </span>
                         </div>
                       )}
 
                       <div
-                        className={`flex items-baseline justify-between gap-3 text-sm${loan.fundWalletId ? '' : ' pt-2 border-t border-border'}`}
+                        className={`flex flex-wrap items-baseline justify-between gap-3 text-sm${loan.fundWalletId ? '' : ' pt-2 border-t border-border'}`}
                       >
                         <span className="font-semibold text-foreground">
                           {t('loans.planner.saveInterest')}
                         </span>
                         <span
                           data-testid={`planner-interest-saving-${loan.id}`}
-                          className="font-semibold text-foreground tabular-nums shrink-0"
+                          className="max-w-full font-semibold text-foreground tabular-nums"
                         >
                           {formatMoney(lm.interestSaving, 'VND')}
                         </span>
                       </div>
 
-                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <div className="flex flex-wrap items-baseline justify-between gap-3 text-sm">
                         <span className="font-semibold text-foreground">
                           {t('loans.planner.payPrincipal')}
                         </span>
                         <span
                           data-testid={`planner-principal-${loan.id}`}
-                          className="font-semibold text-foreground tabular-nums shrink-0"
+                          className="max-w-full font-semibold text-foreground tabular-nums"
                         >
                           {formatMoney(lm.principal, 'VND')}
                         </span>
@@ -433,7 +433,7 @@ export function LoanPlannerScreen(): JSX.Element {
                   {result && (
                     <div className="divide-y divide-border border-t border-border text-sm">
                       <div className="py-2.5 flex flex-col gap-0.5">
-                        <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <span className="text-muted-foreground">
                             {t('loans.planner.projectedEnd')}
                           </span>
@@ -453,7 +453,7 @@ export function LoanPlannerScreen(): JSX.Element {
                         )}
                       </div>
 
-                      <div className="flex items-baseline justify-between gap-2 py-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
                         <span className="text-muted-foreground">
                           {t('loans.planner.byContract')}
                         </span>
@@ -465,7 +465,7 @@ export function LoanPlannerScreen(): JSX.Element {
                         </span>
                       </div>
 
-                      <div className="flex items-baseline justify-between gap-2 py-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
                         <span className="text-muted-foreground">
                           {t('loans.planner.totalRemainingInterest')}
                         </span>
@@ -518,7 +518,7 @@ export function LoanPlannerScreen(): JSX.Element {
                         {result.bills.slice(1).map((bill, idx) => (
                           <div
                             key={`${bill.loanId}-${bill.date}-${idx}`}
-                            className="flex items-baseline justify-between gap-3 py-2 text-sm last:pb-0"
+                            className="flex flex-wrap items-baseline justify-between gap-3 py-2 text-sm last:pb-0"
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 font-semibold text-foreground tabular-nums">
@@ -528,7 +528,7 @@ export function LoanPlannerScreen(): JSX.Element {
                                 {t('loans.planner.billPlannedSub')}
                               </div>
                             </div>
-                            <span className="font-semibold text-foreground tabular-nums shrink-0">
+                            <span className="max-w-full font-semibold text-foreground tabular-nums">
                               {`≈ ${formatMoney(bill.estimate, 'VND')}`}
                             </span>
                           </div>

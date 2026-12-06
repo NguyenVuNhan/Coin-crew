@@ -43,12 +43,14 @@ export function LoanQuickCalcSheet({
   const savingsMicro = parsePctToMicro(savingsRateText);
   const loanMicro = parsePctToMicro(loanRateText);
   const parsedMonths = (() => {
-    const n = Number(termText.trim());
+    const n = Number(termText.trim().replace(',', '.'));
     if (!Number.isFinite(n) || n <= 0 || n > 600) return null;
     return n;
   })();
 
   const days = parsedMonths !== null ? Math.round((parsedMonths * 365) / 12) : null;
+  const amountError = parsedAmount === null || parsedAmount <= 0;
+  const termError = days === null || days < 1;
   const canCompute =
     parsedAmount !== null &&
     parsedAmount > 0 &&
@@ -76,6 +78,8 @@ export function LoanQuickCalcSheet({
           <Label htmlFor="quick-calc-amount">{t('loans.planner.quickCalcAmount')}</Label>
           <Input
             ref={amountInputRef}
+            aria-invalid={amountError || undefined}
+            aria-describedby={amountError ? 'quick-calc-amount-hint' : undefined}
             id="quick-calc-amount"
             data-testid="quick-calc-amount"
             type="text"
@@ -84,6 +88,9 @@ export function LoanQuickCalcSheet({
             onChange={(e) => setAmountText(e.target.value)}
             className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
           />
+          {amountError && (
+            <span id="quick-calc-amount-hint" role="status" className="text-xs text-danger">{t('loans.planner.calcAmountError')}</span>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -92,6 +99,8 @@ export function LoanQuickCalcSheet({
               {t('loans.planner.quickCalcSavingsRate')}
             </Label>
             <Input
+              aria-invalid={savingsMicro === null || undefined}
+              aria-describedby={savingsMicro === null ? 'quick-calc-savings-rate-hint' : undefined}
               id="quick-calc-savings-rate"
               data-testid="quick-calc-savings-rate"
               type="text"
@@ -100,18 +109,26 @@ export function LoanQuickCalcSheet({
               onChange={(e) => setSavingsRateText(e.target.value)}
               className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
             />
+            {savingsMicro === null && (
+              <span id="quick-calc-savings-rate-hint" role="status" className="text-xs text-danger">{t('loans.planner.calcRateError')}</span>
+            )}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="quick-calc-term">{t('loans.planner.quickCalcTerm')}</Label>
             <Input
+              aria-invalid={termError || undefined}
+              aria-describedby="quick-calc-term-hint"
               id="quick-calc-term"
               data-testid="quick-calc-term"
               type="text"
-              inputMode="numeric"
+              inputMode="decimal"
               value={termText}
               onChange={(e) => setTermText(e.target.value)}
               className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
             />
+            <span id="quick-calc-term-hint" aria-live="polite" className={termError ? 'text-xs text-danger' : 'text-xs text-muted-foreground'}>
+              {t(termError ? 'loans.planner.calcTermError' : 'loans.planner.calcTermHint')}
+            </span>
           </div>
         </div>
 
@@ -129,6 +146,8 @@ export function LoanQuickCalcSheet({
           </select>
           <Label htmlFor="quick-calc-loan-rate">{t('loans.planner.quickCalcLoanRate')}</Label>
           <Input
+            aria-invalid={loanMicro === null || undefined}
+            aria-describedby={loanMicro === null ? 'quick-calc-loan-rate-hint' : undefined}
             id="quick-calc-loan-rate"
             data-testid="quick-calc-loan-rate"
             type="text"
@@ -137,6 +156,9 @@ export function LoanQuickCalcSheet({
             onChange={(e) => setLoanRateText(e.target.value)}
             className="text-base font-semibold tabular-nums text-right min-h-11 rounded-xl"
           />
+          {loanMicro === null && (
+            <span id="quick-calc-loan-rate-hint" role="status" className="text-xs text-danger">{t('loans.planner.calcRateError')}</span>
+          )}
         </div>
 
         {canCompute && savingsInterest !== null && loanInterestSaved !== null && (

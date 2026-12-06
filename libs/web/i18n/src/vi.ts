@@ -2938,6 +2938,10 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.upcomingInterest': 'Các kỳ lãi sau', // REVIEW
   'loans.planner.shortInterest': 'Chưa đủ để dành lãi · thiếu {amount}/tháng', // REVIEW
   'loans.planner.shortRequiredPrincipal': 'Chưa đủ gốc bắt buộc · thiếu {amount}', // REVIEW
+  'loans.planner.calcAmountError': 'Nhập số tiền VND lớn hơn 0.',
+  'loans.planner.calcRateError': 'Nhập lãi suất từ 0 đến 100%.',
+  'loans.planner.calcTermError': 'Nhập thời hạn dương, tối đa 600 tháng và làm tròn được ít nhất 1 ngày.',
+  'loans.planner.calcTermHint': 'Tối đa 600 tháng, thời hạn làm tròn phải ít nhất 1 ngày.',
   'loans.planner.quickCalcShortcut': 'Máy tính nhanh',
   'loans.planner.quickCalcTitle': 'Máy tính nhanh: gửi tiết kiệm hay trả trước?', // REVIEW
   'loans.planner.quickCalcNote': 'Không ảnh hưởng kế hoạch', // REVIEW

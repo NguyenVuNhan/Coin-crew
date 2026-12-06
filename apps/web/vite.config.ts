@@ -61,12 +61,10 @@ export default defineConfig({
     emptyOutDir: true,
     rolldownOptions: {
       output: {
-        // Libraries change far less often than the app, so they get chunks of their own: a deploy only
-        // re-downloads the app's code, and no chunk passes Vite's 500 kB warning.
+        // Keep React cacheable and let lazy routes own their other dependencies.
         codeSplitting: {
           groups: [
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
-            { name: 'vendor', test: /node_modules[\\/]/, priority: 1 },
           ],
         },
       },

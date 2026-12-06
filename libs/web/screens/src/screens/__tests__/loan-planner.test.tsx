@@ -321,7 +321,13 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
 
     const termInput = within(sheet).getByTestId('quick-calc-term');
     await user.clear(termInput);
+    await user.type(termInput, '601');
+    expect(termInput).toHaveAttribute('aria-invalid', 'true');
+    expect(termInput).toHaveAccessibleDescription(/600 tháng/);
+    expect(within(sheet).queryByTestId('quick-calc-loan-result')).toBeNull();
+    await user.clear(termInput);
     await user.type(termInput, '12');
+    expect(termInput).not.toHaveAttribute('aria-invalid', 'true');
 
     expect(within(sheet).getByTestId('quick-calc-savings-result')).toHaveTextContent('6.000.000₫');
     expect(within(sheet).getByTestId('quick-calc-loan-result')).toHaveTextContent('9.500.000₫');
