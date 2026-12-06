@@ -243,7 +243,7 @@ describe('AllocPlansScreen loan lines', () => {
     ).toBeTruthy();
   });
 
-  it('adding a loan as fixed shows the section and saves loans:[{loanId, mode:"fixed", amount}]', async () => {
+  it('adding a loan from the fixed sheet adds it as fixed and saves loans:[{loanId, mode:"fixed", amount}]', async () => {
     const user = userEvent.setup();
     let savedBody: AllocPlanInput | null = null;
     setupApi({
@@ -254,25 +254,21 @@ describe('AllocPlansScreen loan lines', () => {
     });
     renderVi('/allocation/plans');
 
-    await user.click(await screen.findByTestId('alloc-plan-add-kind'));
-    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    await user.click(await screen.findByTestId('alloc-adv-fixed'));
+    const sheet = await screen.findByTestId('alloc-fixed-sheet');
 
-    const loanTab = within(sheet).getByTestId('alloc-add-tab-loan');
-    expect(loanTab).toHaveTextContent('Khoản vay');
-    await user.click(loanTab);
+    const loanList = within(sheet).getByTestId('alloc-fixed-loans');
+    expect(loanList).toHaveTextContent('Khoản vay');
 
     // Only own, unpaid, unarchived loans are offered
-    expect(within(sheet).getByTestId('alloc-add-loan-loan-house')).toHaveTextContent('Vay mua nhà');
-    expect(within(sheet).getByTestId('alloc-add-loan-loan-car')).toHaveTextContent('Vay mua xe');
-    expect(within(sheet).queryByTestId('alloc-add-loan-loan-wife')).toBeNull();
-    expect(within(sheet).queryByTestId('alloc-add-loan-loan-paid')).toBeNull();
-    expect(within(sheet).queryByTestId('alloc-add-loan-loan-archived')).toBeNull();
+    expect(within(loanList).getByTestId('alloc-fixed-loan-loan-house')).toHaveTextContent('Vay mua nhà');
+    expect(within(loanList).getByTestId('alloc-fixed-loan-loan-car')).toHaveTextContent('Vay mua xe');
+    expect(within(loanList).queryByTestId('alloc-fixed-loan-loan-wife')).toBeNull();
+    expect(within(loanList).queryByTestId('alloc-fixed-loan-loan-paid')).toBeNull();
+    expect(within(loanList).queryByTestId('alloc-fixed-loan-loan-archived')).toBeNull();
 
-    await user.click(within(sheet).getByTestId('alloc-add-loan-loan-house'));
-    expect(within(sheet).getByTestId('alloc-add-loan-mode-fixed')).toHaveTextContent('Số cố định');
-    expect(within(sheet).getByTestId('alloc-add-loan-mode-percent')).toHaveTextContent('% thu nhập');
-    await user.click(within(sheet).getByTestId('alloc-add-loan-mode-fixed'));
-    await user.click(within(sheet).getByTestId('alloc-add-kind-confirm'));
+    await user.click(within(loanList).getByTestId('alloc-fixed-loan-loan-house'));
+    await waitFor(() => expect(screen.queryByTestId('alloc-fixed-sheet')).toBeNull());
 
     // Fixed section now appears above percent list
     const fixedSection = await screen.findByTestId('alloc-fixed-section');
@@ -301,14 +297,14 @@ describe('AllocPlansScreen loan lines', () => {
     ]);
   });
 
-  it('shows "Mọi khoản vay đã có trong kế hoạch" when all eligible loans are already in the plan', async () => {
+  it('shows "Mọi khoản vay đã có trong kế hoạch" when all eligible loans are already percent lines', async () => {
     const user = userEvent.setup();
     setupApi({
       plans: [
         {
           ...basePlanNoFixed,
           loans: [
-            { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
+            { loanId: 'loan-house', mode: 'percent', amount: null, bps: 500 },
             { loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 },
           ],
         },
@@ -316,7 +312,7 @@ describe('AllocPlansScreen loan lines', () => {
     });
     renderVi('/allocation/plans');
 
-    expect(await screen.findByTestId('alloc-plan-loan-amount-loan-house')).toHaveValue('35.000.000');
+    expect(await screen.findByTestId('alloc-plan-loan-pct-loan-house')).toHaveValue('5');
 
     await user.click(screen.getByTestId('alloc-plan-add-kind'));
     const sheet = await screen.findByTestId('alloc-add-kind-sheet');
@@ -339,7 +335,9 @@ describe('AllocPlansScreen loan lines', () => {
     const sheet = await screen.findByTestId('alloc-add-kind-sheet');
     await user.click(within(sheet).getByTestId('alloc-add-tab-loan'));
     await user.click(within(sheet).getByTestId('alloc-add-loan-loan-car'));
-    await user.click(within(sheet).getByTestId('alloc-add-loan-mode-percent'));
+    // No fixed/percent toggle: the percent list adds percent (spec §18.6)
+    expect(within(sheet).queryByTestId('alloc-add-loan-mode-fixed')).toBeNull();
+    expect(within(sheet).queryByTestId('alloc-add-loan-mode-percent')).toBeNull();
     await user.click(within(sheet).getByTestId('alloc-add-kind-confirm'));
 
     const loanRow = await screen.findByTestId('alloc-plan-loan-loan-car');
@@ -422,5 +420,93 @@ describe('AllocPlansScreen loan lines', () => {
     expect(savedBody!.loans).toEqual([
       { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
     ]);
+  });
+
+  it('a fixed loan is offered in the percent add sheet as "Chuyển sang %" and moves when picked', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupApi({
+      plans: [
+        {
+          ...basePlanNoFixed,
+          loans: [{ loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null }],
+        },
+      ],
+      onSavePlan: (body) => {
+        savedBody = body;
+      },
+    });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-loan-amount-loan-house')).toHaveValue('35.000.000');
+
+    await user.click(screen.getByTestId('alloc-plan-add-kind'));
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    await user.click(within(sheet).getByTestId('alloc-add-tab-loan'));
+    const houseOption = within(sheet).getByTestId('alloc-add-loan-loan-house');
+    expect(houseOption).toHaveTextContent('Chuyển sang %');
+    expect(within(sheet).getByTestId('alloc-add-loan-loan-car')).not.toHaveTextContent('Chuyển sang');
+
+    await user.click(houseOption);
+    await user.click(within(sheet).getByTestId('alloc-add-kind-confirm'));
+
+    const pctInput = await screen.findByTestId('alloc-plan-loan-pct-loan-house');
+    expect(screen.queryByTestId('alloc-plan-loan-amount-loan-house')).toBeNull();
+    expect(screen.queryByTestId('alloc-fixed-section')).toBeNull();
+    await user.type(pctInput, '20');
+
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.loans).toEqual([
+      { loanId: 'loan-house', mode: 'percent', amount: null, bps: 2000 },
+    ]);
+  });
+
+  it('a percent loan is offered in the fixed sheet as "Chuyển sang số cố định" and moves when picked', async () => {
+    const user = userEvent.setup();
+    setupApi({
+      plans: [
+        {
+          ...basePlanNoFixed,
+          loans: [{ loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 }],
+        },
+      ],
+    });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-loan-pct-loan-car')).toHaveValue('10');
+
+    await user.click(screen.getByTestId('alloc-adv-fixed'));
+    const sheet = await screen.findByTestId('alloc-fixed-sheet');
+    const carOption = within(sheet).getByTestId('alloc-fixed-loan-loan-car');
+    expect(carOption).toHaveTextContent('Chuyển sang số cố định');
+    await user.click(carOption);
+
+    const fixedSection = await screen.findByTestId('alloc-fixed-section');
+    expect(within(fixedSection).getByTestId('alloc-plan-loan-amount-loan-car')).toHaveValue('');
+    expect(screen.queryByTestId('alloc-plan-loan-pct-loan-car')).toBeNull();
+  });
+
+  it('the row meta shows the yearly minimum principal when set', async () => {
+    setupApi({
+      loans: [
+        makeLoan({ id: 'loan-house', name: 'Vay mua nhà', minPrincipalPerYear: 120_000_000 }),
+        makeLoan({ id: 'loan-car', name: 'Vay mua xe' }),
+      ],
+      plans: [
+        {
+          ...basePlanNoFixed,
+          loans: [
+            { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
+            { loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 },
+          ],
+        },
+      ],
+    });
+    renderVi('/allocation/plans');
+
+    const house = await screen.findByTestId('alloc-plan-loan-loan-house');
+    expect(house).toHaveTextContent('tối thiểu gốc 120.000.000₫/năm');
+    expect(screen.getByTestId('alloc-plan-loan-loan-car')).not.toHaveTextContent('tối thiểu gốc');
   });
 });

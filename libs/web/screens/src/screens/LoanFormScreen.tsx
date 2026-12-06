@@ -25,6 +25,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { Screen } from '../components/Screen';
+import { WalletForm } from '../components/WalletForm';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { microToInput, parsePctToMicro } from '../components/loans/loanRates';
 import { SegmentedRadioGroup } from '../components/loans/SegmentedRadioGroup';
@@ -57,6 +58,8 @@ export function LoanFormScreen(): JSX.Element {
     [walletsQuery.data?.wallets],
   );
   const walletById = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
+  /** The fund picker offers saving wallets only (spec §18.1). */
+  const savingWallets = useMemo(() => wallets.filter((w) => w.kind === 'saving'), [wallets]);
 
   const [name, setName] = useState('');
   const [lender, setLender] = useState('');
@@ -77,8 +80,11 @@ export function LoanFormScreen(): JSX.Element {
   const [paidByOther, setPaidByOther] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [graceEnd, setGraceEnd] = useState('');
-  const [shortenOnPrepay, setShortenOnPrepay] = useState(false);
+  // Not in the form since spec §18.5: new loans shorten and count skip_first; edits keep the stored values.
+  const [shortenOnPrepay, setShortenOnPrepay] = useState(true);
   const [dayCount, setDayCount] = useState<'skip_first' | 'skip_last'>('skip_first');
+  const [minPrincipalText, setMinPrincipalText] = useState('');
+  const [walletFormOpen, setWalletFormOpen] = useState(false);
   const [feeFreeText, setFeeFreeText] = useState('');
   const [minPrepayText, setMinPrepayText] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -117,6 +123,7 @@ export function LoanFormScreen(): JSX.Element {
     setDayCount(loan.dayCount);
     setFeeFreeText(loan.feeFreePerYear > 0 ? String(loan.feeFreePerYear) : '');
     setMinPrepayText(loan.minPrepay > 0 ? String(loan.minPrepay) : '');
+    setMinPrincipalText(loan.minPrincipalPerYear > 0 ? String(loan.minPrincipalPerYear) : '');
   }, [isEdit, loanQuery.data?.loan, hydratedId]);
 
   const parsedPrincipal = evaluateAmountExpression(principalText.trim(), 'VND');
@@ -192,6 +199,10 @@ export function LoanFormScreen(): JSX.Element {
       ? (evaluateAmountExpression(minPrepayText.trim(), 'VND') ?? 0)
       : 0;
 
+    const minPrincipal = minPrincipalText.trim()
+      ? (evaluateAmountExpression(minPrincipalText.trim(), 'VND') ?? 0)
+      : 0;
+
     const input: ContractLoanInput = {
       name: name.trim(),
       lender: lender.trim(),
@@ -205,6 +216,7 @@ export function LoanFormScreen(): JSX.Element {
       dayCount,
       feeFreePerYear: Math.max(0, feeFree),
       minPrepay: Math.max(0, minPrepay),
+      minPrincipalPerYear: Math.max(0, minPrincipal),
       paidBy: paidByOther ? 'other' : 'owner',
       fundWalletId: paidByOther ? null : fundWalletId,
       ...(isEdit
@@ -475,25 +487,28 @@ export function LoanFormScreen(): JSX.Element {
         </div>
 
         {/* Principal mode */}
-        <div className="flex flex-col gap-2">
-          <span
-            id="loan-principal-mode-label"
-            className="text-sm font-medium leading-none text-foreground"
-          >
-            {t('loans.formPrincipalMode')}
-          </span>
-          <SegmentedRadioGroup
-            ariaLabelledBy="loan-principal-mode-label"
-            testId="loan-principal-mode-group"
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="loan-principal-mode">{t('loans.formPrincipalMode')}</Label>
+          <NativeSelect
+            id="loan-principal-mode"
+            data-testid="loan-form-principal-mode"
             value={principalMode}
-            onChange={setPrincipalMode}
-            options={[
-              { value: 'free', label: t('loans.formModeFree') },
-              { value: 'equal', label: t('loans.formModeEqual') },
-              { value: 'annuity', label: t('loans.formModeAnnuity') },
-            ]}
-          />
+            onChange={(e) => setPrincipalMode(e.target.value as LoanPrincipalMode)}
+            className="text-base"
+          >
+            <NativeSelectOption value="free">{t('loans.formModeFree')}</NativeSelectOption>
+            <NativeSelectOption value="equal">{t('loans.formModeEqual')}</NativeSelectOption>
+            <NativeSelectOption value="annuity">{t('loans.formModeAnnuity')}</NativeSelectOption>
+          </NativeSelect>
         </div>
+
+        <AmountField
+          label={t('loans.formMinPrincipalPerYear')}
+          testId="loan-form-min-principal"
+          currency="VND"
+          value={minPrincipalText}
+          onChange={setMinPrincipalText}
+        />
 
         {/* First rate entry (new loan) */}
         {!isEdit && (
@@ -554,6 +569,18 @@ export function LoanFormScreen(): JSX.Element {
                 <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
               </button>
             </div>
+            {savingWallets.length === 0 && (
+              <p className="m-0 text-xs text-muted-foreground">{t('loans.formNoSavingWallets')}</p>
+            )}
+            <button
+              type="button"
+              data-testid="loan-form-create-saving-wallet"
+              onClick={() => setWalletFormOpen(true)}
+              className="inline-flex items-center gap-1.5 self-start min-h-11 px-1 text-sm font-semibold text-primary bg-transparent border-0 cursor-pointer rounded-lg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Icon name="plus" size={16} />
+              {t('loans.formCreateSavingWallet')}
+            </button>
           </div>
         )}
 
@@ -614,34 +641,6 @@ export function LoanFormScreen(): JSX.Element {
                 className="text-base min-h-11 rounded-xl"
               />
             </div>
-
-            <div className="flex items-center justify-between gap-3 min-h-11">
-              <Label htmlFor="loan-shorten">{t('loans.formShortenOnPrepay')}</Label>
-              <Switch
-                id="loan-shorten"
-                checked={shortenOnPrepay}
-                onCheckedChange={setShortenOnPrepay}
-              />
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <span
-                id="loan-day-count-label"
-                className="text-sm font-medium leading-none text-foreground"
-              >
-                {t('loans.formDayCount')}
-              </span>
-              <SegmentedRadioGroup
-                ariaLabelledBy="loan-day-count-label"
-                testId="loan-day-count-group"
-                value={dayCount}
-                onChange={setDayCount}
-                options={[
-                  { value: 'skip_first', label: t('loans.formDayCountSkipFirst') },
-                  { value: 'skip_last', label: t('loans.formDayCountSkipLast') },
-                ]}
-              />
-            </div>
           </div>
         )}
 
@@ -700,12 +699,19 @@ export function LoanFormScreen(): JSX.Element {
       <WalletPickerSheet
         open={walletPickerOpen}
         onClose={() => setWalletPickerOpen(false)}
-        wallets={wallets}
+        wallets={savingWallets}
         selectedId={fundWalletId}
         onPick={(wid) => {
           setFundWalletId(wid);
           setWalletPickerOpen(false);
         }}
+      />
+
+      <WalletForm
+        open={walletFormOpen}
+        onClose={() => setWalletFormOpen(false)}
+        initialKind="saving"
+        onCreated={(wid) => setFundWalletId(wid)}
       />
     </Screen>
   );

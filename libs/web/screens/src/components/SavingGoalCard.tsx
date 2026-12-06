@@ -33,12 +33,13 @@ export function perMonth(remaining: number, months: number, currency: CurrencyCo
   return currency === 'VND' ? Math.ceil(raw / 1000) * 1000 : raw;
 }
 
-function percent(have: number, goal: number): number {
+/** Whole percent of `goal` reached, clamped to 0..100. */
+export function percent(have: number, goal: number): number {
   if (goal <= 0) return 100;
   return Math.max(0, Math.min(100, Math.floor((have / goal) * 100)));
 }
 
-function GoalProgress({ pct, reached }: { pct: number; reached: boolean }): JSX.Element {
+export function GoalProgress({ pct, reached }: { pct: number; reached: boolean }): JSX.Element {
   return (
     <div
       role="progressbar"

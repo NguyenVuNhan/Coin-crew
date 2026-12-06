@@ -1,14 +1,20 @@
 import { useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { formatMoney } from '@cc/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { formatMoney, type WalletDetailView } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
-import { useLoanPlanner } from '@cc/web-data-access/contractLoans';
+import { LOANS_KEY, useLoanPlanner } from '@cc/web-data-access/contractLoans';
+import { useUpdateWallet, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
+import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { Screen } from '../components/Screen';
 import { formatLoanMonthYear } from '../components/loans/LoansSection';
 import {
@@ -31,6 +37,108 @@ function formatBpsPct(bps: number, lang: string): string {
   return lang === 'vi' ? raw.replace('.', ',') : raw;
 }
 
+/** Sets a saving wallet's starting amount: money saved before the app (spec §18.2). */
+function SavedBeforeSheet({
+  wallet,
+  onClose,
+}: {
+  wallet: WalletDetailView | null;
+  onClose: () => void;
+}): JSX.Element {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const updateWallet = useUpdateWallet();
+  const [amountText, setAmountText] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+
+  if (wallet && openedFor !== wallet.id) {
+    setOpenedFor(wallet.id);
+    setAmountText(wallet.startAmount > 0 ? String(wallet.startAmount) : '');
+    setStartDate(wallet.startDate);
+    updateWallet.reset();
+  }
+  if (!wallet && openedFor !== null) setOpenedFor(null);
+
+  const amount = amountText.trim() ? evaluateAmountExpression(amountText.trim(), 'VND') : 0;
+  const canSave = wallet !== null && amount !== null && amount >= 0 && Boolean(startDate);
+
+  const handleSave = () => {
+    if (!wallet || !canSave || amount === null || updateWallet.isPending) return;
+    updateWallet.mutate(
+      { id: wallet.id, input: { startAmount: amount, startDate } },
+      {
+        onSuccess: async () => {
+          await queryClient.invalidateQueries({ queryKey: LOANS_KEY });
+          onClose();
+        },
+      },
+    );
+  };
+
+  return (
+    <Sheet open={wallet !== null} onClose={onClose} title={t('loans.planner.recordSavedBefore')}>
+      <div data-testid="planner-saved-before-sheet" className="flex flex-col gap-4">
+        {wallet && (
+          <>
+            <AmountField
+              label={t('loans.planner.recordSavedBeforeAmount', { wallet: wallet.name })}
+              testId="planner-saved-before-amount"
+              currency="VND"
+              value={amountText}
+              onChange={setAmountText}
+            />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="planner-saved-before-date">{t('loans.formStartDate')}</Label>
+              <Input
+                id="planner-saved-before-date"
+                data-testid="planner-saved-before-date"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="text-base min-h-11 rounded-xl"
+              />
+            </div>
+            <p className="m-0 text-xs text-muted-foreground">
+              {t('loans.planner.recordSavedBeforeHint')}
+            </p>
+            {updateWallet.error && <InlineError error={updateWallet.error} />}
+            <Button
+              type="button"
+              variant="primary"
+              block
+              data-testid="planner-saved-before-save"
+              loading={updateWallet.isPending}
+              disabled={!canSave || updateWallet.isPending}
+              onClick={handleSave}
+            >
+              {t('loans.formSave')}
+            </Button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** "Chưa chọn ví tiết kiệm" with a link to pick one on the loan's edit page. */
+function NoFundWallet({ loanId }: { loanId: string }): JSX.Element {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl bg-warning-soft text-warning-foreground border border-warning-border px-4 py-2 text-sm">
+      <span className="font-medium">{t('loans.planner.noFundWallet')}</span>
+      <Link
+        to={`/loans/${encodeURIComponent(loanId)}/edit`}
+        data-testid={`planner-pick-fund-${loanId}`}
+        className="inline-flex items-center gap-0.5 min-h-11 font-semibold text-primary no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg px-1"
+      >
+        <span>{t('loans.planner.pickFundWallet')}</span>
+        <Icon name="chevronRight" size={16} className="shrink-0" />
+      </Link>
+    </div>
+  );
+}
+
 export function LoanPlannerScreen(): JSX.Element {
   const t = useT();
   const [lang] = useLang();
@@ -38,6 +146,9 @@ export function LoanPlannerScreen(): JSX.Element {
   const plannerQuery = useLoanPlanner();
   const planner = plannerQuery.data;
   const [quickCalcOpen, setQuickCalcOpen] = useState(false);
+  const walletsQuery = useWalletDetails();
+  const walletById = new Map((walletsQuery.data?.wallets ?? []).map((w) => [w.id, w]));
+  const [savedBeforeWalletId, setSavedBeforeWalletId] = useState<string | null>(null);
 
   const firstLoan = planner?.loans[0] ?? null;
   const backHref = firstLoan ? `/loans/${encodeURIComponent(firstLoan.id)}` : '/allocation/plans';
@@ -86,6 +197,7 @@ export function LoanPlannerScreen(): JSX.Element {
                     <p className="m-0 text-sm text-muted-foreground">
                       {t('loans.planner.notInPlanHint')}
                     </p>
+                    {!loan.fundWalletId && <NoFundWallet loanId={loan.id} />}
                     <Button variant="secondary" block href="/allocation/plans">
                       {t('loans.planner.addToPlan')}
                     </Button>
@@ -133,6 +245,19 @@ export function LoanPlannerScreen(): JSX.Element {
                       <Icon name="chevronRight" size={16} className="shrink-0" />
                     </Link>
                   </div>
+
+                  {loan.minPrincipalPerYear > 0 && (
+                    <p
+                      data-testid={`planner-min-principal-${loan.id}`}
+                      className="m-0 text-sm text-muted-foreground tabular-nums"
+                    >
+                      {t('loans.planner.minPrincipal', {
+                        amount: formatMoney(loan.minPrincipalPerYear, 'VND'),
+                      })}
+                    </p>
+                  )}
+
+                  {!loan.fundWalletId && <NoFundWallet loanId={loan.id} />}
 
                   {/* Shortfall warnings */}
                   {result && result.interestShort > 0 && (
@@ -241,6 +366,19 @@ export function LoanPlannerScreen(): JSX.Element {
                     </div>
                   )}
 
+                  {loan.fundWalletId && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      block
+                      data-testid={`planner-record-saved-${loan.id}`}
+                      disabled={!walletById.has(loan.fundWalletId)}
+                      onClick={() => setSavedBeforeWalletId(loan.fundWalletId)}
+                    >
+                      {t('loans.planner.recordSavedBefore')}
+                    </Button>
+                  )}
+
                   {/* Upcoming interest bills */}
                   {result && result.bills.length > 0 && (
                     <div
@@ -306,6 +444,11 @@ export function LoanPlannerScreen(): JSX.Element {
 
         <p className="m-0 px-1 text-xs text-muted-foreground">{t('loans.disclaimer')}</p>
       </div>
+
+      <SavedBeforeSheet
+        wallet={savedBeforeWalletId ? (walletById.get(savedBeforeWalletId) ?? null) : null}
+        onClose={() => setSavedBeforeWalletId(null)}
+      />
 
       <LoanQuickCalcSheet
         open={quickCalcOpen}

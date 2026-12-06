@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type JSX } from 'react';
-import { parseVnd, type AllocPlanLoanMode } from '@cc/core';
+import { formatMoney, parseVnd, type AllocPlanLoanMode } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -24,6 +24,8 @@ export interface AllocPlanLoanRowProps {
   mode: AllocPlanLoanMode;
   value: string;
   projectedEnd: string | null;
+  /** The loan's yearly minimum principal (spec §18.3); shown in the meta when > 0. */
+  minPrincipalPerYear?: number;
   onChange: (next: string) => void;
   onRemove: () => void;
   inputRef?: (el: HTMLInputElement | null) => void;
@@ -35,6 +37,7 @@ export function AllocPlanLoanRow({
   mode,
   value,
   projectedEnd,
+  minPrincipalPerYear = 0,
   onChange,
   onRemove,
   inputRef,
@@ -52,12 +55,16 @@ export function AllocPlanLoanRow({
 
   const displayName = name.trim() || t('alloc.loanSummary.unknownLoan');
 
-  const meta =
+  const baseMeta =
     mode === 'percent'
       ? t('alloc.loanPctNote')
       : projectedEnd
         ? t('alloc.loanLineMeta', { end: formatLoanMonthYear(projectedEnd) })
         : t('alloc.loanLineMetaNone');
+  const meta =
+    minPrincipalPerYear > 0
+      ? `${baseMeta} · ${t('alloc.loanMinPrincipal', { amount: formatMoney(minPrincipalPerYear, 'VND') })}`
+      : baseMeta;
 
   const removeButton = (
     <button

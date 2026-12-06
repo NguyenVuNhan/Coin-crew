@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   formatMoney,
@@ -10,6 +10,8 @@ import {
   type ContractLoanPlannerLoanView,
   type ContractLoanPlannerResponse,
   type PlannerLoan,
+  type UpdateWalletInput,
+  type WalletDetailView,
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
@@ -115,6 +117,8 @@ function makeInPlanLoan(opts?: {
   incomeAmount?: number;
   paydayDay?: number;
   saved?: number;
+  minPrincipalPerYear?: number;
+  fundWalletId?: string | null;
 }): ContractLoanPlannerLoanView {
   const id = opts?.id ?? mainLoanBase.id;
   const name = opts?.name ?? mainLoanBase.name;
@@ -148,8 +152,8 @@ function makeInPlanLoan(opts?: {
     name,
     rateMicro: 95_000,
     principalLeft: baseLoan.state.principalLeft,
-    minPrincipalPerYear: 0,
-    fundWalletId: 'w-house',
+    minPrincipalPerYear: opts?.minPrincipalPerYear ?? 0,
+    fundWalletId: opts?.fundWalletId === undefined ? 'w-house' : opts.fundWalletId,
     saved,
     planLine: {
       planId: 'p-1',
@@ -176,6 +180,24 @@ function makeNotInPlanLoan(opts?: { id?: string; name?: string }): ContractLoanP
     result: null,
   };
 }
+
+const houseWallet: WalletDetailView = {
+  id: 'w-house',
+  name: 'Tiết kiệm nhà',
+  currency: 'VND',
+  balance: 40_000_000,
+  isDefault: false,
+  kind: 'saving',
+  startAmount: 0,
+  startDate: '2026-01-01',
+  startCostVnd: null,
+  vndValue: 40_000_000,
+  icon: 'house',
+  sortOrder: 0,
+  archived: false,
+  entryCount: 2,
+  excludeFromReports: false,
+};
 
 function makePlannerResponse(
   loans: ContractLoanPlannerLoanView[],
@@ -296,5 +318,84 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
 
     expect(within(sheet).getByTestId('quick-calc-savings-result')).toHaveTextContent('6.000.000₫');
     expect(within(sheet).getByTestId('quick-calc-loan-result')).toHaveTextContent('9.500.000₫');
+  });
+
+  it('the old progress, counted list and typed field are gone; the minimum principal shows when set', async () => {
+    const response = makePlannerResponse([
+      makeInPlanLoan({ saved: 26_000_000, minPrincipalPerYear: 120_000_000 }),
+      makeInPlanLoan({ id: 'loan-pct', name: 'Vay phụ', mode: 'percent', bps: 3000 }),
+    ]);
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets: [houseWallet] }),
+    });
+
+    renderVi('/loans/plans');
+
+    const card = await screen.findByTestId('planner-loan-card-loan-main');
+    expect(within(card).getByTestId('planner-min-principal-loan-main')).toHaveTextContent(
+      'Gốc tối thiểu: 120.000.000₫/năm',
+    );
+    expect(within(card).queryByRole('progressbar')).toBeNull();
+    expect(within(card).queryByText('Bạn nhập thêm (ngoài app)')).toBeNull();
+    expect(within(card).queryByText(/chuyển khoản đã xác nhận/)).toBeNull();
+
+    const pctCard = screen.getByTestId('planner-loan-card-loan-pct');
+    expect(within(pctCard).queryByTestId('planner-min-principal-loan-pct')).toBeNull();
+  });
+
+  it('a loan with no fund wallet says so and links to the loan edit page', async () => {
+    const response = makePlannerResponse([makeInPlanLoan({ fundWalletId: null })]);
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets: [houseWallet] }),
+    });
+
+    renderVi('/loans/plans');
+
+    const card = await screen.findByTestId('planner-loan-card-loan-main');
+    expect(within(card).getByText('Chưa chọn ví tiết kiệm')).toBeInTheDocument();
+    expect(within(card).getByTestId('planner-pick-fund-loan-main')).toHaveAttribute(
+      'href',
+      '/loans/loan-main/edit',
+    );
+    expect(within(card).queryByTestId('planner-record-saved-loan-main')).toBeNull();
+  });
+
+  it('"Ghi số đã để dành trước đây" sets the saving wallet start amount', async () => {
+    const user = userEvent.setup();
+    const patches: UpdateWalletInput[] = [];
+    const response = makePlannerResponse([makeInPlanLoan()]);
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets: [houseWallet] }),
+      'PATCH /api/me/personal/wallets/w-house': (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as UpdateWalletInput;
+        patches.push(body);
+        return Response.json({ wallet: { ...houseWallet, startAmount: body.startAmount ?? 0 } });
+      },
+    });
+
+    renderVi('/loans/plans');
+
+    const btn = await screen.findByTestId('planner-record-saved-loan-main');
+    expect(btn).toHaveTextContent('Ghi số đã để dành trước đây');
+    await user.click(btn);
+
+    const sheet = await screen.findByTestId('planner-saved-before-sheet');
+    expect(within(sheet).getByText('Số đã có trong Tiết kiệm nhà')).toBeInTheDocument();
+    const input = within(within(sheet).getByTestId('planner-saved-before-amount')).getByRole(
+      'textbox',
+    );
+    await user.clear(input);
+    await user.type(input, '26000000');
+    await user.click(within(sheet).getByTestId('planner-saved-before-save'));
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({ startAmount: 26_000_000, startDate: '2026-01-01' });
+    await waitFor(() => expect(screen.queryByTestId('planner-saved-before-sheet')).toBeNull());
   });
 });

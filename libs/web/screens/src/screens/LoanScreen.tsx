@@ -1,26 +1,22 @@
 import { useMemo, useState, type JSX } from 'react';
 import { Link, useParams } from 'react-router';
-import {
-  formatMoney,
-  type ContractLoanPaymentPart,
-  type ContractLoanPaymentView,
-  type LoanChange,
-} from '@cc/core';
+import { formatMoney, type ContractLoanPartDefaultsResponse, type LoanChange } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import {
-  useDeleteLoanPayment,
   useLoan,
   useLoanFund,
+  useLoanPartDefaults,
   useLoanPlanner,
 } from '@cc/web-data-access/contractLoans';
+import { useTags } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
-import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { GoalProgress, percent } from '../components/SavingGoalCard';
 import { Screen } from '../components/Screen';
 import {
   formatLoanDayMonth,
@@ -31,15 +27,20 @@ import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates
 import { LoanRateSheet } from '../components/loans/LoanRateSheet';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
 
-function paymentPartLabel(part: ContractLoanPaymentPart, t: ReturnType<typeof useT>): string {
-  switch (part) {
-    case 'principal':
-      return t('loans.partPrincipal');
-    case 'interest':
-      return t('loans.partInterest');
-    case 'fee':
-      return t('loans.partFee');
-  }
+const PART_TAG_NAMES = new Set(['gốc', 'lãi', 'phí']);
+
+/** The loan's own tag name from its payment defaults: the `HĐ-…` tag, else the first that is not a part tag. */
+function contractTagFromDefaults(defaults: ContractLoanPartDefaultsResponse | undefined): string | null {
+  if (!defaults) return null;
+  const all = [...defaults.principal.tags, ...defaults.interest.tags, ...defaults.fee.tags];
+  const own = all.find((name) => name.toLowerCase().startsWith('hđ-'));
+  return own ?? all.find((name) => !PART_TAG_NAMES.has(name.toLowerCase())) ?? null;
+}
+
+function formatFullDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-');
+  if (!y || !m || !d) return ymd;
+  return `${d}/${m}/${y}`;
 }
 
 export function LoanScreen(): JSX.Element {
@@ -55,19 +56,19 @@ export function LoanScreen(): JSX.Element {
     enabled: Boolean(isOwnerActive && loan?.fundWalletId),
   });
   const plannerQuery = useLoanPlanner({ enabled: isOwnerActive });
-  const deletePayment = useDeleteLoanPayment(id ?? '');
+  const partDefaultsQuery = useLoanPartDefaults(loan?.id ?? null);
+  const tagsQuery = useTags();
+  const paidTagId = useMemo(() => {
+    const name = contractTagFromDefaults(partDefaultsQuery.data);
+    if (!name) return null;
+    const key = name.toLowerCase();
+    return (tagsQuery.data?.tags ?? []).find((tg) => tg.name.toLowerCase() === key)?.id ?? null;
+  }, [partDefaultsQuery.data, tagsQuery.data?.tags]);
 
   const [rateSheetOpen, setRateSheetOpen] = useState(false);
   const [bankSheetOpen, setBankSheetOpen] = useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
   const [lastChange, setLastChange] = useState<LoanChange | null>(null);
-  const [pendingDeletePayment, setPendingDeletePayment] =
-    useState<ContractLoanPaymentView | null>(null);
-
-  const sortedPayments = useMemo(() => {
-    if (!loan) return [];
-    return [...loan.payments].sort((a, b) => b.date.localeCompare(a.date));
-  }, [loan]);
 
   if (loanQuery.isPending) {
     return (
@@ -89,6 +90,8 @@ export function LoanScreen(): JSX.Element {
   const totalRateMicro = latestRate ? latestRate.partAMicro + latestRate.partBMicro : 0;
   const fund = fundQuery.data;
   const coverShort = fund ? Math.max(0, fund.target - fund.have) : 0;
+  const nextBill = isOwnerActive ? (fund?.nextBill ?? null) : null;
+  const billReached = Boolean(fund && nextBill && fund.have >= nextBill.amount);
 
   const planner = plannerQuery.data;
   const loanPlanEntry = planner?.loans.find((l) => l.id === loan.id) ?? null;
@@ -239,6 +242,26 @@ export function LoanScreen(): JSX.Element {
           </div>
         )}
 
+        {/* Next interest bill against the saving wallet balance (spec §18.4) */}
+        {fund && nextBill && (
+          <section
+            data-testid="loan-next-bill"
+            className="rounded-xl bg-card p-4 flex flex-col gap-2.5"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="m-0 text-sm font-semibold text-foreground tabular-nums">
+                {t('loans.planner.nextBillLabel', { date: formatFullDate(nextBill.date) })}
+              </h2>
+              {billReached && <Pill tone="success">{t('wallet.goalReached')}</Pill>}
+            </div>
+            <GoalProgress pct={percent(fund.have, nextBill.amount)} reached={billReached} />
+            <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
+              <span className="font-semibold text-foreground">{formatMoney(fund.have, 'VND')}</span>
+              <span className="text-muted-foreground">{formatMoney(nextBill.amount, 'VND')}</span>
+            </div>
+          </section>
+        )}
+
         {/* Sắp tới */}
         {!loan.state.paidOff && loan.upcoming.length > 0 && (
           <section className="flex flex-col gap-2">
@@ -367,44 +390,22 @@ export function LoanScreen(): JSX.Element {
           )}
         </div>
 
-        {/* Đã trả */}
-        <section className="flex flex-col gap-2">
-          <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
-            {t('loans.paidTitle')}
-          </h2>
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-            {sortedPayments.length === 0 ? (
-              <div className="px-4 py-3 text-sm text-muted-foreground">
-                {t('loans.noPayments')}
-              </div>
-            ) : (
-              sortedPayments.map((payment) => (
-                <button
-                  key={payment.id}
-                  type="button"
-                  data-testid={`loan-payment-row-${payment.id}`}
-                  onClick={() => {
-                    deletePayment.reset();
-                    setPendingDeletePayment(payment);
-                  }}
-                  className="flex items-center justify-between gap-3 w-full px-4 py-3 min-h-12 text-left bg-transparent border-0 hover:bg-accent cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm text-foreground tabular-nums">
-                      {`${formatLoanDayMonthSmart(payment.date)} · ${paymentPartLabel(payment.part, t)}`}
-                    </div>
-                    {payment.source === 'other' && (
-                      <Pill tone="neutral" className="mt-1">
-                        {t('loans.otherPayerBadge')}
-                      </Pill>
-                    )}
-                  </div>
-                  <Amount value={payment.amount} size="sm" tone="neutral" />
-                </button>
-              ))
-            )}
-          </div>
-        </section>
+        {/* Paid list lives in Giao dịch, filtered by the loan's tag (spec §18.4) */}
+        {paidTagId && (
+          <Link
+            to={`/transactions?tag=${encodeURIComponent(paidTagId)}`}
+            data-testid="loan-paid-link"
+            className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 min-h-14 text-foreground no-underline hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
+              <Icon name="receipt" size={18} />
+            </span>
+            <span className="flex-1 min-w-0 font-semibold text-sm text-foreground">
+              {t('loans.viewPaid')}
+            </span>
+            <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
+          </Link>
+        )}
 
         {/* Ghost actions */}
         <div className="flex flex-col gap-1">
@@ -452,52 +453,6 @@ export function LoanScreen(): JSX.Element {
         onSaved={(res) => setLastChange(res.change)}
         onDeleted={(res) => setLastChange(res.change)}
       />
-
-      <Modal
-        open={pendingDeletePayment !== null}
-        onClose={() => setPendingDeletePayment(null)}
-        title={t('loans.deletePaymentTitle')}
-        describedBy="loan-payment-delete-desc"
-      >
-        <div data-testid="loan-payment-delete-modal" className="flex flex-col gap-4">
-          {pendingDeletePayment && (
-            <p id="loan-payment-delete-desc" className="m-0 text-sm text-muted-foreground tabular-nums">
-              {t('loans.deletePaymentConfirm', {
-                part: paymentPartLabel(pendingDeletePayment.part, t),
-                amount: formatMoney(pendingDeletePayment.amount, 'VND'),
-                date: formatLoanDayMonthSmart(pendingDeletePayment.date),
-              })}
-            </p>
-          )}
-          {deletePayment.error && <InlineError error={deletePayment.error} />}
-          <div className="flex flex-col gap-2">
-            <Button
-              type="button"
-              variant="danger"
-              block
-              data-testid="loan-payment-delete-confirm"
-              loading={deletePayment.isPending}
-              onClick={() => {
-                if (!pendingDeletePayment || deletePayment.isPending) return;
-                deletePayment.mutate(pendingDeletePayment.id, {
-                  onSuccess: () => setPendingDeletePayment(null),
-                });
-              }}
-            >
-              {t('loans.deletePaymentCta')}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              block
-              data-testid="loan-payment-delete-cancel"
-              onClick={() => setPendingDeletePayment(null)}
-            >
-              {t('loans.adoptConfirmCancel')}
-            </Button>
-          </div>
-        </div>
-      </Modal>
 
       <Sheet
         open={scheduleSheetOpen}

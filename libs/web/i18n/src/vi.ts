@@ -2984,6 +2984,19 @@ export const vi: Record<MessageKey, string> = {
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW
   'loans.intervalEveryMonths': 'mỗi {n} tháng', // REVIEW
   'loans.intervalEveryYears': 'mỗi {n} năm', // REVIEW
+  'loans.formMinPrincipalPerYear': 'Gốc tối thiểu mỗi năm', // REVIEW
+  'loans.formCreateSavingWallet': 'Tạo ví tiết kiệm', // REVIEW
+  'loans.formNoSavingWallets': 'Chưa có ví tiết kiệm', // REVIEW
+  'loans.viewPaid': 'Xem các khoản đã trả', // REVIEW
+  'loans.planner.recordSavedBefore': 'Ghi số đã để dành trước đây', // REVIEW
+  'loans.planner.recordSavedBeforeAmount': 'Số đã có trong {wallet}', // REVIEW
+  'loans.planner.recordSavedBeforeHint': 'Ghi là số dư ban đầu của ví, không tính là thu nhập.', // REVIEW
+  'loans.planner.minPrincipal': 'Gốc tối thiểu: {amount}/năm', // REVIEW
+  'loans.planner.noFundWallet': 'Chưa chọn ví tiết kiệm', // REVIEW
+  'loans.planner.pickFundWallet': 'Chọn ví tiết kiệm', // REVIEW
+  'alloc.loanMinPrincipal': 'tối thiểu gốc {amount}/năm', // REVIEW
+  'alloc.loanMoveToFixed': 'Chuyển sang số cố định', // REVIEW
+  'alloc.loanMoveToPercent': 'Chuyển sang %', // REVIEW
   'alloc.loanSummary.incomeActual': 'Thu nhập kỳ này: {amount}', // REVIEW
   'alloc.loanSummary.incomeEstimate': 'Thu nhập ước tính mỗi kỳ: {amount} (TB 3 tháng)', // REVIEW
   'alloc.loanSummary.paydayInterest': 'Phân bổ {amount} để dành lãi {loan}', // REVIEW

@@ -7,9 +7,11 @@ import type {
   AllocPlanView,
   ContractLoanBase,
   ContractLoanFundView,
+  ContractLoanPartDefaultsResponse,
   ContractLoanPlannerResponse,
   ContractLoanRateResponse,
   ContractLoanView,
+  TagView,
   WalletDetailView,
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
@@ -63,7 +65,7 @@ const wallets: WalletDetailView[] = [
     currency: 'VND',
     balance: 310_000_000,
     isDefault: false,
-    kind: 'everyday',
+    kind: 'saving',
     startAmount: 310_000_000,
     startDate: '2026-01-01',
     startCostVnd: null,
@@ -271,6 +273,8 @@ function setupLoanDetailMocks(opts?: {
   loan?: ContractLoanView;
   fund?: ContractLoanFundView;
   planner?: ContractLoanPlannerResponse;
+  partDefaults?: ContractLoanPartDefaultsResponse;
+  tags?: TagView[];
   onAddRate?: (body: unknown) => ContractLoanRateResponse;
 }) {
   const loan = opts?.loan ?? mainLoanView;
@@ -282,7 +286,15 @@ function setupLoanDetailMocks(opts?: {
     'GET /api/me': () => Response.json(meOn),
     'GET /api/me/personal/wallets': () => Response.json({ wallets }),
     'GET /api/me/personal/categories': () => Response.json({ categories: [], recentIds: [] }),
-    'GET /api/me/personal/tags': () => Response.json({ tags: [] }),
+    'GET /api/me/personal/tags': () => Response.json({ tags: opts?.tags ?? [] }),
+    [`GET /api/me/personal/loans/${loan.id}/part-defaults`]: () =>
+      Response.json(
+        opts?.partDefaults ?? {
+          principal: { categoryId: null, excludeFromReports: true, tags: ['HĐ-x', 'Gốc'] },
+          interest: { categoryId: null, excludeFromReports: false, tags: ['HĐ-x', 'Lãi'] },
+          fee: { categoryId: null, excludeFromReports: false, tags: ['HĐ-x', 'Phí'] },
+        },
+      ),
     'GET /api/me/personal/events': () => Response.json({ events: [] }),
     'GET /api/me/personal/loans': () => Response.json({ loans: [currentLoan] }),
     [`GET /api/me/personal/loans/${loan.id}`]: () => Response.json({ loan: currentLoan }),
@@ -584,49 +596,67 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(yearlyRadio).toHaveAttribute('aria-checked', 'true');
     expect(yearlyRadio).toHaveFocus();
 
-    const modeGroup = screen.getByRole('radiogroup', { name: 'Trả gốc' });
-    const freeRadio = within(modeGroup).getByRole('radio', { name: 'Tự do' });
-    const equalRadio = within(modeGroup).getByRole('radio', { name: 'Gốc đều' });
-    expect(freeRadio).toHaveAttribute('aria-checked', 'true');
-
-    freeRadio.focus();
-    await user.keyboard('{ArrowRight}');
-    expect(equalRadio).toHaveAttribute('aria-checked', 'true');
-    expect(equalRadio).toHaveFocus();
+    // "Trả gốc" is a dropdown since spec §18.5
+    expect(screen.queryByRole('radiogroup', { name: 'Trả gốc' })).toBeNull();
+    expect(screen.getByTestId('loan-form-principal-mode')).toHaveValue('free');
   });
 
-  it('tapping a payment row opens confirm modal and confirming calls DELETE payment', async () => {
-    const user = userEvent.setup();
-    const deletedIds: string[] = [];
-    let currentLoan = mainLoanView;
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [currentLoan] }),
-      'GET /api/me/personal/loans/loan-main': () => Response.json({ loan: currentLoan }),
-      'GET /api/me/personal/loans/planner': () => Response.json(defaultPlanner),
-      'GET /api/me/personal/loans/funds/w-house': () => Response.json(defaultFund),
-      'DELETE /api/me/personal/loans/loan-main/payments/pay-1': () => {
-        deletedIds.push('pay-1');
-        currentLoan = { ...currentLoan, payments: [] };
-        return Response.json({ ok: true, loan: currentLoan });
+  it('loan page shows the "Lãi phải trả" progress against the saving wallet balance', async () => {
+    setupLoanDetailMocks({
+      fund: {
+        ...defaultFund,
+        have: 61_750_000,
+        nextBill: { date: '2026-12-25', amount: 247_000_000, depositBefore: '2026-12-20' },
       },
     });
-
     renderVi('/loans/loan-main');
 
-    const row = await screen.findByTestId('loan-payment-row-pay-1');
-    await user.click(row);
+    const progress = await screen.findByTestId('loan-next-bill');
+    expect(progress).toHaveTextContent('Lãi phải trả 25/12/2026');
+    expect(progress).toHaveTextContent('61.750.000₫');
+    expect(progress).toHaveTextContent('247.000.000₫');
+    expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+  });
 
-    const modal = await screen.findByTestId('loan-payment-delete-modal');
-    expect(modal).toHaveTextContent('50.000.000₫');
-    expect(deletedIds).toHaveLength(0);
+  it('no next bill means no progress', async () => {
+    setupLoanDetailMocks();
+    renderVi('/loans/loan-main');
+    await screen.findByTestId('loan-cover-status');
+    expect(screen.queryByTestId('loan-next-bill')).toBeNull();
+  });
 
-    await user.click(within(modal).getByTestId('loan-payment-delete-confirm'));
-    await waitFor(() => {
-      expect(deletedIds).toEqual(['pay-1']);
+  it('"Xem các khoản đã trả" opens the transactions filtered by the loan tag', async () => {
+    const user = userEvent.setup();
+    setupLoanDetailMocks({
+      partDefaults: {
+        principal: { categoryId: null, excludeFromReports: true, tags: ['HĐ-techcombank-hđ-chính', 'Gốc'] },
+        interest: { categoryId: null, excludeFromReports: false, tags: ['HĐ-techcombank-hđ-chính', 'Lãi'] },
+        fee: { categoryId: null, excludeFromReports: false, tags: ['HĐ-techcombank-hđ-chính', 'Phí'] },
+      },
+      tags: [
+        { id: 'tag-goc', name: 'Gốc', useCount: 3 },
+        { id: 'tag-loan', name: 'HĐ-techcombank-hđ-chính', useCount: 3 },
+      ],
     });
+    renderVi('/loans/loan-main');
+
+    const row = await screen.findByTestId('loan-paid-link');
+    expect(row).toHaveTextContent('Xem các khoản đã trả');
+    expect(screen.queryByText('Đã trả')).toBeNull();
+    expect(screen.queryByTestId('loan-payment-row-pay-1')).toBeNull();
+
+    await user.click(row);
+    await waitFor(() => {
+      expect(screen.getByTestId('location-full')).toHaveTextContent('/transactions?tag=tag-loan');
+    });
+  });
+
+  it('hides "Xem các khoản đã trả" when the loan has no tag yet', async () => {
+    setupLoanDetailMocks({ tags: [] });
+    renderVi('/loans/loan-main');
+    await screen.findByTestId('loan-principal-left');
+    await screen.findByTestId('loan-rate-row');
+    expect(screen.queryByTestId('loan-paid-link')).toBeNull();
   });
 
   it('BankFigureSheet lists existing figures and deletes one after confirm', async () => {
@@ -722,7 +752,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     await user.click(screen.getByRole('button', { name: /Nâng cao/ }));
     expect(screen.queryByText('Miễn phí trả trước / năm')).toBeNull();
     expect(screen.queryByText('Mức trả trước tối thiểu')).toBeNull();
-    expect(screen.getByTestId('loan-day-count-group')).toBeInTheDocument();
+    expect(screen.queryByTestId('loan-day-count-group')).toBeNull();
 
     await user.click(screen.getByTestId('loan-form-save'));
     await waitFor(() => {
