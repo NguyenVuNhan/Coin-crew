@@ -6,6 +6,7 @@ import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalAllocPlanDayTriggers,
   personalAllocPlanLines,
+  personalAllocPlanLoans,
   personalAllocPlanServices,
   personalAllocPlans,
   personalAllocWallets,
@@ -45,6 +46,7 @@ import {
   type AllocLoanSummaryItem,
   type AllocPlanFixedLineView,
   type AllocPlanKindLineView,
+  type AllocPlanLoanLineView,
   type AllocPlanServiceView,
   type AllocPlanView,
   type AllocTargetType,
@@ -113,7 +115,7 @@ export async function loadPlanViews(
       : only.currentOnly
         ? and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.isCurrent, 1))
         : eq(personalAllocPlans.userId, userId);
-  const [plans, lines, services] = await Promise.all([
+  const [plans, lines, services, loanLines] = await Promise.all([
     db
       .select({
         id: personalAllocPlans.id,
@@ -164,6 +166,18 @@ export async function loadPlanViews(
       .where(eq(personalAllocPlanServices.userId, userId))
       .orderBy(asc(personalAllocPlanServices.walletId))
       .all(),
+    db
+      .select({
+        planId: personalAllocPlanLoans.planId,
+        loanId: personalAllocPlanLoans.loanId,
+        mode: personalAllocPlanLoans.mode,
+        amount: personalAllocPlanLoans.amount,
+        bps: personalAllocPlanLoans.bps,
+      })
+      .from(personalAllocPlanLoans)
+      .where(eq(personalAllocPlanLoans.userId, userId))
+      .orderBy(asc(personalAllocPlanLoans.sortOrder))
+      .all(),
   ]);
 
   const servicesByLine = new Map<string, AllocPlanServiceView[]>();
@@ -197,6 +211,13 @@ export async function loadPlanViews(
     }
   }
 
+  const loansByPlan = new Map<string, AllocPlanLoanLineView[]>();
+  for (const l of loanLines) {
+    const list = loansByPlan.get(l.planId) ?? [];
+    list.push({ loanId: l.loanId, mode: l.mode, amount: l.amount, bps: l.bps });
+    loansByPlan.set(l.planId, list);
+  }
+
   return plans.map((p) => ({
     id: p.id,
     name: p.name,
@@ -213,6 +234,7 @@ export async function loadPlanViews(
     },
     fixed: fixedByPlan.get(p.id) ?? [],
     kinds: kindsByPlan.get(p.id) ?? [],
+    loans: loansByPlan.get(p.id) ?? [],
   }));
 }
 

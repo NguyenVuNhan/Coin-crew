@@ -1471,6 +1471,15 @@ export interface AllocPlanKindLineView {
   services: AllocPlanServiceView[];
 }
 
+export type AllocPlanLoanMode = 'fixed' | 'percent';
+
+export interface AllocPlanLoanLineView {
+  loanId: string;
+  mode: AllocPlanLoanMode;
+  amount: number | null;
+  bps: number | null;
+}
+
 export interface AllocPlanView {
   id: string;
   name: string;
@@ -1482,6 +1491,7 @@ export interface AllocPlanView {
   trigger: AllocPlanTriggerView;
   fixed: AllocPlanFixedLineView[];
   kinds: AllocPlanKindLineView[];
+  loans?: AllocPlanLoanLineView[]; // optional: absent in older fixtures; API responses always include it
 }
 
 export interface AllocPlansResponse {
@@ -1515,6 +1525,12 @@ export interface AllocPlanInput {
     targetId: string;
     targetBps: number;
     services?: { walletId: string; bps: number }[];
+  }[];
+  loans?: {
+    loanId: string;
+    mode: AllocPlanLoanMode;
+    amount?: number | null;
+    bps?: number | null;
   }[];
 }
 

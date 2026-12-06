@@ -1,13 +1,15 @@
 import { Hono } from 'hono';
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalAllocPlanDayTriggers,
   personalAllocPlanLines,
+  personalAllocPlanLoans,
   personalAllocPlanServices,
   personalAllocPlans,
+  personalContractLoans,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
@@ -19,6 +21,8 @@ import {
   parseAllocTargetKey,
   type AllocPlanFixedLineView,
   type AllocPlanKindLineView,
+  type AllocPlanLoanLineView,
+  type AllocPlanLoanMode,
   type AllocPlanResponse,
   type AllocPlansResponse,
   type AllocPlanServiceView,
@@ -33,6 +37,7 @@ import { name1to40, parseJson } from './validate';
 
 const LEAN_PRESETS = new Set<LeanPreset>(['none', 'gentle', 'normal', 'strong', 'fastest']);
 const ROUND_STEPS = new Set([1, 1000, 10000, 100000]);
+const LOAN_MODES = new Set<AllocPlanLoanMode>(['fixed', 'percent']);
 
 interface ParsedFixedLine {
   kindId: string | null;
@@ -57,6 +62,7 @@ interface ParsedPlanInput {
   trigger: AllocPlanTriggerView;
   fixed: ParsedFixedLine[];
   kinds: ParsedKindLine[];
+  loans: AllocPlanLoanLineView[] | undefined;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -225,6 +231,43 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     }
   }
 
+  let loans: AllocPlanLoanLineView[] | undefined;
+  if (body.loans !== undefined) {
+    if (!Array.isArray(body.loans)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid loans');
+    }
+    const seenLoans = new Set<string>();
+    loans = [];
+    for (const item of body.loans) {
+      if (!isPlainObject(item)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid loan line');
+      }
+      const loanId = parseRequiredId(item.loanId, 'loans.loanId');
+      if (seenLoans.has(loanId)) {
+        throw new ApiError('VALIDATION', 422, 'Duplicate loanId');
+      }
+      seenLoans.add(loanId);
+
+      if (typeof item.mode !== 'string' || !LOAN_MODES.has(item.mode as AllocPlanLoanMode)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid loans.mode');
+      }
+      const mode = item.mode as AllocPlanLoanMode;
+      if (mode === 'fixed') {
+        if (item.bps !== undefined && item.bps !== null) {
+          throw new ApiError('VALIDATION', 422, 'loans.bps must be null for fixed mode');
+        }
+        const amount = parseIntInRange(item.amount, 0, Number.MAX_SAFE_INTEGER, 'loans.amount');
+        loans.push({ loanId, mode, amount, bps: null });
+      } else {
+        if (item.amount !== undefined && item.amount !== null) {
+          throw new ApiError('VALIDATION', 422, 'loans.amount must be null for percent mode');
+        }
+        const bps = parseIntInRange(item.bps, 1, 10000, 'loans.bps');
+        loans.push({ loanId, mode, amount: null, bps });
+      }
+    }
+  }
+
   return {
     name,
     leanPreset,
@@ -234,6 +277,7 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     trigger,
     fixed,
     kinds,
+    loans,
   };
 }
 
@@ -275,6 +319,7 @@ function collectReferencedIds(input: ParsedPlanInput) {
     walletIds: [...walletIds],
     ruleIds: [...ruleIds],
     categoryIds: [...categoryIds],
+    loanIds: (input.loans ?? []).map((l) => l.loanId),
   };
 }
 
@@ -301,6 +346,7 @@ async function loadMetaAndVerifyOwnership(
   existingIsCurrent: number;
   existingSortOrder: number;
   existingHasDayTrigger: boolean;
+  existingLoans: AllocPlanLoanLineView[];
 }> {
   const refs = collectReferencedIds(input);
 
@@ -312,6 +358,11 @@ async function loadMetaAndVerifyOwnership(
     branches.push(
       sql`SELECT 'day_trigger' AS t, plan_id AS id, day AS a, 0 AS b FROM personal_alloc_plan_day_triggers WHERE plan_id = ${existingPlanId} AND user_id = ${userId}`,
     );
+    if (input.loans === undefined) {
+      branches.push(
+        sql`SELECT CASE WHEN mode = 'fixed' THEN 'plan_loan_fixed' ELSE 'plan_loan_percent' END AS t, loan_id AS id, CASE WHEN mode = 'fixed' THEN amount ELSE bps END AS a, sort_order AS b FROM personal_alloc_plan_loans WHERE plan_id = ${existingPlanId} AND user_id = ${userId}`,
+      );
+    }
   } else {
     branches.push(
       sql`SELECT 'meta' AS t, '' AS id, COUNT(*) AS a, COALESCE(MAX(sort_order), -1) AS b FROM personal_alloc_plans WHERE user_id = ${userId}`,
@@ -339,9 +390,25 @@ async function loadMetaAndVerifyOwnership(
     );
   }
 
-  const [rows, categoryWallets] = await Promise.all([
+  const [rows, categoryWallets, loanRows] = await Promise.all([
     db.all<{ t: string; id: string; a: number; b: number }>(sql.join(branches, sql` UNION ALL `)),
     refs.lineCategoryIds.length > 0 ? loadCategoryWallets(db, userId) : Promise.resolve(null),
+    refs.loanIds.length > 0
+      ? db
+          .select({
+            id: personalContractLoans.id,
+            paidBy: personalContractLoans.paidBy,
+            archivedAt: personalContractLoans.archivedAt,
+          })
+          .from(personalContractLoans)
+          .where(
+            and(
+              eq(personalContractLoans.userId, userId),
+              inArray(personalContractLoans.id, refs.loanIds),
+            ),
+          )
+          .all()
+      : Promise.resolve([]),
   ]);
 
   let planCount = 0;
@@ -355,6 +422,7 @@ async function loadMetaAndVerifyOwnership(
   const ownedWallets = new Set<string>();
   const ownedRules = new Set<string>();
   const ownedCategories = new Set<string>();
+  const existingLoanEntries: { sortOrder: number; view: AllocPlanLoanLineView }[] = [];
 
   for (const r of rows) {
     if (r.t === 'meta') {
@@ -366,6 +434,16 @@ async function loadMetaAndVerifyOwnership(
       existingSortOrder = Number(r.b);
     } else if (r.t === 'day_trigger') {
       existingHasDayTrigger = true;
+    } else if (r.t === 'plan_loan_fixed') {
+      existingLoanEntries.push({
+        sortOrder: Number(r.b),
+        view: { loanId: r.id, mode: 'fixed', amount: Number(r.a), bps: null },
+      });
+    } else if (r.t === 'plan_loan_percent') {
+      existingLoanEntries.push({
+        sortOrder: Number(r.b),
+        view: { loanId: r.id, mode: 'percent', amount: null, bps: Number(r.a) },
+      });
     } else if (r.t === 'asset') {
       ownedAssets.add(r.id);
     } else if (r.t === 'wallet') {
@@ -376,6 +454,8 @@ async function loadMetaAndVerifyOwnership(
       ownedCategories.add(r.id);
     }
   }
+  existingLoanEntries.sort((x, y) => x.sortOrder - y.sortOrder);
+  const existingLoans = existingLoanEntries.map((e) => e.view);
 
   if (existingPlanId !== undefined && !foundPlan) {
     throw new ApiError('NOT_FOUND', 404, 'Plan not found');
@@ -397,8 +477,28 @@ async function loadMetaAndVerifyOwnership(
       throw new ApiError('VALIDATION', 422, 'The category is turned off in every wallet');
     }
   }
+  if (refs.loanIds.length > 0) {
+    const loanById = new Map(loanRows.map((l) => [l.id, l]));
+    for (const id of refs.loanIds) {
+      const loan = loanById.get(id);
+      if (!loan) throw new ApiError('NOT_FOUND', 404, 'Loan not found');
+      if (loan.paidBy !== 'owner') {
+        throw new ApiError('VALIDATION', 422, 'Only own loans can be added to a plan');
+      }
+      if (loan.archivedAt !== null) {
+        throw new ApiError('VALIDATION', 422, 'Archived loans cannot be added to a plan');
+      }
+    }
+  }
 
-  return { planCount, maxSortOrder, existingIsCurrent, existingSortOrder, existingHasDayTrigger };
+  return {
+    planCount,
+    maxSortOrder,
+    existingIsCurrent,
+    existingSortOrder,
+    existingHasDayTrigger,
+    existingLoans,
+  };
 }
 
 function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInput) {
@@ -484,7 +584,36 @@ function buildPlanChildRows(planId: string, userId: string, input: ParsedPlanInp
     });
   });
 
-  return { lineRows, serviceRows, fixedViews, kindViews };
+  const loanViews: AllocPlanLoanLineView[] = [];
+  const loanRows: {
+    planId: string;
+    loanId: string;
+    userId: string;
+    mode: AllocPlanLoanMode;
+    amount: number | null;
+    bps: number | null;
+    sortOrder: number;
+  }[] = [];
+
+  (input.loans ?? []).forEach((l, idx) => {
+    loanRows.push({
+      planId,
+      loanId: l.loanId,
+      userId,
+      mode: l.mode,
+      amount: l.amount,
+      bps: l.bps,
+      sortOrder: idx,
+    });
+    loanViews.push({
+      loanId: l.loanId,
+      mode: l.mode,
+      amount: l.amount,
+      bps: l.bps,
+    });
+  });
+
+  return { lineRows, serviceRows, loanRows, fixedViews, kindViews, loanViews };
 }
 
 async function loadSinglePlanView(db: Db, userId: string, planId: string): Promise<AllocPlanView | null> {
@@ -516,11 +645,8 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     const now = nowIso();
     const isCurrent = planCount === 0 ? 1 : 0;
     const sortOrder = input.sortOrder ?? maxSortOrder + 1;
-    const { lineRows, serviceRows, fixedViews, kindViews } = buildPlanChildRows(
-      planId,
-      user.id,
-      input,
-    );
+    const { lineRows, serviceRows, loanRows, fixedViews, kindViews, loanViews } =
+      buildPlanChildRows(planId, user.id, input);
 
     const stmts: BatchItem<'sqlite'>[] = [
       db.insert(personalAllocPlans).values({
@@ -546,6 +672,9 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     if (serviceRows.length > 0) {
       stmts.push(db.insert(personalAllocPlanServices).values(serviceRows));
     }
+    if (loanRows.length > 0) {
+      stmts.push(db.insert(personalAllocPlanLoans).values(loanRows));
+    }
     if (input.trigger.dayOfMonth !== undefined && input.trigger.dayOfMonth !== null) {
       stmts.push(
         db.insert(personalAllocPlanDayTriggers).values({
@@ -570,6 +699,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
         trigger: input.trigger,
         fixed: fixedViews,
         kinds: kindViews,
+        loans: loanViews,
       },
     };
     return c.json(resBody, 201);
@@ -582,16 +712,13 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     const input = parsePlanInput(raw);
     const db = getDb(c.env);
 
-    const { existingIsCurrent, existingSortOrder, existingHasDayTrigger } =
+    const { existingIsCurrent, existingSortOrder, existingHasDayTrigger, existingLoans } =
       await loadMetaAndVerifyOwnership(db, user.id, input, planId);
 
     const now = nowIso();
     const sortOrder = input.sortOrder ?? existingSortOrder;
-    const { lineRows, serviceRows, fixedViews, kindViews } = buildPlanChildRows(
-      planId,
-      user.id,
-      input,
-    );
+    const { lineRows, serviceRows, loanRows, fixedViews, kindViews, loanViews } =
+      buildPlanChildRows(planId, user.id, input);
 
     const stmts: BatchItem<'sqlite'>[] = [
       db
@@ -628,6 +755,21 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     }
     if (serviceRows.length > 0) {
       stmts.push(db.insert(personalAllocPlanServices).values(serviceRows));
+    }
+    if (input.loans !== undefined) {
+      stmts.push(
+        db
+          .delete(personalAllocPlanLoans)
+          .where(
+            and(
+              eq(personalAllocPlanLoans.planId, planId),
+              eq(personalAllocPlanLoans.userId, user.id),
+            ),
+          ),
+      );
+      if (loanRows.length > 0) {
+        stmts.push(db.insert(personalAllocPlanLoans).values(loanRows));
+      }
     }
     if (input.trigger.dayOfMonth !== undefined && input.trigger.dayOfMonth !== null) {
       stmts.push(
@@ -670,6 +812,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
         trigger: input.trigger,
         fixed: fixedViews,
         kinds: kindViews,
+        loans: input.loans !== undefined ? loanViews : existingLoans,
       },
     };
     return c.json(resBody, 200);

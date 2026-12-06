@@ -1792,27 +1792,14 @@ export const personalLoanFundSettings = sqliteTable(
   (t) => [index('personal_loan_fund_settings_user_idx').on(t.userId)],
 );
 
-/** Per-user loan repayment planner settings and per-loan already-saved amounts (0046, #123). */
-export const personalLoanPlanner = sqliteTable(
-  'personal_loan_planner',
-  {
-    userId: text('user_id')
-      .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    mode: text('mode', { enum: ['fixed', 'percent'] })
-      .notNull()
-      .default('fixed'),
-    amount: integer('amount').notNull().default(0),
-    percent: integer('percent').notNull().default(0),
-    savedJson: text('saved_json').notNull().default('{}'),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (t) => [
-    check('personal_loan_planner_mode_check', sql`${t.mode} IN ('fixed', 'percent')`),
-    check('personal_loan_planner_amount_check', sql`${t.amount} >= 0`),
-    check('personal_loan_planner_percent_check', sql`${t.percent} BETWEEN 0 AND 100`),
-  ],
-);
+/** Per-user loan repayment planner typed already-saved amounts (0046, #123). */
+export const personalLoanPlanner = sqliteTable('personal_loan_planner', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  savedJson: text('saved_json').notNull().default('{}'),
+  updatedAt: text('updated_at').notNull(),
+});
 
 /** Fixed day-of-month trigger for an allocation plan (0046, #123, L3). */
 export const personalAllocPlanDayTriggers = sqliteTable(
@@ -1829,5 +1816,34 @@ export const personalAllocPlanDayTriggers = sqliteTable(
   (t) => [
     index('personal_alloc_plan_day_triggers_user_idx').on(t.userId),
     check('personal_alloc_plan_day_triggers_day_check', sql`${t.day} BETWEEN 1 AND 28`),
+  ],
+);
+
+/** Loan repayment lines attached to an allocation plan (0046, #123 §17.5). */
+export const personalAllocPlanLoans = sqliteTable(
+  'personal_alloc_plan_loans',
+  {
+    planId: text('plan_id')
+      .notNull()
+      .references(() => personalAllocPlans.id, { onDelete: 'cascade' }),
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mode: text('mode', { enum: ['fixed', 'percent'] }).notNull(),
+    amount: integer('amount'),
+    bps: integer('bps'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.planId, t.loanId] }),
+    index('personal_alloc_plan_loans_user_idx').on(t.userId),
+    check('personal_alloc_plan_loans_mode_check', sql`${t.mode} IN ('fixed', 'percent')`),
+    check(
+      'personal_alloc_plan_loans_value_check',
+      sql`(${t.mode} = 'fixed' AND ${t.amount} IS NOT NULL AND ${t.amount} >= 0 AND ${t.bps} IS NULL) OR (${t.mode} = 'percent' AND ${t.bps} BETWEEN 1 AND 10000 AND ${t.amount} IS NULL)`,
+    ),
   ],
 );

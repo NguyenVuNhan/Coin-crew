@@ -27,7 +27,6 @@ import {
   type ContractLoanPlannerResponse,
   type LoanWithState,
   type PlannerLoan,
-  type PlannerMode,
   type PlannerResult,
   type PlannerSetting,
 } from '@cc/core';
@@ -37,7 +36,6 @@ import { parseJson, requireDate } from './validate';
 
 const DEFAULT_COVER_MONTHS = 12;
 const DEFAULT_STRESS_MICRO = 20_000;
-const PLANNER_MODES = new Set<PlannerMode>(['fixed', 'percent']);
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 type LoanRow = typeof personalContractLoans.$inferSelect;
@@ -269,13 +267,7 @@ export async function loadPlannerContext(
     loadActiveOwnerLoans(db, userId, today),
   ]);
 
-  const setting: PlannerSetting | null = plannerRow
-    ? {
-        mode: plannerRow.mode,
-        amount: plannerRow.amount,
-        percent: plannerRow.percent,
-      }
-    : null;
+  const setting: PlannerSetting | null = null;
 
   const rawSaved = parseSavedJson(plannerRow?.savedJson);
   const plannerLoans: PlannerLoan[] = [];
@@ -492,27 +484,6 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
       .where(eq(personalLoanPlanner.userId, user.id))
       .get();
 
-    let mode: PlannerMode = existing?.mode ?? 'fixed';
-    if (body.mode !== undefined) {
-      if (typeof body.mode !== 'string' || !PLANNER_MODES.has(body.mode as PlannerMode)) {
-        throw new ApiError('VALIDATION', 422, 'Invalid mode');
-      }
-      mode = body.mode as PlannerMode;
-    }
-
-    let amount = existing?.amount ?? 0;
-    if (body.amount !== undefined) {
-      amount = parseNonNegInt(body.amount, 'amount');
-    }
-
-    let percent = existing?.percent ?? 0;
-    if (body.percent !== undefined) {
-      percent = parseNonNegInt(body.percent, 'percent');
-      if (percent > 100) {
-        throw new ApiError('VALIDATION', 422, 'Invalid percent');
-      }
-    }
-
     const saved = parseSavedJson(existing?.savedJson);
     if (body.alreadySaved !== undefined) {
       if (!isPlainObject(body.alreadySaved)) {
@@ -564,18 +535,12 @@ export function contractLoanPlannerRoutes(): Hono<AppBindings> {
       .insert(personalLoanPlanner)
       .values({
         userId: user.id,
-        mode,
-        amount,
-        percent,
         savedJson: JSON.stringify(saved),
         updatedAt: now,
       })
       .onConflictDoUpdate({
         target: personalLoanPlanner.userId,
         set: {
-          mode,
-          amount,
-          percent,
           savedJson: JSON.stringify(saved),
           updatedAt: now,
         },

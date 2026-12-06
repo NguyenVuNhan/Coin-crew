@@ -109,9 +109,6 @@ CREATE INDEX `personal_loan_fund_settings_user_idx` ON `personal_loan_fund_setti
 --> statement-breakpoint
 CREATE TABLE `personal_loan_planner` (
   `user_id` text PRIMARY KEY NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
-  `mode` text NOT NULL DEFAULT 'fixed' CHECK (`mode` IN ('fixed', 'percent')),
-  `amount` integer NOT NULL DEFAULT 0 CHECK (`amount` >= 0),
-  `percent` integer NOT NULL DEFAULT 0 CHECK (`percent` BETWEEN 0 AND 100),
   `saved_json` text NOT NULL DEFAULT '{}',
   `updated_at` text NOT NULL
 );
@@ -123,3 +120,17 @@ CREATE TABLE `personal_alloc_plan_day_triggers` (
 );
 --> statement-breakpoint
 CREATE INDEX `personal_alloc_plan_day_triggers_user_idx` ON `personal_alloc_plan_day_triggers` (`user_id`);
+--> statement-breakpoint
+CREATE TABLE `personal_alloc_plan_loans` (
+  `plan_id` text NOT NULL REFERENCES `personal_alloc_plans`(`id`) ON DELETE CASCADE,
+  `loan_id` text NOT NULL REFERENCES `personal_contract_loans`(`id`) ON DELETE CASCADE,
+  `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
+  `mode` text NOT NULL CHECK (`mode` IN ('fixed', 'percent')),
+  `amount` integer,
+  `bps` integer,
+  `sort_order` integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (`plan_id`, `loan_id`),
+  CHECK ((`mode` = 'fixed' AND `amount` IS NOT NULL AND `amount` >= 0 AND `bps` IS NULL) OR (`mode` = 'percent' AND `bps` BETWEEN 1 AND 10000 AND `amount` IS NULL))
+);
+--> statement-breakpoint
+CREATE INDEX `personal_alloc_plan_loans_user_idx` ON `personal_alloc_plan_loans` (`user_id`);
