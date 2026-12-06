@@ -48,7 +48,12 @@ function WalletRow({
   onMoveDown: () => void;
 }): JSX.Element {
   const t = useT();
-  const kindLabel = wallet.kind === 'investment' ? t('wallets.investment') : t('wallets.everyday');
+  const kindLabel =
+    wallet.kind === 'investment'
+      ? t('wallets.investment')
+      : wallet.kind === 'saving'
+        ? t('wallets.saving')
+        : t('wallets.everyday');
   const noRate = wallet.currency !== 'VND' && wallet.vndValue === null;
 
   const content = (
@@ -139,9 +144,10 @@ export function WalletsScreen(): JSX.Element {
 
   const sorted = [...list].sort((a, b) => a.sortOrder - b.sortOrder);
   const everyday = sorted.filter((w) => !w.archived && w.kind === 'everyday');
+  const saving = sorted.filter((w) => !w.archived && w.kind === 'saving');
   const investment = sorted.filter((w) => !w.archived && w.kind === 'investment');
   const archived = sorted.filter((w) => w.archived);
-  const activeCount = everyday.length + investment.length;
+  const activeCount = everyday.length + saving.length + investment.length;
 
   const fallbackTotal = sorted
     .filter((w) => !w.archived)
@@ -161,10 +167,14 @@ export function WalletsScreen(): JSX.Element {
     const [moved] = nextGroup.splice(index, 1);
     nextGroup.splice(targetIndex, 0, moved!);
 
-    const nextIds =
-      group[0]?.kind === 'investment'
-        ? [...everyday.map((w) => w.id), ...nextGroup.map((w) => w.id), ...archived.map((w) => w.id)]
-        : [...nextGroup.map((w) => w.id), ...investment.map((w) => w.id), ...archived.map((w) => w.id)];
+    const kind = group[0]?.kind;
+    const ids = (g: WalletDetailView[]) => g.map((w) => w.id);
+    const nextIds = [
+      ...ids(kind === 'everyday' ? nextGroup : everyday),
+      ...ids(kind === 'saving' ? nextGroup : saving),
+      ...ids(kind === 'investment' ? nextGroup : investment),
+      ...ids(archived),
+    ];
 
     reorder.mutate(nextIds);
   };
@@ -264,6 +274,30 @@ export function WalletsScreen(): JSX.Element {
                       canMoveDown={i < everyday.length - 1}
                       onMoveUp={() => handleMove(everyday, i, -1)}
                       onMoveDown={() => handleMove(everyday, i, 1)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {saving.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+                  {t('wallets.saving')}
+                </h2>
+                <div
+                  data-testid="wallets-group-saving"
+                  className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden"
+                >
+                  {saving.map((w, i) => (
+                    <WalletRow
+                      key={w.id}
+                      wallet={w}
+                      reordering={reordering}
+                      canMoveUp={i > 0}
+                      canMoveDown={i < saving.length - 1}
+                      onMoveUp={() => handleMove(saving, i, -1)}
+                      onMoveDown={() => handleMove(saving, i, 1)}
                     />
                   ))}
                 </div>

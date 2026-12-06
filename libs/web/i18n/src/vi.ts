@@ -1329,6 +1329,20 @@ export const vi: Record<MessageKey, string> = {
   'wallets.add': 'Thêm ví', // REVIEW
   'wallets.everyday': 'Hằng ngày', // REVIEW
   'wallets.investment': 'Đầu tư', // REVIEW
+  'wallets.saving': 'Tiết kiệm', // REVIEW
+  'walletForm.goal': 'Mục tiêu', // REVIEW
+  'walletForm.goalTarget': 'Mục tiêu số tiền', // REVIEW
+  'walletForm.goalLoan': 'Gắn khoản vay', // REVIEW
+  'walletForm.goalAmount': 'Số tiền mục tiêu', // REVIEW
+  'walletForm.goalDate': 'Đạt trước ngày', // REVIEW
+  'walletForm.goalLoansEmpty': 'Chưa có khoản vay nào để gắn', // REVIEW
+  'wallet.goalTitle': 'Mục tiêu tiết kiệm', // REVIEW
+  'wallet.goalTarget': 'Đạt {amount} trước {date}', // REVIEW
+  'wallet.goalReached': 'Đã đủ', // REVIEW
+  'wallet.goalPerMonth': '≈ {amount}/tháng', // REVIEW
+  'wallet.goalRemaining': 'Còn thiếu', // REVIEW
+  'wallet.goalBill': 'Lãi phải trả {date}: {amount}', // REVIEW
+  'wallet.goalNoBill': 'Chưa có kỳ lãi sắp tới', // REVIEW
   'wallets.archived': 'Đã lưu trữ', // REVIEW
   'wallets.other': 'Khác', // REVIEW
   'wallets.defaultBadge': 'Mặc định', // REVIEW
