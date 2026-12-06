@@ -39,7 +39,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { formatEntryDayLabel } from '../components/EntryDateRow';
+import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
 import { fxRateText } from '../components/FxRateStrip';
 import { draftTitle } from '../components/PlannedItemCard';
 import { Screen } from '../components/Screen';
@@ -58,7 +58,7 @@ export interface TransactionDetailContentProps {
   onDone(): void;
 }
 
-type ExpandedEntryField = 'category' | 'wallet' | 'tags' | null;
+type ExpandedEntryField = 'category' | 'wallet' | 'datetime' | 'tags' | null;
 
 const FIELD_ROW_CLASS =
   'flex w-full min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0';
@@ -80,6 +80,8 @@ export function TransactionDetailContent({
   const [expanded, setExpanded] = useState<ExpandedEntryField>(null);
   const [localCategoryId, setLocalCategoryId] = useState<string | null>(entry.categoryId);
   const [localWalletId, setLocalWalletId] = useState<string>(entry.walletId);
+  const [localDate, setLocalDate] = useState<string>(entry.date);
+  const [localTime, setLocalTime] = useState<string | null>(entry.time);
   const [localTags, setLocalTags] = useState<string[]>(entry.tags);
   const [localExclude, setLocalExclude] = useState<boolean>(entry.excludeFromReports);
   const [saveError, setSaveError] = useState<unknown>(null);
@@ -101,9 +103,19 @@ export function TransactionDetailContent({
     setRepeatError(null);
     setLocalCategoryId(entry.categoryId);
     setLocalWalletId(entry.walletId);
+    setLocalDate(entry.date);
+    setLocalTime(entry.time);
     setLocalTags(entry.tags);
     setLocalExclude(entry.excludeFromReports);
-  }, [entry.id, entry.categoryId, entry.walletId, entry.tags, entry.excludeFromReports]);
+  }, [
+    entry.id,
+    entry.categoryId,
+    entry.walletId,
+    entry.date,
+    entry.time,
+    entry.tags,
+    entry.excludeFromReports,
+  ]);
 
   const isTransfer = entry.type === 'transfer_in' || entry.type === 'transfer_out';
   const isTrade = entry.type === 'buy' || entry.type === 'sell';
@@ -169,6 +181,8 @@ export function TransactionDetailContent({
     overrides: Partial<{
       categoryId: string | null;
       walletId: string;
+      date: string;
+      time: string | null;
       tags: string[];
       excludeFromReports: boolean;
     }>,
@@ -177,6 +191,8 @@ export function TransactionDetailContent({
     if (!isStandardEntry) return;
     const nextCategoryId = overrides.categoryId !== undefined ? overrides.categoryId : localCategoryId;
     const nextWalletId = overrides.walletId !== undefined ? overrides.walletId : localWalletId;
+    const nextDate = overrides.date !== undefined ? overrides.date : localDate;
+    const nextTime = overrides.time !== undefined ? overrides.time : localTime;
     const nextTags = overrides.tags !== undefined ? overrides.tags : localTags;
     const nextExclude =
       overrides.excludeFromReports !== undefined ? overrides.excludeFromReports : localExclude;
@@ -185,12 +201,16 @@ export function TransactionDetailContent({
     const prev = {
       categoryId: localCategoryId,
       walletId: localWalletId,
+      date: localDate,
+      time: localTime,
       tags: localTags,
       exclude: localExclude,
     };
     setSaveError(null);
     setLocalCategoryId(nextCategoryId);
     setLocalWalletId(nextWalletId);
+    setLocalDate(nextDate);
+    setLocalTime(nextTime);
     setLocalTags(nextTags);
     setLocalExclude(nextExclude);
 
@@ -200,8 +220,8 @@ export function TransactionDetailContent({
       amount: entry.amount,
       ...(entry.fx ? { fx: entry.fx } : {}),
       categoryId: nextCategoryId,
-      date: entry.date,
-      time: entry.time,
+      date: nextDate,
+      time: nextTime,
       note: entry.note,
       tags: nextTags,
       excludeFromReports: nextExclude,
@@ -216,8 +236,46 @@ export function TransactionDetailContent({
         onError: (err) => {
           setLocalCategoryId(prev.categoryId);
           setLocalWalletId(prev.walletId);
+          setLocalDate(prev.date);
+          setLocalTime(prev.time);
           setLocalTags(prev.tags);
           setLocalExclude(prev.exclude);
+          setSaveError(err);
+        },
+      },
+    );
+  };
+
+  const saveDatetimePatch = (next: { date: string; time: string | null }) => {
+    if (isStandardEntry) {
+      saveStandardPatch({ date: next.date, time: next.time });
+      return;
+    }
+    if (!isTrade || !entry.assetId || entry.quantity == null) return;
+
+    const prev = { date: localDate, time: localTime };
+    setSaveError(null);
+    setLocalDate(next.date);
+    setLocalTime(next.time);
+
+    const input: EntryInput = {
+      type: entry.type === 'buy' ? 'buy' : 'sell',
+      walletId: entry.walletId,
+      assetId: entry.assetId,
+      quantity: entry.quantity,
+      amount: entry.amount,
+      date: next.date,
+      time: next.time,
+      note: entry.note,
+      tags: entry.tags,
+    };
+
+    updateEntry.mutate(
+      { id: entry.id, input },
+      {
+        onError: (err) => {
+          setLocalDate(prev.date);
+          setLocalTime(prev.time);
           setSaveError(err);
         },
       },
@@ -232,6 +290,8 @@ export function TransactionDetailContent({
           ...entry,
           categoryId: localCategoryId,
           walletId: localWalletId,
+          date: localDate,
+          time: localTime,
           tags: localTags,
           excludeFromReports: localExclude,
         },
@@ -301,11 +361,51 @@ export function TransactionDetailContent({
     </div>
   );
 
-  const dateLabel = formatEntryDayLabel(entry.date, t);
+  const dateLabel = formatEntryDayLabel(localDate, t);
   const subtitleParts = [
     walletLine,
-    entry.time ? `${dateLabel} · ${entry.time}` : dateLabel,
+    localTime ? `${dateLabel} · ${localTime}` : dateLabel,
   ].filter(Boolean);
+
+  const formattedDatetimeValue = localTime
+    ? `${formatFullCalendarDate(localDate)} · ${localTime}`
+    : formatFullCalendarDate(localDate);
+
+  const editableDatetimeRow = (
+    <div>
+      <button
+        type="button"
+        data-testid="entry-row-field-datetime"
+        aria-expanded={expanded === 'datetime'}
+        onClick={() =>
+          setExpanded((curr) => (curr === 'datetime' ? null : 'datetime'))
+        }
+        className={FIELD_ROW_CLASS}
+      >
+        <span className="shrink-0 text-muted-foreground">
+          {t('personalEntry.date')}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground tabular-nums">
+          <span className="truncate">{formattedDatetimeValue}</span>
+          <Icon
+            name="chevronRight"
+            size={16}
+            className="shrink-0 text-muted-foreground"
+          />
+        </span>
+      </button>
+
+      {expanded === 'datetime' && (
+        <div className="border-t border-border">
+          <EntryDateRow
+            date={localDate}
+            time={localTime ?? '00:00'}
+            onChange={saveDatetimePatch}
+          />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="fsl-tx-detail flex flex-col gap-3 pb-2">
@@ -469,6 +569,8 @@ export function TransactionDetailContent({
 
           {fxRateFactRow}
 
+          {editableDatetimeRow}
+
           <div>
             <button
               type="button"
@@ -572,14 +674,16 @@ export function TransactionDetailContent({
 
           {fxRateFactRow}
 
-          <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-            <span className="text-muted-foreground">{t('personalEntry.date')}</span>
-            <span className="font-medium text-foreground tabular-nums">
-              {entry.time
-                ? `${formatFullCalendarDate(entry.date)} · ${entry.time}`
-                : formatFullCalendarDate(entry.date)}
-            </span>
-          </div>
+          {isTrade ? (
+            editableDatetimeRow
+          ) : (
+            <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <span className="text-muted-foreground">{t('personalEntry.date')}</span>
+              <span className="font-medium text-foreground tabular-nums">
+                {formattedDatetimeValue}
+              </span>
+            </div>
+          )}
 
           {entry.note && (
             <div className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
