@@ -1232,7 +1232,7 @@ export function EntryPage(): JSX.Element {
 
   // The group's split (mode, per-person values), the same model as the split with people.
   const groupQuickSplit = useQuickSplit({
-    view: activeGroup ? pickedGroupView : null,
+    view: activeGroup ? (pickedGroupView ?? null) : null,
     me: myGroupParticipantId,
     kind: quickSplitKind,
     amount: primaryMinor,
