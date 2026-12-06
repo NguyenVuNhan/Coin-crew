@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import { Link, useParams } from 'react-router';
 import { formatMoney, type LoanChange } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
@@ -55,6 +55,7 @@ export function LoanScreen(): JSX.Element {
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [rateSheetOpen, setRateSheetOpen] = useState(false);
   const [bankSheetOpen, setBankSheetOpen] = useState(false);
+  const lastPaymentRef = useRef<HTMLDivElement>(null);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
   const [lastChange, setLastChange] = useState<LoanChange | null>(null);
 
@@ -124,15 +125,8 @@ export function LoanScreen(): JSX.Element {
             ? plannerResult.loans[0].forDate
             : null))
       : null;
-  const endDateLine =
-    loan.paidBy === 'other'
-      ? t('loans.otherPayerHeroMeta')
-      : plannerResult?.endDate
-        ? t('loans.endByPlanner', {
-            end: formatLoanMonthYear(plannerResult.endDate),
-          })
-        : t('loans.contractMaturity', { end: formatLoanMonthYear(loan.endDate) });
-
+  const lumpAtMaturity = loan.endLump?.date === loan.endDate;
+  const contractMaturity = t('loans.contractMaturity', { end: formatLoanMonthYear(loan.endDate) });
   let planRowText = t('loans.planner.rowUnset');
   if (!planner) {
     planRowText = plannerQuery.isError ? t('loans.planUnavailable') : t('common.loading');
@@ -163,6 +157,7 @@ export function LoanScreen(): JSX.Element {
   return (
     <Screen
       title={loan.name}
+      className="fsl-loan-detail"
       back="/allocation/plans"
       right={
         <Link
@@ -223,29 +218,28 @@ export function LoanScreen(): JSX.Element {
                 {formatMoney(loan.state.principalLeft, 'VND')}
               </div>
               <div
+                className="flex flex-col gap-1 text-xs text-muted-foreground tabular-nums"
                 data-testid="loan-end-date"
-                className="text-xs text-muted-foreground tabular-nums"
               >
-                {endDateLine}
+                {loan.paidBy === 'other' && <div>{t('loans.otherPayerHeroMeta')}</div>}
                 {isOwnerActive && plannerResult?.endDate && (
-                  <div>{t('loans.contractMaturity', { end: formatLoanMonthYear(loan.endDate) })}</div>
+                  <div>{t('loans.planForecast', {
+                    amount: formatMoney(plannerResult.monthlyAmount, 'VND'),
+                    end: formatLoanMonthYear(plannerResult.endDate),
+                  })}</div>
+                )}
+                {isOwnerActive && !lumpAtMaturity && <div>{contractMaturity}</div>}
+                {loan.endLump && (
+                  <div data-testid="loan-end-lump">
+                    {plannerResult?.endDate && plannerResult.endDate < loan.endLump.date
+                      ? t('loans.endLumpContractMeta', { date: formatFullDate(loan.endLump.date) })
+                      : t(lumpAtMaturity ? 'loans.maturityLump' : 'loans.endLumpMeta', {
+                          date: formatFullDate(loan.endLump.date),
+                          amount: formatMoney(loan.endLump.amount, 'VND'),
+                        })}
+                  </div>
                 )}
               </div>
-              {loan.endLump && (
-                <div
-                  data-testid="loan-end-lump"
-                  className="text-xs text-muted-foreground tabular-nums"
-                >
-                  {plannerResult?.endDate && plannerResult.endDate < loan.endLump.date
-                    ? t('loans.endLumpContractMeta', {
-                        date: formatLoanDayMonthSmart(loan.endLump.date),
-                      })
-                    : t('loans.endLumpMeta', {
-                        date: formatLoanDayMonthSmart(loan.endLump.date),
-                        amount: formatMoney(loan.endLump.amount, 'VND'),
-                      })}
-                </div>
-              )}
             </>
           )}
         </div>
@@ -312,7 +306,7 @@ export function LoanScreen(): JSX.Element {
                 <h2 className="m-0 text-sm font-semibold text-foreground tabular-nums">
                   {billLabel}
                 </h2>
-                {billReached && <Pill tone="success">{t('loans.planner.billReached')}</Pill>}
+                {billReached && <Pill tone="success">{t('loans.billFullySaved')}</Pill>}
               </div>
               <span className="text-xs text-muted-foreground">{t('loans.upcomingInterestMeta')}</span>
               <GoalProgress
@@ -555,13 +549,23 @@ export function LoanScreen(): JSX.Element {
         title={t('loans.contractSchedule')}
       >
         <div data-testid="loan-schedule-sheet" className="flex flex-col gap-2">
+          {loan.schedule.length > 1 && (
+            <Button variant="secondary" onClick={() => {
+              lastPaymentRef.current?.focus({ preventScroll: true });
+              lastPaymentRef.current?.scrollIntoView({ block: 'nearest' });
+            }}>
+              {t('loans.jumpToFinal')}
+            </Button>
+          )}
           {loan.schedule.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{t('loans.scheduleEmpty')}</p>
           ) : (
             <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-              {loan.schedule.map((row) => (
+              {loan.schedule.map((row, index) => (
                 <div
                   key={row.date}
+                  ref={index === loan.schedule.length - 1 ? lastPaymentRef : undefined}
+                  tabIndex={index === loan.schedule.length - 1 ? -1 : undefined}
                   className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                 >
                   <div className="min-w-0">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
 import {
   formatMoney,
   vnDate,
@@ -6,7 +6,7 @@ import {
   type ContractLoanFigureResponse,
   type ContractLoanFigureView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useLang, useT } from '@cc/web-i18n';
 import {
   useAddBankFigure,
   useDeleteBankFigure,
@@ -56,11 +56,16 @@ export function BankFigureSheet({
   onDeleted,
 }: BankFigureSheetProps): JSX.Element {
   const t = useT();
+  const [lang] = useLang();
+  const dateHintId = useId();
   const addFigure = useAddBankFigure(loanId);
   const deleteFigure = useDeleteBankFigure(loanId);
 
   const [date, setDate] = useState(() => vnDate(new Date()));
   const [principalText, setPrincipalText] = useState('');
+  const [principalTouched, setPrincipalTouched] = useState(false);
+  const principalErrorId = useId();
+  const formId = useId();
   const [interestText, setInterestText] = useState('');
   const [pendingDelete, setPendingDelete] = useState<ContractLoanFigureView | null>(null);
   const wasOpenRef = useRef(false);
@@ -74,6 +79,7 @@ export function BankFigureSheet({
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setDate(vnDate(new Date()));
+      setPrincipalTouched(false);
       setPrincipalText(formatVndDots(appPrincipalLeft));
       setInterestText('');
       addFigure.reset();
@@ -81,8 +87,14 @@ export function BankFigureSheet({
     wasOpenRef.current = open;
   }, [open, appPrincipalLeft, addFigure]);
 
+  const statementDay = Date.parse(date);
+  const writtenDate = Number.isFinite(statementDay)
+    ? new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(statementDay)
+    : '';
+
   const parsedPrincipal = parseDotVnd(principalText);
   const parsedInterest = interestText.trim() ? parseDotVnd(interestText) : null;
+  const showPrincipalError = principalTouched && (parsedPrincipal === null || parsedPrincipal < 0);
   const principalDiff =
     parsedPrincipal !== null ? parsedPrincipal - appPrincipalLeft : 0;
 
@@ -116,9 +128,23 @@ export function BankFigureSheet({
       onClose={onClose}
       title={t('loans.bankSheetTitle')}
       initialFocusRef={dateInputRef}
+      footer={(
+        <Button
+          type="submit"
+          form={formId}
+          variant="primary"
+          block
+          data-testid="bank-figure-save"
+          loading={addFigure.isPending}
+          disabled={!valid || addFigure.isPending}
+        >
+          {t('loans.bankSheetSave')}
+        </Button>
+      )}
     >
       <form
         data-testid="bank-figure-sheet"
+        id={formId}
         onSubmit={handleSubmit}
         className="flex flex-col gap-4"
       >
@@ -131,15 +157,25 @@ export function BankFigureSheet({
             id="bank-figure-date"
             data-testid="bank-figure-date"
             type="date"
+            aria-describedby={writtenDate ? dateHintId : undefined}
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className="text-base min-h-11 rounded-xl"
             required
           />
+          {writtenDate && (
+            <time id={dateHintId} dateTime={date} className="text-sm text-muted-foreground">
+              {writtenDate}
+            </time>
+          )}
         </div>
 
         <AmountField
+          stacked
           label={t('loans.bankSheetPrincipalLeft')}
+          required
+          onBlur={() => setPrincipalTouched(true)}
+          errorId={showPrincipalError ? principalErrorId : undefined}
           testId="bank-figure-principal"
           currency="VND"
           value={principalText}
@@ -148,7 +184,14 @@ export function BankFigureSheet({
           sanitizeValue={sanitizeDotVnd}
         />
 
+        {showPrincipalError && (
+          <p id={principalErrorId} role="alert" className="m-0 text-sm text-danger">
+            {t('loans.bankPrincipalHelp')}
+          </p>
+        )}
+
         <AmountField
+          stacked
           label={t('loans.bankSheetInterestDue')}
           testId="bank-figure-interest"
           currency="VND"
@@ -173,16 +216,7 @@ export function BankFigureSheet({
 
         {addFigure.error && <InlineError error={addFigure.error} />}
 
-        <Button
-          type="submit"
-          variant="primary"
-          block
-          data-testid="bank-figure-save"
-          loading={addFigure.isPending}
-          disabled={!valid || addFigure.isPending}
-        >
-          {t('loans.bankSheetSave')}
-        </Button>
+
       </form>
 
       {sortedFigures.length > 0 && (

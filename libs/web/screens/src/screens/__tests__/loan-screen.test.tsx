@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { useState } from 'react';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import type {
@@ -455,6 +455,39 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
 
     expect(await screen.findByText('Đã trả xong')).toBeInTheDocument();
     expect(screen.queryByText('Kế hoạch trả nợ')).toBeNull();
+  });
+
+  it('describes the chosen statement day in the app language and clears the hint with the date', async () => {
+    const user = userEvent.setup();
+    setupLoanDetailMocks();
+    renderVi('/loans/loan-main');
+    await user.click(await screen.findByTestId('loan-open-bank-figure'));
+    const date = screen.getByTestId('bank-figure-date');
+    fireEvent.change(date, { target: { value: '2026-12-06' } });
+    expect(date).toHaveAccessibleDescription('6 tháng 12, 2026');
+    act(() => setLang('en'));
+    expect(date).toHaveAccessibleDescription('December 6, 2026');
+    fireEvent.change(date, { target: { value: '2026-06-12' } });
+    expect(date).toHaveAccessibleDescription('June 12, 2026');
+    fireEvent.change(date, { target: { value: '' } });
+    expect(date).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByTestId('bank-figure-save')).toBeDisabled();
+  });
+
+  it('explains missing bank principal and accepts zero', async () => {
+    const user = userEvent.setup();
+    setupLoanDetailMocks();
+    renderVi('/loans/loan-main');
+    await user.click(await screen.findByTestId('loan-open-bank-figure'));
+    const principal = within(screen.getByTestId('bank-figure-principal')).getByRole('textbox');
+    await user.clear(principal);
+    await user.tab();
+    expect(principal).toBeRequired();
+    expect(principal).toHaveAccessibleDescription(/Nhập dư nợ gốc/);
+    expect(screen.getByTestId('bank-figure-save')).toBeDisabled();
+    await user.type(principal, '0');
+    expect(principal).not.toBeInvalid();
+    expect(screen.getByTestId('bank-figure-save')).toBeEnabled();
   });
 
   it('after a rate change the Jade Mist change note shows the before/after interest and end date', async () => {

@@ -2877,7 +2877,10 @@ export const vi: Record<MessageKey, string> = {
   'loans.bankSheetTitle': 'Nhập số liệu ngân hàng', // REVIEW
   'loans.bankSheetSub': 'Lấy từ ứng dụng ngân hàng. Số ngân hàng luôn đúng hơn.', // REVIEW
   'loans.bankSheetDate': 'Ngày', // REVIEW
-  'loans.bankSheetPrincipalLeft': 'Dư nợ gốc', // REVIEW
+  'loans.bankPrincipalHelp': 'Nhập dư nợ gốc theo sao kê. Nhập 0 nếu đã trả hết gốc.',
+  'loans.planForecast': '{amount}/tháng · dự kiến xong {end}',
+  'loans.jumpToFinal': 'Đến kỳ cuối',
+  'loans.bankSheetPrincipalLeft': 'Dư nợ gốc (bắt buộc)', // REVIEW
   'loans.bankSheetInterestDue': 'Lãi kỳ này (nếu có)', // REVIEW
   'loans.bankSheetDiff':
     'Ngân hàng: {bank} · App: {app} · lệch {diff}. Từ giờ app dùng số của ngân hàng.', // REVIEW
@@ -2915,6 +2918,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.triggerDayLabel': 'Ngày trong tháng', // REVIEW
   'alloc.triggerDayDesc': 'Ngày {day} hằng tháng', // REVIEW
   'alloc.plansSectionTitle': 'Kế hoạch phân bổ', // REVIEW
+  'loans.maturityLump': 'Đáo hạn hợp đồng {date} · trả gốc {amount}', // REVIEW
   'loans.endLumpMeta': 'Trả một lần cuối kỳ {date}: {amount}', // REVIEW
   'loans.endLumpContractMeta': 'Theo hợp đồng: trả hết gốc một lần ngày {date}', // REVIEW
   'loans.otherPayerHeroMeta': 'Người khác trả · không lập kế hoạch', // REVIEW
@@ -2976,6 +2980,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.noForecast': 'Chưa có dự kiến trả hết nợ cho khoản vay này.',
   'loans.planner.walletUnavailable': 'Chưa tải được thông tin ví tiết kiệm.',
   'loans.planner.rateSource': 'Khoản vay lấy lãi suất',
+  'loans.billFullySaved': 'Đã để dành đủ', // REVIEW
   'loans.planner.billReached': 'Đã đủ', // REVIEW
   'loans.planner.billSavedOf': 'Đã có {saved} / cần {bill}', // REVIEW
   'loans.planner.billReachedNext': 'Tiền để dành tiếp theo cho kỳ {next}.', // REVIEW

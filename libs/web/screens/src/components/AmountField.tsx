@@ -76,6 +76,10 @@ export interface AmountFieldProps {
   onChange?(next: string): void;
   onDone?(minor: number): void;
   onFocus?(): void;
+  stacked?: boolean;
+  required?: boolean;
+  errorId?: string;
+  onBlur?(): void;
   inputRef?: RefObject<HTMLInputElement | null>;
   disabled?: boolean;
   testId?: string;
@@ -107,6 +111,10 @@ export function AmountField({
   onChange,
   onDone,
   onFocus,
+  stacked,
+  required,
+  errorId,
+  onBlur,
   inputRef,
   disabled = false,
   testId,
@@ -153,6 +161,7 @@ export function AmountField({
   };
 
   const handleBlur = () => {
+    onBlur?.();
     // A custom parser (the group form's "350k") keeps what was typed; its own preview shows the value.
     if (evaluated !== null && !parseValue) {
       const formatted = formatKeypadValue(evaluated, currency);
@@ -198,6 +207,7 @@ export function AmountField({
       className={cn(
         'w-full rounded-xl bg-card border border-transparent px-4 py-3 flex items-center justify-between gap-3 min-h-16 transition-colors',
         'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+        stacked && 'max-sm:flex-col max-sm:items-stretch max-sm:gap-1',
         tap?.expanded && 'ring-[3px] ring-ring/50 border-ring',
         isInvalid &&
           'border-destructive ring-[3px] ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20',
@@ -250,7 +260,9 @@ export function AmountField({
               inputMode="decimal"
               autoComplete="off"
               aria-label={label}
-              aria-invalid={isInvalid || undefined}
+              required={required}
+              aria-invalid={Boolean(errorId) || isInvalid || undefined}
+              aria-describedby={errorId}
               data-testid={inputTestId}
               disabled={disabled}
               value={value}
