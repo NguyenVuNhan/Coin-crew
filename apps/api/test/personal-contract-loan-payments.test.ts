@@ -91,7 +91,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -150,7 +150,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 100_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 100_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -184,7 +184,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 200_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 200_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -244,7 +244,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -266,6 +266,7 @@ describe('personal contract loan payments & part defaults', () => {
       principal: { categoryId: null, excludeFromReports: true, tags: ['HĐ-nhà-chính', 'Gốc'] },
       interest: { categoryId: null, excludeFromReports: false, tags: ['HĐ-nhà-chính', 'Lãi'] },
       fee: { categoryId: null, excludeFromReports: false, tags: ['HĐ-nhà-chính', 'Phí'] },
+      contractTagId: null,
     });
 
     // Record principal payment with catA and excludeFromReports: false (overriding default)
@@ -320,7 +321,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -365,7 +366,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -454,7 +455,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -509,7 +510,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
@@ -565,7 +566,7 @@ describe('personal contract loan payments & part defaults', () => {
 
     const wallet = (
       await json<WalletDetailResponse>(
-        await addWallet(sid, { name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
+        await addWallet(sid, { kind: 'saving', name: 'Quỹ nhà', startAmount: 500_000_000, startDate: '2026-01-01' }),
       )
     ).wallet;
 
