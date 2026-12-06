@@ -2998,4 +2998,14 @@ export const vi: Record<MessageKey, string> = {
   'alloc.loanSummary.coverOk': 'Quỹ nhà đã đủ {months} tháng lãi (lãi +{stress}) · không cần thêm', // REVIEW
   'alloc.loanSummary.coverTopUp': '{wallet} · thêm {amount} để giữ đủ {months} tháng lãi (lãi suất {rate} +{stress})', // REVIEW
   'alloc.loanSummary.shortSuffix': '· thiếu {amount}', // REVIEW
+  'alloc.confirmGroupTitle': 'Phân bổ {date}', // REVIEW
+  'alloc.confirmGroupMeta': '{count} chuyển khoản · {total}', // REVIEW
+  'alloc.confirmEmptyTitle': 'Đã xác nhận hết', // REVIEW
+  'alloc.confirmBackRecurring': 'Quay lại Định kỳ', // REVIEW
+  'alloc.confirmSummaryTotal': 'Tổng phân bổ', // REVIEW
+  'alloc.confirmSummaryCover': '{wallet} · bổ sung {amount}', // REVIEW
+  'alloc.confirmSelectedCount': '{total} chuyển khoản · đã chọn {selected}', // REVIEW
+  'alloc.confirmRowHint': 'Bấm vào dòng để sửa như giao dịch gần đây (số tiền, ví, ngày, ghi chú). Khoản bỏ chọn bị bỏ qua, không ghi.', // REVIEW
+  'alloc.confirmSubmit': 'Xác nhận {count} chuyển khoản · {total}', // REVIEW
+  'alloc.confirmDoneToast': 'Đã xác nhận {count} chuyển khoản', // REVIEW
 };

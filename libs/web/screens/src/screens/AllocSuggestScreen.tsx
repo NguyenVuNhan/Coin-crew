@@ -34,6 +34,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
+import { allocGroupKey } from '../components/allocation/allocTransferGroups';
 import { formatLoanRatePct } from '../components/loans/loanRates';
 import { Screen } from '../components/Screen';
 import { showUndo } from '../components/UndoSnackbarHost';
@@ -692,7 +693,13 @@ export function AllocSuggestScreen(): JSX.Element {
         actionLabel: t('common.close'),
         onAction: () => {},
       });
-      navigate('/recurring', { replace: true });
+      if (res.items.length > 0) {
+        navigate(`/allocation/confirm/${encodeURIComponent(allocGroupKey(res.items[0]!))}`, {
+          replace: true,
+        });
+      } else {
+        navigate('/recurring', { replace: true });
+      }
     } catch (err) {
       setAcceptError(err);
     }

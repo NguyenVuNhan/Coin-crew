@@ -27,6 +27,7 @@ import { InboxScreen } from './screens/InboxScreen';
 import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
 import { AllocSuggestScreen } from './screens/AllocSuggestScreen';
 import { AllocPlansScreen } from './screens/AllocPlansScreen';
+import { AllocConfirmScreen } from './screens/AllocConfirmScreen';
 import { LoanScreen } from './screens/LoanScreen';
 import { LoanFormScreen } from './screens/LoanFormScreen';
 import { LoanPlannerScreen } from './screens/LoanPlannerScreen';
@@ -153,6 +154,7 @@ export function App() {
       <Route path="/recurring/:id/edit" element={<PersonalRoute><EntryPage /></PersonalRoute>} />
       <Route path="/allocation/suggest" element={<PersonalRoute><AllocSuggestScreen /></PersonalRoute>} />
       <Route path="/allocation/plans" element={<PersonalRoute><AllocPlansScreen /></PersonalRoute>} />
+      <Route path="/allocation/confirm/:groupKey" element={<PersonalRoute><AllocConfirmScreen /></PersonalRoute>} />
       <Route path="/loans/new" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
       <Route path="/loans/plans" element={<PersonalRoute><LoanPlannerScreen /></PersonalRoute>} />
       <Route path="/loans/funds/:walletId" element={<PersonalRoute><LoanFundScreen /></PersonalRoute>} />

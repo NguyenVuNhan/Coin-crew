@@ -44,6 +44,7 @@ import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "../components/budgets/BookBudgets";
 import { BookEventRow } from "../components/events/BookEventRow";
 import { EventShareSync } from "../components/events/EventShareSync";
+import { groupAllocTransfers } from "../components/allocation/allocTransferGroups";
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -307,7 +308,15 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
 
   const ruleCount = rulesQuery.data?.rules.length ?? 0;
   const plannedItems = plannedQuery.data?.items ?? [];
-  const waitingCount = plannedItems.length;
+  const allocGroups = useMemo(() => groupAllocTransfers(plannedItems), [plannedItems]);
+  const nonAllocWaitingCount = useMemo(
+    () =>
+      plannedItems.filter(
+        (item) => !(item.kind === 'alloc_transfer' && item.status === 'waiting'),
+      ).length,
+    [plannedItems],
+  );
+  const waitingCount = nonAllocWaitingCount + allocGroups.length;
   const hasCaptureWaiting = plannedItems.some((item) => item.kind === 'capture');
   const todayMs = Date.parse(`${today}T00:00:00Z`);
   const hasOldWaiting = plannedItems.some((item) => {

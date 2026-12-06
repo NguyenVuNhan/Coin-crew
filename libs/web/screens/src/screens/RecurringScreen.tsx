@@ -28,6 +28,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Screen } from '../components/Screen';
+import { groupAllocTransfers } from '../components/allocation/allocTransferGroups';
 import {
   draftCurrency,
   draftIcon,
@@ -114,14 +115,23 @@ export function RecurringScreen(): JSX.Element {
 
   const rules = rulesQuery.data?.rules ?? [];
   const plannedItems = plannedQuery.data?.items ?? [];
-  const waitingItems = useMemo(
-    () => plannedItems.filter((item) => isKnownPlannedKind(item.kind)),
+  const allocTransferGroups = useMemo(
+    () => groupAllocTransfers(plannedItems),
+    [plannedItems],
+  );
+  const otherWaitingItems = useMemo(
+    () =>
+      plannedItems.filter(
+        (item) => isKnownPlannedKind(item.kind) && item.kind !== 'alloc_transfer',
+      ),
     [plannedItems],
   );
   const captureWaitingCount = useMemo(
     () => plannedItems.filter((item) => item.kind === 'capture').length,
     [plannedItems],
   );
+  const waitingDisplayCount =
+    otherWaitingItems.length + allocTransferGroups.length + captureWaitingCount;
 
   const rulesById = useMemo(() => {
     const map = new Map<string, RecurringRuleView>();
@@ -159,8 +169,7 @@ export function RecurringScreen(): JSX.Element {
     !isLoading &&
     !loadError &&
     rules.length === 0 &&
-    waitingItems.length === 0 &&
-    captureWaitingCount === 0;
+    waitingDisplayCount === 0;
 
   const handleResume = async (rule: RecurringRuleView) => {
     setResumingId(rule.id);
@@ -200,7 +209,7 @@ export function RecurringScreen(): JSX.Element {
       <div className="fsl-recurring flex flex-col gap-5">
         {isLoading ? (
           <SkeletonList rows={3} />
-        ) : loadError && rules.length === 0 && waitingItems.length === 0 ? (
+        ) : loadError && rules.length === 0 && waitingDisplayCount === 0 ? (
           <InlineError
             error={loadError}
             onRetry={() => {
@@ -226,7 +235,7 @@ export function RecurringScreen(): JSX.Element {
           />
         ) : (
           <>
-            {(waitingItems.length > 0 || captureWaitingCount > 0) && (
+            {waitingDisplayCount > 0 && (
               <section
                 data-testid="recurring-waiting"
                 className="fsl-recurring__waiting flex flex-col gap-2"
@@ -234,7 +243,7 @@ export function RecurringScreen(): JSX.Element {
                 <div className="flex items-baseline justify-between gap-2 px-1">
                   <h2 className="m-0 text-sm font-semibold text-muted-foreground">
                     {t('recurring.waitingHeading', {
-                      count: waitingItems.length + captureWaitingCount,
+                      count: waitingDisplayCount,
                     })}
                   </h2>
                   <span className="text-xs font-medium text-muted-foreground">
@@ -265,7 +274,52 @@ export function RecurringScreen(): JSX.Element {
                       <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
                     </Link>
                   )}
-                  {waitingItems.map((item) => (
+                  {allocTransferGroups.map((group) =>
+                    group.items.length === 1 ? (
+                      <PlannedItemCard
+                        key={group.items[0]!.id}
+                        item={group.items[0]!}
+                        rule={
+                          group.items[0]!.ruleId
+                            ? rulesById.get(group.items[0]!.ruleId)
+                            : undefined
+                        }
+                        categoriesById={categoriesById}
+                        walletsById={walletsById}
+                        assetsById={assetsById}
+                        onFeedback={setToast}
+                      />
+                    ) : (
+                      <Link
+                        key={group.key}
+                        to={`/allocation/confirm/${encodeURIComponent(group.key)}`}
+                        data-testid="alloc-confirm-group"
+                        className="fsl-recurring__alloc-group flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="size-9 rounded-full bg-warning-soft text-warning-foreground grid place-items-center shrink-0"
+                        >
+                          <Icon name="swap" size={18} />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-semibold text-foreground truncate">
+                            {t('alloc.confirmGroupTitle', {
+                              date: formatDayMonth(group.dueOn),
+                            })}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate tabular-nums">
+                            {t('alloc.confirmGroupMeta', {
+                              count: group.items.length,
+                              total: formatMoney(group.total, 'VND'),
+                            })}
+                          </div>
+                        </div>
+                        <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
+                      </Link>
+                    ),
+                  )}
+                  {otherWaitingItems.map((item) => (
                     <PlannedItemCard
                       key={item.id}
                       item={item}
