@@ -1337,6 +1337,7 @@ export const vi: Record<MessageKey, string> = {
   'walletForm.goalDate': 'Đạt trước ngày', // REVIEW
   'walletForm.goalLoansEmpty': 'Chưa có khoản vay nào để gắn', // REVIEW
   'walletForm.goalLinkNewLoanNote': 'Ví này sẽ gắn với khoản vay đang tạo', // REVIEW
+  'walletForm.goalRequiredHint': 'Chọn mục tiêu số tiền kèm ngày đạt, hoặc gắn ít nhất một khoản vay.',
   'wallet.goalTitle': 'Mục tiêu tiết kiệm', // REVIEW
   'wallet.goalTarget': 'Đạt {amount} trước {date}', // REVIEW
   'wallet.goalReached': 'Đã đủ', // REVIEW
@@ -1397,6 +1398,8 @@ export const vi: Record<MessageKey, string> = {
   'walletForm.options': 'Tùy chọn', // REVIEW
   'walletForm.excludeFromReports': 'Không tính vào báo cáo tổng', // REVIEW
   'walletForm.excludeFromReportsHint': 'Bỏ qua giao dịch của ví này ở tổng quan và báo cáo', // REVIEW
+  'walletForm.includeInReports': 'Tính giao dịch vào tổng quan và báo cáo',
+  'walletForm.create': 'Tạo ví',
   'walletForm.save': 'Lưu', // REVIEW
   'walletForm.lockedHint': 'Không thể đổi loại ví và tiền tệ khi đã có giao dịch.', // REVIEW
   'addMenu.expense': 'Khoản chi', // REVIEW
@@ -2396,6 +2399,7 @@ export const vi: Record<MessageKey, string> = {
   'captureKeys.deleteLearned': 'Xóa', // REVIEW
   'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
   'walletForm.creditLimitHint': 'Tùy chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
+  'walletForm.addCreditLimit': 'Thêm hạn mức tín dụng',
   'walletForm.bankLink': 'Liên kết ngân hàng', // REVIEW
   'walletForm.bankLinkNone': 'Chưa liên kết', // REVIEW
   'walletForm.bankLinkClear': 'Bỏ liên kết', // REVIEW

@@ -98,6 +98,8 @@ describe('WalletForm bank link and credit limit', () => {
     renderAt(<WalletForm open onClose={() => {}} />);
 
     await user.type(screen.getByTestId('wallet-form-name'), 'Credit Card');
+    expect(screen.queryByTestId('wallet-form-credit-limit')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /add credit limit/i }));
     await user.type(screen.getByTestId('wallet-form-credit-limit'), '20000000');
     await user.click(screen.getByTestId('wallet-form-submit'));
 

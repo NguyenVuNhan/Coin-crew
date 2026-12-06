@@ -133,11 +133,13 @@ export function WalletForm({
   const isEdit = Boolean(wallet);
   const locked = Boolean(wallet && wallet.entryCount > 0);
 
+  const formId = useId();
   const nameId = useId();
   const amountId = useId();
   const amountErrorId = useId();
   const costVndId = useId();
   const creditLimitId = useId();
+  const creditLimitSectionId = useId();
   const creditLimitErrorId = useId();
   const excludeId = useId();
   const goalDateId = useId();
@@ -153,6 +155,8 @@ export function WalletForm({
   );
   const [creditLimitText, setCreditLimitText] = useState('');
   const [creditLimitDirty, setCreditLimitDirty] = useState(false);
+  const [creditLimitOpen, setCreditLimitOpen] = useState(isEdit);
+  const creditLimitInputRef = useRef<HTMLInputElement>(null);
   const [icon, setIcon] = useState<string>(wallet?.icon ?? 'bg-avatar-5');
   const [linkedBankCode, setLinkedBankCode] = useState<string | null>(
     wallet?.linkedBankCode ?? null,
@@ -185,6 +189,7 @@ export function WalletForm({
       setCostVndText(wallet?.startCostVnd ? String(wallet.startCostVnd) : '');
       setCreditLimitText('');
       setCreditLimitDirty(false);
+      setCreditLimitOpen(Boolean(wallet));
       setIcon(wallet?.icon ?? 'bg-avatar-5');
       setLinkedBankCode(wallet?.linkedBankCode ?? null);
       setExcludeFromReports(Boolean(wallet?.excludeFromReports));
@@ -439,8 +444,22 @@ export function WalletForm({
         open={open}
         onClose={onClose}
         title={isEdit ? t('walletForm.editTitle') : t('walletForm.newTitle')}
+        footer={
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            block
+            loading={isPending}
+            disabled={!canSubmit || isPending}
+            data-testid="wallet-form-submit"
+          >
+            {isEdit ? t('walletForm.save') : t('walletForm.create')}
+          </Button>
+        }
       >
         <form
+          id={formId}
           className="fsl-wallet-form flex flex-col gap-4"
           data-testid="wallet-form"
           noValidate
@@ -482,215 +501,43 @@ export function WalletForm({
             </div>
           </div>
 
-          {/* Row 2: Currency */}
+          {/* Wallet kind */}
           <div className="fsl-field flex flex-col gap-1.5">
-            <Label>{t('walletForm.currency')}</Label>
-            <button
-              type="button"
-              disabled={locked}
-              data-testid="wallet-form-currency-trigger"
-              onClick={() => setCurrencyPickerOpen(true)}
-              className="min-h-12 w-full rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors hover:bg-muted cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            <Label>{t('walletForm.kind')}</Label>
+            <div
+              className="grid grid-cols-3 gap-2"
+              role="group"
+              aria-label={t('walletForm.kind')}
             >
-              <span className="flex items-center gap-3 min-w-0">
-                <CurrencyBadge code={currency} size="sm" />
-                <span className="flex flex-col min-w-0">
-                  <span className="text-sm font-semibold text-foreground truncate">
-                    {currencyName}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {`${currency} · ${currencyInfo.symbol}`}
-                  </span>
-                </span>
-              </span>
-              {!locked && (
-                <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
-              )}
-            </button>
-            {locked && (
-              <p className="m-0 text-xs text-muted-foreground">{t('walletForm.lockedHint')}</p>
-            )}
-          </div>
-
-          {/* Row 3: Starting balance + conditional VND cost basis */}
-          <div className="fsl-field flex flex-col gap-1.5">
-            <Label htmlFor={amountId}>{t('walletForm.startAmount')}</Label>
-            <Input
-              id={amountId}
-              data-testid="wallet-form-amount"
-              type="text"
-              inputMode="text"
-              className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
-              aria-describedby={!isAmountValid ? amountErrorId : undefined}
-              value={amountText}
-              onChange={(e) => setAmountText(e.target.value)}
-            />
-            {trimmedAmount !== '' && isAmountValid && resolvedAmount !== null && (
-              <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
-                {formatMoney(resolvedAmount, currency)}
-              </div>
-            )}
-            {!isAmountValid && (
-              <div id={amountErrorId} role="alert" className="fsl-field-error text-sm text-danger">
-                {t('expenseForm.amountInvalid')}
-              </div>
-            )}
-          </div>
-
-          {showCostVnd && (
-            <div className="fsl-field flex flex-col gap-1.5">
-              <Label htmlFor={costVndId}>{t('walletForm.startCostVnd')}</Label>
-              <Input
-                id={costVndId}
-                data-testid="wallet-form-cost-vnd"
-                type="text"
-                inputMode="decimal"
-                className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
-                value={costVndText}
-                onChange={(e) => setCostVndText(e.target.value)}
-              />
-              {trimmedCostVnd !== '' && isCostVndValid && resolvedCostVnd !== null && (
-                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
-                  {formatVnd(resolvedCostVnd)}
-                </div>
-              )}
-              {!isCostVndValid ? (
-                <div role="alert" className="fsl-field-error text-sm text-danger">
-                  {t('expenseForm.amountInvalid')}
-                </div>
-              ) : (
-                <div className="fsl-field-hint text-sm text-muted-foreground">
-                  {t('walletForm.startCostVndHint')}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Credit limit (optional, hidden for cash/investment wallets) */}
-          {showCreditLimit && (
-          <div className="fsl-field flex flex-col gap-1.5">
-            <Label htmlFor={creditLimitId}>{t('walletForm.creditLimit')}</Label>
-            <Input
-              id={creditLimitId}
-              data-testid="wallet-form-credit-limit"
-              type="text"
-              inputMode={CURRENCIES[currency].decimals === 0 ? 'numeric' : 'decimal'}
-              className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
-              aria-describedby={!isCreditLimitValid ? creditLimitErrorId : undefined}
-              value={creditLimitText}
-              onChange={(e) => {
-                setCreditLimitText(e.target.value);
-                setCreditLimitDirty(true);
-              }}
-            />
-            {trimmedCreditLimit !== '' && isCreditLimitValid && resolvedCreditLimit !== null && (
-              <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
-                {formatMoney(resolvedCreditLimit, currency)}
-              </div>
-            )}
-            {!isCreditLimitValid ? (
-              <div
-                id={creditLimitErrorId}
-                role="alert"
-                className="fsl-field-error text-sm text-danger"
-              >
-                {t('expenseForm.amountInvalid')}
-              </div>
-            ) : (
-              <div className="fsl-field-hint text-xs text-muted-foreground">
-                {t('walletForm.creditLimitHint')}
-              </div>
-            )}
-          </div>
-          )}
-
-          {/* Bank link (edit mode only) */}
-          {isEdit && (
-            <div className="fsl-field flex flex-col gap-1.5">
-              <Label>{t('walletForm.bankLink')}</Label>
-              <div className="flex items-center gap-2">
+              {(['everyday', 'investment', 'saving'] as const).map((k) => (
                 <button
+                  key={k}
                   type="button"
-                  data-testid="wallet-form-bank-link"
-                  onClick={() => setBankPickerOpen(true)}
-                  className="min-h-11 flex-1 rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  disabled={locked && !canSwitchLockedKind(wallet?.kind, k)}
+                  data-testid={`wallet-form-kind-${k}`}
+                  aria-pressed={kind === k}
+                  onClick={() => setKind(k)}
+                  className={cn(
+                    'min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                    kind === k
+                      ? 'border-primary bg-secondary text-secondary-foreground'
+                      : 'border-border bg-card text-foreground hover:bg-muted',
+                  )}
                 >
-                  <span className="text-sm font-medium text-foreground truncate">
-                    {linkedBankName ?? t('walletForm.bankLinkNone')}
-                  </span>
-                  <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                  {t(KIND_LABEL_KEY[k])}
                 </button>
-                {linkedBankCode && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    data-testid="wallet-form-bank-clear"
-                    onClick={() => setLinkedBankCode(null)}
-                  >
-                    {t('walletForm.bankLinkClear')}
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Options: Kind + Exclude from total reports */}
-          <div className="fsl-field flex flex-col gap-1.5">
-            <Label>{t('walletForm.options')}</Label>
-            <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
-              <div className="px-3.5 py-3 flex flex-col gap-2">
-                <span className="text-sm font-medium text-foreground">{t('walletForm.kind')}</span>
-                <div
-                  className="grid grid-cols-3 gap-2"
-                  role="group"
-                  aria-label={t('walletForm.kind')}
-                >
-                  {(['everyday', 'investment', 'saving'] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      disabled={locked && !canSwitchLockedKind(wallet?.kind, k)}
-                      data-testid={`wallet-form-kind-${k}`}
-                      aria-pressed={kind === k}
-                      onClick={() => setKind(k)}
-                      className={cn(
-                        'min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                        kind === k
-                          ? 'border-primary bg-secondary text-secondary-foreground'
-                          : 'border-border bg-card text-foreground hover:bg-muted',
-                      )}
-                    >
-                      {t(KIND_LABEL_KEY[k])}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="px-3.5 py-3 flex items-center justify-between gap-3">
-                <Label
-                  htmlFor={excludeId}
-                  className="flex flex-col items-start gap-0.5 min-w-0 font-normal cursor-pointer"
-                >
-                  <span className="text-sm font-medium text-foreground">
-                    {t('walletForm.excludeFromReports')}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {t('walletForm.excludeFromReportsHint')}
-                  </span>
-                </Label>
-                <Switch
-                  id={excludeId}
-                  data-testid="wallet-form-exclude-reports"
-                  checked={excludeFromReports}
-                  onCheckedChange={setExcludeFromReports}
-                />
-              </div>
+              ))}
             </div>
           </div>
 
           {isSaving && (
             <div className="fsl-field flex flex-col gap-1.5" data-testid="wallet-form-goal">
               <Label>{t('walletForm.goal')}</Label>
+              {!linkToNewLoan && (
+                <p className="m-0 text-xs text-muted-foreground">
+                  {t('walletForm.goalRequiredHint')}
+                </p>
+              )}
               <div
                 className="grid grid-cols-2 gap-2"
                 role="group"
@@ -793,18 +640,195 @@ export function WalletForm({
             </div>
           )}
 
-          {activeError && <InlineError error={activeError} />}
+          {/* Row 2: Currency */}
+          <div className="fsl-field flex flex-col gap-1.5">
+            <Label>{t('walletForm.currency')}</Label>
+            <button
+              type="button"
+              disabled={locked}
+              data-testid="wallet-form-currency-trigger"
+              onClick={() => setCurrencyPickerOpen(true)}
+              className="min-h-12 w-full rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors hover:bg-muted cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <CurrencyBadge code={currency} size="sm" />
+                <span className="flex flex-col min-w-0">
+                  <span className="text-sm font-semibold text-foreground truncate">
+                    {currencyName}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {`${currency} · ${currencyInfo.symbol}`}
+                  </span>
+                </span>
+              </span>
+              {!locked && (
+                <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+              )}
+            </button>
+            {locked && (
+              <p className="m-0 text-xs text-muted-foreground">{t('walletForm.lockedHint')}</p>
+            )}
+          </div>
 
-          <Button
-            type="submit"
-            variant="primary"
-            block
-            loading={isPending}
-            disabled={!canSubmit || isPending}
-            data-testid="wallet-form-submit"
-          >
-            {t('walletForm.save')}
-          </Button>
+          {/* Row 3: Starting balance + conditional VND cost basis */}
+          <div className="fsl-field flex flex-col gap-1.5">
+            <Label htmlFor={amountId}>{t('walletForm.startAmount')}</Label>
+            <div className="relative">
+              <Input
+                id={amountId}
+                data-testid="wallet-form-amount"
+                type="text"
+                inputMode="text"
+                placeholder="0"
+                className="fsl-input fsl-input--amount pr-14 text-base font-semibold tabular-nums"
+                aria-describedby={!isAmountValid ? amountErrorId : undefined}
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-semibold text-muted-foreground select-none"
+              >
+                {currencyInfo.symbol}
+              </span>
+            </div>
+            {trimmedAmount !== '' && isAmountValid && resolvedAmount !== null && (
+              <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
+                {formatMoney(resolvedAmount, currency)}
+              </div>
+            )}
+            {!isAmountValid && (
+              <div id={amountErrorId} role="alert" className="fsl-field-error text-sm text-danger">
+                {t('expenseForm.amountInvalid')}
+              </div>
+            )}
+          </div>
+
+          {showCostVnd && (
+            <div className="fsl-field flex flex-col gap-1.5">
+              <Label htmlFor={costVndId}>{t('walletForm.startCostVnd')}</Label>
+              <Input
+                id={costVndId}
+                data-testid="wallet-form-cost-vnd"
+                type="text"
+                inputMode="decimal"
+                className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
+                value={costVndText}
+                onChange={(e) => setCostVndText(e.target.value)}
+              />
+              {trimmedCostVnd !== '' && isCostVndValid && resolvedCostVnd !== null && (
+                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
+                  {formatVnd(resolvedCostVnd)}
+                </div>
+              )}
+              {!isCostVndValid ? (
+                <div role="alert" className="fsl-field-error text-sm text-danger">
+                  {t('expenseForm.amountInvalid')}
+                </div>
+              ) : (
+                <div className="fsl-field-hint text-sm text-muted-foreground">
+                  {t('walletForm.startCostVndHint')}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Credit limit (optional, hidden for cash/investment wallets) */}
+          {showCreditLimit &&
+            (!creditLimitOpen ? (
+              <button
+                type="button"
+                data-testid="wallet-form-credit-limit-add"
+                aria-expanded={false}
+                aria-controls={creditLimitSectionId}
+                onClick={() => {
+                  setCreditLimitOpen(true);
+                  requestAnimationFrame(() => creditLimitInputRef.current?.focus());
+                }}
+                className="min-h-11 w-full rounded-xl border border-dashed border-border bg-card px-3.5 py-2.5 flex items-center gap-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Icon name="plus" size={16} className="shrink-0" />
+                <span>{t('walletForm.addCreditLimit')}</span>
+              </button>
+            ) : (
+              <div id={creditLimitSectionId} className="fsl-field flex flex-col gap-1.5">
+                <Label htmlFor={creditLimitId}>{t('walletForm.creditLimit')}</Label>
+                <Input
+                  ref={creditLimitInputRef}
+                  id={creditLimitId}
+                  data-testid="wallet-form-credit-limit"
+                  type="text"
+                  inputMode={CURRENCIES[currency].decimals === 0 ? 'numeric' : 'decimal'}
+                  className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
+                  aria-describedby={!isCreditLimitValid ? creditLimitErrorId : undefined}
+                  value={creditLimitText}
+                  onChange={(e) => {
+                    setCreditLimitText(e.target.value);
+                    setCreditLimitDirty(true);
+                  }}
+                />
+                {trimmedCreditLimit !== '' && isCreditLimitValid && resolvedCreditLimit !== null && (
+                  <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
+                    {formatMoney(resolvedCreditLimit, currency)}
+                  </div>
+                )}
+                {!isCreditLimitValid ? (
+                  <div
+                    id={creditLimitErrorId}
+                    role="alert"
+                    className="fsl-field-error text-sm text-danger"
+                  >
+                    {t('expenseForm.amountInvalid')}
+                  </div>
+                ) : (
+                  <div className="fsl-field-hint text-xs text-muted-foreground">
+                    {t('walletForm.creditLimitHint')}
+                  </div>
+                )}
+              </div>
+            ))}
+
+          {/* Bank link (edit mode only) */}
+          {isEdit && (
+            <div className="fsl-field flex flex-col gap-1.5">
+              <Label>{t('walletForm.bankLink')}</Label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="wallet-form-bank-link"
+                  onClick={() => setBankPickerOpen(true)}
+                  className="min-h-11 flex-1 rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="text-sm font-medium text-foreground truncate">
+                    {linkedBankName ?? t('walletForm.bankLinkNone')}
+                  </span>
+                  <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                </button>
+                {linkedBankCode && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    data-testid="wallet-form-bank-clear"
+                    onClick={() => setLinkedBankCode(null)}
+                  >
+                    {t('walletForm.bankLinkClear')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <Label htmlFor={excludeId}>{t('walletForm.includeInReports')}</Label>
+            <Switch
+              id={excludeId}
+              data-testid="wallet-form-exclude-reports"
+              checked={!excludeFromReports}
+              onCheckedChange={(checked) => setExcludeFromReports(!checked)}
+            />
+          </div>
+
+          {activeError && <InlineError error={activeError} />}
         </form>
         {wallet && <WalletAllocSection walletId={wallet.id} />}
       </Sheet>

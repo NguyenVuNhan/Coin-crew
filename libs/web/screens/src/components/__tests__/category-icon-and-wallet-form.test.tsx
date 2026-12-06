@@ -99,11 +99,11 @@ describe('WalletForm redesigned layout, options, and locking', () => {
     await user.type(nameInput, 'My Wallet');
     expect(screen.getByText('9/40')).toBeInTheDocument();
 
-    const excludeSwitch = screen.getByTestId('wallet-form-exclude-reports');
-    expect(excludeSwitch).toHaveAttribute('role', 'switch');
-    expect(excludeSwitch).toHaveAttribute('aria-checked', 'false');
-    await user.click(excludeSwitch);
-    expect(excludeSwitch).toHaveAttribute('aria-checked', 'true');
+    const includeSwitch = screen.getByRole('switch', { name: /include transactions in overview and reports/i });
+    expect(includeSwitch).toHaveAttribute('role', 'switch');
+    expect(includeSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(includeSwitch);
+    expect(includeSwitch).toHaveAttribute('aria-checked', 'false');
 
     expect(screen.queryByText(/Enable wallet notification|Bật thông báo ví/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Link to a bank|Liên kết ngân hàng/i)).not.toBeInTheDocument();
@@ -155,11 +155,11 @@ describe('WalletForm redesigned layout, options, and locking', () => {
     expect(screen.getByTestId('wallet-form-kind-everyday')).toBeDisabled();
     expect(screen.getByTestId('wallet-form-kind-investment')).toBeDisabled();
 
-    const excludeSwitch = screen.getByTestId('wallet-form-exclude-reports');
-    expect(excludeSwitch).toBeEnabled();
-    expect(excludeSwitch).toHaveAttribute('aria-checked', 'false');
-    await user.click(excludeSwitch);
-    expect(excludeSwitch).toHaveAttribute('aria-checked', 'true');
+    const includeSwitch = screen.getByRole('switch', { name: /include transactions in overview and reports/i });
+    expect(includeSwitch).toBeEnabled();
+    expect(includeSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(includeSwitch);
+    expect(includeSwitch).toHaveAttribute('aria-checked', 'false');
 
     await user.click(screen.getByTestId('wallet-form-submit'));
     await waitFor(() => {

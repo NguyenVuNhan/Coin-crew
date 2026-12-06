@@ -269,6 +269,7 @@ describe('Inbox polish pass (#118)', () => {
 
     // Switching icon to cash on a new wallet hides credit-limit
     renderVi(<WalletForm open onClose={() => {}} />);
+    await user.click(screen.getByTestId('wallet-form-credit-limit-add'));
     expect(screen.getByTestId('wallet-form-credit-limit')).toBeInTheDocument();
     await user.click(screen.getByTestId('wallet-form-icon-trigger'));
     await user.click(await screen.findByTestId(/^wallet-icon-option-basic:cash/));
