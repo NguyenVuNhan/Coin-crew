@@ -1134,19 +1134,19 @@ export function AllocPlansScreen(): JSX.Element {
               {t('alloc.plansSectionTitle')}
             </h2>
             {plans.length > 1 && (
-              <label className="relative flex items-center gap-1 px-2 min-h-11 rounded-lg focus-within:ring-2 focus-within:ring-ring text-sm font-semibold text-primary">
+              <div className="relative flex items-center gap-1 px-2 min-h-11 rounded-lg focus-within:ring-2 focus-within:ring-ring text-sm font-semibold text-primary">
                 {t('alloc.allPlans', { count: plans.length })}
                 <Icon name="chevronDown" size={16} />
-                <select
+                <NativeSelect
                   aria-label={t('alloc.allPlans', { count: plans.length })}
-                  className="absolute inset-0 w-full opacity-0 cursor-pointer"
+                  className="absolute inset-0 w-full opacity-0 [&_select]:cursor-pointer"
                   value={selectedId ?? ''}
                   onChange={(event) => handleSelectPlan(plans.find((plan) => plan.id === event.target.value))}
                 >
-                  {selectedId === 'new' && <option value="new">{t('alloc.newPlan')}</option>}
-                  {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
-                </select>
-              </label>
+                  {selectedId === 'new' && <NativeSelectOption value="new">{t('alloc.newPlan')}</NativeSelectOption>}
+                  {plans.map((plan) => <NativeSelectOption key={plan.id} value={plan.id}>{plan.name}</NativeSelectOption>)}
+                </NativeSelect>
+              </div>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -1887,7 +1887,7 @@ export function AllocPlansScreen(): JSX.Element {
                           {formatMoney(amt, 'VND')} · {ruleById.get(f.ruleId)?.draft.note || t('alloc.amountRule')}
                         </Link>
                       ) : (
-                        <label className="inline-flex items-center gap-2">
+                        <div className="inline-flex items-center gap-2">
                           <Input type="text" inputMode="numeric" value={f.amountText}
                             aria-label={t('alloc.fixedAmountFor', { name: wName })}
                             aria-invalid={!Number.isSafeInteger(parseLoanFixedAmount(f.amountText))}
@@ -1897,7 +1897,7 @@ export function AllocPlansScreen(): JSX.Element {
                             }}
                             className="min-h-11 w-36 text-right tabular-nums" />
                           <span aria-hidden="true">₫</span>
-                        </label>
+                        </div>
                       )}
                     </div>
                     <button

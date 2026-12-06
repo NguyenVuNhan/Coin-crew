@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { formatMoney, parseVnd } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
@@ -147,7 +148,7 @@ export function LoanQuickCalcSheet({
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="quick-calc-loan">{t('loans.planner.rateSource')}</Label>
-          <select id="quick-calc-loan" value={selectedLoan?.id ?? ''} className="min-h-11 rounded-xl border border-input bg-background px-3"
+          <NativeSelect id="quick-calc-loan" value={selectedLoan?.id ?? ''}
             onChange={(event) => {
               const loan = loans.find((item) => item.id === event.target.value);
               if (loan) {
@@ -155,8 +156,8 @@ export function LoanQuickCalcSheet({
                 setLoanRateText(microToInput(loan.rateMicro, lang));
               }
             }}>
-            {loans.map((loan) => <option key={loan.id} value={loan.id}>{loan.name}</option>)}
-          </select>
+            {loans.map((loan) => <NativeSelectOption key={loan.id} value={loan.id}>{loan.name}</NativeSelectOption>)}
+          </NativeSelect>
           <Label htmlFor="quick-calc-loan-rate">{t('loans.planner.quickCalcLoanRate')}</Label>
           <Input
             aria-invalid={loanMicro === null || undefined}
