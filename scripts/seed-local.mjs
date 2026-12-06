@@ -1031,7 +1031,17 @@ export function buildLoanSeedSql(owners, now) {
     }));
 
     // --- Confirmed alloc_transfer (2 months ago, 3.000.000₫) so "Đã để dành" counts a real transfer.
-    const confirmedDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 2, base.getUTCDate()));
+    const confirmedMonthStart = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 2, 1));
+    const confirmedMonthDays = new Date(
+      Date.UTC(confirmedMonthStart.getUTCFullYear(), confirmedMonthStart.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    const confirmedDate = dayStr(
+      Date.UTC(
+        confirmedMonthStart.getUTCFullYear(),
+        confirmedMonthStart.getUTCMonth(),
+        Math.min(base.getUTCDate(), confirmedMonthDays),
+      ),
+    );
     const confirmedStamp = new Date(Date.parse(`${confirmedDate}T10:00:00.000Z`) - VN).toISOString();
     const confirmedSugId = lid('sug-past');
     const confirmedRefKey = `alloc:${confirmedSugId}:${houseFundWallet}`;

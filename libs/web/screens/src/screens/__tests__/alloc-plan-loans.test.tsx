@@ -381,4 +381,39 @@ describe('AllocPlansScreen loan lines', () => {
     expect(await screen.findByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
     expect(screen.getByTestId('alloc-plan-kind-category:k-sav')).toHaveTextContent('Tiết kiệm');
   });
+
+  it('drops ineligible plan.loans lines (other-paid, archived, unknown) on load so saving never sends them', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupApi({
+      plans: [
+        {
+          ...basePlanNoFixed,
+          loans: [
+            { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
+            { loanId: 'loan-wife', mode: 'fixed', amount: 10_000_000, bps: null },
+            { loanId: 'loan-archived', mode: 'percent', amount: null, bps: 1000 },
+            { loanId: 'loan-missing', mode: 'fixed', amount: 5_000_000, bps: null },
+          ],
+        },
+      ],
+      onSavePlan: (body) => {
+        savedBody = body;
+      },
+    });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-loan-loan-house')).toHaveTextContent('Vay mua nhà');
+    await waitFor(() => {
+      expect(screen.queryByTestId('alloc-plan-loan-loan-wife')).toBeNull();
+      expect(screen.queryByTestId('alloc-plan-loan-loan-archived')).toBeNull();
+      expect(screen.queryByTestId('alloc-plan-loan-loan-missing')).toBeNull();
+    });
+
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.loans).toEqual([
+      { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
+    ]);
+  });
 });

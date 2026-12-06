@@ -430,4 +430,63 @@ describe('AllocConfirmScreen', () => {
       expect(screen.getByTestId('location-full')).toHaveTextContent('/allocation/confirm/sug-jan');
     });
   });
+
+  it('unchecking all turns submit into secondary "Bỏ qua N chuyển khoản" and skips every item', async () => {
+    const user = userEvent.setup();
+    const skipped: string[] = [];
+    const confirmSpy = vi.fn(() => Response.json({ ok: true, transactionId: 'tx-x' }));
+
+    mockApi(
+      baseHandlers({
+        'POST /api/me/personal/planned/pi-tr-1/confirm': confirmSpy,
+        'POST /api/me/personal/planned/pi-tr-2/confirm': confirmSpy,
+        'POST /api/me/personal/planned/pi-tr-3/confirm': confirmSpy,
+        'POST /api/me/personal/planned/pi-tr-1/skip': () => {
+          skipped.push('pi-tr-1');
+          return Response.json({ ok: true });
+        },
+        'POST /api/me/personal/planned/pi-tr-2/skip': () => {
+          skipped.push('pi-tr-2');
+          return Response.json({ ok: true });
+        },
+        'POST /api/me/personal/planned/pi-tr-3/skip': () => {
+          skipped.push('pi-tr-3');
+          return Response.json({ ok: true });
+        },
+      }),
+    );
+
+    renderVi('/allocation/confirm/sug-jan');
+
+    await screen.findByTestId('alloc-confirm-row-pi-tr-1');
+    await user.click(screen.getByTestId('alloc-confirm-check-pi-tr-1'));
+    await user.click(screen.getByTestId('alloc-confirm-check-pi-tr-2'));
+    await user.click(screen.getByTestId('alloc-confirm-check-pi-tr-3'));
+
+    const submitBtn = screen.getByTestId('alloc-confirm-submit');
+    expect(submitBtn).toBeEnabled();
+    expect(submitBtn).toHaveClass('fsl-button--secondary');
+    expect(submitBtn).toHaveTextContent('Bỏ qua 3 chuyển khoản');
+
+    await user.click(submitBtn);
+
+    await waitFor(() => {
+      expect(skipped).toEqual(['pi-tr-1', 'pi-tr-2', 'pi-tr-3']);
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByTestId('location-full')).toHaveTextContent('/recurring');
+    });
+  });
+
+  it('uses generic "Khoản vay" fallback when a loan id is missing from useLoans', async () => {
+    mockApi(baseHandlers({ 'GET /api/me/personal/loans': { loans: [] } }));
+
+    renderVi('/allocation/confirm/sug-jan');
+
+    const summary = await screen.findByTestId('alloc-confirm-summary');
+    expect(summary).toHaveTextContent('Khoản vay');
+    expect(summary).not.toHaveTextContent('loan-home');
+    expect(summary).not.toHaveTextContent('unknown');
+  });
 });

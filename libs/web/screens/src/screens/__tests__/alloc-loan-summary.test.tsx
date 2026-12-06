@@ -434,6 +434,57 @@ describe('AllocSuggestScreen loanSummary', () => {
     await screen.findByTestId('alloc-section-split');
     expect(screen.queryByTestId('alloc-loan-summary')).not.toBeInTheDocument();
   });
+
+  it('renders warning link to /loans/<loanId> when interest/principal item has noFund: true', async () => {
+    const noFundSummary: AllocLoanSummary = {
+      basis: 'payday',
+      income: 60_000_000,
+      incomeSource: 'actual',
+      items: [
+        {
+          kind: 'interest',
+          loanId: 'loan-main',
+          loanName: 'Techcombank – HĐ chính',
+          amount: 0,
+          short: 0,
+          depositBefore: '2027-12-20',
+          noFund: true,
+        },
+        {
+          kind: 'principal',
+          loanId: 'loan-main',
+          loanName: 'Techcombank – HĐ chính',
+          amount: 0,
+          short: 0,
+          noFund: true,
+        },
+        {
+          kind: 'assets',
+          amount: 60_000_000,
+        },
+      ],
+    };
+
+    mockApi(
+      baseHandlers({
+        'POST /api/me/personal/allocation/suggest': makeSuggestion(noFundSummary),
+      }),
+    );
+
+    renderVi('/allocation/suggest?itemId=pi-payday-1');
+
+    const card = await screen.findByTestId('alloc-loan-summary');
+    const items = within(card).getAllByRole('listitem');
+    // income + 1 deduplicated noFund warning + assets
+    expect(items).toHaveLength(3);
+
+    const warningLink = within(items[1]!).getByRole('link', {
+      name: 'Chưa chọn quỹ cho khoản vay này — chọn ở trang khoản vay',
+    });
+    expect(warningLink).toHaveAttribute('href', '/loans/loan-main');
+    expect(card).not.toHaveTextContent('để dành lãi');
+    expect(card).not.toHaveTextContent('trả gốc');
+  });
 });
 
 describe('AllocPlansScreen loan funding UI cleanup', () => {

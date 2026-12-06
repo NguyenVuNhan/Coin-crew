@@ -218,7 +218,7 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
       assert.equal(item.due_on, '2026-12-02');
     }
 
-    // 6 complete months of income/spending with one irregular month (spare drops noticeably).
+    // 6 complete months of income/spending with one irregular month (net surplus drops noticeably).
     const monthly = db
       .prepare(`
         SELECT substr(t.date, 1, 7) AS month,
@@ -266,6 +266,23 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
       db.prepare("SELECT count(*) AS c FROM personal_planned_items WHERE user_id = ? AND kind = 'alloc_transfer'").get(OWNER.id).c,
       4,
     );
+  } finally {
+    cleanup();
+  }
+});
+
+test('confirmedDate clamps day to target month length when 2 months back is shorter', () => {
+  const { db, cleanup } = createMigratedDb();
+  try {
+    const april30 = '2026-04-30T10:00:00.000Z';
+    const sql = [...buildPersonalSeedSql([OWNER], april30), ...buildLoanSeedSql([OWNER], april30)];
+    db.exec(sql.join('\n'));
+    const confirmedItem = db
+      .prepare(
+        "SELECT due_on FROM personal_planned_items WHERE user_id = ? AND kind = 'alloc_transfer' AND status = 'confirmed'",
+      )
+      .get(OWNER.id);
+    assert.equal(confirmedItem.due_on, '2026-02-28');
   } finally {
     cleanup();
   }

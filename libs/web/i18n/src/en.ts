@@ -2977,6 +2977,8 @@ export const en = {
   'alloc.loanSummary.coverOk': 'House fund covers {months} months of interest (+{stress}) · no top-up needed',
   'alloc.loanSummary.coverTopUp': '{wallet} · add {amount} to keep {months} months of interest ({rate} +{stress})',
   'alloc.loanSummary.shortSuffix': '· short {amount}',
+  'alloc.loanSummary.noFund': 'No fund wallet for this loan — pick one on the loan page',
+  'alloc.loanSummary.unknownLoan': 'Loan',
   'alloc.confirmGroupTitle': 'Distribution {date}',
   'alloc.confirmGroupMeta': '{count} transfers · {total}',
   'alloc.confirmEmptyTitle': 'All confirmed',
@@ -2986,7 +2988,9 @@ export const en = {
   'alloc.confirmSelectedCount': '{total} transfers · {selected} selected',
   'alloc.confirmRowHint': 'Tap a row to edit like a recent transaction (amount, wallet, date, note). Unchecked transfers are skipped and not recorded.',
   'alloc.confirmSubmit': 'Confirm {count} transfers · {total}',
+  'alloc.confirmSkipAll': 'Skip {count} transfers',
   'alloc.confirmDoneToast': 'Confirmed {count} transfers',
+  'alloc.confirmSkippedToast': 'Skipped {count} transfers',
 } as const;
 
 export type MessageKey = keyof typeof en;

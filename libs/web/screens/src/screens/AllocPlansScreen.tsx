@@ -10,6 +10,7 @@ import {
   type AllocTargetType,
   type AssetView,
   type CategoryView,
+  type ContractLoanBase,
   type LeanPreset,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -291,6 +292,10 @@ export function AllocPlansScreen(): JSX.Element {
 
   const hydratedKeyRef = useRef<string | null>(null);
 
+  const loansLoaded = loansQuery.data !== undefined;
+  const isPlanLoanEligible = (loan: ContractLoanBase | undefined): boolean =>
+    Boolean(loan && loan.paidBy === 'owner' && !loan.archivedAt);
+
   const loadPlanIntoDraft = (plan: AllocPlanView) => {
     setName(plan.name);
     setLeanPreset(plan.leanPreset);
@@ -324,15 +329,25 @@ export function AllocPlansScreen(): JSX.Element {
       })),
     );
     setLoanLines(
-      (plan.loans ?? []).map((l) => ({
-        loanId: l.loanId,
-        mode: l.mode,
-        amountText: l.mode === 'fixed' && l.amount !== null ? formatVndGroupedInput(String(l.amount)) : '',
-        pctText: l.mode === 'percent' && l.bps !== null ? bpsToPctText(l.bps) : '',
-      })),
+      (plan.loans ?? [])
+        .filter((l) => !loansLoaded || isPlanLoanEligible(loanById.get(l.loanId)))
+        .map((l) => ({
+          loanId: l.loanId,
+          mode: l.mode,
+          amountText: l.mode === 'fixed' && l.amount !== null ? formatVndGroupedInput(String(l.amount)) : '',
+          pctText: l.mode === 'percent' && l.bps !== null ? bpsToPctText(l.bps) : '',
+        })),
     );
     savePlan.reset();
   };
+
+  useEffect(() => {
+    if (!loansLoaded) return;
+    setLoanLines((prev) => {
+      const next = prev.filter((l) => isPlanLoanEligible(loanById.get(l.loanId)));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [loansLoaded, loanById]);
 
   const startNewPlanDraft = () => {
     setSelectedId('new');
@@ -764,21 +779,23 @@ export function AllocPlansScreen(): JSX.Element {
           },
         ];
       }),
-      loans: loanLines.map((l) =>
-        l.mode === 'fixed'
-          ? {
-              loanId: l.loanId,
-              mode: 'fixed' as const,
-              amount: parseLoanFixedAmount(l.amountText) ?? 0,
-              bps: null,
-            }
-          : {
-              loanId: l.loanId,
-              mode: 'percent' as const,
-              amount: null,
-              bps: parsePctToBps(l.pctText),
-            },
-      ),
+      loans: loanLines
+        .filter((l) => !loansLoaded || isPlanLoanEligible(loanById.get(l.loanId)))
+        .map((l) =>
+          l.mode === 'fixed'
+            ? {
+                loanId: l.loanId,
+                mode: 'fixed' as const,
+                amount: parseLoanFixedAmount(l.amountText) ?? 0,
+                bps: null,
+              }
+            : {
+                loanId: l.loanId,
+                mode: 'percent' as const,
+                amount: null,
+                bps: parsePctToBps(l.pctText),
+              },
+        ),
     };
 
     savePlan.mutate(
@@ -991,7 +1008,7 @@ export function AllocPlansScreen(): JSX.Element {
                   <AllocPlanLoanRow
                     key={line.loanId}
                     loanId={line.loanId}
-                    name={loan?.name ?? line.loanId}
+                    name={loan?.name ?? t('alloc.loanSummary.unknownLoan')}
                     mode="fixed"
                     value={line.amountText}
                     projectedEnd={projectedEnd}
@@ -1084,7 +1101,7 @@ export function AllocPlansScreen(): JSX.Element {
                 <AllocPlanLoanRow
                   key={line.loanId}
                   loanId={line.loanId}
-                  name={loan?.name ?? line.loanId}
+                  name={loan?.name ?? t('alloc.loanSummary.unknownLoan')}
                   mode="percent"
                   value={line.pctText}
                   projectedEnd={null}

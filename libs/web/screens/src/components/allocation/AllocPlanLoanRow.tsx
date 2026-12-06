@@ -51,6 +51,8 @@ export function AllocPlanLoanRow({
     return () => inputRefCb.current?.(null);
   }, [mode, loanId]);
 
+  const displayName = name.trim() || t('alloc.loanSummary.unknownLoan');
+
   const meta =
     mode === 'percent'
       ? t('alloc.loanPctNote')
@@ -81,7 +83,7 @@ export function AllocPlanLoanRow({
             <Icon name="house" size={18} />
           </span>
           <div className="flex-1 min-w-0 flex flex-col justify-center">
-            <span className="font-semibold text-sm text-foreground truncate">{name}</span>
+            <span className="font-semibold text-sm text-foreground truncate">{displayName}</span>
             <span className="text-xs text-muted-foreground truncate">{meta}</span>
           </div>
           {removeButton}
@@ -111,7 +113,7 @@ export function AllocPlanLoanRow({
         <Icon name="house" size={18} />
       </span>
       <div className="flex-1 min-w-0 flex flex-col justify-center">
-        <span className="font-semibold text-sm text-foreground truncate">{name}</span>
+        <span className="font-semibold text-sm text-foreground truncate">{displayName}</span>
         <span className="text-xs text-muted-foreground truncate">{meta}</span>
       </div>
       <div className="flex items-center gap-1 shrink-0">
@@ -120,7 +122,7 @@ export function AllocPlanLoanRow({
           data-testid={`alloc-plan-loan-pct-${loanId}`}
           type="text"
           inputMode="decimal"
-          aria-label={name}
+          aria-label={displayName}
           placeholder="0"
           value={value}
           onChange={(e) => onChange(e.target.value)}

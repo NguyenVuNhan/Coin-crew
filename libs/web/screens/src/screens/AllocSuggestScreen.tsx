@@ -150,6 +150,8 @@ function LoanSummaryCard({
       ? t('alloc.triggerDayDesc', { day: String(plan.trigger.dayOfMonth) })
       : null;
 
+  const seenNoFundLoanIds = new Set<string>();
+
   return (
     <section
       data-testid="alloc-loan-summary"
@@ -165,6 +167,24 @@ function LoanSummaryCard({
       >
         <li>{incomeLine}</li>
         {orderedItems.map((item) => {
+          if (item.kind === 'interest' || item.kind === 'principal') {
+            if (item.noFund) {
+              if (seenNoFundLoanIds.has(item.loanId)) return null;
+              seenNoFundLoanIds.add(item.loanId);
+              return (
+                <li key={`no-fund:${item.loanId}`}>
+                  {item.loanName && <span className="font-medium">{item.loanName}: </span>}
+                  <Link
+                    to={`/loans/${encodeURIComponent(item.loanId)}`}
+                    className="font-semibold text-warning underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                  >
+                    {t('alloc.loanSummary.noFund')}
+                  </Link>
+                </li>
+              );
+            }
+          }
+
           if (item.kind === 'interest') {
             return (
               <li key={`interest:${item.loanId}`}>

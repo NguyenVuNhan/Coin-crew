@@ -139,6 +139,10 @@ export function AllocConfirmScreen(): JSX.Element {
 
   const [uncheckedIds, setUncheckedIds] = useState<Set<string>>(() => new Set());
   const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(false);
+  const [frozenGroup, setFrozenGroup] = useState<ReturnType<typeof groupAllocTransfers>[number] | null>(
+    null,
+  );
   const [runError, setRunError] = useState<unknown>(null);
 
   const wallets = walletsQuery.data?.wallets ?? [];
@@ -158,11 +162,13 @@ export function AllocConfirmScreen(): JSX.Element {
     return map;
   }, [loans]);
 
-  const group = useMemo(() => {
+  const liveGroup = useMemo(() => {
     const groups = groupAllocTransfers(plannedQuery.data?.items ?? []);
     if (!groupKey) return null;
     return groups.find((g) => g.key === groupKey) ?? null;
   }, [plannedQuery.data?.items, groupKey]);
+
+  const group = liveGroup ?? (running || done ? frozenGroup : null);
 
   const summaryBuckets = useMemo(
     () => (group ? summarizeGroupParts(group.items) : null),
@@ -197,7 +203,8 @@ export function AllocConfirmScreen(): JSX.Element {
   };
 
   const handleSubmit = async () => {
-    if (!group || checkedItems.length === 0 || running) return;
+    if (!group || group.items.length === 0 || running) return;
+    setFrozenGroup(group);
     setRunning(true);
     setRunError(null);
     const toConfirm = [...checkedItems];
@@ -209,19 +216,26 @@ export function AllocConfirmScreen(): JSX.Element {
       for (const item of toSkip) {
         await skipPlanned.mutateAsync(item.id);
       }
+      setDone(true);
       showUndo({
-        message: t('alloc.confirmDoneToast', { count: toConfirm.length }),
+        message:
+          toConfirm.length > 0
+            ? t('alloc.confirmDoneToast', { count: toConfirm.length })
+            : t('alloc.confirmSkippedToast', { count: toSkip.length }),
         actionLabel: t('common.close'),
         onAction: () => {},
       });
       navigate('/recurring', { replace: true });
     } catch (err) {
+      setFrozenGroup(null);
       setRunError(err);
       void plannedQuery.refetch();
     } finally {
       setRunning(false);
     }
   };
+
+  const isSkipAll = Boolean(group && group.items.length > 0 && checkedItems.length === 0);
 
   const title = group
     ? t('alloc.confirmGroupTitle', { date: formatDayMonth(group.dueOn) })
@@ -232,19 +246,21 @@ export function AllocConfirmScreen(): JSX.Element {
       <>
         {runError !== null && <InlineError error={runError} />}
         <Button
-          variant="primary"
+          variant={isSkipAll ? 'secondary' : 'primary'}
           block
           data-testid="alloc-confirm-submit"
-          disabled={checkedItems.length === 0 || running}
+          disabled={running || done}
           loading={running}
           onClick={() => {
             void handleSubmit();
           }}
         >
-          {t('alloc.confirmSubmit', {
-            count: checkedItems.length,
-            total: formatMoney(checkedTotal, 'VND'),
-          })}
+          {isSkipAll
+            ? t('alloc.confirmSkipAll', { count: group.items.length })
+            : t('alloc.confirmSubmit', {
+                count: checkedItems.length,
+                total: formatMoney(checkedTotal, 'VND'),
+              })}
         </Button>
       </>
     ) : undefined;
@@ -284,7 +300,7 @@ export function AllocConfirmScreen(): JSX.Element {
                     <li key={`interest:${entry.loanId}`}>
                       {t('alloc.loanSummary.paydayInterest', {
                         amount: formatMoney(entry.amount, 'VND'),
-                        loan: loansById.get(entry.loanId)?.name ?? entry.loanId,
+                        loan: loansById.get(entry.loanId)?.name ?? t('alloc.loanSummary.unknownLoan'),
                       })}
                     </li>
                   ))}
@@ -292,7 +308,7 @@ export function AllocConfirmScreen(): JSX.Element {
                     <li key={`principal:${entry.loanId}`}>
                       {t('alloc.loanSummary.paydayPrincipal', {
                         amount: formatMoney(entry.amount, 'VND'),
-                        loan: loansById.get(entry.loanId)?.name ?? entry.loanId,
+                        loan: loansById.get(entry.loanId)?.name ?? t('alloc.loanSummary.unknownLoan'),
                       })}
                     </li>
                   ))}
@@ -344,7 +360,7 @@ export function AllocConfirmScreen(): JSX.Element {
                         !checked && 'opacity-50',
                       )}
                     >
-                      <div className="min-h-11 flex items-center shrink-0">
+                      <div className="min-h-11 min-w-11 flex items-center justify-center shrink-0">
                         <Checkbox
                           data-testid={`alloc-confirm-check-${item.id}`}
                           checked={checked}
