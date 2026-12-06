@@ -22,7 +22,16 @@ describe('Loan planner v3 i18n keys', () => {
     'loans.planner.editInPlan',
     'loans.planner.perPaydayFixed',
     'loans.planner.perPaydayPercent',
-    'loans.planner.savedBreakdown',
+    'loans.planner.recordSavedBefore',
+    'loans.planner.recordSavedBeforeAmount',
+    'loans.planner.recordSavedBeforeHint',
+    'loans.planner.minPrincipal',
+    'loans.planner.noFundWallet',
+    'loans.planner.pickFundWallet',
+    'loans.formMinPrincipalPerYear',
+    'loans.formCreateSavingWallet',
+    'loans.formNoSavingWallets',
+    'loans.viewPaid',
     'loans.intervalEveryMonths',
     'loans.intervalEveryYears',
     'alloc.loanSummary.incomeActual',
@@ -57,7 +66,7 @@ describe('Loan planner v3 i18n keys', () => {
       'Thu nhập ước tính mỗi kỳ: {amount} (TB 3 tháng)',
     );
     expect(vi['alloc.loanSummary.coverOk' as keyof typeof vi]).toBe(
-      'Quỹ nhà đã đủ {months} tháng lãi (lãi +{stress}) · không cần thêm',
+      '{wallet} đã đủ {months} tháng lãi (lãi +{stress}) · không cần thêm',
     );
     expect(vi['loans.intervalEveryMonths' as keyof typeof vi]).toBe('mỗi {n} tháng');
     expect(vi['loans.intervalEveryYears' as keyof typeof vi]).toBe('mỗi {n} năm');

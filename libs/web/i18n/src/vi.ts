@@ -2795,16 +2795,10 @@ export const vi: Record<MessageKey, string> = {
   'loans.rateTitle': 'Lãi suất', // REVIEW
   'loans.rateSummary': '{total}% = {partA}% + {partB}% · từ {date}', // REVIEW
   'loans.planRowTitle': 'Kế hoạch trả nợ', // REVIEW
-  'loans.paidTitle': 'Đã trả', // REVIEW
-  'loans.partPrincipal': 'Gốc', // REVIEW
-  'loans.partInterest': 'Lãi', // REVIEW
-  'loans.partFee': 'Phí', // REVIEW
   'loans.enterBankFigure': 'Nhập số liệu ngân hàng', // REVIEW
   'loans.contractSchedule': 'Lịch theo hợp đồng', // REVIEW
   'loans.disclaimer': 'Số liệu ước tính từ dữ liệu bạn nhập. Ngân hàng là nơi quyết định.', // REVIEW
   'loans.recordPayment': 'Ghi khoản trả', // REVIEW
-  'loans.rateChangeNote':
-    'Lãi suất {from}% → {to}%: lãi kỳ tới {interest}; quỹ cần thêm {short} (bù ở ngày phân bổ tới); xong nợ trễ {months} tháng.', // REVIEW
 
   'loans.entrySection': 'Khoản vay ngân hàng', // REVIEW
   'loans.entryPartPrincipal': 'Trả gốc', // REVIEW
@@ -2814,10 +2808,7 @@ export const vi: Record<MessageKey, string> = {
     'Tham khảo: lãi kỳ này app ước tính khoảng {amount}. Nhập số trên thông báo ngân hàng.', // REVIEW
   'loans.entryHintPrincipal':
     'Gốc còn lại sẽ giảm ngay sau khi lưu; lãi từ hôm nay tính trên số gốc mới.', // REVIEW
-  'loans.entryCategoryHint': 'nhớ theo khoản vay', // REVIEW
-  'loans.entryIncludeInReports': 'Tính vào báo cáo', // REVIEW
   'loans.entrySavedSnack': 'Đã ghi khoản trả', // REVIEW
-  'loans.entryPickLoan': 'Trả khoản vay', // REVIEW
   'loans.entryClearLoan': 'Bỏ chọn khoản vay', // REVIEW
 
   'loans.planRowDetail': 'lãi {interest} · gốc {principal}', // REVIEW
@@ -2833,8 +2824,6 @@ export const vi: Record<MessageKey, string> = {
   'loans.fundCoverMonthsValue': '{months} tháng', // REVIEW
   'loans.fundStressTitle': 'Phòng lãi suất tăng thêm', // REVIEW
   'loans.fundStressSub': 'tính lãi cao hơn hiện tại', // REVIEW
-  'loans.fundExplainNote':
-    'Quỹ nhà là một ví bình thường (ví tiết kiệm của bạn), được đánh dấu là quỹ và nối với khoản vay. Không phải loại ví mới.', // REVIEW
   'loans.fundSheetTitle': 'Cách tính quỹ nhà', // REVIEW
   'loans.fundSheetMonthsLabel': 'Giữ đủ lãi cho (tháng)', // REVIEW
   'loans.fundSheetStressLabel': 'Phòng lãi suất tăng thêm (%)', // REVIEW
@@ -2863,7 +2852,6 @@ export const vi: Record<MessageKey, string> = {
   'loans.formOtherPayerSub': 'Không tính vào kế hoạch và quỹ', // REVIEW
   'loans.formAdvancedTitle': 'Nâng cao', // REVIEW
   'loans.formAdvancedSub': 'Phí trả trước, cách tính ngày', // REVIEW
-  'loans.formShortenOnPrepay': 'Rút ngắn thời hạn khi trả trước', // REVIEW
   'loans.formSave': 'Lưu khoản vay', // REVIEW
   'loans.formDelete': 'Xóa khoản vay', // REVIEW
 
@@ -2882,14 +2870,10 @@ export const vi: Record<MessageKey, string> = {
   'loans.bankSheetDiff':
     'Ngân hàng: {bank} · App: {app} · lệch {diff}. Từ giờ app dùng số của ngân hàng.', // REVIEW
 
-  'loans.spareSheetMonth': 'Tháng {month}', // REVIEW
-  'loans.spareSheetInclude': 'Tính', // REVIEW
-  'loans.spareSheetExclude': 'Bỏ qua', // REVIEW
   'loans.emptyBody': 'Theo dõi dư nợ gốc, ngày trả lãi và kế hoạch trả nợ sớm.', // REVIEW
   'loans.changeSummary':
     'Lãi kỳ tới {beforeInterest} → {afterInterest} · xong nợ {beforeEnd} → {afterEnd}', // REVIEW
   'loans.changeCoverShort': ' · quỹ cần thêm {short}', // REVIEW
-  'loans.noPayments': 'Chưa có khoản trả nào.', // REVIEW
   'loans.scheduleEmpty': 'Không còn kỳ trả nào.', // REVIEW
   'loans.scheduleBalanceAfter': 'Còn lại {amount}', // REVIEW
   'loans.formInterestDay': 'Ngày trả lãi hằng tháng (1–31)', // REVIEW
@@ -2901,11 +2885,6 @@ export const vi: Record<MessageKey, string> = {
   'loans.formRatePartB': 'Phần thả nổi (%)', // REVIEW
   'loans.formNoFundWallet': 'Chưa chọn quỹ', // REVIEW
   'loans.formGraceEnd': 'Hết ân hạn gốc (tùy chọn)', // REVIEW
-  'loans.formFeeFreePerYear': 'Miễn phí trả trước / năm', // REVIEW
-  'loans.formMinPrepay': 'Mức trả trước tối thiểu', // REVIEW
-  'loans.formDayCount': 'Cách tính ngày', // REVIEW
-  'loans.formDayCountSkipFirst': 'Bỏ ngày đầu, tính ngày cuối', // REVIEW
-  'loans.formDayCountSkipLast': 'Tính ngày đầu, bỏ ngày cuối', // REVIEW
   'loans.formDeleteConfirm': 'Xóa khoản vay này? Lịch sử trả nợ của khoản vay sẽ bị xóa.', // REVIEW
   'loans.bankSheetSave': 'Lưu số liệu', // REVIEW
   'loans.bankSheetSavedTitle': 'Số liệu đã nhập', // REVIEW
@@ -2914,11 +2893,6 @@ export const vi: Record<MessageKey, string> = {
   'loans.bankSheetDeleteConfirm':
     'Xóa số liệu ngày {date} (dư nợ {principal})? Ứng dụng sẽ tính lại từ lịch sử trả nợ.', // REVIEW
   'loans.bankSheetDeleteCta': 'Xóa số liệu', // REVIEW
-  'loans.deletePaymentTitle': 'Xóa khoản trả?', // REVIEW
-  'loans.deletePaymentConfirm':
-    'Xóa khoản trả {part} {amount} ngày {date}? Giao dịch liên kết (nếu có) cũng sẽ bị xóa.', // REVIEW
-  'loans.deletePaymentCta': 'Xóa khoản trả', // REVIEW
-  'loans.planCustomAmount': 'Trả thêm mỗi tháng', // REVIEW
   'loans.fundSave': 'Lưu', // REVIEW
   'loans.fundSaved': 'Đã lưu cách tính quỹ nhà', // REVIEW
   'loans.fundOpenWallet': 'Xem ví và giao dịch', // REVIEW
@@ -2929,7 +2903,6 @@ export const vi: Record<MessageKey, string> = {
   'alloc.triggerDayLabel': 'Ngày trong tháng', // REVIEW
   'alloc.triggerDayDesc': 'Ngày {day} hằng tháng', // REVIEW
   'alloc.plansSectionTitle': 'Kế hoạch phân bổ', // REVIEW
-  'loans.planToggleMonths': '12 tháng tới', // REVIEW
   'loans.endLumpMeta': 'Trả một lần cuối kỳ {date}: {amount}', // REVIEW
   'loans.otherPayerHeroMeta': 'Người khác trả · không lập kế hoạch', // REVIEW
   'loans.fundVerdictOk': 'Đủ, dư {amount}', // REVIEW
@@ -2976,11 +2949,6 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.perPaydayFixed': 'Mỗi kỳ: {amount} (số cố định)', // REVIEW
   'loans.planner.perPaydayPercent': 'Mỗi kỳ: {pct}% thu nhập ≈ {amount}', // REVIEW
   'loans.planner.nextBillLabel': 'Lãi phải trả {date}', // REVIEW
-  'loans.planner.savedBreakdown': 'Đã để dành {total} = {counted} từ {n} chuyển khoản đã xác nhận + {typed} bạn nhập', // REVIEW
-  'loans.planner.savedBreakdownCountedOnly': 'Đã để dành {total} từ {n} chuyển khoản đã xác nhận', // REVIEW
-  'loans.planner.savedBreakdownTypedOnly': 'Đã để dành {total} bạn nhập', // REVIEW
-  'loans.planner.countedTransfersToggle': '{n} chuyển khoản đã xác nhận', // REVIEW
-  'loans.planner.typedExtraLabel': 'Bạn nhập thêm (ngoài app)', // REVIEW
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW
   'loans.intervalEveryMonths': 'mỗi {n} tháng', // REVIEW
   'loans.intervalEveryYears': 'mỗi {n} năm', // REVIEW

@@ -62,6 +62,7 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
     assert.equal(main.end_date, '2046-03-15');
     assert.deepEqual(JSON.parse(main.interest_json), { kind: 'yearly', mmdd: '12-25' });
     assert.equal(main.principal_mode, 'free');
+    assert.equal(main.min_principal_per_year, 100000000);
     assert.equal(main.paid_by, 'owner');
     assert.ok(main.fund_wallet_id, 'main loan must be linked to a fund wallet');
 
@@ -124,6 +125,31 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
       .get(fundWallet.id);
     assert.ok(allocFund, 'Quỹ nhà must have a personal_alloc_wallets (#122 fund) row');
     assert.equal(allocFund.fund_priority, 1);
+
+    const houseSettings = db
+      .prepare('SELECT * FROM personal_wallet_settings WHERE wallet_id = ?')
+      .get(fundWallet.id);
+    assert.equal(houseSettings.kind, 'saving', 'Quỹ nhà must be kind saving');
+    const houseGoal = db
+      .prepare('SELECT * FROM personal_saving_goals WHERE wallet_id = ?')
+      .get(fundWallet.id);
+    assert.equal(houseGoal, undefined, 'Quỹ nhà must have no target goal');
+
+    // Target-goal saving wallet: Quỹ du lịch (30.000.000₫ by ~6 months from now).
+    const travelWallet = db
+      .prepare("SELECT * FROM personal_wallets WHERE user_id = ? AND name = 'Quỹ du lịch'")
+      .get(OWNER.id);
+    assert.ok(travelWallet, 'expected Quỹ du lịch saving wallet');
+    const travelSettings = db
+      .prepare('SELECT * FROM personal_wallet_settings WHERE wallet_id = ?')
+      .get(travelWallet.id);
+    assert.equal(travelSettings.kind, 'saving');
+    const travelGoal = db
+      .prepare('SELECT * FROM personal_saving_goals WHERE wallet_id = ?')
+      .get(travelWallet.id);
+    assert.ok(travelGoal, 'expected personal_saving_goals row for Quỹ du lịch');
+    assert.equal(travelGoal.target_amount, 30000000);
+    assert.equal(travelGoal.target_date, '2027-06-02');
 
     // Current distribution plan with a fixed day trigger.
     const currentPlan = db

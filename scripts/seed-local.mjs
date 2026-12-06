@@ -896,6 +896,8 @@ export function buildLoanSeedSql(owners, now) {
     const cat = (key) => `${uid}:${key}`;
     const bankWallet = pid('w-bank');
 
+    const base = new Date(todayMs);
+
     // --- House fund wallet ("Quỹ nhà"): balance 310.000.000₫ (773M start + 3M saved transfer - 466M payments).
     const houseFundWallet = lid('w-house-fund');
     out.push(personalInsert('personal_wallets', {
@@ -904,7 +906,7 @@ export function buildLoanSeedSql(owners, now) {
       created_at: setup, updated_at: setup,
     }));
     out.push(personalInsert('personal_wallet_settings', {
-      wallet_id: houseFundWallet, user_id: uid, kind: 'everyday', start_cost_vnd: null,
+      wallet_id: houseFundWallet, user_id: uid, kind: 'saving', start_cost_vnd: null,
       icon: null, sort_order: 104, archived_at: null, updated_at: setup,
     }));
     out.push(personalInsert('personal_alloc_wallets', {
@@ -914,6 +916,33 @@ export function buildLoanSeedSql(owners, now) {
     out.push(personalInsert('personal_loan_fund_settings', {
       wallet_id: houseFundWallet, user_id: uid, cover_months: 12, stress_micro: 20000,
       updated_at: setup,
+    }));
+
+    // --- Target-goal saving wallet ("Quỹ du lịch"): 30.000.000₫ by ~6 months from now.
+    const travelMonthStart = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 6, 1));
+    const travelMonthDays = new Date(
+      Date.UTC(travelMonthStart.getUTCFullYear(), travelMonthStart.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    const travelTargetDate = dayStr(
+      Date.UTC(
+        travelMonthStart.getUTCFullYear(),
+        travelMonthStart.getUTCMonth(),
+        Math.min(base.getUTCDate(), travelMonthDays),
+      ),
+    );
+    const travelWallet = lid('w-travel');
+    out.push(personalInsert('personal_wallets', {
+      id: travelWallet, user_id: uid, name: 'Quỹ du lịch', currency: 'VND',
+      start_amount: 10000000, start_date: '2024-03-15', is_default: 0,
+      created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_wallet_settings', {
+      wallet_id: travelWallet, user_id: uid, kind: 'saving', start_cost_vnd: null,
+      icon: null, sort_order: 110, archived_at: null, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_saving_goals', {
+      wallet_id: travelWallet, user_id: uid, target_amount: 30000000,
+      target_date: travelTargetDate, updated_at: setup,
     }));
 
     // --- Loan tags (reused if the owner already has same-named tags).
@@ -929,8 +958,8 @@ export function buildLoanSeedSql(owners, now) {
       id: mainLoanId, user_id: uid, name: 'Techcombank – HĐ chính', lender: 'Techcombank',
       principal: 2800000000, start_date: '2024-03-15', end_date: '2046-03-15',
       interest_json: '{"kind":"yearly","mmdd":"12-25"}', principal_mode: 'free',
-      grace_end: null, shorten_on_prepay: 0, day_count: 'skip_first',
-      fee_free_per_year: 0, min_prepay: 0, paid_by: 'owner',
+      grace_end: null, shorten_on_prepay: 1, day_count: 'skip_first',
+      fee_free_per_year: 0, min_prepay: 0, min_principal_per_year: 100000000, paid_by: 'owner',
       fund_wallet_id: houseFundWallet, archived_at: null, created_at: setup, updated_at: setup,
     }));
     out.push(personalInsert('personal_contract_loan_rates', {
@@ -985,7 +1014,6 @@ export function buildLoanSeedSql(owners, now) {
     }));
 
     // --- One irregular month (3 months back).
-    const base = new Date(todayMs);
     const irregularDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 3, 15));
     const irregularStamp = new Date(Date.parse(`${irregularDate}T10:00:00.000Z`) - VN).toISOString();
     out.push(personalInsert('personal_transactions', {
@@ -1127,6 +1155,7 @@ const RESET_SQL = [
   ['personal_alloc_plan_lines', "DELETE FROM personal_alloc_plan_lines WHERE id LIKE 'seed-%' OR plan_id LIKE 'seed-%';"],
   ['personal_alloc_plans', "DELETE FROM personal_alloc_plans WHERE id LIKE 'seed-%';"],
   ['personal_alloc_wallets', "DELETE FROM personal_alloc_wallets WHERE wallet_id LIKE 'seed-%';"],
+  ['personal_saving_goals', "DELETE FROM personal_saving_goals WHERE wallet_id LIKE 'seed-%';"],
   ['personal_loan_fund_settings', "DELETE FROM personal_loan_fund_settings WHERE wallet_id LIKE 'seed-%';"],
   ['personal_contract_loan_part_defaults', "DELETE FROM personal_contract_loan_part_defaults WHERE loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_figures', "DELETE FROM personal_contract_loan_figures WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],

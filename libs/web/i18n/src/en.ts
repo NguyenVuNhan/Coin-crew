@@ -2794,16 +2794,10 @@ export const en = {
   'loans.rateTitle': 'Interest rate',
   'loans.rateSummary': '{total}% = {partA}% + {partB}% · from {date}',
   'loans.planRowTitle': 'Repayment plan',
-  'loans.paidTitle': 'Paid',
-  'loans.partPrincipal': 'Principal',
-  'loans.partInterest': 'Interest',
-  'loans.partFee': 'Fee',
   'loans.enterBankFigure': 'Enter bank figures',
   'loans.contractSchedule': 'Contract schedule',
   'loans.disclaimer': 'Figures are estimates from your entries. Your bank statement is the authority.',
   'loans.recordPayment': 'Record payment',
-  'loans.rateChangeNote':
-    'Rate {from}% → {to}%: next interest {interest}; fund needs {short} more (topped up next payday); ends {months} months later.',
 
   'loans.entrySection': 'Bank loan',
   'loans.entryPartPrincipal': 'Pay principal',
@@ -2813,10 +2807,7 @@ export const en = {
     'Reference: app estimates {amount} for this period. Enter the figure from your bank notice.',
   'loans.entryHintPrincipal':
     'Remaining principal drops as soon as you save; interest from today accrues on the new balance.',
-  'loans.entryCategoryHint': 'remembered per loan',
-  'loans.entryIncludeInReports': 'Include in reports',
   'loans.entrySavedSnack': 'Payment recorded',
-  'loans.entryPickLoan': 'Pay loan',
   'loans.entryClearLoan': 'Clear loan',
 
   'loans.planRowDetail': 'interest {interest} · principal {principal}',
@@ -2832,8 +2823,6 @@ export const en = {
   'loans.fundCoverMonthsValue': '{months} months',
   'loans.fundStressTitle': 'Rate stress buffer',
   'loans.fundStressSub': 'calculate with higher rate',
-  'loans.fundExplainNote':
-    'The house fund is an ordinary wallet marked as a fund and linked to your loan. Not a new wallet type.',
   'loans.fundSheetTitle': 'House fund calculation',
   'loans.fundSheetMonthsLabel': 'Keep interest cover for (months)',
   'loans.fundSheetStressLabel': 'Rate stress buffer (%)',
@@ -2862,7 +2851,6 @@ export const en = {
   'loans.formOtherPayerSub': 'Excluded from plans and interest cover',
   'loans.formAdvancedTitle': 'Advanced',
   'loans.formAdvancedSub': 'Prepayment fees, day count',
-  'loans.formShortenOnPrepay': 'Shorten term on prepayment',
   'loans.formSave': 'Save loan',
   'loans.formDelete': 'Delete loan',
 
@@ -2881,14 +2869,10 @@ export const en = {
   'loans.bankSheetDiff':
     'Bank: {bank} · App: {app} · diff {diff}. App will use bank figures from now on.',
 
-  'loans.spareSheetMonth': 'Month {month}',
-  'loans.spareSheetInclude': 'Include',
-  'loans.spareSheetExclude': 'Exclude',
   'loans.emptyBody': 'Track principal left, interest dates and early payoff plans.',
   'loans.changeSummary':
     'Next interest {beforeInterest} → {afterInterest} · paid off {beforeEnd} → {afterEnd}',
   'loans.changeCoverShort': ' · fund short {short}',
-  'loans.noPayments': 'No payments recorded yet.',
   'loans.scheduleEmpty': 'No upcoming schedule rows.',
   'loans.scheduleBalanceAfter': 'Balance {amount}',
   'loans.formInterestDay': 'Monthly interest day (1–31)',
@@ -2900,11 +2884,6 @@ export const en = {
   'loans.formRatePartB': 'Floating part (%)',
   'loans.formNoFundWallet': 'No fund wallet',
   'loans.formGraceEnd': 'Grace period end (optional)',
-  'loans.formFeeFreePerYear': 'Fee-free prepayment / year',
-  'loans.formMinPrepay': 'Minimum prepayment',
-  'loans.formDayCount': 'Day count',
-  'loans.formDayCountSkipFirst': 'Skip first, count last',
-  'loans.formDayCountSkipLast': 'Count first, skip last',
   'loans.formDeleteConfirm': 'Delete this loan? Its payment history will be removed.',
   'loans.bankSheetSave': 'Save figures',
   'loans.bankSheetSavedTitle': 'Saved figures',
@@ -2913,11 +2892,6 @@ export const en = {
   'loans.bankSheetDeleteConfirm':
     'Delete figure from {date} (principal {principal})? The app will recalculate from your payment history.',
   'loans.bankSheetDeleteCta': 'Delete figure',
-  'loans.deletePaymentTitle': 'Delete payment?',
-  'loans.deletePaymentConfirm':
-    'Delete {part} payment of {amount} on {date}? Its linked transaction (if any) will also be deleted.',
-  'loans.deletePaymentCta': 'Delete payment',
-  'loans.planCustomAmount': 'Extra per month',
   'loans.fundSave': 'Save',
   'loans.fundSaved': 'Saved house fund settings',
   'loans.fundOpenWallet': 'View wallet and transactions',
@@ -2928,7 +2902,6 @@ export const en = {
   'alloc.triggerDayLabel': 'Day of month',
   'alloc.triggerDayDesc': 'Day {day} of each month',
   'alloc.plansSectionTitle': 'Allocation plans',
-  'loans.planToggleMonths': 'Next 12 months',
   'loans.endLumpMeta': 'Final lump sum on {date}: {amount}',
   'loans.otherPayerHeroMeta': 'Paid by someone else · excluded from plans',
   'loans.fundVerdictOk': 'Covered, {amount} surplus',
@@ -2975,11 +2948,6 @@ export const en = {
   'loans.planner.perPaydayFixed': 'Per payday: {amount} (fixed)',
   'loans.planner.perPaydayPercent': 'Per payday: {pct}% of income ≈ {amount}',
   'loans.planner.nextBillLabel': 'Interest due {date}',
-  'loans.planner.savedBreakdown': 'Saved {total} = {counted} from {n} confirmed transfers + {typed} typed',
-  'loans.planner.savedBreakdownCountedOnly': 'Saved {total} from {n} confirmed transfers',
-  'loans.planner.savedBreakdownTypedOnly': 'Saved {total} typed',
-  'loans.planner.countedTransfersToggle': '{n} confirmed transfers',
-  'loans.planner.typedExtraLabel': 'Saved outside the app',
   'loans.formInterestEvery': 'Interval',
   'loans.intervalEveryMonths': 'every {n} months',
   'loans.intervalEveryYears': 'every {n} years',
