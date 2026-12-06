@@ -313,3 +313,74 @@ File and component names, exact table/column names, JSON vs child rows for the i
   - `AllocPlanView.loans: AllocPlanLoanLineView[]` and `AllocPlanInput.loans?`, with `{ loanId, mode, amount, bps }`.
   - The planner GET returns per loan its plan line (or null), the counted transfers, the typed amount and its own result.
   - The planner PUT accepts only `alreadySaved`.
+
+## 18. Revision 2026-12-06 (2): Saving wallets, yearly minimum, simpler loan pages
+
+**Owner, 2026-12-06** (owner feedback on the tunnel build, plus answers: saved = wallet balance; target = next bill + 12-month cover; yearly minimum = principal; history = a filtered list). This section wins over §7, §10, §17.2 and §17.3 where they disagree.
+
+### 18.1 A new wallet type: "Tiết kiệm" (saving)
+- Wallet kind `saving`, next to `everyday` and `investment`, stored in `personal_wallet_settings.kind`. In the UI it is "Tiết kiệm" / "Saving". **(owner)**
+- **On creation, a saving wallet declares exactly one goal:**
+  - **Target:** an amount and a target date ("Đạt {amount} trước {date}"). Stored in the new table `personal_saving_goals`.
+  - **Loan:** link it to one or more own loans. That sets each loan's `fund_wallet_id` to this wallet.
+  - **(owner)** A saving wallet can be edited later to switch its goal.
+- **The loan's fund wallet picker** (loan form and planner) lists **only saving wallets**, plus a "Tạo ví tiết kiệm" link. **(owner)** The API rejects a non-saving fund wallet with 422 on loan create/update.
+- **Wallet page of a saving wallet:** a goal card.
+  - **Target goal:** the balance against the target, the remaining amount, the date, and "≈ {amount}/tháng" until the date.
+  - **Loan goal:** the **closest goal** is the next interest bill of the linked loans: "Lãi phải trả {date}: {bill}", the balance against the bill, and the deposit hint (§8.2 item 7). It keeps a second line for the **12-month stressed cover** (§7) with "Đủ"/"Thiếu {x}", as today on Quỹ nhà. **(owner: bill + cover)**
+  - **Going over the goal is fine:** the card shows "Đã đủ" and no warning. **(owner)**
+- The #122 priority-fund cover top-up in the distribution stays (§7, §9 cover line), now keyed on the linked saving wallet.
+- A saving wallet with a target goal gets no distribution line in this round. **(my call; follow-up)**
+
+### 18.2 "Đã để dành" = the saving wallet's balance
+- **Saved:** for a loan, "Đã để dành" toward its next interest bill = the **balance of its linked saving wallet** (VND value). Money moved in by any means counts. Paying the bank from it lowers it. **(owner)**
+- **Shared wallet:** when one wallet serves several loans, the balance goes first to the loan with the earliest next bill. **(my call)**
+- **Removed:** §17.3's transfer counting, the typed amount ("Bạn nhập thêm"), the `personal_loan_planner` table and the planner PUT.
+- **"Ghi số đã để dành trước đây"** (owner: a button on the planner): opens a sheet that sets the saving wallet's **starting amount** (`start_amount` and `start_date` through the existing wallet update). **(my call: the opening balance, so reports are not distorted)**
+
+### 18.3 Yearly minimum principal
+- **Loan field:** `min_principal_per_year` (₫, default 0), "Gốc tối thiểu mỗi năm" (REVIEW). **(owner: principal per year)**
+- **Planning:** for every principal mode, a payday's required principal is at least `ceil(min_principal_per_year / 12)`, rounded up to 1.000 ₫. It joins §8.2's contract-required principal, and the existing "Chưa đủ gốc bắt buộc · thiếu …" warning covers it.
+- **Shown in the loan planning config:**
+  - the plan's loan row meta: "tối thiểu gốc {x}/năm";
+  - the planner card: "Gốc tối thiểu: {x}/năm".
+  **(owner)**
+
+### 18.4 Planner and loan page clean-up
+- **Planner:**
+  - **Removed:** the interest progress bar (it moves to the loan page), the counted-transfers list, and the "Bạn nhập thêm" field.
+  - **Kept:** the plan line, end date, saving and principal per payday, deposit hint and bills.
+  - **Added:** the "Ghi số đã để dành trước đây" button (§18.2).
+- **Loan page:**
+  - **Added:** the "Lãi phải trả {date}" progress against the saving wallet balance.
+  - **Changed:** the "Đã trả" list is replaced by a row "Xem các khoản đã trả", which opens `/transactions?tag=<the loan's tag id>`. The transactions screen reads `?tag=` as its tag filter. **(owner)**
+
+### 18.5 Loan form
+- **"Trả gốc"** (free / equal / annuity) is a dropdown (`NativeSelect`). **(owner)**
+- **"Rút ngắn thời hạn khi trả trước"** is removed. Loans default to shorten (`shorten_on_prepay = 1`). **(owner)**
+- **"Cách tính ngày"** is removed from the form (distill). It defaults to `skip_first`, and existing values are kept. **(owner: distill)**
+- **New:** "Gốc tối thiểu mỗi năm" (§18.3).
+
+### 18.6 Adding a loan to a plan picks its mode from where you start
+- **From "Số cố định mong muốn":**
+  - The add row (`alloc-adv-fixed`) opens the fixed-line sheet.
+  - That sheet gains a "Khoản vay" list. Picking a loan adds it as **fixed**.
+- **From "Tỷ lệ mong muốn" → "Thêm vào kế hoạch" → Khoản vay:** picking a loan adds it as **percent**, with no toggle. **(owner)**
+- **Moving a loan:** a loan already in the other section is listed with "Chuyển sang …". Picking it moves the line, since a loan is in one section only (§17.1). This also fixes "can't add to Tỷ lệ mong muốn" when the loan is already fixed. **(owner bug)**
+
+### 18.7 Data (in `0046`, unmerged)
+- **New table** `personal_saving_goals`:
+  - `wallet_id` PK → `personal_wallets`, cascade;
+  - `user_id`;
+  - `target_amount` integer ≥ 0;
+  - `target_date` text;
+  - `updated_at`.
+- **`personal_contract_loans`:**
+  - adds `min_principal_per_year` integer NOT NULL DEFAULT 0;
+  - `shorten_on_prepay` DEFAULT 1.
+- **Dropped:** `personal_loan_planner`.
+- **API:**
+  - `WalletKind` gains `'saving'`.
+  - Wallet views carry `savingGoal: { targetAmount, targetDate } | null`, and wallet input accepts `savingGoal`.
+  - `ContractLoanFundView` gains `nextBill: { date, amount, depositBefore } | null`.
+  - The planner loan view drops `counted` and `typed` and gains `saved: number` and `fundWalletId`.
