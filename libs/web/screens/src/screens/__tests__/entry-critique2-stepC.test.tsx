@@ -189,8 +189,6 @@ describe('EntryPage critique round 2 step C (polish)', () => {
     await finishAmount(user, '50000');
     await user.click(screen.getByTestId('category-tile-cat-food'));
     await openDetails(user);
-    await screen.findByTestId('entry-more-details-toggle');
-    await user.click(screen.getByTestId('entry-more-details-toggle'));
 
     const sw = await screen.findByTestId('entry-exclude-switch');
     expect(sw).toHaveAttribute('role', 'switch');

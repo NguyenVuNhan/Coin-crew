@@ -225,6 +225,8 @@ async function saveChiWithMinh(user: ReturnType<typeof userEvent.setup>, tileId:
   await finishAmount(user, '50000');
   await user.click(await screen.findByTestId(`category-tile-${tileId}`));
   await pickPeople(user, ['Minh']);
+  // "Cho việc gì" is required once someone is picked.
+  await user.type(screen.getByTestId('entry-note-input'), 'Ăn trưa');
   await user.click(screen.getByTestId('entry-save-btn'));
 }
 

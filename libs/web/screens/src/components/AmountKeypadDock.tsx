@@ -84,6 +84,7 @@ export function DockedAmountKeypad({
   const isMousePointer = useIsMousePointer();
   const effectiveOpen = open && !isMousePointer;
   const keypadAreaRef = useRef<HTMLDivElement>(null);
+  const [suppressFocusRing, setSuppressFocusRing] = useState(false);
 
   useEffect(() => {
     if (!effectiveOpen) return;
@@ -114,7 +115,9 @@ export function DockedAmountKeypad({
   // Move focus into the keypad when it opens (or the amount is tapped again) so physical keys work at once.
   useEffect(() => {
     if (!effectiveOpen) return;
-    keypadAreaRef.current?.querySelector<HTMLElement>('[data-testid="amount-keypad"]')?.focus();
+    setSuppressFocusRing(true);
+    const keypad = keypadAreaRef.current?.querySelector<HTMLElement>('[data-testid="amount-keypad"]');
+    keypad?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }, [effectiveOpen, focusToken]);
 
   if (!effectiveOpen) return null;
@@ -143,6 +146,11 @@ export function DockedAmountKeypad({
     <div
       ref={keypadAreaRef}
       onKeyDown={handleKeyDown}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setSuppressFocusRing(false);
+        }
+      }}
       style={!isMousePointer ? { viewTransitionName: 'entry-keypad' } : undefined}
       className="sticky bottom-0 z-10 bg-background border-t border-border px-4 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
     >
@@ -155,6 +163,7 @@ export function DockedAmountKeypad({
             onDone={onDone}
             doneLabel={doneLabel}
             deleteLabel={deleteLabel}
+            className={suppressFocusRing ? 'focus-visible:ring-0' : undefined}
           />
         </fieldset>
       </div>

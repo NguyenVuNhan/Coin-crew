@@ -572,9 +572,15 @@ export async function directView(page: Page): Promise<DirectLedgerView> {
 
 /** Picks people on the entry page the way a group expense does: open the "Chia cho" line, add each, Xong. */
 export async function pickPeople(page: Page, names: readonly string[]): Promise<void> {
-  await page.getByTestId('entry-people').getByRole('button').first().click();
+  // The Vay/Nợ shortcut opens the people sheet by itself after the amount (phones); open it otherwise.
+  if (!(await page.getByRole('dialog').isVisible())) {
+    await page.getByTestId('entry-people').getByRole('button').first().click();
+  }
   for (const name of names) {
     await page.getByRole('button', { name: new RegExp(`^(Thêm|Add) ${name}$`) }).click();
   }
   await page.getByRole('button', { name: /^(Xong|Done)$/ }).click();
+  // "Cho việc gì" is required once someone is picked.
+  const note = page.getByTestId('entry-note-input');
+  if ((await note.isVisible()) && (await note.inputValue()) === '') await note.fill('E2E');
 }

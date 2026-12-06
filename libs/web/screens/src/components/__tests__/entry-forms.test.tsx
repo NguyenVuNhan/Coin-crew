@@ -161,9 +161,7 @@ describe('EntryPage and AddMenu', () => {
     await finishAmount(user, '50000');
     await user.click(await screen.findByTestId('category-tile-c-food'));
     await openDetails(user);
-    await screen.findByTestId('entry-more-details-toggle');
-    await user.click(screen.getByTestId('entry-more-details-toggle'));
-    expect(screen.getByTestId('entry-exclude-switch')).toHaveAttribute('aria-checked', 'false');
+    expect(await screen.findByTestId('entry-exclude-switch')).toHaveAttribute('aria-checked', 'false');
     unmount();
 
     renderEntryPage('/entries/new?type=transfer');

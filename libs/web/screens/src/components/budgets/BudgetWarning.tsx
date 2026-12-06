@@ -121,6 +121,7 @@ export function showBudgetSaved({
   t,
   navigate,
   undo,
+  secondaryAction,
 }: {
   impact: BudgetImpact | null;
   currency: CurrencyCode;
@@ -128,6 +129,7 @@ export function showBudgetSaved({
   t: TranslateFn;
   navigate: (to: string) => void;
   undo?: () => void;
+  secondaryAction?: { label: string; onAction: () => void };
 }): void {
   const message = impact
     ? formatBudgetSavedMessage(impact, currency, t)
@@ -139,6 +141,12 @@ export function showBudgetSaved({
         message,
         actionLabel: t('common.undo'),
         onAction: undo,
+        ...(secondaryAction
+          ? {
+              secondaryActionLabel: secondaryAction.label,
+              onSecondaryAction: secondaryAction.onAction,
+            }
+          : {}),
       },
       5000,
     );
@@ -152,6 +160,21 @@ export function showBudgetSaved({
       onAction: () => {
         navigate(`/budgets/${encodeURIComponent(impact.budgetId)}`);
       },
+      ...(secondaryAction
+        ? {
+            secondaryActionLabel: secondaryAction.label,
+            onSecondaryAction: secondaryAction.onAction,
+          }
+        : {}),
+    });
+    return;
+  }
+
+  if (secondaryAction) {
+    showUndo({
+      message,
+      actionLabel: secondaryAction.label,
+      onAction: secondaryAction.onAction,
     });
     return;
   }

@@ -200,7 +200,7 @@ describe('EntryPage — fold motion view-transition names (Task 5b)', () => {
     const detailsFold = await screen.findByTestId('entry-fold-details');
     const spans = detailsFold.querySelectorAll<HTMLElement>(':scope > span');
     expect(spans).toHaveLength(2);
-    expect(spans[0]).toHaveTextContent('Hôm nay · Không ghi chú');
+    expect(spans[0]).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
     expect(spans[0]).toHaveClass('text-sm', 'text-muted-foreground');
     expect(spans[0]).not.toHaveClass('truncate');
     expect(spans[1]).toHaveTextContent('Thêm chi tiết');

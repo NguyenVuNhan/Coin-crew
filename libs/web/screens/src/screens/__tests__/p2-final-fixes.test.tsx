@@ -162,8 +162,8 @@ describe('I1: editing must not switch between trade and non-trade', () => {
       expect(screen.getByTestId('category-tile-buy')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    expect(screen.getByTestId('category-tile-transfer')).toBeDisabled();
-    expect(screen.getByTestId('category-tile-transfer')).toHaveAttribute('aria-disabled', 'true');
+    // Transfer is a tab now: editing a trade locks it.
+    expect(screen.getByTestId('entry-tab-transfer')).toBeDisabled();
     expect(screen.getByTestId('category-tile-c-food')).toBeDisabled();
     expect(screen.getByTestId('category-tile-c-food')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByTestId('category-more')).toBeDisabled();
@@ -492,7 +492,6 @@ describe('M4: CategoryPicker caps category tiles at 5 when showTrade is true', (
           recentIds={[]}
           value={null}
           onChange={vi.fn()}
-          onSelectTransfer={vi.fn()}
           showTrade
           onTradeSelect={vi.fn()}
         />

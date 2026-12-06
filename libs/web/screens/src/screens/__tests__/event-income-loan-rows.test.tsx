@@ -278,11 +278,11 @@ describe('EntryPage event rows for income and loan/debt', () => {
     });
   });
 
-  it('loan/debt tab shows the running event row on and the saved loan carries the tag', async () => {
+  it('a loan (Thu + someone who lent it) shows the running event row and the saved loan carries the tag', async () => {
     const user = userEvent.setup();
     const api = setupApi();
 
-    renderEntry('/entries/new?type=loan-debt');
+    renderEntry('/entries/new?type=income');
 
     const row = await screen.findByTestId('entry-event-row');
     expect(row).toHaveTextContent('Đà Lạt');
@@ -290,6 +290,7 @@ describe('EntryPage event rows for income and loan/debt', () => {
 
     await finishAmount(user, '200000');
     await pickPeople(user, ['Minh']);
+    await user.type(screen.getByTestId('entry-note-input'), 'Mượn tiền xe');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -325,10 +326,11 @@ describe('EntryPage event rows for income and loan/debt', () => {
     unmount();
 
     const apiLoan = setupApi();
-    renderEntry('/entries/new?type=loan-debt');
+    renderEntry('/entries/new?type=income');
     await screen.findByTestId('entry-event-row');
     await finishAmount(user, '150000');
     await pickPeople(user, ['Minh']);
+    await user.type(screen.getByTestId('entry-note-input'), 'Mượn tiền xe');
     await user.click(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' }));
     await user.click(screen.getByTestId('entry-save-btn'));
 

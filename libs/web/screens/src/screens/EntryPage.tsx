@@ -3,21 +3,22 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CURRENCIES,
-  GENERAL_CATEGORY_KEY,
+  computeShares,
+  owedLines,
+  isCategoryVisibleIn,
   isFixedExpenseKey,
   assetQuantityLabel,
   assetUnitText,
-  fixedCategory,
   formatMoney,
   formatQuantity,
   isCurrencyCode,
   isLotAsset,
   parseQuantity,
   quantityInputDecimals,
-  quickExpenseDescription,
   eventsForDate,
   type AssetView,
   type BudgetDraft,
+  type CategoryView,
   type CurrencyCode,
   type EntryInput,
   type EntryView,
@@ -25,14 +26,16 @@ import {
   type ListResponse,
   type RecurringDraft,
   type RecurringSchedule,
+  type TripView,
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { currentMonthLocal, todayLocal } from '@cc/web-util/localDate';
-import { useIsMousePointer } from '@cc/web-util/media';
+import { useIsMousePointer, useIsWide } from '@cc/web-util/media';
 import { Button } from '@cc/web-ui/components/Button';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { fetchPairRate } from '@cc/web-data-access/exchangeRate';
+import { useMyGroups } from '@cc/web-data-access/groups';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
@@ -85,6 +88,7 @@ import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../com
 import { AssetPicker } from '../components/AssetPicker';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { categoryIconName } from '../components/categoryIcon';
+import { categoryLabel } from '../lib/categoryLabel';
 import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
 import { draftTitle } from '../components/PlannedItemCard';
 import { RepeatField, type RepeatValue } from '../components/RepeatField';
@@ -102,6 +106,14 @@ import {
 } from '../components/CurrencyRateSheet';
 import { FxRateStrip } from '../components/FxRateStrip';
 import { useEntryFx } from './entry/useEntryFx';
+import {
+  ENTRY_DRAFT_DEBOUNCE_MS,
+  clearEntryDraft,
+  readEntryDraft,
+  writeEntryDraft,
+  type DraftEntryTab,
+  type EntryDraft,
+} from './entry/entryDraft';
 import { useEntryFold } from '../components/entryFold';
 import { FoldLine } from '../components/FoldLine';
 import { runFoldTransition } from '../components/foldTransition';
@@ -116,49 +128,57 @@ import {
   showBudgetSaved,
 } from '../components/budgets/BudgetWarning';
 import { EntryEventRow } from '../components/events/EntryEventRow';
-import { OutcomeSentence } from '../components/quickShare/OutcomeSentence';
-import { SplitWithPeople } from '../components/quickShare/SplitWithPeople';
+import { SplitWithPeople, type GroupSplitOption } from '../components/quickShare/SplitWithPeople';
 import { SplitFold } from '../components/quickShare/SplitFold';
+import { formatOutcomeSentence } from '../components/quickShare/OutcomeSentence';
 import { useCategoryGuess } from '../components/quickShare/useCategoryGuess';
 import { entriesForSave, useQuickSplit } from '../components/quickShare/useQuickSplit';
-import {
-  DanhMucSheet,
-  NoteField,
-  PayerSheet,
-  SharedDetailsCard,
-  TitleWithCategory,
-  type DanhMucValue,
-} from '../components/sharedExpense';
 import { useBack } from '../lib/navHistory';
 
 type FormEntryType = 'expense' | 'income';
-type TabValue = FormEntryType | 'loan-debt';
+type TabValue = FormEntryType | 'transfer';
+
+function isLoanLinkCategory(c: CategoryView): boolean {
+  return (
+    c.systemKey === 'lend' ||
+    c.systemKey === 'borrow' ||
+    c.id.endsWith(':lend') ||
+    c.id.endsWith(':borrow')
+  );
+}
 
 /** Formats the one-line summary shown on the folded details row. */
 export function formatDetailsFoldSummary({
   date,
+  time,
   walletName,
   note,
   tags,
   includeWallet,
+  includeNote = true,
   translate,
 }: {
   date: string;
+  time?: string | null;
   walletName?: string | null;
   note: string;
   tags?: string[];
   includeWallet: boolean;
+  includeNote?: boolean;
   translate: ReturnType<typeof useT>;
 }): string {
   const dayLabel = formatEntryDayLabel(date, translate);
   const trimmedNote = note.trim();
-  const noteLabel = trimmedNote
-    ? trimmedNote.length > 24
-      ? `${trimmedNote.slice(0, 24)}…`
-      : trimmedNote
-    : translate('personalEntry.noNote');
+  const noteLabel = includeNote
+    ? trimmedNote
+      ? trimmedNote.length > 24
+        ? `${trimmedNote.slice(0, 24)}…`
+        : trimmedNote
+      : translate('personalEntry.noNote')
+    : null;
+  const timeLabel = !includeNote && time ? time : null;
   const tagsLabel = tags && tags.length > 0 ? tags.map((tag) => `#${tag}`).join(' ') : null;
-  return [dayLabel, includeWallet ? walletName : null, noteLabel, tagsLabel]
+  return [dayLabel, timeLabel, includeWallet ? walletName : null, noteLabel, tagsLabel]
     .filter(Boolean)
     .join(' · ');
 }
@@ -171,13 +191,24 @@ function parseInitialType(
   type: FormEntryType;
   transfer: boolean;
   trade: boolean;
+  openLoanSplit: boolean;
 } {
-  if (rawTile === 'buy') return { tab: 'expense', type: 'expense', transfer: false, trade: true };
-  if (rawTile === 'sell') return { tab: 'income', type: 'income', transfer: false, trade: true };
-  if (rawType === 'loan-debt') return { tab: 'loan-debt', type: 'expense', transfer: false, trade: false };
-  if (rawType === 'income') return { tab: 'income', type: 'income', transfer: false, trade: false };
-  if (rawType === 'transfer') return { tab: 'expense', type: 'expense', transfer: true, trade: false };
-  return { tab: 'expense', type: 'expense', transfer: false, trade: false };
+  if (rawTile === 'buy') {
+    return { tab: 'expense', type: 'expense', transfer: false, trade: true, openLoanSplit: false };
+  }
+  if (rawTile === 'sell') {
+    return { tab: 'income', type: 'income', transfer: false, trade: true, openLoanSplit: false };
+  }
+  if (rawType === 'loan-debt') {
+    return { tab: 'expense', type: 'expense', transfer: false, trade: false, openLoanSplit: true };
+  }
+  if (rawType === 'income') {
+    return { tab: 'income', type: 'income', transfer: false, trade: false, openLoanSplit: false };
+  }
+  if (rawType === 'transfer') {
+    return { tab: 'transfer', type: 'expense', transfer: true, trade: false, openLoanSplit: false };
+  }
+  return { tab: 'expense', type: 'expense', transfer: false, trade: false, openLoanSplit: false };
 }
 
 function nowDatetimeLocal(): string {
@@ -483,17 +514,20 @@ export function EntryPage(): JSX.Element {
     isEdit ? null : searchParams.get('tile'),
   );
   const [activeTab, setActiveTab] = useState<TabValue>(initial.tab);
-  const isLoanDebt = (!isEdit || isDirectEdit) && activeTab === 'loan-debt';
-  // Reading group settings is what creates the "Cho vay" / "Đi vay" starters on a new account.
-  const groupSettingsQuery = useGroupSettings({ enabled: isLoanDebt || isDirectEdit });
   const [entryType, setEntryType] = useState<FormEntryType>(initial.type);
+  const [iAmPartOfThis, setIAmPartOfThis] = useState<boolean>(() => !initial.openLoanSplit);
+  const [splitSheetOpen, setSplitSheetOpen] = useState(false);
+  // ?type=loan-debt (the "Vay/Nợ" shortcut): amount first like every entry, then on phones the people sheet opens on Done.
+  const pendingLoanSheetRef = useRef(initial.openLoanSplit);
+  const isLoanMode = entryType === 'income' || !iAmPartOfThis;
+  // Reading group settings is what creates the "Cho vay" / "Đi vay" starters on a new account.
+  const groupSettingsQuery = useGroupSettings({ enabled: isLoanMode || isDirectEdit });
   const [isTransferMode, setIsTransferMode] = useState<boolean>(initial.transfer);
   const [isTradeMode, setIsTradeMode] = useState<boolean>(initial.trade);
   const [walletId, setWalletId] = useState('');
   const [otherWalletId, setOtherWalletId] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [categoryPicked, setCategoryPicked] = useState(false);
-  const [focusFirstChipPending, setFocusFirstChipPending] = useState(false);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [pickedAsset, setPickedAsset] = useState<AssetView | null>(null);
   const [quantityText, setQuantityText] = useState('');
@@ -512,17 +546,11 @@ export function EntryPage(): JSX.Element {
     };
   });
   const [note, setNote] = useState('');
-  const [loanNote, setLoanNote] = useState('');
-  const [loanCategory, setLoanCategory] = useState<DanhMucValue>(null);
-  const [loanDanhMucOpen, setLoanDanhMucOpen] = useState(false);
-  const [loanPayerOpen, setLoanPayerOpen] = useState(false);
-  const [loanTitleError, setLoanTitleError] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const tagsQuery = useTags({ enabled: isDirectEdit || tags.length > 0 });
   const [excludeFromReports, setExcludeFromReports] = useState(initial.transfer);
   const [excludeTouched, setExcludeTouched] = useState(false);
-  const [showMore, setShowMore] = useState(false);
   const [keypadOpen, setKeypadOpen] = useState(!isEdit && !isPlannedConfirm);
   const [walletSheetTarget, setWalletSheetTarget] = useState<'single' | 'other' | null>(null);
   const [validationError, setValidationError] = useState<unknown>(null);
@@ -560,14 +588,14 @@ export function EntryPage(): JSX.Element {
   const saveBarRef = useRef<HTMLDivElement>(null);
   const foldCategoryRef = useRef<HTMLButtonElement>(null);
   const detailsCardRef = useRef<HTMLDivElement>(null);
-  const loanTitleInputRef = useRef<HTMLInputElement>(null);
-  const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'people' | 'save' | null>(null);
+  const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'save' | null>(null);
   const pendingFoldFocusRef = useRef<'fold-category' | 'category-grid' | 'asset' | 'details' | null>(null);
   const pendingAssetPickFocusRef = useRef(false);
   const pendingTabRef = useRef<TabValue | null>(null);
   const wasKeypadOpenBeforeGuardRef = useRef(false);
   const didAutoFocusRef = useRef(false);
   const isMousePointer = useIsMousePointer();
+  const isWide = useIsWide();
   const fold = useEntryFold({ enabled: !isMousePointer, isEdit: isEdit || isPlannedConfirm });
   const foldAmountOpen = fold.isOpen('amount');
   const foldCategoryOpen = fold.isOpen('category');
@@ -583,6 +611,10 @@ export function EntryPage(): JSX.Element {
       return;
     }
     categoryGridRef.current?.scrollIntoView?.({ block: 'nearest' });
+    const preferred =
+      categoryGridRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]:not([disabled])') ??
+      categoryGridRef.current?.querySelector<HTMLElement>('button:not([disabled])');
+    preferred?.focus();
   }, [categoryRingActive, foldCategoryOpen, fold.open]);
 
   useEffect(() => {
@@ -628,8 +660,6 @@ export function EntryPage(): JSX.Element {
     } else if (target === 'quantity') {
       quantityInputRef.current?.focus();
       quantityInputRef.current?.scrollIntoView?.({ block: 'nearest' });
-    } else if (target === 'people') {
-      setFocusFirstChipPending(true);
     } else {
       saveBarRef.current?.querySelector<HTMLButtonElement>('[data-testid="entry-save-btn"]')?.focus();
     }
@@ -643,16 +673,30 @@ export function EntryPage(): JSX.Element {
   }, [assetPickerOpen, keypadOpen]);
 
   const typeParam = searchParams.get('type');
+  const prevTypeParamRef = useRef<string | null>(typeParam);
   useEffect(() => {
     if (isEdit || isPlannedConfirm) return;
+    if (prevTypeParamRef.current === typeParam) return;
+    prevTypeParamRef.current = typeParam;
     if (typeParam === 'loan-debt') {
-      setActiveTab((prev) => (prev === 'loan-debt' ? prev : 'loan-debt'));
+      setActiveTab('expense');
+      setEntryType('expense');
+      setIsTransferMode(false);
+      setIAmPartOfThis(false);
+      pendingLoanSheetRef.current = true;
+    } else if (typeParam === 'transfer') {
+      setActiveTab('transfer');
+      setEntryType('expense');
+      setIsTransferMode(true);
+      setIsTradeMode(false);
     } else if (typeParam === 'income') {
       setActiveTab((prev) => (prev === 'income' ? prev : 'income'));
       setEntryType((prev) => (prev === 'income' ? prev : 'income'));
+      setIsTransferMode(false);
     } else if (typeParam === 'expense') {
       setActiveTab((prev) => (prev === 'expense' ? prev : 'expense'));
       setEntryType((prev) => (prev === 'expense' ? prev : 'expense'));
+      setIsTransferMode(false);
     }
   }, [isEdit, isPlannedConfirm, typeParam]);
 
@@ -684,6 +728,7 @@ export function EntryPage(): JSX.Element {
     if (isTransfer) {
       fx.reset();
       setEntryType('expense');
+      setActiveTab('transfer');
       if (entry.type === 'transfer_out') {
         setWalletId(entry.walletId);
         setOtherWalletId(entry.counterpartWalletId ?? '');
@@ -725,9 +770,6 @@ export function EntryPage(): JSX.Element {
     setTags(entry.tags);
     setExcludeFromReports(entry.excludeFromReports);
     setExcludeTouched(true);
-    if (entry.excludeFromReports !== isTransfer) {
-      setShowMore(true);
-    }
     setInitializedId(entry.id);
     if (counterpartEntry) {
       setCounterpartAppliedId(entry.id);
@@ -755,7 +797,7 @@ export function EntryPage(): JSX.Element {
       setIsTransferMode(true);
       setIsTradeMode(false);
       setEntryType('expense');
-      setActiveTab('expense');
+      setActiveTab('transfer');
       setWalletId(d.walletId);
       setOtherWalletId(d.toWalletId ?? '');
       setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
@@ -788,9 +830,6 @@ export function EntryPage(): JSX.Element {
     setTags(d.tags ?? []);
     setExcludeFromReports(Boolean(d.excludeFromReports));
     setExcludeTouched(true);
-    if (Boolean(d.excludeFromReports) !== (d.type === 'transfer')) {
-      setShowMore(true);
-    }
     setRepeatValue({
       schedule: editingRule.schedule,
       askMe: d.type === 'buy' ? true : editingRule.askMe,
@@ -814,7 +853,7 @@ export function EntryPage(): JSX.Element {
       setIsTransferMode(true);
       setIsTradeMode(false);
       setEntryType('expense');
-      setActiveTab('expense');
+      setActiveTab('transfer');
       setWalletId(d.walletId);
       setOtherWalletId(d.toWalletId ?? '');
       setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
@@ -849,9 +888,6 @@ export function EntryPage(): JSX.Element {
     setTags(d.tags ?? []);
     setExcludeFromReports(Boolean(d.excludeFromReports));
     setExcludeTouched(true);
-    if (Boolean(d.excludeFromReports) !== (d.type === 'transfer')) {
-      setShowMore(true);
-    }
     setInitializedId(plannedItem.id);
   }, [isPlannedConfirm, plannedItem, walletsQuery.isPending, allWallets, initializedId]);
 
@@ -933,13 +969,8 @@ export function EntryPage(): JSX.Element {
 
   const selectedWallet = useMemo(() => {
     if (isEdit || isPlannedConfirm) return allWallets.find((w) => w.id === walletId);
-    if (isLoanDebt) {
-      const current = vndWallets.find((w) => w.id === walletId);
-      if (current) return current;
-      return vndWallets.find((w) => w.isDefault) ?? vndWallets[0];
-    }
     return activeWallets.find((w) => w.id === walletId) ?? activeWallets[0];
-  }, [isEdit, isPlannedConfirm, isLoanDebt, allWallets, activeWallets, vndWallets, walletId]);
+  }, [isEdit, isPlannedConfirm, allWallets, activeWallets, walletId]);
   const otherWallet = useMemo(
     () =>
       isEdit || isPlannedConfirm
@@ -1035,13 +1066,12 @@ export function EntryPage(): JSX.Element {
   const canUseFx =
     !isTransferMode &&
     !isTradeMode &&
-    !isLoanDebt &&
     !isRuleEdit &&
     !isDirectEdit &&
     !(isPlannedConfirm && !isCaptureConfirm) &&
     repeatValue === null;
 
-  const walletCurrency: CurrencyCode = isLoanDebt ? 'VND' : (selectedWallet?.currency ?? 'VND');
+  const walletCurrency: CurrencyCode = selectedWallet?.currency ?? 'VND';
   const isForeignEntry = canUseFx && fx.currency !== null && fx.currency !== walletCurrency;
   const primaryCurrency: CurrencyCode =
     isForeignEntry && fx.currency ? fx.currency : walletCurrency;
@@ -1129,7 +1159,7 @@ export function EntryPage(): JSX.Element {
   );
 
   const isPlainNewEntry =
-    !isEdit && !isPlannedConfirm && !isLoanDebt && !isTransferMode && !isTradeMode;
+    !isEdit && !isPlannedConfirm && !isTransferMode && !isTradeMode;
   const dismissedMatchDate = dateTime.split('T')[0] || todayLocal();
   const dismissedMatchQuery = useDismissedMatch(
     isPlainNewEntry && primaryMinor !== null && primaryMinor > 0
@@ -1145,25 +1175,140 @@ export function EntryPage(): JSX.Element {
 
   const isBuyMode = isTradeMode && entryType === 'expense';
   const isSellMode = isTradeMode && entryType === 'income';
-  const canRepeat = !isLoanDebt && !isSellMode && !isPlannedConfirm && (!isEdit || isRuleEdit);
+  const canRepeat = !isSellMode && !isPlannedConfirm && (!isEdit || isRuleEdit);
   const isRecurringSave = canRepeat && (isRuleEdit || repeatValue !== null);
 
-  const canShareChi =
+  const canShare =
     !isRuleEdit &&
     !repeatValue &&
     !isForeignEntry &&
-    activeTab === 'expense' &&
     !isTransferMode &&
     !isTradeMode &&
     selectedWallet?.currency === 'VND' &&
     Boolean(ledger && directView);
 
+  const quickSplitKind = isLoanMode ? 'loan' : 'shared';
   const quickSplit = useQuickSplit({
     view: directView ?? null,
     me: ledger?.ownerPid ?? null,
-    kind: isLoanDebt ? 'loan' : 'shared',
+    kind: quickSplitKind,
     amount: primaryMinor,
+    forceFlipped: entryType === 'income',
   });
+
+  const canPickGroup = canShare && !isEdit && !isPlannedConfirm && entryType === 'expense';
+  const myGroupsQuery = useMyGroups({ enabled: canPickGroup });
+  const myGroups = useMemo(
+    () => (myGroupsQuery.data?.items ?? []).filter((g) => !g.archived && g.preset !== 'direct'),
+    [myGroupsQuery.data?.items],
+  );
+  const [pickedGroupId, setPickedGroupId] = useState<string | null>(null);
+  const [groupChosenIds, setGroupChosenIds] = useState<Set<string>>(() => new Set());
+  const [groupMembersInitKey, setGroupMembersInitKey] = useState<string | null>(null);
+
+  const activeGroup = useMemo(
+    () => (canPickGroup && pickedGroupId ? (myGroups.find((g) => g.id === pickedGroupId) ?? null) : null),
+    [canPickGroup, pickedGroupId, myGroups],
+  );
+
+  const {
+    view: pickedGroupView,
+    error: pickedGroupViewError,
+    isLoading: pickedGroupViewLoading,
+    refetch: refetchPickedGroupView,
+  } = useTripView(activeGroup?.id ?? '', 20_000, {
+    stopAfterMs: 15 * 60_000,
+  });
+
+  const myGroupParticipantId = pickedGroupView?.me.participantId ?? null;
+  const groupActivePeople = useMemo(
+    () => (pickedGroupView ? pickedGroupView.people.filter((p) => p.status === 'active') : []),
+    [pickedGroupView],
+  );
+  const groupOtherMembers = useMemo(
+    () => groupActivePeople.filter((p) => p.id !== myGroupParticipantId),
+    [groupActivePeople, myGroupParticipantId],
+  );
+
+  useEffect(() => {
+    if (!activeGroup || !pickedGroupView || pickedGroupView.trip.id !== activeGroup.id) return;
+    if (groupMembersInitKey === activeGroup.id) return;
+    setGroupChosenIds(new Set(groupOtherMembers.map((p) => p.id)));
+    setGroupMembersInitKey(activeGroup.id);
+  }, [activeGroup, pickedGroupView, groupMembersInitKey, groupOtherMembers]);
+
+  const groupOptions = useMemo<GroupSplitOption[]>(() => {
+    if (!canPickGroup) return [];
+    return myGroups.map((g) => {
+      const view =
+        pickedGroupView && pickedGroupView.trip.id === g.id
+          ? pickedGroupView
+          : queryClient.getQueryData<TripView>(['trip', g.id]);
+      const memberCount = view
+        ? view.people.filter((p) => p.status === 'active').length
+        : undefined;
+      return { id: g.id, name: g.name, ...(memberCount !== undefined ? { memberCount } : {}) };
+    });
+  }, [canPickGroup, myGroups, pickedGroupView, queryClient]);
+
+  const handleSelectGroup = useCallback(
+    (groupId: string | null) => {
+      setPickedGroupId(groupId);
+      setGroupMembersInitKey(null);
+      setGroupChosenIds(new Set());
+      if (groupId !== null) {
+        quickSplit.setChosen(new Set());
+      }
+    },
+    [quickSplit.setChosen],
+  );
+
+  const handleToggleGroupMember = useCallback((memberId: string) => {
+    setGroupChosenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(memberId)) next.delete(memberId);
+      else next.add(memberId);
+      return next;
+    });
+  }, []);
+
+  const handleSelectAllGroupMembers = useCallback(() => {
+    setGroupChosenIds(new Set(groupOtherMembers.map((m) => m.id)));
+  }, [groupOtherMembers]);
+
+  const handleClearAllGroupMembers = useCallback(() => {
+    setGroupChosenIds(new Set());
+  }, []);
+
+  const groupMyShare = useMemo(() => {
+    if (
+      !activeGroup ||
+      !iAmPartOfThis ||
+      !myGroupParticipantId ||
+      primaryMinor === null ||
+      primaryMinor <= 0
+    ) {
+      return null;
+    }
+    const chosenOtherIds = groupOtherMembers
+      .filter((m) => groupChosenIds.has(m.id))
+      .map((m) => m.id);
+    if (chosenOtherIds.length === 0) return null;
+    const participants = [myGroupParticipantId, ...chosenOtherIds];
+    const res = computeShares(
+      primaryMinor,
+      'equal',
+      participants.map((participantId) => ({ participantId, value: 1 })),
+    );
+    if (!res.ok) return null;
+    return res.shares.find((s) => s.participantId === myGroupParticipantId)?.amount ?? null;
+  }, [activeGroup, iAmPartOfThis, myGroupParticipantId, primaryMinor, groupOtherMembers, groupChosenIds]);
+
+  const isActiveSplit = canShare && (quickSplit.chosen.size > 0 || activeGroup !== null);
+  const isActiveLoan = isActiveSplit && isLoanMode;
+  // Every VND-only user still needs this button: it is how a foreign amount (paying abroad) is entered on a VND wallet.
+  const showCurrencyButton =
+    canUseFx && !isActiveSplit;
 
   // Initialize form from a direct quick expense in edit mode (/entries/:id/edit?group=1)
   useEffect(() => {
@@ -1179,62 +1324,59 @@ export function EntryPage(): JSX.Element {
     const link = directGroupRow?.link ?? null;
     const isLoan = link?.intent === 'loan';
     const nextKind = isLoan ? 'loan' : 'shared';
+    const isBorrowed = isLoan && Boolean(ledger.ownerPid && directExpense.payerId !== ledger.ownerPid);
+    const nextTab: FormEntryType = isBorrowed ? 'income' : 'expense';
 
-    setActiveTab(isLoan ? 'loan-debt' : 'expense');
-    setEntryType('expense');
+    setActiveTab(nextTab);
+    setEntryType(nextTab);
+    setIAmPartOfThis(!isLoan);
     setIsTransferMode(false);
     setIsTradeMode(false);
 
     const defVndId = (vndWallets.find((w) => w.isDefault) ?? vndWallets[0])?.id ?? '';
     setWalletId(link?.walletId ?? defVndId);
 
-    const fallbackGroupCatId =
-      (categoriesQuery.data?.categories ?? []).find((c) => c.type === 'expense' && c.name === 'Nhóm')?.id ??
-      (categoriesQuery.data?.categories ?? []).find((c) => c.type === 'expense' && c.systemKey === 'general')?.id ??
-      (categoriesQuery.data?.categories ?? []).find((c) => c.type === 'expense' && !c.hidden)?.id ??
-      null;
-    const resolvedCatId =
-      link?.categoryId ??
-      groupSettingsQuery.data?.settings.defaultGroupCategoryId ??
-      fallbackGroupCatId;
-    setCategoryId(isLoan ? null : resolvedCatId);
-    setCategoryPicked(!isLoan && Boolean(resolvedCatId));
+    const cats = categoriesQuery.data?.categories ?? [];
+    if (isLoan) {
+      if (link?.categoryId) {
+        const linkCat = cats.find((c) => c.id === link.categoryId);
+        const isAutomaticLoanCat =
+          (linkCat ? isLoanLinkCategory(linkCat) : false) ||
+          link.categoryId.endsWith(':lend') ||
+          link.categoryId.endsWith(':borrow');
+        setCategoryId(link.categoryId);
+        setCategoryPicked(!isAutomaticLoanCat);
+      } else if (directExpense.categoryKey) {
+        const matched =
+          cats.find((c) => c.systemKey === directExpense.categoryKey) ??
+          cats.find((c) => c.id.endsWith(`:${directExpense.categoryKey}`)) ??
+          null;
+        setCategoryId(matched?.id ?? null);
+        setCategoryPicked(Boolean(matched));
+      } else {
+        setCategoryId(null);
+        setCategoryPicked(false);
+      }
+    } else {
+      const fallbackGroupCatId =
+        cats.find((c) => c.type === 'expense' && c.name === 'Nhóm')?.id ??
+        cats.find((c) => c.type === 'expense' && c.systemKey === 'general')?.id ??
+        cats.find((c) => c.type === 'expense' && !c.hidden)?.id ??
+        null;
+      const resolvedCatId =
+        link?.categoryId ??
+        groupSettingsQuery.data?.settings.defaultGroupCategoryId ??
+        fallbackGroupCatId;
+      setCategoryId(resolvedCatId);
+      setCategoryPicked(Boolean(resolvedCatId));
+    }
 
     setPrimaryExpr(formatKeypadValue(directExpense.amount, 'VND'));
     setDateTime(`${directExpense.spentOn}T00:00`);
     setNote(directExpense.description);
-    setLoanNote(isLoan ? (directExpense.note ?? '') : '');
-    setLoanTitleError(null);
-    if (isLoan) {
-      if (directExpense.categoryKey) {
-        setLoanCategory({ kind: 'fixed', key: directExpense.categoryKey });
-      } else if (link?.categoryId) {
-        const cats = categoriesQuery.data?.categories ?? [];
-        const linkCat = cats.find((c) => c.id === link.categoryId);
-        const isAutomaticLoanCat =
-          linkCat?.systemKey === 'lend' ||
-          linkCat?.systemKey === 'borrow' ||
-          link.categoryId.endsWith(':lend') ||
-          link.categoryId.endsWith(':borrow');
-        if (isAutomaticLoanCat) {
-          setLoanCategory(null);
-        } else if (linkCat?.systemKey) {
-          setLoanCategory({ kind: 'fixed', key: linkCat.systemKey });
-        } else {
-          setLoanCategory({ kind: 'personal', id: link.categoryId });
-        }
-      } else {
-        setLoanCategory(null);
-      }
-    } else {
-      setLoanCategory(null);
-    }
     setTags(link?.tagIds ?? []);
     setExcludeFromReports(link?.excludeFromReports ?? false);
     setExcludeTouched(true);
-    if (link?.excludeFromReports) {
-      setShowMore(true);
-    }
     quickSplit.loadExpense(directExpense, ledger.ownerPid, nextKind);
     setInitializedId(directExpense.id);
   }, [
@@ -1264,25 +1406,20 @@ export function EntryPage(): JSX.Element {
       ) ?? null,
     [categoriesQuery.data?.categories],
   );
+  const pickerCategories = useMemo(
+    () => (categoriesQuery.data?.categories ?? []).filter((c) => !isLoanLinkCategory(c)),
+    [categoriesQuery.data?.categories],
+  );
 
   // A category list loaded before group settings created the loan starters lacks them: load it again once.
   const loanStartersRefetchedRef = useRef(false);
   useEffect(() => {
-    if (!isLoanDebt || !groupSettingsQuery.isSuccess || !categoriesQuery.data) return;
+    if (!isLoanMode || !groupSettingsQuery.isSuccess || !categoriesQuery.data) return;
     if (lendCategory && borrowCategory) return;
     if (loanStartersRefetchedRef.current) return;
     loanStartersRefetchedRef.current = true;
     void categoriesQuery.refetch();
-  }, [isLoanDebt, groupSettingsQuery.isSuccess, categoriesQuery, lendCategory, borrowCategory]);
-
-  // ✓ on Vay/Nợ with nobody chosen: focus the first "Với ai?" chip as soon as the chips are on screen.
-  useEffect(() => {
-    if (!focusFirstChipPending) return;
-    const firstChip = document.querySelector<HTMLButtonElement>('[data-testid="entry-people"] button');
-    if (!firstChip) return;
-    firstChip.focus();
-    setFocusFirstChipPending(false);
-  });
+  }, [isLoanMode, groupSettingsQuery.isSuccess, categoriesQuery, lendCategory, borrowCategory]);
 
   const quickSplitNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -1292,8 +1429,8 @@ export function EntryPage(): JSX.Element {
     return map;
   }, [quickSplit.people, ledger?.ownerPid, t]);
 
-  const chosenPersonNames = useMemo(() => {
-    if (!canShareChi || quickSplit.chosen.size === 0) return [];
+  const otherChosenNames = useMemo(() => {
+    if (!canShare || quickSplit.chosen.size === 0) return [];
     const byId = new Map(quickSplit.people.map((p) => [p.id, p.name]));
     const names: string[] = [];
     for (const pid of quickSplit.chosen) {
@@ -1302,7 +1439,18 @@ export function EntryPage(): JSX.Element {
       if (name) names.push(name);
     }
     return names;
-  }, [canShareChi, quickSplit.chosen, quickSplit.people, ledger?.ownerPid]);
+  }, [canShare, quickSplit.chosen, quickSplit.people, ledger?.ownerPid]);
+
+  const chosenPersonNames = useMemo(
+    () => (isLoanMode ? [] : otherChosenNames),
+    [isLoanMode, otherChosenNames],
+  );
+
+  const splitNoteTargetName = activeGroup
+    ? t('entry.splitNoteGroup')
+    : otherChosenNames.length === 1
+      ? otherChosenNames[0]!
+      : t('entry.splitNoteThey');
 
   const guessEnabled =
     !isEdit &&
@@ -1310,6 +1458,8 @@ export function EntryPage(): JSX.Element {
     activeTab === 'expense' &&
     !isTransferMode &&
     !isTradeMode &&
+    !isActiveLoan &&
+    !activeGroup &&
     !categoryPicked;
 
   const rawGuessedCategoryId = useCategoryGuess({
@@ -1327,8 +1477,54 @@ export function EntryPage(): JSX.Element {
       : null;
   }, [rawGuessedCategoryId, categoriesQuery.data?.categories]);
 
-  const effectiveCategoryId = categoryId ?? guessedCategoryId;
-  const activeGuessedId = !categoryPicked && !categoryId ? guessedCategoryId : null;
+  const autoLoanCategory = entryType === 'income' ? borrowCategory : lendCategory;
+
+  const recentCategories = useMemo(() => {
+    if (isTransferMode || isTradeMode) return [];
+    const visible = pickerCategories.filter(
+      (c) =>
+        c.type === entryType &&
+        !c.hidden &&
+        (!selectedWallet || isCategoryVisibleIn(c, pickerCategories, selectedWallet)),
+    );
+    const byId = new Map(visible.map((c) => [c.id, c]));
+    const picked: CategoryView[] = [];
+    const seen = new Set<string>();
+    for (const id of categoriesQuery.data?.recentIds ?? []) {
+      if (picked.length >= 4) break;
+      const cat = byId.get(id);
+      if (cat && !seen.has(cat.id)) {
+        seen.add(cat.id);
+        picked.push(cat);
+      }
+    }
+    if (picked.length < 4) {
+      const topLevel = visible
+        .filter((c) => c.parentId === null && !seen.has(c.id))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      for (const cat of topLevel) {
+        if (picked.length >= 4) break;
+        seen.add(cat.id);
+        picked.push(cat);
+      }
+    }
+    return picked;
+  }, [
+    isTransferMode,
+    isTradeMode,
+    pickerCategories,
+    entryType,
+    selectedWallet,
+    categoriesQuery.data?.recentIds,
+  ]);
+  // A guess still needs the grid so the user can confirm it; a loan's automatic category counts as chosen.
+  const hasPickedCategory = Boolean(categoryId) || (isActiveLoan && Boolean(autoLoanCategory));
+  const effectiveCategoryId = isActiveLoan
+    ? (autoLoanCategory?.id ?? null)
+    : categoryPicked
+      ? categoryId
+      : (categoryId ?? guessedCategoryId);
+  const activeGuessedId = !categoryPicked && !categoryId && !isActiveLoan ? guessedCategoryId : null;
 
   const supportsEventTags = !isTransferMode && !isTradeMode;
   const entryDate = dateTime.split('T')[0] || todayLocal();
@@ -1433,19 +1629,32 @@ export function EntryPage(): JSX.Element {
   const budgetDraftAmount = useMemo(() => {
     const walletMinor = isForeignEntry ? fxWalletMinor : primaryMinor;
     if (walletMinor === null || walletMinor <= 0) return 0;
-    if (canShareChi && quickSplit.chosen.size > 0 && ledger?.ownerPid) {
+    if (activeGroup && !isLoanMode) {
+      return groupMyShare ?? 0;
+    }
+    if (isActiveSplit && !isLoanMode && ledger?.ownerPid) {
       if (!quickSplit.result?.ok) return 0;
       return (
         quickSplit.result.shares.find((s) => s.participantId === ledger.ownerPid)?.amount ?? 0
       );
     }
     return walletMinor;
-  }, [isForeignEntry, fxWalletMinor, primaryMinor, canShareChi, quickSplit.chosen.size, quickSplit.result, ledger?.ownerPid]);
+  }, [
+    isForeignEntry,
+    fxWalletMinor,
+    primaryMinor,
+    activeGroup,
+    groupMyShare,
+    isActiveSplit,
+    isLoanMode,
+    quickSplit.result,
+    ledger?.ownerPid,
+  ]);
 
   const budgetDraft = useMemo<BudgetDraft | null>(() => {
     if (
       isRuleEdit ||
-      isLoanDebt ||
+      isActiveLoan ||
       entryType !== 'expense' ||
       isTransferMode ||
       isTradeMode ||
@@ -1471,7 +1680,8 @@ export function EntryPage(): JSX.Element {
       ...(replacesId ? { replacesId } : {}),
     };
   }, [
-    isLoanDebt,
+    isRuleEdit,
+    isActiveLoan,
     entryType,
     isTransferMode,
     isTradeMode,
@@ -1494,8 +1704,8 @@ export function EntryPage(): JSX.Element {
     if (!budgetDraft || smallAmountConfirm?.target !== 'primary') return null;
     const multiplied = smallAmountConfirm.minor * 1000;
     const amount =
-      canShareChi &&
-      quickSplit.chosen.size > 0 &&
+      isActiveSplit &&
+      !isLoanMode &&
       ledger?.ownerPid &&
       primaryMinor !== null &&
       primaryMinor > 0
@@ -1505,8 +1715,8 @@ export function EntryPage(): JSX.Element {
   }, [
     budgetDraft,
     smallAmountConfirm,
-    canShareChi,
-    quickSplit.chosen.size,
+    isActiveSplit,
+    isLoanMode,
     ledger?.ownerPid,
     primaryMinor,
   ]);
@@ -1601,56 +1811,63 @@ export function EntryPage(): JSX.Element {
   };
 
   const handleTabChange = (next: TabValue) => {
-    const currentTab = isEdit && !isDirectEdit ? entryType : activeTab;
+    const currentTab: TabValue = isTransferMode
+      ? 'transfer'
+      : isEdit && !isDirectEdit
+        ? entryType
+        : activeTab;
     // Radix Tabs fires onValueChange on mousedown and again on focus if value has not updated yet
     // (because document.startViewTransition runs its callback asynchronously on the next frame).
     if (next === currentTab || next === pendingTabRef.current) return;
-    if (next === 'loan-debt') {
-      if (isEdit && !isDirectEdit) return;
-      pendingTabRef.current = next;
-      runTransition(() => {
-        pendingTabRef.current = null;
-        setActiveTab('loan-debt');
-        setIsTransferMode(false);
-        setIsTradeMode(false);
-        fx.reset();
-        setActiveTransferField('primary');
-        setValidationError(null);
-        setLoanTitleError(null);
-        clearCategoryError();
-        const params = new URLSearchParams(searchParams);
-        params.set('type', 'loan-debt');
-        setSearchParams(params, { replace: true });
-      });
-      return;
-    }
     if (isEdit && (isTransferMode || isTradeMode)) return;
     pendingTabRef.current = next;
     runTransition(() => {
       pendingTabRef.current = null;
-      setActiveTab(next);
-      setEntryType(next);
-      setIsTransferMode(false);
-      setIsTradeMode(false);
-      setActiveTransferField('primary');
-      setCategoryId(null);
-      setCategoryPicked(false);
-      setServerOversellError(null);
-      setValidationError(null);
-      setLoanTitleError(null);
-      clearCategoryError();
-      if (!excludeTouched) {
-        setExcludeFromReports(false);
-      }
-      if (!fold.isOpen('amount')) {
-        fold.open('category');
-      }
-      if (!isEdit && activeTab === 'loan-debt') {
-        // Coming back from Vay/Nợ on a new entry: reopen keypad only if amount is still open (R4).
-        if (isMousePointer) {
-          didAutoFocusRef.current = false;
-        } else if (fold.isOpen('amount')) {
-          setKeypadOpen(true);
+      if (next === 'transfer') {
+        setActiveTab('transfer');
+        setEntryType('expense');
+        setIsTransferMode(true);
+        setIsTradeMode(false);
+        if (isNewEntryForm && primaryExpr.trim().length === 0) {
+          setPendingDraft(readEntryDraft('transfer'));
+        }
+        fx.reset();
+        setActiveTransferField('primary');
+        setCategoryId(null);
+        setCategoryPicked(false);
+        setServerOversellError(null);
+        setValidationError(null);
+        clearCategoryError();
+        if (!excludeTouched) {
+          setExcludeFromReports(true);
+        }
+        if (!fold.isOpen('amount')) {
+          fold.finish('category');
+        }
+      } else {
+        setActiveTab(next);
+        setEntryType(next);
+        if (isNewEntryForm && primaryExpr.trim().length === 0) {
+          setPendingDraft(readEntryDraft(next));
+        }
+        if (next === 'income') {
+          setPickedGroupId(null);
+          setGroupMembersInitKey(null);
+          setGroupChosenIds(new Set());
+        }
+        setIsTransferMode(false);
+        setIsTradeMode(false);
+        setActiveTransferField('primary');
+        setCategoryId(null);
+        setCategoryPicked(false);
+        setServerOversellError(null);
+        setValidationError(null);
+        clearCategoryError();
+        if (!excludeTouched) {
+          setExcludeFromReports(false);
+        }
+        if (!fold.isOpen('amount')) {
+          fold.open('category');
         }
       }
       if (!isEdit) {
@@ -1680,30 +1897,10 @@ export function EntryPage(): JSX.Element {
     }
   };
 
-  const handleSelectTransfer = () => {
-    if (isEdit && isTradeMode) return;
-    if (!isMousePointer) pendingFoldFocusRef.current = 'fold-category';
-    runTransition(() => {
-      setIsTransferMode(true);
-      setIsTradeMode(false);
-      fx.reset();
-      setCategoryId(null);
-      setCategoryPicked(false);
-      setServerOversellError(null);
-      setValidationError(null);
-      setLoanTitleError(null);
-      clearCategoryError();
-      if (!excludeTouched) {
-        setExcludeFromReports(true);
-      }
-      foldOpenAmountIfValid();
-      fold.finish('category');
-    });
-  };
-
   const handleSelectCategory = (cid: string) => {
     if (isEdit && isTradeMode) return;
-    if (!isMousePointer) pendingFoldFocusRef.current = 'fold-category';
+    // A recent category tapped while the keypad is open leaves focus on the keypad.
+    if (!isMousePointer && !keypadOpen) pendingFoldFocusRef.current = 'fold-category';
     runTransition(() => {
       setIsTransferMode(false);
       setIsTradeMode(false);
@@ -1712,7 +1909,6 @@ export function EntryPage(): JSX.Element {
       setCategoryPicked(true);
       setServerOversellError(null);
       setValidationError(null);
-      setLoanTitleError(null);
       clearCategoryError();
       if (!excludeTouched) {
         setExcludeFromReports(false);
@@ -1733,7 +1929,6 @@ export function EntryPage(): JSX.Element {
       setCategoryPicked(false);
       setServerOversellError(null);
       setValidationError(null);
-      setLoanTitleError(null);
       clearCategoryError();
       foldOpenAmountIfValid();
       fold.finish('category');
@@ -1753,17 +1948,7 @@ export function EntryPage(): JSX.Element {
       }
       return;
     }
-    if (isLoanDebt) {
-      // Nobody picked yet: the next step is choosing a person, so focus the first chip once the chips appear
-      // (they render after the keypad has folded away).
-      if (quickSplit.chosen.size === 0) {
-        setFocusFirstChipPending(true);
-      } else {
-        saveBarRef.current?.querySelector<HTMLButtonElement>('[data-testid="entry-save-btn"]')?.focus();
-      }
-      return;
-    }
-    if (!isTransferMode && !categoryId) {
+    if (!isTransferMode && !hasPickedCategory) {
       const firstTile = categoryGridRef.current?.querySelector<HTMLElement>('button:not([disabled])');
       firstTile?.focus();
       firstTile?.scrollIntoView?.({ block: 'nearest' });
@@ -1788,10 +1973,8 @@ export function EntryPage(): JSX.Element {
       } else {
         pendingFocusTargetRef.current = 'save';
       }
-    } else if (!isLoanDebt && !isTransferMode && !categoryId) {
+    } else if (!isTransferMode && !hasPickedCategory) {
       pendingFocusTargetRef.current = 'category';
-    } else if (isLoanDebt && quickSplit.chosen.size === 0) {
-      pendingFocusTargetRef.current = 'people';
     } else if (waitingForSecondary) {
       pendingFocusTargetRef.current = 'secondary';
     } else {
@@ -1809,7 +1992,7 @@ export function EntryPage(): JSX.Element {
         (activeIsSecondary ? secondaryButtonRef : primaryButtonRef).current?.focus();
       }
     }
-    const hasCategoryChoice = Boolean(categoryId || isTransferMode || isTradeMode || isLoanDebt);
+    const hasCategoryChoice = Boolean(hasPickedCategory || isTransferMode || isTradeMode);
     runTransition(() => {
       if (willFold) {
         fold.finish('amount');
@@ -1826,13 +2009,19 @@ export function EntryPage(): JSX.Element {
     if (formatted !== activeExpr) {
       setActiveExpr(formatted);
     }
-    finishAmountOrClose(minor, true);
+    const willOpenLoanSheet =
+      pendingLoanSheetRef.current && minor > 0 && quickSplit.chosen.size === 0;
+    finishAmountOrClose(minor, !willOpenLoanSheet);
+    if (willOpenLoanSheet) {
+      pendingLoanSheetRef.current = false;
+      setSplitSheetOpen(true);
+    }
   };
 
   const handleKeypadEscape = () => {
     const hasValidAmount = activeMinor !== null && activeMinor > 0 && !isWaitingForSecondary();
     runTransition(() => {
-      if (hasValidAmount && !isLoanDebt) {
+      if (hasValidAmount) {
         fold.open('category');
       }
       setKeypadOpen(false);
@@ -1892,7 +2081,7 @@ export function EntryPage(): JSX.Element {
       smallAmountConfirm?.target === 'primary' &&
       confirmedOverride.minor === smallAmountConfirm.minor * 1000;
     const savedBudgetImpact =
-      !isLoanDebt && !isTransferMode && !isTradeMode && entryType === 'expense' && !excludeFromReports
+      !isActiveLoan && !isTransferMode && !isTradeMode && entryType === 'expense' && !excludeFromReports
         ? ((isMultipliedPrimary ? multipliedBudgetImpacts : budgetImpacts)[0] ?? null)
         : null;
     const savedBudgetCurrency = selectedWallet?.currency ?? 'VND';
@@ -1910,101 +2099,6 @@ export function EntryPage(): JSX.Element {
           shouldRemove: shouldRemoveEventTag,
         })
       : tags;
-
-    if (isLoanDebt) {
-      if (!ledger || quickSplit.chosen.size === 0) return;
-      if (quickSplit.result && !quickSplit.result.ok) return;
-      setLoanTitleError(null);
-      const amountToSave =
-        confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
-      if (!confirmedOverride && amountToSave >= 1 && amountToSave <= 999) {
-        setSmallAmountConfirm({ minor: amountToSave, target: 'primary' });
-        return;
-      }
-
-      let linkCategoryId: string | null = null;
-      let expenseCategoryKey: string | null = null;
-      if (loanCategory !== null) {
-        if (loanCategory.kind === 'fixed') {
-          expenseCategoryKey = loanCategory.key;
-          const cats = categoriesQuery.data?.categories ?? [];
-          const matched =
-            cats.find((c) => c.systemKey === loanCategory.key) ??
-            cats.find((c) => c.id.endsWith(`:${loanCategory.key}`)) ??
-            null;
-          linkCategoryId = matched?.id ?? null;
-        } else {
-          expenseCategoryKey = null;
-          linkCategoryId = loanCategory.id;
-        }
-      } else {
-        let autoLoanCategory = quickSplit.flipped ? borrowCategory : lendCategory;
-        if (!autoLoanCategory) {
-          // Saved before the starters reached this page: make sure they exist, then read the list again.
-          await groupSettingsQuery.refetch();
-          const fresh = await categoriesQuery.refetch();
-          const key = quickSplit.flipped ? 'borrow' : 'lend';
-          const suffix = `:${key}`;
-          const type = quickSplit.flipped ? 'income' : 'expense';
-          autoLoanCategory =
-            fresh.data?.categories.find(
-              (c) => c.type === type && !c.hidden && (c.systemKey === key || c.id.endsWith(suffix)),
-            ) ?? null;
-        }
-        linkCategoryId = autoLoanCategory?.id ?? null;
-      }
-
-      // An empty title falls back to the danh mục, else Cho vay / Đi vay, as before #140: a quick loan stays 3 taps.
-      const fallbackTitle =
-        loanCategoryMeta.name ||
-        (quickSplit.flipped ? borrowCategory?.name || 'Đi vay' : lendCategory?.name || 'Cho vay');
-      const description = (note.trim() || fallbackTitle).slice(0, 80);
-      const trimmedLoanNote = loanNote.trim();
-      const loanWalletId = selectedWallet?.id ?? null;
-      const loanSavedMessage = t('personalEntry.saved');
-      lastQuickShareMetaRef.current = { walletId: loanWalletId, savedMessage: loanSavedMessage };
-      savingRef.current = true;
-      try {
-        await quickShare.save({
-          tripId: ledger.tripId,
-          ...(isDirectEdit && directExpense
-            ? {
-                expenseId: directExpense.id,
-                rootId: directExpense.rootId ?? directExpense.id,
-              }
-            : {}),
-          expense: {
-            description,
-            amount: amountToSave,
-            spentOn: date,
-            payerId: quickSplit.payerId,
-            mode: quickSplit.mode,
-            entries: entriesForSave(quickSplit),
-            categoryKey: expenseCategoryKey,
-            note: trimmedLoanNote ? trimmedLoanNote : null,
-          },
-          link: {
-            intent: 'loan',
-            categoryId: linkCategoryId,
-            walletId: loanWalletId,
-            tagIds: resolvedShareTagIds,
-            excludeFromReports,
-          },
-        });
-        if (loanWalletId) writeLastWallet(loanWalletId);
-        showUndo({
-          message: loanSavedMessage,
-          actionLabel: t('common.close'),
-          onAction: () => {},
-        });
-        goBack();
-      } catch (err) {
-        setValidationError(err);
-      } finally {
-        savingRef.current = false;
-      }
-      return;
-    }
 
     if (isTransferMode) {
       if (!fromWallet || !toWallet || fromWallet.id === toWallet.id) {
@@ -2178,7 +2272,7 @@ export function EntryPage(): JSX.Element {
       }
     } else {
       if (!selectedWallet) return;
-      if (!effectiveCategoryId) {
+      if (!effectiveCategoryId && !isActiveLoan) {
         triggerCategoryError();
         return;
       }
@@ -2226,8 +2320,8 @@ export function EntryPage(): JSX.Element {
         return;
       }
 
-      const categoryName =
-        categoriesQuery.data?.categories.find((c) => c.id === effectiveCategoryId)?.name ?? '';
+      const savedCat = categoriesQuery.data?.categories.find((c) => c.id === effectiveCategoryId);
+      const categoryName = savedCat ? categoryLabel(savedCat, t) : '';
       savedMessage = t(
         entryType === 'expense' ? 'personalEntry.savedExpense' : 'personalEntry.savedIncome',
         {
@@ -2236,15 +2330,173 @@ export function EntryPage(): JSX.Element {
         },
       );
 
-      if (canShareChi && quickSplit.chosen.size > 0 && ledger) {
+      if (activeGroup) {
+        if (!pickedGroupView || !myGroupParticipantId) return;
+        const chosenOtherIds = groupOtherMembers
+          .filter((m) => groupChosenIds.has(m.id))
+          .map((m) => m.id);
+        if (chosenOtherIds.length === 0) return;
+        const trimmedNote = note.trim();
+        if (!trimmedNote) return;
+
+        let linkCategoryId: string | null = effectiveCategoryId;
+        if (isLoanMode) {
+          let resolvedLoanCategory = lendCategory;
+          if (!resolvedLoanCategory) {
+            await groupSettingsQuery.refetch();
+            const fresh = await categoriesQuery.refetch();
+            resolvedLoanCategory =
+              fresh.data?.categories.find(
+                (c) =>
+                  c.type === 'expense' &&
+                  !c.hidden &&
+                  (c.systemKey === 'lend' || c.id.endsWith(':lend')),
+              ) ?? null;
+          }
+          linkCategoryId = resolvedLoanCategory?.id ?? null;
+        }
+
+        const participantIds = iAmPartOfThis
+          ? [myGroupParticipantId, ...chosenOtherIds]
+          : chosenOtherIds;
+        const entries = participantIds.map((participantId) => ({ participantId, value: 1 }));
+        const description = trimmedNote.slice(0, 80);
+        const includeMe = iAmPartOfThis && Boolean(myGroupParticipantId);
+        const totalOthers = groupOtherMembers.length;
+        const groupN = chosenOtherIds.length + (includeMe ? 1 : 0);
+        const groupTotal = totalOthers + (includeMe ? 1 : 0);
+        const groupAllTicked = totalOthers > 0 && chosenOtherIds.length === totalOthers;
+        const groupPrimary = groupAllTicked
+          ? t('entry.groupSummaryEveryone', { group: activeGroup.name, n: groupN })
+          : t('entry.groupSummaryCount', { group: activeGroup.name, n: groupN, total: groupTotal });
+        const defaultSavedMessage = t('personalEntry.savedWithOutcome', { outcome: groupPrimary });
+        lastQuickShareMetaRef.current = {
+          walletId: selectedWallet.id,
+          savedMessage: defaultSavedMessage,
+        };
+        savingRef.current = true;
+        try {
+          const saved = await quickShare.save({
+            tripId: activeGroup.id,
+            expense: {
+              description,
+              amount: amountToSave,
+              spentOn: date,
+              payerId: myGroupParticipantId,
+              mode: 'equal',
+              entries,
+            },
+            link: {
+              intent: isLoanMode ? 'loan' : 'shared',
+              categoryId: linkCategoryId,
+              walletId: selectedWallet.id,
+              tagIds: resolvedShareTagIds,
+              excludeFromReports,
+            },
+          });
+          const isPendingApproval =
+            saved.status === 'pending' ||
+            (saved.status === undefined && pickedGroupView.me.kind !== 'member');
+          const finalSavedMessage = isPendingApproval
+            ? t('entry.groupSavedPending', { group: activeGroup.name })
+            : defaultSavedMessage;
+          lastQuickShareMetaRef.current = {
+            walletId: selectedWallet.id,
+            savedMessage: finalSavedMessage,
+          };
+          writeLastWallet(selectedWallet.id);
+          clearDraftTimer();
+          if (isNewEntryForm) clearEntryDraft(currentDraftTab);
+          if (isPendingApproval) {
+            showUndo({
+              message: finalSavedMessage,
+              actionLabel: t('common.close'),
+              onAction: () => {},
+            });
+          } else {
+            showBudgetSaved({
+              impact: savedBudgetImpact,
+              currency: selectedWallet.currency,
+              fallbackMessage: finalSavedMessage,
+              t,
+              navigate,
+              secondaryAction: isNewEntryForm
+                ? {
+                    label: t('personalEntry.addAnother'),
+                    onAction: () => navigate(`/entries/new?type=${entryType}`),
+                  }
+                : undefined,
+            });
+          }
+          goBack();
+        } catch (err) {
+          setValidationError(err);
+        } finally {
+          savingRef.current = false;
+        }
+        return;
+      }
+
+      if (canShare && quickSplit.chosen.size > 0 && ledger) {
         if (quickSplit.result && !quickSplit.result.ok) return;
-        const description = quickExpenseDescription({ note, fallback: categoryName });
-        // A fixed expense danh mục becomes the group's too (#140); a custom one stays personal.
-        const pickedSystemKey =
-          categoriesQuery.data?.categories.find((c) => c.id === effectiveCategoryId)?.systemKey ?? null;
-        const shareCategoryKey =
-          pickedSystemKey && isFixedExpenseKey(pickedSystemKey) ? pickedSystemKey : null;
-        lastQuickShareMetaRef.current = { walletId: selectedWallet.id, savedMessage };
+        const trimmedNote = note.trim();
+        if (!trimmedNote) return;
+
+        let linkCategoryId: string | null = effectiveCategoryId;
+        let shareCategoryKey: string | null = null;
+        if (isLoanMode) {
+          let resolvedLoanCategory = entryType === 'income' ? borrowCategory : lendCategory;
+          if (!resolvedLoanCategory) {
+            // Saved before the starters reached this page: make sure they exist, then read the list again.
+            await groupSettingsQuery.refetch();
+            const fresh = await categoriesQuery.refetch();
+            const key = entryType === 'income' ? 'borrow' : 'lend';
+            const suffix = `:${key}`;
+            const catType = entryType === 'income' ? 'income' : 'expense';
+            resolvedLoanCategory =
+              fresh.data?.categories.find(
+                (c) =>
+                  c.type === catType &&
+                  !c.hidden &&
+                  (c.systemKey === key || c.id.endsWith(suffix)),
+              ) ?? null;
+          }
+          linkCategoryId = resolvedLoanCategory?.id ?? null;
+          shareCategoryKey = null;
+        } else {
+          // A fixed expense danh mục becomes the group's too (#140); a custom one stays personal.
+          const pickedSystemKey =
+            categoriesQuery.data?.categories.find((c) => c.id === effectiveCategoryId)?.systemKey ?? null;
+          shareCategoryKey =
+            pickedSystemKey && isFixedExpenseKey(pickedSystemKey) ? pickedSystemKey : null;
+        }
+
+        const description = trimmedNote.slice(0, 80);
+        const saveEntries = entriesForSave(quickSplit);
+        const savedOutcomeSplit =
+          amountToSave !== primaryMinor && ledger.ownerPid
+            ? (() => {
+                const recomputed = computeShares(amountToSave, quickSplit.mode, saveEntries);
+                return recomputed.ok
+                  ? {
+                      ...quickSplit,
+                      outcome: owedLines(recomputed.shares, quickSplit.payerId, ledger.ownerPid),
+                    }
+                  : quickSplit;
+              })()
+            : quickSplit;
+        const outcomeSentence = formatOutcomeSentence(
+          savedOutcomeSplit,
+          quickSplitKind,
+          quickSplitNames,
+          t,
+        );
+        const finalSavedMessage = outcomeSentence
+          ? t('personalEntry.savedWithOutcome', { outcome: outcomeSentence })
+          : isLoanMode || isEdit
+            ? t('personalEntry.saved')
+            : savedMessage;
+        lastQuickShareMetaRef.current = { walletId: selectedWallet.id, savedMessage: finalSavedMessage };
         savingRef.current = true;
         try {
           await quickShare.save({
@@ -2265,8 +2517,8 @@ export function EntryPage(): JSX.Element {
               entries: entriesForSave(quickSplit),
             },
             link: {
-              intent: isDirectEdit ? (directGroupRow?.link?.intent ?? 'shared') : 'shared',
-              categoryId: effectiveCategoryId,
+              intent: isLoanMode ? 'loan' : 'shared',
+              categoryId: linkCategoryId,
               walletId: selectedWallet.id,
               tagIds: resolvedShareTagIds,
               excludeFromReports,
@@ -2276,12 +2528,20 @@ export function EntryPage(): JSX.Element {
             await deleteEntry.mutateAsync(id);
           }
           writeLastWallet(selectedWallet.id);
+          clearDraftTimer();
+          if (isNewEntryForm) clearEntryDraft(currentDraftTab);
           showBudgetSaved({
             impact: savedBudgetImpact,
             currency: selectedWallet.currency,
-            fallbackMessage: isEdit ? t('personalEntry.saved') : savedMessage,
+            fallbackMessage: finalSavedMessage,
             t,
             navigate,
+            secondaryAction: isNewEntryForm
+              ? {
+                  label: t('personalEntry.addAnother'),
+                  onAction: () => navigate(`/entries/new?type=${entryType}`),
+                }
+              : undefined,
           });
           goBack();
         } catch (err) {
@@ -2289,6 +2549,11 @@ export function EntryPage(): JSX.Element {
         } finally {
           savingRef.current = false;
         }
+        return;
+      }
+
+      if (!effectiveCategoryId) {
+        triggerCategoryError();
         return;
       }
 
@@ -2358,6 +2623,8 @@ export function EntryPage(): JSX.Element {
             askMe,
           });
           if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+          clearDraftTimer();
+          if (isNewEntryForm) clearEntryDraft(currentDraftTab);
           showUndo({
             message: t('recurring.toastRuleCreated'),
             actionLabel: t('common.close'),
@@ -2424,6 +2691,8 @@ export function EntryPage(): JSX.Element {
         const created = await createEntry.mutateAsync(input);
         const createdId = created?.entries?.[0]?.id;
         if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        clearDraftTimer();
+        if (isNewEntryForm) clearEntryDraft(currentDraftTab);
         showBudgetSaved({
           impact: savedBudgetImpact,
           currency: savedBudgetCurrency,
@@ -2435,6 +2704,13 @@ export function EntryPage(): JSX.Element {
               deleteEntry.mutate(createdId);
             }
           },
+          secondaryAction:
+            isNewEntryForm && !isTransferMode && !isTradeMode
+              ? {
+                  label: t('personalEntry.addAnother'),
+                  onAction: () => navigate(`/entries/new?type=${entryType}`),
+                }
+              : undefined,
         });
       }
       goBack();
@@ -2463,6 +2739,75 @@ export function EntryPage(): JSX.Element {
     }
   };
 
+  const isNewEntryForm = !isEdit && !isPlannedConfirm && !isRuleEdit;
+  const currentDraftTab: DraftEntryTab = isTransferMode ? 'transfer' : activeTab;
+  const [pendingDraft, setPendingDraft] = useState<EntryDraft | null>(() =>
+    isNewEntryForm ? readEntryDraft(initial.tab) : null,
+  );
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearDraftTimer = useCallback(() => {
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearDraftTimer();
+  }, [clearDraftTimer]);
+
+  useEffect(() => {
+    if (!isNewEntryForm || pendingDraft) return;
+    clearDraftTimer();
+    if (primaryExpr.trim().length === 0) return;
+    draftTimerRef.current = setTimeout(() => {
+      writeEntryDraft(currentDraftTab, {
+        primaryExpr,
+        categoryId,
+        note,
+        dateTime,
+        walletId,
+        chosenPeopleIds: Array.from(quickSplit.chosen),
+        iAmPartOfThis,
+        pickedGroupId,
+      });
+    }, ENTRY_DRAFT_DEBOUNCE_MS);
+    return () => clearDraftTimer();
+  }, [
+    isNewEntryForm,
+    currentDraftTab,
+    primaryExpr,
+    categoryId,
+    note,
+    dateTime,
+    walletId,
+    quickSplit.chosen,
+    iAmPartOfThis,
+    pickedGroupId,
+    pendingDraft,
+    clearDraftTimer,
+  ]);
+
+  const handleContinueDraft = () => {
+    if (!pendingDraft) return;
+    setPrimaryExpr(pendingDraft.primaryExpr);
+    setCategoryId(pendingDraft.categoryId);
+    setCategoryPicked(Boolean(pendingDraft.categoryId));
+    setNote(pendingDraft.note);
+    if (pendingDraft.dateTime) setDateTime(pendingDraft.dateTime);
+    if (pendingDraft.walletId) setWalletId(pendingDraft.walletId);
+    quickSplit.setChosen(new Set(pendingDraft.chosenPeopleIds));
+    setIAmPartOfThis(pendingDraft.iAmPartOfThis);
+    setPickedGroupId(pendingDraft.pickedGroupId);
+    setPendingDraft(null);
+  };
+
+  const handleDiscardDraft = () => {
+    clearDraftTimer();
+    clearEntryDraft(currentDraftTab);
+    setPendingDraft(null);
+  };
+
   const hasUnsavedAmount =
     !isEdit &&
     !isPlannedConfirm &&
@@ -2470,7 +2815,7 @@ export function EntryPage(): JSX.Element {
       (isDiffCurrencyTransfer && secondaryExpr.trim().length > 0) ||
       (isTradeMode && quantityText.trim().length > 0) ||
       quickSplit.isDirty ||
-      (isLoanDebt && (note.trim().length > 0 || loanNote.trim().length > 0)));
+      activeGroup !== null);
 
   const handleBack = () => {
     if (hasUnsavedAmount) {
@@ -2513,60 +2858,25 @@ export function EntryPage(): JSX.Element {
     );
   };
 
-  const loanCategoryMeta = useMemo(() => {
-    const defaultIcon = fixedCategory(GENERAL_CATEGORY_KEY)?.icon ?? 'tag';
-    if (!loanCategory) {
-      return { icon: defaultIcon, label: t('sharedExpense.pickCategory'), name: null as string | null };
-    }
-    if (loanCategory.kind === 'fixed') {
-      const fc = fixedCategory(loanCategory.key);
-      return {
-        icon: fc?.icon ?? defaultIcon,
-        label: fc?.name ?? t('sharedExpense.pickCategory'),
-        name: fc?.name ?? null,
-      };
-    }
-    const pc = (categoriesQuery.data?.categories ?? []).find((c) => c.id === loanCategory.id);
-    return {
-      icon: pc?.icon ?? defaultIcon,
-      label: pc?.name ?? t('sharedExpense.pickCategory'),
-      name: pc?.name ?? null,
-    };
-  }, [loanCategory, categoriesQuery.data?.categories, t]);
-
-  const loanPayerPeople = useMemo(() => {
-    const meId = ledger?.ownerPid ?? null;
-    return quickSplit.people.filter(
-      (p) => p.id === meId || (quickSplit.chosen.size === 1 && quickSplit.chosen.has(p.id)),
-    );
-  }, [quickSplit.people, quickSplit.chosen, ledger?.ownerPid]);
-
-  const loanPayerName = useMemo(() => {
-    const person = quickSplit.people.find((p) => p.id === quickSplit.payerId);
-    if (!person) return t('entry.me');
-    return person.id === ledger?.ownerPid
-      ? t('expenseForm.me', { name: person.name })
-      : person.name;
-  }, [quickSplit.people, quickSplit.payerId, ledger?.ownerPid, t]);
-
   const displayTone =
     isTransferMode || isTradeMode
       ? 'neutral'
-      : isLoanDebt
-        ? quickSplit.flipped
-          ? 'success'
-          : 'danger'
-        : entryType === 'expense'
-          ? 'danger'
-          : 'success';
+      : entryType === 'expense'
+        ? 'danger'
+        : 'success';
 
   const excludeRow = (
     <div className="w-full min-h-11 flex items-center justify-between gap-3">
       <Label
         htmlFor="entry-exclude-switch"
-        className="flex-1 min-h-11 pl-4 py-3 flex items-center text-sm font-medium text-foreground cursor-pointer"
+        className="flex-1 min-h-11 pl-4 py-3 flex flex-col items-start justify-center gap-0.5 cursor-pointer"
       >
-        {t('personalEntry.excludeFromReports')}
+        <span className="text-sm font-medium text-foreground">
+          {t('personalEntry.excludeFromReports')}
+        </span>
+        <span className="text-xs font-normal text-muted-foreground">
+          {t('personalEntry.excludeFromReportsHint')}
+        </span>
       </Label>
       <div className="pr-4 flex items-center">
         <Switch
@@ -2643,11 +2953,9 @@ export function EntryPage(): JSX.Element {
     (isRuleEdit && !editingRule && rulesQuery.isPending) ||
     (isPlannedConfirm && !plannedItem && !captureItem && (plannedQuery.isPending || inboxQuery.isPending)) ||
     isDirectEditLoading;
-  const isLoanLoading =
-    isLoanDebt && (ledgerLoading || (Boolean(ledger) && directViewLoading && !directView));
-  const isLoanLedgerError = (isLoanDebt || isDirectEdit) && !ledgerLoading && !ledger;
-  const isLoanViewError =
-    (isLoanDebt || isDirectEdit) && Boolean(ledger) && !directViewLoading && !directView;
+  const isDirectLedgerError = isDirectEdit && !ledgerLoading && !ledger;
+  const isDirectViewError =
+    isDirectEdit && Boolean(ledger) && !directViewLoading && !directView;
   const isEditMissing = isEntryEdit && (isDirectEdit ? !directExpense : !entry);
   const isRuleMissing = isRuleEdit && !editingRule;
   const isPlannedMissing = isPlannedConfirm && !plannedItem && !captureItem;
@@ -2659,11 +2967,11 @@ export function EntryPage(): JSX.Element {
       isEdit ||
       isPlannedConfirm ||
       isLoading ||
-      isLoanLoading ||
       walletsQuery.isError ||
-      isLoanLedgerError ||
-      isLoanViewError ||
+      isDirectLedgerError ||
+      isDirectViewError ||
       noActiveWallet ||
+      splitSheetOpen ||
       didAutoFocusRef.current
     ) {
       return;
@@ -2675,17 +2983,209 @@ export function EntryPage(): JSX.Element {
     isEdit,
     isPlannedConfirm,
     isLoading,
-    isLoanLoading,
     walletsQuery.isError,
-    isLoanLedgerError,
-    isLoanViewError,
+    isDirectLedgerError,
+    isDirectViewError,
     noActiveWallet,
+    splitSheetOpen,
   ]);
 
+  const transferDisabledReason = !isTransferMode
+    ? null
+    : !fromWallet || !toWallet || fromWallet.id === toWallet.id
+      ? t('personalEntry.chooseDifferentWallets')
+      : primaryMinor === null
+        ? t('loanDebt.enterAmount')
+        : isDiffCurrencyTransfer && secondaryMinor === null
+          ? t(
+              entryType === 'expense'
+                ? 'personalEntry.enterAmountReceived'
+                : 'personalEntry.enterAmountSent',
+            )
+          : null;
+  const tradeDisabledReason = !isTradeMode
+    ? null
+    : !selectedAsset
+      ? t('personalEntry.chooseAsset')
+      : !(isBuyMode && isRecurringSave) && parsedQuantity === null
+        ? t('personalEntry.enterQuantity')
+        : !(isBuyMode && isRecurringSave) && isClientOversell
+          ? t('personalEntry.fixQuantity')
+          : primaryMinor === null
+            ? t('loanDebt.enterAmount')
+            : null;
+  const groupDisabledReason = !activeGroup
+    ? null
+    : pickedGroupViewLoading || (!pickedGroupView && !pickedGroupViewError)
+      ? t('entry.groupLoadingReason')
+      : !pickedGroupView || !myGroupParticipantId
+        ? t('entry.groupUnavailableReason')
+        : groupChosenIds.size === 0
+          ? t('entry.groupPickSomeoneReason')
+          : null;
+  const splitInvalid =
+    isActiveSplit && !activeGroup && quickSplit.result?.ok === false;
+  const splitNoteMissing =
+    isActiveSplit && note.trim().length === 0;
+  const splitDisabledReason = !isActiveSplit
+    ? null
+    : groupDisabledReason
+      ? groupDisabledReason
+      : splitInvalid
+        ? t('loanDebt.splitMismatch')
+        : splitNoteMissing
+          ? t(isActiveLoan ? 'entry.loanNoteRequiredReason' : 'entry.noteRequiredReason', {
+              name: splitNoteTargetName,
+            })
+          : null;
+  const saveDisabled = isTransferMode
+    ? transferDisabledReason !== null || isSaving || hasArchivedWallet
+    : isTradeMode
+      ? tradeDisabledReason !== null || isSaving || hasArchivedWallet
+      : activeMinor === null ||
+        isSaving ||
+        hasArchivedWallet ||
+        splitDisabledReason !== null;
+
+  const saveSection = (() => {
+    const needsCategoryPrompt =
+      !isMousePointer &&
+      !fold.isOpen('amount') &&
+      activeMinor !== null &&
+      !isTransferMode &&
+      !isTradeMode &&
+      !activeGroup &&
+      !(isActiveLoan && Boolean(autoLoanCategory)) &&
+      !effectiveCategoryId;
+    const saveWhat = isMousePointer
+      ? null
+      : isTransferMode
+        ? t(
+            entryType === 'expense'
+              ? 'personalEntry.transferToWallet'
+              : 'personalEntry.transferFromWallet',
+          )
+        : isTradeMode
+          ? selectedAsset
+            ? t(
+                entryType === 'expense'
+                  ? 'transactions.buyAssetTitle'
+                  : 'transactions.sellAssetTitle',
+                { asset: selectedAsset.name },
+              )
+            : null
+          : (() => {
+              const saveCat = (categoriesQuery.data?.categories ?? []).find(
+                (c) => c.id === effectiveCategoryId,
+              );
+              return saveCat ? categoryLabel(saveCat, t) : null;
+            })();
+    const groupSaveLabel =
+      activeGroup && activeMinor !== null && activeMinor > 0
+        ? t('entry.saveGroup', {
+            amount: formatMoney(activeMinor, activeCurrency),
+            group: activeGroup.name,
+          })
+        : null;
+    const loanSaveLabel =
+      isActiveLoan &&
+      activeMinor !== null &&
+      activeMinor > 0 &&
+      otherChosenNames.length > 0
+        ? t(entryType === 'income' ? 'entry.saveBorrowed' : 'entry.saveLent', {
+            amount: formatMoney(activeMinor, activeCurrency),
+            name: otherChosenNames.join(', '),
+          })
+        : null;
+    const saveLabel = isCaptureConfirm
+      ? t('inbox.confirmOne')
+      : groupSaveLabel
+        ? groupSaveLabel
+        : loanSaveLabel
+          ? loanSaveLabel
+          : needsCategoryPrompt
+            ? t('personalEntry.chooseCategory')
+            : !isMousePointer && activeMinor !== null && saveWhat
+              ? t('personalEntry.saveSummary', {
+                  amount: formatMoney(activeMinor, activeCurrency),
+                  what: saveWhat,
+                })
+              : t('personalEntry.save');
+    return (
+      <>
+        {transferDisabledReason && !isSaving && !hasArchivedWallet && (
+          <p
+            data-testid="transfer-disabled-reason"
+            className="m-0 text-center text-sm text-muted-foreground"
+          >
+            {transferDisabledReason}
+          </p>
+        )}
+        {/* The missing-note reason already sits under the "Cho việc gì" field; don't repeat it above Save. */}
+        {splitDisabledReason && !(splitNoteMissing && !groupDisabledReason && !splitInvalid) && !isSaving && !hasArchivedWallet && (
+          <p
+            data-testid="split-disabled-reason"
+            className="m-0 text-center text-sm text-muted-foreground"
+          >
+            {splitDisabledReason}
+          </p>
+        )}
+        {tradeDisabledReason && !isSaving && !hasArchivedWallet && (
+          <p
+            data-testid="trade-disabled-reason"
+            className="m-0 text-center text-sm text-muted-foreground"
+          >
+            {tradeDisabledReason}
+          </p>
+        )}
+        {!isTransferMode &&
+          !isTradeMode &&
+          !splitDisabledReason &&
+          activeMinor === null &&
+          !isSaving &&
+          !hasArchivedWallet && (
+            <p
+              data-testid="entry-save-disabled-reason"
+              className="m-0 text-center text-sm text-muted-foreground"
+            >
+              {t('loanDebt.enterAmount')}
+            </p>
+          )}
+        <Button
+          type="button"
+          variant="primary"
+          block
+          loading={isSaving}
+          disabled={saveDisabled}
+          data-testid="entry-save-btn"
+          onClick={() => {
+            if (activeMinor !== null) void handleSave(activeMinor);
+          }}
+        >
+          {!isMousePointer ? (
+            <span style={{ viewTransitionName: 'entry-save-label', display: 'inline-block' }}>
+              {saveLabel}
+            </span>
+          ) : (
+            saveLabel
+          )}
+        </Button>
+      </>
+    );
+  })();
+
   return (
-    <div className="fsl-entry-page min-h-screen min-h-dvh bg-background flex flex-col">
+    <div
+      className="fsl-entry-page min-h-screen min-h-dvh bg-background flex flex-col"
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !saveDisabled && activeMinor !== null) {
+          e.preventDefault();
+          void handleSave(activeMinor);
+        }
+      }}
+    >
       <header className="sticky top-0 h-14 bg-background border-b border-border z-20">
-        <div className="h-full flex items-center gap-2 px-4 mx-auto w-full max-w-[480px]">
+        <div className="h-full flex items-center gap-2 px-4 mx-auto w-full max-w-[480px] lg:max-w-[880px]">
           <button
             type="button"
             ref={backButtonRef}
@@ -2713,8 +3213,20 @@ export function EntryPage(): JSX.Element {
               {isCaptureConfirm ? t('inbox.confirmTitle') : t('recurring.confirmTitle')}
             </h1>
           ) : (
-            <Tabs
-              value={isEdit && !isDirectEdit ? entryType : activeTab}
+            <>
+              {!isEdit && (
+                <h1 className="sr-only">
+                  {t(
+                    isTransferMode
+                      ? 'personalEntry.newTransferTitle'
+                      : activeTab === 'income'
+                        ? 'personalEntry.newIncomeTitle'
+                        : 'personalEntry.newExpenseTitle',
+                  )}
+                </h1>
+              )}
+              <Tabs
+              value={isTransferMode ? 'transfer' : isEdit && !isDirectEdit ? entryType : activeTab}
               onValueChange={(v) => handleTabChange(v as TabValue)}
               className="flex-1 min-w-0 gap-0"
             >
@@ -2724,51 +3236,55 @@ export function EntryPage(): JSX.Element {
               >
                 <TabsTrigger
                   value="expense"
-                  disabled={editLockedTrade && entryType !== 'expense'}
+                  disabled={editLockedTransfer || (editLockedTrade && entryType !== 'expense')}
                   data-testid="entry-tab-expense"
-                  style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'expense' ? { viewTransitionName: 'entry-tab' } : undefined}
+                  style={!isMousePointer && !isTransferMode && (isEdit && !isDirectEdit ? entryType : activeTab) === 'expense' ? { viewTransitionName: 'entry-tab' } : undefined}
                   className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
                 >
                   {t('personalEntry.expense')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="income"
-                  disabled={isDirectEdit || editLockedTransfer || (editLockedTrade && entryType !== 'income')}
+                  disabled={editLockedTransfer || (editLockedTrade && entryType !== 'income')}
                   data-testid="entry-tab-income"
-                  style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'income' ? { viewTransitionName: 'entry-tab' } : undefined}
+                  style={!isMousePointer && !isTransferMode && (isEdit && !isDirectEdit ? entryType : activeTab) === 'income' ? { viewTransitionName: 'entry-tab' } : undefined}
                   className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
                 >
                   {t('personalEntry.income')}
                 </TabsTrigger>
                 <TabsTrigger
-                  value="loan-debt"
-                  disabled={isEdit && !isDirectEdit}
-                  data-testid="entry-tab-loan-debt"
-                  style={!isMousePointer && (isEdit && !isDirectEdit ? entryType : activeTab) === 'loan-debt' ? { viewTransitionName: 'entry-tab' } : undefined}
+                  value="transfer"
+                  disabled={editLockedTrade}
+                  data-testid="entry-tab-transfer"
+                  style={!isMousePointer && isTransferMode ? { viewTransitionName: 'entry-tab' } : undefined}
                   className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
                 >
-                  {t('personalEntry.loanDebt')}
+                  {t('personalEntry.transferTab')}
                 </TabsTrigger>
               </TabsList>
             </Tabs>
+            </>
           )}
         </div>
       </header>
 
       {liveRegion}
       <main
-        className={cn('flex-1 mx-auto w-full max-w-[480px] px-4 py-4 flex flex-col gap-4', !effectiveKeypadOpen && 'pb-24')}
+        className={cn(
+          'flex-1 mx-auto w-full max-w-[480px] lg:max-w-[880px] px-4 py-4 flex flex-col gap-4',
+          !effectiveKeypadOpen && 'pb-24 lg:pb-6',
+        )}
       >
-        {isLoading || isLoanLoading ? (
+        {isLoading ? (
           <SkeletonList rows={4} />
         ) : walletsQuery.isError ? (
           <InlineError error={walletsQuery.error} onRetry={() => walletsQuery.refetch()} />
-        ) : isLoanLedgerError ? (
+        ) : isDirectLedgerError ? (
           <InlineError
             error={{ code: 'UNKNOWN' }}
             onRetry={() => void queryClient.refetchQueries({ queryKey: ['me', 'ledger'] })}
           />
-        ) : isLoanViewError ? (
+        ) : isDirectViewError ? (
           <InlineError
             error={directViewError ?? { code: 'UNKNOWN' }}
             onRetry={() => refetchDirectView()}
@@ -2819,6 +3335,58 @@ export function EntryPage(): JSX.Element {
           />
         ) : (
           <>
+            {pendingDraft && isNewEntryForm && (() => {
+              const draftWallet = allWallets.find((w) => w.id === pendingDraft.walletId) ?? selectedWallet;
+              const draftCurrency: CurrencyCode = draftWallet?.currency ?? 'VND';
+              const draftMinor = evaluateAmountExpression(pendingDraft.primaryExpr, draftCurrency);
+              const draftAmountText = draftMinor !== null ? formatMoney(draftMinor, draftCurrency) : null;
+              const draftCat = pendingDraft.categoryId
+                ? (categoriesQuery.data?.categories ?? []).find((c) => c.id === pendingDraft.categoryId)
+                : null;
+              const draftCatText = draftCat ? categoryLabel(draftCat, t) : null;
+              const draftPreview = [draftAmountText, draftCatText].filter(Boolean).join(' · ');
+
+              return (
+                <div
+                  data-testid="entry-draft-banner"
+                  className="rounded-xl bg-card border border-border px-4 py-3 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <p className="m-0 text-sm font-medium text-foreground">
+                      {t('personalEntry.draftBannerTitle')}
+                    </p>
+                    {draftPreview && (
+                      <p
+                        data-testid="entry-draft-preview"
+                        className="m-0 text-sm text-muted-foreground tabular-nums truncate"
+                      >
+                        {draftPreview}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      data-testid="entry-draft-continue"
+                      className="min-h-11"
+                      onClick={handleContinueDraft}
+                    >
+                      {t('personalEntry.draftContinue')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      data-testid="entry-draft-discard"
+                      className="min-h-11"
+                      onClick={handleDiscardDraft}
+                    >
+                      {t('personalEntry.draftStartOver')}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
             {hasArchivedWallet && (
               <div data-testid="archived-wallet-notice">
                 <InlineError error={ownError(t('personalEntry.archivedWalletNotice'))} />
@@ -2848,78 +3416,67 @@ export function EntryPage(): JSX.Element {
               />
             )}
 
-            {!isTransferMode && !isLoanDebt && (
-              <button
-                type="button"
-                data-testid="entry-wallet-row"
-                data-keypad-keep-open="true"
-                aria-haspopup="dialog"
-                aria-expanded={walletSheetTarget === 'single'}
-                aria-label={
-                  selectedWallet
-                    ? t('personalEntry.walletChip', {
-                        name: selectedWallet.name,
-                        currency: selectedWallet.currency,
-                      })
-                    : t('personalEntry.pickWallet')
-                }
-                disabled={hasArchivedWallet}
-                onClick={() => setWalletSheetTarget('single')}
-                className={cn(
-                  'w-full min-h-12 px-4 py-2.5 rounded-xl bg-card flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  hasArchivedWallet
-                    ? 'opacity-60 cursor-default'
-                    : 'cursor-pointer hover:bg-accent active:bg-muted',
-                )}
+            {/* Two-column form layout from lg (1024px); single column below */}
+            <div
+              data-testid="entry-form-columns"
+              className="fsl-entry-columns flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start"
+            >
+              <div
+                data-testid="entry-form-left"
+                className="fsl-entry-left flex flex-col gap-4 min-w-0"
               >
-                <span className="flex items-center gap-3 min-w-0 flex-1">
+            {/* Display amount */}
+            {(() => {
+              const walletChip = !isTransferMode ? (
+                <button
+                  type="button"
+                  data-testid="entry-wallet-row"
+                  data-keypad-keep-open="true"
+                  aria-haspopup="dialog"
+                  aria-expanded={walletSheetTarget === 'single'}
+                  aria-label={
+                    selectedWallet
+                      ? t('personalEntry.walletChip', {
+                          name: selectedWallet.name,
+                          currency: selectedWallet.currency,
+                        })
+                      : t('personalEntry.pickWallet')
+                  }
+                  disabled={hasArchivedWallet}
+                  onClick={() => setWalletSheetTarget('single')}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full bg-muted text-foreground text-sm font-semibold min-w-0 shrink max-w-36 sm:max-w-44 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring border-0',
+                    hasArchivedWallet
+                      ? 'opacity-60 cursor-default'
+                      : 'cursor-pointer hover:bg-muted/80',
+                  )}
+                >
                   <WalletIcon icon={selectedWallet?.icon} size="xs" />
-                  <span
-                    className={cn(
-                      'text-base font-semibold truncate',
-                      selectedWallet ? 'text-foreground' : 'text-muted-foreground',
-                    )}
-                  >
+                  <span className={cn('min-w-0 truncate', !selectedWallet && 'text-muted-foreground')}>
                     {selectedWallet ? selectedWallet.name : t('personalEntry.pickWallet')}
                   </span>
-                </span>
-                <span className="flex items-center gap-2 shrink-0">
                   {selectedWallet && selectedWallet.currency !== 'VND' && (
                     <span
                       data-testid="entry-wallet-currency"
-                      className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
+                      className="text-xs text-muted-foreground shrink-0"
                     >
                       {selectedWallet.currency}
                     </span>
                   )}
                   {!hasArchivedWallet && (
-                    <Icon name="chevronDown" size={18} className="text-muted-foreground shrink-0" />
+                    <Icon name="chevronDown" size={14} className="text-muted-foreground shrink-0" />
                   )}
-                </span>
-              </button>
-            )}
+                </button>
+              ) : undefined;
 
-            {isLoanDebt && (
-              <TitleWithCategory
-                title={note}
-                onTitleChange={(v) => {
-                  setNote(v);
-                  if (loanTitleError) setLoanTitleError(null);
-                }}
-                titleError={loanTitleError}
-                categoryIcon={loanCategoryMeta.icon}
-                categoryLabel={loanCategoryMeta.label}
-                onOpenCategory={() => setLoanDanhMucOpen(true)}
-                inputRef={loanTitleInputRef}
-                inputTestId="entry-note-input"
-              />
-            )}
-
-            {/* Display amount */}
-            {!fold.isOpen('amount') ? (
+              return !fold.isOpen('amount') ? (
+              // The wallet chip stays beside the folded amount, so the wallet is never hidden behind a fold.
+              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex-[1_0_auto]">
               <FoldLine
                 testId="entry-fold-amount"
                 label={t('personalEntry.amountBoxLabel')}
+                noTruncate
                 onOpen={() => {
                   runTransition(() => {
                     fold.open('amount');
@@ -2928,7 +3485,7 @@ export function EntryPage(): JSX.Element {
                   setKeypadFocusToken((n) => n + 1);
                 }}
               >
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <span className="inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap">
                   <span style={!isMousePointer ? { viewTransitionName: 'entry-amt' } : undefined}>
                     {isDiffCurrencyTransfer
                       ? `${primaryAmountText} → ${secondaryAmountText}`
@@ -2936,6 +3493,9 @@ export function EntryPage(): JSX.Element {
                   </span>
                 </span>
               </FoldLine>
+              </div>
+              {walletChip}
+              </div>
             ) : (
               <div ref={amountAreaRef} className="flex flex-col gap-2">
               {isMousePointer ? (
@@ -2948,7 +3508,8 @@ export function EntryPage(): JSX.Element {
                   testId="amount-display"
                   inputTestId="amount-input"
                   disabled={hasArchivedWallet}
-                  onCurrencyClick={canUseFx ? () => fx.openSheet('currency') : undefined}
+                  topSlot={walletChip}
+                  onCurrencyClick={showCurrencyButton ? () => fx.openSheet('currency') : undefined}
                   isForeign={isForeignEntry}
                   currencyDisabled={hasArchivedWallet || isSaving}
                   currencyLabel={t('fx.form.currencyButton', {
@@ -2972,7 +3533,8 @@ export function EntryPage(): JSX.Element {
                   tone={displayTone}
                   testId="amount-display"
                   disabled={hasArchivedWallet}
-                  onCurrencyClick={canUseFx ? () => fx.openSheet('currency') : undefined}
+                  topSlot={walletChip}
+                  onCurrencyClick={showCurrencyButton ? () => fx.openSheet('currency') : undefined}
                   isForeign={isForeignEntry}
                   currencyDisabled={hasArchivedWallet || isSaving}
                   currencyLabel={t('fx.form.currencyButton', {
@@ -3081,7 +3643,52 @@ export function EntryPage(): JSX.Element {
                 </p>
               )}
               </div>
-            )}
+            );
+            })()}
+
+            {effectiveKeypadOpen &&
+              !primaryExpr &&
+              !isTransferMode &&
+              !isTradeMode &&
+              !isActiveLoan &&
+              recentCategories.length > 0 && (
+                <div
+                  data-testid="entry-recent-categories"
+                  data-keypad-keep-open="true"
+                  className="flex flex-col gap-2"
+                >
+                  <span className="px-1 text-xs font-semibold text-muted-foreground">
+                    {t('personalEntry.recentCategories')}
+                  </span>
+                  <div className="grid grid-cols-4 gap-2">
+                    {recentCategories.map((cat) => {
+                      const selected = categoryPicked && effectiveCategoryId === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          data-testid={`entry-recent-category-${cat.id}`}
+                          aria-pressed={selected}
+                          onClick={() => handleSelectCategory(cat.id)}
+                          className="min-h-11 flex flex-col items-center gap-1 p-1 rounded-2xl text-center cursor-pointer bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span
+                            className={cn(
+                              'size-11 rounded-2xl bg-secondary text-secondary-foreground flex items-center justify-center transition-shadow',
+                              selected && 'ring-2 ring-primary',
+                            )}
+                          >
+                            <Icon name={categoryIconName(cat.icon, entryType)} size={20} />
+                          </span>
+                          <span className="text-xs font-medium text-foreground leading-tight line-clamp-1 break-words w-full">
+                            {categoryLabel(cat, t)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
             {isForeignEntry && fx.currency && (
               <div className="flex flex-col gap-1.5">
@@ -3172,8 +3779,34 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
-            {/* Category tiles (with fixed transfer and trade tiles) */}
-            {!isLoanDebt && (fold.isOpen('category') ? (
+            {/* Category tiles (without transfer tile) */}
+            {!isTransferMode && (isActiveLoan ? (
+              <div
+                data-testid="entry-loan-category-row"
+                className="rounded-xl bg-card px-4 py-3 min-h-11 flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-muted-foreground shrink-0">
+                    {t('personalEntry.categoryLine')}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-base font-medium text-foreground min-w-0">
+                    <Icon
+                      name={categoryIconName(autoLoanCategory?.icon, entryType)}
+                      size={18}
+                      className="text-muted-foreground shrink-0"
+                    />
+                    <span className="truncate">
+                      {autoLoanCategory
+                        ? categoryLabel(autoLoanCategory, t)
+                        : t(entryType === 'income' ? 'category.borrow' : 'category.lend')}
+                    </span>
+                  </span>
+                </div>
+                <p className="m-0 text-xs text-muted-foreground">
+                  {t('entry.loanCategoryNote')}
+                </p>
+              </div>
+            ) : fold.isOpen('category') ? (
               <div className="flex flex-col gap-2">
                 {!isMousePointer && (
                   <p className="m-0 text-sm text-muted-foreground">
@@ -3184,7 +3817,7 @@ export function EntryPage(): JSX.Element {
                 )}
                 <CategoryPicker
                   type={entryType}
-                  categories={categoriesQuery.data?.categories ?? []}
+                  categories={pickerCategories}
                   recentIds={categoriesQuery.data?.recentIds ?? []}
                   wallet={
                     selectedWallet
@@ -3194,8 +3827,6 @@ export function EntryPage(): JSX.Element {
                   value={effectiveCategoryId}
                   guessedId={activeGuessedId}
                   onChange={handleSelectCategory}
-                  transferSelected={isTransferMode}
-                  onSelectTransfer={handleSelectTransfer}
                   tradeSelected={isTradeMode}
                   onTradeSelect={handleSelectTrade}
                   showTrade={isInvestmentWallet && !(isEdit && !isTradeMode)}
@@ -3217,24 +3848,7 @@ export function EntryPage(): JSX.Element {
                 }}
               >
                 <span className="inline-flex items-center gap-1.5">
-                  {isTransferMode ? (
-                    <>
-                      <span
-                        className="inline-flex shrink-0"
-                        style={!isMousePointer ? { viewTransitionName: 'entry-cat-ic' } : undefined}
-                      >
-                        <Icon name="swap" size={18} className="text-muted-foreground shrink-0" />
-                      </span>
-                      <span
-                        className="truncate"
-                        style={!isMousePointer ? { viewTransitionName: 'entry-cat-name' } : undefined}
-                      >
-                        {entryType === 'expense'
-                          ? t('personalEntry.transferToWallet')
-                          : t('personalEntry.transferFromWallet')}
-                      </span>
-                    </>
-                  ) : isTradeMode ? (
+                  {isTradeMode ? (
                     <>
                       <span
                         className="inline-flex shrink-0"
@@ -3272,7 +3886,7 @@ export function EntryPage(): JSX.Element {
                             className="truncate"
                             style={!isMousePointer ? { viewTransitionName: 'entry-cat-name' } : undefined}
                           >
-                            {selectedCategory?.name ?? ''}
+                            {selectedCategory ? categoryLabel(selectedCategory, t) : ''}
                           </span>
                         </>
                       );
@@ -3282,347 +3896,332 @@ export function EntryPage(): JSX.Element {
               </FoldLine>
             ) : null)}
 
-            {!isLoanDebt &&
-              entryType === 'expense' &&
-              !isTransferMode &&
-              !isTradeMode &&
-              budgetImpacts.length > 0 && (
-                <BudgetWarning
-                  impacts={budgetImpacts}
-                  currency={selectedWallet?.currency ?? 'VND'}
-                />
-              )}
+            {/* Transfer wallet rows & trade rows in left column */}
+            {(() => {
+              const walletRow = (
+                <button
+                  type="button"
+                  data-testid="entry-wallet-row"
+                  onClick={() => setWalletSheetTarget('single')}
+                  className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted/50"
+                >
+                  <span className="text-sm font-medium text-muted-foreground">
+                    {isTransferMode
+                      ? entryType === 'expense'
+                        ? t('personalEntry.fromWallet')
+                        : t('personalEntry.toWallet')
+                      : t('personalEntry.wallet')}
+                  </span>
+                  <span className="flex items-center gap-2 text-base font-medium text-foreground">
+                    {selectedWallet && <WalletIcon icon={selectedWallet.icon} size="xs" />}
+                    <span>
+                      {selectedWallet ? `${selectedWallet.name} (${selectedWallet.currency})` : '—'}
+                    </span>
+                    <Icon name="chevronRight" size={18} className="text-muted-foreground" />
+                  </span>
+                </button>
+              );
 
-            {!isLoanDebt && (isMousePointer || !fold.isOpen('amount')) && (
-              <div className="w-full min-h-11 px-4 py-2 rounded-xl bg-card flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-muted-foreground shrink-0">
-                  {t('personalEntry.note')}
-                </span>
-                <Input
-                  type="text"
-                  maxLength={200}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder={t('personalEntry.notePlaceholder')}
-                  data-testid="entry-note-input"
-                  className="text-base border-0 shadow-none text-right px-0 focus-visible:ring-0 min-h-11"
-                />
-              </div>
-            )}
-
-            {isLoanDebt && (
-              <>
-                <SharedDetailsCard
-                  payerName={loanPayerName}
-                  onOpenPayer={() => setLoanPayerOpen(true)}
-                  date={dateTime.split('T')[0] ?? ''}
-                  onDateChange={(nextDate) => setDateTime(`${nextDate}T00:00`)}
-                  walletRow={
-                    <button
-                      type="button"
-                      data-testid="entry-wallet-row"
-                      onClick={() => setWalletSheetTarget('single')}
-                      className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted/50"
-                    >
-                      <span className="text-sm font-medium text-muted-foreground">
-                        {t('personalEntry.wallet')}
-                      </span>
-                      <span className="flex items-center gap-2 text-base font-medium text-foreground">
-                        {selectedWallet && <WalletIcon icon={selectedWallet.icon} size="xs" />}
-                        <span>
-                          {selectedWallet ? `${selectedWallet.name} (${selectedWallet.currency})` : '—'}
-                        </span>
-                        <Icon name="chevronRight" size={18} className="text-muted-foreground" />
-                      </span>
-                    </button>
+              const otherWalletRow = isTransferMode && (
+                <button
+                  type="button"
+                  data-testid={
+                    entryType === 'expense' ? 'entry-to-wallet-row' : 'entry-from-wallet-row'
                   }
-                />
+                  onClick={() => setWalletSheetTarget('other')}
+                  className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted/50"
+                >
+                  <span className="text-sm font-medium text-muted-foreground">
+                    {entryType === 'expense'
+                      ? t('personalEntry.toWallet')
+                      : t('personalEntry.fromWallet')}
+                  </span>
+                  <span className="flex items-center gap-2 text-base font-medium text-foreground">
+                    {otherWallet && <WalletIcon icon={otherWallet.icon} size="xs" />}
+                    <span>
+                      {otherWallet ? `${otherWallet.name} (${otherWallet.currency})` : '—'}
+                    </span>
+                    <Icon name="chevronRight" size={18} className="text-muted-foreground" />
+                  </span>
+                </button>
+              );
 
-                {Boolean(ledger && directView) && (
-                  <div className="flex flex-col gap-1">
-                    <SplitWithPeople
-                      split={quickSplit}
-                      label={t('loanDebt.withWhoQ')}
-                      me={ledger?.ownerPid ?? null}
-                      kind="loan"
-                    />
-                    <SplitFold
-                      split={quickSplit}
-                      amount={primaryMinor}
-                      names={quickSplitNames}
-                    />
-                    <OutcomeSentence
-                      split={quickSplit}
-                      kind="loan"
-                      names={quickSplitNames}
-                      onFlip={() => quickSplit.setFlipped(!quickSplit.flipped)}
-                    />
-                  </div>
-                )}
-
-                <NoteField value={loanNote} onChange={setLoanNote} />
-
-                <div className="flex flex-col gap-2">
+              const tradeRows = isTradeMode && (
+                <>
                   <button
                     type="button"
-                    data-testid="entry-more-details-toggle"
-                    onClick={() => setShowMore((prev) => !prev)}
-                    className="min-h-11 px-1 flex items-center justify-between text-sm font-medium text-primary bg-transparent border-0 cursor-pointer"
-                  >
-                    <span>{t('personalEntry.moreDetails')}</span>
-                    <Icon name={showMore ? 'chevronUp' : 'chevronDown'} size={18} />
-                  </button>
-
-                  {showMore && (
-                    <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-                      {excludeRow}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            {!isLoanDebt && canShareChi && (isMousePointer || !fold.isOpen('amount')) && (
-              <div className="flex flex-col gap-1">
-                <SplitWithPeople
-                  split={quickSplit}
-                  label={t('entry.shareWith')}
-                  me={ledger?.ownerPid ?? null}
-                  kind="shared"
-                />
-                <SplitFold
-                  split={quickSplit}
-                  amount={primaryMinor}
-                  names={quickSplitNames}
-                />
-              </div>
-            )}
-
-            {supportsEventTags && eventMatches.length > 0 && (
-              <div
-                data-testid="entry-event-group"
-                className="rounded-xl bg-card divide-y divide-border overflow-hidden"
-              >
-                {eventMatches.map((match) => (
-                  <EntryEventRow
-                    key={match.event.id}
-                    match={match}
-                    on={isEventOn(match)}
-                    onToggle={(next) =>
-                      setEventOnById((prev) => ({ ...prev, [match.event.id]: next }))
-                    }
-                    testId={
-                      eventMatches.length === 1
-                        ? 'entry-event-row'
-                        : `entry-event-row-${match.event.id}`
-                    }
-                  />
-                ))}
-              </div>
-            )}
-
-            {/* Compact rows and details fold */}
-            {!isLoanDebt && (isMousePointer || !fold.isOpen('category')) &&
-              (() => {
-                const walletRow = (
-                  <button
-                    type="button"
-                    data-testid="entry-wallet-row"
-                    onClick={() => setWalletSheetTarget('single')}
+                    ref={assetRowRef}
+                    data-testid="entry-asset-row"
+                    onClick={() => setAssetPickerOpen(true)}
                     className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted/50"
                   >
                     <span className="text-sm font-medium text-muted-foreground">
-                      {isTransferMode
-                        ? entryType === 'expense'
-                          ? t('personalEntry.fromWallet')
-                          : t('personalEntry.toWallet')
-                        : t('personalEntry.wallet')}
+                      {t('personalEntry.asset')}
                     </span>
-                    <span className="flex items-center gap-2 text-base font-medium text-foreground">
-                      {selectedWallet && <WalletIcon icon={selectedWallet.icon} size="xs" />}
-                      <span>
-                        {selectedWallet ? `${selectedWallet.name} (${selectedWallet.currency})` : '—'}
+                    <span className="flex items-center gap-1 text-base font-medium text-foreground">
+                      <span className={!selectedAsset ? 'text-muted-foreground' : undefined}>
+                        {selectedAsset ? selectedAsset.name : t('personalEntry.pickAsset')}
                       </span>
                       <Icon name="chevronRight" size={18} className="text-muted-foreground" />
                     </span>
                   </button>
-                );
 
-                const otherWalletRow = isTransferMode && (
-                  <button
-                    type="button"
-                    data-testid={
-                      entryType === 'expense' ? 'entry-to-wallet-row' : 'entry-from-wallet-row'
-                    }
-                    onClick={() => setWalletSheetTarget('other')}
-                    className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted/50"
-                  >
-                    <span className="text-sm font-medium text-muted-foreground">
-                      {entryType === 'expense'
-                        ? t('personalEntry.toWallet')
-                        : t('personalEntry.fromWallet')}
-                    </span>
-                    <span className="flex items-center gap-2 text-base font-medium text-foreground">
-                      {otherWallet && <WalletIcon icon={otherWallet.icon} size="xs" />}
-                      <span>
-                        {otherWallet ? `${otherWallet.name} (${otherWallet.currency})` : '—'}
-                      </span>
-                      <Icon name="chevronRight" size={18} className="text-muted-foreground" />
-                    </span>
-                  </button>
-                );
-
-                const tradeRows = isTradeMode && (
-                  <>
-                    <button
-                      type="button"
-                      ref={assetRowRef}
-                      data-testid="entry-asset-row"
-                      onClick={() => setAssetPickerOpen(true)}
-                      className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-x-0 border-t-0 text-left cursor-pointer hover:bg-muted/50"
-                    >
-                      <span className="text-sm font-medium text-muted-foreground">
-                        {t('personalEntry.asset')}
-                      </span>
-                      <span className="flex items-center gap-1 text-base font-medium text-foreground">
-                        <span className={!selectedAsset ? 'text-muted-foreground' : undefined}>
-                          {selectedAsset ? selectedAsset.name : t('personalEntry.pickAsset')}
-                        </span>
-                        <Icon name="chevronRight" size={18} className="text-muted-foreground" />
-                      </span>
-                    </button>
-
-                    {!(isBuyMode && isRecurringSave) && (
-                      <div className="w-full px-4 py-2 flex flex-col gap-1">
-                        <div className="min-h-11 flex items-center justify-between gap-3">
-                          <Label
-                            htmlFor="entry-quantity-input"
-                            className="text-sm font-medium text-muted-foreground shrink-0"
-                          >
-                            {t('personalEntry.quantity')}
-                          </Label>
-                          <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
-                            <Input
-                              id="entry-quantity-input"
-                              ref={quantityInputRef}
-                              type="text"
-                              inputMode={
-                                selectedAsset && isLotAsset(selectedAsset) ? 'numeric' : 'decimal'
-                              }
-                              value={quantityText}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const next =
-                                  selectedAsset && quantityInputDecimals(selectedAsset) > 0
-                                    ? raw.replace(/\./g, ',')
-                                    : raw;
-                                setQuantityText(next);
-                                setServerOversellError(null);
-                                setValidationError(null);
-                              }}
-                              placeholder="0"
-                              data-testid="entry-quantity"
-                              className="text-base border-0 shadow-none text-right px-0 focus-visible:ring-0 min-h-11 tabular-nums"
-                            />
-                            {selectedAsset && (
-                              <span
-                                data-testid="entry-quantity-unit"
-                                className="text-sm font-medium text-muted-foreground shrink-0"
-                              >
-                                {isLotAsset(selectedAsset)
-                                  ? `× ${assetUnitText(selectedAsset)} ${selectedAsset.name}`
-                                  : selectedAsset.unit}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {selectedAsset &&
-                          isLotAsset(selectedAsset) &&
-                          selectedAsset.decimals > 0 &&
-                          parsedQuantity !== null && (
-                            <p
-                              data-testid="entry-quantity-total"
-                              className="m-0 text-xs text-muted-foreground text-right tabular-nums"
+                  {!(isBuyMode && isRecurringSave) && (
+                    <div className="w-full px-4 py-2 flex flex-col gap-1">
+                      <div className="min-h-11 flex items-center justify-between gap-3">
+                        <Label
+                          htmlFor="entry-quantity-input"
+                          className="text-sm font-medium text-muted-foreground shrink-0"
+                        >
+                          {t('personalEntry.quantity')}
+                        </Label>
+                        <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+                          <Input
+                            id="entry-quantity-input"
+                            ref={quantityInputRef}
+                            type="text"
+                            inputMode={
+                              selectedAsset && isLotAsset(selectedAsset) ? 'numeric' : 'decimal'
+                            }
+                            value={quantityText}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const next =
+                                selectedAsset && quantityInputDecimals(selectedAsset) > 0
+                                  ? raw.replace(/\./g, ',')
+                                  : raw;
+                              setQuantityText(next);
+                              setServerOversellError(null);
+                              setValidationError(null);
+                            }}
+                            placeholder="0"
+                            data-testid="entry-quantity"
+                            className="text-base border-0 shadow-none text-right px-0 focus-visible:ring-0 min-h-11 tabular-nums"
+                          />
+                          {selectedAsset && (
+                            <span
+                              data-testid="entry-quantity-unit"
+                              className="text-sm font-medium text-muted-foreground shrink-0"
                             >
-                              = {assetQuantityLabel(parsedQuantity, selectedAsset)}
-                            </p>
+                              {isLotAsset(selectedAsset)
+                                ? `× ${assetUnitText(selectedAsset)} ${selectedAsset.name}`
+                                : selectedAsset.unit}
+                            </span>
                           )}
-                        {entryType === 'income' && selectedAsset && heldQuantity !== null && (
+                        </div>
+                      </div>
+                      {selectedAsset &&
+                        isLotAsset(selectedAsset) &&
+                        selectedAsset.decimals > 0 &&
+                        parsedQuantity !== null && (
                           <p
-                            data-testid="entry-held"
+                            data-testid="entry-quantity-total"
                             className="m-0 text-xs text-muted-foreground text-right tabular-nums"
                           >
-                            {t('personalEntry.heldQuantity', {
-                              qty: formatQuantity(heldQuantity, selectedAsset.decimals),
-                              unit: selectedAsset.unit || selectedAsset.name,
-                            })}
+                            = {assetQuantityLabel(parsedQuantity, selectedAsset)}
                           </p>
                         )}
-                        {showOversellError && (
-                          <div data-testid="entry-quantity-error">
-                            <InlineError
-                              error={
-                                isClientOversell && selectedAsset && heldQuantity !== null
-                                  ? ownError(
-                                      t('personalEntry.oversellError', {
-                                        qty: formatQuantity(heldQuantity, selectedAsset.decimals),
-                                        unit: selectedAsset.unit || selectedAsset.name,
-                                      }),
-                                    )
-                                  : serverOversellError
-                              }
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </>
-                );
+                      {entryType === 'income' && selectedAsset && heldQuantity !== null && (
+                        <p
+                          data-testid="entry-held"
+                          className="m-0 text-xs text-muted-foreground text-right tabular-nums"
+                        >
+                          {t('personalEntry.heldQuantity', {
+                            qty: formatQuantity(heldQuantity, selectedAsset.decimals),
+                            unit: selectedAsset.unit || selectedAsset.name,
+                          })}
+                        </p>
+                      )}
+                      {showOversellError && (
+                        <div data-testid="entry-quantity-error">
+                          <InlineError
+                            error={
+                              isClientOversell && selectedAsset && heldQuantity !== null
+                                ? ownError(
+                                    t('personalEntry.oversellError', {
+                                      qty: formatQuantity(heldQuantity, selectedAsset.decimals),
+                                      unit: selectedAsset.unit || selectedAsset.name,
+                                    }),
+                                  )
+                                : serverOversellError
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
 
-                if (!isMousePointer && fold.isOpen('amount')) {
-                  if (!isTransferMode) return null;
-                  return (
-                    <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              const showTransferCard = isTransferMode && (isMousePointer || !fold.isOpen('category'));
+              const showTradeCard =
+                isTradeMode && (isMousePointer || (!fold.isOpen('category') && !fold.isOpen('amount')));
+              if (!showTransferCard && !showTradeCard) return null;
+
+              return (
+                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                  {showTransferCard && (
+                    <>
                       {walletRow}
                       {otherWalletRow}
-                    </div>
-                  );
+                    </>
+                  )}
+                  {showTradeCard && tradeRows}
+                </div>
+              );
+            })()}
+              </div>
+
+              <div
+                data-testid="entry-form-right"
+                className="fsl-entry-right flex flex-col gap-4 min-w-0 empty:hidden"
+              >
+            {canShare &&
+              (isMousePointer ||
+                !fold.isOpen('amount') ||
+                splitSheetOpen ||
+                quickSplit.chosen.size > 0 ||
+                activeGroup !== null) && (
+                <div className="flex flex-col gap-1">
+                  <SplitWithPeople
+                    split={quickSplit}
+                    label={
+                      entryType === 'income' ? t('entry.lentToYouBy') : t('entry.shareWith')
+                    }
+                    me={ledger?.ownerPid ?? null}
+                    kind={quickSplitKind}
+                    names={quickSplitNames}
+                    partOfThis={
+                      entryType === 'expense'
+                        ? {
+                            checked: iAmPartOfThis,
+                            onChange: (next) => {
+                              setIAmPartOfThis(next);
+                              if (next) {
+                                setCategoryId(null);
+                                setCategoryPicked(false);
+                                if (!isMousePointer && !fold.isOpen('amount')) {
+                                  fold.open('category');
+                                }
+                              }
+                            },
+                          }
+                        : undefined
+                    }
+                    groupSplit={
+                      canPickGroup && groupOptions.length > 0
+                        ? {
+                            groups: groupOptions,
+                            selectedGroup: activeGroup
+                              ? (groupOptions.find((g) => g.id === activeGroup.id) ?? {
+                                  id: activeGroup.id,
+                                  name: activeGroup.name,
+                                })
+                              : null,
+                            onSelectGroup: handleSelectGroup,
+                            members: groupOtherMembers,
+                            allPeople: groupActivePeople,
+                            myParticipantId: myGroupParticipantId,
+                            chosenMemberIds: groupChosenIds,
+                            onToggleMember: handleToggleGroupMember,
+                            onSelectAll: handleSelectAllGroupMembers,
+                            onClearAll: handleClearAllGroupMembers,
+                            isLoading:
+                              Boolean(activeGroup) &&
+                              (pickedGroupViewLoading ||
+                                (!pickedGroupView && !pickedGroupViewError)),
+                            error: pickedGroupViewError,
+                            onRetry: refetchPickedGroupView,
+                            amount: primaryMinor,
+                          }
+                        : undefined
+                    }
+                    open={splitSheetOpen}
+                    onOpenChange={setSplitSheetOpen}
+                    singlePerson={entryType === 'income'}
+                  />
+                  <SplitFold
+                    split={quickSplit}
+                    amount={primaryMinor}
+                    names={quickSplitNames}
+                  />
+                </div>
+              )}
+
+            {(isMousePointer || !fold.isOpen('amount') || isActiveSplit) && (
+              <div className="flex flex-col gap-1">
+                <div className="w-full min-h-11 px-4 py-2 rounded-xl bg-card flex items-center justify-between gap-3">
+                  <Label
+                    htmlFor="entry-note-input"
+                    className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
+                  >
+                    {isActiveSplit ? t('entry.whatFor') : t('personalEntry.note')}
+                  </Label>
+                  <Input
+                    id="entry-note-input"
+                    type="text"
+                    maxLength={200}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    aria-required={isActiveSplit || undefined}
+                    aria-describedby={
+                      isActiveSplit && note.trim().length === 0
+                        ? 'entry-note-required-hint'
+                        : undefined
+                    }
+                    placeholder={
+                      isActiveSplit
+                        ? t('entry.noteRequiredPlaceholder')
+                        : t('personalEntry.notePlaceholder')
+                    }
+                    data-testid="entry-note-input"
+                    className="text-base border-0 shadow-none text-right px-0 focus-visible:ring-0 min-h-11"
+                  />
+                </div>
+                {isActiveSplit && note.trim().length === 0 && (
+                  <p
+                    id="entry-note-required-hint"
+                    data-testid="entry-note-required-hint"
+                    className="m-0 px-1 text-sm text-muted-foreground"
+                  >
+                    {t(isActiveLoan ? 'entry.loanNoteRequiredReason' : 'entry.noteRequiredReason', {
+                      name: splitNoteTargetName,
+                    })}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Details fold and card */}
+            {(isMousePointer || !fold.isOpen('category')) &&
+              (() => {
+                if (!isMousePointer && fold.isOpen('amount')) {
+                  return null;
                 }
 
                 if (!fold.isOpen('details')) {
                   return (
-                    <>
-                      {(isTransferMode || isTradeMode) && (
-                        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-                          {isTransferMode && (
-                            <>
-                              {walletRow}
-                              {otherWalletRow}
-                            </>
-                          )}
-                          {tradeRows}
-                        </div>
-                      )}
-                      <FoldLine
-                        testId="entry-fold-details"
-                        variant="action"
-                        label={t('personalEntry.addDetails')}
-                        style={!isMousePointer ? { viewTransitionName: 'entry-details' } : undefined}
-                        onOpen={() => {
-                          if (!isMousePointer) pendingFoldFocusRef.current = 'details';
-                          runTransition(() => fold.open('details'));
-                        }}
-                      >
-                        {formatDetailsFoldSummary({
-                          date: dateTime.split('T')[0] ?? '',
-                          walletName: selectedWallet?.name,
-                          note,
-                          tags: isDirectEdit ? undefined : tags,
-                          includeWallet: false,
-                          translate: t,
-                        })}
-                      </FoldLine>
-                    </>
+                    <FoldLine
+                      testId="entry-fold-details"
+                      variant="action"
+                      label={t('personalEntry.addDetails')}
+                      style={!isMousePointer ? { viewTransitionName: 'entry-details' } : undefined}
+                      onOpen={() => {
+                        if (!isMousePointer) pendingFoldFocusRef.current = 'details';
+                        runTransition(() => fold.open('details'));
+                      }}
+                    >
+                      {formatDetailsFoldSummary({
+                        date: dateTime.split('T')[0] ?? '',
+                        time: dateTime.split('T')[1]?.slice(0, 5) || null,
+                        walletName: selectedWallet?.name,
+                        note,
+                        tags: isDirectEdit ? undefined : tags,
+                        includeWallet: false,
+                        includeNote: !(isMousePointer || !fold.isOpen('amount') || isActiveSplit),
+                        translate: t,
+                      })}
+                    </FoldLine>
                   );
                 }
 
@@ -3633,10 +4232,6 @@ export function EntryPage(): JSX.Element {
                       className="rounded-xl bg-card divide-y divide-border overflow-hidden"
                       style={!isMousePointer ? { viewTransitionName: 'entry-details' } : undefined}
                     >
-                      {isTransferMode && walletRow}
-                      {otherWalletRow}
-                      {tradeRows}
-
                       {isRuleEdit ? (
                         <div
                           className="w-full px-4 py-3 min-h-11 flex items-center justify-between gap-3"
@@ -3656,7 +4251,7 @@ export function EntryPage(): JSX.Element {
                         <EntryDateRow
                           date={dateTime.split('T')[0] ?? ''}
                           time={dateTime.split('T')[1]?.slice(0, 5) || null}
-                          showTime={!isLoanDebt}
+                          showTime
                           onChange={(next) => setDateTime(`${next.date}T${next.time ?? '00:00'}`)}
                         />
                       )}
@@ -3686,21 +4281,22 @@ export function EntryPage(): JSX.Element {
                             data-testid="entry-row-field-tags"
                             aria-expanded={tagsExpanded}
                             onClick={() => setTagsExpanded((curr) => !curr)}
-                            className="flex w-full min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0"
+                            className="flex w-full min-h-11 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0"
                           >
-                            <span className="shrink-0 text-muted-foreground">
-                              {t('personalEntry.tags')}
+                            <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground shrink-0">
+                              <Icon name="tag" size={18} className="text-muted-foreground shrink-0" />
+                              <span>{t('personalEntry.tags')}</span>
                             </span>
-                            <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                              <span className="truncate">
-                                {tags.length > 0 ? tags.map((n) => `#${n}`).join(' ') : ''}
+                            <span className="flex min-w-0 items-center gap-1 text-base font-medium">
+                              <span className={cn('truncate', tags.length > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                                {tags.length > 0 ? tags.map((n) => `#${n}`).join(' ') : t('personalEntry.tagsEmpty')}
                               </span>
                               <Icon
-                                name="chevronRight"
-                                size={16}
+                                name="chevronDown"
+                                size={18}
                                 className={cn(
-                                  'shrink-0 text-muted-foreground transition-transform',
-                                  tagsExpanded && 'rotate-90',
+                                  'shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                                  tagsExpanded && 'rotate-180',
                                 )}
                               />
                             </span>
@@ -3714,7 +4310,7 @@ export function EntryPage(): JSX.Element {
                         </div>
                       )}
 
-                      {isTransferMode && excludeRow}
+                      {!isTradeMode && excludeRow}
                     </div>
 
                     {isRuleEdit && (
@@ -3725,40 +4321,64 @@ export function EntryPage(): JSX.Element {
                         {t('recurring.editRuleHint')}
                       </p>
                     )}
-
-                    {/* More details toggle (not for transfers or trades) */}
-                    {!isTransferMode && !isTradeMode && (
-                      <div className="flex flex-col gap-2">
-                        <button
-                          type="button"
-                          data-testid="entry-more-details-toggle"
-                          onClick={() => setShowMore((prev) => !prev)}
-                          className="min-h-11 px-1 flex items-center justify-between text-sm font-medium text-primary bg-transparent border-0 cursor-pointer"
-                        >
-                          <span>{t('personalEntry.moreDetails')}</span>
-                          <Icon name={showMore ? 'chevronUp' : 'chevronDown'} size={18} />
-                        </button>
-
-                        {showMore && (
-                          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-                            {excludeRow}
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </>
                 );
               })()}
+
+            {supportsEventTags && eventMatches.length > 0 && (
+              <div
+                data-testid="entry-event-group"
+                className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+              >
+                {eventMatches.map((match) => (
+                  <EntryEventRow
+                    key={match.event.id}
+                    match={match}
+                    on={isEventOn(match)}
+                    onToggle={(next) =>
+                      setEventOnById((prev) => ({ ...prev, [match.event.id]: next }))
+                    }
+                    testId={
+                      eventMatches.length === 1
+                        ? 'entry-event-row'
+                        : `entry-event-row-${match.event.id}`
+                    }
+                  />
+                ))}
+              </div>
+            )}
+
+            {!isActiveLoan &&
+              entryType === 'expense' &&
+              !isTransferMode &&
+              !isTradeMode &&
+              budgetImpacts.length > 0 && (
+                <BudgetWarning
+                  impacts={budgetImpacts}
+                  currency={selectedWallet?.currency ?? 'VND'}
+                />
+              )}
+
+            {isWide && !effectiveKeypadOpen && (
+              <div
+                ref={saveBarRef}
+                data-testid="entry-save-flow"
+                className="flex flex-col gap-2 pt-1"
+              >
+                {saveSection}
+              </div>
+            )}
+              </div>
+            </div>
           </>
         )}
       </main>
 
       {/* Docked keypad when amount is focused, or BottomBar Save when keypad is closed */}
       {!isLoading &&
-        !isLoanLoading &&
         !walletsQuery.isError &&
-        !isLoanLedgerError &&
-        !isLoanViewError &&
+        !isDirectLedgerError &&
+        !isDirectViewError &&
         !isEditMissing &&
         !isRuleMissing &&
         !isPlannedMissing &&
@@ -3779,149 +4399,20 @@ export function EntryPage(): JSX.Element {
             deleteLabel={t('personalEntry.deleteDigit')}
             disabled={isSaving || hasArchivedWallet}
           />
-        ) : (
+        ) : !isWide ? (
           <div ref={saveBarRef} className="contents">
             <BottomBar style={!isMousePointer ? { viewTransitionName: 'entry-save' } : undefined}>
-              {(() => {
-                const transferDisabledReason = !isTransferMode
-                  ? null
-                  : !fromWallet || !toWallet || fromWallet.id === toWallet.id
-                    ? t('personalEntry.chooseDifferentWallets')
-                    : primaryMinor === null
-                      ? t('loanDebt.enterAmount')
-                      : isDiffCurrencyTransfer && secondaryMinor === null
-                        ? t(
-                            entryType === 'expense'
-                              ? 'personalEntry.enterAmountReceived'
-                              : 'personalEntry.enterAmountSent',
-                          )
-                        : null;
-                const tradeDisabledReason = !isTradeMode
-                  ? null
-                  : !selectedAsset
-                    ? t('personalEntry.chooseAsset')
-                    : !(isBuyMode && isRecurringSave) && parsedQuantity === null
-                      ? t('personalEntry.enterQuantity')
-                      : !(isBuyMode && isRecurringSave) && isClientOversell
-                        ? t('personalEntry.fixQuantity')
-                        : primaryMinor === null
-                          ? t('loanDebt.enterAmount')
-                          : null;
-                const loanDisabled =
-                  isLoanDebt &&
-                  (primaryMinor === null ||
-                    primaryMinor <= 0 ||
-                    quickSplit.chosen.size === 0 ||
-                    quickSplit.result?.ok === false);
-                const loanDisabledReason = !isLoanDebt
-                  ? null
-                  : primaryMinor === null || primaryMinor <= 0
-                    ? t('loanDebt.enterAmount')
-                    : quickSplit.chosen.size === 0
-                      ? t('loanDebt.chooseOnePerson')
-                      : quickSplit.result?.ok === false
-                        ? t('loanDebt.splitMismatch')
-                        : null;
-                const splitInvalid =
-                  canShareChi && quickSplit.chosen.size > 0 && quickSplit.result?.ok === false;
-                const saveDisabled = isTransferMode
-                  ? transferDisabledReason !== null || isSaving || hasArchivedWallet
-                  : isTradeMode
-                    ? tradeDisabledReason !== null || isSaving || hasArchivedWallet
-                    : isLoanDebt
-                      ? loanDisabled || isSaving || hasArchivedWallet
-                      : activeMinor === null || isSaving || hasArchivedWallet || splitInvalid;
-                const saveWhat = isMousePointer
-                  ? null
-                  : isTransferMode
-                    ? t(
-                        entryType === 'expense'
-                          ? 'personalEntry.transferToWallet'
-                          : 'personalEntry.transferFromWallet',
-                      )
-                    : isTradeMode
-                      ? selectedAsset
-                        ? t(
-                            entryType === 'expense'
-                              ? 'transactions.buyAssetTitle'
-                              : 'transactions.sellAssetTitle',
-                            { asset: selectedAsset.name },
-                          )
-                        : null
-                      : isLoanDebt
-                        ? loanCategoryMeta.name ??
-                          (quickSplit.flipped
-                            ? (borrowCategory?.name ?? 'Đi vay')
-                            : (lendCategory?.name ?? 'Cho vay'))
-                        : (categoriesQuery.data?.categories ?? []).find(
-                            (c) => c.id === effectiveCategoryId,
-                          )?.name ?? null;
-                const saveLabel = isCaptureConfirm
-                  ? t('inbox.confirmOne')
-                  : !isMousePointer && activeMinor !== null && saveWhat
-                    ? t('personalEntry.saveSummary', {
-                        amount: formatMoney(activeMinor, activeCurrency),
-                        what: saveWhat,
-                      })
-                    : t('personalEntry.save');
-                return (
-                  <>
-                    {transferDisabledReason && !isSaving && !hasArchivedWallet && (
-                      <p
-                        data-testid="transfer-disabled-reason"
-                        className="m-0 text-center text-sm text-muted-foreground"
-                      >
-                        {transferDisabledReason}
-                      </p>
-                    )}
-                    {loanDisabledReason && !isSaving && !hasArchivedWallet && (
-                      <p
-                        data-testid="loan-debt-disabled-reason"
-                        className="m-0 text-center text-sm text-muted-foreground"
-                      >
-                        {loanDisabledReason}
-                      </p>
-                    )}
-                    {tradeDisabledReason && !isSaving && !hasArchivedWallet && (
-                      <p
-                        data-testid="trade-disabled-reason"
-                        className="m-0 text-center text-sm text-muted-foreground"
-                      >
-                        {tradeDisabledReason}
-                      </p>
-                    )}
-                    <Button
-                      type="button"
-                      variant="primary"
-                      block
-                      loading={isSaving}
-                      disabled={saveDisabled}
-                      data-testid="entry-save-btn"
-                      onClick={() => {
-                        if (activeMinor !== null) void handleSave(activeMinor);
-                      }}
-                    >
-                      {!isMousePointer ? (
-                        <span style={{ viewTransitionName: 'entry-save-label', display: 'inline-block' }}>
-                          {saveLabel}
-                        </span>
-                      ) : (
-                        saveLabel
-                      )}
-                    </Button>
-                  </>
-                );
-              })()}
+              {saveSection}
             </BottomBar>
           </div>
-        )
+        ) : null
       )}
 
       {/* Wallet picker Sheet */}
       <WalletPickerSheet
         open={walletSheetTarget !== null}
         onClose={() => setWalletSheetTarget(null)}
-        wallets={isLoanDebt ? vndWallets : activeWallets}
+        wallets={activeWallets}
         selectedId={
           (walletSheetTarget === 'other' ? otherWallet?.id : selectedWallet?.id) ?? null
         }
@@ -3943,28 +4434,6 @@ export function EntryPage(): JSX.Element {
           lockedTargetTotal={fx.lockedTotal}
           onApply={handleApplyCurrencyRate}
         />
-      )}
-      {isLoanDebt && (
-        <>
-          <DanhMucSheet
-            open={loanDanhMucOpen}
-            onClose={() => setLoanDanhMucOpen(false)}
-            value={loanCategory}
-            onChange={setLoanCategory}
-            personal={{ categories: categoriesQuery.data?.categories ?? [] }}
-          />
-          <PayerSheet
-            open={loanPayerOpen}
-            onClose={() => setLoanPayerOpen(false)}
-            people={loanPayerPeople}
-            me={ledger?.ownerPid ?? null}
-            value={quickSplit.payerId}
-            onChange={(pickedId) => {
-              const meId = ledger?.ownerPid ?? null;
-              quickSplit.setFlipped(Boolean(meId && pickedId !== meId));
-            }}
-          />
-        </>
       )}
       {/* Asset picker Sheet */}
       <AssetPicker
@@ -4037,6 +4506,8 @@ export function EntryPage(): JSX.Element {
               data-testid="leave-guard-discard"
               className="text-danger border border-danger/40 hover:bg-danger-soft hover:text-danger"
               onClick={() => {
+                clearDraftTimer();
+                if (isNewEntryForm) clearEntryDraft(currentDraftTab);
                 setLeaveGuardOpen(false);
                 goBack();
               }}

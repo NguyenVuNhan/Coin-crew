@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { JSX, KeyboardEvent, MouseEvent } from 'react';
+import type { JSX, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import { normalizeName, type PersonView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '@cc/web-i18n';
@@ -27,6 +27,14 @@ export interface SplitPeopleSheetProps {
     onPickCandidate(id: string): Promise<string>;
     onAddName(name: string): Promise<string>;
   };
+  /** Optional slot rendered above the people list (below the search box), receiving the current search query. */
+  aboveList?: (query: string) => ReactNode;
+  /** Optional replacement for the default people list (and toolbar/add-new), receiving the current search query. */
+  customList?: (query: string) => ReactNode;
+  /** Optional slot rendered below the people list (e.g. "I'm part of this" switch on the entry page). */
+  belowList?: ReactNode;
+  /** Where focus moves when the sheet closes (overrides Radix's remembered opener). */
+  finalFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /** Tapping these must not move focus off the search box: on a phone that would close the keyboard and reopen it. */
@@ -43,6 +51,10 @@ export function SplitPeopleSheet({
   recent,
   optional = false,
   extra,
+  aboveList,
+  customList,
+  belowList,
+  finalFocusRef,
 }: SplitPeopleSheetProps): JSX.Element {
   const t = useT();
   const [query, setQuery] = useState('');
@@ -127,6 +139,10 @@ export function SplitPeopleSheet({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (customList) {
+      if (e.key === 'Enter') e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       // Only a typed name picks someone: Enter on an empty field is the phone keyboard closing, and Enter while a
@@ -169,6 +185,7 @@ export function SplitPeopleSheet({
       onClose={onClose}
       title={t('splitSheet.title')}
       className="fsl-split-sheet"
+      finalFocusRef={finalFocusRef}
       footer={
         <div className="fsl-split-sheet__footer">
           <Button variant="primary" block onClick={onClose}>
@@ -234,37 +251,39 @@ export function SplitPeopleSheet({
       )}
 
       <div className={cn('fsl-split-sheet__search', 'sticky top-[-1rem] z-1 -mx-4 px-4 py-2 bg-card')}>
-        <div className={cn('fsl-split-sheet__toolbar', 'flex items-center justify-between gap-3 min-h-11 mb-2')}>
-          <span className={cn('fsl-split-sheet__count', 'text-sm text-muted-foreground tabular-nums')}>
-            {t('splitSheet.count', { n, total })}
-          </span>
-          <span className={cn('fsl-split-sheet__actions', 'flex gap-1')}>
-            {n > 0 && (
-              <button
-                type="button"
-                className={cn(
-                  'fsl-split-sheet__link',
-                  'min-h-11 px-2 border-0 rounded-sm bg-transparent text-primary text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                )}
-                onClick={clearAll}
-              >
-                {t('splitSheet.clearAll')}
-              </button>
-            )}
-            {n < total && (
-              <button
-                type="button"
-                className={cn(
-                  'fsl-split-sheet__link',
-                  'min-h-11 px-2 border-0 rounded-sm bg-transparent text-primary text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                )}
-                onClick={addEveryone}
-              >
-                {t('splitSheet.addEveryone')}
-              </button>
-            )}
-          </span>
-        </div>
+        {!customList && (
+          <div className={cn('fsl-split-sheet__toolbar', 'flex items-center justify-between gap-3 min-h-11 mb-2')}>
+            <span className={cn('fsl-split-sheet__count', 'text-sm text-muted-foreground tabular-nums')}>
+              {t('splitSheet.count', { n, total })}
+            </span>
+            <span className={cn('fsl-split-sheet__actions', 'flex gap-1')}>
+              {n > 0 && (
+                <button
+                  type="button"
+                  className={cn(
+                    'fsl-split-sheet__link',
+                    'min-h-11 px-2 border-0 rounded-sm bg-transparent text-primary text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
+                  )}
+                  onClick={clearAll}
+                >
+                  {t('splitSheet.clearAll')}
+                </button>
+              )}
+              {n < total && (
+                <button
+                  type="button"
+                  className={cn(
+                    'fsl-split-sheet__link',
+                    'min-h-11 px-2 border-0 rounded-sm bg-transparent text-primary text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
+                  )}
+                  onClick={addEveryone}
+                >
+                  {t('splitSheet.addEveryone')}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
 
         <div
           ref={attachField}
@@ -274,7 +293,7 @@ export function SplitPeopleSheet({
           )}
           onClick={() => inputRef.current?.focus()}
         >
-          {chips.map((p) => (
+          {!customList && chips.map((p) => (
             <span
               key={p.id}
               className={cn(
@@ -288,7 +307,7 @@ export function SplitPeopleSheet({
                 type="button"
                 className={cn(
                   'fsl-split-sheet__chip-remove',
-                  'relative inline-flex items-center justify-center shrink-0 size-7 p-0 border-0 rounded-full bg-transparent text-inherit cursor-pointer hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'relative inline-flex items-center justify-center shrink-0 size-7 p-0 border-0 rounded-full bg-transparent text-inherit cursor-pointer hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 )}
                 aria-label={t('splitSheet.remove', { name: p.name })}
                 onMouseDown={keepSearchFocus}
@@ -317,16 +336,22 @@ export function SplitPeopleSheet({
           />
         </div>
 
-        {n === 0 && !optional && (
+        {!customList && n === 0 && !optional && (
           <p role="alert" className={cn('fsl-split-sheet__error', 'mt-2 text-sm leading-5 text-danger')}>
             {t('splitError.NO_PARTICIPANTS')}
           </p>
         )}
       </div>
 
-      <p role="status" aria-live="polite" className={cn('fsl-split-sheet__sr-only', 'sr-only')}>
-        {typed ? t('splitSheet.matches', { n: suggestions.length }) : ''}
-      </p>
+      {aboveList?.(query)}
+
+      {customList ? (
+        customList(query)
+      ) : (
+        <>
+          <p role="status" aria-live="polite" className={cn('fsl-split-sheet__sr-only', 'sr-only')}>
+            {typed ? t('splitSheet.matches', { n: suggestions.length }) : ''}
+          </p>
 
       {suggestions.length > 0 ? (
         <ul className={cn('fsl-split-sheet__suggestions', 'mt-2 p-0 list-none divide-y divide-border')}>
@@ -418,6 +443,9 @@ export function SplitPeopleSheet({
           )}
         </div>
       )}
+        </>
+      )}
+      {belowList}
     </Sheet>
   );
 }

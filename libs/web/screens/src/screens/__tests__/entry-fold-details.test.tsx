@@ -186,7 +186,9 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     const noteInput = screen.getByTestId('entry-note-input');
     const detailsFold = await screen.findByTestId('entry-fold-details');
     expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    expect(detailsFold).toHaveTextContent('Hôm nay · Không ghi chú');
+    // The Note row is on screen, so the folded line shows the time instead of "Không ghi chú" (critique F7).
+    expect(detailsFold).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
+    expect(detailsFold).not.toHaveTextContent('Không ghi chú');
     expect(
       categoryFold.compareDocumentPosition(noteInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -201,7 +203,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.queryByTestId('entry-more-details-toggle')).toBeNull();
   });
 
-  it('expands compact rows and entry-more-details-toggle when clicking entry-fold-details', async () => {
+  it('expands compact rows and the exclude switch when clicking entry-fold-details', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
@@ -216,7 +218,8 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-date-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-more-details-toggle')).toBeInTheDocument();
+    // The exclude switch sits in the details card itself now; there is no "More details" toggle.
+    expect(screen.getByTestId('entry-exclude-switch')).toBeInTheDocument();
   });
 
   it('starts with details expanded in edit mode with note "Phở" and date yesterday', async () => {
@@ -249,7 +252,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();
     expect(screen.getByTestId('entry-date-value')).toHaveTextContent('Hôm qua');
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-more-details-toggle')).toBeInTheDocument();
+    expect(screen.getByTestId('entry-exclude-switch')).toBeInTheDocument();
   });
 
   it('formats the folded details summary with note "Phở" and truncates notes longer than 24 chars', () => {
@@ -292,14 +295,16 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user);
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
 
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
 
     const detailsFold = await screen.findByTestId('entry-fold-details');
     expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    expect(detailsFold).toHaveTextContent('Hôm nay · Không ghi chú');
+    // The Note row is on screen, so the folded line shows the time instead of "Không ghi chú" (critique F7).
+    expect(detailsFold).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
+    expect(detailsFold).not.toHaveTextContent('Không ghi chú');
     expect(screen.queryByTestId('entry-date-row')).toBeNull();
     expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
   });

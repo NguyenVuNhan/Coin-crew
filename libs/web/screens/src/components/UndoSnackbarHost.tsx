@@ -9,6 +9,8 @@ interface UndoItem {
   message: string;
   actionLabel: string;
   onAction: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 }
 
 let current: UndoItem | null = null;
@@ -48,6 +50,15 @@ export function UndoSnackbarHost(): JSX.Element | null {
         hideUndo();
         item.onAction();
       }}
+      secondaryActionLabel={item.secondaryActionLabel}
+      onSecondaryAction={
+        item.onSecondaryAction
+          ? () => {
+              hideUndo();
+              item.onSecondaryAction?.();
+            }
+          : undefined
+      }
     />
   );
 }

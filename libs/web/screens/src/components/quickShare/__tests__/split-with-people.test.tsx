@@ -116,21 +116,23 @@ describe('SplitWithPeople', () => {
     expect(screen.getByTestId('stored')).toHaveTextContent(/^p-minh$/);
   });
 
-  it('on Vay/Nợ shows "Chia cho 1 người" and only the people picked', () => {
+  it('on a loan (me left out) restates it as lent and lists only the people picked', () => {
     renderAt(
-      <SplitWithPeople split={makeSplit({ chosen: new Set([MINH]) })} label="Với ai?" me={ME} kind="loan" />,
+      <SplitWithPeople split={makeSplit({ chosen: new Set([MINH]) })} label="Chia với ai?" me={ME} kind="loan" />,
     );
     act(() => {
       setLang('vi');
     });
 
     const section = screen.getByTestId('entry-people');
-    expect(section.querySelector('.fsl-split-between__label')).toHaveTextContent(/^Chia cho 1 người$/);
+    expect(section.querySelector('.fsl-split-between__label')).toHaveTextContent(
+      /^Cho vay · không tính vào chi tiêu$/,
+    );
     expect(section).toHaveTextContent('Minh');
     expect(section).not.toHaveTextContent('Bạn');
   });
 
-  it('lists you first, then the most recently used people, in the sheet', async () => {
+  it('lists the most recently used people in the sheet, never you', async () => {
     const user = userEvent.setup();
     renderAt(<SplitWithPeople split={makeSplit()} label="Chia với ai?" me={ME} kind="shared" />);
     act(() => {
@@ -140,7 +142,6 @@ describe('SplitWithPeople', () => {
     await user.click(screen.getByRole('button', { name: /Chia cho/ }));
     const adds = await screen.findAllByRole('button', { name: /^Thêm / });
     expect(adds.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Thêm Nhân',
       'Thêm Lan',
       'Thêm Minh',
       'Thêm Hùng',

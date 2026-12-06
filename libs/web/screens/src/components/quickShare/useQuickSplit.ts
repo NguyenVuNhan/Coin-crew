@@ -133,8 +133,9 @@ export function useQuickSplit(args: {
   me: string | null;
   kind: QuickSplitKind;
   amount: number | null;
+  forceFlipped?: boolean;
 }): QuickSplit {
-  const { view, me, kind, amount } = args;
+  const { view, me, kind, amount, forceFlipped = false } = args;
   const queryClient = useQueryClient();
   const { data: groupPeople } = useGroupPeople();
 
@@ -177,7 +178,7 @@ export function useQuickSplit(args: {
     setFlippedState(false);
   }
 
-  const flipped = flippedState && canFlip;
+  const flipped = forceFlipped ? otherChosen.length > 0 : flippedState && canFlip;
 
   const payerId = useMemo(() => {
     if (!flipped) return me ?? '';

@@ -161,7 +161,7 @@ describe('EntryPage — trade polish (#132)', () => {
 
     const walletRow = screen.getByTestId('entry-wallet-row');
     expect(walletRow).toHaveTextContent('Binance');
-    expect(walletRow).toHaveClass('bg-card');
+    expect(walletRow).toHaveClass('rounded-full');
     expect(walletRow).not.toHaveClass('bg-warning-soft');
   });
 

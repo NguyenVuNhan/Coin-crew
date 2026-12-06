@@ -40,8 +40,8 @@ describe('SplitBetween', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it('its accessible name keeps the visible count (label in name)', () => {
+  it('its accessible name keeps the visible count (label in name) and caps the names at three', () => {
     render(<SplitBetween people={people} chosen={new Set(people.map((p) => p.id))} me="p-minh" onOpen={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Split between · Everyone (4). You, An, Bình, Chi. Change' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Split between · Everyone (4). You, An, Bình and 1 more. Change' })).toBeInTheDocument();
   });
 });
