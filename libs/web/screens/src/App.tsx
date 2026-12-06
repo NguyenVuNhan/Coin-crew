@@ -8,22 +8,17 @@ import { MainScreen } from './screens/SpendingBook';
 import { PeopleOwed } from './screens/PeopleOwed';
 import { WalletsScreen } from './screens/WalletsScreen';
 import { WalletScreen } from './screens/WalletScreen';
-import { EntryPage } from './screens/EntryPage';
 import { TransactionsScreen } from './screens/TransactionsScreen';
-import { TransactionDetail } from './screens/TransactionDetail';
-import { CategoriesScreen } from './screens/CategoriesScreen';
 import { AssetsScreen } from './screens/AssetsScreen';
 import { TagsScreen } from './screens/TagsScreen';
 import { ReportsScreen } from './screens/ReportsScreen';
 import { ReportCategoryScreen } from './screens/ReportCategoryScreen';
-import { BudgetsScreen } from './screens/BudgetsScreen';
 import { BudgetDetailScreen } from './screens/BudgetDetailScreen';
 import { EventsScreen } from './screens/EventsScreen';
 import { EventDetailScreen } from './screens/EventDetailScreen';
 
 import { RecurringScreen } from './screens/RecurringScreen';
 import { RuleDetailScreen } from './screens/RuleDetailScreen';
-import { InboxScreen } from './screens/InboxScreen';
 import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
 import { AllocSuggestScreen } from './screens/AllocSuggestScreen';
 import { AllocPlansScreen } from './screens/AllocPlansScreen';
@@ -57,6 +52,11 @@ import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
 import { GuestGate } from './components/GuestGate';
 
+const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
+const TransactionDetail = lazy(() => import('./screens/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
+const CategoriesScreen = lazy(() => import('./screens/CategoriesScreen').then((module) => ({ default: module.CategoriesScreen })));
+const BudgetsScreen = lazy(() => import('./screens/BudgetsScreen').then((module) => ({ default: module.BudgetsScreen })));
+const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
 const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 
 function TripsRoute() {
@@ -108,6 +108,7 @@ export function App() {
       <AuthNotice />
       <ThemeController />
       <UndoSnackbarHost />
+    <Suspense fallback={<div className="mx-auto max-w-[480px] p-4"><SkeletonList rows={4} /></div>}>
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/trips" element={<TripsRoute />} />
@@ -182,6 +183,7 @@ export function App() {
         <Route path="e/:expenseId" element={<OldExpenseLink />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }

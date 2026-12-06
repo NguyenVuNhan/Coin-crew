@@ -103,10 +103,16 @@ function SavedBeforeSheet({
                 id="planner-saved-before-date"
                 data-testid="planner-saved-before-date"
                 type="date"
+                required
+                aria-invalid={!startDate || undefined}
+                aria-describedby={!startDate ? 'planner-saved-before-date-error' : undefined}
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="text-base min-h-11 rounded-xl"
               />
+              <span id="planner-saved-before-date-error" role="status" className={startDate ? 'sr-only' : 'text-xs text-danger'}>
+                {!startDate && t('loans.planner.startDateRequired')}
+              </span>
             </div>
             <p className="m-0 text-xs text-muted-foreground">
               {t('loans.planner.recordSavedBeforeHint')}

@@ -2995,6 +2995,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.viewPaid': 'Xem các khoản đã trả', // REVIEW
   'loans.planner.recordSavedBefore': 'Ghi số đã để dành trước đây', // REVIEW
   'loans.planner.recordSavedBeforeAmount': 'Số đã có trong {wallet}', // REVIEW
+  'loans.planner.startDateRequired': 'Chọn ngày để lưu số dư ban đầu.',
   'loans.planner.recordSavedBeforeHint': 'Ghi là số dư ban đầu của ví, không tính là thu nhập.', // REVIEW
   'loans.planner.minPrincipal': 'Gốc tối thiểu: {amount}/năm', // REVIEW
   'loans.planner.noFundWallet': 'Chưa chọn ví tiết kiệm', // REVIEW

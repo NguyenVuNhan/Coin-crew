@@ -65,6 +65,18 @@ export function LoanQuickCalcSheet({
   const loanInterestSaved = canCompute
     ? Math.round((parsedAmount * (loanMicro / 1_000_000) * days) / 365)
     : null;
+  const resultSummary = savingsInterest !== null && loanInterestSaved !== null
+    ? `${t('loans.planner.quickCalcSavingsResult')}: ${formatMoney(savingsInterest, 'VND')}. ${t('loans.planner.quickCalcLoanResult')}: ${formatMoney(loanInterestSaved, 'VND')}.`
+    : '';
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    if (!open || !resultSummary) {
+      setAnnouncement('');
+      return;
+    }
+    const timer = window.setTimeout(() => setAnnouncement(resultSummary), 600);
+    return () => window.clearTimeout(timer);
+  }, [open, resultSummary]);
 
   return (
     <Sheet
@@ -74,6 +86,7 @@ export function LoanQuickCalcSheet({
       initialFocusRef={amountInputRef}
     >
       <div data-testid="loan-quick-calc-sheet" className="flex flex-col gap-4">
+        <span className="sr-only" role="status" aria-atomic="true">{announcement}</span>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="quick-calc-amount">{t('loans.planner.quickCalcAmount')}</Label>
           <Input

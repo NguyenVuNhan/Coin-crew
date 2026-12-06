@@ -2994,6 +2994,7 @@ export const en = {
   'loans.viewPaid': 'See payments made',
   'loans.planner.recordSavedBefore': 'Record what you saved before',
   'loans.planner.recordSavedBeforeAmount': 'Already in {wallet}',
+  'loans.planner.startDateRequired': 'Choose a date to save the starting balance.',
   'loans.planner.recordSavedBeforeHint': "Saved as the wallet's starting balance, not as income.",
   'loans.planner.minPrincipal': 'Minimum principal: {amount}/year',
   'loans.planner.noFundWallet': 'No saving wallet chosen',

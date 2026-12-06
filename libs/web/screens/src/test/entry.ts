@@ -6,7 +6,8 @@ export async function finishAmount(
   user: ReturnType<typeof userEvent.setup>,
   digits: string,
 ): Promise<void> {
-  await screen.findByTestId('amount-keypad');
+  // The entry route is loaded on demand before its keypad mounts.
+  await screen.findByTestId('amount-keypad', {}, { timeout: 5000 });
   for (const ch of digits) {
     const testId = ch === ',' ? 'key-comma' : `key-${ch}`;
     await user.click(screen.getByTestId(testId));
