@@ -449,6 +449,54 @@ describe('EntryPage — Split with one of my groups', () => {
     });
   });
 
+  it('lets a group split use another mode (Shares) and saves that mode with its values', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi(
+      baseRoutes({
+        'POST /api/trips/g-dalat/expenses': () =>
+          Response.json({ expenseId: 'gexp-1' }, { status: 201 }),
+        'PUT /api/me/personal/group-links/gexp-1': () =>
+          Response.json({
+            link: { walletId: 'w-bank', categoryId: 'cat-food', tagIds: [], intent: 'shared', excludeFromReports: false },
+          }),
+      }),
+    );
+
+    renderAt(<App />, { route: '/entries/new' });
+    await finishAmount(user, '500000');
+    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await openPeopleSheet(user);
+    await user.click((await screen.findAllByTestId('split-group-pill'))[0]!);
+    await screen.findByTestId('split-group-members');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    // The same "Split" line as a split with people, for the group's members.
+    await user.click(await screen.findByTestId('entry-split-fold'));
+    await user.click(screen.getByRole('radio', { name: 'Shares' }));
+    const minhInput = within(screen.getByTestId('entry-split-row-gp-minh')).getByRole('textbox');
+    await user.clear(minhInput);
+    await user.type(minhInput, '2');
+
+    // Me 1 + Minh 2 + Lan 1 + Hoa 1 = 5 shares of 500.000₫ → my share 100.000₫.
+    expect(screen.getByTestId('entry-people')).toHaveTextContent('100.000₫');
+
+    await user.type(screen.getByTestId('entry-note-input'), 'Phòng');
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/api/trips/g-dalat/expenses')).toBe(true);
+    });
+    const body = calls.find((c) => c.method === 'POST' && c.path === '/api/trips/g-dalat/expenses')!
+      .body as Record<string, unknown>;
+    expect(body.mode).toBe('shares');
+    // Shares go to the API scaled by 100 (as for a split with people).
+    expect(body.entries).toEqual([
+      { participantId: 'gp-me', value: 100 },
+      { participantId: 'gp-minh', value: 200 },
+      { participantId: 'gp-lan', value: 100 },
+      { participantId: 'gp-hoa', value: 100 },
+    ]);
+  });
+
   it('disables save when nobody is ticked, and tapping the picked group pill again returns to people', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());

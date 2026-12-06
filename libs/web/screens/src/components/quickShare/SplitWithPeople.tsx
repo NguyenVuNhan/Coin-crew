@@ -40,6 +40,8 @@ export interface GroupSplitControl {
   error: unknown;
   onRetry(): void;
   amount: number | null;
+  /** My share under the group's chosen split mode (null when it can't be worked out); equal split when omitted. */
+  myShare?: number | null;
 }
 
 export interface SplitWithPeopleProps {
@@ -171,14 +173,21 @@ export function SplitWithPeople({
             .filter((m) => groupSplit.chosenMemberIds.has(m.id))
             .map((m) => m.id);
           const participants = [groupSplit.myParticipantId, ...orderedOthers];
-          const res = computeShares(
-            groupSplit.amount,
-            'equal',
-            participants.map((participantId) => ({ participantId, value: 1 })),
-          );
-          if (res.ok) {
-            const myShare =
-              res.shares.find((s) => s.participantId === groupSplit.myParticipantId)?.amount ?? 0;
+          const res =
+            groupSplit.myShare !== undefined
+              ? null
+              : computeShares(
+                  groupSplit.amount,
+                  'equal',
+                  participants.map((participantId) => ({ participantId, value: 1 })),
+                );
+          const myShare =
+            groupSplit.myShare !== undefined
+              ? groupSplit.myShare
+              : res?.ok
+                ? (res.shares.find((s) => s.participantId === groupSplit.myParticipantId)?.amount ?? 0)
+                : null;
+          if (myShare !== null) {
             const owed = groupSplit.amount - myShare;
             secondary = t('entry.groupSummaryShared', {
               mine: formatMoney(myShare, 'VND'),

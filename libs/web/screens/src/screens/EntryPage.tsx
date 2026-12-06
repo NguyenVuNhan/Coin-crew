@@ -1230,6 +1230,25 @@ export function EntryPage(): JSX.Element {
     [groupActivePeople, myGroupParticipantId],
   );
 
+  // The group's split (mode, per-person values), the same model as the split with people.
+  const groupQuickSplit = useQuickSplit({
+    view: activeGroup ? pickedGroupView : null,
+    me: myGroupParticipantId,
+    kind: quickSplitKind,
+    amount: primaryMinor,
+  });
+  const setGroupQuickSplitChosen = groupQuickSplit.setChosen;
+  useEffect(() => {
+    setGroupQuickSplitChosen(new Set(activeGroup ? groupChosenIds : []));
+  }, [activeGroup, groupChosenIds, setGroupQuickSplitChosen]);
+  const groupQuickSplitNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of groupActivePeople) {
+      map.set(p.id, p.id === myGroupParticipantId ? t('entry.me') : p.name);
+    }
+    return map;
+  }, [groupActivePeople, myGroupParticipantId, t]);
+
   useEffect(() => {
     if (!activeGroup || !pickedGroupView || pickedGroupView.trip.id !== activeGroup.id) return;
     if (groupMembersInitKey === activeGroup.id) return;
@@ -1251,16 +1270,18 @@ export function EntryPage(): JSX.Element {
     });
   }, [canPickGroup, myGroups, pickedGroupView, queryClient]);
 
+  const groupQuickSplitReset = groupQuickSplit.reset;
   const handleSelectGroup = useCallback(
     (groupId: string | null) => {
       setPickedGroupId(groupId);
       setGroupMembersInitKey(null);
       setGroupChosenIds(new Set());
+      groupQuickSplitReset();
       if (groupId !== null) {
         quickSplit.setChosen(new Set());
       }
     },
-    [quickSplit.setChosen],
+    [quickSplit.setChosen, groupQuickSplitReset],
   );
 
   const handleToggleGroupMember = useCallback((memberId: string) => {
@@ -1281,28 +1302,11 @@ export function EntryPage(): JSX.Element {
   }, []);
 
   const groupMyShare = useMemo(() => {
-    if (
-      !activeGroup ||
-      !iAmPartOfThis ||
-      !myGroupParticipantId ||
-      primaryMinor === null ||
-      primaryMinor <= 0
-    ) {
-      return null;
-    }
-    const chosenOtherIds = groupOtherMembers
-      .filter((m) => groupChosenIds.has(m.id))
-      .map((m) => m.id);
-    if (chosenOtherIds.length === 0) return null;
-    const participants = [myGroupParticipantId, ...chosenOtherIds];
-    const res = computeShares(
-      primaryMinor,
-      'equal',
-      participants.map((participantId) => ({ participantId, value: 1 })),
-    );
-    if (!res.ok) return null;
-    return res.shares.find((s) => s.participantId === myGroupParticipantId)?.amount ?? null;
-  }, [activeGroup, iAmPartOfThis, myGroupParticipantId, primaryMinor, groupOtherMembers, groupChosenIds]);
+    if (!activeGroup || !iAmPartOfThis || !myGroupParticipantId) return null;
+    const res = groupQuickSplit.result;
+    if (!res?.ok) return null;
+    return res.shares.find((sh) => sh.participantId === myGroupParticipantId)?.amount ?? null;
+  }, [activeGroup, iAmPartOfThis, myGroupParticipantId, groupQuickSplit.result]);
 
   const isActiveSplit = canShare && (quickSplit.chosen.size > 0 || activeGroup !== null);
   const isActiveLoan = isActiveSplit && isLoanMode;
@@ -2356,10 +2360,7 @@ export function EntryPage(): JSX.Element {
           linkCategoryId = resolvedLoanCategory?.id ?? null;
         }
 
-        const participantIds = iAmPartOfThis
-          ? [myGroupParticipantId, ...chosenOtherIds]
-          : chosenOtherIds;
-        const entries = participantIds.map((participantId) => ({ participantId, value: 1 }));
+        const entries = entriesForSave(groupQuickSplit);
         const description = trimmedNote.slice(0, 80);
         const includeMe = iAmPartOfThis && Boolean(myGroupParticipantId);
         const totalOthers = groupOtherMembers.length;
@@ -2383,7 +2384,7 @@ export function EntryPage(): JSX.Element {
               amount: amountToSave,
               spentOn: date,
               payerId: myGroupParticipantId,
-              mode: 'equal',
+              mode: groupQuickSplit.mode,
               entries,
             },
             link: {
@@ -3024,7 +3025,8 @@ export function EntryPage(): JSX.Element {
           ? t('entry.groupPickSomeoneReason')
           : null;
   const splitInvalid =
-    isActiveSplit && !activeGroup && quickSplit.result?.ok === false;
+    isActiveSplit &&
+    (activeGroup ? groupQuickSplit.result?.ok === false : quickSplit.result?.ok === false);
   const splitNoteMissing =
     isActiveSplit && note.trim().length === 0;
   const splitDisabledReason = !isActiveSplit
@@ -4133,6 +4135,7 @@ export function EntryPage(): JSX.Element {
                             error: pickedGroupViewError,
                             onRetry: refetchPickedGroupView,
                             amount: primaryMinor,
+                            myShare: groupMyShare,
                           }
                         : undefined
                     }
@@ -4141,9 +4144,9 @@ export function EntryPage(): JSX.Element {
                     singlePerson={entryType === 'income'}
                   />
                   <SplitFold
-                    split={quickSplit}
+                    split={activeGroup ? groupQuickSplit : quickSplit}
                     amount={primaryMinor}
-                    names={quickSplitNames}
+                    names={activeGroup ? groupQuickSplitNames : quickSplitNames}
                   />
                 </div>
               )}
