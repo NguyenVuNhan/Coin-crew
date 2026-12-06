@@ -4,7 +4,6 @@ import {
   formatMoney,
   isCategoryVisibleIn,
   parseAllocTargetKey,
-  parseVnd,
   type AllocPlanInput,
   type AllocPlanLoanMode,
   type AllocPlanView,
@@ -43,7 +42,11 @@ import {
   allocTargetName,
   type AllocTargetLookup,
 } from '../components/allocation/AllocTarget';
-import { AllocPlanLoanRow } from '../components/allocation/AllocPlanLoanRow';
+import {
+  AllocPlanLoanRow,
+  formatVndGroupedInput,
+  parseLoanFixedAmount,
+} from '../components/allocation/AllocPlanLoanRow';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { AssetIcon } from '../components/AssetIcon';
 import { AssetPicker } from '../components/AssetPicker';
@@ -153,6 +156,31 @@ function PickerRow({
         {children}
         <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
       </span>
+    </button>
+  );
+}
+
+function FixedLinesRow({
+  title,
+  summary,
+  onClick,
+}: {
+  title: string;
+  summary: string;
+  onClick(): void;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      data-testid="alloc-adv-fixed"
+      onClick={onClick}
+      className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <div className="flex-1 min-w-0">
+        <div className="font-semibold text-sm text-foreground">{title}</div>
+        <div className="text-xs text-muted-foreground truncate tabular-nums">{summary}</div>
+      </div>
+      <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
     </button>
   );
 }
@@ -299,7 +327,7 @@ export function AllocPlansScreen(): JSX.Element {
       (plan.loans ?? []).map((l) => ({
         loanId: l.loanId,
         mode: l.mode,
-        amountText: l.mode === 'fixed' && l.amount !== null ? String(l.amount) : '',
+        amountText: l.mode === 'fixed' && l.amount !== null ? formatVndGroupedInput(String(l.amount)) : '',
         pctText: l.mode === 'percent' && l.bps !== null ? bpsToPctText(l.bps) : '',
       })),
     );
@@ -426,7 +454,7 @@ export function AllocPlansScreen(): JSX.Element {
     () =>
       loanLines.every((l) => {
         if (l.mode === 'fixed') {
-          const amt = parseVnd(l.amountText.trim());
+          const amt = parseLoanFixedAmount(l.amountText);
           return amt !== null && amt >= 0;
         }
         const bps = parsePctToBps(l.pctText);
@@ -467,16 +495,13 @@ export function AllocPlansScreen(): JSX.Element {
     () => wallets.filter((w) => !lineKeys.has(allocTargetKey({ type: 'wallet', id: w.id }))),
     [wallets, lineKeys],
   );
+  const eligibleLoans = useMemo(
+    () => loans.filter((l) => l.paidBy === 'owner' && !l.archivedAt && !l.state.paidOff),
+    [loans],
+  );
   const pickableLoans = useMemo(
-    () =>
-      loans.filter(
-        (l) =>
-          l.paidBy === 'owner' &&
-          !l.archivedAt &&
-          !l.state.paidOff &&
-          !loanLineIds.has(l.id),
-      ),
-    [loans, loanLineIds],
+    () => eligibleLoans.filter((l) => !loanLineIds.has(l.id)),
+    [eligibleLoans, loanLineIds],
   );
 
   const pickedNotOnAnywhere =
@@ -542,6 +567,12 @@ export function AllocPlansScreen(): JSX.Element {
 
   const handleRemoveLoan = (loanId: string) => {
     setLoanLines((prev) => prev.filter((l) => l.loanId !== loanId));
+  };
+
+  const bindLoanInputRef = (loanId: string) => (el: HTMLInputElement | null) => {
+    if (el) loanInputRefs.current.set(loanId, el);
+    else loanInputRefs.current.delete(loanId);
+    if (el && loanId === focusLoanId) newKindPctRef.current = el;
   };
 
   const openNewKindCategory = () => {
@@ -738,7 +769,7 @@ export function AllocPlansScreen(): JSX.Element {
           ? {
               loanId: l.loanId,
               mode: 'fixed' as const,
-              amount: parseVnd(l.amountText.trim()) ?? 0,
+              amount: parseLoanFixedAmount(l.amountText) ?? 0,
               bps: null,
             }
           : {
@@ -966,31 +997,16 @@ export function AllocPlansScreen(): JSX.Element {
                     projectedEnd={projectedEnd}
                     onChange={(val) => handleLoanAmountChange(line.loanId, val)}
                     onRemove={() => handleRemoveLoan(line.loanId)}
-                    inputRef={(el) => {
-                      if (el) loanInputRefs.current.set(line.loanId, el);
-                      else loanInputRefs.current.delete(line.loanId);
-                      if (el && line.loanId === focusLoanId) newKindPctRef.current = el;
-                    }}
+                    inputRef={bindLoanInputRef(line.loanId)}
                   />
                 );
               })}
 
-              <button
-                type="button"
-                data-testid="alloc-adv-fixed"
+              <FixedLinesRow
+                title={t('alloc.fixedSection')}
+                summary={fixedSummary}
                 onClick={() => setFixedSheetOpen(true)}
-                className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-sm text-foreground">
-                    {t('alloc.fixedSection')}
-                  </div>
-                  <div className="text-xs text-muted-foreground truncate tabular-nums">
-                    {fixedSummary}
-                  </div>
-                </div>
-                <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
-              </button>
+              />
             </div>
           </div>
         )}
@@ -1074,11 +1090,7 @@ export function AllocPlansScreen(): JSX.Element {
                   projectedEnd={null}
                   onChange={(val) => handleLoanPctChange(line.loanId, val)}
                   onRemove={() => handleRemoveLoan(line.loanId)}
-                  inputRef={(el) => {
-                    if (el) loanInputRefs.current.set(line.loanId, el);
-                    else loanInputRefs.current.delete(line.loanId);
-                    if (el && line.loanId === focusLoanId) newKindPctRef.current = el;
-                  }}
+                  inputRef={bindLoanInputRef(line.loanId)}
                 />
               );
             })}
@@ -1108,22 +1120,11 @@ export function AllocPlansScreen(): JSX.Element {
 
         {!hasAnyFixed && (
           <div className="rounded-xl bg-card overflow-hidden">
-            <button
-              type="button"
-              data-testid="alloc-adv-fixed"
+            <FixedLinesRow
+              title={t('alloc.addFixedRow')}
+              summary={fixedSummary}
               onClick={() => setFixedSheetOpen(true)}
-              className="flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold text-sm text-foreground">
-                  {t('alloc.addFixedRow')}
-                </div>
-                <div className="text-xs text-muted-foreground truncate tabular-nums">
-                  {fixedSummary}
-                </div>
-              </div>
-              <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
-            </button>
+            />
           </div>
         )}
 
@@ -1358,7 +1359,7 @@ export function AllocPlansScreen(): JSX.Element {
             <div className="flex flex-col gap-3">
               {pickableLoans.length === 0 ? (
                 <p className="m-0 text-sm text-muted-foreground px-1">
-                  {t('loans.emptyBody')}
+                  {eligibleLoans.length > 0 ? t('alloc.addLoanNoneLeft') : t('loans.emptyBody')}
                 </p>
               ) : (
                 <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">

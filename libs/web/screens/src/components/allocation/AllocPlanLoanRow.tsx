@@ -1,9 +1,23 @@
-import type { JSX } from 'react';
-import type { AllocPlanLoanMode } from '@cc/core';
+import { useLayoutEffect, useRef, type JSX } from 'react';
+import { parseVnd, type AllocPlanLoanMode } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { AmountField } from '../AmountField';
 import { formatLoanMonthYear } from '../loans/LoansSection';
+
+export function formatVndGroupedInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  const normalized = digits.replace(/^0+(?=\d)/, '');
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+export function parseLoanFixedAmount(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === '0') return 0;
+  return parseVnd(trimmed);
+}
 
 export interface AllocPlanLoanRowProps {
   loanId: string;
@@ -27,6 +41,15 @@ export function AllocPlanLoanRow({
   inputRef,
 }: AllocPlanLoanRowProps): JSX.Element {
   const t = useT();
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRefCb = useRef(inputRef);
+  inputRefCb.current = inputRef;
+
+  useLayoutEffect(() => {
+    if (mode !== 'fixed') return;
+    inputRefCb.current?.(amountInputRef.current);
+    return () => inputRefCb.current?.(null);
+  }, [mode, loanId]);
 
   const meta =
     mode === 'percent'
@@ -34,6 +57,50 @@ export function AllocPlanLoanRow({
       : projectedEnd
         ? t('alloc.loanLineMeta', { end: formatLoanMonthYear(projectedEnd) })
         : t('alloc.loanLineMetaNone');
+
+  const removeButton = (
+    <button
+      type="button"
+      data-testid={`alloc-plan-loan-remove-${loanId}`}
+      aria-label={t('transactions.delete')}
+      onClick={onRemove}
+      className="inline-flex items-center justify-center size-11 rounded-full text-muted-foreground hover:bg-muted bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Icon name="x" size={16} />
+    </button>
+  );
+
+  if (mode === 'fixed') {
+    return (
+      <div
+        data-testid={`alloc-plan-loan-${loanId}`}
+        className="flex flex-col gap-2 px-4 py-2.5"
+      >
+        <div className="flex items-center gap-3 min-h-11">
+          <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
+            <Icon name="house" size={18} />
+          </span>
+          <div className="flex-1 min-w-0 flex flex-col justify-center">
+            <span className="font-semibold text-sm text-foreground truncate">{name}</span>
+            <span className="text-xs text-muted-foreground truncate">{meta}</span>
+          </div>
+          {removeButton}
+        </div>
+        <div className="rounded-xl bg-background">
+          <AmountField
+            label={t('personalEntry.amountBoxLabel')}
+            value={value}
+            currency="VND"
+            onChange={onChange}
+            inputRef={amountInputRef}
+            inputTestId={`alloc-plan-loan-amount-${loanId}`}
+            parseValue={parseLoanFixedAmount}
+            sanitizeValue={formatVndGroupedInput}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -48,43 +115,19 @@ export function AllocPlanLoanRow({
         <span className="text-xs text-muted-foreground truncate">{meta}</span>
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        {mode === 'fixed' ? (
-          <Input
-            ref={inputRef}
-            data-testid={`alloc-plan-loan-amount-${loanId}`}
-            type="text"
-            inputMode="numeric"
-            aria-label={name}
-            placeholder="0"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-32 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
-          />
-        ) : (
-          <>
-            <Input
-              ref={inputRef}
-              data-testid={`alloc-plan-loan-pct-${loanId}`}
-              type="text"
-              inputMode="decimal"
-              aria-label={name}
-              placeholder="0"
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              className="w-20 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
-            />
-            <span className="text-sm text-muted-foreground">%</span>
-          </>
-        )}
-        <button
-          type="button"
-          data-testid={`alloc-plan-loan-remove-${loanId}`}
-          aria-label={t('transactions.delete')}
-          onClick={onRemove}
-          className="inline-flex items-center justify-center size-11 rounded-full text-muted-foreground hover:bg-muted bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Icon name="x" size={16} />
-        </button>
+        <Input
+          ref={inputRef}
+          data-testid={`alloc-plan-loan-pct-${loanId}`}
+          type="text"
+          inputMode="decimal"
+          aria-label={name}
+          placeholder="0"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-20 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
+        />
+        <span className="text-sm text-muted-foreground">%</span>
+        {removeButton}
       </div>
     </div>
   );

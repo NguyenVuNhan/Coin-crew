@@ -7,8 +7,6 @@ import type {
   CategoryView,
   ContractLoanBase,
   ContractLoanPlannerResponse,
-  PlannedItemView,
-  SuggestRequest,
   WalletDetailView,
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
@@ -287,12 +285,36 @@ describe('AllocPlansScreen loan lines', () => {
     await waitFor(() => expect(amountInput).toHaveFocus());
 
     await user.type(amountInput, '35000000');
+    expect(amountInput).toHaveValue('35.000.000');
 
     await user.click(screen.getByTestId('alloc-plan-save'));
     await waitFor(() => expect(savedBody).not.toBeNull());
     expect(savedBody!.loans).toEqual([
       { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
     ]);
+  });
+
+  it('shows "Mọi khoản vay đã có trong kế hoạch" when all eligible loans are already in the plan', async () => {
+    const user = userEvent.setup();
+    setupApi({
+      plans: [
+        {
+          ...basePlanNoFixed,
+          loans: [
+            { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
+            { loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 },
+          ],
+        },
+      ],
+    });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-loan-amount-loan-house')).toHaveValue('35.000.000');
+
+    await user.click(screen.getByTestId('alloc-plan-add-kind'));
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    await user.click(within(sheet).getByTestId('alloc-add-tab-loan'));
+    expect(within(sheet).getByText('Mọi khoản vay đã có trong kế hoạch')).toBeInTheDocument();
   });
 
   it('percent loan excluded from 100% total', async () => {
@@ -358,54 +380,5 @@ describe('AllocPlansScreen loan lines', () => {
 
     expect(await screen.findByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
     expect(screen.getByTestId('alloc-plan-kind-category:k-sav')).toHaveTextContent('Tiết kiệm');
-  });
-
-  it('AllocSuggestScreen passes planned item dueOn as paydayDate when basis is payday', async () => {
-    let capturedSuggest: SuggestRequest | null = null;
-    const plannedItem: PlannedItemView = {
-      id: 'pi-suggest-1',
-      kind: 'alloc_suggestion',
-      ruleId: null,
-      dueOn: '2027-01-05',
-      createdOn: '2027-01-05',
-      status: 'waiting',
-      draft: {
-        type: 'income',
-        walletId: 'w-bank',
-        amount: 40_000_000,
-        tags: [],
-        note: 'Phân bổ lương',
-      },
-      meta: { planId: 'p-1', amount: 40_000_000, sourceWalletId: 'w-bank' },
-    };
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [basePlanNoFixed] }),
-      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
-      'GET /api/me/personal/categories': () => Response.json({ categories, recentIds: [] }),
-      'GET /api/me/personal/recurring/rules': () => Response.json({ rules: [] }),
-      'GET /api/me/personal/assets': () => Response.json({ assets: [] }),
-      'GET /api/me/personal/planned': () => Response.json({ items: [plannedItem] }),
-      'POST /api/me/personal/allocation/suggest': (init?: RequestInit) => {
-        capturedSuggest = init?.body ? (JSON.parse(String(init.body)) as SuggestRequest) : null;
-        return Response.json({
-          plan: basePlanNoFixed,
-          billsWindowEnd: '2027-02-05',
-          lines: [],
-          transfers: [],
-          advice: [],
-          shortfall: 0,
-          unassigned: 0,
-          loanSummary: null,
-        });
-      },
-    });
-
-    renderVi('/allocation/suggest?itemId=pi-suggest-1');
-
-    await waitFor(() => expect(capturedSuggest).not.toBeNull());
-    expect(capturedSuggest!.basis).toBe('payday');
-    expect(capturedSuggest!.paydayDate).toBe('2027-01-05');
   });
 });

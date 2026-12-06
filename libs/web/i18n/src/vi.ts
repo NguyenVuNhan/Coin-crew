@@ -2533,6 +2533,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.addTabAsset': 'Tài sản', // REVIEW
   'alloc.addTabWallet': 'Ví', // REVIEW
   'alloc.addTabLoan': 'Khoản vay', // REVIEW
+  'alloc.addLoanNoneLeft': 'Mọi khoản vay đã có trong kế hoạch', // REVIEW
   'alloc.fixedSection': 'Số cố định mong muốn', // REVIEW
   'alloc.addFixedRow': 'Thêm số cố định', // REVIEW
   'alloc.loanModeFixed': 'Số cố định', // REVIEW

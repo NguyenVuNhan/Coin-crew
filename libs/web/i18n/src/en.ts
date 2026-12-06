@@ -2532,6 +2532,7 @@ export const en = {
   'alloc.addTabAsset': 'Asset',
   'alloc.addTabWallet': 'Wallet',
   'alloc.addTabLoan': 'Loans',
+  'alloc.addLoanNoneLeft': 'All your loans are already in this plan',
   'alloc.fixedSection': 'Target fixed amounts',
   'alloc.addFixedRow': 'Add fixed amount',
   'alloc.loanModeFixed': 'Fixed amount',
