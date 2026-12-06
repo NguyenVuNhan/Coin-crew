@@ -100,9 +100,19 @@ export interface WalletFormProps {
   open: boolean;
   onClose: () => void;
   wallet?: WalletDetailView;
+  /** Kind preselected when creating (e.g. 'saving' from the loan form's fund picker). */
+  initialKind?: WalletKind;
+  /** Called with the new wallet's id once a create finished. */
+  onCreated?: (walletId: string) => void;
 }
 
-export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Element {
+export function WalletForm({
+  open,
+  onClose,
+  wallet,
+  initialKind,
+  onCreated,
+}: WalletFormProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
   const addWallet = useAddWallet();
@@ -123,7 +133,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
   const goalDateId = useId();
 
   const [name, setName] = useState(wallet?.name ?? '');
-  const [kind, setKind] = useState<WalletKind>(wallet?.kind ?? 'everyday');
+  const [kind, setKind] = useState<WalletKind>(wallet?.kind ?? initialKind ?? 'everyday');
   const [currency, setCurrency] = useState<CurrencyCode>(wallet?.currency ?? 'VND');
   const [amountText, setAmountText] = useState(() =>
     wallet ? formatMinorInput(wallet.startAmount, wallet.currency) : '',
@@ -147,6 +157,8 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
   const [goalDate, setGoalDate] = useState(wallet?.savingGoal?.targetDate ?? '');
   const [pickedLoanIds, setPickedLoanIds] = useState<string[] | null>(null);
   const [linking, setLinking] = useState(false);
+  /** Set once a create succeeded, so a retry after a failed loan link does not add the wallet again. */
+  const [createdWalletId, setCreatedWalletId] = useState<string | null>(null);
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
@@ -155,7 +167,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
   useEffect(() => {
     if (open && !prevOpenRef.current) {
       setName(wallet?.name ?? '');
-      setKind(wallet?.kind ?? 'everyday');
+      setKind(wallet?.kind ?? initialKind ?? 'everyday');
       setCurrency(wallet?.currency ?? 'VND');
       setAmountText(wallet ? formatMinorInput(wallet.startAmount, wallet.currency) : '');
       setCostVndText(wallet?.startCostVnd ? String(wallet.startCostVnd) : '');
@@ -171,6 +183,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
       setGoalDate(wallet?.savingGoal?.targetDate ?? '');
       setPickedLoanIds(null);
       setLinking(false);
+      setCreatedWalletId(null);
       saveLoan.reset();
       setCurrencyPickerOpen(false);
       setIconPickerOpen(false);
@@ -180,7 +193,7 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
       setWalletCredit.reset();
     }
     prevOpenRef.current = open;
-  }, [open, wallet, addWallet, updateWallet, setWalletCredit, saveLoan]);
+  }, [open, wallet, initialKind, addWallet, updateWallet, setWalletCredit, saveLoan]);
 
   const isSaving = kind === 'saving';
   const loansQuery = useLoans({ enabled: open && isSaving });
@@ -321,9 +334,25 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
     }
   };
 
+  /** Links loans, then the credit limit, then closes; re-run as is when a loan link failed after a create. */
+  const finishCreate = async (walletId: string) => {
+    if (!(await syncLoanLinks(walletId))) return;
+    onCreated?.(walletId);
+    if (showCreditLimit && resolvedCreditLimit !== null) {
+      setWalletCredit.mutate({ walletId, creditLimit: resolvedCreditLimit }, { onSuccess: onClose });
+      return;
+    }
+    onClose();
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit || isPending || resolvedAmount === null) return;
+
+    if (!wallet && createdWalletId) {
+      void finishCreate(createdWalletId);
+      return;
+    }
 
     if (wallet) {
       updateWallet.mutate(
@@ -371,16 +400,9 @@ export function WalletForm({ open, onClose, wallet }: WalletFormProps): JSX.Elem
         ...(isSaving ? { savingGoal: savingGoalInput } : {}),
       },
       {
-        onSuccess: async (res) => {
-          if (!(await syncLoanLinks(res.wallet.id))) return;
-          if (showCreditLimit && resolvedCreditLimit !== null) {
-            setWalletCredit.mutate(
-              { walletId: res.wallet.id, creditLimit: resolvedCreditLimit },
-              { onSuccess: onClose },
-            );
-            return;
-          }
-          onClose();
+        onSuccess: (res) => {
+          setCreatedWalletId(res.wallet.id);
+          void finishCreate(res.wallet.id);
         },
       },
     );

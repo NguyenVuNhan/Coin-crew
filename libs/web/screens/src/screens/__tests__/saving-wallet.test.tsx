@@ -144,6 +144,83 @@ describe('WalletForm — saving wallet', () => {
     expect(post?.body).toMatchObject({ kind: 'saving', savingGoal: null });
   });
 
+  it('a failed loan link after create retries only the link, not the wallet', async () => {
+    const user = userEvent.setup();
+    let putCount = 0;
+    const { calls } = mockApi({
+      'GET /api/me/personal/loans': loansResp,
+      'POST /api/me/personal/wallets/add': () =>
+        Response.json({ wallet: { id: 'w-new' } }, { status: 201 }),
+      'PUT /api/me/personal/loans/loan-a': () => {
+        putCount += 1;
+        if (putCount === 1) {
+          return Response.json(
+            { error: { code: 'INTERNAL', message: 'Boom' } },
+            { status: 500 },
+          );
+        }
+        return Response.json({ loan: { ...loan({ id: 'loan-a' }), fundWalletId: 'w-new' } });
+      },
+    });
+    const onClose = vi.fn();
+
+    renderAt(<WalletForm open onClose={onClose} />);
+
+    await user.type(screen.getByTestId('wallet-form-name'), 'Quỹ nhà');
+    await user.click(screen.getByTestId('wallet-form-kind-saving'));
+    await user.click(screen.getByTestId('wallet-form-goal-loan'));
+    await user.click(await screen.findByTestId('wallet-form-goal-loan-loan-a'));
+    await user.click(screen.getByTestId('wallet-form-submit'));
+
+    await waitFor(() => expect(putCount).toBe(1));
+    await waitFor(() => expect(screen.getByTestId('wallet-form-submit')).toBeEnabled());
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('wallet-form-submit'));
+
+    await waitFor(() => expect(putCount).toBe(2));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const posts = calls.filter(
+      (c) => c.method === 'POST' && c.path === '/api/me/personal/wallets/add',
+    );
+    expect(posts).toHaveLength(1);
+    const lastPut = calls.filter((c) => c.method === 'PUT').at(-1);
+    expect(lastPut?.body).toMatchObject({ fundWalletId: 'w-new' });
+  });
+
+  it('switching an edited saving wallet from loan goal to amount goal unlinks its loans', async () => {
+    const user = userEvent.setup();
+    const wallet = savingWallet();
+    const { calls } = mockApi({
+      'GET /api/me/personal/loans': {
+        loans: [loan({ id: 'loan-a', name: 'HĐ chính', fundWalletId: 'w-save' })],
+      },
+      'PATCH /api/me/personal/wallets/w-save': () => Response.json({ wallet }),
+      'PUT /api/me/personal/loans/loan-a': () =>
+        Response.json({ loan: { ...loan({ id: 'loan-a' }), fundWalletId: null } }),
+    });
+
+    renderAt(<WalletForm open onClose={() => {}} wallet={wallet} />);
+
+    expect(screen.getByTestId('wallet-form-goal-loan')).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByTestId('wallet-form-goal-loan-loan-a');
+
+    await user.click(screen.getByTestId('wallet-form-goal-target'));
+    await user.type(screen.getByTestId('wallet-form-goal-amount-input'), '50000000');
+    await user.type(screen.getByTestId('wallet-form-goal-date'), '2027-12-31');
+    await user.click(screen.getByTestId('wallet-form-submit'));
+
+    await waitFor(() => {
+      const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/me/personal/loans/loan-a');
+      expect(put?.body).toMatchObject({ fundWalletId: null, name: 'HĐ chính' });
+    });
+    const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/api/me/personal/wallets/w-save');
+    expect(patch?.body).toMatchObject({
+      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
+    });
+  });
+
   it('editing a saving wallet keeps its amount goal', async () => {
     const user = userEvent.setup();
     const wallet = savingWallet({
