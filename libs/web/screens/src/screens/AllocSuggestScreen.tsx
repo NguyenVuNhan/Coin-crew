@@ -940,12 +940,12 @@ export function AllocSuggestScreen(): JSX.Element {
                           (summaryItem.kind === 'interest' || summaryItem.kind === 'principal')
                             ? summaryItem
                             : null;
-                        const rowTitle =
-                          isLoanInt || isLoanPrin
-                            ? t(isLoanInt ? 'alloc.confirmRowInterest' : 'alloc.confirmRowPrincipal', {
-                                loan:
-                                  loanSummaryItem?.loanName ?? t('alloc.loanSummary.unknownLoan'),
-                              })
+                        const loanName =
+                          loanSummaryItem?.loanName ?? t('alloc.loanSummary.unknownLoan');
+                        const rowTitle = isLoanInt
+                          ? t('alloc.rowInterestTitle')
+                          : isLoanPrin
+                            ? t('alloc.rowPrincipalTitle')
                             : walletName;
                         const shortAmt = loanSummaryItem?.short ?? 0;
 
@@ -965,28 +965,26 @@ export function AllocSuggestScreen(): JSX.Element {
                               <div className="text-sm font-semibold text-foreground truncate">
                                 {rowTitle}
                               </div>
-                              <div className="text-xs text-muted-foreground tabular-nums">
-                                {isLoanInt || isLoanPrin ? (
-                                  <>
-                                    <span>{`→ ${walletName}`}</span>
-                                    {shortAmt > 0 ? (
-                                      <span className="font-semibold text-warning">
-                                        {' '}
-                                        {t('alloc.loanSummary.shortSuffix', {
-                                          amount: formatMoney(shortAmt, 'VND'),
-                                        })}
-                                      </span>
-                                    ) : line.reason === 'short' ? (
-                                      <span className="font-semibold text-warning">
-                                        {' · '}
-                                        {reasonText(line, displaySuggestion.billsWindowEnd, t)}
-                                      </span>
-                                    ) : null}
-                                  </>
-                                ) : (
-                                  reasonText(line, displaySuggestion.billsWindowEnd, t)
-                                )}
-                              </div>
+                              {isLoanInt || isLoanPrin ? (
+                                <div className="flex flex-col text-xs text-muted-foreground tabular-nums">
+                                  <span className="truncate">{`${loanName} → ${walletName}`}</span>
+                                  {shortAmt > 0 ? (
+                                    <span className="font-semibold text-warning">
+                                      {t('alloc.loanSummary.shortSuffix', {
+                                        amount: formatMoney(shortAmt, 'VND'),
+                                      })}
+                                    </span>
+                                  ) : line.reason === 'short' ? (
+                                    <span className="font-semibold text-warning">
+                                      {reasonText(line, displaySuggestion.billsWindowEnd, t)}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ) : (
+                                <div className="text-xs text-muted-foreground tabular-nums">
+                                  {reasonText(line, displaySuggestion.billsWindowEnd, t)}
+                                </div>
+                              )}
                             </div>
                             <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap shrink-0">
                               {formatMoney(line.amount, 'VND')}

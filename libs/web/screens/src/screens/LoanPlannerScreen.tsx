@@ -14,7 +14,9 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { todayLocal } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { daysUntil } from '../components/SavingGoalCard';
 import { Screen } from '../components/Screen';
 import { formatLoanMonthYear } from '../components/loans/LoansSection';
 import {
@@ -209,6 +211,24 @@ export function LoanPlannerScreen(): JSX.Element {
 
               const { planLine, result } = loan;
               const lm = result?.loans[0] ?? null;
+              const fundWalletName =
+                (loan.fundWalletId ? walletById.get(loan.fundWalletId)?.name : null) ??
+                t('loans.houseFund');
+              const firstBill = result?.bills[0] ?? null;
+              const firstBillCovered = Boolean(
+                firstBill &&
+                  (loan.saved >= firstBill.estimate || (lm && lm.forDate !== firstBill.date)),
+              );
+              const nextBillDate =
+                firstBill && lm
+                  ? lm.forDate !== firstBill.date
+                    ? lm.forDate
+                    : (result?.bills[1]?.date ?? lm.forDate)
+                  : null;
+              const showCoveredThenNext = Boolean(
+                firstBillCovered && firstBill && nextBillDate && nextBillDate !== firstBill.date,
+              );
+              const showDepositHint = Boolean(lm && daysUntil(todayLocal(), lm.forDate) >= 30);
 
               const perPaydayText =
                 planLine.mode === 'fixed'
@@ -289,16 +309,25 @@ export function LoanPlannerScreen(): JSX.Element {
                   {/* End date + contract summary rows */}
                   {result && (
                     <div className="divide-y divide-border border-t border-border text-sm">
-                      <div className="flex items-baseline justify-between gap-2 py-2.5">
-                        <span className="text-muted-foreground">
-                          {t('loans.planner.projectedEnd')}
-                        </span>
-                        <span
-                          data-testid={`planner-projected-end-${loan.id}`}
-                          className="font-semibold text-foreground tabular-nums"
-                        >
-                          {result.endDate ? formatLoanMonthYear(result.endDate) : '—'}
-                        </span>
+                      <div className="py-2.5 flex flex-col gap-0.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-muted-foreground">
+                            {t('loans.planner.projectedEnd')}
+                          </span>
+                          <span
+                            data-testid={`planner-projected-end-${loan.id}`}
+                            className="font-semibold text-foreground tabular-nums"
+                          >
+                            {result.endDate ? formatLoanMonthYear(result.endDate) : '—'}
+                          </span>
+                        </div>
+                        {result.endDate && (
+                          <p className="m-0 text-xs text-subtle-foreground tabular-nums">
+                            {t('loans.planner.projectedEndSub', {
+                              rate: formatLoanRatePct(loan.rateMicro, lang),
+                            })}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-baseline justify-between gap-2 py-2.5">
@@ -319,7 +348,7 @@ export function LoanPlannerScreen(): JSX.Element {
                         </span>
                         <span
                           className="text-foreground tabular-nums text-right"
-                          aria-label={`${formatMoney(result.totalInterest, 'VND')} (${formatMoney(result.contractTotalInterest, 'VND')})`}
+                          aria-label={`${formatMoney(result.totalInterest, 'VND')} ${t('loans.planner.contractInterestSub', { amount: formatMoney(result.contractTotalInterest, 'VND') })}`}
                         >
                           {formatCompactVnd(result.totalInterest, lang)}{' '}
                           <span className="text-xs text-subtle-foreground">
@@ -335,7 +364,26 @@ export function LoanPlannerScreen(): JSX.Element {
                   {/* Per-payday saving, principal & deposit hint */}
                   {lm && (
                     <div className="flex flex-col gap-2">
-                      <div className="flex items-baseline justify-between gap-3 text-sm pt-2 border-t border-border">
+                      {loan.fundWalletId && (
+                        <div
+                          data-testid={`planner-saved-now-${loan.id}`}
+                          className="flex items-baseline justify-between gap-3 text-sm pt-2 border-t border-border"
+                        >
+                          <Link
+                            to={`/wallets/${encodeURIComponent(loan.fundWalletId)}`}
+                            className="text-primary font-medium no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                          >
+                            {t('loans.planner.savedNow', { wallet: fundWalletName })}
+                          </Link>
+                          <span className="font-semibold text-foreground tabular-nums shrink-0">
+                            {formatMoney(loan.saved, 'VND')}
+                          </span>
+                        </div>
+                      )}
+
+                      <div
+                        className={`flex items-baseline justify-between gap-3 text-sm${loan.fundWalletId ? '' : ' pt-2 border-t border-border'}`}
+                      >
                         <span className="font-semibold text-foreground">
                           {t('loans.planner.saveInterest')}
                         </span>
@@ -359,19 +407,37 @@ export function LoanPlannerScreen(): JSX.Element {
                         </span>
                       </div>
 
-                      <div className="rounded-xl bg-secondary text-secondary-foreground px-3 py-2.5 text-xs leading-relaxed tabular-nums">
-                        {t('loans.planner.depositHint', {
-                          date: formatFullDate(lm.forDate),
-                          example: formatFullDate(lm.depositBefore),
-                        })}
-                      </div>
+                      {(showCoveredThenNext || showDepositHint) && (
+                        <div className="rounded-xl bg-secondary text-secondary-foreground px-3 py-2.5 text-xs leading-relaxed tabular-nums flex flex-col gap-1">
+                          {showCoveredThenNext && firstBill && nextBillDate && (
+                            <p
+                              data-testid={`planner-covered-next-${loan.id}`}
+                              className="m-0 font-medium"
+                            >
+                              {t('loans.planner.coveredThenNext', {
+                                covered: formatFullDate(firstBill.date),
+                                wallet: fundWalletName,
+                                next: formatFullDate(nextBillDate),
+                              })}
+                            </p>
+                          )}
+                          {showDepositHint && (
+                            <p className="m-0">
+                              {t('loans.planner.depositHint', {
+                                date: formatFullDate(lm.forDate),
+                                example: formatFullDate(lm.depositBefore),
+                              })}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {loan.fundWalletId && (
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="ghost"
                       block
                       data-testid={`planner-record-saved-${loan.id}`}
                       disabled={!walletById.has(loan.fundWalletId)}
@@ -397,8 +463,11 @@ export function LoanPlannerScreen(): JSX.Element {
                             className="flex items-baseline justify-between gap-3 py-2 text-sm last:pb-0"
                           >
                             <div className="min-w-0">
-                              <div className="font-semibold text-foreground tabular-nums">
-                                {formatFullDate(bill.date)}
+                              <div className="flex items-center gap-2 font-semibold text-foreground tabular-nums">
+                                <span>{formatFullDate(bill.date)}</span>
+                                {idx === 0 && firstBillCovered && (
+                                  <Pill tone="success">{t('loans.planner.billReached')}</Pill>
+                                )}
                               </div>
                               <div className="text-xs text-subtle-foreground">
                                 {idx === 0
@@ -413,14 +482,6 @@ export function LoanPlannerScreen(): JSX.Element {
                         ))}
                       </div>
                     </div>
-                  )}
-
-                  {result?.endDate && (
-                    <p className="m-0 text-xs text-subtle-foreground tabular-nums">
-                      {t('loans.planner.projectedEndSub', {
-                        rate: formatLoanRatePct(loan.rateMicro, lang),
-                      })}
-                    </p>
                   )}
                 </section>
               );

@@ -138,7 +138,7 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.clear(startInput);
   await user.type(startInput, '2026-01-15');
   await user.type(screen.getByTestId('loan-form-end-date'), '2036-01-15');
-  await user.type(screen.getByLabelText('Ngày trả lãi hằng tháng (1–31)'), '15');
+  await user.type(screen.getByLabelText('Ngày trả lãi'), '15');
   await user.type(screen.getByTestId('loan-form-rate-a'), '7.0');
   await user.type(screen.getByTestId('loan-form-rate-b'), '2.5');
 }

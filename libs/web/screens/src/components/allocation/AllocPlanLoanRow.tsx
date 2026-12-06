@@ -61,10 +61,10 @@ export function AllocPlanLoanRow({
       : projectedEnd
         ? t('alloc.loanLineMeta', { end: formatLoanMonthYear(projectedEnd) })
         : t('alloc.loanLineMetaNone');
-  const meta =
+  const minPrincipalLine =
     minPrincipalPerYear > 0
-      ? `${baseMeta} · ${t('alloc.loanMinPrincipal', { amount: formatMoney(minPrincipalPerYear, 'VND') })}`
-      : baseMeta;
+      ? t('alloc.loanMinPrincipal', { amount: formatMoney(minPrincipalPerYear, 'VND') })
+      : null;
 
   const removeButton = (
     <button
@@ -91,7 +91,7 @@ export function AllocPlanLoanRow({
           </span>
           <div className="flex-1 min-w-0 flex flex-col justify-center">
             <span className="font-semibold text-sm text-foreground truncate">{displayName}</span>
-            <span className="text-xs text-muted-foreground truncate">{meta}</span>
+            <span className="text-xs text-muted-foreground truncate">{baseMeta}</span>
           </div>
           {removeButton}
         </div>
@@ -117,6 +117,14 @@ export function AllocPlanLoanRow({
             </span>
           </div>
         </div>
+        {minPrincipalLine && (
+          <div
+            data-testid={`alloc-plan-loan-min-${loanId}`}
+            className="pl-12 text-xs text-muted-foreground tabular-nums"
+          >
+            {minPrincipalLine}
+          </div>
+        )}
       </div>
     );
   }
@@ -124,30 +132,40 @@ export function AllocPlanLoanRow({
   return (
     <div
       data-testid={`alloc-plan-loan-${loanId}`}
-      className="flex items-center gap-3 px-4 py-2.5 min-h-14"
+      className="flex flex-col gap-1 px-4 py-2.5"
     >
-      <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
-        <Icon name="house" size={18} />
-      </span>
-      <div className="flex-1 min-w-0 flex flex-col justify-center">
-        <span className="font-semibold text-sm text-foreground truncate">{displayName}</span>
-        <span className="text-xs text-muted-foreground truncate">{meta}</span>
+      <div className="flex items-center gap-3 min-h-11">
+        <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
+          <Icon name="house" size={18} />
+        </span>
+        <div className="flex-1 min-w-0 flex flex-col justify-center">
+          <span className="font-semibold text-sm text-foreground truncate">{displayName}</span>
+          <span className="text-xs text-muted-foreground truncate">{baseMeta}</span>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <Input
+            ref={inputRef}
+            data-testid={`alloc-plan-loan-pct-${loanId}`}
+            type="text"
+            inputMode="decimal"
+            aria-label={displayName}
+            placeholder="0"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-20 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
+          />
+          <span className="text-sm text-muted-foreground">%</span>
+          {removeButton}
+        </div>
       </div>
-      <div className="flex items-center gap-1 shrink-0">
-        <Input
-          ref={inputRef}
-          data-testid={`alloc-plan-loan-pct-${loanId}`}
-          type="text"
-          inputMode="decimal"
-          aria-label={displayName}
-          placeholder="0"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-20 min-h-11 rounded-xl text-base font-semibold tabular-nums text-right px-3"
-        />
-        <span className="text-sm text-muted-foreground">%</span>
-        {removeButton}
-      </div>
+      {minPrincipalLine && (
+        <div
+          data-testid={`alloc-plan-loan-min-${loanId}`}
+          className="pl-12 text-xs text-muted-foreground tabular-nums"
+        >
+          {minPrincipalLine}
+        </div>
+      )}
     </div>
   );
 }

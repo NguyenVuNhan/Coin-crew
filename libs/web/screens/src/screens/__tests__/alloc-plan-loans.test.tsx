@@ -506,7 +506,9 @@ describe('AllocPlansScreen loan lines', () => {
     renderVi('/allocation/plans');
 
     const house = await screen.findByTestId('alloc-plan-loan-loan-house');
-    expect(house).toHaveTextContent('tối thiểu gốc 120.000.000₫/năm');
-    expect(screen.getByTestId('alloc-plan-loan-loan-car')).not.toHaveTextContent('tối thiểu gốc');
+    const minLine = within(house).getByTestId('alloc-plan-loan-min-loan-house');
+    expect(minLine).toHaveTextContent('Gốc tối thiểu 120.000.000₫/năm');
+    expect(minLine.className).not.toContain('truncate');
+    expect(screen.getByTestId('alloc-plan-loan-loan-car')).not.toHaveTextContent('Gốc tối thiểu');
   });
 });

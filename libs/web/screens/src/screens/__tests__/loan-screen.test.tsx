@@ -375,10 +375,10 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     });
 
     const planRow = screen.getByTestId('loan-plan-row');
-    expect(planRow).toHaveTextContent('35.000.000₫/tháng · xong 05/2036');
+    expect(planRow).toHaveTextContent('35.000.000₫/kỳ · xong 05/2036');
 
     expect(screen.getByTestId('loan-upcoming')).toBeInTheDocument();
-    expect(await screen.findByTestId('loan-cover-status')).toHaveTextContent('Đủ');
+    expect(await screen.findByTestId('loan-cover-status')).toHaveTextContent('Đủ dự phòng');
   });
 
   it('loan page planner row shows Chưa đặt when planner is unset', async () => {
@@ -413,7 +413,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     renderVi('/loans/loan-main');
 
     const pill = await screen.findByTestId('loan-cover-status');
-    expect(pill).toHaveTextContent('Thiếu 3.400.000₫');
+    expect(pill).toHaveTextContent('Thiếu dự phòng 3.400.000₫');
     expect(pill.className).toContain('fsl-pill--warning');
   });
 
@@ -877,7 +877,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     await user.type(startInput, '2026-01-15');
     await user.type(screen.getByTestId('loan-form-end-date'), '2036-01-15');
 
-    const monthlyDayInput = screen.getByLabelText('Ngày trả lãi hằng tháng (1–31)');
+    const monthlyDayInput = screen.getByLabelText('Ngày trả lãi');
     await user.type(monthlyDayInput, '15');
 
     await user.type(screen.getByTestId('loan-form-rate-a'), '7.0');
@@ -971,5 +971,36 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(createPayloads[0]).toMatchObject({
       interest: { kind: 'yearly', mmdd: '12-25', every: 2 },
     });
+  });
+
+  it('loan-next-bill labels saved/needed numbers, names progressbar, and points to the next bill when covered', async () => {
+    setupLoanDetailMocks({
+      planner: {
+        ...defaultPlanner,
+        loans: [
+          {
+            ...defaultPlanner.loans[0]!,
+            saved: 310_000_000,
+            result: {
+              ...defaultPlanner.loans[0]!.result!,
+              bills: [
+                { loanId: 'loan-main', date: '2026-12-25', estimate: 251_151_370 },
+                { loanId: 'loan-main', date: '2027-12-25', estimate: 220_000_000 },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    renderVi('/loans/loan-main');
+
+    const billCard = await screen.findByTestId('loan-next-bill');
+    expect(billCard).toHaveTextContent('Đã có 310.000.000₫ / cần 251.151.370₫');
+    expect(within(billCard).getByTestId('loan-next-bill-after')).toHaveTextContent(
+      'Đã đủ. Tiền để dành tiếp theo cho kỳ 25/12/2027.',
+    );
+    const bar = within(billCard).getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-label', 'Lãi phải trả 25/12/2026');
+    expect(bar).toHaveAttribute('aria-valuetext', 'Đã có 310.000.000₫ / cần 251.151.370₫');
   });
 });

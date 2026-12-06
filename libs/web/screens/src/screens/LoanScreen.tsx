@@ -116,6 +116,13 @@ export function LoanScreen(): JSX.Element {
         ? fund.have
         : null;
   const billReached = Boolean(ownNextBill && billSaved !== null && billSaved >= ownNextBill.amount);
+  const nextAfterCoveredDate =
+    billReached && ownNextBill
+      ? (plannerResult?.bills.find((b) => b.date > ownNextBill.date)?.date ??
+          (plannerResult?.loans[0]?.forDate && plannerResult.loans[0].forDate > ownNextBill.date
+            ? plannerResult.loans[0].forDate
+            : null))
+      : null;
   const hasPlannerSetting = Boolean(
     loanPlanEntry?.planLine && plannerResult && plannerResult.monthlyAmount > 0,
   );
@@ -214,10 +221,14 @@ export function LoanScreen(): JSX.Element {
                   data-testid="loan-end-lump"
                   className="text-xs text-muted-foreground tabular-nums"
                 >
-                  {t('loans.endLumpMeta', {
-                    date: formatLoanDayMonthSmart(loan.endLump.date),
-                    amount: formatMoney(loan.endLump.amount, 'VND'),
-                  })}
+                  {plannerResult?.endDate && plannerResult.endDate < loan.endLump.date
+                    ? t('loans.endLumpContractMeta', {
+                        date: formatLoanDayMonthSmart(loan.endLump.date),
+                      })
+                    : t('loans.endLumpMeta', {
+                        date: formatLoanDayMonthSmart(loan.endLump.date),
+                        amount: formatMoney(loan.endLump.amount, 'VND'),
+                      })}
                 </div>
               )}
             </>
@@ -263,26 +274,55 @@ export function LoanScreen(): JSX.Element {
         )}
 
         {/* Next interest bill against this loan's saved share (spec §18.4) */}
-        {ownNextBill && billSaved !== null && (
-          <section
-            data-testid="loan-next-bill"
-            className="rounded-xl bg-card p-4 flex flex-col gap-2.5"
-          >
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="m-0 text-sm font-semibold text-foreground tabular-nums">
-                {t('loans.planner.nextBillLabel', { date: formatFullDate(ownNextBill.date) })}
-              </h2>
-              {billReached && <Pill tone="success">{t('loans.planner.billReached')}</Pill>}
-            </div>
-            <GoalProgress pct={percent(billSaved, ownNextBill.amount)} reached={billReached} />
-            <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
-              <span className="font-semibold text-foreground">{formatMoney(billSaved, 'VND')}</span>
-              <span className="text-muted-foreground">
-                {formatMoney(ownNextBill.amount, 'VND')}
-              </span>
-            </div>
-          </section>
-        )}
+        {ownNextBill && billSaved !== null && (() => {
+          const billLabel = t('loans.planner.nextBillLabel', {
+            date: formatFullDate(ownNextBill.date),
+          });
+          const savedText = formatMoney(billSaved, 'VND');
+          const billText = formatMoney(ownNextBill.amount, 'VND');
+          const savedOfText = t('loans.planner.billSavedOf', {
+            saved: savedText,
+            bill: billText,
+          });
+          const [savedBefore, savedAfter] = t('loans.planner.billSavedOf', {
+            saved: '__SAVED__',
+            bill: billText,
+          }).split('__SAVED__');
+          return (
+            <section
+              data-testid="loan-next-bill"
+              className="rounded-xl bg-card p-4 flex flex-col gap-2.5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="m-0 text-sm font-semibold text-foreground tabular-nums">
+                  {billLabel}
+                </h2>
+                {billReached && <Pill tone="success">{t('loans.planner.billReached')}</Pill>}
+              </div>
+              <GoalProgress
+                pct={percent(billSaved, ownNextBill.amount)}
+                reached={billReached}
+                label={billLabel}
+                valueText={savedOfText}
+              />
+              <p className="m-0 text-sm text-muted-foreground tabular-nums">
+                {savedBefore}
+                <span className="font-semibold text-foreground">{savedText}</span>
+                {savedAfter}
+              </p>
+              {billReached && nextAfterCoveredDate && (
+                <p
+                  data-testid="loan-next-bill-after"
+                  className="m-0 text-xs text-muted-foreground tabular-nums"
+                >
+                  {t('loans.planner.billReachedNext', {
+                    next: formatFullDate(nextAfterCoveredDate),
+                  })}
+                </p>
+              )}
+            </section>
+          );
+        })()}
 
         {/* Sắp tới */}
         {!loan.state.paidOff && loan.upcoming.length > 0 && (
@@ -306,7 +346,7 @@ export function LoanScreen(): JSX.Element {
                         {t('loans.upcomingInterest', { date: formattedDate })}
                       </div>
                       <div className="text-xs text-muted-foreground leading-snug">
-                        {t('loans.upcomingInterestMeta', { date: formattedDate })}
+                        {t('loans.upcomingInterestMeta')}
                       </div>
                     </div>
                     <Amount
@@ -318,6 +358,7 @@ export function LoanScreen(): JSX.Element {
                     <Button
                       variant="secondary"
                       href={`${entryBase}&part=interest`}
+                      aria-label={t('loans.recordInterestFor', { date: formattedDate })}
                       className="min-h-11 px-3 text-xs gap-1 shrink-0"
                     >
                       <Icon name="plus" size={14} />

@@ -303,12 +303,15 @@ describe('WalletScreen — saving goal card', () => {
     await waitFor(() =>
       expect(card).toHaveTextContent('Interest due 15/03/2027: 72.000.000₫'),
     );
-    expect(within(card).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '27');
+    const bar = within(card).getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuenow', '27');
+    expect(bar).toHaveAttribute('aria-label', 'Interest due 15/03/2027: 72.000.000₫');
+    expect(bar).toHaveAttribute('aria-valuetext', 'Saved 20.000.000₫ of 72.000.000₫');
     expect(within(card).getByTestId('wallet-goal-deposit')).toHaveTextContent('15/03/2027');
-    expect(within(card).getByTestId('wallet-goal-cover')).toHaveTextContent('Short 280.000.000₫');
+    expect(within(card).getByTestId('wallet-goal-cover')).toHaveTextContent('Buffer short 280.000.000₫');
   });
 
-  it('loan goal over the bill shows Goal reached and cover Covered', async () => {
+  it('loan goal over the bill shows Goal reached, covered note without deposit hint, and Buffer OK', async () => {
     const fund: ContractLoanFundView = {
       coverMonths: 12,
       stressMicro: 20_000,
@@ -328,7 +331,35 @@ describe('WalletScreen — saving goal card', () => {
     await waitFor(() =>
       expect(within(card).getByTestId('wallet-goal-reached')).toHaveTextContent('Goal reached'),
     );
-    expect(within(card).getByTestId('wallet-goal-cover')).toHaveTextContent('Covered');
+    expect(within(card).getByTestId('wallet-goal-covered')).toHaveTextContent(
+      'Covered. Keep it in this wallet until 15/03/2027.',
+    );
+    expect(within(card).queryByTestId('wallet-goal-deposit')).not.toBeInTheDocument();
+    expect(within(card).getByTestId('wallet-goal-cover')).toHaveTextContent('Buffer OK');
+  });
+
+  it('loan goal hides deposit hint when fewer than 30 days remain to the bill', async () => {
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 10);
+    const soonYmd = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+    const fund: ContractLoanFundView = {
+      coverMonths: 12,
+      stressMicro: 20_000,
+      cover: 300_000_000,
+      target: 300_000_000,
+      have: 20_000_000,
+      nextBill: { date: soonYmd, amount: 72_000_000, depositBefore: soonYmd },
+    };
+    renderWallet(savingWallet(), {
+      'GET /api/me/personal/loans': {
+        loans: [loan({ id: 'loan-a', fundWalletId: 'w-save' })],
+      },
+      'GET /api/me/personal/loans/funds/w-save': fund,
+    });
+
+    const card = await screen.findByTestId('wallet-goal-card');
+    await waitFor(() => expect(within(card).getByTestId('wallet-goal-cover')).toBeInTheDocument());
+    expect(within(card).queryByTestId('wallet-goal-deposit')).not.toBeInTheDocument();
   });
 
   it('everyday wallets show no goal card', async () => {

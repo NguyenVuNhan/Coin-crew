@@ -390,7 +390,7 @@ export function LoanFormScreen(): JSX.Element {
             </div>
           )}
           {intervalKind === 'monthly' && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 items-end">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="loan-monthly-day" className="text-xs text-muted-foreground">
                   {t('loans.formInterestDay')}
@@ -400,7 +400,7 @@ export function LoanFormScreen(): JSX.Element {
                   type="number"
                   min={1}
                   max={31}
-                  placeholder="25"
+                  placeholder="1–31"
                   value={monthlyDay}
                   onChange={(e) => setMonthlyDay(e.target.value)}
                   className="text-base min-h-11 rounded-xl tabular-nums"
@@ -428,7 +428,7 @@ export function LoanFormScreen(): JSX.Element {
           )}
           {intervalKind === 'yearly' && (
             <div className="flex flex-col gap-1">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 items-end">
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="loan-yearly-mmdd" className="text-xs text-muted-foreground">
                     {t('loans.formInterestYearly')}
@@ -615,8 +615,9 @@ export function LoanFormScreen(): JSX.Element {
           <button
             type="button"
             aria-expanded={advancedOpen}
+            aria-controls="loan-advanced-panel"
             onClick={() => setAdvancedOpen((v) => !v)}
-            className="flex items-center justify-between gap-3 w-full px-4 py-3 min-h-14 text-left bg-transparent border-0 hover:bg-accent cursor-pointer transition-colors"
+            className="flex items-center justify-between gap-3 w-full px-4 py-3 min-h-14 text-left bg-transparent border-0 hover:bg-accent cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-sm text-foreground">
@@ -633,7 +634,7 @@ export function LoanFormScreen(): JSX.Element {
         </div>
 
         {advancedOpen && (
-          <div className="rounded-xl bg-card p-4 flex flex-col gap-4">
+          <div id="loan-advanced-panel" className="rounded-xl bg-card p-4 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="loan-grace-end">{t('loans.formGraceEnd')}</Label>
               <Input

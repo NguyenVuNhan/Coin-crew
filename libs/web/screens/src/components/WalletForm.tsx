@@ -109,7 +109,7 @@ export interface WalletFormProps {
   onCreated?: (walletId: string) => void;
 }
 
-/** A wallet with entries may switch between everyday and saving (same balance logic); never to or from investment (#123 §18). */
+/** A wallet with entries may switch between everyday and saving (same balance logic); never to or from investment (issue 123 §18). */
 function canSwitchLockedKind(current: string | undefined, next: string): boolean {
   if (current === undefined || current === next) return false;
   return (current === 'everyday' || current === 'saving') && (next === 'everyday' || next === 'saving');
@@ -421,8 +421,13 @@ export function WalletForm({
       },
       {
         onSuccess: (res) => {
-          setCreatedWalletId(res.wallet.id);
-          void finishCreate(res.wallet.id);
+          const newId = res?.wallet?.id;
+          if (!newId) {
+            onClose();
+            return;
+          }
+          setCreatedWalletId(newId);
+          void finishCreate(newId);
         },
       },
     );
@@ -759,10 +764,10 @@ export function WalletForm({
                       {ownLoans.map((l) => {
                         const checked = pickedIds.includes(l.id);
                         return (
-                          <label
+                          <Label
                             key={l.id}
                             data-testid={`wallet-form-goal-loan-${l.id}`}
-                            className="flex min-h-11 items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-muted"
+                            className="flex min-h-11 items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-muted font-normal"
                           >
                             <Checkbox
                               checked={checked}
@@ -778,7 +783,7 @@ export function WalletForm({
                                 </span>
                               )}
                             </span>
-                          </label>
+                          </Label>
                         );
                       })}
                     </div>

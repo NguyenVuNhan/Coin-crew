@@ -380,7 +380,9 @@ describe('AllocSuggestScreen loanSummary', () => {
     );
     expect(items[1]).not.toHaveTextContent('→ gửi kỳ hạn đáo hạn trước');
     expect(items[2]).toHaveTextContent('Có thể phân bổ 15.100.000₫ trả gốc Techcombank – HĐ chính');
-    expect(items[3]).toHaveTextContent('Quỹ nhà đã đủ 12 tháng lãi (lãi +2%) · không cần thêm');
+    expect(items[3]).toHaveTextContent(
+      'Quỹ nhà đã đủ phần dự phòng 12 tháng lãi (lãi +2%) · không cần bổ sung dự phòng',
+    );
     expect(items[4]).toHaveTextContent('Có thể phân bổ 23.400.000₫ vào tài sản');
 
     await waitFor(() => {
@@ -480,7 +482,7 @@ describe('AllocSuggestScreen loanSummary', () => {
     expect(items).toHaveLength(3);
 
     const warningLink = within(items[1]!).getByRole('link', {
-      name: 'Chưa chọn quỹ cho khoản vay này — chọn ở trang khoản vay',
+      name: 'Chưa chọn ví tiết kiệm cho khoản vay này — chọn ở trang khoản vay',
     });
     expect(warningLink).toHaveAttribute('href', '/loans/loan-main');
     expect(card).not.toHaveTextContent('để dành lãi');
@@ -559,17 +561,19 @@ describe('AllocSuggestScreen loanSummary', () => {
     renderVi('/allocation/suggest');
 
     const card = await screen.findByTestId('alloc-loan-summary');
-    expect(card).toHaveTextContent('Quỹ dự phòng riêng đã đủ 12 tháng lãi (lãi +2%) · không cần thêm');
+    expect(card).toHaveTextContent(
+      'Quỹ dự phòng riêng đã đủ phần dự phòng 12 tháng lãi (lãi +2%) · không cần bổ sung dự phòng',
+    );
     expect(card).not.toHaveTextContent('Quỹ nhà đã đủ');
     expect(card).not.toHaveTextContent('vào tài sản');
 
     const intLine = screen.getByTestId('alloc-line-fixed:loan-int:loan-main');
-    expect(intLine).toHaveTextContent('Lãi · Techcombank – HĐ chính');
-    expect(intLine).toHaveTextContent('→ Quỹ nhà');
+    expect(intLine).toHaveTextContent('Để dành lãi');
+    expect(intLine).toHaveTextContent('Techcombank – HĐ chính → Quỹ nhà');
 
     const prinLine = screen.getByTestId('alloc-line-fixed:loan-prin:loan-main');
-    expect(prinLine).toHaveTextContent('Gốc · Techcombank – HĐ chính');
-    expect(prinLine).toHaveTextContent('→ Quỹ nhà');
+    expect(prinLine).toHaveTextContent('Trả gốc');
+    expect(prinLine).toHaveTextContent('Techcombank – HĐ chính → Quỹ nhà');
   });
 });
 

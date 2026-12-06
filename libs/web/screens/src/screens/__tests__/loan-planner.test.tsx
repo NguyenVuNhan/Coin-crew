@@ -398,4 +398,46 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     expect(patches[0]).toEqual({ startAmount: 26_000_000, startDate: '2026-01-01' });
     await waitFor(() => expect(screen.queryByTestId('planner-saved-before-sheet')).toBeNull());
   });
+
+  it('shows covered-bill message, saved-now wallet link, and Đã đủ pill when first bill is covered', async () => {
+    const baseLoan = makeInPlanLoan({ saved: 310_000_000 });
+    const coveredLoan = {
+      ...baseLoan,
+      result: {
+        ...baseLoan.result!,
+        loans: [
+          {
+            ...baseLoan.result!.loans[0]!,
+            forDate: '2027-12-25',
+            depositBefore: '2027-12-20',
+          },
+        ],
+        bills: [
+          { loanId: 'loan-main', date: '2026-12-25', estimate: 251_151_370 },
+          { loanId: 'loan-main', date: '2027-12-25', estimate: 220_000_000 },
+        ],
+      },
+    };
+    const response = makePlannerResponse([coveredLoan]);
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets: [houseWallet] }),
+    });
+
+    renderVi('/loans/plans');
+
+    const card = await screen.findByTestId('planner-loan-card-loan-main');
+    const savedNow = within(card).getByTestId('planner-saved-now-loan-main');
+    expect(savedNow).toHaveTextContent('Đang có trong Tiết kiệm nhà');
+    expect(savedNow).toHaveTextContent('310.000.000₫');
+    expect(within(savedNow).getByRole('link')).toHaveAttribute('href', '/wallets/w-house');
+
+    expect(within(card).getByTestId('planner-covered-next-loan-main')).toHaveTextContent(
+      'Kỳ lãi 25/12/2026 đã đủ trong Tiết kiệm nhà. Số để dành mỗi kỳ từ nay là cho kỳ 25/12/2027.',
+    );
+
+    const bills = within(card).getByTestId('planner-upcoming-bills-loan-main');
+    expect(bills).toHaveTextContent('Đã đủ');
+  });
 });
