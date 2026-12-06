@@ -5,11 +5,13 @@ import {
   formatMoney,
   planLoanMonthly,
   vnDate,
+  type AlreadySaved,
   type ContractLoanBase,
   type ContractLoanPlannerInput,
+  type ContractLoanPlannerLoanView,
   type ContractLoanPlannerResponse,
+  type CountedSavingTransfer,
   type PlannerLoan,
-  type PlannerSetting,
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
@@ -48,7 +50,7 @@ const nextYear = String(Number(today.slice(0, 4)) + 1);
 
 const mainLoanBase: ContractLoanBase = {
   id: 'loan-main',
-  name: 'Techcombank – HĐ chính',
+  name: 'Vay mua nhà',
   lender: 'Techcombank',
   principal: 2_800_000_000,
   startDate: '2024-03-15',
@@ -70,7 +72,8 @@ const mainLoanBase: ContractLoanBase = {
     principalLeft: 2_600_000_000,
     interestAccrued: 180_000_000,
     interestOverdue: 0,
-    lastInterestDate: `${today.slice(0, 4)}-12-25` <= today ? `${today.slice(0, 4)}-12-25` : '2025-12-25',
+    lastInterestDate:
+      `${today.slice(0, 4)}-12-25` <= today ? `${today.slice(0, 4)}-12-25` : '2025-12-25',
     nextInterestDate: `${nextYear}-12-25`,
     nextInterestEstimate: 247_000_000,
     figureDiff: null,
@@ -80,10 +83,7 @@ const mainLoanBase: ContractLoanBase = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-function toPlannerLoan(
-  loan: ContractLoanBase,
-  alreadySaved: Record<string, { amount: number; forDate: string }> = {},
-): PlannerLoan {
+function toPlannerLoan(loan: ContractLoanBase, saved: AlreadySaved | null): PlannerLoan {
   return {
     id: loan.id,
     name: loan.name,
@@ -102,231 +102,282 @@ function toPlannerLoan(
       minPrepay: loan.minPrepay,
     },
     state: loan.state,
-    alreadySaved: alreadySaved[loan.id] ?? null,
+    alreadySaved: saved,
   };
 }
 
-function makePlannerResponse(opts?: {
-  setting?: PlannerSetting | null;
-  alreadySaved?: Record<string, { amount: number; forDate: string }>;
+function makeInPlanLoan(opts?: {
+  id?: string;
+  name?: string;
+  planName?: string;
+  mode?: 'fixed' | 'percent';
+  amount?: number;
+  bps?: number;
   incomeAmount?: number;
   paydayDay?: number;
-}): ContractLoanPlannerResponse {
-  const setting: PlannerSetting | null =
-    opts?.setting !== undefined ? opts.setting : { mode: 'fixed', amount: 35_000_000, percent: 0 };
-  const alreadySaved = opts?.alreadySaved ?? {};
+  countedTransfers?: CountedSavingTransfer[];
+  typed?: AlreadySaved | null;
+}): ContractLoanPlannerLoanView {
+  const id = opts?.id ?? mainLoanBase.id;
+  const name = opts?.name ?? mainLoanBase.name;
+  const planName = opts?.planName ?? 'Lương tháng';
+  const mode = opts?.mode ?? 'fixed';
   const incomeAmount = opts?.incomeAmount ?? 58_400_000;
   const paydayDay = opts?.paydayDay ?? 26;
+  const amount = mode === 'fixed' ? (opts?.amount ?? 35_000_000) : null;
+  const bps = mode === 'percent' ? (opts?.bps ?? 3000) : null;
+  const perPayday =
+    mode === 'fixed' ? (amount ?? 0) : Math.round((incomeAmount * (bps ?? 0)) / 10_000);
 
-  const result = setting
-    ? planLoanMonthly({
-        loans: [toPlannerLoan(mainLoanBase, alreadySaved)],
-        today,
-        paydayDay,
-        setting,
-        income: incomeAmount,
-      })
-    : null;
+  const transfers = opts?.countedTransfers ?? [];
+  const countedTotal = transfers.reduce((s, tr) => s + tr.amount, 0);
+  const typed = opts?.typed ?? null;
+  const forDate = mainLoanBase.state.nextInterestDate!;
+  const combinedSaved: AlreadySaved | null =
+    countedTotal + (typed?.amount ?? 0) > 0
+      ? { amount: countedTotal + (typed?.amount ?? 0), forDate }
+      : null;
+
+  const baseLoan = { ...mainLoanBase, id, name };
+  const result =
+    perPayday > 0
+      ? planLoanMonthly({
+          loans: [toPlannerLoan(baseLoan, combinedSaved)],
+          today,
+          paydayDay,
+          setting: { mode: 'fixed', amount: perPayday, percent: 0 },
+          income: incomeAmount,
+        })
+      : null;
 
   return {
-    incomeEstimate: { amount: incomeAmount, months: ['2026-09', '2026-10', '2026-11'] },
-    paydayDay,
-    loans: [
-      {
-        id: mainLoanBase.id,
-        name: mainLoanBase.name,
-        rateMicro: 95_000,
-        principalLeft: mainLoanBase.state.principalLeft,
-        planLine: setting
-          ? {
-              planId: 'p-1',
-              planName: 'Kế hoạch chính',
-              mode: setting.mode,
-              amount: setting.mode === 'fixed' ? setting.amount : null,
-              bps: setting.mode === 'percent' ? setting.percent * 100 : null,
-              perPayday:
-                setting.mode === 'fixed'
-                  ? setting.amount
-                  : Math.round((incomeAmount * setting.percent) / 100),
-            }
-          : null,
-        counted: { forDate: mainLoanBase.state.nextInterestDate, total: 0, transfers: [] },
-        typed: alreadySaved[mainLoanBase.id] ?? null,
-        result,
-      },
-    ],
+    id,
+    name,
+    rateMicro: 95_000,
+    principalLeft: baseLoan.state.principalLeft,
+    planLine: {
+      planId: 'p-1',
+      planName,
+      mode,
+      amount,
+      bps,
+      perPayday,
+    },
+    counted: {
+      forDate,
+      total: countedTotal,
+      transfers,
+    },
+    typed,
+    result,
+  };
+}
+
+function makeNotInPlanLoan(opts?: { id?: string; name?: string }): ContractLoanPlannerLoanView {
+  return {
+    id: opts?.id ?? 'loan-car',
+    name: opts?.name ?? 'Vay mua xe',
+    rateMicro: 85_000,
+    principalLeft: 300_000_000,
+    planLine: null,
+    counted: { forDate: `${nextYear}-12-25`, total: 0, transfers: [] },
+    typed: null,
+    result: null,
+  };
+}
+
+function makePlannerResponse(
+  loans: ContractLoanPlannerLoanView[],
+  opts?: { incomeAmount?: number; paydayDay?: number },
+): ContractLoanPlannerResponse {
+  return {
+    incomeEstimate: {
+      amount: opts?.incomeAmount ?? 58_400_000,
+      months: ['2026-09', '2026-10', '2026-11'],
+    },
+    paydayDay: opts?.paydayDay ?? 26,
+    loans,
   };
 }
 
 describe('LoanPlannerScreen (/loans/plans)', () => {
-  it('renders segmented control and amount, with no plan cards or Áp dụng anywhere', async () => {
-    const initial = makePlannerResponse();
+  it('not-in-plan card with link', async () => {
+    const response = makePlannerResponse([makeNotInPlanLoan()]);
     mockApi({
       'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
-      'GET /api/me/personal/loans/planner': () => Response.json(initial),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
     });
 
     renderVi('/loans/plans');
 
-    const modeGroup = await screen.findByRole('radiogroup', { name: /Mỗi tháng dành cho khoản vay/i });
-    expect(within(modeGroup).getByRole('radio', { name: 'Số cố định' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(modeGroup).getByRole('radio', { name: '% thu nhập' })).toHaveAttribute('aria-checked', 'false');
+    const card = await screen.findByTestId('planner-loan-card-loan-car');
+    expect(within(card).getByText('Vay mua xe')).toBeInTheDocument();
+    expect(within(card).getByText('Chưa trong kế hoạch')).toBeInTheDocument();
+    expect(
+      within(card).getByText('Thêm vào “Số cố định” hoặc “Tỷ lệ mong muốn” để bật kế hoạch.'),
+    ).toBeInTheDocument();
 
-    const amountInput = screen.getByTestId('planner-amount-input');
-    expect(amountInput).toHaveValue('35.000.000');
+    const addLink = within(card).getByRole('link', { name: 'Thêm vào kế hoạch phân bổ' });
+    expect(addLink).toHaveAttribute('href', '/allocation/plans');
 
-    expect(screen.queryByText(/Áp dụng/i)).toBeNull();
-    expect(screen.queryByTestId('loan-plans-radiogroup')).toBeNull();
-    expect(screen.queryByText('Thoải mái')).toBeNull();
-    expect(screen.queryByText('Nhanh nhất')).toBeNull();
+    // Old amount card controls are removed
+    expect(screen.queryByTestId('planner-mode-group')).toBeNull();
+    expect(screen.queryByTestId('planner-amount-input')).toBeNull();
+    expect(screen.queryByTestId('planner-percent-input')).toBeNull();
   });
 
-  it('typing 35.000.000 live-computes Để dành lãi, Trả gốc, and an end date, and saves on blur', async () => {
+  it('in-plan card shows per-payday amount and counted breakdown', async () => {
     const user = userEvent.setup();
-    const putPayloads: ContractLoanPlannerInput[] = [];
-    let current = makePlannerResponse({ setting: null });
+    const forDate = mainLoanBase.state.nextInterestDate!;
+    const transfers: CountedSavingTransfer[] = [
+      { plannedItemId: 'pi-1', transactionId: 'tx-1', date: '2026-10-26', amount: 8_000_000 },
+      { plannedItemId: 'pi-2', transactionId: 'tx-2', date: '2026-11-26', amount: 8_000_000 },
+    ];
+    const fixedLoan = makeInPlanLoan({
+      id: 'loan-main',
+      name: 'Vay mua nhà',
+      planName: 'Lương tháng',
+      mode: 'fixed',
+      amount: 35_000_000,
+      countedTransfers: transfers,
+      typed: { amount: 10_000_000, forDate },
+    });
+    const pctLoan = makeInPlanLoan({
+      id: 'loan-pct',
+      name: 'Vay phụ',
+      planName: 'Lương tháng',
+      mode: 'percent',
+      bps: 3000,
+      incomeAmount: 58_400_000,
+    });
+    const response = makePlannerResponse([fixedLoan, pctLoan]);
 
     mockApi({
       'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
+      'GET /api/me/personal/loans/planner': () => Response.json(response),
+    });
+
+    renderVi('/loans/plans');
+
+    const card = await screen.findByTestId('planner-loan-card-loan-main');
+    expect(within(card).getByText('Trong kế hoạch “Lương tháng”')).toBeInTheDocument();
+    expect(within(card).getByText('Mỗi kỳ: 35.000.000₫ (số cố định)')).toBeInTheDocument();
+
+    const editLink = within(card).getByRole('link', { name: /Sửa trong kế hoạch/i });
+    expect(editLink).toHaveAttribute('href', '/allocation/plans');
+
+    const lm = fixedLoan.result!.loans[0]!;
+    const expectedEnd = `${fixedLoan.result!.endDate!.slice(5, 7)}/${fixedLoan.result!.endDate!.slice(0, 4)}`;
+    expect(within(card).getByTestId('planner-projected-end-loan-main')).toHaveTextContent(
+      expectedEnd,
+    );
+    expect(within(card).getByRole('progressbar')).toBeInTheDocument();
+    expect(
+      within(card).getByText(
+        'Đã để dành 26.000.000₫ = 16.000.000₫ từ 2 chuyển khoản đã xác nhận + 10.000.000₫ bạn nhập',
+      ),
+    ).toBeInTheDocument();
+
+    // Expandable counted transfers list
+    expect(within(card).queryByTestId('planner-counted-list-loan-main')).toBeNull();
+    const toggle = within(card).getByTestId('planner-counted-toggle-loan-main');
+    await user.click(toggle);
+    const list = within(card).getByTestId('planner-counted-list-loan-main');
+    expect(within(list).getByText('26/10/2026')).toBeInTheDocument();
+    expect(within(list).getByText('26/11/2026')).toBeInTheDocument();
+    expect(within(list).getAllByText('8.000.000₫')).toHaveLength(2);
+
+    // Saving per payday & upcoming bills
+    expect(within(card).getByTestId('planner-interest-saving-loan-main')).toHaveTextContent(
+      formatMoney(lm.interestSaving, 'VND'),
+    );
+    expect(within(card).getByTestId('planner-upcoming-bills-loan-main')).toBeInTheDocument();
+
+    // Percent mode loan card
+    const pctCard = screen.getByTestId('planner-loan-card-loan-pct');
+    expect(within(pctCard).getByText('Mỗi kỳ: 30% thu nhập ≈ 17.520.000₫')).toBeInTheDocument();
+  });
+
+  it('typed field saves alreadySaved only and queues a second blur while saving', async () => {
+    const user = userEvent.setup();
+    const putPayloads: Array<Record<string, unknown>> = [];
+    const resolvers: Array<() => void> = [];
+    const initialLoan = makeInPlanLoan();
+    const expectedForDate = initialLoan.result!.loans[0]!.forDate;
+    let current = makePlannerResponse([initialLoan]);
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
       'GET /api/me/personal/loans/planner': () => Response.json(current),
       'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body ?? '{}')) as ContractLoanPlannerInput;
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
         putPayloads.push(body);
-        return Response.json(current);
-      },
-    });
-
-    renderVi('/loans/plans');
-
-    const amountInput = await screen.findByTestId('planner-amount-input');
-    await user.clear(amountInput);
-    await user.type(amountInput, '35.000.000');
-
-    const expected = planLoanMonthly({
-      loans: [toPlannerLoan(mainLoanBase)],
-      today,
-      paydayDay: 26,
-      setting: { mode: 'fixed', amount: 35_000_000, percent: 0 },
-      income: 58_400_000,
-    });
-    const loanSplit = expected.loans[0]!;
-    const expectedEnd = `${expected.endDate!.slice(5, 7)}/${expected.endDate!.slice(0, 4)}`;
-
-    // Live recompute before blur (no PUT yet)
-    expect(putPayloads).toHaveLength(0);
-    expect(screen.getByText('Để dành lãi')).toBeInTheDocument();
-    expect(screen.getByTestId('planner-interest-saving-loan-main')).toHaveTextContent(
-      formatMoney(loanSplit.interestSaving, 'VND'),
-    );
-    expect(screen.getByText('Trả gốc')).toBeInTheDocument();
-    expect(screen.getByTestId('planner-principal-loan-main')).toHaveTextContent(
-      formatMoney(loanSplit.principal, 'VND'),
-    );
-    expect(screen.getByTestId('planner-projected-end')).toHaveTextContent(expectedEnd);
-
-    // Blur saves to server
-    await user.tab();
-    await waitFor(() => {
-      expect(putPayloads).toHaveLength(1);
-    });
-    expect(putPayloads[0]).toMatchObject({ mode: 'fixed', amount: 35_000_000 });
-  });
-
-  it('percent mode shows the estimated income line', async () => {
-    const user = userEvent.setup();
-    const initial = makePlannerResponse();
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
-      'GET /api/me/personal/loans/planner': () => Response.json(initial),
-      'PUT /api/me/personal/loans/planner': () => Response.json(initial),
-    });
-
-    renderVi('/loans/plans');
-
-    const pctRadio = await screen.findByRole('radio', { name: '% thu nhập' });
-    await user.click(pctRadio);
-
-    const incomeLine = await screen.findByTestId('planner-income-line');
-    expect(incomeLine).toHaveTextContent('58.400.000₫');
-    expect(screen.getByTestId('planner-percent-input')).toBeInTheDocument();
-  });
-
-  it('5.000.000 shows Chưa đủ để dành lãi warning and no end date', async () => {
-    const user = userEvent.setup();
-    const initial = makePlannerResponse();
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
-      'GET /api/me/personal/loans/planner': () => Response.json(initial),
-      'PUT /api/me/personal/loans/planner': () => Response.json(initial),
-    });
-
-    renderVi('/loans/plans');
-
-    const amountInput = await screen.findByTestId('planner-amount-input');
-    await user.clear(amountInput);
-    await user.type(amountInput, '5.000.000');
-
-    const warning = await screen.findByTestId('planner-short-interest');
-    expect(warning).toHaveTextContent('Chưa đủ để dành lãi');
-    expect(screen.queryByTestId('planner-projected-end')).toBeNull();
-  });
-
-  it('editing Đã để dành cho kỳ này PUTs alreadySaved', async () => {
-    const user = userEvent.setup();
-    const putPayloads: ContractLoanPlannerInput[] = [];
-    let current = makePlannerResponse();
-    const expectedForDate = current.loans[0]!.result!.loans[0]!.forDate;
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
-      'GET /api/me/personal/loans/planner': () => Response.json(current),
-      'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body ?? '{}')) as ContractLoanPlannerInput;
-        putPayloads.push(body);
-        const nextSaved: Record<string, { amount: number; forDate: string }> = {};
-        if (current.loans[0]?.typed) {
-          nextSaved[mainLoanBase.id] = current.loans[0].typed;
-        }
-        if (body.alreadySaved) {
-          for (const [k, v] of Object.entries(body.alreadySaved)) {
-            if (v === null) delete nextSaved[k];
-            else nextSaved[k] = v;
-          }
-        }
-        current = makePlannerResponse({ alreadySaved: nextSaved });
-        return Response.json(current);
+        const input = body as ContractLoanPlannerInput;
+        const nextTyped = input.alreadySaved?.['loan-main'] ?? null;
+        current = makePlannerResponse([makeInPlanLoan({ typed: nextTyped })]);
+        return new Promise<Response>((resolve) => {
+          resolvers.push(() => resolve(Response.json(current)));
+        });
       },
     });
 
     renderVi('/loans/plans');
 
     const savedInput = await screen.findByTestId('planner-already-saved-loan-main');
+    expect(screen.getByLabelText('Bạn nhập thêm (ngoài app)')).toBe(savedInput);
+
+    // First edit + blur (starts first PUT, kept pending)
     await user.clear(savedInput);
-    await user.type(savedInput, '50.000.000{Enter}');
+    await user.type(savedInput, '10.000.000');
+    await user.tab();
 
     await waitFor(() => {
       expect(putPayloads).toHaveLength(1);
     });
     expect(putPayloads[0]).toEqual({
       alreadySaved: {
-        'loan-main': { amount: 50_000_000, forDate: expectedForDate },
+        'loan-main': { amount: 10_000_000, forDate: expectedForDate },
       },
+    });
+    expect(Object.keys(putPayloads[0]!)).toEqual(['alreadySaved']);
+
+    // Second edit + blur while first PUT is still in flight — must queue, not drop
+    await user.click(savedInput);
+    await user.clear(savedInput);
+    await user.type(savedInput, '25.000.000');
+    await user.tab();
+
+    // Still only 1 in-flight request
+    expect(putPayloads).toHaveLength(1);
+
+    // Settle first request -> queued second save fires automatically
+    act(() => {
+      resolvers.shift()?.();
+    });
+
+    await waitFor(() => {
+      expect(putPayloads).toHaveLength(2);
+    });
+    expect(putPayloads[1]).toEqual({
+      alreadySaved: {
+        'loan-main': { amount: 25_000_000, forDate: expectedForDate },
+      },
+    });
+    expect(Object.keys(putPayloads[1]!)).toEqual(['alreadySaved']);
+
+    // Settle second request
+    act(() => {
+      resolvers.shift()?.();
     });
   });
 
   it('quick calculator sheet compares Lãi tiết kiệm vs Lãi vay tiết kiệm được without saving', async () => {
     const user = userEvent.setup();
     let putCalled = false;
-    const initial = makePlannerResponse();
+    const initial = makePlannerResponse([makeInPlanLoan()]);
 
     mockApi({
       'GET /api/me': () => Response.json(meOn),
-      'GET /api/me/personal/loans': () => Response.json({ loans: [mainLoanBase] }),
       'GET /api/me/personal/loans/planner': () => Response.json(initial),
       'PUT /api/me/personal/loans/planner': () => {
         putCalled = true;

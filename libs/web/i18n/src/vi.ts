@@ -2971,6 +2971,18 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.quickCalcSavingsResult': 'Lãi tiết kiệm', // REVIEW
   'loans.planner.quickCalcLoanResult': 'Lãi vay tiết kiệm được', // REVIEW
   'loans.planner.quickCalcDaysNote': 'Tính cho cùng {days} ngày ({months} tháng).', // REVIEW
+  'loans.planner.inPlanPill': 'Trong kế hoạch “{plan}”', // REVIEW
+  'loans.planner.notInPlanPill': 'Chưa trong kế hoạch', // REVIEW
+  'loans.planner.notInPlanHint': 'Thêm vào “Số cố định” hoặc “Tỷ lệ mong muốn” để bật kế hoạch.', // REVIEW
+  'loans.planner.addToPlan': 'Thêm vào kế hoạch phân bổ', // REVIEW
+  'loans.planner.editInPlan': 'Sửa trong kế hoạch', // REVIEW
+  'loans.planner.perPaydayFixed': 'Mỗi kỳ: {amount} (số cố định)', // REVIEW
+  'loans.planner.perPaydayPercent': 'Mỗi kỳ: {pct}% thu nhập ≈ {amount}', // REVIEW
+  'loans.planner.nextBillLabel': 'Lãi phải trả {date}', // REVIEW
+  'loans.planner.savedBreakdown': 'Đã để dành {total} = {counted} từ {n} chuyển khoản đã xác nhận + {typed} bạn nhập', // REVIEW
+  'loans.planner.countedTransfersToggle': '{n} chuyển khoản đã xác nhận', // REVIEW
+  'loans.planner.typedExtraLabel': 'Bạn nhập thêm (ngoài app)', // REVIEW
+  'loans.planner.perPaydaySavingHint': 'Mỗi kỳ để dành {interest} · trả gốc {principal}', // REVIEW
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW
   'loans.intervalEveryMonths': 'mỗi {n} tháng', // REVIEW
   'loans.intervalEveryYears': 'mỗi {n} năm', // REVIEW
