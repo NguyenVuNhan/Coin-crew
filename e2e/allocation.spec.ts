@@ -164,25 +164,23 @@ test('allocation: switch on, 50/30/20 plan, Báo cáo → Phân bổ, Chia 1.000
     }
     expect(lineSum).toBe(1_000_000);
 
-    // Accept → items in Chờ xác nhận.
+    // Accept → grouped confirm page with Tiết kiệm and SSI transfers.
     await page.getByTestId('alloc-accept-btn').click();
-    await expect(page).toHaveURL(/\/recurring/);
+    await expect(page).toHaveURL(/\/allocation\/confirm\//);
 
-    const waitingSection = page.getByTestId('recurring-waiting');
-    await expect(waitingSection).toBeVisible();
-
-    const savingsItem = waitingSection.locator('[data-testid^="planned-item-"]', {
+    const savingsRow = page.locator('[data-testid^="alloc-confirm-row-"]', {
       hasText: 'Tiết kiệm',
     });
-    const ssiItem = waitingSection.locator('[data-testid^="planned-item-"]', {
+    const ssiRow = page.locator('[data-testid^="alloc-confirm-row-"]', {
       hasText: 'SSI',
     });
-    await expect(savingsItem).toBeVisible();
-    await expect(ssiItem).toBeVisible();
+    await expect(savingsRow).toBeVisible();
+    await expect(ssiRow).toBeVisible();
 
-    // Confirm SSI transfer → its bar shows "đang chờ mua".
-    await ssiItem.getByTestId('planned-confirm').click();
-    await expect(ssiItem).toHaveCount(0);
+    // Confirm transfers → back to /recurring, then SSI bar shows "đang chờ mua".
+    await page.getByTestId('alloc-confirm-submit').click();
+    await expect(page).toHaveURL(/\/recurring/);
+    await expect(page.getByTestId('alloc-confirm-group')).toHaveCount(0);
 
     await page.goto('/reports?view=alloc');
     await expect(page.getByTestId(`alloc-bar-${stocksKey}`)).toContainText('đang chờ mua');
