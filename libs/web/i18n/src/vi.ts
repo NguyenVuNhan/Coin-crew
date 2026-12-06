@@ -2790,7 +2790,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.upcomingInterest': '{date} · Lãi kỳ này', // REVIEW
   'loans.upcomingInterestMeta': 'bắt buộc · ước tính, chờ ngân hàng báo', // REVIEW
   'loans.recordShort': 'Ghi', // REVIEW
-  'loans.recordInterestFor': 'Ghi lãi kỳ {date}', // REVIEW
+  'loans.recordInterestFor': 'Ghi trả lãi kỳ {date}', // REVIEW
   'loans.houseFund': 'Quỹ nhà', // REVIEW
   'loans.coverSub': 'Giữ đủ {months} tháng lãi (lãi +{stress}%)', // REVIEW
   'loans.coverOk': 'Đủ dự phòng', // REVIEW
@@ -2801,6 +2801,11 @@ export const vi: Record<MessageKey, string> = {
   'loans.enterBankFigure': 'Nhập số liệu ngân hàng', // REVIEW
   'loans.contractSchedule': 'Lịch theo hợp đồng', // REVIEW
   'loans.disclaimer': 'Số liệu ước tính từ dữ liệu bạn nhập. Ngân hàng là nơi quyết định.', // REVIEW
+  'loans.recordPrincipal': 'Ghi trả gốc',
+  'loans.recordInterest': 'Ghi trả lãi',
+  'loans.planUnavailable': 'Chưa tải được kế hoạch',
+  'common.loading': 'Đang tải…',
+  'loans.contractMaturity': 'Đáo hạn hợp đồng {end}',
   'loans.recordPayment': 'Ghi khoản trả', // REVIEW
 
   'loans.entrySection': 'Khoản vay ngân hàng', // REVIEW
@@ -2930,8 +2935,8 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.shortRequiredPrincipal': 'Chưa đủ gốc bắt buộc · thiếu {amount}', // REVIEW
   'loans.planner.quickCalcTitle': 'Máy tính nhanh: gửi tiết kiệm hay trả trước?', // REVIEW
   'loans.planner.quickCalcNote': 'Không ảnh hưởng kế hoạch', // REVIEW
-  'loans.planner.rowCurrent': '{amount}/kỳ · xong {end}', // REVIEW
-  'loans.planner.rowCurrentNoEnd': '{amount}/kỳ', // REVIEW
+  'loans.planner.rowCurrent': '{amount}/tháng · xong {end}', // REVIEW
+  'loans.planner.rowCurrentNoEnd': '{amount}/tháng', // REVIEW
   'loans.planner.rowUnset': 'Chưa đặt', // REVIEW
   'loans.planner.projectedEndSub': 'nếu mỗi kỳ trả gốc như trên · lãi suất hiện tại {rate}%', // REVIEW
   'loans.planner.contractInterestSub': '(hợp đồng {amount})', // REVIEW
@@ -2955,7 +2960,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.nextBillLabel': 'Lãi phải trả {date}', // REVIEW
   'loans.planner.billReached': 'Đã đủ', // REVIEW
   'loans.planner.billSavedOf': 'Đã có {saved} / cần {bill}', // REVIEW
-  'loans.planner.billReachedNext': 'Đã đủ. Tiền để dành tiếp theo cho kỳ {next}.', // REVIEW
+  'loans.planner.billReachedNext': 'Tiền để dành tiếp theo cho kỳ {next}.', // REVIEW
   'loans.planner.coveredThenNext': 'Kỳ lãi {covered} đã đủ trong {wallet}. Số để dành mỗi kỳ từ nay là cho kỳ {next}.', // REVIEW
   'loans.planner.savedNow': 'Đang có trong {wallet}', // REVIEW
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW

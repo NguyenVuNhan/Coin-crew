@@ -275,6 +275,7 @@ function setupLoanDetailMocks(opts?: {
   wallets?: WalletDetailView[];
   fund?: ContractLoanFundView;
   planner?: ContractLoanPlannerResponse;
+  loadPlanner?: () => Promise<Response>;
   partDefaults?: ContractLoanPartDefaultsResponse;
   tags?: TagView[];
   onAddRate?: (body: unknown) => ContractLoanRateResponse;
@@ -302,7 +303,7 @@ function setupLoanDetailMocks(opts?: {
     'GET /api/me/personal/events': () => Response.json({ events: [] }),
     'GET /api/me/personal/loans': () => Response.json({ loans: opts?.loans ?? [currentLoan] }),
     [`GET /api/me/personal/loans/${loan.id}`]: () => Response.json({ loan: currentLoan }),
-    'GET /api/me/personal/loans/planner': () => Response.json(planner),
+    'GET /api/me/personal/loans/planner': opts?.loadPlanner ?? (() => Response.json(planner)),
     'GET /api/me/personal/loans/funds/w-house': () => Response.json(fund),
     [`POST /api/me/personal/loans/${loan.id}/rates`]: (init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -375,10 +376,30 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     });
 
     const planRow = screen.getByTestId('loan-plan-row');
-    expect(planRow).toHaveTextContent('35.000.000₫/kỳ · xong 05/2036');
+    expect(planRow).toHaveTextContent('35.000.000₫/tháng · xong 05/2036');
 
-    expect(screen.getByTestId('loan-upcoming')).toBeInTheDocument();
+    expect(screen.queryByTestId('loan-upcoming')).toBeNull();
+    expect(within(screen.getByTestId('loan-next-bill')).getByRole('link')).toHaveAttribute('href', '/entries/new?loan=loan-main&part=interest');
     expect(await screen.findByTestId('loan-cover-status')).toHaveTextContent('Đủ dự phòng');
+  });
+
+  it('keeps contract maturity visible while loading the plan and recovers after a failed request', async () => {
+    const user = userEvent.setup();
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const loadPlanner = vi.fn().mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(Response.json(defaultPlanner));
+    setupLoanDetailMocks({ loadPlanner });
+    renderVi('/loans/loan-main');
+
+    const row = await screen.findByTestId('loan-plan-row');
+    expect(row).toHaveTextContent('Đang tải');
+    expect(screen.getByTestId('loan-end-date')).toHaveTextContent('Đáo hạn hợp đồng');
+    finish(Response.json({ error: { message: 'Unavailable' } }, { status: 503 }));
+    expect(await screen.findByText('Chưa tải được kế hoạch')).toBeVisible();
+    expect(row).not.toHaveTextContent('Chưa đặt');
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(row).toHaveTextContent('35.000.000₫/tháng'));
   });
 
   it('loan page planner row shows Chưa đặt when planner is unset', async () => {
@@ -458,7 +479,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(note).toHaveTextContent('08/2039');
   });
 
-  it('Ghi khoản trả navigates to /entries/new?loan=<id>&part=principal', async () => {
+  it.each([['Ghi trả gốc', 'principal'], ['Ghi trả lãi', 'interest']])('records the selected payment type: %s', async (label, part) => {
     const user = userEvent.setup();
     setupLoanDetailMocks();
     renderVi('/loans/loan-main');
@@ -466,10 +487,12 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     const btn = await screen.findByTestId('loan-record-payment');
     expect(btn).toHaveTextContent('Ghi khoản trả');
     await user.click(btn);
+    const chooser = await screen.findByRole('dialog');
+    await user.click(within(chooser).getByRole('link', { name: label }));
 
     await waitFor(() => {
       expect(screen.getByTestId('location-full')).toHaveTextContent(
-        '/entries/new?loan=loan-main&part=principal',
+        `/entries/new?loan=loan-main&part=${part}`,
       );
     });
   });
@@ -997,7 +1020,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     const billCard = await screen.findByTestId('loan-next-bill');
     expect(billCard).toHaveTextContent('Đã có 310.000.000₫ / cần 251.151.370₫');
     expect(within(billCard).getByTestId('loan-next-bill-after')).toHaveTextContent(
-      'Đã đủ. Tiền để dành tiếp theo cho kỳ 25/12/2027.',
+      'Tiền để dành tiếp theo cho kỳ 25/12/2027.',
     );
     const bar = within(billCard).getByRole('progressbar');
     expect(bar).toHaveAttribute('aria-label', 'Lãi phải trả 25/12/2026');

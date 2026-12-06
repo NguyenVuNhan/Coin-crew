@@ -52,6 +52,7 @@ export function LoanScreen(): JSX.Element {
   const partDefaultsQuery = useLoanPartDefaults(loan?.id ?? null);
   const paidTagId = partDefaultsQuery.data?.contractTagId ?? null;
 
+  const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [rateSheetOpen, setRateSheetOpen] = useState(false);
   const [bankSheetOpen, setBankSheetOpen] = useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
@@ -123,10 +124,6 @@ export function LoanScreen(): JSX.Element {
             ? plannerResult.loans[0].forDate
             : null))
       : null;
-  const hasPlannerSetting = Boolean(
-    loanPlanEntry?.planLine && plannerResult && plannerResult.monthlyAmount > 0,
-  );
-
   const endDateLine =
     loan.paidBy === 'other'
       ? t('loans.otherPayerHeroMeta')
@@ -134,21 +131,34 @@ export function LoanScreen(): JSX.Element {
         ? t('loans.endByPlanner', {
             end: formatLoanMonthYear(plannerResult.endDate),
           })
-        : t('loans.endByContract', { end: formatLoanMonthYear(loan.endDate) });
+        : t('loans.contractMaturity', { end: formatLoanMonthYear(loan.endDate) });
 
-  const planRowText =
-    hasPlannerSetting && plannerResult
-      ? plannerResult.endDate
-        ? t('loans.planner.rowCurrent', {
-            amount: formatMoney(plannerResult.monthlyAmount, 'VND'),
-            end: formatLoanMonthYear(plannerResult.endDate),
-          })
-        : t('loans.planner.rowCurrentNoEnd', {
-            amount: formatMoney(plannerResult.monthlyAmount, 'VND'),
-          })
-      : t('loans.planner.rowUnset');
+  let planRowText = t('loans.planner.rowUnset');
+  if (!planner) {
+    planRowText = plannerQuery.isError ? t('loans.planUnavailable') : t('common.loading');
+  } else if (loanPlanEntry?.planLine) {
+    const amount = formatMoney(plannerResult?.monthlyAmount ?? loanPlanEntry.planLine.perPayday, 'VND');
+    planRowText = plannerResult?.endDate
+      ? t('loans.planner.rowCurrent', { amount, end: formatLoanMonthYear(plannerResult.endDate) })
+      : t('loans.planner.rowCurrentNoEnd', { amount });
+  }
 
   const entryBase = `/entries/new?loan=${encodeURIComponent(loan.id)}`;
+
+  const displayedBillDate = ownNextBill && billSaved !== null ? ownNextBill.date : null;
+  const remainingUpcoming = loan.upcoming.filter((item) => item.date !== displayedBillDate);
+  function recordInterest(date: string) {
+    return (
+      <Button
+        variant="secondary"
+        href={`${entryBase}&part=interest`}
+        aria-label={t('loans.recordInterestFor', { date: formatLoanDayMonthSmart(date) })}
+        className="min-h-11 px-3 text-xs shrink-0"
+      >
+        {t('loans.recordInterest')}
+      </Button>
+    );
+  }
 
   return (
     <Screen
@@ -170,7 +180,9 @@ export function LoanScreen(): JSX.Element {
           <Button
             variant="primary"
             block
-            href={`${entryBase}&part=principal`}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setPaymentSheetOpen(true)}
             data-testid="loan-record-payment"
           >
             {t('loans.recordPayment')}
@@ -215,6 +227,9 @@ export function LoanScreen(): JSX.Element {
                 className="text-xs text-muted-foreground tabular-nums"
               >
                 {endDateLine}
+                {isOwnerActive && plannerResult?.endDate && (
+                  <div>{t('loans.contractMaturity', { end: formatLoanMonthYear(loan.endDate) })}</div>
+                )}
               </div>
               {loan.endLump && (
                 <div
@@ -299,6 +314,7 @@ export function LoanScreen(): JSX.Element {
                 </h2>
                 {billReached && <Pill tone="success">{t('loans.planner.billReached')}</Pill>}
               </div>
+              <span className="text-xs text-muted-foreground">{t('loans.upcomingInterestMeta')}</span>
               <GoalProgress
                 pct={percent(billSaved, ownNextBill.amount)}
                 reached={billReached}
@@ -320,12 +336,13 @@ export function LoanScreen(): JSX.Element {
                   })}
                 </p>
               )}
+              {recordInterest(ownNextBill.date)}
             </section>
           );
         })()}
 
         {/* Sắp tới */}
-        {!loan.state.paidOff && loan.upcoming.length > 0 && (
+        {!loan.state.paidOff && remainingUpcoming.length > 0 && (
           <section className="flex flex-col gap-2">
             <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
               {t('loans.upcomingTitle')}
@@ -334,7 +351,7 @@ export function LoanScreen(): JSX.Element {
               data-testid="loan-upcoming"
               className="rounded-xl bg-card divide-y divide-border overflow-hidden"
             >
-              {loan.upcoming.map((item, idx) => {
+              {remainingUpcoming.map((item, idx) => {
                 const formattedDate = formatLoanDayMonthSmart(item.date);
                 return (
                   <div
@@ -355,15 +372,7 @@ export function LoanScreen(): JSX.Element {
                       size="sm"
                       tone="neutral"
                     />
-                    <Button
-                      variant="secondary"
-                      href={`${entryBase}&part=interest`}
-                      aria-label={t('loans.recordInterestFor', { date: formattedDate })}
-                      className="min-h-11 px-3 text-xs gap-1 shrink-0"
-                    >
-                      <Icon name="plus" size={14} />
-                      {t('loans.recordShort')}
-                    </Button>
+                    {recordInterest(item.date)}
                   </div>
                 );
               })}
@@ -387,7 +396,7 @@ export function LoanScreen(): JSX.Element {
                   {fundWallet?.name ?? t('loans.houseFund')}
                 </div>
                 {fund && (
-                  <div className="text-xs text-muted-foreground truncate tabular-nums">
+                  <div className="text-xs text-muted-foreground leading-snug tabular-nums">
                     {t('loans.coverSub', {
                       months: String(fund.coverMonths),
                       stress: formatLoanRatePct(fund.stressMicro, lang),
@@ -405,6 +414,7 @@ export function LoanScreen(): JSX.Element {
                     : t('loans.coverOk')}
                 </Pill>
               )}
+              <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
             </Link>
           )}
 
@@ -453,6 +463,11 @@ export function LoanScreen(): JSX.Element {
               <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
             </Link>
           )}
+          {isOwnerActive && plannerQuery.isError && (
+            <Button variant="ghost" onClick={() => void plannerQuery.refetch()}>
+              {t('common.retry')}
+            </Button>
+          )}
         </div>
 
         {/* Paid list lives in Giao dịch, filtered by the loan's tag (spec §18.4) */}
@@ -496,6 +511,21 @@ export function LoanScreen(): JSX.Element {
 
         <p className="m-0 px-1 text-xs text-muted-foreground">{t('loans.disclaimer')}</p>
       </div>
+
+      <Sheet
+        open={paymentSheetOpen}
+        onClose={() => setPaymentSheetOpen(false)}
+        title={t('loans.recordPayment')}
+      >
+        <div className="flex flex-col gap-2">
+          <Button variant="secondary" block href={`${entryBase}&part=principal`}>
+            {t('loans.recordPrincipal')}
+          </Button>
+          <Button variant="secondary" block href={`${entryBase}&part=interest`}>
+            {t('loans.recordInterest')}
+          </Button>
+        </div>
+      </Sheet>
 
       <LoanRateSheet
         open={rateSheetOpen}
