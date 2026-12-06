@@ -371,6 +371,59 @@ describe('LoanPlannerScreen (/loans/plans)', () => {
     });
   });
 
+  it('re-blurring the same value after a failed PUT retries the save', async () => {
+    const user = userEvent.setup();
+    const putPayloads: Array<Record<string, unknown>> = [];
+    const initialLoan = makeInPlanLoan();
+    const expectedForDate = initialLoan.result!.loans[0]!.forDate;
+    let current = makePlannerResponse([initialLoan]);
+
+    mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/loans/planner': () => Response.json(current),
+      'PUT /api/me/personal/loans/planner': (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        putPayloads.push(body);
+        if (putPayloads.length === 1) {
+          return new Response(JSON.stringify({ error: 'save failed' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        const input = body as ContractLoanPlannerInput;
+        const nextTyped = input.alreadySaved?.['loan-main'] ?? null;
+        current = makePlannerResponse([makeInPlanLoan({ typed: nextTyped })]);
+        return Response.json(current);
+      },
+    });
+
+    renderVi('/loans/plans');
+
+    const savedInput = await screen.findByTestId('planner-already-saved-loan-main');
+    await user.clear(savedInput);
+    await user.type(savedInput, '10.000.000');
+    await user.tab();
+
+    await waitFor(() => {
+      expect(putPayloads).toHaveLength(1);
+    });
+    // Wait for the error state from the failed PUT
+    await screen.findByRole('alert');
+
+    // Re-focus and blur the exact same value without editing -> must send a second PUT
+    await user.click(savedInput);
+    await user.tab();
+
+    await waitFor(() => {
+      expect(putPayloads).toHaveLength(2);
+    });
+    expect(putPayloads[1]).toEqual({
+      alreadySaved: {
+        'loan-main': { amount: 10_000_000, forDate: expectedForDate },
+      },
+    });
+  });
+
   it('quick calculator sheet compares Lãi tiết kiệm vs Lãi vay tiết kiệm được without saving', async () => {
     const user = userEvent.setup();
     let putCalled = false;

@@ -114,6 +114,11 @@ export function LoanPlannerScreen(): JSX.Element {
               return changed ? next : prev;
             });
           },
+          onError: () => {
+            for (const loanId of Object.keys(payload)) {
+              lastSentRef.current.delete(loanId);
+            }
+          },
           onSettled: () => {
             inFlightRef.current = false;
             if (!mountedRef.current || queuedSavesRef.current.size === 0) return;
@@ -405,12 +410,12 @@ export function LoanPlannerScreen(): JSX.Element {
 
                           {counted.transfers.length > 0 && (
                             <div className="flex flex-col gap-1">
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
                                 data-testid={`planner-counted-toggle-${loan.id}`}
                                 aria-expanded={isCountedExpanded}
                                 onClick={() => toggleCountedList(loan.id)}
-                                className="inline-flex items-center justify-between gap-2 min-h-11 w-full rounded-lg px-2 text-xs font-semibold text-primary bg-transparent border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="w-full justify-between min-h-11 rounded-lg px-2 text-xs font-semibold text-primary"
                               >
                                 <span>
                                   {t('loans.planner.countedTransfersToggle', {
@@ -422,7 +427,7 @@ export function LoanPlannerScreen(): JSX.Element {
                                   size={16}
                                   className="shrink-0"
                                 />
-                              </button>
+                              </Button>
 
                               {isCountedExpanded && (
                                 <ul
