@@ -133,6 +133,8 @@ Compare two schedules: total interest difference and end-date difference.
 ## 8. The monthly amount and split
 
 ### 8.1 The monthly amount
+> **Superseded by §17.1** (2026-12-06): the amount is a line of the allocation plan, per loan.
+
 - Stored per user: mode `fixed` | `percent`, `amount` (₫) or `percent` (whole percent, 0–100; 1–100 when active). **(owner)**
 - **Fixed:** the same amount every payday.
 - **Percent:** on payday, that payday's actual income (if it is 0 or not in yet, fall back to the 3-month average and say so in the summary — **(my call)**) (the income the #122 distribution run already uses for the suggestion) × percent. Before payday and on the planner screen, the estimated income per period = **average of the last 3 complete months' income** (from the #115 monthly sums, transfers excluded). **(my call: 3-month average)**
@@ -143,7 +145,7 @@ For each payday (the plan's fixed distribution day; or monthly on the 1st if the
 
 1. **Which bill:** a payday's interest saving goes toward the **first interest date strictly after the payday**.
 2. **Interest saving** for a loan, for the **next** interest bill = `max(0, estimated bill − already saved) ÷ paydays left` before it, **rounded up to the next 1.000 ₫**. **(owner, 2026-12-05: option B; my call: round up to next 1.000 ₫)**
-   - **Already saved** (`"Đã để dành cho kỳ này"`, REVIEW): one optional number per own loan the owner types and updates now and then; default 0. It is stored with the interest date it refers to (`{ amount, forDate }`) and is ignored once that date has passed (the next period starts at 0). It is not deposit tracking (#175).
+   - **Already saved** (§17.3 adds counted transfers to this typed amount) (`"Đã để dành cho kỳ này"`, REVIEW): one optional number per own loan the owner types and updates now and then; default 0. It is stored with the interest date it refers to (`{ amount, forDate }`) and is ignored once that date has passed (the next period starts at 0). It is not deposit tracking (#175).
    - **Paydays counted:** paydays `p` with (next payday from today, today included if today's run has not happened) ≤ `p` < interest date. A payday on or after the interest date belongs to the following bill. At least 1. **(my call)**
    - **Later bills** (projection only): already saved = 0 at the start of the period, divisor = paydays `p` with previous interest date ≤ `p` < interest date. **(my call)**
 3. The estimated period interest uses the principal actually owed (recorded payments and bank figures, as today) and assumes the **planned principal parts are paid on each payday** at today's rate (latest rate entry). Because the saving depends on the principal and the principal part depends on the saving, solve it by iteration until it settles (to the đồng or a few rounds). **(my call; method left to builder)**
@@ -159,7 +161,7 @@ For each payday (the plan's fixed distribution day; or monthly on the 1st if the
   - **Before payday:** `"Thu nhập ước tính mỗi kỳ: X (TB 3 tháng)"` · `"Có thể phân bổ A để dành lãi …"` · `"Có thể phân bổ B trả gốc …"` · cover line (§7) · `"Có thể phân bổ C vào tài sản"`.
 - **Funding order** when income is short: interest savings → cover top-up → principal part → the plan's asset lines. **(my call: interest is a hard bill, the cushion protects it, principal is optional)** Display order follows the mockup.
 - **Short income:** a part that is not fully funded shows its shortfall in the summary (`"Để dành lãi … · thiếu X"`, REVIEW); nothing is carried over automatically. The planner's end-date projection always assumes the full planned amount; the distribution page shows what actually happened. **(my call)**
-- The loan amounts are taken **off the top** before the plan's own lines; there is no longer a per-plan off-the-top/share choice for the loan. The #122 `"Số cố định lấy ra trước"` section on Kế hoạch stays for general fixed lines; only the loan-specific funding UI was removed. **(my call, owner to confirm)**
+- (§17.1 replaces this bullet.) The loan amounts are taken **off the top** before the plan's own lines; there is no longer a per-plan off-the-top/share choice for the loan. The #122 `"Số cố định lấy ra trước"` section on Kế hoạch stays for general fixed lines; only the loan-specific funding UI was removed. **(my call, owner to confirm)**
 - **Destination wallet** for both the interest saving and the principal part: the loan's linked fund wallet (Quỹ nhà). The owner then moves interest money into a deposit and records bank payments through "+" as today. **(my call)**
 - The fixed distribution day and manual run (§15 L3) stay.
 - **API response shape:** `SuggestResponse.loanSummary` is optional (`undefined` is treated as `null`) so existing #122 client tests stay untouched. **(my call)**
@@ -256,3 +258,58 @@ File and component names, exact table/column names, JSON vs child rows for the i
 
 - `#175` record term deposits.
 - Early-payment fee UI (fields hidden; separate issue).
+
+## 17. Revision 2026-12-06: the loan lives in the allocation plan; grouped payday confirm
+
+**Owner, 2026-12-06** (mockup `docs/superpowers/mockups/loan-planner/5-confirm-flow.html`, "Seems so"). This section replaces §8.1, the "Already saved" bullet of §8.2, the off-the-top bullet of §9, and the planner's amount setting in §10. Where they disagree, this section wins.
+
+### 17.1 The loan amount is a line of the allocation plan
+- On Kế hoạch (`/allocation/plans`) a loan can be added to a plan in two ways (owner):
+  - **"Số cố định mong muốn"** (REVIEW; new section): a fixed ₫ per payday.
+  - **"Tỷ lệ mong muốn"**: a percent of that payday's income.
+- **A loan's percent is a share of income taken off the top, like a fixed line.** It is not a holdings target, so it is not part of the 100% total of the other lines. Its row says `"% thu nhập · không tính vào 100%"` (REVIEW). **(my call: the plan's percent lines are holdings targets, not an income split)**
+- One row per loan per plan. A loan is in either the fixed or the percent section, never both. Only own loans (`paid_by = 'owner'`), not archived and not paid off, can be added.
+- **"Số cố định mong muốn" section:** it shows only when the plan has a fixed line: a #122 fixed line or a fixed loan. It lists loan rows, each with an amount field, plus one row for the #122 fixed lines that opens the existing fixed-line sheet (testid `alloc-adv-fixed`, its text still the fixed summary). When there is no fixed line, a single row "Thêm số cố định" (same testid) sits under the percent list. The "Số cố định lấy ra trước" row leaves "Nâng cao". **(owner: removed from Nâng cao; my call: the section exists only with content)**
+- "Thêm vào kế hoạch" gets a **"Khoản vay"** tab. Picking a loan asks fixed ₫ or %, then the amount.
+- The loan's amount is split per §8.2: interest saving first, the rest to principal. **Each loan is planned on its own amount** (no pooling across loans); a loan's own amount pays its own interest saving and principal. **(my call)**
+- **Percent base:** on payday, that payday's income. Before payday and on the planner screen, the 3-month average (§8.1's estimate). Amount = `round(income × bps / 10000)`.
+- Plans that are not current do not drive the planner. The planner and the payday suggestion read the **current** plan (or the plan being run, for the suggestion).
+
+### 17.2 The planner becomes a view
+- The planner screen has **no amount setting**. Per own loan it shows:
+  - Loan in the current plan: the line ("35.000.000 ₫ mỗi kỳ" or "30% thu nhập ≈ X"), a link "Sửa trong kế hoạch" to `/allocation/plans`, the end date, the next interest bill, the progress of "Đã để dành", the saving per payday and the deposit hint, and the upcoming bills.
+  - Loan not in the current plan: muted, with `"Thêm vào “Số cố định” hoặc “Tỷ lệ mong muốn” để bật kế hoạch."` and a button "Thêm vào kế hoạch phân bổ" to `/allocation/plans`. **(owner: not active unless added)**
+- The quick calculator (§10) stays.
+
+### 17.3 "Đã để dành" is counted (option A)
+- **Counted:** confirmed `alloc_transfer` planned items with `transactionId` set and `dueOn` after the loan's last interest date (`state.lastInterestDate`, else the start date), whose `meta.parts` has `lineId = 'loan-int:<loanId>'`, joined to the live transaction. **(owner: option A)**
+- **The amount counted per transfer** is `min(that part's amount, the transaction's amount)` when the transfer has several parts, and the transaction's amount when the interest part is its only part. An edited transaction counts its new amount. A deleted transaction no longer counts (the join drops it). **(my call)**
+- **Plus the typed amount**, "Bạn nhập thêm (ngoài app)" (REVIEW): the stored `{amount, forDate}` from §8.2, for money saved outside the app. Same expiry rule.
+- `alreadySaved` in §8.2 = counted + typed. The planner shows both parts and the list of counted transfers (date, amount).
+- After the interest date passes, both reset for the next period (the counted part through `lastInterestDate`, the typed part through `forDate`).
+
+### 17.4 Grouped payday confirm
+- Accepting a suggestion still creates one waiting `alloc_transfer` per destination wallet (#122). New: **"Định kỳ & chờ xác nhận" shows the transfers from one accepted suggestion as one row** ("Phân bổ <date> · N chuyển khoản · total"). It is grouped by `meta.suggestionItemId`, else by `meta.planId + dueOn`. **(owner)**
+- Tapping the row opens **`/allocation/confirm/:groupKey`**:
+  - The §9 bullet summary of the group.
+  - The transfers as **`TransactionRow`** rows (the "Giao dịch gần đây" component), each with a checkbox, checked by default.
+  - Tapping a row opens the same edit as other waiting items (`/entries/new?planned=<id>`), which saves and confirms that transfer.
+  - One button, "Xác nhận N chuyển khoản · total", confirms the checked transfers and skips (dismisses) the unchecked ones, through the existing `/planned/:id/confirm` and `/planned/:id/skip`, one by one, in order.
+  - An error stops the run and shows what is left. **(owner: uncheck what you don't accept; my call: reuse the per-item endpoints, no batch API)**
+- After accepting a suggestion, the app opens that confirm page.
+- The home pill on "Định kỳ & chờ xác nhận" counts a group as one.
+
+### 17.5 Data
+- **New table** `personal_alloc_plan_loans` (in `0046`):
+  - `plan_id` → plans, cascade.
+  - `loan_id` → `personal_contract_loans`, cascade.
+  - `user_id`.
+  - `mode` `fixed`|`percent`.
+  - `amount` integer null, `bps` integer null, `sort_order`.
+  - Primary key (`plan_id`, `loan_id`).
+  - Checks: fixed → `amount` ≥ 0 not null; percent → `bps` 1..10000 not null.
+- **`personal_loan_planner`** drops `mode`, `amount` and `percent`. It keeps `saved_json` (the typed part) and `updated_at`.
+- **API:**
+  - `AllocPlanView.loans: AllocPlanLoanLineView[]` and `AllocPlanInput.loans?`, with `{ loanId, mode, amount, bps }`.
+  - The planner GET returns per loan its plan line (or null), the counted transfers, the typed amount and its own result.
+  - The planner PUT accepts only `alreadySaved`.

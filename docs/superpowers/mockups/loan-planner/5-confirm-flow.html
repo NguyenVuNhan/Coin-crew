@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><title>Loan planner — luồng xác nhận</title><style>*{box-sizing:border-box}body{margin:0;background:#e7e5e4;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:#1c1917;display:flex;gap:24px;padding:24px;align-items:flex-start}
+.phone{width:375px;background:#f6f7f4;border-radius:28px;overflow:hidden;border:1px solid #d6d3d1;min-height:760px}
+.cap{font:600 14px system-ui;color:#57534e;margin:0 0 8px 4px}
+.hdr{height:56px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px;border-bottom:1px solid #e7e5e4;position:relative}
+.hdr .b{position:absolute;left:8px;width:44px;height:44px;border-radius:999px;display:grid;place-items:center;color:#57534e}
+.c{padding:16px;display:flex;flex-direction:column;gap:12px}
+.lbl{font-size:14px;font-weight:600;color:#57534e;margin:4px 4px 0}
+.card{background:#fff;border-radius:20px;padding:16px}
+.tn{font-variant-numeric:tabular-nums}
+.muted{color:#57534e;font-size:14px}.sub{color:#78716c;font-size:12px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.acc{background:#ccfbf1;color:#134e4a}.neu{background:#efefeb;color:#57534e}.ok{background:#d1fae5;color:#047857}
+.btn{height:44px;border-radius:999px;border:0;font:600 14px inherit;padding:0 20px;width:100%}
+.pri{background:#0f766e;color:#fff}.sec{background:#ccfbf1;color:#134e4a}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-top:1px solid #e7e5e4;font-size:14px}
+.row:first-child{border-top:0}
+.sel{outline:2px solid #0f766e}
+.seg{display:flex;background:#efefeb;border-radius:999px;padding:4px}.seg div{flex:1;text-align:center;height:36px;line-height:36px;border-radius:999px;font-size:14px;font-weight:600;color:#57534e}.seg .on{background:#fff;color:#1c1917}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:10px 6px;text-align:right}th{font-weight:600;color:#57534e;font-size:12px}td:first-child,th:first-child{text-align:left;color:#57534e}tr+tr td{border-top:1px solid #e7e5e4}
+.big{font-size:22px;font-weight:700}.green{color:#047857}
+.bul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.6}.bul li{margin:2px 0}
+.inp{height:48px;border:1px solid #d6d3d1;border-radius:14px;display:flex;align-items:center;justify-content:flex-end;padding:0 14px;font-size:18px;font-weight:600}
+.warn{background:#fef3c7;color:#92400e}.hint{background:#f0fdfa;border-radius:14px;padding:10px 12px;font-size:13px;color:#134e4a}
+.link{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;color:#0f766e}
+.note{max-width:300px;font:14px/1.5 system-ui;color:#44403c}.bar{height:10px;border-radius:999px;background:#efefeb;overflow:hidden;margin:8px 0 4px}.bar i{display:block;height:100%;background:#0f766e}
+.src{font-size:12px;font-weight:600;color:#57534e;margin:12px 0 2px;text-transform:none}
+.note h3{font-size:15px;margin:0 0 6px}.note ol{padding-left:18px;margin:0 0 12px}.note li{margin:4px 0}
+.edit{font-size:12px;color:#0f766e;font-weight:600}.tx{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 0;border-top:1px solid #e7e5e4}.tx:first-child{border-top:0}
+.ck{width:22px;height:22px;border-radius:6px;border:2px solid #0f766e;background:#0f766e;color:#fff;display:grid;place-items:center;font-size:13px;flex-shrink:0}.ck.off{background:#fff;border-color:#a8a29e;color:transparent}
+.ic{width:36px;height:36px;border-radius:999px;background:#ccfbf1;color:#134e4a;display:grid;place-items:center;flex-shrink:0;font-size:16px}
+.tx .m{flex:1;min-width:0}.tx .t{font-weight:600;font-size:14px}.tx .s{font-size:12px;color:#78716c}
+.dim{opacity:.45}.pen{color:#57534e;font-size:16px;width:32px;text-align:center}
+.kind{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-top:1px solid #e7e5e4}.kind:first-child{border-top:0}
+.amt{border:1px solid #d6d3d1;border-radius:12px;height:44px;min-width:120px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;font-weight:600;font-variant-numeric:tabular-nums}
+.add{color:#0f766e;font-weight:600;font-size:14px;padding:12px 0 2px}.new{outline:2px dashed #0f766e;outline-offset:4px;border-radius:16px}</style>
+<div><p class="cap">1 · Trang chủ, ngày lương 05/01/2027</p><div class="phone"><div class="hdr"><span class="b">‹</span>Sổ chi tiêu</div><div class="c">
+<div class="card" style="display:flex;align-items:center;gap:12px"><span class="ic">↻</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Định kỳ &amp; chờ xác nhận</div><div class="sub">3 quy tắc · 30 ngày tới chi 9.500.000 ₫</div></div><span class="pill warn">1 chờ</span><span>›</span></div>
+<div class="lbl">Chờ xác nhận · 1</div>
+<div class="card new"><div style="display:flex;gap:12px;align-items:center"><span class="ic">%</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Phân bổ lương tháng 1</div><div class="sub">05/01 · 4 chuyển khoản · 40.000.000 ₫</div></div><span>›</span></div></div>
+<div class="sub" style="padding:0 4px">Mở ra để xem từng chuyển khoản, bỏ chọn khoản không làm, rồi xác nhận một lần.</div>
+<div class="lbl">Giao dịch gần đây</div>
+<div class="card"><div class="tx "><span class="ic">🛒</span><div class="m"><div class="t">Ăn uống</div><div class="s">Hôm nay · Ví tiền mặt</div></div><div style="text-align:right"><div class="tn" style="font-weight:600">−120.000 ₫</div></div></div></div></div></div></div>
+<div><p class="cap">2 · Xác nhận phân bổ (mở từ mục chờ)</p><div class="phone"><div class="hdr"><span class="b">‹</span>Phân bổ lương tháng 1</div><div class="c">
+<div class="card"><div class="muted">Thu nhập kỳ này</div><div class="big tn">40.000.000 ₫</div>
+<ul class="bul"><li>Để dành <b class="tn">3.067.000 ₫</b> cho lãi <b>Vay mua nhà</b> (gửi tiết kiệm đáo hạn trước 10/03/2028)</li><li>Trả gốc <b class="tn">31.933.000 ₫</b> cho <b>Vay mua nhà</b></li><li><b class="tn">5.000.000 ₫</b> vào tài sản</li></ul></div>
+<div class="lbl">4 chuyển khoản · đã chọn 3</div>
+<div class="card" style="padding:4px 16px">
+<div class="tx "><span class="ck ">✓</span><span class="ic">⌂</span><div class="m"><div class="t">Lãi · Vay mua nhà</div><div class="s">Lương → Quỹ lãi vay</div></div><div style="text-align:right"><div class="tn" style="font-weight:600">3.067.000 ₫</div><div class="sub">tính vào Đã để dành</div></div><span class="pen">✎</span></div>
+<div class="tx "><span class="ck ">✓</span><span class="ic">⌂</span><div class="m"><div class="t">Gốc · Vay mua nhà</div><div class="s">Lương → Quỹ trả gốc</div></div><div style="text-align:right"><div class="tn" style="font-weight:600">31.933.000 ₫</div></div><span class="pen">✎</span></div>
+<div class="tx "><span class="ck ">✓</span><span class="ic">◆</span><div class="m"><div class="t">Quỹ khẩn cấp</div><div class="s">Lương → Tiết kiệm</div></div><div style="text-align:right"><div class="tn" style="font-weight:600">3.000.000 ₫</div></div><span class="pen">✎</span></div>
+<div class="tx dim"><span class="ck off">✓</span><span class="ic">◆</span><div class="m"><div class="t">Chứng chỉ quỹ</div><div class="s">Lương → Đầu tư</div></div><div style="text-align:right"><div class="tn" style="font-weight:600">2.000.000 ₫</div><div class="sub">không làm kỳ này</div></div><span class="pen">✎</span></div>
+</div>
+<div class="sub" style="padding:0 4px">Bấm vào dòng để sửa như giao dịch gần đây (số tiền, ví, ngày, ghi chú). Khoản bỏ chọn bị bỏ qua, không ghi.</div>
+<button class="btn pri">Xác nhận 3 chuyển khoản · 38.000.000 ₫</button></div></div></div>
+<div><p class="cap">3 · /allocation/plans</p><div class="phone"><div class="hdr"><span class="b">‹</span>Lương tháng</div><div class="c">
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 4px"><span class="lbl" style="margin:0">Số cố định mong muốn</span><span class="sub tn">35.000.000 ₫ / kỳ</span></div>
+<div class="card new" style="padding:4px 16px">
+<div class="kind"><span class="ic">⌂</span><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">Vay mua nhà</div><div class="sub">Lãi + gốc · xong dự kiến 08/2033 ›</div></div><div class="amt">35.000.000</div></div>
+<div class="add">＋ Thêm số cố định</div></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 4px"><span class="lbl" style="margin:0">Tỷ lệ mong muốn <span class="sub">(phần còn lại)</span></span><span class="sub green" style="font-weight:600">Đủ 100%</span></div>
+<div class="card" style="padding:4px 16px">
+<div class="kind"><span class="ic">◆</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Quỹ khẩn cấp</div><div class="sub">Tiết kiệm ›</div></div><div class="amt" style="min-width:70px">60</div>%</div>
+<div class="kind"><span class="ic">◆</span><div style="flex:1"><div style="font-weight:600;font-size:14px">Chứng chỉ quỹ</div><div class="sub">Đầu tư ›</div></div><div class="amt" style="min-width:70px">40</div>%</div>
+<div class="add">＋ Thêm vào kế hoạch</div></div>
+<div class="lbl">Nâng cao</div>
+<div class="card"><div class="row"><span>Nghiêng</span><span>›</span></div><div class="row"><span>Khi nào phân bổ</span><span>›</span></div><div class="row"><span>Làm tròn</span><span>›</span></div></div>
+<div class="hint">Khoản vay cũng có thể thêm vào “Tỷ lệ mong muốn” (vd. 30% thu nhập). “Số cố định lấy ra trước” trong Nâng cao bị bỏ; các dòng cũ chuyển lên mục này.</div></div></div></div>
+<div><p class="cap">4 · Kế hoạch trả nợ (chỉ xem)</p><div class="phone"><div class="hdr"><span class="b">‹</span>Kế hoạch trả nợ</div><div class="c">
+<div class="card"><div style="display:flex;justify-content:space-between"><b>Vay mua nhà</b><span class="pill acc">Trong kế hoạch “Lương tháng”</span></div>
+<div class="muted" style="margin-top:6px">Mỗi kỳ: <b class="tn">35.000.000 ₫</b> (số cố định) · <span style="color:#0f766e;font-weight:600">Sửa trong kế hoạch ›</span></div>
+<div class="row tn"><span>Xong dự kiến</span><b>08/2033</b></div>
+<div class="row tn"><span>Lãi phải trả 15/03/2028</span><b>72.000.000 ₫</b></div>
+<div class="bar"><i style="width:36%"></i></div>
+<div class="sub tn">Đã để dành 26.000.000 ₫ = 16.000.000 ₫ từ 3 chuyển khoản đã xác nhận + 10.000.000 ₫ bạn nhập</div>
+<div class="hint" style="margin-top:8px">Mỗi kỳ để dành <b class="tn">3.067.000 ₫</b> · trả gốc phần còn lại</div></div>
+<div class="card dim"><div style="display:flex;justify-content:space-between"><b>Vay mua xe</b><span class="pill neu">Chưa trong kế hoạch</span></div>
+<div class="muted" style="margin-top:6px">Thêm vào “Số cố định” hoặc “Tỷ lệ mong muốn” để bật kế hoạch.</div>
+<button class="btn sec" style="margin-top:10px">Thêm vào kế hoạch phân bổ</button></div></div></div></div>
+<div class="note"><h3>App đếm “Đã để dành” thế nào</h3><ol>
+<li>Chỉ đếm chuyển khoản <b>“Lãi · &lt;khoản vay&gt;”</b> đã được <b>xác nhận</b> (đã thành giao dịch thật), từ sau kỳ lãi trước.</li>
+<li>Số đếm là số trên giao dịch đã xác nhận. Sửa giao dịch (kể cả sau này trong Giao dịch gần đây) thì số đếm đổi theo; xoá giao dịch thì bị trừ.</li>
+<li>Bỏ chọn khi xác nhận → không ghi, không đếm; kỳ sau app tăng số để dành để bù.</li>
+<li>Tiền gửi ngoài app vẫn có ô “Bạn nhập thêm”.</li>
+<li>Sau khi ghi nhận trả lãi, cả hai phần về 0 cho kỳ mới.</li></ol>
+<h3>Thay đổi so với bản trước</h3><ol>
+<li>Màn kế hoạch trả nợ không còn ô “Mỗi tháng dành …” (cố định / %). Số tiền nằm trong kế hoạch phân bổ.</li>
+<li>Khoản vay không có trong kế hoạch phân bổ → kế hoạch trả nợ tắt.</li>
+<li>Số tiền của khoản vay tự chia: để dành lãi trước, phần còn lại trả gốc.</li></ol></div>
