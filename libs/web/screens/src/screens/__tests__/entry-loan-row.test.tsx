@@ -132,6 +132,7 @@ const sampleLoanView: ContractLoanView = {
 };
 
 const samplePartDefaults: ContractLoanPartDefaultsResponse = {
+  contractTagId: null,
   principal: {
     categoryId: 'cat-house',
     excludeFromReports: true,

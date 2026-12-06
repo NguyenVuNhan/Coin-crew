@@ -1336,6 +1336,7 @@ export const vi: Record<MessageKey, string> = {
   'walletForm.goalAmount': 'Số tiền mục tiêu', // REVIEW
   'walletForm.goalDate': 'Đạt trước ngày', // REVIEW
   'walletForm.goalLoansEmpty': 'Chưa có khoản vay nào để gắn', // REVIEW
+  'walletForm.goalLinkNewLoanNote': 'Ví này sẽ gắn với khoản vay đang tạo', // REVIEW
   'wallet.goalTitle': 'Mục tiêu tiết kiệm', // REVIEW
   'wallet.goalTarget': 'Đạt {amount} trước {date}', // REVIEW
   'wallet.goalReached': 'Đã đủ', // REVIEW
@@ -2949,6 +2950,7 @@ export const vi: Record<MessageKey, string> = {
   'loans.planner.perPaydayFixed': 'Mỗi kỳ: {amount} (số cố định)', // REVIEW
   'loans.planner.perPaydayPercent': 'Mỗi kỳ: {pct}% thu nhập ≈ {amount}', // REVIEW
   'loans.planner.nextBillLabel': 'Lãi phải trả {date}', // REVIEW
+  'loans.planner.billReached': 'Đã đủ', // REVIEW
   'loans.formInterestEvery': 'Chu kỳ', // REVIEW
   'loans.intervalEveryMonths': 'mỗi {n} tháng', // REVIEW
   'loans.intervalEveryYears': 'mỗi {n} năm', // REVIEW

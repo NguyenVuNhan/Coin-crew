@@ -58,8 +58,11 @@ export function LoanFormScreen(): JSX.Element {
     [walletsQuery.data?.wallets],
   );
   const walletById = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
-  /** The fund picker offers saving wallets only (spec §18.1). */
-  const savingWallets = useMemo(() => wallets.filter((w) => w.kind === 'saving'), [wallets]);
+  /** The fund picker offers saving wallets without an amount goal (spec §18.1). */
+  const savingWallets = useMemo(
+    () => wallets.filter((w) => w.kind === 'saving' && w.savingGoal == null),
+    [wallets],
+  );
 
   const [name, setName] = useState('');
   const [lender, setLender] = useState('');
@@ -711,6 +714,7 @@ export function LoanFormScreen(): JSX.Element {
         open={walletFormOpen}
         onClose={() => setWalletFormOpen(false)}
         initialKind="saving"
+        linkToNewLoan
         onCreated={(wid) => setFundWalletId(wid)}
       />
     </Screen>

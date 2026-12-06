@@ -271,6 +271,8 @@ function setupAllocPlansMocks(loans: ContractLoanBase[]) {
 
 function setupLoanDetailMocks(opts?: {
   loan?: ContractLoanView;
+  loans?: ContractLoanBase[];
+  wallets?: WalletDetailView[];
   fund?: ContractLoanFundView;
   planner?: ContractLoanPlannerResponse;
   partDefaults?: ContractLoanPartDefaultsResponse;
@@ -280,23 +282,25 @@ function setupLoanDetailMocks(opts?: {
   const loan = opts?.loan ?? mainLoanView;
   const fund = opts?.fund ?? defaultFund;
   const planner = opts?.planner ?? defaultPlanner;
+  const walletList = opts?.wallets ?? wallets;
   let currentLoan = loan;
 
   return mockApi({
     'GET /api/me': () => Response.json(meOn),
-    'GET /api/me/personal/wallets': () => Response.json({ wallets }),
+    'GET /api/me/personal/wallets': () => Response.json({ wallets: walletList }),
     'GET /api/me/personal/categories': () => Response.json({ categories: [], recentIds: [] }),
     'GET /api/me/personal/tags': () => Response.json({ tags: opts?.tags ?? [] }),
     [`GET /api/me/personal/loans/${loan.id}/part-defaults`]: () =>
       Response.json(
         opts?.partDefaults ?? {
+          contractTagId: null,
           principal: { categoryId: null, excludeFromReports: true, tags: ['HĐ-x', 'Gốc'] },
           interest: { categoryId: null, excludeFromReports: false, tags: ['HĐ-x', 'Lãi'] },
           fee: { categoryId: null, excludeFromReports: false, tags: ['HĐ-x', 'Phí'] },
         },
       ),
     'GET /api/me/personal/events': () => Response.json({ events: [] }),
-    'GET /api/me/personal/loans': () => Response.json({ loans: [currentLoan] }),
+    'GET /api/me/personal/loans': () => Response.json({ loans: opts?.loans ?? [currentLoan] }),
     [`GET /api/me/personal/loans/${loan.id}`]: () => Response.json({ loan: currentLoan }),
     'GET /api/me/personal/loans/planner': () => Response.json(planner),
     'GET /api/me/personal/loans/funds/w-house': () => Response.json(fund),
@@ -601,12 +605,16 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(screen.getByTestId('loan-form-principal-mode')).toHaveValue('free');
   });
 
-  it('loan page shows the "Lãi phải trả" progress against the saving wallet balance', async () => {
+  it('loan page shows the "Lãi phải trả" progress using this loan saved share from planner', async () => {
     setupLoanDetailMocks({
-      fund: {
-        ...defaultFund,
-        have: 61_750_000,
-        nextBill: { date: '2026-12-25', amount: 247_000_000, depositBefore: '2026-12-20' },
+      planner: {
+        ...defaultPlanner,
+        loans: [
+          {
+            ...defaultPlanner.loans[0]!,
+            saved: 61_750_000,
+          },
+        ],
       },
     });
     renderVi('/loans/loan-main');
@@ -618,25 +626,144 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
   });
 
+  it('two loans sharing one saving wallet show only this loan share and bill, not the whole wallet', async () => {
+    const loanA: ContractLoanView = {
+      ...mainLoanView,
+      id: 'loan-a',
+      name: 'Khoản vay A',
+      state: {
+        ...mainLoanView.state,
+        nextInterestDate: '2026-06-25',
+        nextInterestEstimate: 150_000_000,
+      },
+      upcoming: [{ kind: 'interest', date: '2026-06-25', amount: 150_000_000 }],
+    };
+    const loanB: ContractLoanView = {
+      ...mainLoanView,
+      id: 'loan-b',
+      name: 'Khoản vay B',
+      state: {
+        ...mainLoanView.state,
+        nextInterestDate: '2026-12-25',
+        nextInterestEstimate: 120_000_000,
+      },
+      upcoming: [{ kind: 'interest', date: '2026-12-25', amount: 120_000_000 }],
+    };
+    setupLoanDetailMocks({
+      loan: loanB,
+      loans: [loanA, loanB],
+      fund: {
+        ...defaultFund,
+        have: 200_000_000,
+        nextBill: { date: '2026-06-25', amount: 150_000_000, depositBefore: '2026-06-20' },
+      },
+      planner: {
+        ...defaultPlanner,
+        loans: [
+          {
+            ...defaultPlanner.loans[0]!,
+            id: 'loan-a',
+            name: 'Khoản vay A',
+            saved: 150_000_000,
+            result: {
+              ...defaultPlanner.loans[0]!.result!,
+              bills: [{ loanId: 'loan-a', date: '2026-06-25', estimate: 150_000_000 }],
+            },
+          },
+          {
+            ...defaultPlanner.loans[0]!,
+            id: 'loan-b',
+            name: 'Khoản vay B',
+            saved: 50_000_000,
+            result: {
+              ...defaultPlanner.loans[0]!.result!,
+              bills: [{ loanId: 'loan-b', date: '2026-12-25', estimate: 120_000_000 }],
+            },
+          },
+        ],
+      },
+    });
+    renderVi('/loans/loan-b');
+
+    const progress = await screen.findByTestId('loan-next-bill');
+    expect(progress).toHaveTextContent('Lãi phải trả 25/12/2026');
+    expect(progress).toHaveTextContent('50.000.000₫');
+    expect(progress).toHaveTextContent('120.000.000₫');
+    expect(progress).not.toHaveTextContent('200.000.000₫');
+    expect(progress).not.toHaveTextContent('Đã đủ');
+    expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '41');
+  });
+
+  it('when loan is missing from planner, falls back to fund.have only if the wallet serves just this loan', async () => {
+    setupLoanDetailMocks({
+      loans: [mainLoanView],
+      planner: { ...defaultPlanner, loans: [] },
+      fund: { ...defaultFund, have: 61_750_000 },
+    });
+    renderVi('/loans/loan-main');
+
+    const progress = await screen.findByTestId('loan-next-bill');
+    expect(progress).toHaveTextContent('61.750.000₫');
+    expect(progress).toHaveTextContent('247.000.000₫');
+  });
+
+  it('when loan is missing from planner and wallet serves multiple loans, hides the bill progress', async () => {
+    const secondLoan: ContractLoanBase = {
+      ...mainLoanBase,
+      id: 'loan-second',
+      name: 'Khoản vay 2',
+      fundWalletId: 'w-house',
+    };
+    setupLoanDetailMocks({
+      loans: [mainLoanView, secondLoan],
+      planner: { ...defaultPlanner, loans: [] },
+      fund: { ...defaultFund, have: 200_000_000 },
+    });
+    renderVi('/loans/loan-main');
+
+    await screen.findByTestId('loan-cover-status');
+    expect(screen.queryByTestId('loan-next-bill')).toBeNull();
+  });
+
   it('no next bill means no progress', async () => {
-    setupLoanDetailMocks();
+    setupLoanDetailMocks({
+      loan: {
+        ...mainLoanView,
+        state: { ...mainLoanView.state, nextInterestDate: null, nextInterestEstimate: 0 },
+        upcoming: [],
+      },
+      planner: {
+        ...defaultPlanner,
+        loans: [{ ...defaultPlanner.loans[0]!, planLine: null, result: null }],
+      },
+    });
     renderVi('/loans/loan-main');
     await screen.findByTestId('loan-cover-status');
     expect(screen.queryByTestId('loan-next-bill')).toBeNull();
   });
 
-  it('"Xem các khoản đã trả" opens the transactions filtered by the loan tag', async () => {
+  it('fund row shows the saving wallet real name instead of a fixed label', async () => {
+    setupLoanDetailMocks({
+      wallets: [{ ...wallets[0]!, name: 'Tiết kiệm mua nhà' }],
+    });
+    renderVi('/loans/loan-main');
+
+    const fundRow = await screen.findByTestId('loan-fund-row');
+    await waitFor(() => {
+      expect(fundRow).toHaveTextContent('Tiết kiệm mua nhà');
+    });
+  });
+
+  it('"Xem các khoản đã trả" opens the transactions filtered by contractTagId from part defaults', async () => {
     const user = userEvent.setup();
     setupLoanDetailMocks({
       partDefaults: {
+        contractTagId: 'tag-loan',
         principal: { categoryId: null, excludeFromReports: true, tags: ['HĐ-techcombank-hđ-chính', 'Gốc'] },
         interest: { categoryId: null, excludeFromReports: false, tags: ['HĐ-techcombank-hđ-chính', 'Lãi'] },
         fee: { categoryId: null, excludeFromReports: false, tags: ['HĐ-techcombank-hđ-chính', 'Phí'] },
       },
-      tags: [
-        { id: 'tag-goc', name: 'Gốc', useCount: 3 },
-        { id: 'tag-loan', name: 'HĐ-techcombank-hđ-chính', useCount: 3 },
-      ],
+      tags: [],
     });
     renderVi('/loans/loan-main');
 
@@ -651,8 +778,16 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
     });
   });
 
-  it('hides "Xem các khoản đã trả" when the loan has no tag yet', async () => {
-    setupLoanDetailMocks({ tags: [] });
+  it('hides "Xem các khoản đã trả" when contractTagId is null', async () => {
+    setupLoanDetailMocks({
+      partDefaults: {
+        contractTagId: null,
+        principal: { categoryId: null, excludeFromReports: true, tags: ['HĐ-x', 'Gốc'] },
+        interest: { categoryId: null, excludeFromReports: false, tags: ['HĐ-x', 'Lãi'] },
+        fee: { categoryId: null, excludeFromReports: false, tags: ['HĐ-x', 'Phí'] },
+      },
+      tags: [{ id: 'tag-x', name: 'HĐ-x', useCount: 1 }],
+    });
     renderVi('/loans/loan-main');
     await screen.findByTestId('loan-principal-left');
     await screen.findByTestId('loan-rate-row');

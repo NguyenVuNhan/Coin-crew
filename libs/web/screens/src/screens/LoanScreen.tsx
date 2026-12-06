@@ -1,14 +1,15 @@
-import { useMemo, useState, type JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { Link, useParams } from 'react-router';
-import { formatMoney, type ContractLoanPartDefaultsResponse, type LoanChange } from '@cc/core';
+import { formatMoney, type LoanChange } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import {
   useLoan,
   useLoanFund,
   useLoanPartDefaults,
   useLoanPlanner,
+  useLoans,
 } from '@cc/web-data-access/contractLoans';
-import { useTags } from '@cc/web-data-access/personalMoney';
+import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -26,16 +27,6 @@ import {
 import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates';
 import { LoanRateSheet } from '../components/loans/LoanRateSheet';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
-
-const PART_TAG_NAMES = new Set(['gốc', 'lãi', 'phí']);
-
-/** The loan's own tag name from its payment defaults: the `HĐ-…` tag, else the first that is not a part tag. */
-function contractTagFromDefaults(defaults: ContractLoanPartDefaultsResponse | undefined): string | null {
-  if (!defaults) return null;
-  const all = [...defaults.principal.tags, ...defaults.interest.tags, ...defaults.fee.tags];
-  const own = all.find((name) => name.toLowerCase().startsWith('hđ-'));
-  return own ?? all.find((name) => !PART_TAG_NAMES.has(name.toLowerCase())) ?? null;
-}
 
 function formatFullDate(ymd: string): string {
   const [y, m, d] = ymd.split('-');
@@ -56,14 +47,10 @@ export function LoanScreen(): JSX.Element {
     enabled: Boolean(isOwnerActive && loan?.fundWalletId),
   });
   const plannerQuery = useLoanPlanner({ enabled: isOwnerActive });
+  const loansQuery = useLoans({ enabled: Boolean(isOwnerActive && loan?.fundWalletId) });
+  const walletsQuery = useWalletDetails({ enabled: Boolean(isOwnerActive && loan?.fundWalletId) });
   const partDefaultsQuery = useLoanPartDefaults(loan?.id ?? null);
-  const tagsQuery = useTags();
-  const paidTagId = useMemo(() => {
-    const name = contractTagFromDefaults(partDefaultsQuery.data);
-    if (!name) return null;
-    const key = name.toLowerCase();
-    return (tagsQuery.data?.tags ?? []).find((tg) => tg.name.toLowerCase() === key)?.id ?? null;
-  }, [partDefaultsQuery.data, tagsQuery.data?.tags]);
+  const paidTagId = partDefaultsQuery.data?.contractTagId ?? null;
 
   const [rateSheetOpen, setRateSheetOpen] = useState(false);
   const [bankSheetOpen, setBankSheetOpen] = useState(false);
@@ -90,12 +77,45 @@ export function LoanScreen(): JSX.Element {
   const totalRateMicro = latestRate ? latestRate.partAMicro + latestRate.partBMicro : 0;
   const fund = fundQuery.data;
   const coverShort = fund ? Math.max(0, fund.target - fund.have) : 0;
-  const nextBill = isOwnerActive ? (fund?.nextBill ?? null) : null;
-  const billReached = Boolean(fund && nextBill && fund.have >= nextBill.amount);
+  const fundWallet = loan.fundWalletId
+    ? ((walletsQuery.data?.wallets ?? []).find((w) => w.id === loan.fundWalletId) ?? null)
+    : null;
 
   const planner = plannerQuery.data;
   const loanPlanEntry = planner?.loans.find((l) => l.id === loan.id) ?? null;
   const plannerResult = loanPlanEntry?.result ?? null;
+  const plannerBill =
+    plannerResult?.bills.find((b) => b.loanId === loan.id) ?? plannerResult?.bills[0] ?? null;
+  const ownNextBill =
+    isOwnerActive && loan.fundWalletId
+      ? plannerBill
+        ? { date: plannerBill.date, amount: plannerBill.estimate }
+        : loan.state.nextInterestDate && loan.state.nextInterestEstimate > 0
+          ? { date: loan.state.nextInterestDate, amount: loan.state.nextInterestEstimate }
+          : loan.upcoming[0]
+            ? { date: loan.upcoming[0].date, amount: loan.upcoming[0].amount }
+            : null
+      : null;
+  const sameWalletLoans = loan.fundWalletId
+    ? (loansQuery.data?.loans ?? []).filter(
+        (l) =>
+          l.paidBy === 'owner' &&
+          !l.archivedAt &&
+          !l.state.paidOff &&
+          l.fundWalletId === loan.fundWalletId,
+      )
+    : [];
+  const walletServesOnlyThisLoan =
+    loansQuery.isSuccess &&
+    sameWalletLoans.length <= 1 &&
+    sameWalletLoans.every((l) => l.id === loan.id);
+  const billSaved: number | null =
+    loanPlanEntry !== null
+      ? loanPlanEntry.saved
+      : !plannerQuery.isPending && walletServesOnlyThisLoan && fund
+        ? fund.have
+        : null;
+  const billReached = Boolean(ownNextBill && billSaved !== null && billSaved >= ownNextBill.amount);
   const hasPlannerSetting = Boolean(
     loanPlanEntry?.planLine && plannerResult && plannerResult.monthlyAmount > 0,
   );
@@ -242,22 +262,24 @@ export function LoanScreen(): JSX.Element {
           </div>
         )}
 
-        {/* Next interest bill against the saving wallet balance (spec §18.4) */}
-        {fund && nextBill && (
+        {/* Next interest bill against this loan's saved share (spec §18.4) */}
+        {ownNextBill && billSaved !== null && (
           <section
             data-testid="loan-next-bill"
             className="rounded-xl bg-card p-4 flex flex-col gap-2.5"
           >
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="m-0 text-sm font-semibold text-foreground tabular-nums">
-                {t('loans.planner.nextBillLabel', { date: formatFullDate(nextBill.date) })}
+                {t('loans.planner.nextBillLabel', { date: formatFullDate(ownNextBill.date) })}
               </h2>
-              {billReached && <Pill tone="success">{t('wallet.goalReached')}</Pill>}
+              {billReached && <Pill tone="success">{t('loans.planner.billReached')}</Pill>}
             </div>
-            <GoalProgress pct={percent(fund.have, nextBill.amount)} reached={billReached} />
+            <GoalProgress pct={percent(billSaved, ownNextBill.amount)} reached={billReached} />
             <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
-              <span className="font-semibold text-foreground">{formatMoney(fund.have, 'VND')}</span>
-              <span className="text-muted-foreground">{formatMoney(nextBill.amount, 'VND')}</span>
+              <span className="font-semibold text-foreground">{formatMoney(billSaved, 'VND')}</span>
+              <span className="text-muted-foreground">
+                {formatMoney(ownNextBill.amount, 'VND')}
+              </span>
             </div>
           </section>
         )}
@@ -320,7 +342,9 @@ export function LoanScreen(): JSX.Element {
                 <Icon name="piggyBank" size={18} />
               </span>
               <div className="flex-1 min-w-0">
-                <div className="font-semibold text-sm text-foreground">{t('loans.houseFund')}</div>
+                <div className="font-semibold text-sm text-foreground truncate">
+                  {fundWallet?.name ?? t('loans.houseFund')}
+                </div>
                 {fund && (
                   <div className="text-xs text-muted-foreground truncate tabular-nums">
                     {t('loans.coverSub', {

@@ -305,6 +305,7 @@ describe('contractLoans data hooks', () => {
     };
     const delRes: ContractLoanPaymentDeleteResponse = { ok: true, loan: sampleLoanView };
     const defaultsRes: ContractLoanPartDefaultsResponse = {
+      contractTagId: 'tag-loan-1',
       principal: { categoryId: 'cat-debt', excludeFromReports: true, tags: ['#HĐ-chính', '#Gốc'] },
       interest: { categoryId: 'cat-house', excludeFromReports: false, tags: ['#HĐ-chính', '#Lãi'] },
       fee: { categoryId: 'cat-fee', excludeFromReports: false, tags: ['#HĐ-chính', '#Phí'] },
@@ -392,7 +393,6 @@ describe('contractLoans data hooks', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_SUGGEST_KEY });
 
     expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
-      'PUT /api/me/personal/loans/planner',
       'PUT /api/me/personal/loans/funds/w-house',
     ]);
   });

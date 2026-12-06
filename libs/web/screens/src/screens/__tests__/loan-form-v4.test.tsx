@@ -38,6 +38,7 @@ function wallet(
   id: string,
   name: string,
   kind: WalletDetailView['kind'],
+  savingGoal: WalletDetailView['savingGoal'] = null,
 ): WalletDetailView {
   return {
     id,
@@ -55,12 +56,17 @@ function wallet(
     archived: false,
     entryCount: 1,
     excludeFromReports: false,
+    savingGoal,
   };
 }
 
 const wallets: WalletDetailView[] = [
   wallet('w-bank', 'Ví ngân hàng', 'everyday'),
   wallet('w-save', 'Tiết kiệm nhà', 'saving'),
+  wallet('w-goal', 'Quỹ du lịch', 'saving', {
+    targetAmount: 50_000_000,
+    targetDate: '2027-12-31',
+  }),
 ];
 
 const loan: ContractLoanView = {
@@ -195,7 +201,7 @@ describe('LoanFormScreen v4 (spec §18.5)', () => {
     });
   });
 
-  it('the fund picker lists only saving wallets', async () => {
+  it('the fund picker lists only saving wallets without an amount goal', async () => {
     const user = userEvent.setup();
     setup();
     renderVi('/loans/new');
@@ -204,19 +210,72 @@ describe('LoanFormScreen v4 (spec §18.5)', () => {
     const list = await screen.findByTestId('wallet-picker-list');
     expect(within(list).getByTestId('wallet-option-w-save')).toHaveTextContent('Tiết kiệm nhà');
     expect(within(list).queryByTestId('wallet-option-w-bank')).toBeNull();
+    expect(within(list).queryByTestId('wallet-option-w-goal')).toBeNull();
     await user.click(within(list).getByTestId('wallet-option-w-save'));
     expect(screen.getByTestId('loan-form-fund-wallet')).toHaveTextContent('Tiết kiệm nhà');
   });
 
-  it('"Tạo ví tiết kiệm" opens the wallet form with the saving kind picked', async () => {
+  it('"Tạo ví tiết kiệm" locks the goal to the new loan, saves without existing loans, and links the created wallet', async () => {
     const user = userEvent.setup();
-    setup();
+    const createdLoans: unknown[] = [];
+    const walletList: WalletDetailView[] = [wallet('w-bank', 'Ví ngân hàng', 'everyday')];
+    const { calls } = mockApi({
+      'GET /api/me': () => Response.json(meOn),
+      'GET /api/me/personal/wallets': () => Response.json({ wallets: walletList }),
+      'GET /api/me/personal/loans': () => Response.json({ loans: [] }),
+      'GET /api/me/personal/loans/planner': () =>
+        Response.json({ incomeEstimate: { amount: 0, months: [] }, paydayDay: 1, loans: [] }),
+      'GET /api/me/personal/tags': () => Response.json({ tags: [] }),
+      'POST /api/me/personal/wallets/add': (init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { name: string };
+        const createdWallet = wallet('w-created', body.name, 'saving');
+        walletList.push(createdWallet);
+        return Response.json({ wallet: createdWallet }, { status: 201 });
+      },
+      'POST /api/me/personal/loans': (init?: RequestInit) => {
+        createdLoans.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({ loan: { ...loan, fundWalletId: 'w-created' } }, { status: 201 });
+      },
+    });
     renderVi('/loans/new');
+
+    await fillRequired(user);
 
     const link = await screen.findByTestId('loan-form-create-saving-wallet');
     expect(link).toHaveTextContent('Tạo ví tiết kiệm');
     await user.click(link);
+
     const kind = await screen.findByTestId('wallet-form-kind-saving');
     expect(kind).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('wallet-form-goal-loan')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('wallet-form-goal-target')).toBeDisabled();
+    expect(screen.getByTestId('wallet-form-goal-link-note')).toHaveTextContent(
+      'Ví này sẽ gắn với khoản vay đang tạo',
+    );
+
+    await user.type(screen.getByTestId('wallet-form-name'), 'Quỹ trả nợ');
+    const submitWallet = screen.getByTestId('wallet-form-submit');
+    expect(submitWallet).toBeEnabled();
+    await user.click(submitWallet);
+
+    await waitFor(() => {
+      const postWallet = calls.find(
+        (c) => c.method === 'POST' && c.path === '/api/me/personal/wallets/add',
+      );
+      expect(postWallet?.body).toMatchObject({
+        name: 'Quỹ trả nợ',
+        kind: 'saving',
+        savingGoal: null,
+      });
+    });
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loan-form-fund-wallet')).toHaveTextContent('Quỹ trả nợ');
+    });
+
+    await user.click(screen.getByTestId('loan-form-save'));
+    await waitFor(() => expect(createdLoans).toHaveLength(1));
+    expect(createdLoans[0]).toMatchObject({ fundWalletId: 'w-created' });
   });
 });

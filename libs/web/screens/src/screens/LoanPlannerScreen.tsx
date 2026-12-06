@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatMoney, type WalletDetailView } from '@cc/core';
@@ -50,15 +50,17 @@ function SavedBeforeSheet({
   const updateWallet = useUpdateWallet();
   const [amountText, setAmountText] = useState('');
   const [startDate, setStartDate] = useState('');
-  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  const prevWalletIdRef = useRef<string | null>(null);
 
-  if (wallet && openedFor !== wallet.id) {
-    setOpenedFor(wallet.id);
-    setAmountText(wallet.startAmount > 0 ? String(wallet.startAmount) : '');
-    setStartDate(wallet.startDate);
-    updateWallet.reset();
-  }
-  if (!wallet && openedFor !== null) setOpenedFor(null);
+  useEffect(() => {
+    const nextId = wallet?.id ?? null;
+    if (nextId && nextId !== prevWalletIdRef.current) {
+      setAmountText(wallet && wallet.startAmount > 0 ? String(wallet.startAmount) : '');
+      setStartDate(wallet?.startDate ?? '');
+      updateWallet.reset();
+    }
+    prevWalletIdRef.current = nextId;
+  }, [wallet, updateWallet]);
 
   const amount = amountText.trim() ? evaluateAmountExpression(amountText.trim(), 'VND') : 0;
   const canSave = wallet !== null && amount !== null && amount >= 0 && Boolean(startDate);

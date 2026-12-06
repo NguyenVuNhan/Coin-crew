@@ -69,7 +69,8 @@ const KIND_LABEL_KEY = {
   saving: 'wallets.saving',
 } as const;
 
-function initialGoalMode(wallet?: WalletDetailView): GoalMode | null {
+function initialGoalMode(wallet?: WalletDetailView, linkToNewLoan?: boolean): GoalMode | null {
+  if (linkToNewLoan && !wallet) return 'loan';
   if (wallet?.savingGoal) return 'target';
   return wallet?.kind === 'saving' ? 'loan' : null;
 }
@@ -102,6 +103,8 @@ export interface WalletFormProps {
   wallet?: WalletDetailView;
   /** Kind preselected when creating (e.g. 'saving' from the loan form's fund picker). */
   initialKind?: WalletKind;
+  /** Opened from the loan form: locks the saving goal to "loan", treats it as complete, and skips syncLoanLinks. */
+  linkToNewLoan?: boolean;
   /** Called with the new wallet's id once a create finished. */
   onCreated?: (walletId: string) => void;
 }
@@ -111,6 +114,7 @@ export function WalletForm({
   onClose,
   wallet,
   initialKind,
+  linkToNewLoan = false,
   onCreated,
 }: WalletFormProps): JSX.Element {
   const t = useT();
@@ -150,7 +154,9 @@ export function WalletForm({
   const [excludeFromReports, setExcludeFromReports] = useState<boolean>(
     Boolean(wallet?.excludeFromReports),
   );
-  const [goalMode, setGoalMode] = useState<GoalMode | null>(() => initialGoalMode(wallet));
+  const [goalMode, setGoalMode] = useState<GoalMode | null>(() =>
+    initialGoalMode(wallet, linkToNewLoan),
+  );
   const [goalAmountText, setGoalAmountText] = useState(() =>
     wallet?.savingGoal ? formatKeypadValue(wallet.savingGoal.targetAmount, wallet.currency) : '',
   );
@@ -176,7 +182,7 @@ export function WalletForm({
       setIcon(wallet?.icon ?? 'bg-avatar-5');
       setLinkedBankCode(wallet?.linkedBankCode ?? null);
       setExcludeFromReports(Boolean(wallet?.excludeFromReports));
-      setGoalMode(initialGoalMode(wallet));
+      setGoalMode(initialGoalMode(wallet, linkToNewLoan));
       setGoalAmountText(
         wallet?.savingGoal ? formatKeypadValue(wallet.savingGoal.targetAmount, wallet.currency) : '',
       );
@@ -193,10 +199,10 @@ export function WalletForm({
       setWalletCredit.reset();
     }
     prevOpenRef.current = open;
-  }, [open, wallet, initialKind, addWallet, updateWallet, setWalletCredit, saveLoan]);
+  }, [open, wallet, initialKind, linkToNewLoan, addWallet, updateWallet, setWalletCredit, saveLoan]);
 
   const isSaving = kind === 'saving';
-  const loansQuery = useLoans({ enabled: open && isSaving });
+  const loansQuery = useLoans({ enabled: open && isSaving && !linkToNewLoan });
   const ownLoans = (loansQuery.data?.loans ?? []).filter(
     (l) => l.paidBy === 'owner' && !l.archivedAt,
   );
@@ -204,16 +210,19 @@ export function WalletForm({
     ? ownLoans.filter((l) => l.fundWalletId === wallet.id).map((l) => l.id)
     : [];
   const pickedIds = pickedLoanIds ?? linkedLoanIds;
+  const effectiveGoalMode: GoalMode | null = linkToNewLoan && isSaving ? 'loan' : goalMode;
   const goalAmount = goalAmountText.trim()
     ? evaluateAmountExpression(goalAmountText.trim(), currency)
     : null;
   const goalComplete = !isSaving
     ? true
-    : goalMode === 'target'
-      ? goalAmount !== null && DATE_RE.test(goalDate)
-      : goalMode === 'loan'
-        ? pickedIds.length > 0
-        : false;
+    : linkToNewLoan
+      ? true
+      : effectiveGoalMode === 'target'
+        ? goalAmount !== null && DATE_RE.test(goalDate)
+        : effectiveGoalMode === 'loan'
+          ? pickedIds.length > 0
+          : false;
 
   const togglePickedLoan = (loanId: string, checked: boolean) => {
     const base = pickedIds.filter((id) => id !== loanId);
@@ -306,13 +315,14 @@ export function WalletForm({
     : null;
 
   const savingGoalInput =
-    isSaving && goalMode === 'target' && goalAmount !== null
+    isSaving && effectiveGoalMode === 'target' && goalAmount !== null
       ? { targetAmount: goalAmount, targetDate: goalDate }
       : null;
 
   /** Points the picked loans at this wallet and releases the ones no longer picked (spec §18.1). */
   const syncLoanLinks = async (walletId: string): Promise<boolean> => {
-    const keep = isSaving && goalMode === 'loan' ? pickedIds : [];
+    if (linkToNewLoan) return true;
+    const keep = isSaving && effectiveGoalMode === 'loan' ? pickedIds : [];
     const changes = ownLoans.flatMap((l): { loan: ContractLoanBase; fund: string | null }[] => {
       const wantLinked = keep.includes(l.id);
       const isLinked = l.fundWalletId === walletId;
@@ -675,12 +685,15 @@ export function WalletForm({
                   <button
                     key={m}
                     type="button"
+                    disabled={linkToNewLoan && m !== 'loan'}
                     data-testid={`wallet-form-goal-${m}`}
-                    aria-pressed={goalMode === m}
-                    onClick={() => setGoalMode(m)}
+                    aria-pressed={effectiveGoalMode === m}
+                    onClick={() => {
+                      if (!linkToNewLoan) setGoalMode(m);
+                    }}
                     className={cn(
-                      'min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors cursor-pointer',
-                      goalMode === m
+                      'min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                      effectiveGoalMode === m
                         ? 'border-primary bg-secondary text-secondary-foreground'
                         : 'border-border bg-card text-foreground hover:bg-muted',
                     )}
@@ -690,7 +703,7 @@ export function WalletForm({
                 ))}
               </div>
 
-              {goalMode === 'target' && (
+              {effectiveGoalMode === 'target' && (
                 <div className="flex flex-col gap-3 pt-1">
                   <AmountField
                     label={t('walletForm.goalAmount')}
@@ -714,9 +727,16 @@ export function WalletForm({
                 </div>
               )}
 
-              {goalMode === 'loan' && (
+              {effectiveGoalMode === 'loan' && (
                 <div className="pt-1">
-                  {loansQuery.isPending ? (
+                  {linkToNewLoan ? (
+                    <p
+                      data-testid="wallet-form-goal-link-note"
+                      className="m-0 text-sm text-muted-foreground"
+                    >
+                      {t('walletForm.goalLinkNewLoanNote')}
+                    </p>
+                  ) : loansQuery.isPending ? (
                     <Skeleton height={44} radius="xl" />
                   ) : loansQuery.error ? (
                     <InlineError error={loansQuery.error} onRetry={() => loansQuery.refetch()} />
