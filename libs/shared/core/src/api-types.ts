@@ -803,6 +803,11 @@ export interface AttendanceView {
 
 export type WalletKind = 'everyday' | 'investment' | 'saving';
 
+export interface WalletSavingGoal {
+  targetAmount: number;
+  targetDate: string;
+}
+
 export interface WalletView {
   id: string;
   name: string;
@@ -824,6 +829,8 @@ export interface WalletDetailView extends WalletView {
   excludeFromReports?: boolean;
   /** Bank this wallet is linked to (#118), e.g. 'VCB'. */
   linkedBankCode?: string | null;
+  /** Saving target for a `saving` wallet (#123 §18.1). Always sent by the API; optional so older fixtures still type. */
+  savingGoal?: WalletSavingGoal | null;
 }
 
 export interface WalletsResponse {
@@ -844,6 +851,7 @@ export interface CreateWalletInput {
   icon?: string | null;
   excludeFromReports?: boolean;
   linkedBankCode?: string | null;
+  savingGoal?: WalletSavingGoal | null;
 }
 
 export interface UpdateWalletInput {
@@ -858,6 +866,7 @@ export interface UpdateWalletInput {
   currency?: CurrencyCode;
   excludeFromReports?: boolean;
   linkedBankCode?: string | null;
+  savingGoal?: WalletSavingGoal | null;
 }
 
 export interface CreateWalletResponse {

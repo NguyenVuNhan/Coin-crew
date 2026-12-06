@@ -1839,3 +1839,23 @@ export const personalAllocPlanLoans = sqliteTable(
     ),
   ],
 );
+
+/** Saving target (amount + date) for a saving wallet (0046, #123 §18.7). */
+export const personalSavingGoals = sqliteTable(
+  'personal_saving_goals',
+  {
+    walletId: text('wallet_id')
+      .primaryKey()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetAmount: integer('target_amount').notNull(),
+    targetDate: text('target_date').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_saving_goals_user_idx').on(t.userId),
+    check('personal_saving_goals_target_amount_check', sql`${t.targetAmount} >= 0`),
+  ],
+);

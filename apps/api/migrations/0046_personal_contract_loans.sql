@@ -129,3 +129,13 @@ CREATE TABLE `personal_alloc_plan_loans` (
 );
 --> statement-breakpoint
 CREATE INDEX `personal_alloc_plan_loans_user_idx` ON `personal_alloc_plan_loans` (`user_id`);
+--> statement-breakpoint
+CREATE TABLE `personal_saving_goals` (
+  `wallet_id` text PRIMARY KEY NOT NULL REFERENCES `personal_wallets`(`id`) ON DELETE CASCADE,
+  `user_id` text NOT NULL REFERENCES `users`(`id`) ON DELETE CASCADE,
+  `target_amount` integer NOT NULL CHECK (`target_amount` >= 0),
+  `target_date` text NOT NULL,
+  `updated_at` text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `personal_saving_goals_user_idx` ON `personal_saving_goals` (`user_id`);
