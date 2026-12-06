@@ -109,6 +109,12 @@ export interface WalletFormProps {
   onCreated?: (walletId: string) => void;
 }
 
+/** A wallet with entries may switch between everyday and saving (same balance logic); never to or from investment (#123 §18). */
+function canSwitchLockedKind(current: string | undefined, next: string): boolean {
+  if (current === undefined || current === next) return false;
+  return (current === 'everyday' || current === 'saving') && (next === 'everyday' || next === 'saving');
+}
+
 export function WalletForm({
   open,
   onClose,
@@ -375,7 +381,11 @@ export function WalletForm({
             icon,
             excludeFromReports,
             linkedBankCode,
-            ...(locked ? {} : { kind, currency }),
+            ...(locked
+              ? kind !== wallet.kind && canSwitchLockedKind(wallet.kind, kind)
+                ? { kind }
+                : {}
+              : { kind, currency }),
             ...(isSaving ? { savingGoal: savingGoalInput } : {}),
           },
         },
@@ -634,7 +644,7 @@ export function WalletForm({
                     <button
                       key={k}
                       type="button"
-                      disabled={locked}
+                      disabled={locked && !canSwitchLockedKind(wallet?.kind, k)}
                       data-testid={`wallet-form-kind-${k}`}
                       aria-pressed={kind === k}
                       onClick={() => setKind(k)}

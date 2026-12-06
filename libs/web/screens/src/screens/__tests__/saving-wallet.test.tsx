@@ -337,3 +337,26 @@ describe('WalletScreen — saving goal card', () => {
     expect(screen.queryByTestId('wallet-goal-card')).not.toBeInTheDocument();
   });
 });
+
+describe('WalletForm — kind switch on a wallet with entries (#123 §18)', () => {
+  it('lets an everyday wallet with entries become saving, but never investment', () => {
+    mockApi({ 'GET /api/me/personal/loans': loansResp });
+    renderAt(
+      <WalletForm
+        open
+        onClose={() => {}}
+        wallet={savingWallet({ id: 'w-day', name: 'Vietcombank', kind: 'everyday', entryCount: 3 })}
+      />,
+    );
+    expect(screen.getByTestId('wallet-form-kind-everyday')).toBeDisabled();
+    expect(screen.getByTestId('wallet-form-kind-investment')).toBeDisabled();
+    expect(screen.getByTestId('wallet-form-kind-saving')).toBeEnabled();
+  });
+
+  it('lets a saving wallet with entries go back to everyday', () => {
+    mockApi({ 'GET /api/me/personal/loans': loansResp });
+    renderAt(<WalletForm open onClose={() => {}} wallet={savingWallet({ entryCount: 2 })} />);
+    expect(screen.getByTestId('wallet-form-kind-everyday')).toBeEnabled();
+    expect(screen.getByTestId('wallet-form-kind-investment')).toBeDisabled();
+  });
+});
