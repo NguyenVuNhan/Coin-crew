@@ -88,6 +88,7 @@ import { categoryIconName } from '../components/categoryIcon';
 import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
 import { draftTitle } from '../components/PlannedItemCard';
 import { RepeatField, type RepeatValue } from '../components/RepeatField';
+import { TagInput } from '../components/TagInput';
 import { defaultMonthlySchedule, formatDayMonth } from '../lib/scheduleWords';
 import {
   CaptureClue,
@@ -138,12 +139,14 @@ export function formatDetailsFoldSummary({
   date,
   walletName,
   note,
+  tags,
   includeWallet,
   translate,
 }: {
   date: string;
   walletName?: string | null;
   note: string;
+  tags?: string[];
   includeWallet: boolean;
   translate: ReturnType<typeof useT>;
 }): string {
@@ -154,7 +157,10 @@ export function formatDetailsFoldSummary({
       ? `${trimmedNote.slice(0, 24)}…`
       : trimmedNote
     : translate('personalEntry.noNote');
-  return [dayLabel, includeWallet ? walletName : null, noteLabel].filter(Boolean).join(' · ');
+  const tagsLabel = tags && tags.length > 0 ? tags.map((tag) => `#${tag}`).join(' ') : null;
+  return [dayLabel, includeWallet ? walletName : null, noteLabel, tagsLabel]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function parseInitialType(
@@ -512,6 +518,7 @@ export function EntryPage(): JSX.Element {
   const [loanPayerOpen, setLoanPayerOpen] = useState(false);
   const [loanTitleError, setLoanTitleError] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
+  const [tagsExpanded, setTagsExpanded] = useState(false);
   const tagsQuery = useTags({ enabled: isDirectEdit || tags.length > 0 });
   const [excludeFromReports, setExcludeFromReports] = useState(initial.transfer);
   const [excludeTouched, setExcludeTouched] = useState(false);
@@ -2090,7 +2097,7 @@ export function EntryPage(): JSX.Element {
           toWalletId: toWallet.id,
           amount: sent,
           ...(received !== undefined ? { amountReceived: received } : {}),
-          tags: isRuleEdit ? tags : [],
+          tags,
           note: note.trim() ? note.trim() : null,
           excludeFromReports,
         };
@@ -2104,7 +2111,7 @@ export function EntryPage(): JSX.Element {
           date,
           time,
           note: note.trim() ? note.trim() : null,
-          ...(isEdit || isPlannedConfirm ? { tags } : {}),
+          tags,
           excludeFromReports,
         };
       }
@@ -2143,7 +2150,7 @@ export function EntryPage(): JSX.Element {
           walletId: selectedWallet.id,
           assetId: selectedAsset.id,
           amount: amountToSave,
-          tags: isRuleEdit ? tags : [],
+          tags,
           note: note.trim() ? note.trim() : null,
         };
         lastUsedWalletId = selectedWallet.id;
@@ -2158,7 +2165,7 @@ export function EntryPage(): JSX.Element {
           date,
           time,
           note: note.trim() ? note.trim() : null,
-          ...(isEdit || isPlannedConfirm ? { tags } : {}),
+          tags,
         };
         lastUsedWalletId = selectedWallet.id;
         savedMessage = t(
@@ -2288,9 +2295,7 @@ export function EntryPage(): JSX.Element {
       const tagNameById = new Map((tagsQuery.data?.tags ?? []).map((tg) => [tg.id, tg.name]));
       const baseEntryTags = isDirectEdit
         ? tags.map((tid) => tagNameById.get(tid)).filter((n): n is string => Boolean(n))
-        : isEdit || isPlannedConfirm
-          ? tags
-          : [];
+        : tags;
       const resolvedEntryTags = supportsEventTags
         ? applyEventTagNames({
             baseTagNames: baseEntryTags,
@@ -3612,6 +3617,7 @@ export function EntryPage(): JSX.Element {
                           date: dateTime.split('T')[0] ?? '',
                           walletName: selectedWallet?.name,
                           note,
+                          tags: isDirectEdit ? undefined : tags,
                           includeWallet: false,
                           translate: t,
                         })}
@@ -3671,6 +3677,41 @@ export function EntryPage(): JSX.Element {
                           isBuy={isBuyMode}
                           allowNone={!isRuleEdit}
                         />
+                      )}
+
+                      {!isDirectEdit && (
+                        <div>
+                          <button
+                            type="button"
+                            data-testid="entry-row-field-tags"
+                            aria-expanded={tagsExpanded}
+                            onClick={() => setTagsExpanded((curr) => !curr)}
+                            className="flex w-full min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0"
+                          >
+                            <span className="shrink-0 text-muted-foreground">
+                              {t('personalEntry.tags')}
+                            </span>
+                            <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                              <span className="truncate">
+                                {tags.length > 0 ? tags.map((n) => `#${n}`).join(' ') : ''}
+                              </span>
+                              <Icon
+                                name="chevronRight"
+                                size={16}
+                                className={cn(
+                                  'shrink-0 text-muted-foreground transition-transform',
+                                  tagsExpanded && 'rotate-90',
+                                )}
+                              />
+                            </span>
+                          </button>
+
+                          {tagsExpanded && (
+                            <div className="border-t border-border px-4 py-3">
+                              <TagInput value={tags} onChange={setTags} />
+                            </div>
+                          )}
+                        </div>
                       )}
 
                       {isTransferMode && excludeRow}
