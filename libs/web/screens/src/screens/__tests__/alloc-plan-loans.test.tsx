@@ -205,6 +205,7 @@ function setupApi(opts?: {
       return Response.json({
         plan: {
           ...plans[0]!,
+          kinds: parsed?.kinds ?? plans[0]!.kinds,
           loans: (parsed?.loans ?? []).map((l) => ({
             loanId: l.loanId,
             mode: l.mode,
@@ -305,6 +306,10 @@ describe('AllocPlansScreen loan lines', () => {
       plans: [
         {
           ...basePlanNoFixed,
+          kinds: [
+            { targetType: 'category', targetId: 'k-sav', targetBps: 4500, services: [] },
+            { targetType: 'category', targetId: 'k-inv', targetBps: 4000, services: [] },
+          ],
           loans: [
             { loanId: 'loan-house', mode: 'percent', amount: null, bps: 500 },
             { loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 },
@@ -322,7 +327,7 @@ describe('AllocPlansScreen loan lines', () => {
     expect(within(sheet).getByText('Mọi khoản vay đã có trong kế hoạch')).toBeInTheDocument();
   });
 
-  it('percent loan excluded from 100% total', async () => {
+  it('percent loan counts toward 100% total', async () => {
     const user = userEvent.setup();
     let savedBody: AllocPlanInput | null = null;
     setupApi({
@@ -344,7 +349,8 @@ describe('AllocPlansScreen loan lines', () => {
 
     const loanRow = await screen.findByTestId('alloc-plan-loan-loan-car');
     expect(loanRow).toHaveTextContent('Vay mua xe');
-    expect(loanRow).toHaveTextContent('% thu nhập · không tính vào 100%');
+    expect(loanRow).toHaveTextContent('% thu nhập');
+    expect(loanRow).not.toHaveTextContent('không tính vào 100%');
 
     const pctInput = within(loanRow).getByTestId('alloc-plan-loan-pct-loan-car');
     expect(pctInput).toHaveValue('');
@@ -352,19 +358,114 @@ describe('AllocPlansScreen loan lines', () => {
 
     await user.type(pctInput, '30');
 
-    // Still 100% ✓ because percent loans are excluded from totalKindBps
+    // 60 + 40 + 30 = 130% ("thừa 30%"), Save disabled
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('thừa 30%');
+    expect(screen.getByTestId('alloc-plan-save')).toBeDisabled();
+
+    // Lower Tiết kiệm from 60 to 30 -> 30 + 40 + 30 = 100% ✓, Save enabled
+    const savInput = screen.getByTestId('alloc-plan-kind-pct-category:k-sav');
+    await user.clear(savInput);
+    await user.type(savInput, '30');
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
+    expect(screen.getByTestId('alloc-plan-save')).toBeEnabled();
+
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.kinds?.map((k) => k.targetBps)).toEqual([3000, 4000]);
+    expect(savedBody!.loans).toEqual([
+      { loanId: 'loan-car', mode: 'percent', amount: null, bps: 3000 },
+    ]);
+
+    // Removing the loan row drops total to "còn 30%" and disables Save
+    await user.click(screen.getByTestId('alloc-plan-loan-remove-loan-car'));
+    expect(screen.queryByTestId('alloc-plan-loan-loan-car')).toBeNull();
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('còn 30%');
+    expect(screen.getByTestId('alloc-plan-save')).toBeDisabled();
+  });
+
+  it('40% + 35% + 5% + 20% loan reaches 100% and saves; 100% loan-only saves and >100% text shows invalid', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupApi({
+      plans: [
+        {
+          ...basePlanNoFixed,
+          kinds: [
+            { targetType: 'category', targetId: 'k-sav', targetBps: 4000, services: [] },
+            { targetType: 'category', targetId: 'k-inv', targetBps: 3500, services: [] },
+            { targetType: 'wallet', targetId: 'w-bank', targetBps: 500, services: [] },
+          ],
+          loans: [],
+        },
+      ],
+      onSavePlan: (body) => {
+        savedBody = body;
+      },
+    });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-total')).toHaveTextContent('còn 20%');
+    expect(screen.getByTestId('alloc-plan-save')).toBeDisabled();
+
+    await user.click(screen.getByTestId('alloc-plan-add-kind'));
+    const sheet = await screen.findByTestId('alloc-add-kind-sheet');
+    await user.click(within(sheet).getByTestId('alloc-add-tab-loan'));
+    await user.click(within(sheet).getByTestId('alloc-add-loan-loan-house'));
+    await user.click(within(sheet).getByTestId('alloc-add-kind-confirm'));
+
+    const pctInput = await screen.findByTestId('alloc-plan-loan-pct-loan-house');
+    await user.type(pctInput, '20');
+
     expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
     expect(screen.getByTestId('alloc-plan-save')).toBeEnabled();
 
     await user.click(screen.getByTestId('alloc-plan-save'));
     await waitFor(() => expect(savedBody).not.toBeNull());
     expect(savedBody!.loans).toEqual([
-      { loanId: 'loan-car', mode: 'percent', amount: null, bps: 3000 },
+      { loanId: 'loan-house', mode: 'percent', amount: null, bps: 2000 },
     ]);
+  });
 
-    // Removing the loan row removes it from the list
-    await user.click(screen.getByTestId('alloc-plan-loan-remove-loan-car'));
-    expect(screen.queryByTestId('alloc-plan-loan-loan-car')).toBeNull();
+  it('allows a 100% loan-only plan with no kinds and shows invalid pct when loan exceeds 100%', async () => {
+    const user = userEvent.setup();
+    let savedBody: AllocPlanInput | null = null;
+    setupApi({
+      plans: [
+        {
+          ...basePlanNoFixed,
+          kinds: [],
+          loans: [{ loanId: 'loan-house', mode: 'percent', amount: null, bps: 10000 }],
+        },
+      ],
+      onSavePlan: (body) => {
+        savedBody = body;
+      },
+    });
+    renderVi('/allocation/plans');
+
+    expect(await screen.findByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
+    const saveBtn = screen.getByTestId('alloc-plan-save');
+    expect(saveBtn).toBeEnabled();
+
+    const pctInput = screen.getByTestId('alloc-plan-loan-pct-loan-house');
+    await user.clear(pctInput);
+    await user.type(pctInput, '101');
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent(
+      'Nhập từ 0 đến 100%, tối đa hai chữ số thập phân',
+    );
+    expect(saveBtn).toBeDisabled();
+
+    await user.clear(pctInput);
+    await user.type(pctInput, '100');
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
+    expect(saveBtn).toBeEnabled();
+
+    await user.click(saveBtn);
+    await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.kinds).toEqual([]);
+    expect(savedBody!.loans).toEqual([
+      { loanId: 'loan-house', mode: 'percent', amount: null, bps: 10000 },
+    ]);
   });
 
   it('plan fixture without loans key renders', async () => {
@@ -457,8 +558,17 @@ describe('AllocPlansScreen loan lines', () => {
     expect(screen.queryByTestId('alloc-fixed-section')).toBeNull();
     await user.type(pctInput, '20');
 
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('thừa 20%');
+    expect(screen.getByTestId('alloc-plan-save')).toBeDisabled();
+
+    const savInput = screen.getByTestId('alloc-plan-kind-pct-category:k-sav');
+    await user.clear(savInput);
+    await user.type(savInput, '40');
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
+
     await user.click(screen.getByTestId('alloc-plan-save'));
     await waitFor(() => expect(savedBody).not.toBeNull());
+    expect(savedBody!.kinds?.map((k) => k.targetBps)).toEqual([4000, 4000]);
     expect(savedBody!.loans).toEqual([
       { loanId: 'loan-house', mode: 'percent', amount: null, bps: 2000 },
     ]);
@@ -470,6 +580,10 @@ describe('AllocPlansScreen loan lines', () => {
       plans: [
         {
           ...basePlanNoFixed,
+          kinds: [
+            { targetType: 'category', targetId: 'k-sav', targetBps: 5000, services: [] },
+            { targetType: 'category', targetId: 'k-inv', targetBps: 4000, services: [] },
+          ],
           loans: [{ loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 }],
         },
       ],
@@ -477,6 +591,7 @@ describe('AllocPlansScreen loan lines', () => {
     renderVi('/allocation/plans');
 
     expect(await screen.findByTestId('alloc-plan-loan-pct-loan-car')).toHaveValue('10');
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('100% ✓');
 
     await user.click(screen.getByTestId('alloc-adv-fixed'));
     const sheet = await screen.findByTestId('alloc-fixed-sheet');
@@ -487,6 +602,7 @@ describe('AllocPlansScreen loan lines', () => {
     const fixedSection = await screen.findByTestId('alloc-fixed-section');
     expect(within(fixedSection).getByTestId('alloc-plan-loan-amount-loan-car')).toHaveValue('');
     expect(screen.queryByTestId('alloc-plan-loan-pct-loan-car')).toBeNull();
+    expect(screen.getByTestId('alloc-plan-total')).toHaveTextContent('còn 10%');
   });
 
   it('the row meta shows the yearly minimum principal when set', async () => {
@@ -498,6 +614,10 @@ describe('AllocPlansScreen loan lines', () => {
       plans: [
         {
           ...basePlanNoFixed,
+          kinds: [
+            { targetType: 'category', targetId: 'k-sav', targetBps: 5000, services: [] },
+            { targetType: 'category', targetId: 'k-inv', targetBps: 4000, services: [] },
+          ],
           loans: [
             { loanId: 'loan-house', mode: 'fixed', amount: 35_000_000, bps: null },
             { loanId: 'loan-car', mode: 'percent', amount: null, bps: 1000 },

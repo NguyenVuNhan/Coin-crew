@@ -7,6 +7,7 @@ import type {
   ContractLoanFundView,
   ContractLoanPlannerResponse,
   ContractLoanResponse,
+  DistributionResponse,
   SuggestResponse,
   WalletDetailResponse,
 } from '@cc/core';
@@ -360,7 +361,7 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
       roundStep: 1,
       priorityCapPct: 0,
       trigger: { walletId: wSalary, dayOfMonth: 5 },
-      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 7000 }],
       loans: [{ loanId: loan.id, mode: 'percent', bps: 3000 }], // 30%
     });
 
@@ -809,5 +810,66 @@ describe('personal allocation suggest per-loan lines and summary (#123 v3 Task 2
     const prinFull = sugFull.loanSummary!.items.find((i) => i.kind === 'principal')!;
     expect(intFull.kind === 'interest' && intFull.amount).toBe(0);
     expect(prinFull.kind === 'principal' && prinFull.amount).toBe(35_000_000);
+  });
+
+  it('40/35/5 kinds + 20% loan normalizes distribution targetPct and splits remaining 80% in proportion', async () => {
+    setVnDate('2026-06-05');
+    const { sid } = await setupUser('u-ls-40355', 'Owner');
+    const wSalary = await createWallet(sid, { name: 'Lương', startAmount: 200_000_000 });
+    const wHouse = await createWallet(sid, { name: 'Quỹ nhà', kind: 'saving', startAmount: 0 });
+    // Held in 50 : 43.75 : 6.25 ratio (normalized 40 / 35 / 5 out of 80)
+    const w1 = await createWallet(sid, { name: 'Tiết kiệm', kind: 'investment', startAmount: 50_000_000 });
+    const w2 = await createWallet(sid, { name: 'ETF', kind: 'investment', startAmount: 43_750_000 });
+    const w3 = await createWallet(sid, { name: 'Crypto', kind: 'investment', startAmount: 6_250_000 });
+
+    const loan = await createLoan(sid, {
+      name: 'Vay nhà',
+      principal: 1_000_000_000,
+      interest: { kind: 'monthly', day: 15 },
+      fundWalletId: wHouse,
+    });
+    await createPlan(sid, {
+      name: '40/35/5 + 20% vay',
+      leanPreset: 'none',
+      roundStep: 1,
+      priorityCapPct: 0,
+      trigger: { walletId: wSalary, dayOfMonth: 5 },
+      kinds: [
+        { targetType: 'wallet', targetId: w1, targetBps: 4000, services: [{ walletId: w1, bps: 10000 }] },
+        { targetType: 'wallet', targetId: w2, targetBps: 3500, services: [{ walletId: w2, bps: 10000 }] },
+        { targetType: 'wallet', targetId: w3, targetBps: 500, services: [{ walletId: w3, bps: 10000 }] },
+      ],
+      loans: [{ loanId: loan.id, mode: 'percent', bps: 2000 }],
+    });
+
+    const distKind = await json<DistributionResponse>(
+      await call('/api/me/personal/allocation/distribution?by=kind', as(sid)),
+    );
+    expect(distKind.rows.find((r) => r.id === `wallet:${w1}`)).toMatchObject({ targetPct: 50, gap: 0 });
+    expect(distKind.rows.find((r) => r.id === `wallet:${w2}`)).toMatchObject({ targetPct: 43.75, gap: 0 });
+    expect(distKind.rows.find((r) => r.id === `wallet:${w3}`)).toMatchObject({ targetPct: 6.25, gap: 0 });
+
+    const distWallet = await json<DistributionResponse>(
+      await call('/api/me/personal/allocation/distribution?by=wallet', as(sid)),
+    );
+    expect(distWallet.rows.find((r) => r.id === w1)).toMatchObject({ targetPct: 50, gap: 0 });
+    expect(distWallet.rows.find((r) => r.id === w2)).toMatchObject({ targetPct: 43.75, gap: 0 });
+    expect(distWallet.rows.find((r) => r.id === w3)).toMatchObject({ targetPct: 6.25, gap: 0 });
+
+    const sug = await json<SuggestResponse>(
+      await postJson('/api/me/personal/allocation/suggest', sid, {
+        amount: 100_000_000,
+        sourceWalletId: wSalary,
+        basis: 'payday',
+      }),
+    );
+    const loanInt = sug.lines.find((l) => l.key === `fixed:loan-int:${loan.id}`)!;
+    const loanPrin = sug.lines.find((l) => l.key === `fixed:loan-prin:${loan.id}`)!;
+    expect(loanInt.amount + loanPrin.amount).toBe(20_000_000);
+
+    const splitLines = sug.lines.filter((l) => l.section === 'split');
+    expect(splitLines.find((l) => l.walletId === w1)).toMatchObject({ amount: 40_000_000, reason: 'on_target' });
+    expect(splitLines.find((l) => l.walletId === w2)).toMatchObject({ amount: 35_000_000, reason: 'on_target' });
+    expect(splitLines.find((l) => l.walletId === w3)).toMatchObject({ amount: 5_000_000, reason: 'on_target' });
   });
 });

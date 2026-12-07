@@ -7,7 +7,7 @@ import type {
   ContractLoanResponse,
 } from '@cc/core';
 import { call, json, memberSid } from './helpers';
-import { postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 
@@ -400,5 +400,96 @@ describe('personal allocation plan loan lines', () => {
     );
     expect(list.plans).toHaveLength(1);
     expect(list.plans[0]!.loans).toEqual([]);
+  });
+
+  it('percent loans count toward the 10000 bps total with kinds while fixed loans do not', async () => {
+    const { sid } = await setupUser('u-plan-loan-pct-sum', 'Owner');
+    const walletRes = await addWallet(sid, {
+      name: 'Ví chính',
+      currency: 'VND',
+      startAmount: 0,
+      startDate: '2026-01-01',
+    });
+    expect(walletRes.status).toBe(201);
+    const loanPct = await createLoan(sid, { name: 'Vay %' });
+    const loanFixed = await createLoan(sid, { name: 'Vay cố định' });
+
+    const createKind = async (name: string) => {
+      const res = await postJson('/api/me/personal/categories', sid, {
+        type: 'expense',
+        name,
+        icon: 'tag',
+        parentId: null,
+      });
+      expect(res.status).toBe(201);
+      return (await json<{ category: { id: string } }>(res)).category.id;
+    };
+    const k1 = await createKind('Tiết kiệm');
+    const k2 = await createKind('ETF');
+    const k3 = await createKind('Crypto');
+
+    // 40 + 35 + 5 + 20% loan (+ fixed loan) = 10000 bps -> 201
+    const okRes = await postJson('/api/me/personal/allocation/plans', sid, {
+      name: '40/35/5 + 20% loan',
+      kinds: [
+        { targetType: 'category', targetId: k1, targetBps: 4000 },
+        { targetType: 'category', targetId: k2, targetBps: 3500 },
+        { targetType: 'category', targetId: k3, targetBps: 500 },
+      ],
+      loans: [
+        { loanId: loanPct, mode: 'percent', bps: 2000 },
+        { loanId: loanFixed, mode: 'fixed', amount: 10_000_000 },
+      ],
+    });
+    expect(okRes.status).toBe(201);
+    const plan = (await json<AllocPlanResponse>(okRes)).plan;
+
+    // Under 10000 (40 + 35 + 5 + 10 = 90%) -> 422
+    const underRes = await postJson('/api/me/personal/allocation/plans', sid, {
+      name: 'Under',
+      kinds: [
+        { targetType: 'category', targetId: k1, targetBps: 4000 },
+        { targetType: 'category', targetId: k2, targetBps: 3500 },
+        { targetType: 'category', targetId: k3, targetBps: 500 },
+      ],
+      loans: [{ loanId: loanPct, mode: 'percent', bps: 1000 }],
+    });
+    expect(underRes.status).toBe(422);
+
+    // Over 10000 (100% kinds + 20% loan = 120%) -> 422
+    const overRes = await postJson('/api/me/personal/allocation/plans', sid, {
+      name: 'Over',
+      kinds: [{ targetType: 'category', targetId: k1, targetBps: 10000 }],
+      loans: [{ loanId: loanPct, mode: 'percent', bps: 2000 }],
+    });
+    expect(overRes.status).toBe(422);
+
+    // Empty kinds with percent loans > 10000 (60% + 50% = 110%) -> 422
+    const loansOverRes = await postJson('/api/me/personal/allocation/plans', sid, {
+      name: 'Loans Over',
+      kinds: [],
+      loans: [
+        { loanId: loanPct, mode: 'percent', bps: 6000 },
+        { loanId: loanFixed, mode: 'percent', bps: 5000 },
+      ],
+    });
+    expect(loansOverRes.status).toBe(422);
+
+    // PUT omitting `loans` validates `kinds` against stored percent loan (2000 bps)
+    const putBadRes = await putJson(`/api/me/personal/allocation/plans/${plan.id}`, sid, {
+      name: '40/35/5 + 20% loan',
+      kinds: [{ targetType: 'category', targetId: k1, targetBps: 10000 }],
+    });
+    expect(putBadRes.status).toBe(422);
+
+    const putOkRes = await putJson(`/api/me/personal/allocation/plans/${plan.id}`, sid, {
+      name: '80% + 20% loan',
+      kinds: [{ targetType: 'category', targetId: k1, targetBps: 8000 }],
+    });
+    expect(putOkRes.status).toBe(200);
+    expect((await json<AllocPlanResponse>(putOkRes)).plan.loans).toEqual([
+      { loanId: loanPct, mode: 'percent', amount: null, bps: 2000 },
+      { loanId: loanFixed, mode: 'fixed', amount: 10_000_000, bps: null },
+    ]);
   });
 });

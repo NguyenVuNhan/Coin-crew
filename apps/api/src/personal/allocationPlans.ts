@@ -176,7 +176,6 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
       throw new ApiError('VALIDATION', 422, 'Invalid kinds');
     }
     const seenKinds = new Set<string>();
-    let totalKindBps = 0;
 
     for (const item of body.kinds) {
       if (!isPlainObject(item)) {
@@ -194,7 +193,6 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
       seenKinds.add(key);
 
       const targetBps = parseIntInRange(item.targetBps, 0, 10000, 'kinds.targetBps');
-      totalKindBps += targetBps;
 
       const services: AllocPlanServiceView[] = [];
       if (item.services !== undefined) {
@@ -224,10 +222,6 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
       }
 
       kinds.push({ targetType, targetId, targetBps, services });
-    }
-
-    if (kinds.length > 0 && totalKindBps !== 10000) {
-      throw new ApiError('VALIDATION', 422, 'Kind percentages must sum to 10000 bps');
     }
   }
 
@@ -279,6 +273,24 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     kinds,
     loans,
   };
+}
+
+function validatePercentTotal(
+  kinds: readonly { targetBps: number }[],
+  loans: readonly AllocPlanLoanLineView[],
+): void {
+  const totalKindBps = kinds.reduce((sum, k) => sum + k.targetBps, 0);
+  const totalLoanPctBps = loans.reduce(
+    (sum, l) => (l.mode === 'percent' ? sum + (l.bps ?? 0) : sum),
+    0,
+  );
+  if (kinds.length > 0) {
+    if (totalKindBps + totalLoanPctBps !== 10000) {
+      throw new ApiError('VALIDATION', 422, 'Target percentages must sum to 10000 bps');
+    }
+  } else if (totalLoanPctBps > 10000) {
+    throw new ApiError('VALIDATION', 422, 'Percent loan lines cannot exceed 10000 bps');
+  }
 }
 
 function collectReferencedIds(input: ParsedPlanInput) {
@@ -637,6 +649,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const raw = await parseJson<unknown>(c);
     const input = parsePlanInput(raw);
+    validatePercentTotal(input.kinds, input.loans ?? []);
     const db = getDb(c.env);
 
     const { planCount, maxSortOrder } = await loadMetaAndVerifyOwnership(db, user.id, input);
@@ -714,6 +727,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
 
     const { existingIsCurrent, existingSortOrder, existingHasDayTrigger, existingLoans } =
       await loadMetaAndVerifyOwnership(db, user.id, input, planId);
+    validatePercentTotal(input.kinds, input.loans ?? existingLoans);
 
     const now = nowIso();
     const sortOrder = input.sortOrder ?? existingSortOrder;

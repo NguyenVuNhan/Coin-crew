@@ -612,10 +612,12 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       cur.vnd += r.vnd;
       cur.pending += r.pending;
     }
+    const totalKindBps = (currentPlan?.kinds ?? []).reduce((sum, k) => sum + k.targetBps, 0);
     for (const k of currentPlan?.kinds ?? []) {
       const key = lineKey(k);
+      const normBps = totalKindBps > 0 ? (k.targetBps * 10000) / totalKindBps : 0;
       if (byParam === 'kind') {
-        targetBps.set(key, k.targetBps);
+        targetBps.set(key, normBps);
         touch(key);
         continue;
       }
@@ -626,7 +628,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       const activeSum = activeSvcs.reduce((sum, x) => sum + x.bps, 0);
       if (activeSum <= 0) continue;
       for (const s of activeSvcs) {
-        targetBps.set(s.walletId, (targetBps.get(s.walletId) ?? 0) + (k.targetBps * s.bps) / activeSum);
+        targetBps.set(s.walletId, (targetBps.get(s.walletId) ?? 0) + (normBps * s.bps) / activeSum);
         touch(s.walletId);
       }
     }

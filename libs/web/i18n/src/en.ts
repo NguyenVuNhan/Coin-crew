@@ -2635,7 +2635,7 @@ export const en = {
   'alloc.addFixedRow': 'Add fixed amount',
   'alloc.loanModeFixed': 'Fixed amount',
   'alloc.loanModePercent': '% of income',
-  'alloc.loanPctNote': '% of income · not part of 100%',
+  'alloc.loanPctNote': '% of income',
   'alloc.loanLineMeta': 'Interest + principal · done by {end}',
   'alloc.loanLineMetaNone': 'Interest + principal',
   'alloc.loanPerPayday': 'Per payday',

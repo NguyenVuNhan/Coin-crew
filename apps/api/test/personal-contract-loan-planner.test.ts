@@ -235,7 +235,7 @@ describe('personal contract loan planner v4, saving balance, cover and #122 hook
     const plan = await createPlan(sid, {
       name: 'Kế hoạch %',
       trigger: { walletId: wMain, dayOfMonth: 5 },
-      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 7000 }],
       loans: [{ loanId: loan.id, mode: 'percent', bps: 3000 }],
     });
 
@@ -584,7 +584,7 @@ describe('personal contract loan planner v4, saving balance, cover and #122 hook
     await createPlan(sid, {
       name: 'Kế hoạch chính',
       trigger: { walletId: wMain, dayOfMonth: 5 },
-      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
+      kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 8500 }],
       loans: [
         { loanId: l1.id, mode: 'fixed', amount: 25_000_000 },
         { loanId: l2.id, mode: 'percent', bps: 1500 },

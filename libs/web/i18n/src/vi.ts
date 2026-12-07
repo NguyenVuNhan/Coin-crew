@@ -2636,7 +2636,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.addFixedRow': 'Thêm số cố định', // REVIEW
   'alloc.loanModeFixed': 'Số cố định', // REVIEW
   'alloc.loanModePercent': '% thu nhập', // REVIEW
-  'alloc.loanPctNote': '% thu nhập · không tính vào 100%', // REVIEW
+  'alloc.loanPctNote': '% thu nhập', // REVIEW
   'alloc.loanLineMeta': 'Lãi + gốc · xong dự kiến {end}', // REVIEW
   'alloc.loanLineMetaNone': 'Lãi + gốc', // REVIEW
   'alloc.loanPerPayday': 'Mỗi kỳ', // REVIEW

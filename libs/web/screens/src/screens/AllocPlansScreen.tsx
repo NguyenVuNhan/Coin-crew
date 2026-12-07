@@ -532,13 +532,18 @@ export function AllocPlansScreen(): JSX.Element {
   );
   const hasAnyFixed = fixedLoanLines.length > 0 || fixedLines.length > 0;
 
-  const totalKindBps = useMemo(
-    () => kindsDraft.reduce((sum, k) => sum + parsePctToBps(k.pctText), 0),
-    [kindsDraft],
+  const totalTargetBps = useMemo(
+    () =>
+      kindsDraft.reduce((sum, k) => sum + parsePctToBps(k.pctText), 0) +
+      percentLoanLines.reduce((sum, l) => sum + parsePctToBps(l.pctText), 0),
+    [kindsDraft, percentLoanLines],
   );
 
   const invalidTarget = kindsDraft.find((kind) => !validPercent(kind.pctText));
-  const isTotalExact = !invalidTarget && kindsDraft.length > 0 && totalKindBps === 10_000;
+  const hasInvalidPercentLoanText = percentLoanLines.some((line) => !validPercent(line.pctText));
+  const hasPercentLines = kindsDraft.length > 0 || percentLoanLines.length > 0;
+  const isTotalExact =
+    !invalidTarget && !hasInvalidPercentLoanText && hasPercentLines && totalTargetBps === 10_000;
 
   const invalidSplit = useMemo(
     () =>
@@ -1062,8 +1067,13 @@ export function AllocPlansScreen(): JSX.Element {
       fix: () => openServiceSheet(invalidSplit),
     };
     if (!isTotalExact) return {
-      label: kindsDraft.length ? t('alloc.fixTotal') : t('alloc.addKindToPlan'),
-      fix: () => kindsDraft.length ? pctInputRefs.current.get(kindsDraft[0]!.key)?.focus() : openAddKindSheet(),
+      label: hasPercentLines ? t('alloc.fixTotal') : t('alloc.addKindToPlan'),
+      fix: () =>
+        kindsDraft.length
+          ? pctInputRefs.current.get(kindsDraft[0]!.key)?.focus()
+          : percentLoanLines.length
+            ? loanInputRefs.current.get(percentLoanLines[0]!.loanId)?.focus()
+            : openAddKindSheet(),
     };
     return null;
   })();
@@ -1257,11 +1267,11 @@ export function AllocPlansScreen(): JSX.Element {
                 isTotalExact ? 'text-success font-semibold' : 'text-muted-foreground font-medium',
               )}
             >
-              {invalidTarget ? t('alloc.invalidPct') : isTotalExact
+              {invalidTarget || hasInvalidPercentLoanText ? t('alloc.invalidPct') : isTotalExact
                 ? t('alloc.pctExact')
-                : totalKindBps < 10_000
-                  ? t('alloc.pctRemaining', { pct: formatPctDiff(10_000 - totalKindBps) })
-                  : t('alloc.pctOver', { pct: formatPctDiff(totalKindBps - 10_000) })}
+                : totalTargetBps < 10_000
+                  ? t('alloc.pctRemaining', { pct: formatPctDiff(10_000 - totalTargetBps) })
+                  : t('alloc.pctOver', { pct: formatPctDiff(totalTargetBps - 10_000) })}
             </span>
           </div>
 

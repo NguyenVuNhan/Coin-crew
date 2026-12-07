@@ -158,7 +158,7 @@ export function AllocPlanLoanRow({
           <Input
             ref={inputRef}
             aria-invalid={invalid}
-            aria-describedby={errorId}
+            aria-describedby={errorId ?? 'alloc-target-total'}
             data-testid={`alloc-plan-loan-pct-${loanId}`}
             type="text"
             inputMode="decimal"

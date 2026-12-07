@@ -593,4 +593,56 @@ describe('buildSuggestion', () => {
     expect(stk.reason).toBe('on_target');
     expect(stk.pctOff).toBeUndefined();
   });
+
+  it('normalizes kind targets when kinds sum below 10000 bps (e.g. 40/35/5 beside a 20% loan)', () => {
+    const plan = makeOwnerPlan({
+      leanPreset: 'none',
+      kinds: [
+        { kindId: 'k1', name: 'A', targetBps: 4000, services: [{ walletId: 'w1', bps: 10_000 }] },
+        { kindId: 'k2', name: 'B', targetBps: 3500, services: [{ walletId: 'w2', bps: 10_000 }] },
+        { kindId: 'k3', name: 'C', targetBps: 500, services: [{ walletId: 'w3', bps: 10_000 }] },
+      ],
+    });
+
+    // Held matches 50% / 43.75% / 6.25% (normalized 40/35/5 out of 80) -> all on_target
+    const balanced = buildSuggestion(
+      makeBaseInput({
+        amount: 80_000_000,
+        plan,
+        held: [
+          { kindId: 'k1', walletId: 'w1', vnd: 50_000_000 },
+          { kindId: 'k2', walletId: 'w2', vnd: 43_750_000 },
+          { kindId: 'k3', walletId: 'w3', vnd: 6_250_000 },
+        ],
+      }),
+    );
+    const byKind = new Map(
+      balanced.lines.filter((l) => l.section === 'split').map((l) => [l.kindId, l]),
+    );
+    expect(byKind.get('k1')).toMatchObject({ amount: 40_000_000, reason: 'on_target' });
+    expect(byKind.get('k2')).toMatchObject({ amount: 35_000_000, reason: 'on_target' });
+    expect(byKind.get('k3')).toMatchObject({ amount: 5_000_000, reason: 'on_target' });
+    expect(byKind.get('k1')?.pctOff).toBeUndefined();
+    expect(byKind.get('k2')?.pctOff).toBeUndefined();
+    expect(byKind.get('k3')?.pctOff).toBeUndefined();
+
+    // Held 30% / 50% / 20% -> compared against normalized 50% / 43.75% / 6.25%
+    const offTarget = buildSuggestion(
+      makeBaseInput({
+        amount: 80_000_000,
+        plan,
+        held: [
+          { kindId: 'k1', walletId: 'w1', vnd: 30_000_000 },
+          { kindId: 'k2', walletId: 'w2', vnd: 50_000_000 },
+          { kindId: 'k3', walletId: 'w3', vnd: 20_000_000 },
+        ],
+      }),
+    );
+    const offByKind = new Map(
+      offTarget.lines.filter((l) => l.section === 'split').map((l) => [l.kindId, l]),
+    );
+    expect(offByKind.get('k1')).toMatchObject({ reason: 'under', pctOff: 20 });
+    expect(offByKind.get('k2')).toMatchObject({ reason: 'over', pctOff: 6 });
+    expect(offByKind.get('k3')).toMatchObject({ reason: 'over', pctOff: 14 });
+  });
 });
