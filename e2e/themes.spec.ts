@@ -11,8 +11,10 @@ async function englishContext(browser: Browser): Promise<BrowserContext> {
 async function loginAndConsent(page: Page, sub: string, name: string) {
   const loginRes = await page.request.post('/api/test/login', { data: { sub, name, email: `${sub}@example.com` } });
   expect(loginRes.ok()).toBe(true);
+  const { userId } = (await loginRes.json()) as { userId: string };
   const consentRes = await page.request.post('/api/me/consent');
   expect(consentRes.ok()).toBe(true);
+  await page.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), userId);
 }
 
 const themeOf = (page: Page) => page.locator('html');

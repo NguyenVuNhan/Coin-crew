@@ -47,16 +47,15 @@ describe('after joining from the trip page', () => {
   it('"Yes, I\'m Bình" lands in the trip as Bình, not back on who-are-you', async () => {
     let picked = false;
     const asBinh: TripView = { ...guestChiView(), me: { kind: 'guest', participantId: PIDS.B, participantPending: false, isOrganiser: false } };
-    mockApi({
+    const { calls } = mockApi({
       'GET /api/trips/t-1': () => Response.json(picked ? asBinh : guestNoName()),
       'GET /api/trips/t-1/version': { version: 3 },
       'GET /api/trips/t-1/people/picker': signedInPicker('Binh'),
       'POST /api/trips/t-1/people/check-name': { matches: [{ id: PIDS.B, name: 'Bình', reason: 'same' }] },
-      'POST /api/trips/t-1/people/pick': () => {
+      'POST /api/trips/t-1/membership': () => {
         picked = true;
-        return new Response(null, { status: 204 });
+        return Response.json({ requestId: 'r-1' }, { status: 201 });
       },
-      'POST /api/trips/t-1/membership': { requestId: 'r-1' },
     });
     renderAt(<App />, { route: '/t/t-1' });
     await userEvent.click(await screen.findByRole('button', { name: 'Not on the list? Join as Binh' }));
@@ -65,5 +64,6 @@ describe('after joining from the trip page', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/t\/t-1\/(owe|pay\/)/));
     await settle();
     expect(screen.getByTestId('location')).not.toHaveTextContent(/\/who/);
+    expect(calls.some((c) => c.path === '/api/trips/t-1/people/pick')).toBe(false);
   });
 });

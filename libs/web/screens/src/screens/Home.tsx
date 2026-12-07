@@ -10,7 +10,6 @@ import { useBack, useEntryState, useNavEntry } from '../lib/navHistory';
 import { Screen } from '../components/Screen';
 import { AccountMenu } from '../components/AccountMenu';
 import { FeedbackButton } from '../components/FeedbackButton';
-import { ConsentSheet } from '../components/ConsentSheet';
 import { InstallPill } from '../components/InstallPill';
 import { PushPill } from '../components/PushPill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -146,7 +145,6 @@ export function Home({
       wide
       nav={navProps}
     >
-      <ConsentSheet />
       {wide ? (
         <div className="fsl-home flex flex-col gap-4 py-4">
           <InstallPill />

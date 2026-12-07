@@ -106,7 +106,7 @@ describe('WhoAreYou sign-in & guest note', () => {
     });
     renderAt(<WhoAreYou />, whoRoute);
     await screen.findByRole('radiogroup');
-    expect(screen.getByText("Joining as a guest: what you add waits for a member's approval.")).toBeInTheDocument();
+    expect(screen.getByText('Viewing as a guest: you can see and pay what you owe. Log in to see the group.')).toBeInTheDocument();
   });
 
   it('Who are you hides the guest note when signed in', async () => {
@@ -120,17 +120,20 @@ describe('WhoAreYou sign-in & guest note', () => {
     renderAt(<WhoAreYou />, whoRoute);
     await screen.findByRole('radiogroup');
     await waitFor(() => {
-      expect(screen.queryByText(/Joining as a guest/)).toBeNull();
+      expect(screen.queryByText(/Viewing as a guest:/)).toBeNull();
     });
   });
 
-  it('a member row opens the sign-in sheet', async () => {
+  it('a member row renders outside radiogroup when signed out and opens the sign-in sheet', async () => {
     mockApi({
       'GET /api/trips/t-1/people/picker': picker(),
       'GET /api/me': { user: null, signIn: { zalo: true } },
     });
     renderAt(<WhoAreYou />, whoRoute);
+    const radiogroup = await screen.findByRole('radiogroup');
+    expect(within(radiogroup).queryByText('Minh')).toBeNull();
     const minh = await screen.findByRole('link', { name: /Minh/ });
+    expect(within(minh).getByText('Has an account · tap to sign in')).toBeInTheDocument();
     await userEvent.click(minh);
 
     const dialog = await screen.findByRole('dialog', { name: 'Sign in' });
@@ -140,6 +143,30 @@ describe('WhoAreYou sign-in & guest note', () => {
     expect(google).toHaveAttribute('href', '/api/auth/google/start?returnTo=%2Ft%2Ft-1');
     expect(zalo).toHaveAttribute('href', '/api/auth/zalo/start?returnTo=%2Ft%2Ft-1');
     expect(screen.getByTestId('location')).toHaveTextContent('/t/t-1/who');
+  });
+
+  it('when signed in, a member row renders outside radiogroup as non-interactive with "Has an account"', async () => {
+    mockApi({
+      'GET /api/trips/t-1/people/picker': picker(),
+      'GET /api/me': {
+        user: { id: 'u1', email: null, name: 'Lan', consentAt: null, providers: ['zalo'] },
+        signIn: { zalo: true },
+      },
+    });
+    renderAt(<WhoAreYou />, whoRoute);
+    const radiogroup = await screen.findByRole('radiogroup');
+    await waitFor(() => {
+      expect(screen.queryByText('Has an account · tap to sign in')).toBeNull();
+    });
+    expect(within(radiogroup).queryByText('Minh')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Minh/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Minh/ })).toBeNull();
+    const minh = screen.getByText('Minh');
+    const row = minh.closest('.fsl-who__row--member') as HTMLElement;
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(within(row).getByText('Has an account')).toBeInTheDocument();
+    await userEvent.click(minh);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

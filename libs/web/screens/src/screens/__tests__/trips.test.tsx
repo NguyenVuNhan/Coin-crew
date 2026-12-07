@@ -7,6 +7,7 @@ import { MyTrips } from '../MyTrips';
 import { CreateTrip } from '../CreateTrip';
 import { Landing } from '../Landing';
 import { UndoSnackbarHost } from '../../components/UndoSnackbarHost';
+import { ConsentSheet } from '../../components/ConsentSheet';
 
 const me = (consentAt: string | null = '2026-10-12T00:00:00.000Z') => ({ user: { id: 'u-minh', email: 'minh@example.com', name: 'Minh', consentAt } });
 
@@ -92,7 +93,12 @@ describe('MyTrips', () => {
 
   it('asks for privacy consent first', async () => {
     const { calls } = mockApi({ 'GET /api/me': me(null), 'GET /api/trips': [], 'POST /api/me/consent': null });
-    renderAt(<MyTrips />);
+    renderAt(
+      <>
+        <MyTrips />
+        <ConsentSheet />
+      </>,
+    );
     const box = await screen.findByRole('checkbox', { name: 'I agree to the privacy notice' });
     const go = screen.getByRole('button', { name: 'Continue' });
     expect(go).toBeDisabled();

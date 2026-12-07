@@ -92,7 +92,7 @@ describe('device identity', () => {
 describe('links', () => {
   it('group link', async () => {
     const res = await call(`/api/links/${T.groupToken}`);
-    expect(await res.json()).toEqual({ tripId: T.tripId, tripName: 'Đà Lạt · Oct 2026', access: 'group' });
+    expect(await res.json()).toEqual({ tripId: T.tripId, tripName: 'Đà Lạt · Oct 2026', access: 'group', theme: null });
   });
   it('view-only link', async () => {
     expect(await (await call(`/api/links/${T.viewToken}`)).json()).toMatchObject({ access: 'view' });

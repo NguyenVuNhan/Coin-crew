@@ -2,15 +2,21 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ExpenseView, TripView } from '@cc/core';
+import { Route, Routes } from 'react-router';
 import { renderAt, mockApi } from '../../test/render';
 import { guestChiView, picker, viewerView, tripView, PIDS } from '../../test/fixtures';
 import { App } from '../../App';
+import { Join } from '../Join';
 import { WhoAreYou } from '../WhoAreYou';
 import { TripRoute } from '../TripRoute';
+import { ThemeController } from '../../components/ThemeController';
+import { GroupThemeScope } from '../../lib/groupTheme';
+import { TripBaseProvider } from '../../lib/tripBase';
 import { linkTokens } from '@cc/web-util/linkTokens';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  document.documentElement.removeAttribute('data-theme');
 });
 
 describe('Join', () => {
@@ -106,6 +112,45 @@ describe('Join', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/j/gtok-1/expenses/e-2'));
     expect(linkTokens.get('t-1')).toBe('gtok-1');
   });
+
+  it('applies group theme from link metadata on direct visit to /j/:token/who without trip cache', async () => {
+    mockApi({
+      'GET /api/me': { user: null },
+      'GET /api/links/gtok-1': { tripId: 't-1', tripName: 'Đà Lạt · Oct 2026', access: 'group', theme: 'pink' },
+      'GET /api/trips/t-1/people/picker': picker(),
+    });
+    renderAt(
+      <>
+        <ThemeController />
+        <Routes>
+          <Route path="/j/:token" element={<Join />}>
+            <Route path="who" element={<WhoAreYou />} />
+          </Route>
+        </Routes>
+      </>,
+      { route: '/j/gtok-1/who' },
+    );
+    await screen.findByRole('radiogroup', { name: 'Who are you?' });
+    await waitFor(() => expect(document.documentElement.getAttribute('data-theme')).toBe('pink'));
+  });
+
+  it('applies group theme from picker cache when trip view is not cached (including expense picker)', async () => {
+    mockApi({
+      'GET /api/me': { user: null },
+      'GET /api/trips/t-1/people/picker': picker({ tripTheme: 'pink' }),
+    });
+    renderAt(
+      <>
+        <ThemeController />
+        <GroupThemeScope>
+          <WhoAreYou />
+        </GroupThemeScope>
+      </>,
+      { route: '/t/t-1/who?expense=e-1', path: '/t/:tripId/who' },
+    );
+    await screen.findByRole('radiogroup', { name: 'Who are you?' });
+    await waitFor(() => expect(document.documentElement.getAttribute('data-theme')).toBe('pink'));
+  });
 });
 
 describe('WhoAreYou', () => {
@@ -127,7 +172,7 @@ describe('WhoAreYou', () => {
     const list = await screen.findByRole('radiogroup', { name: 'Who are you?' });
     // No warning box (rewrite spec §4.3): one line in muted text, after the names.
     expect(screen.queryByRole('note')).toBeNull();
-    const line = screen.getByText("Joining as a guest: what you add waits for a member's approval.");
+    const line = screen.getByText('Viewing as a guest: you can see and pay what you owe. Log in to see the group.');
     expect(line).toHaveClass('text-muted-foreground');
     expect(list.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The same one "Log in" as the pay pages (owner, 2026-11-13); Google and Zalo are in its sheet.
@@ -135,7 +180,95 @@ describe('WhoAreYou', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
     const sheet = await screen.findByRole('dialog');
     const google = within(sheet).getByRole('link', { name: /Google/ });
-    expect(google.getAttribute('href')).toBe(`/api/auth/google/start?returnTo=${encodeURIComponent('/t/t-1')}`);
+    expect(google.getAttribute('href')).toBe(
+      `/api/auth/google/start?returnTo=${encodeURIComponent('/t/t-1/who?next=%2Ft%2Ft-1')}`,
+    );
+  });
+
+  it('LogInRow preserves /who?next= when opened at /j/gtok-1/who?next=%2Fj%2Fgtok-1%2Fowe', async () => {
+    mockApi({ 'GET /api/trips/t-1/people/picker': picker({ myPick: null }) });
+    renderAt(
+      <TripBaseProvider tripId="t-1" token="gtok-1">
+        <WhoAreYou />
+      </TripBaseProvider>,
+      { route: `/j/gtok-1/who?next=${encodeURIComponent('/j/gtok-1/owe')}`, path: '/j/:token/who' },
+    );
+    await screen.findByRole('radiogroup');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    const sheet = await screen.findByRole('dialog');
+    const google = within(sheet).getByRole('link', { name: /Google/ });
+    expect(google.getAttribute('href')).toBe(
+      `/api/auth/google/start?returnTo=${encodeURIComponent('/j/gtok-1/who?next=%2Fj%2Fgtok-1%2Fowe')}`,
+    );
+  });
+
+  it('join() from /j/gtok-1/who?next=%2Fj%2Fgtok-1%2Fowe navigates to /j/gtok-1 instead of /owe', async () => {
+    mockApi({
+      'GET /api/trips/t-1/people/picker': picker({
+        myPick: null,
+        account: { name: 'Dũng', needsGender: false },
+        myLeftName: null,
+      }),
+      'POST /api/trips/t-1/people/check-name': { matches: [] },
+      'POST /api/trips/t-1/join': { participantId: 'p-dung', rejoined: false },
+    });
+    renderAt(
+      <TripBaseProvider tripId="t-1" token="gtok-1">
+        <WhoAreYou />
+      </TripBaseProvider>,
+      { route: `/j/gtok-1/who?next=${encodeURIComponent('/j/gtok-1/owe')}`, path: '/j/:token/who' },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Not on the list? Join as Dũng' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/j\/gtok-1$/));
+  });
+
+  it('join() from bill pay next still navigates to /expenses/:id/pay', async () => {
+    mockApi({
+      'GET /api/trips/t-1/people/picker': picker({
+        myPick: null,
+        account: { name: 'Dũng', needsGender: false },
+        myLeftName: null,
+      }),
+      'POST /api/trips/t-1/people/check-name': { matches: [] },
+      'POST /api/trips/t-1/join': { participantId: 'p-dung', rejoined: false },
+    });
+    renderAt(
+      <TripBaseProvider tripId="t-1" token="gtok-1">
+        <WhoAreYou />
+      </TripBaseProvider>,
+      {
+        route: `/j/gtok-1/who?expense=e-1&next=${encodeURIComponent('/j/gtok-1/expenses/e-1/pay')}`,
+        path: '/j/:token/who',
+      },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Not on the list? Join as Dũng' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/j\/gtok-1\/expenses\/e-1\/pay$/));
+  });
+
+  it('already-member auto-redirect preserves target (/owe or base)', async () => {
+    mockApi({
+      'GET /api/me': {
+        user: { id: 'u-minh', email: 'minh@example.com', name: 'Minh', consentAt: '2026-10-12T00:00:00.000Z', providers: ['google'] },
+        signIn: { zalo: false },
+      },
+      'GET /api/trips/t-1/people/picker': picker({ myPick: PIDS.M, account: null }),
+    });
+    const first = renderAt(
+      <TripBaseProvider tripId="t-1" token="gtok-1">
+        <WhoAreYou />
+      </TripBaseProvider>,
+      { route: `/j/gtok-1/who?next=${encodeURIComponent('/j/gtok-1/owe')}`, path: '/j/:token/who' },
+    );
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/j\/gtok-1\/owe$/));
+    first.unmount();
+
+    renderAt(
+      <TripBaseProvider tripId="t-1" token="gtok-1">
+        <WhoAreYou />
+      </TripBaseProvider>,
+      { route: `/j/gtok-1/who?next=${encodeURIComponent('/j/gtok-1')}`, path: '/j/:token/who' },
+    );
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/j\/gtok-1$/));
   });
 
   it('a member name sends you to Google sign-in', async () => {
@@ -143,6 +276,39 @@ describe('WhoAreYou', () => {
     renderAt(<WhoAreYou />, route);
     const minh = await screen.findByRole('link', { name: /Minh/ });
     expect(minh.getAttribute('href')).toMatch(/^\/api\/auth\/google\/start\?returnTo=/);
+  });
+
+  it('guest radios use roving tabIndex and ArrowDown/ArrowUp move selection and focus while skipping member rows', async () => {
+    mockApi({ 'GET /api/trips/t-1/people/picker': picker() });
+    renderAt(<WhoAreYou />, route);
+    const radiogroup = await screen.findByRole('radiogroup', { name: 'Who are you?' });
+    expect(within(radiogroup).queryByText('Minh')).toBeNull();
+    const an = within(radiogroup).getByRole('radio', { name: /An/ });
+    const binh = within(radiogroup).getByRole('radio', { name: 'Bình' });
+    const chi = within(radiogroup).getByRole('radio', { name: /Chi/ });
+
+    expect(chi).toHaveAttribute('tabindex', '0');
+    expect(an).toHaveAttribute('tabindex', '-1');
+    expect(binh).toHaveAttribute('tabindex', '-1');
+
+    chi.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(an).toHaveAttribute('aria-checked', 'true');
+    expect(an).toHaveAttribute('tabindex', '0');
+    expect(an).toHaveFocus();
+    expect(chi).toHaveAttribute('tabindex', '-1');
+
+    await userEvent.keyboard('{ArrowDown}');
+    expect(binh).toHaveAttribute('aria-checked', 'true');
+    expect(binh).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowUp}');
+    expect(an).toHaveAttribute('aria-checked', 'true');
+    expect(an).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowUp}');
+    expect(chi).toHaveAttribute('aria-checked', 'true');
+    expect(chi).toHaveFocus();
   });
 });
 
@@ -158,19 +324,41 @@ describe('WhoAreYou search', () => {
     });
   }
 
-  it('big groups get a search that ignores accents', async () => {
+  it('big groups get a search with placeholder "Search names" that ignores accents and keeps arrow navigation scoped to visible guest matches', async () => {
     mockApi({ 'GET /api/trips/t-1/people/picker': crowd(14) });
     renderAt(<WhoAreYou />, route);
     expect(await screen.findByText('14 of 14 people')).toBeInTheDocument();
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search names' }), 'thao');
+    const search = screen.getByRole('searchbox', { name: 'Search names' });
+    expect(search).toHaveAttribute('placeholder', 'Search names');
+    await userEvent.type(search, 'thao');
     expect(screen.getByText('2 of 14 people')).toBeInTheDocument();
     expect(screen.getAllByRole('radio')).toHaveLength(2);
-    expect(screen.getByRole('radio', { name: 'Thảo' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Thảo Vy' })).toBeInTheDocument();
+    const thao = screen.getByRole('radio', { name: 'Thảo' });
+    const thaoVy = screen.getByRole('radio', { name: 'Thảo Vy' });
+    expect(thao).toBeInTheDocument();
+    expect(thaoVy).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Chi' })).toBeNull();
+
+    expect(thao).toHaveAttribute('tabindex', '0');
+    expect(thaoVy).toHaveAttribute('tabindex', '-1');
+    thao.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(thaoVy).toHaveAttribute('aria-checked', 'true');
+    expect(thaoVy).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(thao).toHaveAttribute('aria-checked', 'true');
+    expect(thao).toHaveFocus();
+
+    // Filtering down to 0 guest matches (matching only member Minh, or matching nobody) safely leaves no radios and does not throw on arrow keys.
+    await userEvent.clear(search);
+    await userEvent.type(search, 'Minh');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    await userEvent.keyboard('{ArrowDown}{ArrowUp}');
+
     // Case does not matter either, and clearing brings everyone back.
-    await userEvent.clear(screen.getByRole('searchbox', { name: 'Search names' }));
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search names' }), 'DUNG');
+    await userEvent.clear(search);
+    await userEvent.type(search, 'DUNG');
     expect(screen.getByText('1 of 14 people')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.getByText('14 of 14 people')).toBeInTheDocument();
@@ -220,7 +408,7 @@ describe('WhoAreYou search', () => {
 });
 
 describe('WhoAreYou errors', () => {
-  it('shows an inline error when picking fails', async () => {
+  it('shows an inline error when picking fails and never applies max-lg:pb-24', async () => {
     mockApi({
       'GET /api/trips/t-1/people/picker': picker(),
       'POST /api/trips/t-1/people/pick': () => Response.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }),
@@ -228,6 +416,7 @@ describe('WhoAreYou errors', () => {
     renderAt(<WhoAreYou />, { route: '/t/t-1/who', path: '/t/:tripId/who' });
     await userEvent.click(await screen.findByRole('button', { name: 'Continue as Chi' }));
     expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument();
+    expect(document.querySelector('.fsl-who')).not.toHaveClass('max-lg:pb-24');
   });
 });
 

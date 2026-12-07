@@ -123,9 +123,11 @@ for (const lang of langs) {
             data: { sub: minhSub, name: 'Minh', email: `${minhSub}@example.com` },
           });
           expect(loginRes.ok()).toBe(true);
+          const { userId: minhUserId } = (await loginRes.json()) as { userId: string };
 
           const consentRes = await minh.request.post('/api/me/consent');
           expect(consentRes.ok()).toBe(true);
+          await minh.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), minhUserId);
 
           await minh.goto('/groups');
 
@@ -263,9 +265,12 @@ for (const lang of langs) {
           const zaloPage = await zaloContext.newPage();
           activePage = zaloPage;
 
-          await zaloPage.request.post('/api/test/login', {
+          const zaloLoginRes = await zaloPage.request.post('/api/test/login', {
             data: { sub: minhSub, name: 'Minh', email: `${minhSub}@example.com` },
           });
+          expect(zaloLoginRes.ok()).toBe(true);
+          const { userId: zaloUserId } = (await zaloLoginRes.json()) as { userId: string };
+          await zaloPage.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), zaloUserId);
 
           await zaloPage.goto(`${sportTripUrl}/expenses/${expenseId}`);
 
@@ -591,10 +596,13 @@ for (const lang of langs) {
           activePage = nhanPage;
 
           const nhanSub = `${lang}-${size.name}-nhan`;
-          await nhanPage.request.post('/api/test/login', {
+          const nhanLoginRes = await nhanPage.request.post('/api/test/login', {
             data: { sub: nhanSub, name: 'Nhân', email: `${nhanSub}@example.com` },
           });
+          expect(nhanLoginRes.ok()).toBe(true);
+          const { userId: nhanUserId } = (await nhanLoginRes.json()) as { userId: string };
           await nhanPage.request.post('/api/me/consent');
+          await nhanPage.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), nhanUserId);
 
           await nhanPage.goto(`/j/${sportGroupToken}`);
           await shot('20-nhan-opens-sport-group', nhanPage);
@@ -617,10 +625,13 @@ for (const lang of langs) {
           activePage = hoaPage;
 
           const hoaSub = `${lang}-${size.name}-hoa`;
-          await hoaPage.request.post('/api/test/login', {
+          const hoaLoginRes = await hoaPage.request.post('/api/test/login', {
             data: { sub: hoaSub, name: 'Hoa', email: `${hoaSub}@example.com` },
           });
+          expect(hoaLoginRes.ok()).toBe(true);
+          const { userId: hoaUserId } = (await hoaLoginRes.json()) as { userId: string };
           await hoaPage.request.post('/api/me/consent');
+          await hoaPage.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), hoaUserId);
 
           await hoaPage.goto(`/j/${sportGroupToken}/e/${expenseId}`);
           await shot('22-hoa-opens-bill-link', hoaPage);

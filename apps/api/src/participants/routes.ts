@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { and, asc, eq, isNull, max, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { PickerView } from '@cc/core';
-import { expenseShareOf, findSimilarNames, isFundPaid, normalizeName, rowSlots } from '@cc/core';
+import { expenseShareOf, findSimilarNames, isFundPaid, isThemeId, normalizeName, rowSlots } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
@@ -80,6 +80,47 @@ async function getActor(c: Context<AppBindings>, tripId: string): Promise<Resolv
     throw new ApiError('FORBIDDEN', 403);
   }
   return actor;
+}
+
+/** Bind a device's current pick in a trip and conditionally tie its Zalo sub to the slot. */
+async function bindDevicePick(
+  db: Db,
+  deviceHash: string,
+  tripId: string,
+  participantId: string,
+): Promise<void> {
+  const now = nowIso();
+  await db
+    .insert(deviceParticipants)
+    .values({
+      deviceHash,
+      tripId,
+      participantId,
+      lastUsedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [deviceParticipants.deviceHash, deviceParticipants.tripId],
+      set: {
+        participantId,
+        lastUsedAt: now,
+      },
+    })
+    .run();
+
+  // Tie the slot to this device's Zalo account, so the person is recognised on any Zalo device.
+  // Never overwrite; if another slot in the group already holds this Zalo account, leave it.
+  const zaloSub = await deviceZaloSub(db, deviceHash);
+  if (zaloSub) {
+    try {
+      await db
+        .update(participants)
+        .set({ zaloSub })
+        .where(and(eq(participants.id, participantId), isNull(participants.zaloSub)))
+        .run();
+    } catch (err) {
+      if (!isDbError(err, 'UNIQUE constraint failed')) throw err;
+    }
+  }
 }
 
 /**
@@ -313,6 +354,7 @@ export function participantRoutes(): Hono<AppBindings> {
       myPick: actor.participantId,
       account,
       myLeftName,
+      tripTheme: isThemeId(actor.trip.theme) ? actor.trip.theme : null,
       ...(expense ? { expense: { id: expense.rootId ?? expense.id, payerId: expense.payerId } } : {}),
     };
 
@@ -353,38 +395,7 @@ export function participantRoutes(): Hono<AppBindings> {
       throw new ApiError('FORBIDDEN', 403, `Sign in to continue as ${target.name}`);
     }
 
-    const now = nowIso();
-    await db
-      .insert(deviceParticipants)
-      .values({
-        deviceHash: actor.deviceHash,
-        tripId,
-        participantId: target.id,
-        lastUsedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [deviceParticipants.deviceHash, deviceParticipants.tripId],
-        set: {
-          participantId: target.id,
-          lastUsedAt: now,
-        },
-      })
-      .run();
-
-    // Tie the slot to this device's Zalo account, so the person is recognised on any Zalo device.
-    // Never overwrite; if another slot in the group already holds this Zalo account, leave it.
-    const zaloSub = await deviceZaloSub(db, actor.deviceHash);
-    if (zaloSub) {
-      try {
-        await db
-          .update(participants)
-          .set({ zaloSub })
-          .where(and(eq(participants.id, target.id), isNull(participants.zaloSub)))
-          .run();
-      } catch (err) {
-        if (!isDbError(err, 'UNIQUE constraint failed')) throw err;
-      }
-    }
+    await bindDevicePick(db, actor.deviceHash, tripId, target.id);
 
     return c.body(null, 204);
   });
@@ -477,6 +488,7 @@ export function participantRoutes(): Hono<AppBindings> {
       .where(
         and(
           eq(participants.tripId, tripId),
+          isNull(participants.userId),
           or(eq(participants.status, 'active'), eq(participants.status, 'pending')),
         ),
       );
@@ -939,7 +951,7 @@ export function participantRoutes(): Hono<AppBindings> {
         .get();
     }
 
-    if (!target || actor.kind !== 'guest' || actor.participantId !== target.id || target.userId !== null) {
+    if (!target || actor.kind !== 'guest' || target.userId !== null) {
       throw new ApiError('FORBIDDEN', 403);
     }
     const participantId = target.id;
@@ -980,6 +992,7 @@ export function participantRoutes(): Hono<AppBindings> {
 
     if (existingOnPerson) {
       if (existingOnPerson.userId === user.id) {
+        await bindDevicePick(db, actor.deviceHash, tripId, participantId);
         return c.json({ requestId: existingOnPerson.id }, 200);
       }
       throw new ApiError('ALREADY_CLAIMED', 409, 'Someone already claimed this person, ask the owner');
@@ -1043,6 +1056,7 @@ export function participantRoutes(): Hono<AppBindings> {
           .where(and(eq(membershipRequests.participantId, participantId), eq(membershipRequests.status, 'pending')))
           .get();
         if (existing?.userId === user.id) {
+          await bindDevicePick(db, actor.deviceHash, tripId, participantId);
           return c.json({ requestId: existing.id }, 200);
         }
         if (existing) {
@@ -1062,9 +1076,11 @@ export function participantRoutes(): Hono<AppBindings> {
       throw new ApiError('ALREADY_HANDLED', 409, 'Someone already handled this.');
     }
 
+    await bindDevicePick(db, actor.deviceHash, tripId, participantId);
+
     await commitTripWrite(db, tripId, [], {
       action: 'membership_requested',
-      actorParticipantId: actor.participantId,
+      actorParticipantId: participantId,
       actorUserId: actor.userId,
       actorDevice: actor.deviceHash,
       details: {},

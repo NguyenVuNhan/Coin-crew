@@ -117,6 +117,40 @@ describe('membership request deduplication & idempotency (#72)', () => {
       .first<{ status: string }>();
     expect(req1?.status).toBe('pending');
   });
+
+  it('409 ALREADY_CLAIMED leaves device_participants and prior pending claim untouched', async () => {
+    const user1 = await signedInGuest(PID.A, 'u-claim-owner');
+    expect((await post('/membership', user1, { participantId: PID.A })).status).toBe(201);
+
+    const user2 = await signedInGuest(PID.C, 'u-claim-other');
+    const claimC = await post('/membership', user2, { participantId: PID.C });
+    expect(claimC.status).toBe(201);
+    const { requestId: reqC } = await json<{ requestId: string }>(claimC);
+
+    const failedOnA = await post('/membership', user2, { participantId: PID.A });
+    expect(failedOnA.status).toBe(409);
+    expect(await json(failedOnA)).toEqual({
+      error: { code: 'ALREADY_CLAIMED', message: 'Someone already claimed this person, ask the owner' },
+    });
+
+    const view2 = await json<TripView>(call(base, { headers: user2 }));
+    expect(view2.me.participantId).toBe(PID.C);
+    const reqCRow = await env.DB.prepare('SELECT status FROM membership_requests WHERE id = ?')
+      .bind(reqC)
+      .first<{ status: string }>();
+    expect(reqCRow?.status).toBe('pending');
+
+    const g3 = await guestHeaders();
+    const user3 = { ...g3, Cookie: `${g3.Cookie}; sid=${await memberSid('u-claim-unpicked', 'Unpicked')}` };
+    const failedUnpicked = await post('/membership', user3, { participantId: PID.A });
+    expect(failedUnpicked.status).toBe(409);
+    expect(await json(failedUnpicked)).toEqual({
+      error: { code: 'ALREADY_CLAIMED', message: 'Someone already claimed this person, ask the owner' },
+    });
+
+    const view3 = await json<TripView>(call(base, { headers: user3 }));
+    expect(view3.me.participantId).toBeNull();
+  });
 });
 
 describe('a failed claim keeps the earlier pending claim (#80)', () => {

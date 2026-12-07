@@ -5,6 +5,7 @@ import { sessionStore } from '@cc/web-platform/session';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { cacheTheme } from '@cc/web-util/themeCache';
 import { apiSend } from './client';
+import { clearPendingZaloDeviceConsent } from './deviceConsent';
 import { forgetTxCopy } from './txCopy/hooks';
 import { forgetGroupCopy } from './txCopy/groupCopy';
 
@@ -58,6 +59,7 @@ export async function signOut(platform: PlatformBridge, queryClient: QueryClient
     cacheTheme(null);
     forgetPerGroupChoices();
     await platform.storage.remove('zaloName');
+    await clearPendingZaloDeviceConsent(platform);
     const me = queryClient.getQueryData<{ user?: { id: string } | null }>(['me']);
     if (me?.user?.id) {
       await forgetTxCopy(me.user.id);

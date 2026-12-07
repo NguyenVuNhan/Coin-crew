@@ -42,6 +42,14 @@ describe('new names', () => {
     expect(await json(res)).toEqual({ matches: [{ id: PID.B, name: 'Bình', reason: 'same' }] });
   });
 
+  it('check-name ignores existing members (userId IS NOT NULL)', async () => {
+    const g = await guestHeaders();
+    expect(await json(post('/people/check-name', g, { name: 'Minh' }))).toEqual({ matches: [] });
+    expect(await json(post('/people/check-name', g, { name: 'Binh' }))).toEqual({
+      matches: [{ id: PID.B, name: 'Bình', reason: 'same' }],
+    });
+  });
+
   it('guests cannot add a person; admins add a look-alike name straight away', async () => {
     const g = await guestHeaders();
     expect((await post('/people', g, { name: 'Binh', confirmNew: true })).status).toBe(403);
@@ -148,6 +156,19 @@ describe('becoming a member', () => {
     const g = await guestHeaders(PID.C);
     const res = await post('/membership', { ...g, Cookie: `${g.Cookie}; sid=${otherSid}` }, { participantId: PID.A });
     expect(res.status).toBe(403);
+  });
+
+  it('POST /membership atomically sets device_participants without a prior pick', async () => {
+    const g = await guestHeaders();
+    const headers = { ...g, Cookie: `${g.Cookie}; sid=${await memberSid('u-direct-a', 'Direct A')}` };
+    const res = await post('/membership', headers, { participantId: PID.A });
+    expect(res.status).toBe(201);
+    const v = await view(headers);
+    expect(v.me).toMatchObject({
+      kind: 'guest',
+      participantId: PID.A,
+      hasPendingMembershipRequest: true,
+    });
   });
 
   it('updates a participant gender via PATCH /people/:pid', async () => {

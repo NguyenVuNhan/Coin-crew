@@ -16,6 +16,7 @@ export interface SignInButtonsProps {
     google: MessageKey;
     zalo: MessageKey;
   };
+  onDone?: () => void;
 }
 
 export function signInHref(
@@ -50,6 +51,7 @@ export function SignInButtons({
   layout,
   intent = 'signin',
   labels,
+  onDone,
 }: SignInButtonsProps) {
   const t = useT();
   const me = useMe();
@@ -62,7 +64,7 @@ export function SignInButtons({
   const isStack = layout === 'stack';
 
   if (platform.kind === 'zmp') {
-    return <ZaloSignIn />;
+    return <ZaloSignIn onDone={onDone} />;
   }
 
   if (inZalo) {

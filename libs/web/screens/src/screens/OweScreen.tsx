@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, useLocation, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { applyInheritedLang, useT } from '@cc/web-i18n';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { nameOf } from '@cc/web-util/tripText';
@@ -102,6 +102,7 @@ export function OweScreen() {
 
   // 5. Otherwise a Screen holding the grouped list / empty state and "See the group" button
   const myName = view.me.participantId ? nameOf(view, view.me.participantId) : '';
+  const myPerson = view.me.participantId ? view.people.find((p) => p.id === view.me.participantId) : undefined;
   const guest = view.me.kind === 'guest';
 
   return (
@@ -112,6 +113,22 @@ export function OweScreen() {
       right={<LanguageButton />}
     >
       <div className="fsl-owe flex flex-col gap-4">
+        {guest && myName && (
+          <div className="fsl-owe__identity flex items-center justify-between gap-3 rounded-xl bg-muted px-3.5 py-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Avatar name={myName} avatarUrl={myPerson?.avatarUrl} size="sm" />
+              <span className="truncate text-sm font-medium text-foreground">
+                {t('owe.viewingAs', { name: myName })}
+              </span>
+            </div>
+            <Link
+              to={href('/who')}
+              className="fsl-owe__switch inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-primary no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-1"
+            >
+              {t('owe.switch')}
+            </Link>
+          </div>
+        )}
         {(transfers.length > 0 || waiting.length > 0) && (
           <div className="overflow-hidden rounded-xl bg-card divide-y divide-border">
             {transfers.map((transfer, index) => {
@@ -182,7 +199,7 @@ export function OweScreen() {
         )}
 
         {guest ? (
-          <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} />
+          <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} pendingName={myName || undefined} />
         ) : (
           <Button variant="ghost" href={href()} className="fsl-owe__see-group">
             {t('owe.seeGroup')}

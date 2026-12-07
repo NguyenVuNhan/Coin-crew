@@ -158,14 +158,16 @@ describe('member trip page', () => {
   });
 
   it('making a new link asks first', async () => {
-    const confirm = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirm);
+    const confirm = vi.spyOn(window, 'confirm');
     const { calls } = mockApi({ ...TRIP_API, 'GET /api/trips/t-1': tripView(), 'POST /api/trips/t-1/links/regenerate': null });
     renderAt(<People />, peopleRoute);
     await userEvent.click(await screen.findByRole('button', { name: 'Invite' }));
     const viewLink = within(await screen.findByRole('dialog', { name: 'Invite' })).getByRole('group', { name: 'View-only link' });
     await userEvent.click(within(viewLink).getByRole('button', { name: 'Make a new link' }));
-    expect(confirm).toHaveBeenCalledWith('The old link will stop working. Make a new one?');
+    expect(confirm).not.toHaveBeenCalled();
+    const modal = await screen.findByRole('dialog', { name: 'Make a new link?' });
+    expect(within(modal).getByText('The old link will stop working. Make a new one?')).toBeInTheDocument();
+    await userEvent.click(within(modal).getByRole('button', { name: 'Make a new link' }));
     await waitFor(() => expect(calls.find((c) => c.path === '/api/trips/t-1/links/regenerate')?.body).toEqual({ which: 'view' }));
   });
 

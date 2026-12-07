@@ -25,6 +25,8 @@ import { HistoryList } from '../components/HistoryList';
 import { Icon } from '@cc/web-ui/components/icons';
 import { usePlatform } from '@cc/web-platform';
 import { remindCard } from '../lib/shareCards';
+import { LanguageButton } from '@cc/web-ui/components/LanguageButton';
+import { nameOf } from '@cc/web-util/tripText';
 import { cn } from '@cc/web-ui/lib/utils';
 
 type Recorded = { id: string; amount: number; status: string };
@@ -194,10 +196,11 @@ export function PayScreen() {
   // A guest only has their pay pages (a member on a link is moved to the trip's address), so while this page loads
   // or fails, back goes where the loaded page sends a guest: the name picker.
   const fallbackBack = viaLink || view?.me.kind === 'guest' ? href('/who') : tripId ? href() : undefined;
+  const langButton = viaLink || view?.me.kind === 'guest' ? <LanguageButton /> : undefined;
 
   if (viewError || payError) {
     return withStatus(
-      <Screen title={t('pay.titleGeneric')} back={fallbackBack}>
+      <Screen title={t('pay.titleGeneric')} back={fallbackBack} right={langButton}>
         <InlineError
           error={viewError || payError}
           onRetry={() => {
@@ -211,7 +214,7 @@ export function PayScreen() {
 
   if (isViewLoading || (isPayLoading && !payInfo) || !payInfo || !view) {
     return withStatus(
-      <Screen title={t('pay.titleGeneric')} back={fallbackBack}>
+      <Screen title={t('pay.titleGeneric')} back={fallbackBack} right={langButton}>
         <div className="fsl-pay__loading flex flex-col gap-4 py-2">
           <Skeleton height={80} radius="lg" />
           <Skeleton
@@ -233,6 +236,7 @@ export function PayScreen() {
 
   const archived = view.trip.archived;
   const guest = view.me.kind === 'guest';
+  const myName = view.me.participantId ? nameOf(view, view.me.participantId) : undefined;
   const bank = payInfo.bank;
   const stoppedCheck = stopped ? (
     <div className="fsl-pay__stopped flex justify-center">
@@ -255,16 +259,22 @@ export function PayScreen() {
   let isLayout = false;
 
   if (card !== null && !restOpen) {
-    footer = (
-      <>
-        <Button href={back.to} onClick={back.onClick} variant="primary" block>
-          {t('details.backToTrip')}
-        </Button>
-        {card.kind === 'sent' && (
-          <p className="fsl-pay__hint m-0 text-sm text-muted-foreground text-center">{t('pay.mistake', { name })}</p>
-        )}
-      </>
-    );
+    const showBack = !guest;
+    const showMistake = card.kind === 'sent';
+    if (showBack || showMistake) {
+      footer = (
+        <>
+          {showBack && (
+            <Button href={back.to} onClick={back.onClick} variant="primary" block>
+              {t('details.backToTrip')}
+            </Button>
+          )}
+          {showMistake && (
+            <p className="fsl-pay__hint m-0 text-sm text-muted-foreground text-center">{t('pay.mistake', { name })}</p>
+          )}
+        </>
+      );
+    }
     content = (
       <>
         <section
@@ -375,7 +385,7 @@ export function PayScreen() {
           </>
         }
         // A guest's sign-in sits with the details (the right-hand column on a wide screen), after "I've paid".
-        after={guest ? <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} /> : undefined}
+        after={guest ? <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} pendingName={myName} /> : undefined}
         hero={
           <div className="fsl-pay__hero flex flex-col items-center text-center gap-1 lg:col-start-2 lg:row-start-1 lg:items-start lg:text-left">
             <Amount value={payInfo.amount} size="xl" />
@@ -396,6 +406,7 @@ export function PayScreen() {
       title={t('pay.title', { name })}
       // A guest only has their pay pages: back is the name picker.
       back={guest ? href('/who') : href()}
+      right={langButton}
       wide
       bottomBar={wide ? undefined : (footer ?? undefined)}
     >
@@ -403,7 +414,7 @@ export function PayScreen() {
         {archived && <p className="fsl-pay__notice m-0 px-4 py-3 bg-muted rounded-xl text-muted-foreground">{t('settings.archived')}</p>}
         {content}
         {guest ? (
-          !isLayout && <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} />
+          !isLayout && <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} pendingName={myName} />
         ) : (
           searchParams.get('via') === 'owe' && (
             <Button variant="ghost" href={href()} className="fsl-pay__see-group">

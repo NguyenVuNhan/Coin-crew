@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useParams } from 'react-router';
 import { GuestGate } from '../components/GuestGate';
 import { useQuery } from '@tanstack/react-query';
+import { isThemeId, type ThemeId } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { apiFetch } from '@cc/web-data-access/client';
 import { linkTokens } from '@cc/web-util/linkTokens';
@@ -15,6 +16,7 @@ interface LinkResponse {
   tripId: string;
   tripName: string;
   access: 'group' | 'view';
+  theme?: ThemeId | null;
 }
 
 /**
@@ -59,7 +61,7 @@ export function Join() {
 
   return (
     <TripBaseProvider tripId={data.tripId} token={token}>
-      <GroupThemeScope>
+      <GroupThemeScope fallbackTheme={isThemeId(data.theme) ? data.theme : null}>
         <GuestGate>
           <Outlet />
         </GuestGate>

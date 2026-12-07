@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { eq, or } from 'drizzle-orm';
+import { isThemeId } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { trips } from '@cc/api-db/schema';
@@ -27,6 +28,7 @@ export function accessRoutes(): Hono<AppBindings> {
       tripId: trip.id,
       tripName: trip.name,
       access,
+      theme: isThemeId(trip.theme) ? trip.theme : null,
     });
   });
 

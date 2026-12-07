@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
@@ -10,6 +10,7 @@ import { useTrip } from '../lib/tripBase';
 import { bankDetailsHref, needsBankFirst } from '../lib/bankFirst';
 import { inviteCard } from '../lib/shareCards';
 import { Button } from '@cc/web-ui/components/Button';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -18,24 +19,43 @@ import { Input } from '@cc/web-ui/components/ui/input';
 function useLinkActions(view: TripView, url: string) {
   const t = useT();
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const platform = usePlatform();
 
+  function scheduleCopiedReset() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setCopied(true);
+    timerRef.current = setTimeout(() => {
+      setCopied(false);
+      timerRef.current = null;
+    }, 2000);
+  }
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
   async function copy() {
+    setCopyFailed(false);
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      scheduleCopiedReset();
     } catch {
       // Clipboard blocked: the URL stays selectable in the input.
+      setCopyFailed(true);
     }
   }
 
   async function share() {
+    setCopyFailed(false);
     if (platform.kind === 'zmp') {
       const r = await platform.share(inviteCard(view, platform.apiBase));
       if (r === 'copied') {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        scheduleCopiedReset();
       }
       return;
     }
@@ -56,7 +76,7 @@ function useLinkActions(view: TripView, url: string) {
     await copy();
   }
 
-  return { copied, copy, share };
+  return { copied, copyFailed, copy, share };
 }
 
 function BankFirstInline({ view }: { view: TripView }) {
@@ -94,13 +114,13 @@ function LinkBlock({
   const queryClient = useQueryClient();
   const legendId = useId();
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const url = `${appOrigin()}/j/${token}?lang=${lang}`;
-  const { copied, copy, share } = useLinkActions(view, url);
+  const { copied, copyFailed, copy, share } = useLinkActions(view, url);
   const showBankFirst = which === 'group' && needsBankFirst(view);
 
-  async function regenerate() {
-    if (!window.confirm(t('share.regenerateConfirm'))) return;
+  async function regenerateRequest() {
     setBusy(true);
     setError(null);
     try {
@@ -111,6 +131,11 @@ function LinkBlock({
     } finally {
       setBusy(false);
     }
+  }
+
+  function confirmRegenerate() {
+    setConfirmOpen(false);
+    void regenerateRequest();
   }
 
   return (
@@ -139,11 +164,25 @@ function LinkBlock({
           </Button>
         </div>
         <span aria-live="polite" className={cn('fsl-invite__sr sr-only')}>{copied ? t('share.copied') : ''}</span>
-        <Button variant="ghost" className={cn('fsl-invite__regenerate self-start -ml-2 px-2 text-muted-foreground text-sm hover:text-foreground')} loading={busy} onClick={regenerate}>
+        {copyFailed ? <p role="alert" className="m-0 text-sm text-danger">{t('share.copyFailed')}</p> : null}
+        <Button variant="ghost" className={cn('fsl-invite__regenerate self-start -ml-2 px-2 text-muted-foreground text-sm hover:text-foreground')} loading={busy} onClick={() => setConfirmOpen(true)}>
           {t('share.regenerate')}
         </Button>
         {error ? <InlineError error={error} /> : null}
       </div>
+      <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title={t('share.regenerateTitle')}>
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-muted-foreground">{t('share.regenerateConfirm')}</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" onClick={confirmRegenerate}>
+              {t('share.regenerate')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </fieldset>
   );
 }
@@ -191,7 +230,7 @@ export function InviteCard({ view }: { view: TripView }) {
   const [lang] = useLang();
   const titleId = useId();
   const url = view.links ? `${appOrigin()}/j/${view.links.group}?lang=${lang}` : '';
-  const { copied, copy, share } = useLinkActions(view, url);
+  const { copied, copyFailed, copy, share } = useLinkActions(view, url);
   const showBankFirst = needsBankFirst(view);
 
   if (!view.links) return null;
@@ -219,6 +258,7 @@ export function InviteCard({ view }: { view: TripView }) {
         </Button>
       </div>
       <span aria-live="polite" className={cn('fsl-invite__sr sr-only')}>{copied ? t('share.copied') : ''}</span>
+      {copyFailed ? <p role="alert" className="m-0 text-sm text-danger">{t('share.copyFailed')}</p> : null}
     </section>
   );
 }

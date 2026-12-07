@@ -587,6 +587,7 @@ export interface PickerView {
   /** That viewer's own name in this group, if they left it. */
   myLeftName?: { id: string; name: string } | null;
   expense?: { id: string; payerId: string } | null;
+  tripTheme?: ThemeId | null;
 }
 
 export interface JoinResponse { participantId: string; rejoined: boolean }

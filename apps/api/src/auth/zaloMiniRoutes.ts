@@ -106,6 +106,12 @@ export function zaloMiniRoutes(): Hono<AppBindings> {
 
     // Never set the sid cookie here: the Mini App keeps the session token itself (bearer).
     if (existing) {
+      if (body.consent) {
+        await db
+          .update(users)
+          .set({ consentAt: nowIso() })
+          .where(and(eq(users.id, existing.id), isNull(users.consentAt)));
+      }
       const sessionToken = await createSession(db, existing.id);
       await linkZaloSlots(db, existing.id, profile.sub);
       return c.json({ status: 'signed_in', sessionToken } satisfies ZaloMiniResponse, 200);

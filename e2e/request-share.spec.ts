@@ -31,8 +31,11 @@ async function phoneContext(browser: Browser): Promise<BrowserContext> {
 }
 
 async function signIn(page: Page, sub: string, name: string) {
-  expect((await page.request.post('/api/test/login', { data: { sub, name, email: `${sub}@example.com` } })).ok()).toBe(true);
+  const loginRes = await page.request.post('/api/test/login', { data: { sub, name, email: `${sub}@example.com` } });
+  expect(loginRes.ok()).toBe(true);
+  const { userId } = (await loginRes.json()) as { userId: string };
   expect((await page.request.post('/api/me/consent')).ok()).toBe(true);
+  await page.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), userId);
 }
 
 async function setUpTrip(page: Page) {

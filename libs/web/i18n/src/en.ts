@@ -344,6 +344,7 @@ export const en = {
   'guest.yourTotal': 'Your total',
   'guest.becomeMember': 'Sign in with Google to become a member',
   'guest.memberRequested': 'You asked to become a member. A member will approve it.',
+  'guest.claimRequested': 'You asked to claim {name}. A member will approve it.',
 
   'trip.total': 'Trip total {amount}',
   'trip.people': '{n} people',
@@ -644,6 +645,7 @@ export const en = {
   'share.viewHint': 'People with this link can look but not change anything.',
   'share.copy': 'Copy',
   'share.copied': 'Copied',
+  'share.copyFailed': "Couldn't copy — select the link above to copy it.",
   'share.imageTitle': 'Save the picture',
   'share.longPress': 'Press and hold the picture (2 seconds) to save it or share it straight to your Zalo group',
   'share.messageCopied': 'Message copied — paste it in the Zalo group',
@@ -651,6 +653,7 @@ export const en = {
   'share.openInBrowser': "Can't save? Tap ⋯ → Open in browser",
   'share.imageFailed': "Couldn't make the picture.",
   'share.regenerate': 'Make a new link',
+  'share.regenerateTitle': 'Make a new link?',
   'share.regenerateConfirm': 'The old link will stop working. Make a new one?',
 
   'settings.title': 'Group settings',
@@ -836,6 +839,8 @@ export const en = {
   'owe.joinToSee': 'Join the group to see it',
   'owe.joinGroup': 'Join the group',
   'owe.logIn': 'Log in',
+  'owe.viewingAs': 'Viewing as {name}',
+  'owe.switch': 'Switch',
 
   // Before sharing a "pay me" link without bank details (rewrite spec §4.6).
   'bankFirst.title': 'Add your bank details first?',
@@ -875,7 +880,8 @@ export const en = {
   'details.gone': "This isn't in the trip any more.",
   'details.backToTrip': 'Back to trip',
   'status.approved': 'Approved',
-  'who.guestLine': "Joining as a guest: what you add waits for a member's approval.",
+  'who.guestLine': 'Viewing as a guest: you can see and pay what you owe. Log in to see the group.',
+  'who.hasAccountOnly': 'Has an account',
   'signIn.zalo': 'Sign in with Zalo',
   'signIn.googleInZalo': 'Used Google before? Tap ⋯ → Open in browser to sign in with Google, then link Zalo in the account menu.',
   'signIn.zaloContinue': 'Continue with your Zalo account',

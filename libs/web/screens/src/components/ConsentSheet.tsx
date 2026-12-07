@@ -1,9 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '@cc/web-i18n';
+import { usePlatform } from '@cc/web-platform';
 import { useMe } from '@cc/web-data-access/hooks';
+import {
+  hasDeviceConsent,
+  readWebDeviceConsent,
+  recordClientDeviceConsent,
+} from '@cc/web-data-access/deviceConsent';
 import { apiSend } from '@cc/web-data-access/client';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
@@ -12,23 +18,66 @@ import { Label } from '@cc/web-ui/components/ui/label';
 
 export function ConsentSheet() {
   const t = useT();
+  const { pathname } = useLocation();
+  const platform = usePlatform();
   const queryClient = useQueryClient();
   const [agreed, setAgreed] = useState(false);
+  const [acceptedUserId, setAcceptedUserId] = useState<string | null>(null);
+  const [zmpConsent, setZmpConsent] = useState<{ userId: string; consented: boolean } | null>(null);
 
   const meQuery = useMe();
+  const user = meQuery.data?.user;
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    setAgreed(false);
+  }, [userId]);
+
+  useEffect(() => {
+    if (platform.kind !== 'zmp' || !userId || !user?.consentAt) return;
+    let cancelled = false;
+    void hasDeviceConsent(platform, userId).then((consented) => {
+      if (!cancelled) {
+        setZmpConsent({ userId, consented });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, userId, user?.consentAt]);
 
   const consentMutation = useMutation({
-    mutationFn: () => apiSend<void>('/api/me/consent', 'POST'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['me'] });
+    mutationFn: async (currentUser: { id: string; consentAt: string | null }) => {
+      if (currentUser.consentAt === null) {
+        await apiSend<void>('/api/me/consent', 'POST');
+      }
+      await recordClientDeviceConsent(platform, currentUser.id);
+      return currentUser;
+    },
+    onSuccess: (currentUser) => {
+      setAgreed(false);
+      setAcceptedUserId(currentUser.id);
+      if (platform.kind === 'zmp') {
+        setZmpConsent({ userId: currentUser.id, consented: true });
+      }
+      if (currentUser.consentAt === null) {
+        queryClient.invalidateQueries({ queryKey: ['me'] });
+      }
     },
   });
 
-  const user = meQuery.data?.user;
-  const needsConsent = Boolean(user && user.consentAt === null);
-
-  if (!needsConsent) {
+  if (!user || pathname === '/privacy' || acceptedUserId === user.id) {
     return null;
+  }
+
+  if (user.consentAt !== null) {
+    if (platform.kind === 'zmp') {
+      if (zmpConsent?.userId !== user.id || zmpConsent.consented) {
+        return null;
+      }
+    } else if (readWebDeviceConsent(user.id)) {
+      return null;
+    }
   }
 
   return (
@@ -62,7 +111,7 @@ export function ConsentSheet() {
           block
           disabled={!agreed || consentMutation.isPending}
           loading={consentMutation.isPending}
-          onClick={() => consentMutation.mutate()}
+          onClick={() => consentMutation.mutate({ id: user.id, consentAt: user.consentAt })}
         >
           {t('common.continue')}
         </Button>
