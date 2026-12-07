@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { createMemoryRouter, RouterProvider, Route, Routes, useLocation } from 'react-router';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
 import { setLang } from '@cc/web-i18n';
@@ -24,18 +24,22 @@ export function renderAt(
 ) {
   setLang('en');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{
+    path: '*',
+    element: (
+      <NavHistoryProvider>
+        <Routes>
+          <Route path={path} element={ui} />
+          <Route path="*" element={null} />
+        </Routes>
+        <LocationProbe />
+      </NavHistoryProvider>
+    ),
+  }], { initialEntries: [route] });
   return render(
     <PlatformProvider platform={platform}>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[route]}>
-          <NavHistoryProvider>
-            <Routes>
-              <Route path={path} element={ui} />
-              <Route path="*" element={null} />
-            </Routes>
-            <LocationProbe />
-          </NavHistoryProvider>
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </QueryClientProvider>
     </PlatformProvider>,
   );

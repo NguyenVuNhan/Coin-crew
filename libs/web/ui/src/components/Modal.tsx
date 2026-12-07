@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { cn } from '../lib/utils';
 import { ResponsiveSheet } from './ui/responsive-sheet';
 
@@ -13,6 +13,8 @@ export interface ModalProps {
   footer?: ReactNode;
   /** Focus the first text field when the modal opens. */
   autoFocusField?: boolean;
+  describedBy?: string;
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function Modal({
@@ -24,6 +26,8 @@ export function Modal({
   dismissible = true,
   footer,
   autoFocusField,
+  describedBy,
+  initialFocusRef,
 }: ModalProps) {
   return (
     <ResponsiveSheet
@@ -36,6 +40,8 @@ export function Modal({
       className={cn('fsl-modal', className)}
       footer={footer}
       autoFocusField={autoFocusField}
+      describedBy={describedBy}
+      initialFocusRef={initialFocusRef}
     >
       {children}
     </ResponsiveSheet>

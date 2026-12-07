@@ -193,7 +193,9 @@ describe('Wallets', () => {
     await userEvent.click(await screen.findByTestId('currency-option-USD'));
     await userEvent.type(within(form).getByTestId('wallet-form-amount'), '200');
     await userEvent.type(within(form).getByTestId('wallet-form-cost-vnd'), '5.000.000');
-    await userEvent.click(within(form).getByTestId('wallet-form-submit'));
+    const submit = screen.getByTestId('wallet-form-submit');
+    expect(submit).toHaveAttribute('form', form.id);
+    await userEvent.click(submit);
 
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'POST' && c.path === '/api/me/personal/wallets/add')?.body).toMatchObject({

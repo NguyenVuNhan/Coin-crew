@@ -4,6 +4,8 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalContractLoans,
+  personalSavingGoals,
   personalTransactions,
   personalWalletBalances,
   personalWalletOptions,
@@ -33,6 +35,7 @@ import {
   type VndTotal,
   type WalletDetailView,
   type WalletKind,
+  type WalletSavingGoal,
 } from '@cc/core';
 import { loadGroupRows, loadGroupSettings } from './groupShares';
 import {
@@ -53,8 +56,29 @@ export interface LoadedCalcWallet extends CalcWallet {
   archivedAt: string | null;
   excludeFromReports: boolean;
   linkedBankCode: string | null;
+  savingGoal: WalletSavingGoal | null;
   createdAt: string;
   updatedAt: string;
+}
+
+function toSavingGoal(targetAmount: number | null, targetDate: string | null): WalletSavingGoal | null {
+  if (targetAmount === null || targetAmount === undefined || targetDate === null || targetDate === undefined) {
+    return null;
+  }
+  return { targetAmount, targetDate };
+}
+
+function parseOptionalSavingGoal(value: unknown, currency: CurrencyCode): WalletSavingGoal | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid savingGoal');
+  }
+  const g = value as Record<string, unknown>;
+  if (!isValidAmount(g.targetAmount, currency, { allowZero: true, allowNegative: false })) {
+    throw new ApiError('VALIDATION', 422, 'Invalid savingGoal.targetAmount');
+  }
+  const targetDate = requireDate(g.targetDate);
+  return { targetAmount: g.targetAmount, targetDate };
 }
 
 function parseOptionalLinkedBankCode(value: unknown): string | null {
@@ -92,10 +116,13 @@ export async function loadCalc(
       archivedAt: personalWalletSettings.archivedAt,
       excludeFromReports: personalWalletOptions.excludeFromReports,
       linkedBankCode: personalWalletOptions.linkedBankCode,
+      savingGoalTargetAmount: personalSavingGoals.targetAmount,
+      savingGoalTargetDate: personalSavingGoals.targetDate,
     })
     .from(personalWallets)
     .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
     .leftJoin(personalWalletOptions, eq(personalWalletOptions.walletId, personalWallets.id))
+    .leftJoin(personalSavingGoals, eq(personalSavingGoals.walletId, personalWallets.id))
     .where(eq(personalWallets.userId, userId))
     .orderBy(sql`coalesce(${personalWalletSettings.sortOrder}, 0) asc`, asc(personalWallets.createdAt))
     .all();
@@ -134,6 +161,7 @@ export async function loadCalc(
     archivedAt: r.archivedAt ?? null,
     excludeFromReports: Boolean(r.excludeFromReports),
     linkedBankCode: r.linkedBankCode ?? null,
+    savingGoal: toSavingGoal(r.savingGoalTargetAmount, r.savingGoalTargetDate),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   }));
@@ -197,6 +225,8 @@ export async function loadCachedWalletsSummary(
         archivedAt: personalWalletSettings.archivedAt,
         excludeFromReports: personalWalletOptions.excludeFromReports,
         linkedBankCode: personalWalletOptions.linkedBankCode,
+        savingGoalTargetAmount: personalSavingGoals.targetAmount,
+        savingGoalTargetDate: personalSavingGoals.targetDate,
         balWalletId: personalWalletBalances.walletId,
         personalNet: personalWalletBalances.personalNet,
         entryCount: personalWalletBalances.entryCount,
@@ -208,6 +238,7 @@ export async function loadCachedWalletsSummary(
       .from(personalWallets)
       .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
       .leftJoin(personalWalletOptions, eq(personalWalletOptions.walletId, personalWallets.id))
+      .leftJoin(personalSavingGoals, eq(personalSavingGoals.walletId, personalWallets.id))
       .leftJoin(personalWalletBalances, eq(personalWalletBalances.walletId, personalWallets.id))
       .where(eq(personalWallets.userId, userId))
       .orderBy(sql`coalesce(${personalWalletSettings.sortOrder}, 0) asc`, asc(personalWallets.createdAt))
@@ -231,6 +262,7 @@ export async function loadCachedWalletsSummary(
     archivedAt: r.archivedAt ?? null,
     excludeFromReports: Boolean(r.excludeFromReports),
     linkedBankCode: r.linkedBankCode ?? null,
+    savingGoal: toSavingGoal(r.savingGoalTargetAmount, r.savingGoalTargetDate),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     entryCount: Number(r.entryCount ?? 0),
@@ -397,7 +429,7 @@ export async function loadCachedWalletsSummary(
 }
 
 function isWalletKind(v: unknown): v is WalletKind {
-  return v === 'everyday' || v === 'investment';
+  return v === 'everyday' || v === 'investment' || v === 'saving';
 }
 
 function parseOptionalIcon(v: unknown): string | null {
@@ -426,6 +458,7 @@ function validateCreateWallet(
   icon: string | null;
   excludeFromReports: boolean;
   linkedBankCode: string | null;
+  savingGoal: WalletSavingGoal | null;
 } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new ApiError('VALIDATION', 422, 'Invalid request');
@@ -480,7 +513,23 @@ function validateCreateWallet(
 
   const linkedBankCode = parseOptionalLinkedBankCode(input.linkedBankCode);
 
-  return { name, currency, kind, startAmount, startDate, startCostVnd, icon, excludeFromReports, linkedBankCode };
+  const savingGoal = parseOptionalSavingGoal(input.savingGoal, currency);
+  if (savingGoal !== null && kind !== 'saving') {
+    throw new ApiError('VALIDATION', 422, 'savingGoal is only allowed on saving wallets');
+  }
+
+  return {
+    name,
+    currency,
+    kind,
+    startAmount,
+    startDate,
+    startCostVnd,
+    icon,
+    excludeFromReports,
+    linkedBankCode,
+    savingGoal,
+  };
 }
 
 function toWalletView(
@@ -506,6 +555,7 @@ function toWalletView(
     entryCount,
     excludeFromReports: Boolean(w.excludeFromReports),
     linkedBankCode: w.linkedBankCode,
+    savingGoal: w.savingGoal,
   };
 }
 
@@ -538,6 +588,7 @@ export function walletRoutes(): Hono<AppBindings> {
       entryCount: w.entryCount,
       excludeFromReports: Boolean(w.excludeFromReports),
       linkedBankCode: w.linkedBankCode,
+      savingGoal: w.savingGoal,
     }));
 
     return c.json({ wallets }, 200);
@@ -568,7 +619,7 @@ export function walletRoutes(): Hono<AppBindings> {
         : null;
 
     try {
-      await db.batch([
+      const stmts: BatchItem<'sqlite'>[] = [
         db.insert(personalWallets).values({
           id: walletId,
           userId: user.id,
@@ -601,7 +652,19 @@ export function walletRoutes(): Hono<AppBindings> {
           vndValue: initialVndValue,
           cashVnd: initialVndValue,
         }),
-      ]);
+      ];
+      if (validated.savingGoal !== null) {
+        stmts.push(
+          db.insert(personalSavingGoals).values({
+            walletId,
+            userId: user.id,
+            targetAmount: validated.savingGoal.targetAmount,
+            targetDate: validated.savingGoal.targetDate,
+            updatedAt: now,
+          }),
+        );
+      }
+      await db.batch([stmts[0]!, ...stmts.slice(1)]);
     } catch (err) {
       if (isDbError(err, 'UNIQUE constraint failed') || isDbError(err, 'UNIQUE')) {
         throw new ApiError('ALREADY_HANDLED', 409, 'You already have a wallet.');
@@ -625,6 +688,7 @@ export function walletRoutes(): Hono<AppBindings> {
       archivedAt: null,
       excludeFromReports: validated.excludeFromReports,
       linkedBankCode: validated.linkedBankCode,
+      savingGoal: validated.savingGoal,
       createdAt: now,
       updatedAt: now,
     };
@@ -666,7 +730,7 @@ export function walletRoutes(): Hono<AppBindings> {
         : null;
 
     try {
-      await db.batch([
+      const stmts: BatchItem<'sqlite'>[] = [
         db.insert(personalWallets).values({
           id: walletId,
           userId: user.id,
@@ -699,7 +763,19 @@ export function walletRoutes(): Hono<AppBindings> {
           vndValue: initialVndValue,
           cashVnd: initialVndValue,
         }),
-      ]);
+      ];
+      if (validated.savingGoal !== null) {
+        stmts.push(
+          db.insert(personalSavingGoals).values({
+            walletId,
+            userId: user.id,
+            targetAmount: validated.savingGoal.targetAmount,
+            targetDate: validated.savingGoal.targetDate,
+            updatedAt: now,
+          }),
+        );
+      }
+      await db.batch([stmts[0]!, ...stmts.slice(1)]);
     } catch (err) {
       if (isDbError(err, 'UNIQUE constraint failed') || isDbError(err, 'UNIQUE')) {
         throw new ApiError('ALREADY_HANDLED', 409, 'You already have a default wallet.');
@@ -723,6 +799,7 @@ export function walletRoutes(): Hono<AppBindings> {
       archivedAt: null,
       excludeFromReports: validated.excludeFromReports,
       linkedBankCode: validated.linkedBankCode,
+      savingGoal: validated.savingGoal,
       createdAt: now,
       updatedAt: now,
     };
@@ -827,10 +904,13 @@ export function walletRoutes(): Hono<AppBindings> {
         archivedAt: personalWalletSettings.archivedAt,
         excludeFromReports: personalWalletOptions.excludeFromReports,
         linkedBankCode: personalWalletOptions.linkedBankCode,
+        savingGoalTargetAmount: personalSavingGoals.targetAmount,
+        savingGoalTargetDate: personalSavingGoals.targetDate,
       })
       .from(personalWallets)
       .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
       .leftJoin(personalWalletOptions, eq(personalWalletOptions.walletId, personalWallets.id))
+      .leftJoin(personalSavingGoals, eq(personalSavingGoals.walletId, personalWallets.id))
       .where(and(eq(personalWallets.id, walletId), eq(personalWallets.userId, user.id)))
       .get();
 
@@ -849,6 +929,7 @@ export function walletRoutes(): Hono<AppBindings> {
     const currentIsDefault = Boolean(existing.isDefault);
     const currentExcludeFromReports = Boolean(existing.excludeFromReports);
     const currentLinkedBankCode = existing.linkedBankCode ?? null;
+    const currentSavingGoal = toSavingGoal(existing.savingGoalTargetAmount, existing.savingGoalTargetDate);
 
     const nextName = body.name !== undefined ? name1to40(body.name) : existing.name;
 
@@ -917,6 +998,16 @@ export function walletRoutes(): Hono<AppBindings> {
         ? parseOptionalLinkedBankCode(body.linkedBankCode)
         : currentLinkedBankCode;
 
+    const nextSavingGoal =
+      body.savingGoal !== undefined
+        ? parseOptionalSavingGoal(body.savingGoal, nextCurrency)
+        : nextKind === 'saving'
+          ? currentSavingGoal
+          : null;
+    if (nextSavingGoal !== null && nextKind !== 'saving') {
+      throw new ApiError('VALIDATION', 422, 'savingGoal is only allowed on saving wallets');
+    }
+
     if (body.isDefault !== undefined && body.isDefault !== true) {
       throw new ApiError('VALIDATION', 422, 'Invalid isDefault');
     }
@@ -934,7 +1025,9 @@ export function walletRoutes(): Hono<AppBindings> {
       .get();
     const entryCount = Number(countRow?.count ?? 0);
 
-    if ((nextKind !== currentKind || nextCurrency !== currentCurrency) && entryCount > 0) {
+    const investmentKindChanged =
+      (nextKind === 'investment') !== (currentKind === 'investment');
+    if ((investmentKindChanged || nextCurrency !== currentCurrency) && entryCount > 0) {
       throw new ApiError('IN_USE', 409, 'Wallet has entries.');
     }
 
@@ -1061,6 +1154,44 @@ export function walletRoutes(): Hono<AppBindings> {
         }),
     );
 
+    if (nextSavingGoal !== null) {
+      stmts.push(
+        db
+          .insert(personalSavingGoals)
+          .values({
+            walletId,
+            userId: user.id,
+            targetAmount: nextSavingGoal.targetAmount,
+            targetDate: nextSavingGoal.targetDate,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: personalSavingGoals.walletId,
+            set: {
+              targetAmount: nextSavingGoal.targetAmount,
+              targetDate: nextSavingGoal.targetDate,
+              updatedAt: now,
+            },
+          }),
+      );
+    } else if (currentSavingGoal !== null) {
+      stmts.push(db.delete(personalSavingGoals).where(eq(personalSavingGoals.walletId, walletId)));
+    }
+
+    if ((nextArchived && !currentArchivedAt) || (currentKind === 'saving' && nextKind !== 'saving')) {
+      stmts.push(
+        db
+          .update(personalContractLoans)
+          .set({ fundWalletId: null, updatedAt: now })
+          .where(
+            and(
+              eq(personalContractLoans.userId, user.id),
+              eq(personalContractLoans.fundWalletId, walletId),
+            ),
+          ),
+      );
+    }
+
     const isNonVndOrInv =
       nextCurrency !== 'VND' ||
       nextKind === 'investment' ||
@@ -1113,6 +1244,7 @@ export function walletRoutes(): Hono<AppBindings> {
       entryCount,
       excludeFromReports: Boolean(updated.excludeFromReports),
       linkedBankCode: updated.linkedBankCode,
+      savingGoal: updated.savingGoal,
     };
 
     return c.json({ wallet }, 200);
@@ -1159,6 +1291,7 @@ export function walletRoutes(): Hono<AppBindings> {
     }
 
     await db.batch([
+      db.delete(personalSavingGoals).where(eq(personalSavingGoals.walletId, walletId)),
       db.delete(personalWalletOptions).where(eq(personalWalletOptions.walletId, walletId)),
       db.delete(personalWalletSettings).where(eq(personalWalletSettings.walletId, walletId)),
       db

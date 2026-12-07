@@ -186,12 +186,15 @@ export function PersonalSettingsMenu(): JSX.Element {
             </button>
           ))}
 
+          {groupSettingsQuery.error && (
+            <InlineError error={groupSettingsQuery.error} onRetry={() => void groupSettingsQuery.refetch()} />
+          )}
           <div>
             <button
               type="button"
               data-testid="personal-settings-group-category"
               aria-describedby={groupCategoryHintId}
-              disabled={categoryPending}
+              disabled={!groupSettingsQuery.data || categoryPending}
               onClick={() => setCatOpen(true)}
               className="fsl-personal-settings__row flex items-center justify-between gap-3 w-full min-h-12 px-4 py-3 text-left text-base text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0 disabled:opacity-50"
             >
@@ -246,14 +249,16 @@ export function PersonalSettingsMenu(): JSX.Element {
                   </p>
                 </div>
               </div>
-              <Switch
+              {groupSettingsQuery.data ? <Switch
                 id={countLoansSwitchId}
                 data-testid="personal-settings-count-loans"
                 checked={countLoansChecked}
                 aria-describedby={countLoansHintId}
                 onCheckedChange={handleToggleCountLoans}
                 disabled={countLoansPending}
-              />
+              /> : groupSettingsQuery.isPending ? (
+                <span role="status" className="text-sm text-muted-foreground">{t('common.loading')}</span>
+              ) : null}
             </div>
             {countLoansError ? (
               <InlineError

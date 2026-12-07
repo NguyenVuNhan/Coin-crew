@@ -49,7 +49,7 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
   ];
 
   const renderPlanMenu = (align: 'start' | 'end', side: 'top' | 'bottom') => (
-    <PopoverContent align={align} side={side} sideOffset={8} className="w-56 p-1.5 gap-1 rounded-2xl">
+    <PopoverContent aria-label={t('nav.add')} align={align} side={side} sideOffset={8} className="w-56 p-1.5 gap-1 rounded-2xl">
       <Link
         to={planHref!}
         data-testid="nav-plan-session"

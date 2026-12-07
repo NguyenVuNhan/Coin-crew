@@ -322,6 +322,7 @@ function makeMonthlyReport(avgMonthlySpent: number): ReportData {
 function setupPlansApi(overrides?: {
   plans?: AllocPlanView[];
   categories?: CategoryView[];
+  saveDelay?: Promise<void>;
   onSavePlan?: (body: AllocPlanInput) => void;
   onCreateCategory?: (body: Pick<CategoryView, 'type' | 'name' | 'icon' | 'parentId'>) => void;
 }) {
@@ -344,10 +345,11 @@ function setupPlansApi(overrides?: {
     'GET /api/me/personal/recurring/rules': () => Response.json({ rules }),
     'GET /api/me/personal/assets': () => Response.json({ assets }),
     'GET /api/me/personal/holdings': () => Response.json({ holdings }),
-    'PUT /api/me/personal/allocation/plans/p-monthly': (init?: RequestInit) => {
+    'PUT /api/me/personal/allocation/plans/p-monthly': async (init?: RequestInit) => {
       const parsed = init?.body ? (JSON.parse(String(init.body)) as AllocPlanInput) : undefined;
       if (parsed) overrides?.onSavePlan?.(parsed);
-      return Response.json({ plan: monthlyPlan });
+      await overrides?.saveDelay;
+      return Response.json({ plan: { ...monthlyPlan, kinds: parsed?.kinds ?? monthlyPlan.kinds } });
     },
     'POST /api/me/personal/allocation/plans': (init?: RequestInit) => {
       const parsed = init?.body ? (JSON.parse(String(init.body)) as AllocPlanInput) : undefined;
@@ -361,6 +363,122 @@ function setupPlansApi(overrides?: {
 }
 
 describe('AllocPlansScreen (/allocation/plans)', () => {
+  it('keeps edits made during a save and submits them on the next save', async () => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    const saved = vi.fn();
+    setupPlansApi({
+      plans: [{ ...monthlyPlan, isCurrent: false }, { ...cautiousPlan, isCurrent: true }],
+      onSavePlan: saved,
+      saveDelay: new Promise<void>((resolve) => { finish = resolve; }),
+    });
+    renderVi('/allocation/plans?plan=p-monthly');
+    const savings = await screen.findByTestId('alloc-plan-kind-pct-category:k-sav', {}, { timeout: 10000 });
+    const crypto = screen.getByTestId('alloc-plan-kind-pct-category:k-cry');
+    const save = screen.getByTestId('alloc-plan-save');
+    await user.clear(savings);
+    await user.type(savings, '45');
+    await user.clear(crypto);
+    await user.type(crypto, '35');
+    await user.click(save);
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    await user.clear(savings);
+    await user.type(savings, '42');
+    await user.clear(crypto);
+    await user.type(crypto, '38');
+    finish();
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(savings).toHaveValue('42');
+    expect(crypto).toHaveValue('38');
+    await user.click(screen.getByTestId('alloc-plan-edit-meta'));
+    expect(screen.getByRole('button', { name: 'Dùng làm kế hoạch hiện tại' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    await user.click(save);
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+    expect(saved.mock.calls[1]![0].kinds.map((kind: { targetBps: number }) => kind.targetBps)).toEqual([4200, 3800, 2000]);
+  });
+
+  it('requires saving edits before activation and keeps a fixed amount on its original wallet', async () => {
+    const user = userEvent.setup();
+    const saved = vi.fn();
+    setupPlansApi({ plans: [{ ...monthlyPlan, isCurrent: false }, { ...cautiousPlan, isCurrent: true }], onSavePlan: saved });
+    renderVi('/allocation/plans?plan=p-monthly');
+    await user.click(await screen.findByTestId('alloc-adv-fixed', {}, { timeout: 10000 }));
+    const amount = screen.getByRole('textbox', { name: /Số tiền cố định/ });
+    await user.clear(amount);
+    await user.type(amount, '123456');
+    await user.click(screen.getByTestId('alloc-sheet-done'));
+    await user.click(screen.getByTestId('alloc-plan-edit-meta'));
+    expect(screen.getByRole('button', { name: 'Dùng làm kế hoạch hiện tại' })).toBeDisabled();
+    await user.click(within(screen.getByTestId('alloc-meta-sheet')).getByRole('button', { name: 'Xong' }));
+    await user.click(screen.getByTestId('alloc-plan-save'));
+    await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({
+      fixed: [{ kindId: null, walletId: 'w-house', ruleId: null, amount: 123456 }],
+    })));
+  });
+
+  it('requires a valid percentage even when the remaining targets total 100%', async () => {
+    setupPlansApi();
+    const user = userEvent.setup();
+    renderVi('/allocation/plans');
+    const input = await screen.findByTestId('alloc-plan-kind-pct-category:k-sav', {}, { timeout: 10000 });
+    const other = screen.getByTestId('alloc-plan-kind-pct-category:k-cry');
+    await user.clear(other);
+    await user.type(other, '80');
+    for (const invalid of ['abc', '-5', '0.001']) {
+      await user.clear(input);
+      await user.type(input, invalid);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByTestId('alloc-plan-save')).toBeDisabled();
+    }
+    await user.clear(input);
+    await user.type(input, '0');
+    expect(screen.getByTestId('alloc-plan-save')).toBeEnabled();
+  });
+
+  it('names the active plan and its successor before deletion and allows cancellation', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      setupPlansApi();
+      renderVi('/allocation/plans');
+      await user.click(await screen.findByTestId('alloc-plan-edit-meta'));
+      await user.click(screen.getByTestId('alloc-plan-delete'));
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining(monthlyPlan.name));
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining(cautiousPlan.name));
+      expect(screen.getByTestId('alloc-meta-sheet')).toBeVisible();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('keeps edits on reselection and asks before switching or creating a plan', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      setupPlansApi();
+      renderVi('/allocation/plans');
+      const current = await screen.findByTestId('alloc-plan-chip-p-monthly', {}, { timeout: 5000 });
+      const input = screen.getByTestId('alloc-plan-kind-pct-category:k-sav');
+      await user.clear(input);
+      await user.type(input, '45');
+      await user.click(current);
+      expect(confirm).not.toHaveBeenCalled();
+      await user.click(screen.getByTestId('alloc-plan-add'));
+      expect(input).toHaveValue('45');
+      confirm.mockReturnValue(true);
+      await user.click(screen.getByTestId('alloc-plan-chip-p-cautious'));
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('alloc-plan-kind-pct-category:k-sav')).toHaveValue('50');
+      expect(current).toHaveTextContent('Đang dùng');
+      expect(current).toHaveAttribute('aria-pressed', 'false');
+      await user.click(screen.getByTestId('alloc-plan-edit-meta'));
+      expect(screen.getByRole('button', { name: 'Dùng làm kế hoạch hiện tại' })).toBeVisible();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('shows "100% ✓" only at exactly 100, "còn 5%" / "thừa 5%" otherwise, and disables Save until 100', async () => {
     const user = userEvent.setup();
     let savedBody: AllocPlanInput | null = null;

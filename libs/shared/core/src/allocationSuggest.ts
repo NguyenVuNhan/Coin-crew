@@ -438,6 +438,7 @@ export function buildSuggestion(
       0,
     );
 
+    const totalKindBps = plan.kinds.reduce((s, k) => s + Math.max(0, k.targetBps), 0);
     const kindReasonInfo = new Map<
       string,
       { reason: 'on_target' | 'under' | 'over'; pctOff?: number }
@@ -446,7 +447,8 @@ export function buildSuggestion(
       if (totalHeldInPlan === 0) {
         kindReasonInfo.set(k.kindId, { reason: 'on_target' });
       } else {
-        const targetPct = k.targetBps / 100;
+        const targetPct =
+          totalKindBps > 0 ? (Math.max(0, k.targetBps) / totalKindBps) * 100 : 0;
         const actualPct = ((heldByKind.get(k.kindId) ?? 0) / totalHeldInPlan) * 100;
         const diffPct = actualPct - targetPct;
         const absDiff = Math.round(Math.abs(diffPct));

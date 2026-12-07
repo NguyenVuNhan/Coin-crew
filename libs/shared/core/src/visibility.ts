@@ -37,7 +37,7 @@ export function categoryDefaultVisible(
   all: CategoryView[],
   kind: WalletKind,
 ): boolean {
-  if (kind === 'everyday') return true;
+  if (kind !== 'investment') return true;
   if (cat.type === 'income') return true;
   const root = categoryRoot(cat, all);
   return (

@@ -63,6 +63,7 @@ async function invalidateAllocationCore(queryClient: QueryClient): Promise<void>
     queryClient.invalidateQueries({ queryKey: ALLOC_PLANS_KEY }),
     queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_PLANNED_KEY }),
+    queryClient.invalidateQueries({ queryKey: ['me', 'personal', 'loans', 'planner'] }),
   ]);
 }
 

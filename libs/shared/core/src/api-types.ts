@@ -1,6 +1,20 @@
 import type { LeanPreset } from './allocation';
 import type { AllocTargetType } from './allocationHeld';
-import type { Suggestion } from './allocationSuggest';
+import type { ReasonCode, Suggestion } from './allocationSuggest';
+import type {
+  LoanFeeTier,
+  LoanInterestSchedule,
+  LoanPrincipalMode,
+  LoanRateEntry,
+  LoanState,
+} from './contractLoan';
+import type { LoanEndLump, ScheduleRow } from './contractLoanSchedule';
+import type {
+  AlreadySaved,
+  PlannerMode,
+  PlannerResult,
+  PlannerSetting,
+} from './contractLoanMonthly';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -787,7 +801,12 @@ export interface AttendanceView {
   pendingSessions: number;
 }
 
-export type WalletKind = 'everyday' | 'investment';
+export type WalletKind = 'everyday' | 'investment' | 'saving';
+
+export interface WalletSavingGoal {
+  targetAmount: number;
+  targetDate: string;
+}
 
 export interface WalletView {
   id: string;
@@ -810,6 +829,8 @@ export interface WalletDetailView extends WalletView {
   excludeFromReports?: boolean;
   /** Bank this wallet is linked to (#118), e.g. 'VCB'. */
   linkedBankCode?: string | null;
+  /** Saving target for a `saving` wallet (#123 §18.1). Always sent by the API; optional so older fixtures still type. */
+  savingGoal?: WalletSavingGoal | null;
 }
 
 export interface WalletsResponse {
@@ -830,6 +851,7 @@ export interface CreateWalletInput {
   icon?: string | null;
   excludeFromReports?: boolean;
   linkedBankCode?: string | null;
+  savingGoal?: WalletSavingGoal | null;
 }
 
 export interface UpdateWalletInput {
@@ -844,6 +866,7 @@ export interface UpdateWalletInput {
   currency?: CurrencyCode;
   excludeFromReports?: boolean;
   linkedBankCode?: string | null;
+  savingGoal?: WalletSavingGoal | null;
 }
 
 export interface CreateWalletResponse {
@@ -1431,6 +1454,7 @@ export interface AllocPlanTriggerView {
   ruleId: string | null;
   categoryId: string | null;
   walletId: string | null;
+  dayOfMonth?: number | null;
 }
 
 export interface AllocPlanFixedLineView {
@@ -1456,6 +1480,15 @@ export interface AllocPlanKindLineView {
   services: AllocPlanServiceView[];
 }
 
+export type AllocPlanLoanMode = 'fixed' | 'percent';
+
+export interface AllocPlanLoanLineView {
+  loanId: string;
+  mode: AllocPlanLoanMode;
+  amount: number | null;
+  bps: number | null;
+}
+
 export interface AllocPlanView {
   id: string;
   name: string;
@@ -1467,6 +1500,7 @@ export interface AllocPlanView {
   trigger: AllocPlanTriggerView;
   fixed: AllocPlanFixedLineView[];
   kinds: AllocPlanKindLineView[];
+  loans?: AllocPlanLoanLineView[]; // optional: absent in older fixtures; API responses always include it
 }
 
 export interface AllocPlansResponse {
@@ -1487,6 +1521,7 @@ export interface AllocPlanInput {
     ruleId?: string | null;
     categoryId?: string | null;
     walletId?: string | null;
+    dayOfMonth?: number | null;
   } | null;
   fixed?: {
     kindId?: string | null;
@@ -1499,6 +1534,12 @@ export interface AllocPlanInput {
     targetId: string;
     targetBps: number;
     services?: { walletId: string; bps: number }[];
+  }[];
+  loans?: {
+    loanId: string;
+    mode: AllocPlanLoanMode;
+    amount?: number | null;
+    bps?: number | null;
   }[];
 }
 
@@ -1551,21 +1592,66 @@ export interface BreakdownResponse {
   byAsset: BreakdownAssetRowView[];
 }
 
+export type AllocLoanSummaryItem =
+  | {
+      kind: 'interest';
+      loanId: string;
+      loanName: string;
+      amount: number;
+      short: number;
+      depositBefore: string;
+      noFund?: boolean;
+    }
+  | {
+      kind: 'cover';
+      walletId: string;
+      walletName: string;
+      amount: number;
+      short: number;
+      coverMonths: number;
+      stressMicro: number;
+      rateMicro: number;
+    }
+  | {
+      kind: 'principal';
+      loanId: string;
+      loanName: string;
+      amount: number;
+      short: number;
+      noFund?: boolean;
+    }
+  | { kind: 'assets'; amount: number };
+
+export interface AllocLoanSummary {
+  basis: 'payday' | 'estimate';
+  income: number;
+  incomeSource: 'actual' | 'average';
+  items: AllocLoanSummaryItem[];
+}
+
 export interface SuggestRequest {
   amount: number;
   planId?: string;
   sourceWalletId?: string;
   locks?: Record<string, number>;
+  basis?: 'payday' | 'estimate';
+  paydayDate?: string;
 }
 
 export interface SuggestResponse extends Suggestion {
   plan: AllocPlanView;
   billsWindowEnd: string;
+  loanSummary?: AllocLoanSummary | null; // optional: absent in older fixtures/clients
 }
+
+export type LoanAcceptReason = 'loan_interest' | 'loan_cover' | 'loan_principal';
+export type AcceptLineReason = ReasonCode | LoanAcceptReason;
 
 export interface AcceptLinePart {
   kindId: string | null;
   amount: number;
+  lineId?: string | null;
+  reason?: AcceptLineReason;
 }
 
 export interface AcceptLineInput {
@@ -1586,6 +1672,127 @@ export interface AcceptResponse {
   items: PlannedItemView[];
   created: number;
 }
+
+export type LoanPaidBy = 'owner' | 'other';
+
+export interface ContractLoanRateView extends LoanRateEntry {
+  id: string;
+}
+
+export interface ContractLoanFigureView {
+  id: string;
+  date: string;
+  principalLeft: number;
+  interestDue: number | null;
+}
+
+export interface ContractLoanPaymentView {
+  id: string;
+  date: string;
+  part: 'principal' | 'interest' | 'fee';
+  amount: number;
+  transactionId: string | null;
+  source: 'wallet' | 'other';
+  createdAt: string;
+}
+
+export interface ContractLoanUpcomingItem {
+  kind: 'interest';
+  date: string;
+  amount: number;
+}
+
+export interface LoanChange {
+  nextInterest: [number, number];
+  endDate: [string | null, string | null];
+  coverShort: [number, number];
+}
+
+export interface ContractLoanInput {
+  name: string;
+  lender?: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  interest: LoanInterestSchedule;
+  principalMode?: LoanPrincipalMode;
+  graceEnd?: string | null;
+  shortenOnPrepay?: boolean;
+  dayCount?: 'skip_first' | 'skip_last';
+  feeFreePerYear?: number;
+  minPrepay?: number;
+  minPrincipalPerYear?: number;
+  paidBy?: LoanPaidBy;
+  fundWalletId?: string | null;
+  rates?: LoanRateEntry[];
+  fees?: LoanFeeTier[];
+}
+
+export interface ContractLoanBase {
+  id: string;
+  name: string;
+  lender: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  interest: LoanInterestSchedule;
+  principalMode: LoanPrincipalMode;
+  graceEnd: string | null;
+  shortenOnPrepay: boolean;
+  dayCount: 'skip_first' | 'skip_last';
+  feeFreePerYear: number;
+  minPrepay: number;
+  minPrincipalPerYear: number;
+  paidBy: LoanPaidBy;
+  fundWalletId: string | null;
+  archivedAt: string | null;
+  rates: ContractLoanRateView[];
+  fees: LoanFeeTier[];
+  figures: ContractLoanFigureView[];
+  state: LoanState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractLoanView extends ContractLoanBase {
+  upcoming: ContractLoanUpcomingItem[];
+  schedule: ScheduleRow[];
+  payments: ContractLoanPaymentView[];
+  endLump: LoanEndLump | null;
+}
+
+export interface ContractLoansResponse {
+  loans: ContractLoanBase[];
+}
+
+export interface ContractLoanResponse {
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanRateInput {
+  fromDate: string;
+  partAMicro: number;
+  partBMicro: number;
+}
+
+export interface ContractLoanRateResponse {
+  rate: ContractLoanRateView;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
+export interface ContractLoanFigureInput {
+  date: string;
+  principalLeft: number;
+  interestDue?: number | null;
+}
+
+export interface ContractLoanFigureResponse {
+  figure: ContractLoanFigureView;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
 
 
 
@@ -1806,3 +2013,88 @@ export interface ImportUndoResult {
 export interface ImportListResponse {
   imports: ImportView[];
 }
+export interface ContractLoanFigureDeleteResponse {
+  ok: true;
+  loan: ContractLoanView;
+  change: LoanChange;
+}
+
+export type ContractLoanPaymentPart = 'principal' | 'interest' | 'fee';
+export type ContractLoanPaymentSource = 'wallet' | 'other';
+
+export interface ContractLoanPaymentInput {
+  part: ContractLoanPaymentPart;
+  amount: number;
+  date: string;
+  source: ContractLoanPaymentSource;
+  walletId?: string;
+  categoryId?: string;
+  excludeFromReports?: boolean;
+  tags?: string[];
+  note?: string;
+}
+
+export interface ContractLoanPaymentResponse {
+  payment: ContractLoanPaymentView;
+  entry: EntryView | null;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanPaymentDeleteResponse {
+  ok: true;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanPartDefault {
+  categoryId: string | null;
+  excludeFromReports: boolean;
+  tags: string[];
+}
+
+export interface ContractLoanPartDefaultsResponse {
+  contractTagId: string | null;
+  principal: ContractLoanPartDefault;
+  interest: ContractLoanPartDefault;
+  fee: ContractLoanPartDefault;
+}
+
+export interface ContractLoanPlannerLoanView {
+  nextInterestBill?: { date: string; estimate: number } | null;
+  id: string;
+  name: string;
+  rateMicro: number;
+  principalLeft: number;
+  minPrincipalPerYear: number;
+  fundWalletId: string | null;
+  saved: number;
+  planLine: {
+    planId: string;
+    planName: string;
+    mode: AllocPlanLoanMode;
+    amount: number | null;
+    bps: number | null;
+    perPayday: number;
+  } | null;
+  result: PlannerResult | null;
+}
+
+export interface ContractLoanPlannerResponse {
+  incomeEstimate: { amount: number; months: string[] };
+  paydayDay: number;
+  loans: ContractLoanPlannerLoanView[];
+}
+
+export interface ContractLoanFundView {
+  coverMonths: number;
+  stressMicro: number;
+  cover: number;
+  target: number;
+  have: number;
+  nextBill: { date: string; amount: number; depositBefore: string } | null;
+}
+
+export interface ContractLoanFundInput {
+  coverMonths?: number;
+  stressMicro?: number;
+}
+

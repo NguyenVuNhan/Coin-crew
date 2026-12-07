@@ -1,3 +1,4 @@
+import type { WalletKind } from './api-types';
 import type { CalcEntry, PersonalEntryType } from './wallets';
 
 /** What a plan line points at (spec §11c, B1): a category, an asset, or a whole wallet. */
@@ -41,7 +42,7 @@ export type HeldEntry = CalcEntry & { categoryId?: string | null };
 export interface HeldInput {
   wallets: {
     id: string;
-    kind: 'everyday' | 'investment';
+    kind: WalletKind;
     cashVnd: number | null;
     archived: boolean;
   }[];

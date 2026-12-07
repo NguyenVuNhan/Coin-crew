@@ -348,3 +348,30 @@
     transform: none;
   }
 }
+
+
+@media (width < 64rem) {
+  .fsl-loan-detail {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .fsl-loan-detail > .fsl-screen__body {
+    min-height: 0;
+  }
+
+  .fsl-loan-detail .fsl-screen__content {
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 1rem;
+  }
+
+  .fsl-loan-detail .fsl-screen__header,
+  .fsl-loan-detail .fsl-bottom-bar {
+    flex-shrink: 0;
+  }
+
+  .fsl-loan-detail .fsl-bottom-bar {
+    position: static;
+  }
+}

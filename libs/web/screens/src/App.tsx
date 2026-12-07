@@ -8,25 +8,15 @@ import { MainScreen } from './screens/SpendingBook';
 import { PeopleOwed } from './screens/PeopleOwed';
 import { WalletsScreen } from './screens/WalletsScreen';
 import { WalletScreen } from './screens/WalletScreen';
-import { EntryPage } from './screens/EntryPage';
 import { TransactionsScreen } from './screens/TransactionsScreen';
-import { TransactionDetail } from './screens/TransactionDetail';
-import { CategoriesScreen } from './screens/CategoriesScreen';
 import { AssetsScreen } from './screens/AssetsScreen';
 import { TagsScreen } from './screens/TagsScreen';
-import { ReportsScreen } from './screens/ReportsScreen';
-import { ReportCategoryScreen } from './screens/ReportCategoryScreen';
-import { BudgetsScreen } from './screens/BudgetsScreen';
-import { BudgetDetailScreen } from './screens/BudgetDetailScreen';
 import { EventsScreen } from './screens/EventsScreen';
-import { EventDetailScreen } from './screens/EventDetailScreen';
 
 import { RecurringScreen } from './screens/RecurringScreen';
-import { RuleDetailScreen } from './screens/RuleDetailScreen';
-import { InboxScreen } from './screens/InboxScreen';
 import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
-import { AllocSuggestScreen } from './screens/AllocSuggestScreen';
-import { AllocPlansScreen } from './screens/AllocPlansScreen';
+import { LoanScreen } from './screens/LoanScreen';
+import { LoanFundScreen } from './screens/LoanFundScreen';
 import { Groups } from './screens/Groups';
 import { MyActivity } from './screens/MyActivity';
 import { PersonScreen } from './screens/PersonScreen';
@@ -36,8 +26,6 @@ import { Privacy } from './screens/Privacy';
 import { Join, OldExpenseLink } from './screens/Join';
 import { TripRoute } from './screens/TripRoute';
 import { WhoAreYou } from './screens/WhoAreYou';
-import { ExpenseForm } from './screens/ExpenseForm';
-import { Settings } from './screens/Settings';
 import { People } from './screens/People';
 import { Activity } from './screens/Activity';
 import { PayScreen } from './screens/PayScreen';
@@ -52,6 +40,23 @@ import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
 import { GuestGate } from './components/GuestGate';
 
+const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
+const TransactionDetail = lazy(() => import('./screens/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
+const CategoriesScreen = lazy(() => import('./screens/CategoriesScreen').then((module) => ({ default: module.CategoriesScreen })));
+const BudgetsScreen = lazy(() => import('./screens/BudgetsScreen').then((module) => ({ default: module.BudgetsScreen })));
+const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
+const LoanFormScreen = lazy(() => import('./screens/LoanFormScreen').then((module) => ({ default: module.LoanFormScreen })));
+const LoanPlannerScreen = lazy(() => import('./screens/LoanPlannerScreen').then((module) => ({ default: module.LoanPlannerScreen })));
+const AllocConfirmScreen = lazy(() => import('./screens/AllocConfirmScreen').then((module) => ({ default: module.AllocConfirmScreen })));
+const AllocPlansScreen = lazy(() => import('./screens/AllocPlansScreen').then((module) => ({ default: module.AllocPlansScreen })));
+const AllocSuggestScreen = lazy(() => import('./screens/AllocSuggestScreen').then((module) => ({ default: module.AllocSuggestScreen })));
+const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((module) => ({ default: module.ReportsScreen })));
+const ReportCategoryScreen = lazy(() => import('./screens/ReportCategoryScreen').then((module) => ({ default: module.ReportCategoryScreen })));
+const ExpenseForm = lazy(() => import('./screens/ExpenseForm').then((module) => ({ default: module.ExpenseForm })));
+const Settings = lazy(() => import('./screens/Settings').then((module) => ({ default: module.Settings })));
+const BudgetDetailScreen = lazy(() => import('./screens/BudgetDetailScreen').then((module) => ({ default: module.BudgetDetailScreen })));
+const EventDetailScreen = lazy(() => import('./screens/EventDetailScreen').then((module) => ({ default: module.EventDetailScreen })));
+const RuleDetailScreen = lazy(() => import('./screens/RuleDetailScreen').then((module) => ({ default: module.RuleDetailScreen })));
 const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 
 function TripsRoute() {
@@ -103,6 +108,7 @@ export function App() {
       <AuthNotice />
       <ThemeController />
       <UndoSnackbarHost />
+    <Suspense fallback={<div className="mx-auto max-w-[480px] p-4"><SkeletonList rows={4} /></div>}>
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/trips" element={<TripsRoute />} />
@@ -149,6 +155,12 @@ export function App() {
       <Route path="/recurring/:id/edit" element={<PersonalRoute><EntryPage /></PersonalRoute>} />
       <Route path="/allocation/suggest" element={<PersonalRoute><AllocSuggestScreen /></PersonalRoute>} />
       <Route path="/allocation/plans" element={<PersonalRoute><AllocPlansScreen /></PersonalRoute>} />
+      <Route path="/allocation/confirm/:groupKey" element={<PersonalRoute><AllocConfirmScreen /></PersonalRoute>} />
+      <Route path="/loans/new" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
+      <Route path="/loans/plans" element={<PersonalRoute><LoanPlannerScreen /></PersonalRoute>} />
+      <Route path="/loans/funds/:walletId" element={<PersonalRoute><LoanFundScreen /></PersonalRoute>} />
+      <Route path="/loans/:id" element={<PersonalRoute><LoanScreen /></PersonalRoute>} />
+      <Route path="/loans/:id/edit" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
       <Route path="/people/:key" element={<PersonScreen />} />
       <Route path="/people/in/:tripId/:pid" element={<PersonScreen />} />
       <Route path="/r/:token" element={<RequestPage />} />
@@ -171,6 +183,7 @@ export function App() {
         <Route path="e/:expenseId" element={<OldExpenseLink />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }

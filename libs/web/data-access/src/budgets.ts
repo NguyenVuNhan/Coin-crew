@@ -268,18 +268,24 @@ export function useBudgetsSource(opts: { enabled: boolean; allowServerFallback: 
     today,
     isPending,
     error,
+    retry: () => {
+      if (budgetsQuery.error) void budgetsQuery.refetch();
+      if (serverQueryEnabled && serverQuery.error) void serverQuery.refetch();
+      if (categoriesQuery.error) void categoriesQuery.refetch();
+    },
   };
 }
 
 export function useBudgetsProgress(opts?: {
   enabled?: boolean;
 }): BudgetsProgress & {
+  retry: () => void;
   isPending: boolean;
   error: ApiClientError | null;
   defs: BudgetDef[];
 } {
   const enabled = opts?.enabled ?? true;
-  const { source, rows, defs, categories, today, isPending, error } = useBudgetsSource({
+  const { source, rows, defs, categories, today, isPending, error, retry } = useBudgetsSource({
     enabled,
     allowServerFallback: true,
   });
@@ -363,6 +369,7 @@ export function useBudgetsProgress(opts?: {
     groups,
     history,
     suggestion,
+    retry,
     rowsFor,
     isPending,
     error,

@@ -77,6 +77,10 @@ export interface AmountFieldProps {
   onChange?(next: string): void;
   onDone?(minor: number): void;
   onFocus?(): void;
+  stacked?: boolean;
+  required?: boolean;
+  errorId?: string;
+  onBlur?(): void;
   inputRef?: RefObject<HTMLInputElement | null>;
   disabled?: boolean;
   testId?: string;
@@ -110,6 +114,10 @@ export function AmountField({
   onChange,
   onDone,
   onFocus,
+  stacked,
+  required,
+  errorId,
+  onBlur,
   inputRef,
   disabled = false,
   testId,
@@ -127,10 +135,12 @@ export function AmountField({
   const t = useT();
   const generatedId = useId();
   const inputId = inputIdProp ?? generatedId;
-  const errorId = `${inputId}-field-error`;
+  const fieldErrorId = `${inputId}-field-error`;
   const evaluated = parseValue ? parseValue(value) : evaluateAmountExpression(value, currency);
   const isInvalid = value.length > 0 && evaluated === null;
   const showFieldError = !tap && isInvalid && !parseValue;
+  const describedBy =
+    [errorId, showFieldError ? fieldErrorId : undefined].filter(Boolean).join(' ') || undefined;
   /** Tap mode shows the worked-out amount grouped like money (`85.000`, `120,00`), without the symbol the card shows beside it. */
   const tapText =
     evaluated !== null && value.trim() !== ''
@@ -160,6 +170,7 @@ export function AmountField({
   };
 
   const handleBlur = () => {
+    onBlur?.();
     // A custom parser (the group form's "350k") keeps what was typed; its own preview shows the value.
     if (evaluated !== null && !parseValue) {
       const formatted = formatKeypadValue(evaluated, currency);
@@ -240,8 +251,9 @@ export function AmountField({
       inputMode="decimal"
       autoComplete="off"
       aria-label={label}
-      aria-invalid={isInvalid || undefined}
-      aria-describedby={showFieldError ? errorId : undefined}
+      required={required}
+      aria-invalid={Boolean(errorId) || isInvalid || undefined}
+      aria-describedby={describedBy}
       data-testid={inputTestId}
       disabled={disabled}
       value={value}
@@ -267,6 +279,7 @@ export function AmountField({
         'w-full rounded-xl bg-card border border-transparent px-4 py-3 flex transition-colors',
         topSlot ? 'flex-col gap-2' : 'items-center justify-between gap-3 min-h-16',
         'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+        stacked && 'max-sm:flex-col max-sm:items-stretch max-sm:gap-1',
         tap?.expanded && 'ring-[3px] ring-ring/50 border-ring',
         isInvalid &&
           'border-destructive ring-[3px] ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20',
@@ -319,7 +332,7 @@ export function AmountField({
     <div className="flex flex-col gap-1 w-full">
       {card}
       {showFieldError && (
-        <p id={errorId} role="alert" className="fsl-field-error text-sm text-danger m-0 px-1">
+        <p id={fieldErrorId} role="alert" className="fsl-field-error text-sm text-danger m-0 px-1">
           {t('personalEntry.amountInvalid')}
         </p>
       )}

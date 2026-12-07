@@ -49,7 +49,7 @@ export function AddMenu({ addHref, align, side, variant }: AddMenuProps): JSX.El
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent align={align} side={side} sideOffset={8} className="w-56 p-1.5 gap-1 rounded-2xl">
+      <PopoverContent aria-label={t('nav.add')} align={align} side={side} sideOffset={8} className="w-56 p-1.5 gap-1 rounded-2xl">
         <Link
           to="/entries/new?type=expense"
           data-testid="add-menu-expense"

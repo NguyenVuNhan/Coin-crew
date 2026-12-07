@@ -96,7 +96,8 @@ export function useTxParams(): {
       walletId: searchParams.get('walletId') || undefined,
       categoryId: searchParams.get('categoryId') || undefined,
       assetId: searchParams.get('assetId') || undefined,
-      tagId: searchParams.get('tagId') || undefined,
+      // `?tag=` is the short form other screens link with (spec §18.4, the loan page's paid list).
+      tagId: searchParams.get('tagId') || searchParams.get('tag') || undefined,
       type: parseType(searchParams.get('type')),
       tripId: searchParams.get('trip') || undefined,
       groups: parseGroups(searchParams.get('groups')),

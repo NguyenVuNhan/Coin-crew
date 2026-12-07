@@ -44,6 +44,7 @@ import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "../components/budgets/BookBudgets";
 import { BookEventRow } from "../components/events/BookEventRow";
 import { EventShareSync } from "../components/events/EventShareSync";
+import { groupAllocTransfers } from "../components/allocation/allocTransferGroups";
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -92,7 +93,11 @@ function BookTotal(): JSX.Element {
   const cashVnd = summary.data
     ? (summary.data.cashVnd ?? summary.data.totalVnd)
     : fallbackCash;
-  const approximate = summary.data ? summary.data.approximate : false;
+  const unratedIds = summary.data?.unratedWalletIds;
+  const unvaluedWallets = activeWallets.filter((w) => unratedIds
+    ? unratedIds.includes(w.id)
+    : w.currency !== "VND" && w.vndValue == null && w.balance !== 0);
+  const approximate = summary.data?.approximate ?? activeWallets.some((w) => w.currency !== "VND");
   const pieSlices = activeWallets.map((w) => ({
     id: w.id,
     name: w.name,
@@ -135,6 +140,11 @@ function BookTotal(): JSX.Element {
             tone="neutral"
             size="xl"
           />
+          {unvaluedWallets.length > 0 && (
+            <p className="m-0 text-sm text-muted-foreground break-words">
+              {t('book.partialBalance', { wallets: unvaluedWallets.map((wallet) => wallet.name).join(', ') })}
+            </p>
+          )}
           {totalVnd !== cashVnd && (
             <p
               data-testid="wallets-total-with-assets"
@@ -307,7 +317,15 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
 
   const ruleCount = rulesQuery.data?.rules.length ?? 0;
   const plannedItems = plannedQuery.data?.items ?? [];
-  const waitingCount = plannedItems.length;
+  const allocGroups = useMemo(() => groupAllocTransfers(plannedItems), [plannedItems]);
+  const nonAllocWaitingCount = useMemo(
+    () =>
+      plannedItems.filter(
+        (item) => !(item.kind === 'alloc_transfer' && item.status === 'waiting'),
+      ).length,
+    [plannedItems],
+  );
+  const waitingCount = nonAllocWaitingCount + allocGroups.length;
   const hasCaptureWaiting = plannedItems.some((item) => item.kind === 'capture');
   const todayMs = Date.parse(`${today}T00:00:00Z`);
   const hasOldWaiting = plannedItems.some((item) => {
@@ -400,6 +418,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
         </h2>
         <Link
           to="/transactions"
+          aria-label={t("book.allTransactions")}
           data-testid="book-recent-all"
           className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-2 -my-2 -mr-2"
         >

@@ -19,6 +19,10 @@ export interface ResponsiveSheetProps {
   footer?: ReactNode
   /** Focus the first text field when the sheet opens. */
   autoFocusField?: boolean
+  /** ID of the element describing the sheet/dialog body (`aria-describedby`). */
+  describedBy?: string
+  /** Optional element to focus when the sheet opens (wins over autoFocusField). */
+  initialFocusRef?: RefObject<HTMLElement | null>
   /** Where focus goes when the sheet closes, when not back to the opener (e.g. the next field after a pick). */
   finalFocusRef?: RefObject<HTMLElement | null>
 }
@@ -63,6 +67,8 @@ export function ResponsiveSheet({
   children,
   footer,
   autoFocusField = false,
+  describedBy,
+  initialFocusRef,
   finalFocusRef,
 }: ResponsiveSheetProps): JSX.Element {
   const liveIsWide = useMinWidth640()
@@ -90,6 +96,11 @@ export function ResponsiveSheet({
     openerRef.current = null
   }
   const handleOpenAutoFocus = (e: Event) => {
+    if (initialFocusRef?.current) {
+      e.preventDefault()
+      initialFocusRef.current.focus()
+      return
+    }
     const container =
       contentRef.current ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
     const field = container?.querySelector<HTMLElement>(AUTO_FOCUS_FIELD_SELECTOR)
@@ -104,11 +115,11 @@ export function ResponsiveSheet({
         <DialogContent
           ref={contentRef}
           showCloseButton={false}
-          aria-describedby={undefined}
+          aria-describedby={describedBy}
           className={cn("flex max-h-[85dvh] flex-col sm:max-w-md", className)}
           onEscapeKeyDown={dismissible ? undefined : (e) => e.preventDefault()}
           onInteractOutside={dismissible ? undefined : (e) => e.preventDefault()}
-          {...(autoFocusField ? { onOpenAutoFocus: handleOpenAutoFocus } : {})}
+          {...(autoFocusField || initialFocusRef ? { onOpenAutoFocus: handleOpenAutoFocus } : {})}
           onCloseAutoFocus={returnFocus}
         >
           <div className="flex shrink-0 items-center justify-between gap-2">
@@ -160,7 +171,7 @@ export function ResponsiveSheet({
     >
       <DrawerContent
         ref={contentRef}
-        aria-describedby={undefined}
+        aria-describedby={describedBy}
         data-keyboard-open={keyboard.open ? "" : undefined}
         data-expanded={keyboard.open ? "" : undefined}
         data-compact={compact ? "" : undefined}
@@ -171,7 +182,7 @@ export function ResponsiveSheet({
             "pb-0 before:inset-x-0 before:top-0 before:bottom-0 before:rounded-b-none",
           className,
         )}
-        {...(autoFocusField ? { onOpenAutoFocus: handleOpenAutoFocus } : {})}
+        {...(autoFocusField || initialFocusRef ? { onOpenAutoFocus: handleOpenAutoFocus } : {})}
         onCloseAutoFocus={returnFocus}
       >
         <div
