@@ -6,6 +6,9 @@ import { vi } from 'vitest';
 import { setLang } from '@cc/web-i18n';
 import { NavHistoryProvider } from '../lib/navHistory';
 import { browserPlatform, PlatformProvider, type PlatformBridge } from '@cc/web-platform';
+import { deviceConsentKey } from '@cc/web-data-access/deviceConsent';
+
+let activePlatform: PlatformBridge = browserPlatform;
 
 /** Shows the current path so tests can assert navigation. */
 function LocationProbe() {
@@ -23,6 +26,7 @@ export function renderAt(
   }: { route?: string; path?: string; platform?: PlatformBridge } = {},
 ) {
   setLang('en');
+  activePlatform = platform;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([{
     path: '*',
@@ -48,7 +52,12 @@ export function renderAt(
 type Handler = (init: RequestInit | undefined, url: string) => Response | Promise<Response>;
 
 /** Stub fetch with handlers keyed by "METHOD /path" (query string ignored). Unknown routes return 404. */
-export function mockApi(routes: Record<string, Handler | unknown>) {
+export function mockApi(
+  routes: Record<string, Handler | unknown>,
+  opts: { seedDeviceConsent?: boolean } = {},
+) {
+  activePlatform = browserPlatform;
+  const seedDeviceConsent = opts.seedDeviceConsent !== false;
   const calls: { method: string; path: string; body: unknown }[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -56,10 +65,34 @@ export function mockApi(routes: Record<string, Handler | unknown>) {
     const method = (init?.method ?? 'GET').toUpperCase();
     calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const handler = routes[`${method} ${path}`];
-    if (handler === undefined) return Response.json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, { status: 404 });
-    if (typeof handler === 'function') return (handler as Handler)(init, url);
-    if (handler === null) return new Response(null, { status: 204 });
-    return Response.json(handler);
+    let res: Response;
+    if (handler === undefined) {
+      res = Response.json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, { status: 404 });
+    } else if (typeof handler === 'function') {
+      res = await (handler as Handler)(init, url);
+    } else if (handler === null) {
+      res = new Response(null, { status: 204 });
+    } else {
+      res = Response.json(handler);
+    }
+
+    if (seedDeviceConsent && method === 'GET' && path === '/api/me' && res.ok) {
+      const body = (await res.clone().json().catch(() => null)) as { user?: { id?: string; consentAt?: string | null } | null } | null;
+      const userId = body?.user?.id;
+      if (userId && body?.user?.consentAt !== null) {
+        const key = deviceConsentKey(userId);
+        try {
+          localStorage.setItem(key, '1');
+        } catch {
+          // ignore storage errors in tests with stubbed localStorage
+        }
+        if (activePlatform.kind === 'zmp') {
+          await activePlatform.storage.set(key, '1');
+        }
+      }
+    }
+
+    return res;
   });
   vi.stubGlobal('fetch', fetchMock);
   return { calls, fetchMock };

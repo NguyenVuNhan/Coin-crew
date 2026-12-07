@@ -29,14 +29,16 @@ async function loginAndConsent(page: Page, sub: string, name: string) {
     data: { sub, name, email: `${sub}@example.com` },
   });
   expect(loginRes.ok()).toBe(true);
+  const { userId } = (await loginRes.json()) as { userId: string };
   const consentRes = await page.request.post('/api/me/consent');
   expect(consentRes.ok()).toBe(true);
+  await page.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), userId);
 }
 
 async function signInViaSheet(
   page: Page,
   user: { sub: string; name: string; email?: string; consent?: boolean },
-): Promise<string> {
+): Promise<{ returnTo: string; userId: string }> {
   const dialog = page.getByRole('dialog', { name: 'Sign in' });
   await expect(dialog).toBeVisible();
 
@@ -51,14 +53,16 @@ async function signInViaSheet(
     data: { sub: user.sub, name: user.name, email: user.email ?? `${user.sub}@example.com` },
   });
   expect(loginRes.ok()).toBe(true);
+  const { userId } = (await loginRes.json()) as { userId: string };
 
   if (user.consent !== false) {
     const consentRes = await page.request.post('/api/me/consent');
     expect(consentRes.ok()).toBe(true);
+    await page.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), userId);
   }
 
   await page.goto(returnTo!);
-  return returnTo!;
+  return { returnTo: returnTo!, userId };
 }
 
 async function createTripViaApi(
@@ -718,7 +722,7 @@ test('ConsentSheet: brand-new user on Link nhóm, /privacy hide & back restore, 
   await deviceA.goto(`/j/${token}`);
   await expect(deviceA).toHaveURL(/\/who(\?.*)?$/);
   await deviceA.getByRole('button', { name: 'Log in' }).click();
-  await signInViaSheet(deviceA, { sub: 'jgl-consent-linh', name: 'Linh', consent: false });
+  const { userId } = await signInViaSheet(deviceA, { sub: 'jgl-consent-linh', name: 'Linh', consent: false });
 
   const consentDialogA = deviceA.getByRole('dialog', { name: 'Before you start' });
   await expect(consentDialogA).toBeVisible();
@@ -739,6 +743,7 @@ test('ConsentSheet: brand-new user on Link nhóm, /privacy hide & back restore, 
   await consentDialogA.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await consentDialogA.getByRole('button', { name: 'Continue' }).click();
   await expect(deviceA.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
+  expect(await deviceA.evaluate((uid: string) => localStorage.getItem(`cc.consent.${uid}`), userId)).toBe('1');
 
   await deviceA.reload();
   await expect(deviceA.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
@@ -750,13 +755,14 @@ test('ConsentSheet: brand-new user on Link nhóm, /privacy hide & back restore, 
   await deviceB.goto(`/j/${token}`);
   await expect(deviceB).toHaveURL(/\/who(\?.*)?$/);
   await deviceB.getByRole('button', { name: 'Log in' }).click();
-  await signInViaSheet(deviceB, { sub: 'jgl-consent-linh', name: 'Linh', consent: false });
+  const { userId: userIdB } = await signInViaSheet(deviceB, { sub: 'jgl-consent-linh', name: 'Linh', consent: false });
 
   const consentDialogB = deviceB.getByRole('dialog', { name: 'Before you start' });
   await expect(consentDialogB).toBeVisible();
   await consentDialogB.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await consentDialogB.getByRole('button', { name: 'Continue' }).click();
   await expect(deviceB.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
+  expect(await deviceB.evaluate((uid: string) => localStorage.getItem(`cc.consent.${uid}`), userIdB)).toBe('1');
 
   await deviceB.reload();
   await expect(deviceB.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);

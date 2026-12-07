@@ -174,19 +174,6 @@ export const devices = sqliteTable('devices', {
   lastSeenAt: text('last_seen_at').notNull(),
 });
 
-export const deviceConsents = sqliteTable(
-  'device_consents',
-  {
-    deviceHash: text('device_hash').notNull(),
-    userId: text('user_id').notNull(),
-    consentedAt: text('consented_at').notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.deviceHash, t.userId] }),
-    index('device_consents_user_idx').on(t.userId),
-  ],
-);
-
 export const zaloChatLinks = sqliteTable(
   'zalo_chat_links',
   {

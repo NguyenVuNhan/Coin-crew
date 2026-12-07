@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { ZaloMiniRequest, ZaloMiniResponse } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import { getDb } from '@cc/api-db/client';
@@ -8,7 +8,6 @@ import type { AppBindings } from '@cc/api-db/env';
 import { ApiError } from '@cc/api-util/errors';
 import { nowIso, sha256Hex } from '@cc/api-util/ids';
 import { upsertIdentity } from '@cc/api-auth/identity';
-import { recordDeviceConsent } from '@cc/api-auth/me';
 import { createSession } from '@cc/api-auth/session';
 import { fetchZaloProfile, zaloConfigured, ZaloError } from '@cc/api-auth/zalo';
 import { zaloDeviceId } from '@cc/api-auth/zaloMini';
@@ -108,7 +107,10 @@ export function zaloMiniRoutes(): Hono<AppBindings> {
     // Never set the sid cookie here: the Mini App keeps the session token itself (bearer).
     if (existing) {
       if (body.consent) {
-        await recordDeviceConsent(db, existing.id, c.get('deviceHash'));
+        await db
+          .update(users)
+          .set({ consentAt: nowIso() })
+          .where(and(eq(users.id, existing.id), isNull(users.consentAt)));
       }
       const sessionToken = await createSession(db, existing.id);
       await linkZaloSlots(db, existing.id, profile.sub);
@@ -133,7 +135,10 @@ export function zaloMiniRoutes(): Hono<AppBindings> {
         : { sub: profile.sub, name: profile.name, avatarUrl: profile.avatarUrl },
     );
     // The user just consented by tapping the button (same field /me/consent sets).
-    await recordDeviceConsent(db, userId, c.get('deviceHash'));
+    await db
+      .update(users)
+      .set({ consentAt: nowIso() })
+      .where(and(eq(users.id, userId), isNull(users.consentAt)));
     await tieZaloDevice(db, deviceId, profile.sub);
     const sessionToken = await createSession(db, userId);
     await linkZaloSlots(db, userId, profile.sub);

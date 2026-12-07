@@ -13,6 +13,7 @@ import {
   type WalletDetailView,
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
+import { deviceConsentKey } from '@cc/web-data-access/deviceConsent';
 import { renderAt } from '../../test/render';
 import { App } from '../../App';
 import { useTxParams } from '../transactions/useTxParams';
@@ -143,6 +144,7 @@ function setupFetchMock(opts?: {
   rows?: ListRow[];
   groupRows?: GroupRow[];
 }) {
+  localStorage.setItem(deviceConsentKey('u-me'), '1');
   const allRows = opts?.rows ?? [{ kind: 'entry', entry: personalEntry }];
   const allGroupRows = opts?.groupRows ?? [dalatRow, directRow];
   const calls: string[] = [];

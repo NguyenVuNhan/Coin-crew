@@ -89,13 +89,12 @@ Issue #181 fixes all broken flows under `Share: Link nhóm`, resolves every audi
 
 ### 1.6 Privacy Consent (`ConsentSheet`) — First Account or First Time on Device
 - Mount `ConsentSheet` globally in `libs/web/screens/src/App.tsx` (remove duplicates in `Home.tsx`, `Groups.tsx`, `MyTrips.tsx`, `CreateTrip.tsx`). Suppress the sheet while `location.pathname === '/privacy'` so users can read the privacy notice before agreeing.
-- **Server + per-device tracking** *(planner's call — works on web cookies and Zalo Mini App `X-Device-Restore`, and keeps all existing E2E `POST /api/me/consent` calls green)*:
-  - Add D1 migration `apps/api/migrations/0047_device_consents.sql` and Drizzle table `deviceConsents` (`device_hash`, `user_id`, `consented_at`, composite primary key `(device_hash, user_id)`).
-  - `POST /api/me/consent` sets `users.consentAt = now` (when null) and upserts `(deviceHash, user.id, now)` into `device_consents` in one batch.
-  - `GET /api/me` (`buildMeResponse`) accepts `deviceHash` and returns `deviceConsented: boolean` on `MeResponse` (true if a `device_consents` row exists for `(deviceHash, user.id)`).
-  - `ConsentSheet` opens when `Boolean(user && (user.consentAt === null || meQuery.data?.deviceConsented === false))` — treating omitted `deviceConsented` as consented so legacy unit test mocks don't unexpectedly pop the sheet.
-  - `POST /api/auth/logout` does **not** clear `device_consents`, so the same user signing back in on the same device is not prompted again, while a different user on the same device (or the same user on a new device) sees consent once.
-  - **Zalo Mini App (`apps/api/src/auth/zaloMiniRoutes.ts`):** When `POST /api/auth/zalo-mini` receives `consent: true` (explicit tap on *"Tiếp tục với tài khoản Zalo"* — for both new accounts and returning `existing` accounts), also set `users.consentAt` if null and upsert `(c.get('deviceHash'), userId, now)` into `device_consents` so sign-in remains one tap without a second `ConsentSheet` popup. Silent `zaloHandshake` (`consent: false`) on an `existing` account does **not** write `device_consents`: on a brand-new phone (which keeps its own random `deviceHash` because `existing` returns early without `zaloDeviceId`), `GET /api/me` returns `deviceConsented: false` and `ConsentSheet` displays once on that phone.
+- **Account-level consent in DB + per-device tracking in client storage** *(keeps `users.consentAt` in D1 with no extra migration or table)*:
+  - Client storage key `cc.consent.<userId>` (`localStorage` on web; `platform.storage` / `sdk.nativeStorage` on Zalo Mini App via `libs/web/data-access/src/deviceConsent.ts`) records per-user privacy acceptance on the current device.
+  - `ConsentSheet` opens when signed in and either `user.consentAt === null` or the current device has not recorded consent for `user.id`.
+  - Submitting consent calls `POST /api/me/consent` only when `user.consentAt === null` (to record account consent in `users.consentAt`) and always writes `cc.consent.<userId> = '1'` to client device storage.
+  - `signOut` (`libs/web/data-access/src/signOut.ts`) clears the pending Zalo consent marker `cc.consent.zaloPending`, while preserving `cc.consent.<userId>` keys so the same user signing back in on the same device is not prompted again, while another user on the same device (or the same user on a new device) sees consent once.
+  - **Zalo Mini App (`apps/api/src/auth/zaloMiniRoutes.ts`, `zaloSession.ts`):** Explicit tap on *"Tiếp tục với tài khoản Zalo"* (`consent: true`) sets `users.consentAt` if null (for both new and returning `existing` accounts) and sets `cc.consent.zaloPending = '1'` in `platform.storage`, which `hasDeviceConsent(platform, userId)` promotes to `cc.consent.<userId>` once `/api/me` resolves `user.id` — keeping explicit Zalo sign-in one tap without a second `ConsentSheet` popup, while silent `zaloHandshake` on a new phone still shows `ConsentSheet` once on that phone.
 
 ---
 

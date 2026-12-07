@@ -218,8 +218,6 @@ export interface MeResponse {
   };
   /** Present and true only when the personal area is switched on for this user. */
   personalArea?: boolean;
-  /** True when this browser/device has already accepted privacy consent for this user. */
-  deviceConsented?: boolean;
 }
 
 export interface UpdateProfileInput {

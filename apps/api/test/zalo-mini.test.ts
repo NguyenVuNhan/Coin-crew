@@ -220,9 +220,9 @@ describe('POST /api/auth/zalo-mini', () => {
     expect(calls.length).toBe(0);
   });
 
-  it('returning existing Zalo user silent handshake on a new phone has deviceConsented === false', async () => {
+  it('returning existing Zalo user silent handshake does not auto-set null consent_at', async () => {
     await memberSid(U.minh, 'Minh');
-    await env.DB.prepare("UPDATE users SET zalo_sub = 'z-minh' WHERE id = ?").bind(U.minh).run();
+    await env.DB.prepare("UPDATE users SET zalo_sub = 'z-minh', consent_at = NULL WHERE id = ?").bind(U.minh).run();
     mockGraph(() => ({ ...PROFILE, id: 'z-minh' }));
 
     const res = await post({ accessToken: 'tok' }, { 'X-Device-Restore': 'phone-new' });
@@ -237,58 +237,49 @@ describe('POST /api/auth/zalo-mini', () => {
         'X-Device-Restore': 'phone-new',
       },
     });
-    const meBody = (await me.json()) as { user: { id: string } | null; deviceConsented?: boolean };
+    const meBody = (await me.json()) as { user: { id: string; consentAt: string | null } | null };
     expect(meBody.user?.id).toBe(U.minh);
-    expect(meBody.deviceConsented).toBe(false);
+    expect(meBody.user?.consentAt).toBeNull();
   });
 
-  it('explicit consent tap sets deviceConsented === true for both new and existing Zalo users', async () => {
-    // New user with consent: true on phone-new
-    mockGraph(() => ({ ...PROFILE, id: 'z-explicit-new' }));
-    const newRes = await post(
-      { accessToken: 'tok', consent: true, profile: { name: 'Minh', avatar: null } },
-      { 'X-Device-Restore': 'phone-new' },
-    );
-    expect(newRes.status).toBe(200);
-    const newBody = (await newRes.json()) as { status: string; sessionToken: string };
-    expect(newBody.status).toBe('signed_in');
-
-    vi.restoreAllMocks();
-    const meNew = await call('/api/me', {
-      headers: {
-        Authorization: `Bearer ${newBody.sessionToken}`,
-        'X-Device-Restore': 'phone-new',
-      },
-    });
-    const meNewBody = (await meNew.json()) as { deviceConsented?: boolean };
-    expect(meNewBody.deviceConsented).toBe(true);
-
-    // Existing user with consent: true on phone-new (no prior device_consents row for phone-new)
+  it('explicit consent tap sets null users.consent_at on existing Zalo user and preserves non-null consent_at', async () => {
+    // 1. Existing user with consent_at = NULL gets consent_at set on explicit consent: true
     await memberSid(U.minh, 'Minh');
     await env.DB.prepare("UPDATE users SET zalo_sub = 'z-minh', consent_at = NULL WHERE id = ?").bind(U.minh).run();
     mockGraph(() => ({ ...PROFILE, id: 'z-minh' }));
 
-    const existingRes = await post(
+    const nullRes = await post(
       { accessToken: 'tok', consent: true, profile: { name: 'Minh', avatar: null } },
       { 'X-Device-Restore': 'phone-new' },
     );
-    expect(existingRes.status).toBe(200);
-    const existingBody = (await existingRes.json()) as { status: string; sessionToken: string };
-    expect(existingBody.status).toBe('signed_in');
+    expect(nullRes.status).toBe(200);
+    const nullBody = (await nullRes.json()) as { status: string; sessionToken: string };
+    expect(nullBody.status).toBe('signed_in');
 
     vi.restoreAllMocks();
-    const meExisting = await call('/api/me', {
+    const meAfterNull = await call('/api/me', {
       headers: {
-        Authorization: `Bearer ${existingBody.sessionToken}`,
+        Authorization: `Bearer ${nullBody.sessionToken}`,
         'X-Device-Restore': 'phone-new',
       },
     });
-    const meExistingBody = (await meExisting.json()) as {
-      user: { consentAt: string | null } | null;
-      deviceConsented?: boolean;
-    };
-    expect(meExistingBody.user?.consentAt).not.toBeNull();
-    expect(meExistingBody.deviceConsented).toBe(true);
+    const meAfterNullBody = (await meAfterNull.json()) as { user: { consentAt: string | null } | null };
+    expect(meAfterNullBody.user?.consentAt).not.toBeNull();
+
+    // 2. Existing user with prior non-null consent_at preserves the original timestamp
+    const priorTs = '2026-01-01T00:00:00.000Z';
+    await env.DB.prepare('UPDATE users SET consent_at = ? WHERE id = ?').bind(priorTs, U.minh).run();
+    mockGraph(() => ({ ...PROFILE, id: 'z-minh' }));
+
+    const priorRes = await post(
+      { accessToken: 'tok', consent: true, profile: { name: 'Minh', avatar: null } },
+      { 'X-Device-Restore': 'phone-other' },
+    );
+    expect(priorRes.status).toBe(200);
+    const row = await env.DB.prepare('SELECT consent_at FROM users WHERE id = ?')
+      .bind(U.minh)
+      .first<{ consent_at: string | null }>();
+    expect(row?.consent_at).toBe(priorTs);
   });
 });
 

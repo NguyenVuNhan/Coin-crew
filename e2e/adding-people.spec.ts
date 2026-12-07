@@ -15,8 +15,10 @@ async function loginAndConsent(page: Page, sub: string, name: string) {
     data: { sub, name, email: `${sub}@example.com` },
   });
   expect(loginRes.ok()).toBe(true);
+  const { userId } = (await loginRes.json()) as { userId: string };
   const consentRes = await page.request.post('/api/me/consent');
   expect(consentRes.ok()).toBe(true);
+  await page.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), userId);
 }
 
 test('an organiser adds a sport roster fast', async ({ browser }) => {

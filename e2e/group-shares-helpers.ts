@@ -78,6 +78,7 @@ export async function signIn(
 
   const consentRes = await page.request.post('/api/me/consent');
   expect(consentRes.ok(), `consent failed for ${opts.sub}: ${consentRes.status()}`).toBe(true);
+  await page.context().addInitScript((uid: string) => localStorage.setItem(`cc.consent.${uid}`, '1'), userId);
 
   return { userId };
 }

@@ -11,7 +11,7 @@ import type {
 import { isThemeId } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { accountMergeRequests, deviceConsents, participants, transactions, trips, users } from '@cc/api-db/schema';
+import { accountMergeRequests, participants, transactions, trips, users } from '@cc/api-db/schema';
 import type { Env } from '@cc/api-db/env';
 import { nowIso } from '@cc/api-util/ids';
 import type { UserRow } from './session';
@@ -50,7 +50,6 @@ export async function buildMeResponse(
   db: Db,
   env: Env,
   user: UserRow | null,
-  deviceHash?: string,
 ): Promise<MeResponse> {
   const signIn = { zalo: zaloConfigured(env) };
 
@@ -64,7 +63,7 @@ export async function buildMeResponse(
 
   const now = nowIso();
 
-  const [incomingRows, outgoingRows, joiningRows, claimRows, personalAreaOn, consentRow] = await Promise.all([
+  const [incomingRows, outgoingRows, joiningRows, claimRows, personalAreaOn] = await Promise.all([
     db
       .select({
         id: accountMergeRequests.id,
@@ -156,13 +155,6 @@ export async function buildMeResponse(
       .limit(1),
 
     isPersonalAreaOn(db, user.id),
-    deviceHash
-      ? db
-          .select({ deviceHash: deviceConsents.deviceHash })
-          .from(deviceConsents)
-          .where(and(eq(deviceConsents.deviceHash, deviceHash), eq(deviceConsents.userId, user.id)))
-          .get()
-      : Promise.resolve(undefined),
   ]);
 
   const seenProviders = new Set<AuthProvider>();
@@ -382,22 +374,5 @@ export async function buildMeResponse(
       claim,
     },
     ...(personalAreaOn ? { personalArea: true } : {}),
-    ...(deviceHash ? { deviceConsented: Boolean(consentRow) } : {}),
   };
-}
-
-/** Record account consent (if unset) and per-device consent in a single D1 batch. */
-export async function recordDeviceConsent(db: Db, userId: string, deviceHash: string): Promise<string> {
-  const now = nowIso();
-  await db.batch([
-    db.update(users).set({ consentAt: now }).where(and(eq(users.id, userId), isNull(users.consentAt))),
-    db
-      .insert(deviceConsents)
-      .values({ deviceHash, userId, consentedAt: now })
-      .onConflictDoUpdate({
-        target: [deviceConsents.deviceHash, deviceConsents.userId],
-        set: { consentedAt: now },
-      }),
-  ]);
-  return now;
 }
