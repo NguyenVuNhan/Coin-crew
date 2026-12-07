@@ -219,6 +219,77 @@ describe('POST /api/auth/zalo-mini', () => {
     expect(noDevice.status).toBe(503);
     expect(calls.length).toBe(0);
   });
+
+  it('returning existing Zalo user silent handshake on a new phone has deviceConsented === false', async () => {
+    await memberSid(U.minh, 'Minh');
+    await env.DB.prepare("UPDATE users SET zalo_sub = 'z-minh' WHERE id = ?").bind(U.minh).run();
+    mockGraph(() => ({ ...PROFILE, id: 'z-minh' }));
+
+    const res = await post({ accessToken: 'tok' }, { 'X-Device-Restore': 'phone-new' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { status: string; sessionToken: string };
+    expect(body.status).toBe('signed_in');
+
+    vi.restoreAllMocks();
+    const me = await call('/api/me', {
+      headers: {
+        Authorization: `Bearer ${body.sessionToken}`,
+        'X-Device-Restore': 'phone-new',
+      },
+    });
+    const meBody = (await me.json()) as { user: { id: string } | null; deviceConsented?: boolean };
+    expect(meBody.user?.id).toBe(U.minh);
+    expect(meBody.deviceConsented).toBe(false);
+  });
+
+  it('explicit consent tap sets deviceConsented === true for both new and existing Zalo users', async () => {
+    // New user with consent: true on phone-new
+    mockGraph(() => ({ ...PROFILE, id: 'z-explicit-new' }));
+    const newRes = await post(
+      { accessToken: 'tok', consent: true, profile: { name: 'Minh', avatar: null } },
+      { 'X-Device-Restore': 'phone-new' },
+    );
+    expect(newRes.status).toBe(200);
+    const newBody = (await newRes.json()) as { status: string; sessionToken: string };
+    expect(newBody.status).toBe('signed_in');
+
+    vi.restoreAllMocks();
+    const meNew = await call('/api/me', {
+      headers: {
+        Authorization: `Bearer ${newBody.sessionToken}`,
+        'X-Device-Restore': 'phone-new',
+      },
+    });
+    const meNewBody = (await meNew.json()) as { deviceConsented?: boolean };
+    expect(meNewBody.deviceConsented).toBe(true);
+
+    // Existing user with consent: true on phone-new (no prior device_consents row for phone-new)
+    await memberSid(U.minh, 'Minh');
+    await env.DB.prepare("UPDATE users SET zalo_sub = 'z-minh', consent_at = NULL WHERE id = ?").bind(U.minh).run();
+    mockGraph(() => ({ ...PROFILE, id: 'z-minh' }));
+
+    const existingRes = await post(
+      { accessToken: 'tok', consent: true, profile: { name: 'Minh', avatar: null } },
+      { 'X-Device-Restore': 'phone-new' },
+    );
+    expect(existingRes.status).toBe(200);
+    const existingBody = (await existingRes.json()) as { status: string; sessionToken: string };
+    expect(existingBody.status).toBe('signed_in');
+
+    vi.restoreAllMocks();
+    const meExisting = await call('/api/me', {
+      headers: {
+        Authorization: `Bearer ${existingBody.sessionToken}`,
+        'X-Device-Restore': 'phone-new',
+      },
+    });
+    const meExistingBody = (await meExisting.json()) as {
+      user: { consentAt: string | null } | null;
+      deviceConsented?: boolean;
+    };
+    expect(meExistingBody.user?.consentAt).not.toBeNull();
+    expect(meExistingBody.deviceConsented).toBe(true);
+  });
 });
 
 describe('web Zalo OAuth', () => {

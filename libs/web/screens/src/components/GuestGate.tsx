@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import type { TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useTrip } from '../lib/tripBase';
@@ -31,10 +31,19 @@ export function GuestGate({ children }: { children: ReactNode }) {
   // Read from the cache itself, not through a query observer: an observer keeps the entry the name picker just
   // dropped after a join, and would send a brand-new member to their pay page on the old guest view.
   const queryClient = useQueryClient();
-  const subscribe = useCallback((cb: () => void) => queryClient.getQueryCache().subscribe(cb), [queryClient]);
+  const subscribe = useCallback(
+    (cb: () => void) =>
+      queryClient.getQueryCache().subscribe(
+        notifyManager.batchCalls((event) => {
+          const key = event?.query.queryKey;
+          if (key?.[0] === 'trip' && key?.[1] === tripId) cb();
+        }),
+      ),
+    [queryClient, tripId],
+  );
   const view = useSyncExternalStore(subscribe, () => queryClient.getQueryData<TripView>(['trip', tripId]));
   const rest = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname;
-  if (view?.me.kind === 'guest' && !guestMayOpen(rest)) {
+  if (view?.me.kind === 'guest' && !view.trip.archived && !guestMayOpen(rest)) {
     // No name yet: pick one first, keeping where they were going. Signing in and joining there opens the group;
     // picking a guest's name comes back here and lands on what they owe.
     if (view.me.participantId === null) {
@@ -83,15 +92,24 @@ export function LogInRow({ note, returnTo, className }: { note: ReactNode; retur
  * where joining under their own name opens the group and claiming a guest's name waits for a member. Already signed
  * in: join from the name picker. Asked to join already: a member will approve it.
  */
-export function GuestSignIn({ pending = false, className }: { pending?: boolean; className?: string }) {
+export function GuestSignIn({
+  pending = false,
+  pendingName,
+  className,
+}: {
+  pending?: boolean;
+  pendingName?: string;
+  className?: string;
+}) {
   const t = useT();
   const { href } = useTrip();
   const me = useMe();
+  const whoTarget = `${href('/who')}?next=${encodeURIComponent(href())}`;
   if (pending) {
     return (
       <section className={cn('fsl-guest-signin flex', className)}>
         <p className="fsl-guest-signin__note m-0 w-full px-4 py-3 rounded-xl text-sm text-center bg-secondary text-secondary-foreground">
-          {t('guest.memberRequested')}
+          {pendingName ? t('guest.claimRequested', { name: pendingName }) : t('guest.memberRequested')}
         </p>
       </section>
     );
@@ -102,12 +120,12 @@ export function GuestSignIn({ pending = false, className }: { pending?: boolean;
         className={className}
         note={t('owe.joinToSee')}
         action={
-          <Button variant="secondary" href={href('/who')} className="fsl-guest-signin__join shrink-0">
+          <Button variant="secondary" href={whoTarget} className="fsl-guest-signin__join shrink-0">
             {t('owe.joinGroup')}
           </Button>
         }
       />
     );
   }
-  return <LogInRow className={className} note={t('owe.signInToSee')} returnTo={href('/who')} />;
+  return <LogInRow className={className} note={t('owe.signInToSee')} returnTo={whoTarget} />;
 }

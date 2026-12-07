@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ActivityItem, MeResponse, MeUserView, TripView } from '@cc/core';
+import type { ActivityItem, MeResponse, MeUserView, PickerView, TripView } from '@cc/core';
 import { call, guestHeaders, json, linkMember, memberSid, PID, seedTrip, T, U } from './helpers';
 import { archive, makeAdmin } from './fund-helpers';
 
@@ -137,5 +137,30 @@ describe('PATCH /api/trips/:id theme', () => {
       const res = await patchTrip(minh, { theme: invalid });
       expect(res.status).toBe(422);
     }
+  });
+
+  it('GET /api/links/:token returns theme when unset and after patchTrip', async () => {
+    const initial = await json<{ tripId: string; tripName: string; access: string; theme: string | null }>(
+      call(`/api/links/${T.groupToken}`),
+    );
+    expect(initial.theme).toBeNull();
+
+    expect((await patchTrip(minh, { theme: 'pink' })).status).toBe(204);
+
+    const updated = await json<{ tripId: string; tripName: string; access: string; theme: string | null }>(
+      call(`/api/links/${T.groupToken}`),
+    );
+    expect(updated.theme).toBe('pink');
+  });
+
+  it('GET /api/trips/:id/people/picker returns tripTheme when unset and after patchTrip', async () => {
+    const guest = await guestHeaders();
+    const initial = await json<PickerView>(call(`/api/trips/${T.tripId}/people/picker`, { headers: guest }));
+    expect(initial.tripTheme).toBeNull();
+
+    expect((await patchTrip(minh, { theme: 'pink' })).status).toBe(204);
+
+    const updated = await json<PickerView>(call(`/api/trips/${T.tripId}/people/picker`, { headers: guest }));
+    expect(updated.tripTheme).toBe('pink');
   });
 });

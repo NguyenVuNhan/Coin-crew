@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import type { PaymentView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
@@ -39,6 +39,11 @@ describe('OweScreen', () => {
     // Owner, 2026-11-12: a guest sees 'Log in to see the group' instead of 'See the group'.
     expect(screen.queryByRole('link', { name: 'See the group' })).toBeNull();
     expect(screen.getByText('Log in to see the group')).toBeInTheDocument();
+
+    const identity = document.querySelector('.fsl-owe__identity') as HTMLElement | null;
+    expect(identity).not.toBeNull();
+    expect(within(identity!).getByText('Viewing as Chi')).toBeInTheDocument();
+    expect(within(identity!).getByRole('link', { name: 'Switch' })).toHaveAttribute('href', '/j/gtok-1/who');
   });
 
   it('owes exactly one person: opens that pay screen', async () => {
@@ -89,6 +94,11 @@ describe('OweScreen', () => {
     // Owner, 2026-11-12: a guest sees 'Log in to see the group' instead of 'See the group'.
     expect(screen.queryByRole('link', { name: 'See the group' })).toBeNull();
     expect(screen.getByText('Log in to see the group')).toBeInTheDocument();
+
+    const identity = document.querySelector('.fsl-owe__identity') as HTMLElement | null;
+    expect(identity).not.toBeNull();
+    expect(within(identity!).getByText('Viewing as Chi')).toBeInTheDocument();
+    expect(within(identity!).getByRole('link', { name: 'Switch' })).toHaveAttribute('href', '/j/gtok-1/who');
   });
 
   it('a payment waits for confirmation: says so instead of all set', async () => {
@@ -112,6 +122,11 @@ describe('OweScreen', () => {
 
     expect(await screen.findByText('Waiting for Minh to confirm')).toBeInTheDocument();
     expect(screen.queryByText("You're all set")).not.toBeInTheDocument();
+
+    const identity = document.querySelector('.fsl-owe__identity') as HTMLElement | null;
+    expect(identity).not.toBeNull();
+    expect(within(identity!).getByText('Viewing as Chi')).toBeInTheDocument();
+    expect(within(identity!).getByRole('link', { name: 'Switch' })).toHaveAttribute('href', '/j/gtok-1/who');
   });
 
   it('guest without a remembered name: goes to Who are you? and comes back here', async () => {
@@ -212,5 +227,6 @@ describe('OweScreen', () => {
     );
     expect(await screen.findByRole('link', { name: 'Pay An' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Pay Bình' })).toBeInTheDocument();
+    expect(document.querySelector('.fsl-owe__identity')).toBeNull();
   });
 });

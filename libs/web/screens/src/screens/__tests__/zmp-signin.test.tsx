@@ -7,6 +7,7 @@ import { picker, PIDS } from '../../test/fixtures';
 import { sessionStore } from '@cc/web-platform/session';
 import { Landing } from '../Landing';
 import { WhoAreYou } from '../WhoAreYou';
+import { SignInSheet } from '../../components/SignInSheet';
 
 afterEach(() => {
   sessionStore.reset();
@@ -68,6 +69,21 @@ describe('Zalo Mini App sign-in', () => {
     renderAt(<Landing />, { platform: fakePlatform() });
     await userEvent.click(await screen.findByRole('button', { name: 'Continue with your Zalo account' }));
     expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument();
+  });
+
+  it('SignInSheet in Zalo Mini App closes and navigates to returnTo after Zalo sign-in', async () => {
+    mockApi({
+      'GET /api/me': signedOut,
+      'POST /api/auth/zalo-mini': { status: 'signed_in', sessionToken: 'sess-1' },
+    });
+    const onClose = vi.fn();
+    renderAt(<SignInSheet open onClose={onClose} returnTo="/t/t-1/who" />, {
+      route: '/t/t-1/owe',
+      platform: fakePlatform(),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with your Zalo account' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/t/t-1/who'));
   });
 });
 

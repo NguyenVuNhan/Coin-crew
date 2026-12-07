@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PickerView, Gender } from '@cc/core';
@@ -31,6 +31,49 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { cn } from '@cc/web-ui/lib/utils';
 
 const REJOIN = 'rejoin';
+const GENDER_OPTIONS: readonly Gender[] = ['M', 'F'];
+
+function pickNextRadioId<T extends string>(ids: readonly T[], currentId: T, key: string): T | null {
+  if (ids.length === 0) return null;
+  if (key === 'Home') return ids[0] ?? null;
+  if (key === 'End') return ids[ids.length - 1] ?? null;
+  const delta =
+    key === 'ArrowDown' || key === 'ArrowRight'
+      ? 1
+      : key === 'ArrowUp' || key === 'ArrowLeft'
+        ? -1
+        : 0;
+  if (delta === 0) return null;
+  const idx = ids.indexOf(currentId);
+  if (idx === -1) return ids[0] ?? null;
+  return ids[(idx + delta + ids.length) % ids.length] ?? null;
+}
+
+function handleRadioKeyDown<T extends string>(
+  e: ReactKeyboardEvent<HTMLButtonElement>,
+  ids: readonly T[],
+  currentId: T,
+  refs: Map<T, HTMLButtonElement | null>,
+  onSelect: (id: T) => void,
+) {
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    onSelect(currentId);
+    return;
+  }
+  const nextId = pickNextRadioId(ids, currentId, e.key);
+  if (nextId === null) return;
+  e.preventDefault();
+  onSelect(nextId);
+  refs.get(nextId)?.focus();
+}
+
+function setRadioRef<T extends string>(refs: Map<T, HTMLButtonElement | null>, id: T) {
+  return (el: HTMLButtonElement | null) => {
+    if (el) refs.set(id, el);
+    else refs.delete(id);
+  };
+}
 
 /** `next` when it is one of this trip's pages under `base` (`/t/<tripId>` or `/j/<token>`), else the trip itself. */
 export function safeTripPath(next: string | null, tripId: string, base = `/t/${tripId}`): string {
@@ -88,7 +131,7 @@ function ClaimWaitingWhoStrip({ name }: { name: string }) {
 }
 
 export function WhoAreYou() {
-  const { tripId, base } = useTrip();
+  const { tripId, base, href } = useTrip();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -104,11 +147,15 @@ export function WhoAreYou() {
   const [zaloName, setZaloName] = useState<string | null>(null);
 
   const target = safeTripPath(searchParams.get('next'), tripId, base);
+  const whoReturnTo = `${href('/who')}?next=${encodeURIComponent(target)}`;
   const { goBack } = useBack(target);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [nameMatchId, setNameMatchId] = useState<string | null>(null);
   const userTouched = useRef(false);
+  const genderGroupRef = useRef<HTMLDivElement | null>(null);
+  const personRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const genderRefs = useRef(new Map<Gender, HTMLButtonElement | null>());
   const [signInOpen, setSignInOpen] = useState(false);
   const [claimPerson, setClaimPerson] = useState<{ id: string; name: string } | null>(null);
   const [claimOpen, setClaimOpen] = useState(false);
@@ -217,13 +264,22 @@ export function WhoAreYou() {
    * the group page that used to send it is closed to guests (GuestGate). An admin approves it; when someone has
    * already said this guest is the caller, the tap is the caller's agreement and that proposal goes on instead.
    */
+  useEffect(() => {
+    if (joinStep === 'gender') {
+      genderGroupRef.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [joinStep]);
+
   async function claimMembership(participantId: string) {
     try {
       await apiSend(`/api/trips/${tripId}/membership`, 'POST', { participantId }, tripId);
     } catch (err) {
       const proposalId = err instanceof ApiClientError && err.code === 'PROPOSAL_PENDING' ? err.details.proposalId : null;
       if (typeof proposalId !== 'string') throw err;
-      await acceptProposal(proposalId, queryClient);
+      const res = await acceptProposal(proposalId, queryClient);
+      if (res.status === 'waiting') {
+        await apiSend(`/api/trips/${tripId}/people/pick`, 'POST', { participantId }, tripId);
+      }
     }
   }
 
@@ -232,13 +288,16 @@ export function WhoAreYou() {
     setActionError(null);
     setIsSubmitting(true);
     try {
-      await apiSend(
-        `/api/trips/${tripId}/people/pick`,
-        'POST',
-        { participantId },
-        tripId,
-      );
-      if (claim) await claimMembership(participantId);
+      if (claim) {
+        await claimMembership(participantId);
+      } else {
+        await apiSend(
+          `/api/trips/${tripId}/people/pick`,
+          'POST',
+          { participantId },
+          tripId,
+        );
+      }
       // Drop the cached "no name yet" view: the trip page would otherwise send us straight back here.
       queryClient.removeQueries({ queryKey: ['trip', tripId] });
       queryClient.removeQueries({ queryKey: ['expense-pay', tripId] });
@@ -305,11 +364,8 @@ export function WhoAreYou() {
       queryClient.removeQueries({ queryKey: ['trip', tripId] });
       queryClient.invalidateQueries({ queryKey: ['picker', tripId] });
       queryClient.invalidateQueries({ queryKey: ['me'] });
-      if (searchParams.get('next') !== null) {
-        navigate(target, { replace: true });
-      } else {
-        goBack();
-      }
+      const isBillNext = /\/expenses\/[^/]+\/pay$/.test(target.split('?')[0] ?? '');
+      navigate(isBillNext ? target : base, { replace: true });
     } catch (err) {
       setActionError(err);
     } finally {
@@ -401,7 +457,18 @@ export function WhoAreYou() {
   const showSearch = people.length > 10;
   const needle = normalizeName(query);
   const visible = showSearch && needle ? people.filter((p) => normalizeName(p.name).includes(needle)) : people;
-  const chosen = selectedPerson && visible.some((p) => p.id === selectedPerson.id) ? selectedPerson : undefined;
+  const isBlockedMember = (p: PickerView['people'][number]) =>
+    p.isMember && (!isExpenseMode || (p.slots ?? 0) < 2);
+  const memberPeople = visible.filter(isBlockedMember);
+  const selectablePeople = visible.filter((p) => !isBlockedMember(p));
+  const showRejoin = !isExpenseMode && myLeft !== null;
+  const radioIds = [
+    ...(showRejoin ? [REJOIN] : []),
+    ...selectablePeople.map((p) => p.id),
+  ];
+  const activeRadioId = selectedId && radioIds.includes(selectedId) ? selectedId : (radioIds[0] ?? null);
+  const activeGenderId: Gender = joinGender ?? 'M';
+  const chosen = selectedPerson && selectablePeople.some((p) => p.id === selectedPerson.id) ? selectedPerson : undefined;
 
   return (
     <Screen
@@ -462,7 +529,7 @@ export function WhoAreYou() {
                 if (isExpenseMode && chosen.isMember && (chosen.slots ?? 0) >= 2) {
                   void handlePickFriend(chosen.id);
                 } else {
-                  void handlePickPerson(chosen.id);
+                  void handlePickPerson(chosen.id, Boolean(account) && !isExpenseMode);
                 }
               }}
             >
@@ -474,12 +541,7 @@ export function WhoAreYou() {
         </>
       }
     >
-      <div
-        className={cn(
-          'fsl-who flex flex-col gap-4 py-4',
-          !!actionError && 'fsl-who--bar-error max-lg:pb-24',
-        )}
-      >
+      <div className="fsl-who flex flex-col gap-4 py-4">
         {isZmp && !signedIn && <ZaloSignIn />}
 
         <p className="fsl-who__subtitle m-0 text-sm text-muted-foreground">{t('who.subtitle')}</p>
@@ -498,6 +560,7 @@ export function WhoAreYou() {
                 <Input
                   type="search"
                   aria-label={t('who.search')}
+                  placeholder={t('who.search')}
                   className="fsl-who__search-input pl-10 pr-11 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -533,7 +596,7 @@ export function WhoAreYou() {
                 variant="primary"
                 block
                 disabled={isSubmitting}
-                onClick={() => zaloMatch && handlePickPerson(zaloMatch.id)}
+                onClick={() => zaloMatch && handlePickPerson(zaloMatch.id, Boolean(account) && !isExpenseMode)}
               >
                 {t('who.zaloMatchContinue', { name: zaloMatch.name })}
               </Button>
@@ -546,18 +609,20 @@ export function WhoAreYou() {
             </p>
           )}
 
-          {(visible.length > 0 || (!isExpenseMode && myLeft !== null)) && (
+          {(selectablePeople.length > 0 || showRejoin) && (
             <div
               role="radiogroup"
               aria-label={t('who.title')}
               className="fsl-who__list flex flex-col bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
             >
-              {!isExpenseMode && myLeft && (
+              {showRejoin && myLeft && (
                 <button
                   key="rejoin"
+                  ref={setRadioRef(personRefs.current, REJOIN)}
                   type="button"
                   role="radio"
                   aria-checked={selectedId === REJOIN}
+                  tabIndex={activeRadioId === REJOIN ? 0 : -1}
                   className={cn(
                     'fsl-who__row fsl-who__row--radio flex items-center gap-3 px-4 py-3 min-h-11 w-full text-left text-foreground transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset border-0',
                     selectedId === REJOIN
@@ -565,12 +630,7 @@ export function WhoAreYou() {
                       : 'bg-card hover:bg-accent',
                   )}
                   onClick={() => selectRadio(REJOIN)}
-                  onKeyDown={(e) => {
-                    if (e.key === ' ' || e.key === 'Enter') {
-                      e.preventDefault();
-                      selectRadio(REJOIN);
-                    }
-                  }}
+                  onKeyDown={(e) => handleRadioKeyDown(e, radioIds, REJOIN, personRefs.current, selectRadio)}
                 >
                   <Avatar name={myLeft.name} />
                   <div className="fsl-who__row-info flex flex-1 flex-col gap-1 min-w-0">
@@ -582,49 +642,18 @@ export function WhoAreYou() {
                 </button>
               )}
 
-              {visible.map((person) => {
+              {selectablePeople.map((person) => {
                 const hasMultipleSlots = (person.slots ?? 0) >= 2;
-
-                if (person.isMember && (!isExpenseMode || !hasMultipleSlots)) {
-                  const inZaloBrowser = !isZmp && isZaloWebView();
-                  return (
-                    <a
-                      key={person.id}
-                      href={
-                        inZaloBrowser
-                          ? signInHref('zalo', target, undefined, { tripId, participantId: person.id })
-                          : signInHref(isZaloWebView() && me?.signIn.zalo ? 'zalo' : 'google', target)
-                      }
-                      className="fsl-who__row fsl-who__row--member flex items-center gap-3 px-4 py-3 min-h-11 w-full text-left text-foreground bg-card hover:bg-accent no-underline cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset border-0"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        if (inZaloBrowser) {
-                          setClaimPerson({ id: person.id, name: person.name });
-                          setClaimOpen(true);
-                        } else {
-                          setSignInOpen(true);
-                        }
-                      }}
-                    >
-                      <Avatar name={person.name} />
-                      <div className="fsl-who__row-info flex flex-1 flex-col gap-1 min-w-0">
-                        <div className="fsl-who__row-name truncate text-base font-semibold text-foreground">{person.name}</div>
-                        <div className="fsl-who__row-sub text-sm text-muted-foreground">
-                          {t('who.hasAccount')}
-                        </div>
-                      </div>
-                    </a>
-                  );
-                }
-
                 const isSelected = selectedId === person.id;
 
                 return (
                   <button
                     key={person.id}
+                    ref={setRadioRef(personRefs.current, person.id)}
                     type="button"
                     role="radio"
                     aria-checked={isSelected}
+                    tabIndex={activeRadioId === person.id ? 0 : -1}
                     className={cn(
                       'fsl-who__row fsl-who__row--radio flex items-center gap-3 px-4 py-3 min-h-11 w-full text-left text-foreground transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset border-0',
                       isSelected
@@ -632,12 +661,7 @@ export function WhoAreYou() {
                         : 'bg-card hover:bg-accent',
                     )}
                     onClick={() => selectRadio(person.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === ' ' || e.key === 'Enter') {
-                        e.preventDefault();
-                        selectRadio(person.id);
-                      }
-                    }}
+                    onKeyDown={(e) => handleRadioKeyDown(e, radioIds, person.id, personRefs.current, selectRadio)}
                   >
                     <Avatar name={person.name} />
                     <div className="fsl-who__row-info flex flex-1 flex-col gap-1 min-w-0">
@@ -671,10 +695,65 @@ export function WhoAreYou() {
             </div>
           )}
 
+          {memberPeople.length > 0 && (
+            <div className="fsl-who__list fsl-who__members flex flex-col bg-card rounded-xl border border-border divide-y divide-border overflow-hidden">
+              {memberPeople.map((person) => {
+                if (signedIn) {
+                  return (
+                    <div
+                      key={person.id}
+                      aria-disabled="true"
+                      className="fsl-who__row fsl-who__row--member fsl-who__row--disabled flex items-center gap-3 px-4 py-3 min-h-11 w-full text-left text-muted-foreground bg-card opacity-75 cursor-default"
+                    >
+                      <Avatar name={person.name} />
+                      <div className="fsl-who__row-info flex flex-1 flex-col gap-1 min-w-0">
+                        <div className="fsl-who__row-name truncate text-base font-semibold">{person.name}</div>
+                        <div className="fsl-who__row-sub text-sm text-muted-foreground">
+                          {t('who.hasAccountOnly')}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const inZaloBrowser = !isZmp && isZaloWebView();
+                return (
+                  <a
+                    key={person.id}
+                    href={
+                      inZaloBrowser
+                        ? signInHref('zalo', target, undefined, { tripId, participantId: person.id })
+                        : signInHref(isZaloWebView() && me?.signIn.zalo ? 'zalo' : 'google', target)
+                    }
+                    className="fsl-who__row fsl-who__row--member flex items-center gap-3 px-4 py-3 min-h-11 w-full text-left text-foreground bg-card hover:bg-accent no-underline cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset border-0"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      if (inZaloBrowser) {
+                        setClaimPerson({ id: person.id, name: person.name });
+                        setClaimOpen(true);
+                      } else {
+                        setSignInOpen(true);
+                      }
+                    }}
+                  >
+                    <Avatar name={person.name} />
+                    <div className="fsl-who__row-info flex flex-1 flex-col gap-1 min-w-0">
+                      <div className="fsl-who__row-name truncate text-base font-semibold text-foreground">{person.name}</div>
+                      <div className="fsl-who__row-sub text-sm text-muted-foreground">
+                        {t('who.hasAccount')}
+                      </div>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          )}
+
           {account && !myLeft && (
             <>
               <button
                 type="button"
+                aria-expanded={joinStep === 'gender'}
                 className="fsl-who__join mt-2 flex min-h-11 w-full items-center rounded-xl border border-dashed border-border bg-transparent px-4 py-3 text-left font-medium text-primary transition-colors hover:enabled:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 motion-reduce:transition-none"
                 disabled={isSubmitting}
                 onClick={onJoinRow}
@@ -683,6 +762,7 @@ export function WhoAreYou() {
               </button>
               {joinStep === 'gender' && (
                 <div
+                  ref={genderGroupRef}
                   role="radiogroup"
                   aria-labelledby="who-play-as-label"
                   aria-describedby="who-play-as-hint"
@@ -692,38 +772,38 @@ export function WhoAreYou() {
                     {t('who.playAs')}
                   </span>
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={joinGender === 'M'}
-                      disabled={isSubmitting}
-                      className={cn(
-                        'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
-                        joinGender === 'M'
-                          ? 'border-transparent bg-secondary text-secondary-foreground'
-                          : 'border-border bg-card text-foreground hover:bg-muted',
-                      )}
-                      onClick={() => setJoinGender('M')}
-                    >
-                      <Icon name="mars" size={18} />
-                      <span>{t('gender.pillM')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={joinGender === 'F'}
-                      disabled={isSubmitting}
-                      className={cn(
-                        'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
-                        joinGender === 'F'
-                          ? 'border-transparent bg-secondary text-secondary-foreground'
-                          : 'border-border bg-card text-foreground hover:bg-muted',
-                      )}
-                      onClick={() => setJoinGender('F')}
-                    >
-                      <Icon name="venus" size={18} />
-                      <span>{t('gender.pillF')}</span>
-                    </button>
+                    {GENDER_OPTIONS.map((g) => (
+                      <button
+                        key={g}
+                        ref={setRadioRef(genderRefs.current, g)}
+                        type="button"
+                        role="radio"
+                        aria-checked={joinGender === g}
+                        tabIndex={activeGenderId === g ? 0 : -1}
+                        disabled={isSubmitting}
+                        className={cn(
+                          'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+                          joinGender === g
+                            ? 'border-transparent bg-secondary text-secondary-foreground'
+                            : 'border-border bg-card text-foreground hover:bg-muted',
+                        )}
+                        onClick={() => setJoinGender(g)}
+                        onKeyDown={(e) =>
+                          handleRadioKeyDown(
+                            e,
+                            GENDER_OPTIONS,
+                            g,
+                            genderRefs.current,
+                            (next) => {
+                              if (!isSubmitting) setJoinGender(next);
+                            },
+                          )
+                        }
+                      >
+                        <Icon name={g === 'M' ? 'mars' : 'venus'} size={18} />
+                        <span>{t(g === 'M' ? 'gender.pillM' : 'gender.pillF')}</span>
+                      </button>
+                    ))}
                   </div>
                   <p id="who-play-as-hint" className="m-0 text-sm text-muted-foreground">
                     {t('who.playAsHint')}
@@ -740,7 +820,7 @@ export function WhoAreYou() {
             {isZmp ? (
               !isExpenseMode && <p className="fsl-who__guest-note m-0 text-sm text-muted-foreground">{t('who.guestLine')}</p>
             ) : (
-              <LogInRow note={isExpenseMode ? null : t('who.guestLine')} returnTo={target} />
+              <LogInRow note={isExpenseMode ? null : t('who.guestLine')} returnTo={whoReturnTo} />
             )}
           </div>
         )}

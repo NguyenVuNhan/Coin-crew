@@ -218,6 +218,8 @@ export interface MeResponse {
   };
   /** Present and true only when the personal area is switched on for this user. */
   personalArea?: boolean;
+  /** True when this browser/device has already accepted privacy consent for this user. */
+  deviceConsented?: boolean;
 }
 
 export interface UpdateProfileInput {
@@ -587,6 +589,7 @@ export interface PickerView {
   /** That viewer's own name in this group, if they left it. */
   myLeftName?: { id: string; name: string } | null;
   expense?: { id: string; payerId: string } | null;
+  tripTheme?: ThemeId | null;
 }
 
 export interface JoinResponse { participantId: string; rejoined: boolean }

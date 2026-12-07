@@ -200,7 +200,7 @@ export function ExpensePay() {
             </Link>
           )}
           {view.me.kind === 'guest' ? (
-            <GuestSignIn className="self-stretch" pending={Boolean(view.me.hasPendingMembershipRequest)} />
+            <GuestSignIn className="self-stretch" pending={Boolean(view.me.hasPendingMembershipRequest)} pendingName={name} />
           ) : (
             <Button variant="ghost" href={href()} className="fsl-expense-pay__see-group">
               {t('owe.seeGroup')}
@@ -418,7 +418,7 @@ export function ExpensePay() {
             })}
           </div>
         )}
-        {view?.me.kind === 'guest' && !isLocked && <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} />}
+        {view?.me.kind === 'guest' && !isLocked && <GuestSignIn pending={Boolean(view.me.hasPendingMembershipRequest)} pendingName={v.row.name} />}
       </div>
       <WhoPaidSheet
         open={sheetOpen}

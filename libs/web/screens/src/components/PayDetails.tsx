@@ -121,7 +121,7 @@ export function PayDetails({
           </span>
         </div>
         <p className="fsl-pay__keep-note m-0 text-sm text-muted-foreground">{t('pay.keepNote')}</p>
-        {!coarse && <p className="fsl-pay__scan-hint m-0 text-xs text-subtle-foreground">{t('pay.scanWithPhone')}</p>}
+        {!coarse && <p className="fsl-pay__scan-hint m-0 text-xs text-muted-foreground">{t('pay.scanWithPhone')}</p>}
         {extras}
         {wide && footer}
         {after}

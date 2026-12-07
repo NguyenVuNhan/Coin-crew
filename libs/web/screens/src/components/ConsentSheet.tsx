@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
@@ -12,6 +12,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 
 export function ConsentSheet() {
   const t = useT();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   const [agreed, setAgreed] = useState(false);
 
@@ -20,14 +21,15 @@ export function ConsentSheet() {
   const consentMutation = useMutation({
     mutationFn: () => apiSend<void>('/api/me/consent', 'POST'),
     onSuccess: () => {
+      setAgreed(false);
       queryClient.invalidateQueries({ queryKey: ['me'] });
     },
   });
 
   const user = meQuery.data?.user;
-  const needsConsent = Boolean(user && user.consentAt === null);
+  const needsConsent = Boolean(user && (user.consentAt === null || meQuery.data?.deviceConsented === false));
 
-  if (!needsConsent) {
+  if (!needsConsent || pathname === '/privacy') {
     return null;
   }
 

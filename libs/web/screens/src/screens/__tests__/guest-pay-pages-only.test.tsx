@@ -111,6 +111,17 @@ describe('a guest only reaches their pay pages', () => {
     expect(button).not.toHaveClass('w-full');
   });
 
+  it('signed-out guest Log in on /owe sends returnTo with next=/j/<token> to SignInSheet', async () => {
+    guestApi(twoDebts);
+    renderAt(<App />, { route: '/j/gtok-1/owe' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Log in' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('link', { name: /Sign in with Google/ })).toHaveAttribute(
+      'href',
+      `/api/auth/google/start?returnTo=${encodeURIComponent('/j/gtok-1/who?next=%2Fj%2Fgtok-1')}`,
+    );
+  });
+
   it('a signed-in guest is offered to join the group, not to sign in again', async () => {
     mockApi({
       'GET /api/me': { user: { id: 'u-1', name: 'Chi' }, signIn: { google: true, zalo: true } },
@@ -120,7 +131,7 @@ describe('a guest only reaches their pay pages', () => {
     });
     renderAt(<App />, { route: '/j/gtok-1/owe' });
     const join = await screen.findByRole('link', { name: 'Join the group' });
-    expect(join).toHaveAttribute('href', '/j/gtok-1/who');
+    expect(join).toHaveAttribute('href', '/j/gtok-1/who?next=%2Fj%2Fgtok-1');
     expect(screen.getByText('Join the group to see it')).toBeInTheDocument();
   });
 
@@ -132,8 +143,15 @@ describe('a guest only reaches their pay pages', () => {
       'GET /api/trips/t-1/version': { version: 3 },
     });
     renderAt(<App />, { route: '/j/gtok-1/owe' });
-    expect(await screen.findByText('You asked to become a member. A member will approve it.')).toBeInTheDocument();
+    expect(await screen.findByText('You asked to claim Chi. A member will approve it.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Join the group' })).toBeNull();
+  });
+
+  it('archived trip does not redirect /j/gtok-1 back to /j/gtok-1/owe', async () => {
+    guestApi({ ...twoDebts, trip: { ...twoDebts.trip, archived: true } });
+    renderAt(<App />, { route: '/j/gtok-1' });
+    expect(await screen.findByText('This trip is archived. You can still look at it.')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/j\/gtok-1$/);
   });
 
   it('a member is not sent anywhere', async () => {

@@ -48,6 +48,11 @@ function payment(status: PaymentView['status'], overrides: Partial<PaymentView> 
 const api = (info: PayInfo, extra: Record<string, unknown> = {}, view: TripView = guestChiView()) =>
   mockApi({ 'GET /api/trips/t-1': view, 'GET /api/trips/t-1/version': { version: 3 }, [`GET /api/trips/t-1/pay/${info.to.id}`]: info, ...extra });
 
+const memberChiView = (): TripView => ({
+  ...tripView(),
+  me: { kind: 'member', participantId: PIDS.C, participantPending: false, isOrganiser: false },
+});
+
 /**
  * A server that moves on: `change` makes a new trip version with these payments and pay details, which the next poll
  * picks up. `post` answers the payment POST (set it per test).
@@ -120,6 +125,9 @@ describe('PayScreen', () => {
     expect(screen.getByText('DALAT C7K2')).toBeInTheDocument();
     expect(screen.getByText('Keep this note unchanged so the payment can be matched.')).toBeInTheDocument();
     expect(screen.getByText("Scan the QR with your phone's banking app.")).toBeInTheDocument();
+    const scanHint = document.querySelector('.fsl-pay__scan-hint');
+    expect(scanHint).toHaveClass('text-muted-foreground');
+    expect(scanHint).not.toHaveClass('text-subtle-foreground');
     // The amount, the account and the note each show once (the QR component adds no second copy).
     expect(screen.getAllByText('1.245.000₫')).toHaveLength(1);
     // Nothing has happened yet, so nothing is "waiting".
@@ -192,6 +200,7 @@ describe('PayScreen', () => {
 
   it('"I\'ve paid" records the payment and shows the status instead of the QR', async () => {
     const { calls } = recordFlow({
+      view: memberChiView(),
       before: payInfo(),
       after: payInfo({ amount: 0, payload: null, inFlight: [payment('says_paid')] }),
       recorded: payment('says_paid'),
@@ -213,6 +222,7 @@ describe('PayScreen', () => {
 
   it('turns into "Paid" once the member confirms', async () => {
     recordFlow({
+      view: memberChiView(),
       before: payInfo(),
       after: payInfo({ amount: 0, payload: null }),
       recorded: payment('confirmed'),
@@ -225,6 +235,66 @@ describe('PayScreen', () => {
     expect(screen.getByRole('link', { name: 'Back to trip' })).toBeInTheDocument();
     expect(screen.queryByText(/Payment sent/)).not.toBeInTheDocument();
     expect(screen.queryByText("You don't owe Minh anything right now.")).not.toBeInTheDocument();
+  });
+
+  it('guest PayScreen renders LanguageButton in header', async () => {
+    api(payInfo());
+    renderAt(<PayScreen />, payRoute);
+    await screen.findByText('DALAT C7K2');
+    const right = document.querySelector('.fsl-screen__right') as HTMLElement;
+    expect(within(right).getByRole('button', { name: 'Switch to Tiếng Việt' })).toBeInTheDocument();
+  });
+
+  it('guest PayScreen after "I\'ve paid" and on revisit shows sent hint without Back to trip/group', async () => {
+    recordFlow({
+      view: guestChiView(),
+      before: payInfo(),
+      after: payInfo({ amount: 0, payload: null, inFlight: [payment('says_paid')] }),
+      recorded: payment('says_paid'),
+      postStatus: 'says_paid',
+    });
+    const first = renderAt(<PayScreen />, payRoute);
+    await userEvent.click(await screen.findByRole('button', { name: "I've paid" }));
+    expect(await screen.findByText('Payment sent · 1.245.000₫')).toBeInTheDocument();
+    expect(screen.getByText('Paid by mistake? Ask Minh to tap "Didn\'t arrive".')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Back to trip' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Back to group' })).toBeNull();
+    first.unmount();
+
+    api(payInfo({ amount: 0, payload: null, inFlight: [payment('says_paid')] }), {}, guestChiView());
+    renderAt(<PayScreen />, payRoute);
+    expect(await screen.findByText('Payment sent · 1.245.000₫')).toBeInTheDocument();
+    expect(screen.getByText('Paid by mistake? Ask Minh to tap "Didn\'t arrive".')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Back to trip' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Back to group' })).toBeNull();
+  });
+
+  it('guest PayScreen after confirmed payment omits empty BottomBar and Back to trip', async () => {
+    recordFlow({
+      view: guestChiView(),
+      before: payInfo(),
+      after: payInfo({ amount: 0, payload: null }),
+      recorded: payment('confirmed'),
+      postStatus: 'says_paid',
+    });
+    renderAt(<PayScreen />, payRoute);
+    await userEvent.click(await screen.findByRole('button', { name: "I've paid" }));
+    expect(await screen.findByText('Paid · 1.245.000₫ to Minh')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Back to trip' })).toBeNull();
+    expect(document.querySelector('.fsl-bottom-bar')).toBeNull();
+  });
+
+  it('guest PayScreen with hasPendingMembershipRequest shows claim banner with guest name', async () => {
+    const base = guestChiView();
+    const pendingGuest: TripView = { ...base, me: { ...base.me, hasPendingMembershipRequest: true } };
+    api(payInfo(), {}, pendingGuest);
+    const qrView = renderAt(<PayScreen />, payRoute);
+    expect(await screen.findByText('You asked to claim Chi. A member will approve it.')).toBeInTheDocument();
+    qrView.unmount();
+
+    api(payInfo({ amount: 0, payload: null, inFlight: [payment('says_paid')] }), {}, pendingGuest);
+    renderAt(<PayScreen />, payRoute);
+    expect(await screen.findByText('You asked to claim Chi. A member will approve it.')).toBeInTheDocument();
   });
 
   it('a member payer sees it counted straight away', async () => {

@@ -6,7 +6,6 @@ import { useT, useLang } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiSend } from '@cc/web-data-access/client';
 import { Screen } from '../components/Screen';
-import { ConsentSheet } from '../components/ConsentSheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { BankFields, type BankFieldsValue } from '../components/BankFields';
@@ -184,7 +183,6 @@ export function CreateTrip() {
         </>
       }
     >
-      <ConsentSheet />
       <form
         id="create-trip-form"
         onSubmit={handleSubmit}

@@ -35,6 +35,7 @@ import { BankDetails } from './screens/BankDetails';
 import { GuestBank } from './screens/GuestBank';
 import { CrewAwards } from './screens/CrewAwards';
 import { AuthNotice } from './components/AuthNotice';
+import { ConsentSheet } from './components/ConsentSheet';
 import { UndoSnackbarHost } from './components/UndoSnackbarHost';
 import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
@@ -106,6 +107,7 @@ export function App() {
   return (
     <>
       <AuthNotice />
+      <ConsentSheet />
       <ThemeController />
       <UndoSnackbarHost />
     <Suspense fallback={<div className="mx-auto max-w-[480px] p-4"><SkeletonList rows={4} /></div>}>

@@ -465,7 +465,7 @@ describe('screens with one hard-coded back', () => {
       'GET /api/me': meUser,
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'p-me' },
       'GET /api/me/people/summary': { people: [], incomplete: false },
-      'GET /api/trips/t-1': guestChiView(),
+      'GET /api/trips/t-1': { ...tripView(), me: { kind: 'member', participantId: PIDS.C, participantPending: false, isOrganiser: false } },
       'GET /api/trips/t-1/version': { version: 3 },
       [`GET /api/trips/t-1/pay/${PIDS.M}`]: {
         to: { id: PIDS.M, name: 'Minh' },
@@ -488,7 +488,7 @@ describe('screens with one hard-coded back', () => {
         ],
       },
     });
-    // Owner, 2026-11-12: a guest no longer sees the group page, so this starts on the pay page.
+    // A member sees "Back to trip" on the pay page and returns to the group.
     renderApp(`/t/t-1/pay/${PIDS.M}`);
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/t/t-1/pay/${PIDS.M}`));
@@ -770,7 +770,7 @@ describe('finished steps', () => {
 
     // Owner, 2026-11-12: a guest only reaches their pay pages; signed in, they are offered to join the group.
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/j\/tok-1\/(owe|pay\/)/));
-    expect(await screen.findByRole('link', { name: 'Join the group' })).toHaveAttribute('href', '/j/tok-1/who');
+    expect(await screen.findByRole('link', { name: 'Join the group' })).toHaveAttribute('href', '/j/tok-1/who?next=%2Fj%2Ftok-1');
   });
 
   it('row 2: person → a group I only view → Back returns to the person', async () => {

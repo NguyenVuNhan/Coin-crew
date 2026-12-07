@@ -13,7 +13,7 @@ import { nowIso, sha256Hex } from '@cc/api-util/ids';
 import { requestOrigin } from '@cc/api-util/origin';
 import { GOOGLE_SCOPES, googleClient } from '@cc/api-auth/google';
 import { linkIdentity, requestClaim, upsertIdentity } from '@cc/api-auth/identity';
-import { buildMeResponse, toMeUserView } from '@cc/api-auth/me';
+import { buildMeResponse, recordDeviceConsent, toMeUserView } from '@cc/api-auth/me';
 import { createSession, getSessionUser, readSessionToken, requireUser, setSessionCookie } from '@cc/api-auth/session';
 import { linkZaloSlots } from '@cc/api-auth/zaloSlots';
 import {
@@ -323,7 +323,7 @@ export function authRoutes(): Hono<AppBindings> {
 
   app.get('/me', async (c) => {
     const user = await getSessionUser(c);
-    return c.json(await buildMeResponse(getDb(c.env), c.env, user));
+    return c.json(await buildMeResponse(getDb(c.env), c.env, user, c.get('deviceHash')));
   });
 
   app.patch('/me', requireUser, async (c) => {
@@ -430,10 +430,8 @@ export function authRoutes(): Hono<AppBindings> {
     if (!user) {
       throw new ApiError('UNAUTHENTICATED', 401);
     }
-    const db = getDb(c.env);
-    const now = nowIso();
-    await db.update(users).set({ consentAt: now }).where(eq(users.id, user.id));
-    user.consentAt = now;
+    const now = await recordDeviceConsent(getDb(c.env), user.id, c.get('deviceHash'));
+    user.consentAt = user.consentAt ?? now;
     return c.body(null, 204);
   });
 

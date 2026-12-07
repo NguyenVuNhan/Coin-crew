@@ -7,7 +7,6 @@ import { deleteDaysLeft } from '@cc/web-util/time';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiFetch, apiFetchWithHeaders } from '@cc/web-data-access/client';
 import { Screen } from '../components/Screen';
-import { ConsentSheet } from '../components/ConsentSheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -248,7 +247,6 @@ export function MyTrips({ embedded = false }: { embedded?: boolean } = {}) {
       title={t('trips.title')}
       right={user ? <AccountMenu user={user} /> : undefined}
     >
-      <ConsentSheet />
       {content}
     </Screen>
   );

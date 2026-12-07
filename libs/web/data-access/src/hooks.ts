@@ -143,6 +143,7 @@ export function useMe(opts?: { enabled?: boolean }) {
           claim: p.mergeRequests?.claim ?? null,
         },
         ...(p.personalArea === true ? { personalArea: true } : {}),
+        ...(typeof p.deviceConsented === 'boolean' ? { deviceConsented: p.deviceConsented } : {}),
       };
     },
   });

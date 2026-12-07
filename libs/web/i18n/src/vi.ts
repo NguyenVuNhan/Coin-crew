@@ -348,6 +348,7 @@ export const vi: Record<MessageKey, string> = {
   'guest.yourTotal': 'Tổng của bạn',
   'guest.becomeMember': 'Đăng nhập bằng Google để trở thành thành viên',
   'guest.memberRequested': 'Bạn đã xin trở thành thành viên. Một thành viên sẽ duyệt yêu cầu này.',
+  'guest.claimRequested': 'Bạn đã xin nhận tên {name}. Một thành viên sẽ duyệt yêu cầu này.', // REVIEW
 
   'trip.total': 'Tổng chi {amount}',
   'trip.people': '{n} người',
@@ -648,6 +649,7 @@ export const vi: Record<MessageKey, string> = {
   'share.viewHint': 'Ai có link này đều xem được, nhưng không sửa được gì.',
   'share.copy': 'Sao chép',
   'share.copied': 'Đã sao chép',
+  'share.copyFailed': 'Không sao chép được — hãy chọn link ở trên để sao chép.', // REVIEW
   'share.imageTitle': 'Lưu ảnh',
   'share.longPress': 'Nhấn giữ ảnh (2 giây) để lưu về máy hoặc chia sẻ thẳng vào nhóm Zalo',
   'share.messageCopied': 'Đã sao chép tin nhắn — dán vào nhóm Zalo',
@@ -655,6 +657,7 @@ export const vi: Record<MessageKey, string> = {
   'share.openInBrowser': 'Không lưu được? Nhấn ⋯ → Mở bằng trình duyệt',
   'share.imageFailed': 'Không tạo được ảnh.',
   'share.regenerate': 'Tạo link mới',
+  'share.regenerateTitle': 'Tạo link mới?', // REVIEW
   'share.regenerateConfirm': 'Link cũ sẽ không dùng được nữa. Tạo link mới?',
 
   'settings.title': 'Cài đặt nhóm',
@@ -838,6 +841,8 @@ export const vi: Record<MessageKey, string> = {
   'owe.joinToSee': 'Tham gia để xem cả nhóm',
   'owe.joinGroup': 'Tham gia nhóm',
   'owe.logIn': 'Đăng nhập',
+  'owe.viewingAs': 'Đang xem: {name}', // REVIEW
+  'owe.switch': 'Đổi người', // REVIEW
 
   'bankFirst.title': 'Thêm thông tin ngân hàng trước?',
   'bankFirst.body': 'Bạn bè mở link này chỉ thấy mã QR để trả bạn khi bạn đã thêm thông tin ngân hàng.',
@@ -876,7 +881,8 @@ export const vi: Record<MessageKey, string> = {
   'details.gone': 'Mục này không còn trong nhóm.',
   'details.backToTrip': 'Về nhóm',
   'status.approved': 'Đã duyệt',
-  'who.guestLine': 'Bạn đang vào với tư cách khách: những gì bạn thêm cần thành viên duyệt.',
+  'who.guestLine': 'Bạn đang xem với tư cách khách (chỉ xem và trả khoản nợ của bạn). Đăng nhập để xem cả nhóm.', // REVIEW
+  'who.hasAccountOnly': 'Đã có tài khoản', // REVIEW
   'signIn.zalo': 'Đăng nhập bằng Zalo',
   'signIn.googleInZalo': 'Đã dùng Google trước đây? Nhấn ⋯ → Mở bằng trình duyệt để đăng nhập Google, rồi liên kết Zalo trong menu tài khoản.',
   'signIn.zaloContinue': 'Tiếp tục với tài khoản Zalo',
