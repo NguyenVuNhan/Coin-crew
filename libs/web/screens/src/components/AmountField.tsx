@@ -1,5 +1,6 @@
-import { useId, type CSSProperties, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import { useId, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { CURRENCIES, formatMoney, type CurrencyCode } from '@cc/core';
+import { useT } from '@cc/web-i18n';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -100,6 +101,8 @@ export interface AmountFieldProps {
   isForeign?: boolean;
   /** Renders the label and value as a single tap button for touch/keypad entry instead of a text input. */
   tap?: AmountFieldTapProps;
+  /** Optional content placed on the card's top line opposite the label (e.g. wallet chip). */
+  topSlot?: ReactNode;
 }
 
 /** The amount box: a text input on PC, or with `tap` a tap target that opens the docked keypad on phones. Same card either way. */
@@ -127,11 +130,17 @@ export function AmountField({
   currencyLabel,
   isForeign,
   tap,
+  topSlot,
 }: AmountFieldProps) {
+  const t = useT();
   const generatedId = useId();
   const inputId = inputIdProp ?? generatedId;
+  const fieldErrorId = `${inputId}-field-error`;
   const evaluated = parseValue ? parseValue(value) : evaluateAmountExpression(value, currency);
   const isInvalid = value.length > 0 && evaluated === null;
+  const showFieldError = !tap && isInvalid && !parseValue;
+  const describedBy =
+    [errorId, showFieldError ? fieldErrorId : undefined].filter(Boolean).join(' ') || undefined;
   /** Tap mode shows the worked-out amount grouped like money (`85.000`, `120,00`), without the symbol the card shows beside it. */
   const tapText =
     evaluated !== null && value.trim() !== ''
@@ -186,7 +195,7 @@ export function AmountField({
           : 'bg-muted text-foreground hover:bg-muted/80',
       )}
     >
-      <span>{`${currency} ${symbol}`}</span>
+      <span>{currency === 'VND' ? symbol : `${currency} ${symbol}`}</span>
       <Icon name="chevronDown" size={14} />
     </button>
   ) : (
@@ -201,11 +210,74 @@ export function AmountField({
     </span>
   );
 
-  return (
+  const tapButtonNode = tap ? (
+    <button
+      type="button"
+      ref={tap.buttonRef}
+      data-testid={testId}
+      aria-label={tap.ariaLabel}
+      aria-expanded={tap.expanded}
+      disabled={disabled}
+      onClick={tap.onOpen}
+      className={cn(
+        'flex-1 min-w-0 flex items-center gap-3 min-h-11 text-right cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+        topSlot ? 'justify-end' : 'justify-between',
+      )}
+    >
+      {!topSlot && !tapHideLabel && (
+        <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
+          {label}
+        </span>
+      )}
+      <span
+        style={tap.valueStyle}
+        className={cn(
+          'fsl-amount fsl-amount--xl ml-auto min-w-0 truncate font-bold tabular-nums',
+          tapSize,
+          `fsl-amount--${tone}`,
+          value ? toneClass : 'text-muted-foreground font-medium',
+        )}
+      >
+        {tapText}
+      </span>
+    </button>
+  ) : null;
+
+  const inputNode = !tap ? (
+    <Input
+      id={inputId}
+      ref={inputRef}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      aria-label={label}
+      required={required}
+      aria-invalid={Boolean(errorId) || isInvalid || undefined}
+      aria-describedby={describedBy}
+      data-testid={inputTestId}
+      disabled={disabled}
+      value={value}
+      placeholder="0"
+      onFocus={onFocus}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+      onChange={(e) => {
+        const next = sanitizeValue ? sanitizeValue(e.target.value) : sanitizeAmountInput(e.target.value, currency);
+        if (next !== value) onChange?.(next);
+      }}
+      className={cn(
+        'h-11 min-h-11 border-0 shadow-none bg-transparent px-0 py-0 text-right text-2xl font-bold tabular-nums focus-visible:ring-0 focus-visible:border-transparent aria-invalid:ring-0 aria-invalid:border-transparent placeholder:text-muted-foreground placeholder:font-medium',
+        value ? toneClass : 'text-foreground',
+      )}
+    />
+  ) : null;
+
+  const card = (
     <div
       data-testid={tap ? (testId ? `${testId}-box` : undefined) : testId}
       className={cn(
-        'w-full rounded-xl bg-card border border-transparent px-4 py-3 flex items-center justify-between gap-3 min-h-16 transition-colors',
+        'w-full rounded-xl bg-card border border-transparent px-4 py-3 flex transition-colors',
+        topSlot ? 'flex-col gap-2' : 'items-center justify-between gap-3 min-h-16',
         'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
         stacked && 'max-sm:flex-col max-sm:items-stretch max-sm:gap-1',
         tap?.expanded && 'ring-[3px] ring-ring/50 border-ring',
@@ -213,75 +285,56 @@ export function AmountField({
           'border-destructive ring-[3px] ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20',
       )}
     >
-      {tap ? (
-        <>
-          <button
-            type="button"
-            ref={tap.buttonRef}
-            data-testid={testId}
-            aria-label={tap.ariaLabel}
-            aria-expanded={tap.expanded}
-            disabled={disabled}
-            onClick={tap.onOpen}
-            className="flex-1 min-w-0 flex items-center justify-between gap-3 min-h-11 text-right cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {!tapHideLabel && (
+      {topSlot && (
+        <div className="flex items-center justify-between gap-2 w-full">
+          {tap ? (
+            !tapHideLabel && (
               <span aria-hidden="true" className="text-sm font-medium text-muted-foreground shrink-0">
                 {label}
               </span>
-            )}
-            <span
-              style={tap.valueStyle}
-              className={cn(
-                'fsl-amount fsl-amount--xl ml-auto min-w-0 truncate font-bold tabular-nums',
-                tapSize,
-                `fsl-amount--${tone}`,
-                value ? toneClass : 'text-muted-foreground font-medium',
-              )}
+            )
+          ) : (
+            <Label
+              htmlFor={inputId}
+              className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
             >
-              {tapText}
-            </span>
-          </button>
+              {label}
+            </Label>
+          )}
+          <div className="ml-auto flex items-center justify-end min-w-0">{topSlot}</div>
+        </div>
+      )}
+      {tap ? (
+        <div className={cn('flex items-center justify-between gap-3', topSlot ? 'w-full' : 'flex-1 min-w-0')}>
+          {tapButtonNode}
           {currencyControl}
-        </>
+        </div>
       ) : (
         <>
-          <Label
-            htmlFor={inputId}
-            className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
-          >
-            {label}
-          </Label>
-          <div className="flex items-baseline justify-end gap-1 flex-1 min-w-0">
-            <Input
-              id={inputId}
-              ref={inputRef}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              aria-label={label}
-              required={required}
-              aria-invalid={Boolean(errorId) || isInvalid || undefined}
-              aria-describedby={errorId}
-              data-testid={inputTestId}
-              disabled={disabled}
-              value={value}
-              placeholder="0"
-              onFocus={onFocus}
-              onBlur={handleBlur}
-              onKeyDown={handleKeyDown}
-              onChange={(e) => {
-                const next = sanitizeValue ? sanitizeValue(e.target.value) : sanitizeAmountInput(e.target.value, currency);
-                if (next !== value) onChange?.(next);
-              }}
-              className={cn(
-                'h-11 min-h-11 border-0 shadow-none bg-transparent px-0 py-0 text-right text-2xl font-bold tabular-nums focus-visible:ring-0 focus-visible:border-transparent aria-invalid:ring-0 aria-invalid:border-transparent placeholder:text-muted-foreground placeholder:font-medium',
-                value ? toneClass : 'text-foreground',
-              )}
-            />
+          {!topSlot && (
+            <Label
+              htmlFor={inputId}
+              className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
+            >
+              {label}
+            </Label>
+          )}
+          <div className={cn('flex items-baseline justify-end gap-1', topSlot ? 'w-full' : 'flex-1 min-w-0')}>
+            {inputNode}
             {currencyControl}
           </div>
         </>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-1 w-full">
+      {card}
+      {showFieldError && (
+        <p id={fieldErrorId} role="alert" className="fsl-field-error text-sm text-danger m-0 px-1">
+          {t('personalEntry.amountInvalid')}
+        </p>
       )}
     </div>
   );

@@ -118,7 +118,7 @@ function renderEntryPage(route: string, state?: unknown) {
 
 describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
   // R9 replaced "Vay/Nợ navigates away" with the inline form; entry-review-r2.test.tsx covers that now.
-  it('R1: renders Chi / Thu / Vay-Nợ tabs', async () => {
+  it('R1: renders Chi / Thu tabs; Vay/Nợ is folded into Chia với ai?', async () => {
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'p-me' },
       'GET /api/me/personal/wallets': { wallets: [vndCash, vndBank] },
@@ -130,11 +130,11 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
 
     expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Chi');
     expect(screen.getByTestId('entry-tab-income')).toHaveTextContent('Thu');
-    expect(screen.getByTestId('entry-tab-loan-debt')).toHaveTextContent('Vay/Nợ');
-    expect(screen.queryByTestId('entry-tab-transfer')).toBeNull();
+    expect(screen.queryByTestId('entry-tab-loan-debt')).toBeNull();
+    expect(screen.getByTestId('entry-tab-transfer')).toHaveTextContent('Chuyển');
   });
 
-  it('R1: AddMenu lists Khoản chi, Khoản thu, Vay/Nợ and drops Chuyển tiền / Với người khác', async () => {
+  it('R1: AddMenu lists Khoản chi and Khoản thu only (no Vay/Nợ, Chuyển tiền or Với người khác)', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': {
@@ -154,12 +154,12 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
 
     expect(await screen.findByTestId('add-menu-expense')).toHaveTextContent('Expense');
     expect(screen.getByTestId('add-menu-income')).toHaveTextContent('Income');
-    expect(screen.getByTestId('add-menu-loan-debt')).toHaveTextContent('Loan/Debt');
+    expect(screen.queryByTestId('add-menu-loan-debt')).toBeNull();
     expect(screen.queryByTestId('add-menu-transfer')).toBeNull();
     expect(screen.queryByTestId('add-menu-with-people')).toBeNull();
   });
 
-  it('R2: transfer tile in Chi posts transfer body (from=page wallet, to=picked) and in Thu swaps from/to', async () => {
+  it('R2: the Transfer tab posts a transfer body (from=page wallet, to=picked)', async () => {
     const user = userEvent.setup();
     const postedBodies: unknown[] = [];
 
@@ -176,9 +176,8 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     // Chi transfer
     const { unmount } = renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '5000');
-    const transferTile = await screen.findByTestId('category-tile-transfer');
-    expect(transferTile).toHaveTextContent('Chuyển sang ví');
-    await user.click(transferTile);
+    // Transfer is its own tab now (critique F5).
+    await user.click(screen.getByTestId('entry-tab-transfer'));
 
     expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
     await user.click(screen.getByTestId('entry-save-btn'));
@@ -189,26 +188,6 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
       fromWalletId: 'w-vnd',
       toWalletId: 'w-bank',
       amountSent: 5000,
-      excludeFromReports: true,
-    });
-    unmount();
-
-    // Thu transfer: page's wallet (w-vnd) is receiver, picked wallet (w-bank) is sender
-    renderEntryPage('/entries/new?type=income');
-    await finishAmount(user, '7000');
-    const thuTransferTile = await screen.findByTestId('category-tile-transfer');
-    expect(thuTransferTile).toHaveTextContent('Nhận từ ví');
-    await user.click(thuTransferTile);
-
-    expect(screen.getByTestId('entry-from-wallet-row')).toBeInTheDocument();
-    await user.click(screen.getByTestId('entry-save-btn'));
-
-    await waitFor(() => expect(postedBodies).toHaveLength(2));
-    expect(postedBodies[1]).toMatchObject({
-      type: 'transfer',
-      fromWalletId: 'w-bank',
-      toWalletId: 'w-vnd',
-      amountSent: 7000,
       excludeFromReports: true,
     });
   });

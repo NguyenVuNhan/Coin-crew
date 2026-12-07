@@ -22,7 +22,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 | --- | --- | --- |
 | **Cầu lông CN (seed)** | `seed-<o>-att-club` (`sport`) | Attendance reliability (7 planned → billed sessions), turnout estimate (`5 / 7`), "Look who's back", Wanted poster, and all 4 Crew awards cards |
 | **Cầu lông T5 (seed)** | `seed-<o>-caulong` (`sport`) | Attendance start-up delay (`1` session < `5` → everyone shows as `new`); transfer rounding to `1.000₫` (**S15**) |
-| **Your Personal Ledger** | `seed-<o>-ledger` (`direct`) | Settled-stretch trimming (**S1**), waiting payment (**S2**), disabled expense (**S3**), other person paid (**S4**), you owe someone (**S5**), merged guest (**S6**), long 25-item scroll (**S8**) |
+| **Your Personal Ledger** | `seed-<o>-ledger` (`direct`) | Settled-stretch trimming (**S1**), waiting payment (**S2**), disabled expense (**S3**), other person paid (**S4**), you owe someone (**S5**), merged guest (**S6**), long 25-item scroll (**S8**), old personal-page loan "Cho Dũng mượn" 500.000₫ (new entry page: `docs/manual-testing/new-entry-split.md`) |
 | **Khoa's Ledger** | `seed-<o>-khoa-ledger` (`direct`) | Viewing an expense in someone else's ledger tagged *"In Khoa's expenses"* (**S7**) |
 | **Hội An (seed)** | `seed-<o>-hoian` (`trip`) | Group + quick expenses combined on An's page (**S9**), "You pay" QR + *"See history with Dũng"* (**S14**), settled member redirect (**S16**) |
 | **Đà Lạt (seed)** | `seed-<o>-dalat` (`trip`) | Named transfer reroute gap block (**S10**), pending guest approval (**S11**), guest view immutability (**S17**) |

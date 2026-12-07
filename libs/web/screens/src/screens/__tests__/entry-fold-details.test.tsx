@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -186,7 +186,9 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     const noteInput = screen.getByTestId('entry-note-input');
     const detailsFold = await screen.findByTestId('entry-fold-details');
     expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    expect(detailsFold).toHaveTextContent('Hôm nay · Không ghi chú');
+    // The Note row is on screen, so the folded line shows the time instead of "Không ghi chú" (critique F7).
+    expect(detailsFold).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
+    expect(detailsFold).not.toHaveTextContent('Không ghi chú');
     expect(
       categoryFold.compareDocumentPosition(noteInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -201,7 +203,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.queryByTestId('entry-more-details-toggle')).toBeNull();
   });
 
-  it('expands compact rows and entry-more-details-toggle when clicking entry-fold-details', async () => {
+  it('expands compact rows and the exclude switch when clicking entry-fold-details', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
@@ -216,7 +218,8 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-date-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-more-details-toggle')).toBeInTheDocument();
+    // The exclude switch sits in the details card itself now; there is no "More details" toggle.
+    expect(screen.getByTestId('entry-exclude-switch')).toBeInTheDocument();
   });
 
   it('starts with details expanded in edit mode with note "Phở" and date yesterday', async () => {
@@ -249,7 +252,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();
     expect(screen.getByTestId('entry-date-value')).toHaveTextContent('Hôm qua');
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-more-details-toggle')).toBeInTheDocument();
+    expect(screen.getByTestId('entry-exclude-switch')).toBeInTheDocument();
   });
 
   it('formats the folded details summary with note "Phở" and truncates notes longer than 24 chars', () => {
@@ -273,6 +276,17 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
         translate: t,
       }),
     ).toBe('Hôm nay · Tiền mặt · 123456789012345678901234…');
+
+    expect(
+      formatDetailsFoldSummary({
+        date: today,
+        walletName: 'Tiền mặt',
+        note: 'Phở',
+        tags: ['cafe', 'work'],
+        includeWallet: true,
+        translate: t,
+      }),
+    ).toBe('Hôm nay · Tiền mặt · Phở · #cafe #work');
   });
 
   it('keeps wallet rows and note visible for transfer and folds date behind entry-fold-details', async () => {
@@ -281,14 +295,16 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user);
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
 
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
 
     const detailsFold = await screen.findByTestId('entry-fold-details');
     expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    expect(detailsFold).toHaveTextContent('Hôm nay · Không ghi chú');
+    // The Note row is on screen, so the folded line shows the time instead of "Không ghi chú" (critique F7).
+    expect(detailsFold).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
+    expect(detailsFold).not.toHaveTextContent('Không ghi chú');
     expect(screen.queryByTestId('entry-date-row')).toBeNull();
     expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
   });
@@ -339,5 +355,69 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
 
     const dateButton = await screen.findByTestId('entry-date-value');
     expect(document.activeElement).toBe(dateButton);
+  });
+
+  it('allows adding tags when creating a new transaction and sends them on save', async () => {
+    const user = userEvent.setup();
+    let savedBody: Record<string, unknown> | null = null;
+    mockApi({
+      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
+      'GET /api/me/personal/wallets': { wallets: [vndCash, bankWallet] },
+      'GET /api/me/personal/categories': categoriesResp,
+      'GET /api/me/personal/assets': { assets: [] },
+      'GET /api/me/personal/holdings': { holdings: [] },
+      'GET /api/me/personal/tags': {
+        tags: [{ id: 'tag-1', name: 'work', count: 2 }],
+      },
+      'GET /api/trips/t-led': directTripView(),
+      'GET /api/me/people/candidates': [],
+      'POST /api/me/personal/transactions': (init?: RequestInit) => {
+        savedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return {
+          entries: [
+            {
+              id: 'e-new-1',
+              type: 'expense',
+              amount: 120_000,
+              currency: 'VND',
+              walletId: vndCash.id,
+              categoryId: foodCat.id,
+              date: todayLocal(new Date()),
+              time: '12:00',
+              note: null,
+              tags: savedBody.tags ?? [],
+              excludeFromReports: false,
+              transferId: null,
+              counterpartWalletId: null,
+              source: 'manual',
+              beforeStart: false,
+              createdAt: '2026-12-06T12:00:00Z',
+            },
+          ],
+        };
+      },
+    });
+
+    renderEntryPage('/entries/new?type=expense');
+    await enterAmountAndFold(user);
+    await user.click(screen.getByTestId('category-tile-cat-food'));
+
+    const detailsFold = await screen.findByTestId('entry-fold-details');
+    await user.click(detailsFold);
+
+    const tagsRow = await screen.findByTestId('entry-row-field-tags');
+    await user.click(tagsRow);
+
+    const tagField = await screen.findByTestId('tag-input-field');
+    await user.type(tagField, 'cafe{Enter}');
+    await user.type(tagField, 'wo');
+    await user.click(await screen.findByTestId('tag-suggestion-work'));
+
+    expect(tagsRow).toHaveTextContent('#cafe #work');
+
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(savedBody).not.toBeNull());
+
+    expect(savedBody!.tags).toEqual(['cafe', 'work']);
   });
 });

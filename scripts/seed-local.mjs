@@ -241,10 +241,13 @@ export function buildSeedSql(owners, now) {
     expense(caulong.tripId, 'Court', 250600, caulong.me, [[caulong.me, 125300], [caulong.chi, 125300]]); // S15
     expense(hoian.tripId, 'Tea', 80000, hoian.me, [[hoian.giang, 80000]]); // S16
     payment(hoian.tripId, hoian.giang, hoian.me, 80000, 'confirmed');
+    // An old "Vay/Nợ" loan from the personal page (the personal seed links it as intent 'loan'): opening it
+    // checks how an existing loan edits now that loans live under "Chia với ai?".
+    expense(ledger, 'Cho Dũng mượn', 500000, me, [[dung, 500000]], { fixedId: 'loan-dung' });
 
     const step = (end - start) / events.length;
     events.forEach((e, i) => {
-      const txId = id(`t${String(i + 1).padStart(2, '0')}`);
+      const txId = e.fixedId ? id(e.fixedId) : id(`t${String(i + 1).padStart(2, '0')}`);
       const createdAt = new Date(Math.round(start + (i + 0.5) * step)).toISOString();
       const base = {
         id: txId, root_id: txId, parent_id: null, is_latest: 1, trip_id: e.tripId, currency: 'VND',
@@ -681,6 +684,12 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
       hidden: 0, sort_order: 0, created_at: setup, updated_at: setup,
     }));
 
+    // "Cho vay" (lend) starter: the server makes it lazily; the seed's old loan needs it now.
+    out.push(personalInsert('personal_categories', {
+      id: cat('lend'), user_id: uid, parent_id: null, type: 'expense', name: 'Cho vay', icon: 'hand-coins',
+      hidden: 0, sort_order: 9, system_key: 'lend', created_at: setup, updated_at: setup,
+    }));
+
     // --- Wallets. The cash wallet becomes the default only when the owner has none.
     const startDate = dayStr(todayMs - 800 * DAY);
     const wallet = (slug, name, startAmount, kind, sort, extra = {}) => {
@@ -712,6 +721,13 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
     wallet('infina', 'Infina (seed)', 5000000, 'everyday', 107, { startDate: '2026-11-01' });
     wallet('tikop', 'Tikop (seed)', 25000000, 'everyday', 108, { startDate: '2026-11-01' });
     wallet('ssi', 'SSI (seed)', 5000000, 'investment', 109, { startDate: '2026-11-01' });
+    // The seeded ledger's old loan to Dũng (buildSeedSql) as a personal-page loan link, paid from cash.
+    const ledgerTrip = owner.ledgerTripId ?? `seed-${o}-ledger`;
+    out.push(personalInsert('personal_group_links', {
+      user_id: uid, root_id: `seed-${o}-loan-dung`, trip_id: ledgerTrip, wallet_id: cash,
+      category_id: raw(`(SELECT id FROM personal_categories WHERE user_id = ${lit(uid)} AND system_key = 'lend')`),
+      intent: 'loan', exclude_from_reports: 0, created_at: setup, updated_at: setup, sync_version: 0,
+    }));
     out.push(`UPDATE personal_wallets SET is_default = 1 WHERE id = ${lit(cash)} AND NOT EXISTS (SELECT 1 FROM personal_wallets WHERE user_id = ${lit(uid)} AND is_default = 1);`);
 
     // --- Tags and assets: linked by name, so an owner's own same-named tag/asset is reused.
@@ -1164,6 +1180,7 @@ const RESET_SQL = [
   ['personal_contract_loan_rates', "DELETE FROM personal_contract_loan_rates WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loans', "DELETE FROM personal_contract_loans WHERE id LIKE 'seed-%';"],
   ['personal_group_link_tags', "DELETE FROM personal_group_link_tags WHERE tag_id LIKE 'seed-%';"],
+  ['personal_group_links', "DELETE FROM personal_group_links WHERE root_id LIKE 'seed-%';"],
   ['personal_group_links', "UPDATE personal_group_links SET wallet_id = NULL WHERE wallet_id LIKE 'seed-%';"],
   ['personal_group_links', "UPDATE personal_group_links SET category_id = NULL WHERE category_id LIKE 'seed-%';"],
   ['personal_balance_checks', "DELETE FROM personal_balance_checks WHERE wallet_id LIKE 'seed-%';"],

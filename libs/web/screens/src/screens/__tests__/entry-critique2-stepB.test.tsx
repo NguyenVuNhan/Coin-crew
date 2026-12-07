@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import type { CategoriesResponse, CategoryView, EntryView, TripView, WalletDetailView } from '@cc/core';
+import type { CategoriesResponse, CategoryView, EntryView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
@@ -59,33 +59,6 @@ const foodCat: CategoryView = {
   hidden: false,
 };
 const categoriesResp: CategoriesResponse = { categories: [foodCat], recentIds: ['cat-food'] };
-
-function directTripView(): TripView {
-  return {
-    trip: {
-      id: 't-led',
-      name: 'Quick expenses',
-      currency: 'VND',
-      fewestTransfers: true,
-      archived: false,
-      version: 1,
-      total: 0,
-      preset: 'direct',
-    },
-    me: { kind: 'member', participantId: 'led-o', participantPending: false, isOrganiser: true },
-    people: [
-      { id: 'led-o', name: 'An', status: 'active', isMember: true, bank: 'none' },
-      { id: 'led-m', name: 'Minh', status: 'active', isMember: false, bank: 'none' },
-    ],
-    balances: { 'led-o': 0, 'led-m': 0 },
-    suggestions: [],
-    expenses: [],
-    payments: [],
-    myBalance: null,
-    approvals: [],
-    links: null,
-  };
-}
 
 function renderEntryPage(route: string, state?: unknown) {
   const qc = new QueryClient({
@@ -241,34 +214,5 @@ describe('EntryPage critique 2 step B — one save button (✓ means Xong)', () 
     expect(posts).toHaveLength(0);
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
     expect(screen.getByTestId('entry-save-btn')).toHaveFocus();
-  });
-
-  // Owner approved 2026-11-21 (Part 3): the "Với ai?" chips replace the "Với ai" row.
-  it('Vay/Nợ: ✓ never posts and focuses the first Với ai? chip when nobody is chosen', async () => {
-    const posts: unknown[] = [];
-    mockApi({
-      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'p-me' },
-      'GET /api/me/personal/wallets': { wallets: [vndCash] },
-      'GET /api/me/personal/categories': categoriesResp,
-      'GET /api/trips/t-led': directTripView(),
-      'GET /api/me/people/candidates': [],
-      'POST /api/trips/t-led/expenses': (init?: RequestInit) => {
-        posts.push(JSON.parse(String(init?.body ?? '{}')));
-        return Response.json({ expenseId: 'exp-1' }, { status: 201 });
-      },
-    });
-
-    renderEntryPage('/entries/new?type=loan-debt');
-    await screen.findByTestId('amount-keypad');
-    fireEvent.click(screen.getByTestId('key-8'));
-    fireEvent.click(screen.getByTestId('key-5'));
-    fireEvent.click(screen.getByTestId('key-000'));
-    fireEvent.click(screen.getByTestId('key-done'));
-
-    expect(posts).toHaveLength(0);
-    expect(screen.queryByTestId('amount-keypad')).toBeNull();
-    await waitFor(() => {
-      expect(screen.getByTestId('entry-people').querySelector('button')).toHaveFocus();
-    });
   });
 });

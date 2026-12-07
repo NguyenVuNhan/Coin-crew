@@ -12,6 +12,8 @@ export interface FoldLineProps {
    * `action`: wrapping muted summary (`children`) on the left, non-wrapping primary action (`label`) on the right.
    */
   variant?: 'default' | 'action';
+  /** Keep the value at its natural width without truncating (used for amounts). */
+  noTruncate?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export function FoldLine({
   buttonRef,
   style,
   variant = 'default',
+  noTruncate = false,
 }: FoldLineProps): JSX.Element {
   return (
     <button
@@ -45,7 +48,15 @@ export function FoldLine({
       ) : (
         <>
           <span className="text-sm text-muted-foreground shrink-0">{label}</span>
-          <span className="text-base font-semibold text-foreground min-w-0 truncate">{children}</span>
+          <span
+            className={
+              noTruncate
+                ? 'text-base font-semibold text-foreground whitespace-nowrap shrink-0'
+                : 'text-base font-semibold text-foreground min-w-0 truncate'
+            }
+          >
+            {children}
+          </span>
         </>
       )}
     </button>

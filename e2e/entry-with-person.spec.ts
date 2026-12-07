@@ -166,8 +166,9 @@ for (const variant of MATRIX) {
         await expect(txRow).toContainText(`${MINUS}25.000₫`);
         await expect(txRow).toContainText(variant.lang === 'vi' ? 'phần của bạn' : 'your share');
 
+        // The note is required when splitting, so the ledger lists the expense by it.
         await ctx.nhan.goto(`/t/${ledger.tripId}`);
-        await expect(ctx.nhan.getByText('Ăn uống').first()).toBeVisible();
+        await expect(ctx.nhan.getByText('E2E').first()).toBeVisible();
 
         await saveShot(ctx.nhan, testInfo, 'E-02', variant);
       } finally {
@@ -175,7 +176,7 @@ for (const variant of MATRIX) {
       }
     });
 
-    test('E-03: Chi 50k, Minh, hides outcome box and saves shared expense', async ({ browser }, testInfo) => {
+    test('E-03: Chi 50k, Minh, restates the outcome in the row and saves shared expense', async ({ browser }, testInfo) => {
       const user = await setupBookUser(browser, variant, 'e03');
       try {
         const ledger = await getDirectLedger(user.page);
@@ -189,7 +190,8 @@ for (const variant of MATRIX) {
         await pickPeople(user.page, ['Minh']);
 
         await expect(user.page.getByTestId('entry-split-fold')).toBeVisible();
-        await expect(user.page.getByTestId('entry-outcome')).toHaveCount(0);
+        // The "Chia với ai?" row itself restates the outcome now.
+        await expect(user.page.getByTestId('entry-people').getByTestId('entry-outcome')).toBeVisible();
 
         await Promise.all([
           user.page.waitForResponse(
@@ -224,11 +226,11 @@ for (const variant of MATRIX) {
         const ledger = await getDirectLedger(user.page);
         const minhPid = await addLedgerPerson(user.page, 'Minh');
 
-        await openEntry(user.page, 'loan-debt');
+        await openEntry(user.page, 'expense');
         await typeAmount(user.page, variant, '50000');
-        await pickPeople(user.page, ['Minh']);
+        await pickPeople(user.page, ['Minh'], { lend: true });
 
-        // Taps after amount (phone): (1) key-done, (2) Minh, (3) entry-save-btn -> 3 taps.
+        // Taps after amount (phone): (1) key-done, (2) open the people sheet, (3) Minh, (4) the switch, (5) Done, (6) entry-save-btn.
         await Promise.all([
           user.page.waitForResponse(
             (res) =>
@@ -256,7 +258,8 @@ for (const variant of MATRIX) {
         await user.page.goto('/transactions');
         const txRow = user.page.getByTestId(`tx-row-g-${exp.id}`);
         await expect(txRow).toBeVisible();
-        await expect(txRow).toContainText('Cho vay');
+        // The required note names the row; the loan itself is checked through the link above.
+        await expect(txRow).toContainText('E2E');
 
         await saveShot(user.page, testInfo, 'E-04', variant);
       } finally {
@@ -264,18 +267,18 @@ for (const variant of MATRIX) {
       }
     });
 
-    test('E-05: Vay/Nợ, borrowed 50k from Minh', async ({ browser }, testInfo) => {
+    test('E-05: Thu + Minh lent it, borrowed 50k from Minh', async ({ browser }, testInfo) => {
       const user = await setupBookUser(browser, variant, 'e05');
       try {
         const ledger = await getDirectLedger(user.page);
         const minhPid = await addLedgerPerson(user.page, 'Minh');
 
-        await openEntry(user.page, 'loan-debt');
+        // Borrowing is Thu with "Ai cho bạn vay?" now (the Vay/Nợ tab is folded into Chia với ai?).
+        await openEntry(user.page, 'income');
         await typeAmount(user.page, variant, '50000');
         await pickPeople(user.page, ['Minh']);
-        await user.page.getByTestId('entry-flip').click();
 
-        // Taps after amount (phone): (1) key-done, (2) Minh, (3) flip, (4) entry-save-btn -> 4 taps.
+        // Taps after amount (phone): (1) key-done, (2) Minh, (3) note, (4) entry-save-btn.
         await Promise.all([
           user.page.waitForResponse(
             (res) =>
@@ -312,9 +315,9 @@ for (const variant of MATRIX) {
         const minhPid = await addLedgerPerson(user.page, 'Minh');
         const lanPid = await addLedgerPerson(user.page, 'Lan');
 
-        await openEntry(user.page, 'loan-debt');
+        await openEntry(user.page, 'expense');
         await typeAmount(user.page, variant, '100000');
-        await pickPeople(user.page, ['Minh', 'Lan']);
+        await pickPeople(user.page, ['Minh', 'Lan'], { lend: true });
 
         await expect(user.page.getByTestId('entry-outcome')).toContainText(
           variant.lang === 'vi'
@@ -565,11 +568,6 @@ for (const variant of MATRIX) {
 
         await expect(user.page.getByTestId('entry-people')).toHaveCount(0);
 
-        await user.page.getByTestId('entry-tab-loan-debt').click();
-        await user.page.getByTestId('entry-wallet-row').click();
-
-        await expect(user.page.getByTestId(`wallet-option-${user.wallets.tcb.id}`)).toBeVisible();
-        await expect(user.page.getByTestId(`wallet-option-${user.wallets.usd.id}`)).toHaveCount(0);
 
         await saveShot(user.page, testInfo, 'E-11', variant);
       } finally {
@@ -588,11 +586,11 @@ for (const variant of MATRIX) {
         });
         expect(settingsRes.ok()).toBe(true);
 
-        await openEntry(user.page, 'loan-debt');
+        await openEntry(user.page, 'expense');
         await typeAmount(user.page, variant, '50000');
-        await pickPeople(user.page, ['Minh']);
+        await pickPeople(user.page, ['Minh'], { lend: true });
 
-        // Taps after amount (phone): (1) key-done, (2) Minh, (3) entry-save-btn -> 3 taps.
+        // Taps after amount (phone): (1) key-done, (2) open the people sheet, (3) Minh, (4) the switch, (5) Done, (6) entry-save-btn.
         await Promise.all([
           user.page.waitForResponse(
             (res) =>

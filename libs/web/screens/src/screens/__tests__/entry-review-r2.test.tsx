@@ -118,117 +118,9 @@ function renderEntryPage(initialEntries: string[]) {
   );
 }
 
-// Owner approved 2026-11-21 (Part 3): Vay/Nợ is the entry page's own loan form, not the embedded group form.
-describe('Review Round 2 — R9 embedded Vay/Nợ quick-expense in EntryPage', () => {
-  it('Vay/Nợ tab shows quick-expense form under tabs with no "Thêm khoản chi" heading and no navigation away', async () => {
-    const user = userEvent.setup();
-    mockApi({
-      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
-      'GET /api/me/personal/wallets': { wallets: [vndCash] },
-      'GET /api/me/personal/categories': categoriesResp,
-      'GET /api/trips/t-led': directTripView(),
-      'GET /api/me/people/candidates': [],
-    });
-
-    renderEntryPage(['/entries/new?type=expense']);
-    await screen.findByTestId('amount-display');
-
-    await user.click(screen.getByTestId('entry-tab-loan-debt'));
-
-    // Part 3: Vay/Nợ leads with the shared keypad; the "Với ai?" chips follow once the amount is in.
-    await waitFor(() => {
-      expect(screen.getByTestId('entry-tab-loan-debt')).toHaveAttribute('aria-selected', 'true');
-    });
-    expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();
-    expect(screen.queryByTestId('quick-expense-route')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Thêm khoản chi' })).toBeNull();
-    expect(screen.getByTestId('current-location')).toHaveTextContent('/entries/new?type=loan-debt');
-  });
-
-  it('?type=loan-debt opens directly on Vay/Nợ with the embedded quick-expense form', async () => {
-    mockApi({
-      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
-      'GET /api/me/personal/wallets': { wallets: [vndCash] },
-      'GET /api/me/personal/categories': categoriesResp,
-      'GET /api/trips/t-led': directTripView(),
-      'GET /api/me/people/candidates': [],
-    });
-
-    renderEntryPage(['/entries/new?type=loan-debt']);
-    expect(await screen.findByTestId('amount-keypad')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-tab-loan-debt')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('heading', { name: 'Thêm khoản chi' })).toBeNull();
-  });
-
-  it('saving a quick expense from Vay/Nợ posts to /api/trips/:tripId/expenses and goes back with snackbar', async () => {
-    const user = userEvent.setup();
-    const { calls } = mockApi({
-      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
-      'GET /api/me/personal/wallets': { wallets: [vndCash] },
-      'GET /api/me/personal/categories': categoriesResp,
-      'GET /api/trips/t-led': directTripView(),
-      'GET /api/me/people/candidates': [],
-      'POST /api/trips/t-led/expenses': () => Response.json({ expenseId: 'exp-1' }, { status: 201 }),
-      'GET /api/me/personal/group-settings': {
-        settings: { defaultGroupCategoryId: null, countLoans: false },
-      },
-      'PUT /api/me/personal/group-links/exp-1': () =>
-        Response.json({
-          link: { walletId: 'w-vnd', categoryId: null, tagIds: [], intent: 'loan', excludeFromReports: false },
-        }),
-    });
-
-    renderEntryPage(['/trips', '/entries/new?type=loan-debt']);
-    await finishAmount(user, '50000');
-    await pickPeople(user, ['Minh']);
-
-    await openDetails(user);
-    await user.type(screen.getByTestId('entry-note-input'), 'Trà sữa');
-
-    const saveBtn = await screen.findByTestId('entry-save-btn');
-    expect(saveBtn).toBeEnabled();
-    await user.click(saveBtn);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('trips-route')).toBeInTheDocument();
-    });
-
-    const postCall = calls.find((c) => c.method === 'POST' && c.path.includes('/api/trips/t-led/expenses'));
-    expect(postCall).toBeDefined();
-    expect(postCall?.body).toMatchObject({
-      description: 'Trà sữa',
-      amount: 50000,
-    });
-    expect(
-      calls.some((c) => c.method === 'PUT' && c.path === '/api/me/personal/group-links/exp-1'),
-    ).toBe(true);
-    expect(screen.getByText('Đã lưu')).toBeInTheDocument();
-  });
-
-  it('switching back from Vay/Nợ to Chi shows the keypad again and updates ?type=expense', async () => {
-    const user = userEvent.setup();
-    mockApi({
-      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
-      'GET /api/me/personal/wallets': { wallets: [vndCash] },
-      'GET /api/me/personal/categories': categoriesResp,
-      'GET /api/trips/t-led': directTripView(),
-      'GET /api/me/people/candidates': [],
-    });
-
-    renderEntryPage(['/entries/new?type=loan-debt']);
-    await screen.findByTestId('amount-keypad');
-
-    await user.click(screen.getByTestId('entry-tab-expense'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('entry-tab-expense')).toHaveAttribute('aria-selected', 'true');
-    });
-    expect(screen.getByTestId('amount-display')).toBeInTheDocument();
-    expect(screen.getByTestId('key-done')).toBeInTheDocument();
-    expect(screen.getByTestId('current-location')).toHaveTextContent('/entries/new?type=expense');
-  });
-
-  it('AddMenu Vay/Nợ item links to /entries/new?type=loan-debt', async () => {
+// Vay/Nợ is folded into Chia với ai? on the entry page, so the AddMenu no longer offers it.
+describe('Review Round 2 — Vay/Nợ shortcut', () => {
+  it('AddMenu has no Vay/Nợ item', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': {
@@ -246,7 +138,7 @@ describe('Review Round 2 — R9 embedded Vay/Nợ quick-expense in EntryPage', (
     );
     await user.click(screen.getAllByTestId('nav-add')[0]!);
 
-    const loanDebtItem = await screen.findByTestId('add-menu-loan-debt');
-    expect(loanDebtItem).toHaveAttribute('href', '/entries/new?type=loan-debt');
+    expect(await screen.findByTestId('add-menu-expense')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-menu-loan-debt')).toBeNull();
   });
 });

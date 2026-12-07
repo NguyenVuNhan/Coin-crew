@@ -190,14 +190,15 @@ async function enterAmountAndFold(user: ReturnType<typeof userEvent.setup>, digi
 }
 
 describe('EntryPage — save button names what it saves (Task 5)', () => {
-  it('reads "Lưu" before a category is picked in touch mode', async () => {
+  // Critique F17: Save names what is missing until a category is picked.
+  it('reads "Chọn danh mục" before a category is picked in touch mode', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '120000');
 
-    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu');
+    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Chọn danh mục');
   });
 
   it('reads "Lưu 120.000₫ · Ăn uống" in touch mode when amount and category are chosen', async () => {
@@ -217,7 +218,7 @@ describe('EntryPage — save button names what it saves (Task 5)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '120000');
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
 
     expect(await screen.findByTestId('entry-save-btn')).toHaveTextContent(
       'Lưu 120.000₫ · Chuyển sang ví',

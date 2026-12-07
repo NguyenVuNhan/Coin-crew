@@ -524,7 +524,7 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
     await user.click(screen.getByTestId('entry-fold-category'));
     expect(screen.getByTestId('category-tile-buy')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('entry-tab-income')).toBeDisabled();
-    expect(screen.getByTestId('entry-tab-loan-debt')).toBeDisabled();
+    expect(screen.queryByTestId('entry-tab-loan-debt')).toBeNull();
     expect(screen.queryByTestId('entry-exclude-switch')).toBeNull();
   });
 

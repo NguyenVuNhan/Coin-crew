@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX } from 'react';
+import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import { formatMoney, type PersonView, type SplitMode } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
@@ -31,12 +31,14 @@ export interface SplitFoldProps {
   split: QuickSplit;
   amount: number | null;
   names: ReadonlyMap<string, string>;
+  /** Shown before the split-mode chip on the same line (the "Paid by" chip). */
+  leading?: ReactNode;
 }
 
 /**
  * Collapsible split-mode row for the entry page. Hidden when fewer than two people are in the split.
  */
-export function SplitFold({ split, amount, names }: SplitFoldProps): JSX.Element | null {
+export function SplitFold({ split, amount, names, leading }: SplitFoldProps): JSX.Element | null {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
 
@@ -90,7 +92,7 @@ export function SplitFold({ split, amount, names }: SplitFoldProps): JSX.Element
   }, [split.mode, split.splitParticipants, split.inputs]);
 
   if (split.splitParticipants.length < 2) {
-    return null;
+    return leading ? <div className="fsl-split-fold flex flex-wrap items-center gap-2">{leading}</div> : null;
   }
 
   function placeholderFor(personId: string): string {
@@ -123,24 +125,27 @@ export function SplitFold({ split, amount, names }: SplitFoldProps): JSX.Element
 
   return (
     <div className="fsl-split-fold flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+      {leading}
       <button
         type="button"
         data-testid="entry-split-fold"
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
-        className="min-h-11 w-full px-1 flex items-center justify-between gap-2 text-sm font-medium bg-transparent border-0 cursor-pointer"
+        className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-full border border-border bg-card text-sm font-semibold text-foreground cursor-pointer hover:bg-muted transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-w-full"
       >
-        <span className="text-primary font-semibold">{t('expenseForm.split')}</span>
-        <span className="flex items-center gap-1 text-muted-foreground">
+        <span className="font-medium text-muted-foreground shrink-0">{t('expenseForm.split')}</span>
+        <span className="flex items-center gap-1 min-w-0">
           <span>
             {t('loanDebt.splitSummaryCount', {
               mode: t(MODE_LABEL_KEY[split.mode]),
               n: split.splitParticipants.length,
             })}
           </span>
-          <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={18} />
+          <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={16} />
         </span>
       </button>
+      </div>
 
       {expanded && (
         <div className="flex flex-col gap-2">

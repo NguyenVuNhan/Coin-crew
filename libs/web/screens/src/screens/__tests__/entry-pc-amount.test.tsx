@@ -144,7 +144,7 @@ function renderEntryPage(route: string) {
 }
 
 describe('EntryPage PC (mouse-pointer) amount field', () => {
-  it('never renders amount-keypad on Chi, transfer, or Vay/Nợ and focuses the field on arrival', async () => {
+  it('never renders amount-keypad on Chi, transfer, or Thu and focuses the field on arrival', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
@@ -162,13 +162,13 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
     expect(screen.queryByTestId('amount-suggestions')).toBeNull();
 
     // Switch to transfer
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
     expect(screen.getByRole('textbox', { name: 'Số nhận được' })).toBeInTheDocument();
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
     expect(screen.queryByTestId('amount-suggestions')).toBeNull();
 
-    // Switch to Vay/Nợ (owner approved 2026-11-21, Part 3: the loan form uses the page's own amount field)
-    await user.click(screen.getByTestId('entry-tab-loan-debt'));
+    // Switch to Thu: a loan you received is a Thu with "Ai cho bạn vay?", on the page's own amount field
+    await user.click(screen.getByTestId('entry-tab-income'));
     expect(await screen.findByTestId('entry-people')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Số tiền' })).toBeInTheDocument();
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
@@ -193,7 +193,8 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
 
     await user.type(amountInput, '85{Enter}');
 
-    expect(screen.getByTestId('category-tile-transfer')).toHaveFocus();
+    // Transfer is a tab now, so Enter lands on the first category tile.
+    expect(screen.getByTestId('category-grid').querySelector('button')).toHaveFocus();
     expect(postCount).toBe(0);
     expect(screen.queryByTestId('amount-suggestions')).toBeNull();
   });
@@ -288,7 +289,7 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
     renderEntryPage('/entries/new?type=expense');
     const firstAmount = await screen.findByRole('textbox', { name: 'Số tiền' });
 
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
     await user.click(firstAmount);
     await user.type(firstAmount, '250000{Enter}');
 
@@ -296,7 +297,7 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
     expect(secondAmount).toHaveFocus();
   });
 
-  it('Vay/Nợ amount field accepts typing and its save still works', async () => {
+  it('a loan (Thu + who lent it) amount field accepts typing and its save still works', async () => {
     const user = userEvent.setup();
     const posted: unknown[] = [];
     mockApi({
@@ -318,14 +319,15 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
         }),
     });
 
-    renderEntryPage('/entries/new?type=loan-debt');
+    renderEntryPage('/entries/new?type=income');
     const amountInput = await screen.findByRole('textbox', { name: 'Số tiền' });
     expect(amountInput).toHaveFocus();
 
     await user.type(amountInput, '50000');
 
-    // Pick Minh in "Với ai?" (owner approved 2026-11-21, Part 3: chips replace the row; the note is optional)
+    // Pick Minh in "Ai cho bạn vay?"; "Cho việc gì" is required once someone is picked.
     await pickPeople(user, ['Minh']);
+    await user.type(screen.getByTestId('entry-note-input'), 'Mượn tiền');
 
     await user.click(screen.getByTestId('entry-save-btn'));
 

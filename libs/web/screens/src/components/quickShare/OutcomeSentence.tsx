@@ -12,17 +12,12 @@ export interface OutcomeSentenceProps {
   onFlip(): void;
 }
 
-/**
- * Live-announced summary of who owes whom for the active quick split, with an optional ⇄ payer flip button.
- */
-export function OutcomeSentence({
-  split,
-  kind,
-  names,
-  onFlip,
-}: OutcomeSentenceProps): JSX.Element | null {
-  const t = useT();
-
+export function formatOutcomeSentence(
+  split: QuickSplit,
+  kind: QuickSplitKind,
+  names: ReadonlyMap<string, string>,
+  t: ReturnType<typeof useT>,
+): string | null {
   if (split.chosen.size === 0 || !split.outcome) return null;
 
   const nameOf = (id: string) => names.get(id) ?? id;
@@ -66,10 +61,22 @@ export function OutcomeSentence({
     }
   }
 
-  if (parts.length === 0) return null;
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
 
-  const sentence = parts.join(' · ');
-  const hasIOwe = lines.some((line) => line.direction === 'iOwe');
+/**
+ * Live-announced summary of who owes whom for the active quick split, with an optional ⇄ payer flip button.
+ */
+export function OutcomeSentence({
+  split,
+  kind,
+  names,
+  onFlip,
+}: OutcomeSentenceProps): JSX.Element | null {
+  const t = useT();
+  const sentence = formatOutcomeSentence(split, kind, names, t);
+
+  if (!sentence) return null;
 
   return (
     <div
