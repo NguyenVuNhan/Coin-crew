@@ -213,9 +213,8 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     const walletRow = await screen.findByTestId('entry-wallet-row');
     const folded = await screen.findByTestId('entry-fold-amount');
     expect(walletRow).toHaveTextContent('Binance');
-    expect(
-      walletRow.compareDocumentPosition(folded) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // The wallet chip sits beside the folded amount line, not inside it.
+    expect(folded.contains(walletRow)).toBe(false);
     expect(folded).toHaveTextContent('120.000₫');
     expect(within(folded).queryByTestId('amount-wallet-chip')).toBeNull();
   });
@@ -361,7 +360,7 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     await tapKeypadDigits(user, '120000');
     await user.click(screen.getByTestId('key-done'));
 
-    await user.click(await screen.findByTestId('category-tile-transfer'));
+    await user.click(await screen.findByTestId('entry-tab-transfer'));
 
     const receivedBox = await screen.findByTestId('amount-received-box');
     expect(receivedBox).toHaveAttribute('aria-expanded', 'true');
@@ -374,7 +373,7 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     expect(folded.textContent).toContain('120.000₫ →');
   });
 
-  it('keeps amount folded and keypad closed when returning from Vay/Nợ to Chi (I3)', async () => {
+  it('keeps amount folded and keypad closed when returning from Thu to Chi (I3)', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
@@ -391,8 +390,8 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
     await user.click(screen.getByTestId('key-done'));
     await screen.findByTestId('entry-fold-amount');
 
-    // Owner approved 2026-11-21 (Part 3): Vay/Nợ shares the page's form, so the amount stays folded there too.
-    await user.click(screen.getByTestId('entry-tab-loan-debt'));
+    // The amount stays folded across tab switches (Vay/Nợ is folded into Chia với ai? now, so Thu stands in).
+    await user.click(screen.getByTestId('entry-tab-income'));
     expect(await screen.findByTestId('entry-fold-amount')).toHaveTextContent('120.000₫');
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
 

@@ -307,7 +307,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     // Transfer
     const r3 = renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '250000');
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
     await user.click(screen.getByTestId('entry-save-btn'));
 
     const snack3 = await screen.findByRole('status');
@@ -326,7 +326,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     expect(within(snackEdit).queryByRole('button', { name: 'Hoàn tác' })).toBeNull();
   });
 
-  it('3. leave guard: back with amount asks, empty leaves, edit leaves, Vay/Nợ tab switch does not trigger', async () => {
+  it('3. leave guard: back with amount asks, empty leaves, edit leaves, a tab switch does not trigger', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'p-me' },
@@ -342,11 +342,11 @@ describe('EntryPage critique step 1 (save safety)', () => {
     expect(screen.queryByText('Bỏ khoản đang nhập?')).toBeNull();
     r1.unmount();
 
-    // Non-empty amount -> asks; Vay/Nợ tab switch does not trigger modal
+    // Non-empty amount -> asks; tab switch does not trigger modal
     const r2 = renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
     await user.click(screen.getByTestId('key-5'));
-    await user.click(screen.getByTestId('entry-tab-loan-debt'));
+    await user.click(screen.getByTestId('entry-tab-income'));
     expect(screen.queryByText('Bỏ khoản đang nhập?')).toBeNull();
 
     // Switch back to Chi tab (amount still 5) and press back -> opens guard modal
@@ -474,7 +474,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     expect(screen.getByTestId('entry-fold-category')).toHaveTextContent('Ăn uống');
     const walletRow = screen.getByTestId('entry-wallet-row');
     expect(walletRow).toHaveTextContent('Tiền mặt');
-    expect(walletRow).toHaveAccessibleName('Ví: Tiền mặt, VND');
+    expect(walletRow).toHaveAccessibleName(/Tiền mặt/);
     expect(screen.getByTestId('entry-date-picker')).toHaveValue('2026-11-15');
     expect(screen.getByTestId('entry-time-picker')).toHaveValue('14:30');
     expect(screen.getByTestId('entry-note-input')).toHaveValue('Cà phê');

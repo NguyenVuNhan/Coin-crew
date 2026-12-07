@@ -222,19 +222,18 @@ describe('EntryPage — category folding on phones (Task 3)', () => {
     expect(screen.getByTestId('category-tile-cat-food')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('folds transfer tile into "Chuyển sang ví" with wallet rows visible under it', async () => {
+  it('the Transfer tab has no category step and shows both wallet rows', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user);
 
-    await user.click(screen.getByTestId('category-tile-transfer'));
+    await user.click(screen.getByTestId('entry-tab-transfer'));
 
     expect(screen.queryByTestId('category-grid')).toBeNull();
-    const folded = await screen.findByTestId('entry-fold-category');
-    expect(folded).toHaveTextContent('Chuyển sang ví');
-    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('entry-fold-category')).toBeNull();
+    expect(await screen.findByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
   });
 
@@ -254,7 +253,7 @@ describe('EntryPage — category folding on phones (Task 3)', () => {
     expect(screen.getByTestId('entry-quantity')).toBeInTheDocument();
   });
 
-  it('handles tab switch from expense to income and loan-debt cleanly', async () => {
+  it('handles tab switch from expense to income cleanly (Vay/Nợ is no longer a tab)', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
@@ -272,15 +271,6 @@ describe('EntryPage — category folding on phones (Task 3)', () => {
     const grid = screen.getByTestId('category-grid');
     expect(within(grid).queryByRole('button', { pressed: true })).toBeNull();
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();
-
-    // Owner approved 2026-11-21 (Part 3): Vay/Nợ shares the page's form. The amount stays folded, there is no
-    // category on a loan, and the details line is there.
-    await user.click(screen.getByTestId('entry-tab-loan-debt'));
-    expect(await screen.findByTestId('entry-fold-amount')).toHaveTextContent('120.000₫');
-    expect(screen.queryByTestId('entry-fold-category')).toBeNull();
-    expect(screen.queryByTestId('category-grid')).toBeNull();
-    // #140: payer and date are always shown on Vay/Nợ, in the shared details card.
-    expect(screen.getByTestId('shared-details-card')).toBeInTheDocument();
   });
 
   it('keeps category grid open with error state when saving expense with no category', async () => {
@@ -320,21 +310,22 @@ describe('EntryPage — category folding on phones (Task 3)', () => {
     expect(screen.getByTestId('entry-fold-details')).toBeInTheDocument();
   });
 
-  it('keeps the transfer choice folded when reopening amount and pressing Xong', async () => {
+  it('stays on Transfer with no category step when reopening amount and pressing Xong', async () => {
     const user = userEvent.setup();
     mockEntryApi();
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '50000');
 
-    await user.click(screen.getByTestId('category-tile-transfer'));
-    expect(await screen.findByTestId('entry-fold-category')).toHaveTextContent('Chuyển sang ví');
+    await user.click(screen.getByTestId('entry-tab-transfer'));
+    expect(screen.queryByTestId('entry-fold-category')).toBeNull();
 
     await user.click(screen.getByTestId('entry-fold-amount'));
     await screen.findByTestId('amount-keypad');
     await user.click(screen.getByTestId('key-done'));
 
-    expect(await screen.findByTestId('entry-fold-category')).toHaveTextContent('Chuyển sang ví');
+    expect(await screen.findByTestId('entry-tab-transfer')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('entry-fold-category')).toBeNull();
     expect(screen.queryByTestId('category-grid')).toBeNull();
     expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
   });

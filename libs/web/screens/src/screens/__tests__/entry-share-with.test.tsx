@@ -245,6 +245,8 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     await finishAmount(user, '50000');
     await user.click(await screen.findByTestId('category-tile-cat-food'));
     await pickPeople(user, ['Minh']);
+    // "Cho việc gì" is required once someone is picked.
+    await user.type(screen.getByTestId('entry-note-input'), 'Ăn trưa');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -263,7 +265,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     expect(putIdx).toBeGreaterThan(postIdx);
 
     expect(calls[postIdx]?.body).toMatchObject({
-      description: 'Ăn uống',
+      description: 'Ăn trưa',
       amount: 50_000,
       payerId: 'p-me',
       mode: 'equal',
@@ -279,7 +281,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     });
   });
 
-  it('(c) Chi with people hides the "Phần bạn …" outcome sentence box', async () => {
+  it('(c) Chi with people restates the outcome in the Chia với ai? row', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());
 
@@ -289,7 +291,8 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     await pickPeople(user, ['Minh']);
 
     expect(screen.getByTestId('entry-split-fold')).toBeInTheDocument();
-    expect(screen.queryByTestId('entry-outcome')).toBeNull();
+    // The "Chia với ai?" row itself restates the outcome now; there is no separate sentence box.
+    expect(within(screen.getByTestId('entry-people')).getByTestId('entry-outcome')).toHaveTextContent('Minh');
   });
 
   it('(d) link PUT 500 shows alert; "Thử lại" PUTs again with exactly one POST to expenses', async () => {
@@ -324,6 +327,8 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     await finishAmount(user, '50000');
     await user.click(await screen.findByTestId('category-tile-cat-food'));
     await pickPeople(user, ['Minh']);
+    // "Cho việc gì" is required once someone is picked.
+    await user.type(screen.getByTestId('entry-note-input'), 'Ăn trưa');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     const alert = await screen.findByRole('alert');
@@ -556,8 +561,8 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     expect(await screen.findByTestId('entry-fold-amount')).toHaveTextContent('80.000₫');
     expect(screen.getByTestId('entry-note-input')).toHaveValue('Bún chả trưa');
     expect(screen.getByTestId('entry-people')).toHaveTextContent('Chia cho 2 người');
-    expect(screen.getByTestId('entry-people')).toHaveTextContent('Bạn, Minh');
-    expect(screen.queryByTestId('entry-outcome')).toBeNull();
+    // The row restates who owes what instead of listing names.
+    expect(screen.getByTestId('entry-outcome')).toHaveTextContent('Minh');
 
     // Edit note and save
     await user.clear(screen.getByTestId('entry-note-input'));
@@ -681,7 +686,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     });
 
     const peopleSection = await screen.findByTestId('entry-people');
-    expect(peopleSection).toHaveTextContent('Bạn, Minh');
+    expect(peopleSection).toHaveTextContent('Minh');
 
     await user.click(within(peopleSection).getAllByRole('button')[0]!);
     await user.click(await screen.findByRole('button', { name: 'Bỏ chọn hết' }));
@@ -720,7 +725,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     ).toBe(false);
   });
 
-  it('(i) editing a direct loan inside Sổ chi tiêu (/entries/:id/edit?group=1) opens on Vay/Nợ with the loan split and PATCHes on save', async () => {
+  it('(i) editing a direct loan inside Sổ chi tiêu (/entries/:id/edit?group=1) opens on Chi as a loan (me left out) and PATCHes on save', async () => {
     const user = userEvent.setup();
     const viewWithLoan: TripView = {
       ...directTripView(),
@@ -798,15 +803,13 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     });
 
     expect(await screen.findByTestId('entry-fold-amount')).toHaveTextContent('50.000₫');
-    expect(screen.getByTestId('entry-tab-loan-debt')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('entry-people')).toHaveTextContent('Với ai?');
-    expect(screen.getByTestId('entry-people')).toHaveTextContent('Chia cho 1 người');
-    expect(screen.getByTestId('entry-people')).toHaveTextContent('Minh');
+    // A lent loan opens on Chi with "Tôi cũng chia phần" off, so the row reads as lent.
+    expect(screen.getByTestId('entry-tab-expense')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('entry-tab-loan-debt')).toBeNull();
+    expect(screen.getByTestId('entry-people')).toHaveTextContent('Chia với ai?');
     expect(screen.getByTestId('entry-outcome')).toHaveTextContent('Minh nợ bạn 50.000₫');
+    expect(screen.getByTestId('entry-people')).toHaveTextContent('Cho vay · không tính vào chi tiêu');
 
-    // Flip to borrowed and save
-    await user.click(screen.getByTestId('entry-flip'));
-    expect(screen.getByTestId('entry-outcome')).toHaveTextContent('Bạn nợ Minh 50.000₫');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -822,8 +825,8 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     );
     expect(patchCall?.body).toMatchObject({
       amount: 50_000,
-      payerId: 'p-minh',
-      entries: [{ participantId: 'p-me', value: 1 }],
+      payerId: 'p-me',
+      entries: [{ participantId: 'p-minh', value: 1 }],
     });
   });
 });

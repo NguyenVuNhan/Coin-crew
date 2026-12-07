@@ -12,8 +12,6 @@ export interface CategoryPickerProps {
   recentIds: string[];
   value: string | null;
   onChange(categoryId: string): void;
-  transferSelected?: boolean;
-  onSelectTransfer?: () => void;
   tradeSelected?: boolean;
   onTradeSelect?: () => void;
   showTrade?: boolean;
@@ -42,6 +40,7 @@ function tagTappedTile(button: HTMLButtonElement | null): void {
 }
 
 import { categoryIconName } from './categoryIcon';
+import { categoryLabel } from '../lib/categoryLabel';
 
 export function CategoryPicker({
   type,
@@ -49,8 +48,6 @@ export function CategoryPicker({
   recentIds,
   value,
   onChange,
-  transferSelected = false,
-  onSelectTransfer,
   tradeSelected = false,
   onTradeSelect,
   showTrade = false,
@@ -78,7 +75,12 @@ export function CategoryPicker({
     [categories, type, wallet],
   );
 
-  const maxTiles = showTrade && onTradeSelect ? 5 : 6;
+  const maxTiles = showTrade && onTradeSelect ? 6 : 7;
+
+  const categoriesById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  );
 
   const tiles = useMemo(() => {
     const byId = new Map(visible.map((c) => [c.id, c]));
@@ -113,8 +115,22 @@ export function CategoryPicker({
       }
     }
 
-    return picked;
-  }, [visible, recentIds, value, categories, type, maxTiles]);
+    const firstRowCount = showTrade && onTradeSelect ? 3 : 4;
+    const firstRow = picked.slice(0, firstRowCount);
+    for (let i = 0; i < firstRow.length; i++) {
+      const item = firstRow[i]!;
+      if (item.parentId === null) continue;
+      const parentIdx = firstRow.findIndex((c) => c.id === item.parentId);
+      if (parentIdx > i) {
+        const [parent] = firstRow.splice(parentIdx, 1);
+        firstRow.splice(i, 0, parent!);
+      }
+    }
+
+    return [...firstRow, ...picked.slice(firstRowCount)];
+  }, [visible, recentIds, value, categories, type, maxTiles, showTrade, onTradeSelect]);
+
+  const tileIds = useMemo(() => new Set(tiles.map((c) => c.id)), [tiles]);
 
   const tree = useMemo(() => {
     const parents = visible
@@ -144,13 +160,15 @@ export function CategoryPicker({
 
   const tileStyle = (index: number): CSSProperties | undefined =>
     transitionEnabled ? ({ '--i': index } as CSSProperties) : undefined;
-  const tradeIndex = onSelectTransfer ? 1 : 0;
-  const catOffset = tradeIndex + (showTrade && onTradeSelect ? 1 : 0);
+  const tradeIndex = 0;
+  const catOffset = showTrade && onTradeSelect ? 1 : 0;
 
   return (
     <div data-testid="category-picker" className="fsl-category-picker">
       <div
         ref={gridRef}
+        role="group"
+        aria-label={t('personalEntry.categoryLine')}
         data-testid="category-grid"
         style={transitionEnabled ? { viewTransitionName: 'entry-tiles' } : undefined}
         className={cn(
@@ -159,44 +177,6 @@ export function CategoryPicker({
           highlightError && 'ring-2 ring-danger transition-shadow duration-150 motion-reduce:transition-none',
         )}
       >
-        {onSelectTransfer && (
-          <button
-            key="transfer"
-            type="button"
-            data-testid="category-tile-transfer"
-            aria-pressed={transferSelected}
-            aria-disabled={disableNonTrade || undefined}
-            disabled={disableNonTrade}
-            style={tileStyle(0)}
-            onClick={
-              disableNonTrade
-                ? undefined
-                : (e) => {
-                    if (transitionEnabled) tagTappedTile(e.currentTarget);
-                    onSelectTransfer();
-                  }
-            }
-            className={cn(
-              'min-h-11 flex flex-col items-center gap-1 p-1 rounded-2xl text-center cursor-pointer bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              transitionEnabled && 'entry-tile',
-              disableNonTrade && 'opacity-50 cursor-not-allowed',
-            )}
-          >
-            <span
-              className={cn(
-                'size-11 rounded-2xl bg-secondary text-secondary-foreground flex items-center justify-center transition-shadow',
-                transferSelected && 'ring-2 ring-primary',
-              )}
-            >
-              <Icon name="swap" size={20} />
-            </span>
-            <span className="text-sm font-medium text-foreground leading-tight line-clamp-2 break-words w-full">
-              {type === 'expense'
-                ? t('personalEntry.transferToWallet')
-                : t('personalEntry.transferFromWallet')}
-            </span>
-          </button>
-        )}
         {showTrade && onTradeSelect && (
           <button
             key="trade"
@@ -229,9 +209,11 @@ export function CategoryPicker({
           </button>
         )}
         {tiles.map((cat, idx) => {
-          const selected = !transferSelected && !tradeSelected && value === cat.id;
+          const selected = !tradeSelected && value === cat.id;
           const isGuess = selected && guessedId === cat.id;
           const isMarked = Boolean(markedIds?.has(cat.id));
+          const parent = cat.parentId !== null ? categoriesById.get(cat.parentId) : undefined;
+          const parentHint = parent && !tileIds.has(parent.id) ? categoryLabel(parent, t) : null;
           return (
             <button
               key={cat.id}
@@ -273,13 +255,17 @@ export function CategoryPicker({
                 )}
               </span>
               <span className="text-sm font-medium text-foreground leading-tight line-clamp-2 break-words w-full">
-                {cat.name}
+                {categoryLabel(cat, t)}
               </span>
-              {isMarked && markedLabel && (
+              {isMarked && markedLabel ? (
                 <span className="text-xs text-muted-foreground leading-tight w-full truncate">
                   {markedLabel}
                 </span>
-              )}
+              ) : parentHint ? (
+                <span className="text-xs text-muted-foreground leading-tight w-full truncate">
+                  {parentHint}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -327,6 +313,7 @@ export function CategoryPicker({
                 <button
                   type="button"
                   data-testid={`category-option-${parent.id}`}
+                  aria-pressed={parentSelected}
                   onClick={() => handleSelect(parent.id)}
                   className={cn(
                     'min-h-11 flex items-center gap-3 px-2 py-2 text-left text-base font-medium text-foreground hover:bg-muted rounded-xl cursor-pointer bg-transparent border-0',
@@ -337,7 +324,7 @@ export function CategoryPicker({
                     <Icon name={categoryIconName(parent.icon, type)} size={18} />
                   </span>
                   <span className="flex-1 min-w-0 flex flex-col">
-                    <span className="truncate">{parent.name}</span>
+                    <span className="truncate">{categoryLabel(parent, t)}</span>
                     {markedIds?.has(parent.id) && markedLabel && (
                       <span className="text-xs font-normal text-muted-foreground">
                         {markedLabel}
@@ -353,6 +340,7 @@ export function CategoryPicker({
                       key={sub.id}
                       type="button"
                       data-testid={`category-option-${sub.id}`}
+                      aria-pressed={subSelected}
                       onClick={() => handleSelect(sub.id)}
                       className={cn(
                         'min-h-11 flex items-center gap-3 pl-10 pr-2 py-2 text-left text-base text-foreground hover:bg-muted rounded-xl cursor-pointer bg-transparent border-0',
@@ -363,7 +351,7 @@ export function CategoryPicker({
                         <Icon name={categoryIconName(sub.icon, type)} size={16} />
                       </span>
                       <span className="flex-1 min-w-0 flex flex-col">
-                        <span className="truncate">{sub.name}</span>
+                        <span className="truncate">{categoryLabel(sub, t)}</span>
                         {markedIds?.has(sub.id) && markedLabel && (
                           <span className="text-xs font-normal text-muted-foreground">
                             {markedLabel}
@@ -384,6 +372,7 @@ export function CategoryPicker({
                 key={sub.id}
                 type="button"
                 data-testid={`category-option-${sub.id}`}
+                aria-pressed={subSelected}
                 onClick={() => handleSelect(sub.id)}
                 className={cn(
                   'min-h-11 flex items-center gap-3 px-2 py-2 text-left text-base text-foreground hover:bg-muted rounded-xl cursor-pointer bg-transparent border-0',
@@ -394,7 +383,7 @@ export function CategoryPicker({
                   <Icon name={categoryIconName(sub.icon, type)} size={16} />
                 </span>
                 <span className="flex-1 min-w-0 flex flex-col">
-                  <span className="truncate">{sub.name}</span>
+                  <span className="truncate">{categoryLabel(sub, t)}</span>
                   {markedIds?.has(sub.id) && markedLabel && (
                     <span className="text-xs font-normal text-muted-foreground">
                       {markedLabel}

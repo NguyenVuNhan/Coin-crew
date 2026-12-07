@@ -429,6 +429,7 @@ export const vi: Record<MessageKey, string> = {
   'splitBetween.none': 'Chưa chọn ai',
   'splitBetween.change': 'Đổi',
   'splitBetween.you': 'Bạn',
+  'splitBetween.andMore': 'và {n} người khác',
   'splitBetween.aria': '{label}. {names}. Đổi',
   'splitSheet.title': 'Chia cho',
   'splitSheet.count': '{n}/{total} người',
@@ -1385,7 +1386,6 @@ export const vi: Record<MessageKey, string> = {
   'walletForm.lockedHint': 'Không thể đổi loại ví và tiền tệ khi đã có giao dịch.', // REVIEW
   'addMenu.expense': 'Khoản chi', // REVIEW
   'addMenu.income': 'Khoản thu', // REVIEW
-  'addMenu.loanDebt': 'Vay/Nợ', // REVIEW
   'addMenu.transfer': 'Chuyển tiền', // REVIEW
   'addMenu.withPeople': 'Với người khác', // REVIEW
   'personalEntry.newTitle': 'Thêm giao dịch', // REVIEW
@@ -1395,6 +1395,8 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.income': 'Thu', // REVIEW
   'personalEntry.loanDebt': 'Vay/Nợ', // REVIEW
   'personalEntry.transfer': 'Chuyển tiền', // REVIEW
+  'personalEntry.transferTab': 'Chuyển',
+  'personalEntry.recentCategories': 'Gần đây',
   'personalEntry.transferToWallet': 'Chuyển sang ví', // REVIEW
   'personalEntry.transferFromWallet': 'Nhận từ ví', // REVIEW
   'personalEntry.wallet': 'Ví', // REVIEW
@@ -1408,13 +1410,13 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.notePlaceholder': 'Thêm ghi chú', // REVIEW
   'personalEntry.noNote': 'Không ghi chú', // REVIEW
   'personalEntry.addDetails': 'Thêm chi tiết', // REVIEW
-  'personalEntry.moreDetails': 'Thêm chi tiết', // REVIEW
   'personalEntry.time': 'Giờ', // REVIEW
   'personalEntry.tags': 'Thẻ', // REVIEW
   'personalEntry.tagsPlaceholder': 'Thêm thẻ...', // REVIEW
   'personalEntry.removeTag': 'Xóa thẻ {name}', // REVIEW
   'personalEntry.excludeFromReports': 'Không tính vào báo cáo', // REVIEW
-  'personalEntry.moreCategories': 'Khác', // REVIEW
+  'personalEntry.excludeFromReportsHint': 'Ngân sách cũng bỏ qua khoản này',
+  'personalEntry.moreCategories': 'Tất cả',
   'personalEntry.pickCategory': 'Tất cả danh mục', // REVIEW
   'personalEntry.pickCategoryError': 'Hãy chọn một danh mục.', // REVIEW
   'personalEntry.categoryPromptExpense': 'Chi cho việc gì?', // REVIEW
@@ -1468,6 +1470,17 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.chooseAsset': 'Chọn tài sản', // REVIEW
   'personalEntry.enterQuantity': 'Nhập số lượng', // REVIEW
   'personalEntry.fixQuantity': 'Sửa số lượng để lưu', // REVIEW
+  'personalEntry.newExpenseTitle': 'Khoản chi mới',
+  'personalEntry.newIncomeTitle': 'Khoản thu mới',
+  'personalEntry.newTransferTitle': 'Chuyển tiền mới',
+  'personalEntry.tagsEmpty': 'Thêm thẻ',
+  'personalEntry.chooseCategory': 'Chọn danh mục',
+  'personalEntry.draftBannerTitle': 'Tiếp tục khoản đang nhập dở?',
+  'personalEntry.draftContinue': 'Tiếp tục',
+  'personalEntry.draftStartOver': 'Nhập mới',
+  'personalEntry.addAnother': 'Thêm khoản nữa',
+  'personalEntry.savedWithOutcome': 'Đã lưu · {outcome}',
+  'personalEntry.amountInvalid': 'Kiểm tra lại số tiền',
   'transactions.title': 'Giao dịch', // REVIEW
   'transactions.recentTitle': 'Giao dịch gần đây', // REVIEW
   'transactions.allLink': 'Tất cả', // REVIEW
@@ -1732,7 +1745,43 @@ export const vi: Record<MessageKey, string> = {
   'wallet.balanceLabel': 'Số dư', // REVIEW
   'wallet.totalInclAssets': 'Tổng gồm tài sản', // REVIEW
   'entry.shareWith': 'Chia với ai? (không bắt buộc)', // REVIEW
+  'entry.lentToYouBy': 'Ai cho bạn vay? (không bắt buộc)',
+  'entry.partOfThis': 'Tôi cũng chia phần',
+  'entry.partOfThisHintOn': 'Bạn trả phần của mình',
+  'entry.partOfThisHintOff': 'Tắt: họ nợ bạn toàn bộ (cho vay)',
+  'entry.lentSubline': 'Cho vay · không tính vào chi tiêu',
+  'entry.borrowedSubline': 'Đi vay',
+  'entry.loanCategoryNote': 'Khoản vay không tính vào chi tiêu',
+  'entry.whatFor': 'Cho việc gì',
+  'entry.noteRequiredPlaceholder': 'Ví dụ: Cà phê',
+  'entry.noteRequiredReason': 'Bắt buộc khi chia, để {name} biết khoản này là gì',
+  'entry.loanNoteRequiredReason': 'Để {name} biết khoản vay này là gì',
+  'entry.splitNoteThey': 'mọi người',
+  'entry.splitNoteGroup': 'cả nhóm',
+  'entry.yourGroups': 'Nhóm của bạn',
+  'entry.groupMembersWithYou': 'Ai tham gia · {n}/{total} gồm bạn',
+  'entry.groupMembers': 'Ai tham gia · {n}/{total}',
+  'entry.groupSelectAll': 'Chọn hết',
+  'entry.groupClearAll': 'Bỏ chọn hết',
+  'entry.groupSummaryEveryone': '{group} · cả nhóm ({n})',
+  'entry.groupSummaryCount': '{group} · {n}/{total}',
+  'entry.groupSummaryShared': 'Phần bạn {mine} · họ nợ bạn {owed}',
+  'entry.groupSummaryLoan': 'Họ nợ bạn toàn bộ {amount}',
+  'entry.saveGroup': 'Thêm {amount} vào {group}',
+  'entry.groupSavedPending': 'Đã gửi vào {group} chờ duyệt',
+  'entry.groupLoadingReason': 'Đang tải thành viên nhóm…',
+  'entry.groupUnavailableReason': 'Không tải được nhóm này',
+  'entry.groupLoadFailedRetry': 'Không tải được nhóm · chạm để thử lại',
+  'entry.groupPickSomeoneReason': 'Chọn ít nhất một người trong nhóm',
+  'entry.saveLent': 'Lưu · Cho {name} vay {amount}',
+  'entry.saveBorrowed': 'Lưu · Vay {name} {amount}',
   'entry.me': 'Bạn', // REVIEW
+  'entry.paidBy': 'Người trả',
+  'entry.whoPaid': 'Ai trả?',
+  'entry.partOfThisHintPaidBy': 'Bật: {name} trả nên bạn có phần',
+  'entry.saveOwe': 'Lưu · Bạn nợ {name} {amount}',
+  'entry.notFromWallet': 'Không trừ ví',
+  'entry.groupSummaryOwe': '{name} trả · phần bạn {mine}',
   'entry.flip': 'Đổi người trả', // REVIEW
   'outcome.myShare': 'Phần bạn {amount}', // REVIEW
   'outcome.owesMe': '{name} nợ bạn {amount}', // REVIEW
@@ -2748,4 +2797,54 @@ export const vi: Record<MessageKey, string> = {
   'import.previewSourceLabel': 'Nguồn', // REVIEW
   'inbox.cardProgressLabel': 'Tiến độ xem lại', // REVIEW
   'inbox.cardProgressValue': '{current} / {total}', // REVIEW
+
+  'category.food': 'Ăn uống',
+  'category.food-dining': 'Ăn ngoài',
+  'category.food-groceries': 'Đi chợ / siêu thị',
+  'category.food-liquor': 'Bia rượu',
+  'category.transport': 'Di chuyển',
+  'category.transport-bicycle': 'Xe đạp',
+  'category.transport-bus-train': 'Xe buýt / tàu',
+  'category.transport-car': 'Ô tô',
+  'category.transport-fuel': 'Xăng xe',
+  'category.transport-hotel': 'Khách sạn',
+  'category.transport-parking': 'Gửi xe',
+  'category.transport-plane': 'Máy bay',
+  'category.transport-taxi': 'Taxi / Grab',
+  'category.entertainment': 'Giải trí',
+  'category.entertainment-games': 'Trò chơi',
+  'category.entertainment-movies': 'Xem phim',
+  'category.entertainment-music': 'Âm nhạc',
+  'category.entertainment-sports': 'Thể thao',
+  'category.home': 'Nhà cửa',
+  'category.home-electronics': 'Đồ điện tử',
+  'category.home-furniture': 'Nội thất',
+  'category.home-supplies': 'Đồ gia dụng',
+  'category.home-maintenance': 'Sửa chữa',
+  'category.home-mortgage': 'Trả góp nhà',
+  'category.home-pets': 'Thú cưng',
+  'category.home-rent': 'Tiền nhà',
+  'category.home-services': 'Dịch vụ',
+  'category.life': 'Cuộc sống',
+  'category.life-childcare': 'Con cái',
+  'category.life-clothing': 'Quần áo',
+  'category.life-education': 'Học tập',
+  'category.life-gifts': 'Quà tặng',
+  'category.life-insurance': 'Bảo hiểm',
+  'category.life-medical': 'Khám chữa bệnh',
+  'category.life-taxes': 'Thuế',
+  'category.bills': 'Hóa đơn',
+  'category.bills-cleaning': 'Dọn dẹp',
+  'category.bills-electricity': 'Điện',
+  'category.bills-gas': 'Gas',
+  'category.bills-trash': 'Rác',
+  'category.bills-internet': 'Mạng / ĐT / TV',
+  'category.bills-water': 'Nước',
+  'category.general': 'Chung',
+  'category.lend': 'Cho vay',
+  'category.borrow': 'Đi vay',
+  'category.salary': 'Lương',
+  'category.bonus': 'Thưởng',
+  'category.interest': 'Lãi',
+  'category.other-income': 'Thu nhập khác',
 };

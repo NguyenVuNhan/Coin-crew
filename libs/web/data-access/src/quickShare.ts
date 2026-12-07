@@ -77,7 +77,7 @@ async function putGroupLink(
 }
 
 export function useSaveQuickShare(): {
-  save(input: QuickShareInput): Promise<{ expenseId: string }>;
+  save(input: QuickShareInput): Promise<{ expenseId: string; status?: 'approved' | 'pending' }>;
   deleteExpense(input: { tripId: string; expenseId: string }): Promise<void>;
   retryLink(): Promise<void>;
   isSaving: boolean;
@@ -93,22 +93,25 @@ export function useSaveQuickShare(): {
   } | null>(null);
 
   const save = useCallback(
-    async (input: QuickShareInput): Promise<{ expenseId: string }> => {
+    async (
+      input: QuickShareInput,
+    ): Promise<{ expenseId: string; status?: 'approved' | 'pending' }> => {
       setIsSaving(true);
       setError(null);
       pendingLinkRef.current = null;
 
       let expenseId: string;
       let linkRootId: string;
+      let status: 'approved' | 'pending' | undefined;
       try {
         const res = input.expenseId
-          ? await apiSend<{ expenseId: string; rootId?: string }>(
+          ? await apiSend<{ expenseId: string; rootId?: string; status?: 'approved' | 'pending' }>(
               `/api/trips/${encodeURIComponent(input.tripId)}/expenses/${encodeURIComponent(input.expenseId)}`,
               'PATCH',
               input.expense,
               input.tripId,
             )
-          : await apiSend<{ expenseId: string; rootId?: string }>(
+          : await apiSend<{ expenseId: string; rootId?: string; status?: 'approved' | 'pending' }>(
               `/api/trips/${encodeURIComponent(input.tripId)}/expenses`,
               'POST',
               input.expense,
@@ -116,6 +119,7 @@ export function useSaveQuickShare(): {
             );
         expenseId = res.expenseId;
         linkRootId = input.rootId ?? res.rootId ?? res.expenseId;
+        status = res.status;
       } catch (err) {
         setError(err);
         setIsSaving(false);
@@ -135,7 +139,7 @@ export function useSaveQuickShare(): {
       pendingLinkRef.current = null;
       await invalidateAfterQuickShare(queryClient, input.tripId);
       setIsSaving(false);
-      return { expenseId };
+      return status ? { expenseId, status } : { expenseId };
     },
     [queryClient],
   );

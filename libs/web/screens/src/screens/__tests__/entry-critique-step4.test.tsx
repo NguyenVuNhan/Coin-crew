@@ -120,7 +120,7 @@ const base = {
 };
 
 describe('EntryPage critique step 4 — screen reader and keyboard', () => {
-  it('amount button names: empty, typed, transfer second amount, Vay/Nợ', async () => {
+  it('amount button names: empty, typed, transfer second amount, Thu', async () => {
     mockApi({ ...base, 'GET /api/me/personal/wallets': { wallets: [vndCash] } });
     const { unmount } = renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
@@ -143,7 +143,7 @@ describe('EntryPage critique step 4 — screen reader and keyboard', () => {
       'GET /api/trips/t-led': directTripView(),
       'GET /api/me/people/candidates': [],
     });
-    renderEntryPage('/entries/new?type=loan-debt');
+    renderEntryPage('/entries/new?type=income');
     await screen.findByTestId('amount-keypad');
     expect(screen.getByTestId('amount-display')).toHaveAccessibleName('Số tiền: chưa nhập');
     fireEvent.click(screen.getByTestId('key-7'));
@@ -211,9 +211,9 @@ describe('EntryPage critique step 4 — screen reader and keyboard', () => {
     expect(screen.getByTestId('amount-display')).toHaveAccessibleName('Số tiền: 85.000₫');
     await user.keyboard('{Enter}');
 
+    // Transfer is a tab now, so the first tile is the first category.
     const tiles = screen.getByTestId('category-grid').querySelectorAll('button');
     expect(tiles[0]).toHaveFocus();
-    await user.tab();
     const food = screen.getByTestId('category-tile-cat-food');
     expect(food).toHaveFocus();
     expect(food).toHaveAccessibleName('Ăn uống');
