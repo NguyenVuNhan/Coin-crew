@@ -2477,6 +2477,65 @@ export const vi: Record<MessageKey, string> = {
   'captureConsent.changeNote': 'Đổi lại bất cứ lúc nào trong "Khóa nhập tự động". Mẫu đã gửi sẽ không được thu hồi, vì chúng không chứa thông tin nhận dạng.', // REVIEW
   'captureConsent.yes': 'Đồng ý', // REVIEW
   'captureConsent.no': 'Không, cảm ơn', // REVIEW
+  'androidSetup.title': 'Cài cho Android (MacroDroid)', // REVIEW
+  'androidSetup.intro': 'Làm lần lượt. Mỗi bước xong sẽ được đánh dấu.', // REVIEW
+  'androidSetup.done': 'Đã xong', // REVIEW
+  'androidSetup.appsTitle': 'Chọn app', // REVIEW
+  'androidSetup.appsHint': 'Đánh dấu app ngân hàng, ví mà CoinCrew sẽ đọc thông báo.', // REVIEW
+  'androidSetup.appsSummary': '{count} app: {names}', // REVIEW
+  'androidSetup.appsEdit': 'Sửa', // REVIEW
+  'androidSetup.appsDone': 'Xong', // REVIEW
+  'androidSetup.appsSaving': 'Đang lưu…', // REVIEW
+  'androidSetup.appsSaved': 'Đã lưu', // REVIEW
+  'androidSetup.consentTitle': 'Chia sẻ dữ liệu', // REVIEW
+  'androidSetup.consentHint': 'Chọn xem CoinCrew có được dùng AI và gửi mẫu đã che để đọc tốt hơn không.', // REVIEW
+  'androidSetup.consentYes': 'Bạn đã đồng ý', // REVIEW
+  'androidSetup.consentNo': 'Bạn đã chọn Không', // REVIEW
+  'androidSetup.consentUnset': 'Chưa chọn', // REVIEW
+  'androidSetup.consentChoose': 'Chọn', // REVIEW
+  'androidSetup.consentChange': 'Đổi', // REVIEW
+  'androidSetup.downloadTitle': 'Tải file cho MacroDroid', // REVIEW
+  'androidSetup.installMacroDroid': 'Cài MacroDroid từ Google Play', // REVIEW
+  'androidSetup.downloadBtn': 'Tải file CoinCrew.mdr', // REVIEW
+  'androidSetup.downloadNote': 'Khóa được tạo và điền sẵn trong file — không cần chép.', // REVIEW
+  'androidSetup.downloadNeedsApps': 'Chọn ít nhất một app trước.', // REVIEW
+  'androidSetup.downloadFailed': 'Mở CoinCrew bằng Chrome trên điện thoại Android để tải file.', // REVIEW
+  'androidSetup.downloadSaved': 'Đã tải. Mở file ở bước tiếp theo.', // REVIEW
+  'androidSetup.keyReady': 'Khóa "{name}" đã sẵn sàng.', // REVIEW
+  'androidSetup.revokeOld': 'Thu hồi khóa MacroDroid cũ', // REVIEW
+  'androidSetup.revokeOldHint': 'Bạn có {count} khóa MacroDroid. Chỉ nên giữ khóa mới nhất.', // REVIEW
+  'androidSetup.importTitle': 'Mở file trong MacroDroid', // REVIEW
+  'androidSetup.import1': 'Mở file CoinCrew.mdr vừa tải (từ thông báo tải xuống, hoặc Tệp của tôi › Tải xuống).', // REVIEW
+  'androidSetup.import2': 'MacroDroid hiện bảng "Import".', // REVIEW
+  'androidSetup.import3': 'Chọn "Select items to import", đánh dấu macro, bấm Import rồi OK.', // REVIEW
+  'androidSetup.importWarningTitle': 'Đừng bao giờ chọn "Clear Existing and Import All"', // REVIEW
+  'androidSetup.importWarningBody': 'Lựa chọn này xóa hết các macro khác của bạn. Cũng để trống ô "Clear existing data on import".', // REVIEW
+  'androidSetup.screenshotSoon': 'Ảnh minh họa sẽ được thêm', // REVIEW
+  'androidSetup.permissionsTitle': 'Cho phép đọc thông báo & tắt tiết kiệm pin', // REVIEW
+  'androidSetup.permissionsBody': 'Khi MacroDroid hỏi, hãy cho phép Truy cập thông báo và "Báo thức và lời nhắc".', // REVIEW
+  'androidSetup.batteryIntro': 'Để điện thoại không tắt MacroDroid khi chạy nền:', // REVIEW
+  'androidSetup.batterySamsung': 'Samsung: Cài đặt › Pin › Giới hạn sử dụng nền › bỏ MacroDroid khỏi "Ứng dụng ngủ" và "Ứng dụng ngủ sâu", rồi thêm vào "Ứng dụng không bao giờ ngủ".', // REVIEW
+  'androidSetup.batteryXiaomi': 'Xiaomi: Cài đặt › Ứng dụng › MacroDroid › Tiết kiệm pin › Không hạn chế, và bật Tự khởi động.', // REVIEW
+  'androidSetup.batteryOppo': 'Oppo: Cài đặt › Pin › MacroDroid › cho phép hoạt động nền và tự khởi chạy.', // REVIEW
+  'androidSetup.batteryPixel': 'Google Pixel: Cài đặt › Ứng dụng › MacroDroid › Mức sử dụng pin › Không hạn chế.', // REVIEW
+  'androidSetup.otpNote': 'Từ Android 15, mã OTP có thể bị ẩn với MacroDroid. Không sao: CoinCrew không cần mã này.', // REVIEW
+  'androidSetup.testTitle': 'Gửi thử', // REVIEW
+  'androidSetup.testBody': 'Trong MacroDroid, nhấn giữ macro "CoinCrew" › Test actions.', // REVIEW
+  'androidSetup.testStart': 'Tôi đã gửi thử', // REVIEW
+  'androidSetup.testWaiting': 'Đang chờ tin thử đến…', // REVIEW
+  'androidSetup.testOk': '✓ Đã nhận lúc {time} từ MacroDroid', // REVIEW
+  'androidSetup.testOkNote': 'Khoản thử nằm trong hộp chờ với nhãn "Thử". Bạn chỉ có thể bỏ qua nó.', // REVIEW
+  'androidSetup.testOpenInbox': 'Mở hộp chờ', // REVIEW
+  'androidSetup.testHelpTitle': 'Chưa thấy gì sau 1 phút. Kiểm tra:', // REVIEW
+  'androidSetup.testHelpMacro': 'Macro CoinCrew đang bật trong MacroDroid', // REVIEW
+  'androidSetup.testHelpAccess': 'Đã cho phép truy cập thông báo', // REVIEW
+  'androidSetup.testHelpNetwork': 'Điện thoại có mạng', // REVIEW
+  'androidSetup.testHelpBattery': 'Đã tắt tối ưu pin cho MacroDroid', // REVIEW
+  'androidSetup.testLastAt': 'Lần thử gần nhất nhận lúc {time} ngày {date}.', // REVIEW
+  'androidSetup.limitsTitle': 'Giới hạn', // REVIEW
+  'androidSetup.limitsBody': 'Nếu điện thoại mất mạng lâu hoặc hệ thống tắt MacroDroid, một số thông báo có thể bị mất. Nhập file sao kê là lưới an toàn.', // REVIEW
+  'androidSetup.limitsImport': 'Nhập bảng tính', // REVIEW
+  'androidSetup.limitsServer': 'Tin được gửi về máy chủ CoinCrew để đọc.', // REVIEW
   'inbox.androidSetupLink': 'Cài nhập tự động trên Android', // REVIEW
   'inbox.testPill': 'Thử', // REVIEW
   'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
