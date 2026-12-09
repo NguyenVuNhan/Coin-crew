@@ -1162,8 +1162,56 @@ export function buildLoanSeedSql(owners, now) {
   return out;
 }
 
+/**
+ * Pure: Android notification capture fixtures (#121) per owner: a waiting MacroDroid test arrival
+ * and an unreadable VCB message (both "needs details"), each with its raw text when the table exists.
+ */
+export function buildCaptureSeedSql(owners, now, { hasCaptureRaw = true } = {}) {
+  const VN = 7 * 3600000;
+  const today = new Date(Date.parse(now) + VN).toISOString().slice(0, 10);
+  const nowIso = new Date(Date.parse(now)).toISOString();
+  const rawExpires = new Date(Date.parse(now) + 60 * DAY).toISOString();
+  const items = [
+    { slug: 'capture-test', source: 'cc.test', test: true, rawText: 'Thử CoinCrew\nGửi thử từ MacroDroid' },
+    {
+      slug: 'capture-vcb-unknown', source: 'com.VCB', test: false,
+      rawText: 'VCB Digibank\nTai khoan 0071000123456 vua co bien dong. Mo ung dung de xem chi tiet',
+    },
+  ];
+  const out = [];
+  for (const owner of owners) {
+    const uid = owner.id;
+    const lid = (s) => `seed-${ownerTag(uid)}-${s}`;
+    for (const ci of items) {
+      const itemId = lid(ci.slug);
+      out.push(personalInsert('personal_planned_items', {
+        id: itemId, user_id: uid, kind: 'capture', ref_key: `seed:${ci.slug}`,
+        rule_id: null, due_on: today,
+        draft: JSON.stringify({
+          type: null, amount: null, currency: null, walletId: null, categoryId: null,
+          merchant: null, occurredAt: nowIso, note: null, tags: [],
+        }),
+        meta: JSON.stringify({
+          source: ci.source, templateId: null, trusted: false, explicitFields: false, notPayment: false,
+          accountLast4: null, balance: null, merchantKey: null, clue: null, needsAmount: true,
+          test: ci.test,
+          read: { amount: null, direction: null, merchant: null, occurredAt: nowIso },
+        }),
+        status: 'waiting', transaction_id: null, created_on: today, resolved_at: null,
+      }));
+      if (hasCaptureRaw) {
+        out.push(personalInsert('personal_capture_raw', {
+          item_id: itemId, user_id: uid, raw_text: ci.rawText, expires_at: rawExpires,
+        }));
+      }
+    }
+  }
+  return out;
+}
+
 // Rows that hang off seeded trips or mock users; deleted by --reset when the table exists.
 const RESET_SQL = [
+  ['personal_capture_raw', "DELETE FROM personal_capture_raw WHERE item_id LIKE 'seed-%';"],
   ['personal_planned_items', "DELETE FROM personal_planned_items WHERE id LIKE 'seed-%';"],
   ['personal_alloc_plan_loans', "DELETE FROM personal_alloc_plan_loans WHERE plan_id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_alloc_plan_day_triggers', "DELETE FROM personal_alloc_plan_day_triggers WHERE plan_id LIKE 'seed-%';"],
@@ -1270,6 +1318,8 @@ function main() {
   const hasFx = tables.has('personal_transaction_fx');
   const hasWalletOptions = tables.has('personal_wallet_options');
   const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now, { hasFx, hasWalletOptions }) : [];
+  const captureSql = tables.has('personal_planned_items') && tables.has('personal_sync_state')
+    ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
@@ -1279,6 +1329,7 @@ function main() {
     ...buildClaimSeedSql(owners, now),
     ...personalSql,
     ...loanSql,
+    ...captureSql,
   ];
 
   if (args.dryRun) {
