@@ -79,6 +79,15 @@ Personal learning (#118) stays per user and always on. Global learning only ever
 - **Android 15+:** MacroDroid warns that with "Enhanced notifications" on, OTP content may be withheld from it. That is extra protection; the server-side OTP drop (A1) still applies.
 - **Free tier:** enough for one macro (with ads).
 
+**End-to-end check (2026-12-09 20:15–20:23, same phone, tunnel build 457b23bd).**
+- **Download:** the checklist page saved `CoinCrew.mdr` (15.9 KB) to Downloads, and the key `MacroDroid · 09/12 20:20` was created. Chrome's "Open" on the download bar opens Chrome's **Downloads list**, not the file; tapping `CoinCrew.mdr` there opens MacroDroid's Import screen.
+- **Import:** "Select items to import" → tick → Import → OK added the macro **switched on**, next to the existing (disabled) "Coin Crew test" macro. The trigger lists the six ticked apps by name.
+- **Trigger icon:** MacroDroid draws the Notification Received trigger with a red warning-triangle icon. That is its normal icon, not an error; the guide should say so if users ask.
+- **Permissions:** notification access and "Alarms & reminders" were already granted on this phone, so no prompt appeared. A first-time phone has not been seen yet.
+- **Test send:** "Test actions" twice → two `POST /api/capture/items 200`, two separate `cc.test` items (not folded), the page step turned "Đã xong" with "Lần thử gần nhất nhận lúc 20:21". Each test item opens with only "Bỏ qua".
+- **Fix found:** the "Xác nhận 3 lần để CoinCrew nhớ mẫu này" hint showed over a day holding only test items; test items are now excluded from it.
+- **Not yet seen:** a real bank or wallet notification through the generated macro, the OTP drop on a real OTP, and a first-time phone's permission prompts.
+
 ## 4. Arrival in CoinCrew
 
 | # | Decision | Source |

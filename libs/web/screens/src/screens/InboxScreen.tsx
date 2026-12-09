@@ -752,7 +752,8 @@ export function InboxScreen(): JSX.Element {
         const showTrustHint =
           day.fineCount === 0 &&
           !selectMode &&
-          day.items.some((it) => Boolean(it.capture && !it.capture.meta.trusted));
+          // Test arrivals (#121) never teach a layout, so they don't earn the hint.
+          day.items.some((it) => Boolean(it.capture && !it.capture.meta.trusted && !it.capture.meta.test));
 
         return (
           <section

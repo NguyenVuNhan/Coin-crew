@@ -163,4 +163,30 @@ describe('inbox test items (meta.test)', () => {
     expect(screen.queryByTestId('inbox-panel-edit')).not.toBeInTheDocument();
     expect(screen.getByTestId('inbox-panel-dismiss')).toBeInTheDocument();
   });
+
+  it('a day holding only test items shows no "confirm 3 times" learning hint', async () => {
+    localStorage.setItem('cc.inbox.view', 'list');
+    const untrustedTest = captureItem('c-test', true);
+    untrustedTest.capture!.meta.trusted = false;
+
+    mockApi({
+      'GET /api/me/personal/inbox': {
+        days: [{ date: '2026-11-29', items: [untrustedTest], fineCount: 0 }],
+        dismissed: [],
+        notPayment: [],
+        oldestWaitingDays: 0,
+      } satisfies InboxResponse,
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet] },
+      'GET /api/me/personal/categories': { categories: [foodCategory], recentIds: [] },
+      'GET /api/me/personal/assets': { assets: [] },
+    });
+
+    renderAt(<InboxScreen />, { route: '/inbox', path: '/inbox' });
+    act(() => {
+      setLang('vi', false);
+    });
+
+    expect(await screen.findByTestId('inbox-day-2026-11-29')).toBeInTheDocument();
+    expect(screen.queryByTestId('inbox-day-trust-hint-2026-11-29')).not.toBeInTheDocument();
+  });
 });

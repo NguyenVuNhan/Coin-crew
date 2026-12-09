@@ -39,14 +39,14 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 ## 5. Import into MacroDroid
 
-- [ ] **Open the file.** Tap `CoinCrew.mdr` (Chrome download bar or Files). MacroDroid opens its Import screen: "This file contains 1 macro".
+- [ ] **Open the file.** Tap `CoinCrew.mdr` (Chrome's "Open" on the download bar shows the Downloads list first: tap the file there, or use Files). MacroDroid opens its Import screen: "This file contains 1 macro".
 - [ ] **Import safely.** Tap **"Select items to import"** → tick the CoinCrew macro → **Import** → **OK**. Leave "Clear existing data on import" **unticked**.
 
 > **Warning:** never tap **"Clear Existing and Import All"**. It wipes all your other macros.
 
 - [ ] **Permissions.** Allow **notification access** for MacroDroid and **Alarms & reminders** (needed for the retry wait).
 - [ ] **Samsung battery.** Settings › Battery › Background usage limits: remove MacroDroid from **Sleeping apps** / **Deep sleeping apps**, and set MacroDroid to **Unrestricted**.
-- [ ] **Macro is on.** The CoinCrew macro switch is on (green).
+- [ ] **Macro is on.** The CoinCrew macro switch is on. The red triangle on the "Notification Received" trigger is MacroDroid's normal icon, not an error.
 
 ---
 
