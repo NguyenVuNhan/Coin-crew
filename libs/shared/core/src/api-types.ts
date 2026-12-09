@@ -1332,6 +1332,13 @@ export interface CaptureSheetNames {
   asset: string | null;
 }
 
+export interface CaptureRead {
+  amount: number | null;
+  direction: 'out' | 'in' | null;
+  merchant: string | null;
+  occurredAt: string | null;
+}
+
 export interface CaptureMeta {
   source: string;
   templateId: string | null;
@@ -1344,6 +1351,7 @@ export interface CaptureMeta {
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
   test?: true;
+  read?: CaptureRead;
   importId?: string;
   warnings?: ImportWarning[];
   sheet?: CaptureSheetNames;

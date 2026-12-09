@@ -5,4 +5,6 @@ export * from './match';
 export * from './otp';
 export * from './mask';
 export * from './lineBody';
+export * from './correction';
+export * from './builtins';
 export * from './__fixtures__/samples';
