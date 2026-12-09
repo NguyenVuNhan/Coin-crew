@@ -11,6 +11,7 @@ import { purgeSyncDeletions } from './personal/syncPurge';
 import { purgeDeletedGroups } from './trips/purge';
 import { purgeCapture } from './capture/purge';
 import { runCaptureAi } from './capture/ai/runner';
+import { retryUndeliveredSamples } from './capture/samples';
 
 const app = createApp();
 
@@ -29,6 +30,7 @@ export default {
     }
     if (controller.cron === '45 * * * *') {
       ctx.waitUntil(runCaptureAi(env, now));
+      ctx.waitUntil(retryUndeliveredSamples(env, now));
       return;
     }
     if (controller.cron === '*/5 * * * *') {

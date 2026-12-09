@@ -16,6 +16,9 @@ export type Env = {
   /** Google Apps Script web app that appends feedback to the Sheet (docs/setup.md §4.8). */
   FEEDBACK_SHEET_WEBHOOK_URL?: string;
   FEEDBACK_SHEET_TOKEN?: string;
+  /** Google Apps Script web app that appends shared capture samples to the Sheet (docs/setup.md §4.11). */
+  CAPTURE_SAMPLES_WEBHOOK_URL?: string;
+  CAPTURE_SAMPLES_TOKEN?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   CF_API_TOKEN?: string;

@@ -1,7 +1,10 @@
+import { asc, inArray, isNull, lt } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import type { Db } from '@cc/api-db/client';
+import type { Env } from '@cc/api-db/env';
+import { getDb, type Db } from '@cc/api-db/client';
 import { captureSamples } from '@cc/api-db/schema';
-import { newId } from '@cc/api-util/ids';
+import { newId, nowIso } from '@cc/api-util/ids';
+import { safeError } from '@cc/api-util/logSafe';
 import {
   fingerprintOf,
   maskCaptureText,
@@ -9,6 +12,9 @@ import {
   skeletonOf,
   tokenizeCapture,
 } from '@cc/core';
+
+const RETRY_BATCH = 50;
+const DELIVERED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Build an idempotent insert statement for a masked, anonymous capture layout sample.
@@ -49,4 +55,65 @@ export function sampleInsertStmt(
     .onConflictDoNothing({
       target: [captureSamples.source, captureSamples.fingerprint, captureSamples.reason],
     }) as unknown as BatchItem<'sqlite'>;
+}
+
+/**
+ * Sends the samples to the Google Apps Script web app (docs/setup.md §4.11) and marks them delivered
+ * on a 2xx. Never throws: D1 keeps undelivered rows and the hourly cron tries again.
+ */
+export async function deliverSamples(env: Env, ids: string[]): Promise<void> {
+  if (!env.CAPTURE_SAMPLES_WEBHOOK_URL || ids.length === 0) return;
+  try {
+    const db = getDb(env);
+    const found = await db.select().from(captureSamples).where(inArray(captureSamples.id, ids)).all();
+    if (found.length === 0) return;
+
+    const rows = found.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      source: r.source,
+      fingerprint: r.fingerprint,
+      reason: r.reason,
+      correctedFields: r.correctedFields ? (JSON.parse(r.correctedFields) as string[]) : null,
+      maskedText: r.maskedText,
+    }));
+    const res = await fetch(env.CAPTURE_SAMPLES_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: env.CAPTURE_SAMPLES_TOKEN ?? '', rows }),
+    });
+    if (!res.ok) {
+      console.warn(`Capture sample delivery failed with status ${res.status}`);
+      return;
+    }
+    // Apps Script answers 200 even for a wrong token, so only `{ ok: true }` counts as delivered.
+    const reply = (await res.json().catch(() => null)) as { ok?: unknown } | null;
+    if (reply?.ok !== true) {
+      console.warn('Capture sample delivery refused by the Sheet script (check the token)');
+      return;
+    }
+    await db
+      .update(captureSamples)
+      .set({ deliveredAt: nowIso() })
+      .where(inArray(captureSamples.id, rows.map((r) => r.id)));
+  } catch (err) {
+    console.warn('Capture sample delivery failed', safeError(err));
+  }
+}
+
+/** Hourly: drop samples delivered over 30 days ago and re-send the oldest undelivered ones. */
+export async function retryUndeliveredSamples(env: Env, now: Date): Promise<void> {
+  const db = getDb(env);
+  await db
+    .delete(captureSamples)
+    .where(lt(captureSamples.deliveredAt, new Date(now.getTime() - DELIVERED_TTL_MS).toISOString()));
+
+  const pending = await db
+    .select({ id: captureSamples.id })
+    .from(captureSamples)
+    .where(isNull(captureSamples.deliveredAt))
+    .orderBy(asc(captureSamples.createdAt))
+    .limit(RETRY_BATCH)
+    .all();
+  await deliverSamples(env, pending.map((r) => r.id));
 }
