@@ -221,6 +221,11 @@ Open the Worker, go to **Settings → Runtime variables and secrets → Add vari
 
 If you set up the Zalo relay (2.2), `ZALO_RELAY_URL` and `ZALO_RELAY_SECRET` are added the same way.
 
+Optional, for AI reading of captured notifications (hourly, only for users who agreed to share data). `GEMINI_API_KEY` (and `GEMINI_MODEL`) is also used for this, as the first provider:
+
+- `GROQ_API_KEY` (secret): Groq key, the fallback provider when Gemini fails. Without it, only Gemini is tried.
+- `GROQ_MODEL` (plain variable): Groq model name; defaults to `llama-3.3-70b-versatile`.
+
 Click **Add variable and deploy**. The dashboard then suggests copying `APP_ORIGIN` into your Wrangler configuration; ignore it, because the address deliberately stays out of the repo. `keep_vars: true` in `wrangler.jsonc` stops later deploys from removing it, and secrets are always kept.
 
 You can set the two Google values from a terminal instead; each command asks for the value:

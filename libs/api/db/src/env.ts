@@ -24,6 +24,9 @@ export type Env = {
   DEVICE_SECRET?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  /** Groq, the second provider for capture AI reading (docs/setup.md §4.5). */
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
   /** Web Push (docs/setup.md). With no public key the push feature is off. */
   VAPID_PUBLIC_KEY?: string;
   /** base64url raw P-256 private scalar `d` (a secret). */

@@ -7,4 +7,5 @@ export * from './mask';
 export * from './lineBody';
 export * from './correction';
 export * from './builtins';
+export * from './aiResult';
 export * from './__fixtures__/samples';

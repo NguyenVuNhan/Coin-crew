@@ -10,6 +10,7 @@ import { runAllocDayTriggers } from './personal/allocationDayTrigger';
 import { purgeSyncDeletions } from './personal/syncPurge';
 import { purgeDeletedGroups } from './trips/purge';
 import { purgeCapture } from './capture/purge';
+import { runCaptureAi } from './capture/ai/runner';
 
 const app = createApp();
 
@@ -24,6 +25,10 @@ export default {
     }
     if (controller.cron === '30 * * * *') {
       ctx.waitUntil(purgeDeletedGroups(env, now));
+      return;
+    }
+    if (controller.cron === '45 * * * *') {
+      ctx.waitUntil(runCaptureAi(env, now));
       return;
     }
     if (controller.cron === '*/5 * * * *') {

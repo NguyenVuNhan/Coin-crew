@@ -1352,6 +1352,8 @@ export interface CaptureMeta {
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
   test?: true;
+  /** Filled in by the hourly AI reading (#121 §5); never makes the item trusted. */
+  ai?: true;
   read?: CaptureRead;
   importId?: string;
   warnings?: ImportWarning[];
