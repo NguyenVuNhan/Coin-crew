@@ -1291,6 +1291,14 @@ export interface CaptureItemResult {
   duplicate: boolean;
 }
 
+export interface CaptureIgnoredResult {
+  id: null;
+  duplicate: false;
+  ignored: true;
+}
+
+export type CaptureItemResponse = CaptureItemResult | CaptureIgnoredResult;
+
 export interface CaptureDraft {
   type: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
   amount: number | null;
@@ -1329,6 +1337,7 @@ export interface CaptureMeta {
   merchantKey: string | null;
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
+  test?: true;
   importId?: string;
   warnings?: ImportWarning[];
   sheet?: CaptureSheetNames;

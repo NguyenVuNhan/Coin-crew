@@ -24,9 +24,11 @@ import { newId, sha256Hex } from '@cc/api-util/ids';
 import {
   BANK_APPS,
   BANKS,
+  CAPTURE_TEST_SOURCE,
   foldVi,
   guessFromMemory,
   isLikelyDuplicate,
+  isOneTimeCode,
   merchantKey,
   normaliseCaptureText,
   parseAmountField,
@@ -35,7 +37,7 @@ import {
   vnDate,
   type CaptureDraft,
   type CaptureItemInput,
-  type CaptureItemResult,
+  type CaptureItemResponse,
   type CaptureMeta,
   type CaptureSlot,
   type CaptureTemplate,
@@ -172,7 +174,7 @@ export async function ingestCapture(
   owner: { userId: string; keyId: string },
   input: CaptureItemInput,
   now: Date,
-): Promise<CaptureItemResult> {
+): Promise<CaptureItemResponse> {
   // 1. Owner personal area must be enabled (no caching)
   const personalOn = await isPersonalAreaOn(db, owner.userId);
   if (!personalOn) {
@@ -234,12 +236,17 @@ export async function ingestCapture(
     );
   }
 
-  // 3. Normalise raw text & compute idempotency ref_key
-  const source = input.source.trim();
+  // 2b. Drop one-time codes before any item, raw, or template storage
   const rawText =
     typeof input.rawText === 'string' && input.rawText.trim().length > 0
       ? input.rawText
       : null;
+  if (rawText !== null && isOneTimeCode(rawText)) {
+    return { id: null, duplicate: false, ignored: true };
+  }
+
+  // 3. Normalise raw text & compute idempotency ref_key
+  const source = input.source.trim();
   const normalisedText = rawText !== null ? normaliseCaptureText(null, rawText) : null;
 
   const explicitOccurred =
@@ -734,6 +741,7 @@ export async function ingestCapture(
     merchantKey: mKey,
     clue: memGuess?.clue ?? null,
     needsAmount,
+    ...(source === CAPTURE_TEST_SOURCE ? { test: true as const } : {}),
   };
 
   const itemId = newId();
