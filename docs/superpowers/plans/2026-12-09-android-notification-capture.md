@@ -252,7 +252,7 @@
 ### Task 8: MacroDroid file builder (BLOCKED until the owner's phone export arrives)
 
 **Files:**
-- Create: `libs/shared/core/src/capture/macro.ts`, `libs/shared/core/src/capture/__fixtures__/owner-export.macro` (the owner's export, with the key redacted), `.../__fixtures__/golden.macro`
+- Create: `libs/shared/core/src/capture/macro.ts`, `.../__fixtures__/golden.mdr` (owner export already committed: `__fixtures__/owner-export.macro`). **Spec §3 "Phone findings" overrides this task where they differ: the download is a minimal `.mdr`, the If is inverted, `m_ignoreOngoing: true`, and the endpoint rejects unfilled `{…}` package lines.**
 - Modify: `libs/shared/core/src/capture/lineBody.ts` (time format per the export), `apps/api/src/capture/consent.ts` (validate apps against the list), spec §3 (record the answers)
 - Test: `libs/shared/core/src/capture/__tests__/macro.test.ts`
 
