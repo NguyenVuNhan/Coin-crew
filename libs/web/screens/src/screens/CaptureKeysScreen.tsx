@@ -190,7 +190,7 @@ export function CaptureKeysScreen(): JSX.Element {
             </span>
             <span className="flex flex-col min-w-0 flex-1">
               <span className="text-base font-semibold truncate">{t('captureKeys.androidRow')}</span>
-              <span className="text-sm text-muted-foreground truncate">
+              <span className="text-sm text-muted-foreground text-pretty">
                 {t('captureKeys.androidRowHint')}
               </span>
             </span>

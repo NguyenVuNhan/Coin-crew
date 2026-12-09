@@ -1,6 +1,8 @@
 import type { JSX } from 'react';
 import {
+  ANDROID_CAPTURE_APPS,
   BANKS,
+  CAPTURE_TEST_SOURCE,
   formatMoney,
   vnDate,
   type AssetView,
@@ -47,8 +49,11 @@ export function formatInboxSource(
   recurringLabel: string,
   tags?: readonly string[] | null,
   sheetLabel = 'Sheet',
+  testLabel = 'MacroDroid · thử',
 ): string {
   if (!source) return recurringLabel;
+  const pkg = source.startsWith('android:') ? source.slice('android:'.length) : source;
+  if (pkg === CAPTURE_TEST_SOURCE) return testLabel;
   switch (source) {
     case 'apple_pay':
       return 'Apple Pay';
@@ -59,8 +64,21 @@ export function formatInboxSource(
     case 'shortcut':
       return 'Shortcut';
     default:
-      return source.startsWith('android:') ? androidSourceLabel(source.slice('android:'.length)) : source;
+      return source.startsWith('android:') ? androidSourceLabel(pkg) : source;
   }
+}
+
+/** Like formatInboxSource, but Android packages show their app name ("com.VCB" → "VCB Digibank"). */
+export function formatInboxAppSource(
+  source: string | null | undefined,
+  recurringLabel: string,
+  tags?: readonly string[] | null,
+  sheetLabel = 'Sheet',
+  testLabel = 'MacroDroid · thử',
+): string {
+  const pkg = source?.startsWith('android:') ? source.slice('android:'.length) : source;
+  const app = pkg ? ANDROID_CAPTURE_APPS.find((a) => a.pkg === pkg) : undefined;
+  return app ? app.name : formatInboxSource(source, recurringLabel, tags, sheetLabel, testLabel);
 }
 
 export function itemAgeDays(item: InboxItemView, todayYmd: string): number {
@@ -153,11 +171,12 @@ export function InboxRow({
     const isTrade = capture.draft.type === 'buy' || capture.draft.type === 'sell';
     isIncome = capture.draft.type === 'income' || capture.draft.type === 'sell';
     const time = formatInboxVnTime(capture.draft.occurredAt);
-    const src = formatInboxSource(
+    const src = formatInboxAppSource(
       capture.meta.source,
       t('inbox.sourceRecurring'),
       capture.draft.tags,
       t('import.source.sheet'),
+      t('inbox.sourceTest'),
     );
     amount = capture.draft.amount;
     currency = (capture.draft.currency ?? wallet?.currency ?? 'VND') as CurrencyCode;
@@ -212,15 +231,16 @@ export function InboxRow({
       ((walletCurrency && capture.draft.currency !== walletCurrency) ||
         (!walletCurrency && capture.draft.currency !== 'VND')),
   );
+  const isTest = Boolean(capture?.meta.test);
   const needsAmount = Boolean(
-    capture && (capture.meta.needsAmount || capture.draft.amount === null),
+    capture && !isTest && (capture.meta.needsAmount || capture.draft.amount === null),
   );
   const isUnfamiliar = Boolean(
-    capture && !capture.meta.trusted && !capture.meta.explicitFields,
+    capture && !isTest && !capture.meta.trusted && !capture.meta.explicitFields,
   );
   const flags = capture?.flags ?? [];
   const ageDays = itemAgeDays(item, todayYmd ?? vnDate(new Date()));
-  const hasWarningState = flags.length > 0 || isForeign || needsAmount;
+  const hasWarningState = !isTest && (flags.length > 0 || isForeign || needsAmount);
 
   const quickConfirmable = canQuickConfirm(item, walletsById);
   const actions: RowAction[] = selectMode
@@ -255,7 +275,6 @@ export function InboxRow({
         : `${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
       : '—';
 
-  const isTest = Boolean(capture?.meta.test);
   const hasFlagBar =
     isTest || flags.length > 0 || isForeign || needsAmount || isUnfamiliar || ageDays > 3;
 

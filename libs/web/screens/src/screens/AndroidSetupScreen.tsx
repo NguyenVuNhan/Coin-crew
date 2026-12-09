@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ANDROID_CAPTURE_APPS, buildCaptureMdr, type CaptureKeyView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import {
+  ANDROID_CAPTURE_APPS,
+  buildCaptureMdr,
+  type AndroidCaptureApp,
+  type CaptureKeyView,
+} from '@cc/core';
+import { useT, type t as translate } from '@cc/web-i18n';
 import { usePlatform } from '@cc/web-platform';
 import {
   useCaptureKeys,
@@ -12,6 +17,7 @@ import { useCaptureSetup, useSetCaptureApps } from '@cc/web-data-access/captureS
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Screen } from '../components/Screen';
@@ -27,20 +33,56 @@ const POLL_FOR_MS = 120_000;
 /** A test sent just before tapping "I've sent a test" still counts (and absorbs clock skew). */
 const TEST_GRACE_MS = 120_000;
 
+type AppKind = AndroidCaptureApp['kind'];
+type MessageKey = Parameters<typeof translate>[0];
+
 /** One checkbox per app name; a name can cover several packages. */
-const APP_GROUPS: { name: string; slug: string; pkgs: string[] }[] = (() => {
-  const groups = new Map<string, string[]>();
+const APP_GROUPS: { name: string; slug: string; kind: AppKind; pkgs: string[] }[] = (() => {
+  const groups = new Map<string, { kind: AppKind; pkgs: string[] }>();
   for (const app of ANDROID_CAPTURE_APPS) {
-    const list = groups.get(app.name) ?? [];
-    list.push(app.pkg);
-    groups.set(app.name, list);
+    const group = groups.get(app.name) ?? { kind: app.kind, pkgs: [] };
+    group.pkgs.push(app.pkg);
+    groups.set(app.name, group);
   }
-  return [...groups].map(([name, pkgs]) => ({
+  return [...groups].map(([name, { kind, pkgs }]) => ({
     name,
     slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    kind,
     pkgs,
   }));
 })();
+
+const KIND_SECTIONS: { kind: AppKind; label: MessageKey }[] = [
+  { kind: 'bank', label: 'androidSetup.appsGroupBank' },
+  { kind: 'wallet', label: 'androidSetup.appsGroupWallet' },
+  { kind: 'shop', label: 'androidSetup.appsGroupShop' },
+];
+
+type Brand = 'samsung' | 'xiaomi' | 'oppo' | 'pixel';
+
+const BRANDS: { brand: Brand; text: MessageKey }[] = [
+  { brand: 'samsung', text: 'androidSetup.batterySamsung' },
+  { brand: 'xiaomi', text: 'androidSetup.batteryXiaomi' },
+  { brand: 'oppo', text: 'androidSetup.batteryOppo' },
+  { brand: 'pixel', text: 'androidSetup.batteryPixel' },
+];
+
+function userAgent(): string {
+  return typeof navigator !== 'undefined' ? navigator.userAgent : '';
+}
+
+function brandFromUserAgent(ua: string): Brand {
+  if (/Xiaomi|Redmi|POCO/i.test(ua)) return 'xiaomi';
+  if (/CPH\d|OPPO/i.test(ua)) return 'oppo';
+  if (/Pixel/i.test(ua)) return 'pixel';
+  return 'samsung';
+}
+
+/** "Samsung: Cài đặt › …" → ["Samsung", "Cài đặt › …"]. */
+function splitBrand(text: string): [string, string] {
+  const at = text.indexOf(': ');
+  return at > 0 ? [text.slice(0, at), text.slice(at + 2)] : [text, ''];
+}
 
 function vnParts(date: Date): Record<string, string> {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -63,6 +105,11 @@ function vnDayMonth(date: Date): string {
 function vnTime(date: Date): string {
   const p = vnParts(date);
   return `${p.hour}:${p.minute}`;
+}
+
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 function StepCard({
@@ -89,7 +136,7 @@ function StepCard({
         aria-hidden="true"
         className={
           done
-            ? 'size-8 rounded-full bg-success-soft text-success grid place-items-center shrink-0'
+            ? 'size-8 rounded-full bg-secondary text-primary grid place-items-center shrink-0'
             : 'size-8 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0 text-sm font-semibold tabular-nums'
         }
       >
@@ -97,9 +144,11 @@ function StepCard({
       </span>
       <div className="flex flex-col gap-3 min-w-0 flex-1">
         <div className="flex items-center gap-2 min-h-8">
-          <h2 className="m-0 text-base font-semibold text-foreground flex-1 min-w-0">{title}</h2>
+          <h2 className="m-0 text-base font-semibold text-foreground flex-1 min-w-0 text-balance">
+            {title}
+          </h2>
           {done && (
-            <Pill tone="success" data-testid={`${testId}-done`}>
+            <Pill tone="accent" data-testid={`${testId}-done`}>
               {t('androidSetup.done')}
             </Pill>
           )}
@@ -110,21 +159,10 @@ function StepCard({
   );
 }
 
-function Placeholder(): JSX.Element {
-  const t = useT();
-  return (
-    <div
-      data-testid="android-screenshot-placeholder"
-      className="rounded-xl bg-muted border border-dashed border-border min-h-32 grid place-items-center px-4 py-6 text-center text-sm text-muted-foreground"
-    >
-      {t('androidSetup.screenshotSoon')}
-    </div>
-  );
-}
-
 export function AndroidSetupScreen(): JSX.Element {
   const t = useT();
   const platform = usePlatform();
+  const ua = userAgent();
 
   const [testStartedAt, setTestStartedAt] = useState<number | null>(null);
   const [testElapsed, setTestElapsed] = useState(0);
@@ -189,17 +227,48 @@ export function AndroidSetupScreen(): JSX.Element {
 
   // --- Step 3: download -----------------------------------------------------
   const [downloadState, setDownloadState] = useState<'idle' | 'busy' | 'saved' | 'failed'>('idle');
+  const [linkCopied, setLinkCopied] = useState(false);
   const macroKeys: CaptureKeyView[] = (keysQuery.data?.keys ?? [])
     .filter((k) => k.name.startsWith(MACRO_KEY_PREFIX))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const downloadDone = macroKeys.length > 0;
+  const newestKey = macroKeys[0] ?? null;
+  const olderKeys = macroKeys.slice(1);
+  const downloadDone = appsDone && newestKey !== null;
+  // No file can be saved here (Zalo Mini App, or no download support): never create a key.
+  const canSaveFile = platform.kind !== 'zmp' && typeof platform.saveFile === 'function';
+  const isAndroid = /Android/i.test(ua);
+
+  useEffect(() => {
+    if (!linkCopied) return undefined;
+    const timer = setTimeout(() => setLinkCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [linkCopied]);
+
+  const handleCopyLink = async () => {
+    const href = typeof window !== 'undefined' ? window.location.href : '';
+    try {
+      const bridge = platform as { copyText?: (value: string) => Promise<void> };
+      if (typeof bridge.copyText === 'function') {
+        await bridge.copyText(href);
+        setLinkCopied(true);
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(href);
+        setLinkCopied(true);
+      }
+    } catch {
+      // Clipboard may be unavailable in restricted contexts.
+    }
+  };
 
   const handleDownload = async () => {
-    if (!appsDone || downloadState === 'busy') return;
+    if (!appsDone || downloadState === 'busy' || !canSaveFile || !platform.saveFile) return;
     setDownloadState('busy');
     try {
+      const now = new Date();
       const created = await createKey.mutateAsync({
-        name: `${MACRO_KEY_PREFIX} ${vnDayMonth(new Date())}`,
+        name: `${MACRO_KEY_PREFIX} ${vnDayMonth(now)} ${vnTime(now)}`,
       });
       const base =
         platform.apiBase || (typeof window !== 'undefined' ? window.location.origin : '');
@@ -209,19 +278,13 @@ export function AndroidSetupScreen(): JSX.Element {
         apps: ANDROID_CAPTURE_APPS.filter((app) => savedApps.includes(app.pkg)),
         name: 'CoinCrew',
       });
-      const result = platform.saveFile
-        ? await platform.saveFile(new Blob([text], { type: 'application/mdr' }), 'CoinCrew.mdr')
-        : 'failed';
+      const result = await platform.saveFile(
+        new Blob([text], { type: 'application/mdr' }),
+        'CoinCrew.mdr',
+      );
       setDownloadState(result === 'saved' ? 'saved' : result === 'failed' ? 'failed' : 'idle');
     } catch {
       setDownloadState('idle');
-    }
-  };
-
-  const handleRevokeOld = async () => {
-    if (revokeKey.isPending) return;
-    for (const key of macroKeys.slice(1)) {
-      await revokeKey.mutateAsync(key.id).catch(() => undefined);
     }
   };
 
@@ -234,9 +297,15 @@ export function AndroidSetupScreen(): JSX.Element {
 
   const lastTestAt = setup?.lastTestAt ?? null;
   const lastTestMs = lastTestAt ? Date.parse(lastTestAt) : NaN;
+  const newestKeyMs = newestKey ? Date.parse(newestKey.createdAt) : NaN;
+  /** A test arrived after the newest MacroDroid key was made, so that key works. */
+  const testAfterNewestKey =
+    Number.isFinite(lastTestMs) && Number.isFinite(newestKeyMs) && lastTestMs > newestKeyMs;
   const testOk =
     testStartedAt !== null && Number.isFinite(lastTestMs) && lastTestMs > testStartedAt - TEST_GRACE_MS;
-  const testDone = lastTestAt !== null;
+  const waiting = polling && !testOk;
+  const testTimedOut = testStartedAt !== null && !polling && !testOk;
+  const testDone = testAfterNewestKey && !waiting;
   const showTestHelp = testStartedAt !== null && !testOk && testElapsed >= HELP_AFTER_MS;
 
   const startTest = () => {
@@ -245,14 +314,30 @@ export function AndroidSetupScreen(): JSX.Element {
     void setupQuery.refetch();
   };
 
-  const body = 'm-0 text-sm text-muted-foreground leading-relaxed';
+  // --- Revoke older keys (only once the newest key has proven itself) ------
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const canRevoke = olderKeys.length > 0 && testAfterNewestKey;
+
+  const handleRevokeOld = async () => {
+    if (revokeKey.isPending) return;
+    let failed = false;
+    for (const key of olderKeys) {
+      await revokeKey.mutateAsync(key.id).catch(() => {
+        failed = true;
+      });
+    }
+    if (!failed) setRevokeOpen(false);
+  };
+
+  const body = 'm-0 text-sm text-muted-foreground leading-relaxed text-pretty';
   const linkClass =
     'inline-flex items-center gap-1.5 min-h-11 text-sm font-semibold text-primary no-underline bg-transparent border-0 p-0 cursor-pointer self-start';
+  const defaultBrand = brandFromUserAgent(ua);
 
   return (
     <Screen title={t('androidSetup.title')} back="/settings/capture">
       <div className="fsl-android-setup flex flex-col gap-4 py-4" data-testid="android-setup-screen">
-        <p className="m-0 px-1 text-sm text-muted-foreground">{t('androidSetup.intro')}</p>
+        <p className="m-0 px-1 text-sm text-muted-foreground text-pretty">{t('androidSetup.intro')}</p>
 
         {setupQuery.error && (
           <InlineError error={setupQuery.error} onRetry={() => setupQuery.refetch()} />
@@ -264,23 +349,32 @@ export function AndroidSetupScreen(): JSX.Element {
             {appsExpanded ? (
               <>
                 <p className={body}>{t('androidSetup.appsHint')}</p>
-                <ul className="m-0 p-0 list-none grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                  {APP_GROUPS.map((group) => {
-                    const checked = group.pkgs.every((p) => selectedApps.includes(p));
-                    return (
-                      <li key={group.slug}>
-                        <label className="flex items-center gap-3 min-h-11 cursor-pointer text-base text-foreground">
-                          <Checkbox
-                            data-testid={`android-app-${group.slug}`}
-                            checked={checked}
-                            onCheckedChange={(value) => toggleGroup(group.pkgs, value === true)}
-                          />
-                          <span className="min-w-0 truncate">{group.name}</span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
+                {KIND_SECTIONS.map(({ kind, label }) => {
+                  const groups = APP_GROUPS.filter((g) => g.kind === kind);
+                  if (groups.length === 0) return null;
+                  return (
+                    <section key={kind} data-testid={`android-apps-${kind}`} className="flex flex-col gap-1">
+                      <h3 className="m-0 text-xs font-semibold text-muted-foreground">{t(label)}</h3>
+                      <ul className="m-0 p-0 list-none grid grid-cols-1 min-[360px]:grid-cols-2 gap-x-4">
+                        {groups.map((group) => {
+                          const checked = group.pkgs.every((p) => selectedApps.includes(p));
+                          return (
+                            <li key={group.slug}>
+                              <label className="flex items-center gap-3 min-h-11 cursor-pointer text-base text-foreground">
+                                <Checkbox
+                                  data-testid={`android-app-${group.slug}`}
+                                  checked={checked}
+                                  onCheckedChange={(value) => toggleGroup(group.pkgs, value === true)}
+                                />
+                                <span className="min-w-0 truncate">{group.name}</span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  );
+                })}
                 <div className="flex items-center gap-3">
                   <span className="text-sm text-muted-foreground flex-1" aria-live="polite">
                     {setApps.isPending || draftApps !== null
@@ -322,6 +416,11 @@ export function AndroidSetupScreen(): JSX.Element {
           {/* 2. Consent */}
           <StepCard index={2} title={t('androidSetup.consentTitle')} done={consentDone} testId="android-step-consent">
             <p className={body}>{t('androidSetup.consentHint')}</p>
+            {!consentDone && (
+              <p data-testid="android-consent-skip" className="m-0 text-xs text-muted-foreground text-pretty">
+                {t('androidSetup.consentSkipNote')}
+              </p>
+            )}
             <div className="flex items-center gap-3">
               <span data-testid="android-consent-state" className="text-sm font-semibold text-foreground flex-1">
                 {setup ? consentLabel : ''}
@@ -347,106 +446,148 @@ export function AndroidSetupScreen(): JSX.Element {
               <Icon name="link" size={16} />
               {t('androidSetup.installMacroDroid')}
             </button>
-            <Button
-              variant="primary"
-              block
-              data-testid="android-download"
-              disabled={!appsDone || downloadState === 'busy'}
-              loading={downloadState === 'busy'}
-              onClick={() => void handleDownload()}
-            >
-              <Icon name="download" size={18} />
-              {t('androidSetup.downloadBtn')}
-            </Button>
-            <p className="m-0 text-xs text-muted-foreground leading-relaxed">
-              {appsDone ? t('androidSetup.downloadNote') : t('androidSetup.downloadNeedsApps')}
-            </p>
-            {downloadState === 'failed' && (
-              <p
-                data-testid="android-download-failed"
-                role="status"
-                className="m-0 rounded-xl bg-warning-soft text-warning-foreground px-3 py-2 text-sm leading-relaxed"
-              >
-                {t('androidSetup.downloadFailed')}
-              </p>
+            {canSaveFile ? (
+              <>
+                {!isAndroid && (
+                  <p data-testid="android-not-android-hint" className={body}>
+                    {t('androidSetup.notAndroidHint')}
+                  </p>
+                )}
+                <Button
+                  variant="primary"
+                  block
+                  data-testid="android-download"
+                  disabled={!appsDone || downloadState === 'busy'}
+                  loading={downloadState === 'busy'}
+                  onClick={() => void handleDownload()}
+                >
+                  <Icon name="download" size={18} />
+                  {t('androidSetup.downloadBtn')}
+                </Button>
+                <p className="m-0 text-xs text-muted-foreground leading-relaxed text-pretty">
+                  {appsDone ? t('androidSetup.downloadNote') : t('androidSetup.downloadNeedsApps')}
+                </p>
+              </>
+            ) : null}
+            {(!canSaveFile || downloadState === 'failed') && (
+              <div className="flex flex-col gap-1">
+                <p
+                  data-testid="android-download-failed"
+                  role="status"
+                  className="m-0 rounded-xl bg-warning-soft text-warning-foreground px-3 py-2 text-sm leading-relaxed text-pretty"
+                >
+                  {t('androidSetup.downloadFailed')}
+                </p>
+                <button
+                  type="button"
+                  data-testid="android-download-copy-link"
+                  className={linkClass}
+                  onClick={() => void handleCopyLink()}
+                >
+                  <Icon name={linkCopied ? 'check' : 'copy'} size={16} />
+                  {linkCopied ? t('androidSetup.linkCopied') : t('androidSetup.copyLink')}
+                </button>
+              </div>
             )}
             {downloadState === 'saved' && (
-              <p data-testid="android-download-saved" role="status" className="m-0 text-sm text-success">
-                {t('androidSetup.downloadSaved')}
-              </p>
+              <div data-testid="android-download-saved" role="status" className="flex flex-col gap-1">
+                <p className="m-0 flex items-start gap-2 text-sm text-foreground text-pretty">
+                  <Icon name="check" size={16} className="text-primary shrink-0 mt-0.5" />
+                  <span>{t('androidSetup.downloadSaved')}</span>
+                </p>
+                <p className="m-0 flex items-start gap-2 text-sm text-danger text-pretty">
+                  <Icon name="ban" size={16} className="shrink-0 mt-0.5" />
+                  <span>{t('androidSetup.importWarningShort')}</span>
+                </p>
+              </div>
             )}
             {createKey.error && <InlineError error={createKey.error} />}
-            {macroKeys[0] && downloadState !== 'saved' && (
+            {newestKey && downloadState !== 'saved' && (
               <p className="m-0 text-sm text-muted-foreground">
-                {t('androidSetup.keyReady', { name: macroKeys[0].name })}
+                {t('androidSetup.keyReady', { name: newestKey.name })}
               </p>
             )}
-            {macroKeys.length > 1 && (
+            {canRevoke && (
               <div className="flex flex-col gap-2">
                 <p className={body}>{t('androidSetup.revokeOldHint', { count: macroKeys.length })}</p>
                 <Button
                   variant="ghost"
                   className="text-danger self-start"
                   data-testid="android-revoke-old"
-                  loading={revokeKey.isPending}
-                  disabled={revokeKey.isPending}
-                  onClick={() => void handleRevokeOld()}
+                  onClick={() => setRevokeOpen(true)}
                 >
                   {t('androidSetup.revokeOld')}
                 </Button>
-                {revokeKey.error && <InlineError error={revokeKey.error} />}
               </div>
             )}
           </StepCard>
 
           {/* 4. Import */}
-          <StepCard index={4} title={t('androidSetup.importTitle')} done={false} testId="android-step-import">
-            <ol className="m-0 pl-5 flex flex-col gap-2 text-sm text-foreground leading-relaxed list-decimal">
-              <li>{t('androidSetup.import1')}</li>
-              <li>{t('androidSetup.import2')}</li>
-              <li>{t('androidSetup.import3')}</li>
-            </ol>
+          <StepCard index={4} title={t('androidSetup.importTitle')} done={testDone} testId="android-step-import">
             <div
               data-testid="android-import-warning"
               role="note"
-              className="flex gap-2 rounded-xl bg-warning-soft text-warning-foreground px-3 py-3"
+              className="flex gap-2 rounded-xl bg-danger-soft text-foreground px-3 py-3"
             >
-              <Icon name="ban" size={18} className="shrink-0 mt-0.5" />
+              <Icon name="ban" size={18} className="shrink-0 mt-0.5 text-danger" />
               <div className="flex flex-col gap-1 min-w-0">
-                <strong className="text-sm font-semibold">{t('androidSetup.importWarningTitle')}</strong>
-                <span className="text-sm leading-relaxed">{t('androidSetup.importWarningBody')}</span>
+                <strong className="text-sm font-semibold text-danger text-balance">
+                  {t('androidSetup.importWarningTitle')}
+                </strong>
+                <span className="text-sm leading-relaxed text-pretty">{t('androidSetup.importWarningBody')}</span>
               </div>
             </div>
-            <Placeholder />
+            <ol className="m-0 pl-5 flex flex-col gap-2 text-sm text-foreground leading-relaxed list-decimal">
+              <li className="text-pretty">{t('androidSetup.import1')}</li>
+              <li className="text-pretty">{t('androidSetup.import2')}</li>
+              <li className="text-pretty">{t('androidSetup.import3')}</li>
+            </ol>
           </StepCard>
 
           {/* 5. Permissions & battery */}
-          <StepCard index={5} title={t('androidSetup.permissionsTitle')} done={false} testId="android-step-permissions">
-            <p className="m-0 text-sm text-foreground leading-relaxed">{t('androidSetup.permissionsBody')}</p>
+          <StepCard index={5} title={t('androidSetup.permissionsTitle')} done={testDone} testId="android-step-permissions">
+            <p className="m-0 text-sm text-foreground leading-relaxed text-pretty">{t('androidSetup.permissionsBody')}</p>
             <p className={body}>{t('androidSetup.batteryIntro')}</p>
-            <ul className="m-0 pl-5 flex flex-col gap-2 text-sm text-foreground leading-relaxed list-disc">
-              <li>{t('androidSetup.batterySamsung')}</li>
-              <li>{t('androidSetup.batteryXiaomi')}</li>
-              <li>{t('androidSetup.batteryOppo')}</li>
-              <li>{t('androidSetup.batteryPixel')}</li>
-            </ul>
-            <p className="m-0 text-xs text-muted-foreground leading-relaxed">{t('androidSetup.otpNote')}</p>
-            <Placeholder />
+            <div className="flex flex-col divide-y divide-border">
+              {BRANDS.map(({ brand, text }) => {
+                const [name, steps] = splitBrand(t(text));
+                return (
+                  <details
+                    key={brand}
+                    data-testid={`android-battery-${brand}`}
+                    open={brand === defaultBrand}
+                    className="group"
+                  >
+                    <summary className="flex items-center gap-2 min-h-11 cursor-pointer list-none text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+                      <span className="flex-1">{name}</span>
+                      <Icon
+                        name="chevronDown"
+                        size={16}
+                        className="text-muted-foreground shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                      />
+                    </summary>
+                    <p className="m-0 pb-3 text-sm text-foreground leading-relaxed text-pretty">{steps}</p>
+                  </details>
+                );
+              })}
+            </div>
+            <p className="m-0 text-xs text-muted-foreground leading-relaxed text-pretty">{t('androidSetup.otpNote')}</p>
           </StepCard>
 
           {/* 6. Test */}
           <StepCard index={6} title={t('androidSetup.testTitle')} done={testDone} testId="android-step-test">
-            <p className="m-0 text-sm text-foreground leading-relaxed">{t('androidSetup.testBody')}</p>
+            <p className="m-0 text-sm text-foreground leading-relaxed text-pretty">{t('androidSetup.testBody')}</p>
             {testOk && lastTestAt ? (
               <div
                 data-testid="android-test-ok"
                 role="status"
-                className="flex flex-col gap-2 rounded-xl bg-success-soft px-3 py-3"
+                className="flex flex-col gap-2 rounded-xl bg-secondary px-3 py-3"
               >
-                <strong className="text-sm font-semibold text-success">
+                <strong className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Icon name="check" size={16} className="text-primary shrink-0" />
                   {t('androidSetup.testOk', { time: vnTime(new Date(lastTestAt)) })}
                 </strong>
-                <span className="text-sm text-foreground leading-relaxed">{t('androidSetup.testOkNote')}</span>
+                <span className="text-sm text-foreground leading-relaxed text-pretty">{t('androidSetup.testOkNote')}</span>
                 <Link
                   to="/inbox"
                   data-testid="android-test-inbox"
@@ -455,6 +596,27 @@ export function AndroidSetupScreen(): JSX.Element {
                   {t('androidSetup.testOpenInbox')}
                   <Icon name="chevronRight" size={16} />
                 </Link>
+              </div>
+            ) : waiting ? (
+              <Button
+                variant="secondary"
+                block
+                disabled
+                loading
+                data-testid="android-test-wait"
+              >
+                <span role="status" className="tabular-nums">
+                  {t('androidSetup.testWaitingBtn', { time: formatElapsed(testElapsed) })}
+                </span>
+              </Button>
+            ) : testTimedOut ? (
+              <div className="flex flex-col gap-2">
+                <p data-testid="android-test-not-received" role="status" className="m-0 text-sm font-semibold text-foreground">
+                  {t('androidSetup.testNotReceived')}
+                </p>
+                <Button variant="primary" block data-testid="android-test-retry" onClick={startTest}>
+                  {t('androidSetup.testRetry')}
+                </Button>
               </div>
             ) : (
               <>
@@ -466,12 +628,7 @@ export function AndroidSetupScreen(): JSX.Element {
                 >
                   {t('androidSetup.testStart')}
                 </Button>
-                {polling && !showTestHelp && (
-                  <p role="status" className="m-0 text-sm text-muted-foreground">
-                    {t('androidSetup.testWaiting')}
-                  </p>
-                )}
-                {testDone && lastTestAt && testStartedAt === null && (
+                {lastTestAt && testStartedAt === null && (
                   <p className="m-0 text-sm text-muted-foreground tabular-nums">
                     {t('androidSetup.testLastAt', {
                       date: vnDayMonth(new Date(lastTestAt)),
@@ -488,10 +645,10 @@ export function AndroidSetupScreen(): JSX.Element {
               >
                 <strong className="text-sm font-semibold">{t('androidSetup.testHelpTitle')}</strong>
                 <ul className="m-0 pl-5 flex flex-col gap-1 text-sm leading-relaxed list-disc">
-                  <li>{t('androidSetup.testHelpMacro')}</li>
-                  <li>{t('androidSetup.testHelpAccess')}</li>
-                  <li>{t('androidSetup.testHelpNetwork')}</li>
-                  <li>{t('androidSetup.testHelpBattery')}</li>
+                  <li className="text-pretty">{t('androidSetup.testHelpMacro')}</li>
+                  <li className="text-pretty">{t('androidSetup.testHelpAccess')}</li>
+                  <li className="text-pretty">{t('androidSetup.testHelpNetwork')}</li>
+                  <li className="text-pretty">{t('androidSetup.testHelpBattery')}</li>
                 </ul>
               </div>
             )}
@@ -513,6 +670,53 @@ export function AndroidSetupScreen(): JSX.Element {
       </div>
 
       <ConsentSheet open={consentOpen} onClose={() => setConsentOpen(false)} />
+
+      <Modal
+        open={revokeOpen}
+        onClose={() => setRevokeOpen(false)}
+        title={t('androidSetup.revokeTitle')}
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              block
+              data-testid="android-revoke-cancel"
+              onClick={() => setRevokeOpen(false)}
+            >
+              {t('androidSetup.revokeCancel')}
+            </Button>
+            <Button
+              variant="danger"
+              block
+              data-testid="android-revoke-confirm"
+              loading={revokeKey.isPending}
+              disabled={revokeKey.isPending}
+              onClick={() => void handleRevokeOld()}
+            >
+              {t('androidSetup.revokeConfirm')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className={body}>{t('androidSetup.revokeBody')}</p>
+          <ul data-testid="android-revoke-list" className="m-0 p-0 list-none flex flex-col divide-y divide-border">
+            {olderKeys.map((key) => (
+              <li key={key.id} className="flex flex-col py-2">
+                <span className="text-sm font-semibold text-foreground">{key.name}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {key.lastUsedAt
+                    ? t('androidSetup.keyLastUsed', {
+                        date: `${vnDayMonth(new Date(key.lastUsedAt))} ${vnTime(new Date(key.lastUsedAt))}`,
+                      })
+                    : t('androidSetup.keyNeverUsed')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {revokeKey.error && <InlineError error={revokeKey.error} />}
+        </div>
+      </Modal>
     </Screen>
   );
 }

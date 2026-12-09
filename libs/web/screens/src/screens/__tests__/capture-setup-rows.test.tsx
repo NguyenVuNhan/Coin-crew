@@ -33,7 +33,7 @@ describe('CaptureKeysScreen setup rows', () => {
     renderScreen();
 
     const android = await screen.findByTestId('capture-android-row');
-    expect(android).toHaveTextContent('Cài cho Android (MacroDroid)');
+    expect(android).toHaveTextContent('Cài trên Android');
     expect(android).toHaveAttribute('href', '/settings/capture/android');
 
     const explainer = screen.getByTestId('capture-keys-explainer');

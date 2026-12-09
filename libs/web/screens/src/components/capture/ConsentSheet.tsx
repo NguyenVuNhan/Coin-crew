@@ -26,7 +26,7 @@ function ConsentPoint({
         <Icon name={icon} size={16} />
       </span>
       <div className="flex flex-col gap-1 min-w-0">
-        <h3 className="m-0 text-sm font-semibold text-foreground">{title}</h3>
+        <h3 className="m-0 text-sm font-semibold text-foreground text-balance">{title}</h3>
         {children}
       </div>
     </li>
@@ -54,16 +54,47 @@ export function ConsentSheet({
     onClose();
   };
 
-  const body = 'm-0 text-sm text-muted-foreground leading-relaxed';
+  const body = 'm-0 text-sm text-muted-foreground leading-relaxed text-pretty';
 
   return (
-    <Sheet open={open} onClose={close} title={t('captureConsent.title')}>
+    <Sheet
+      open={open}
+      onClose={close}
+      title={t('captureConsent.title')}
+      footer={
+        <div data-testid="consent-actions" className="grid grid-cols-2 gap-2">
+          <Button
+            variant="secondary"
+            block
+            data-testid="consent-yes"
+            disabled={setConsent.isPending}
+            loading={setConsent.isPending && setConsent.variables === 'yes'}
+            onClick={() => choose('yes')}
+          >
+            {t('captureConsent.yes')}
+          </Button>
+          <Button
+            variant="secondary"
+            block
+            data-testid="consent-no"
+            disabled={setConsent.isPending}
+            loading={setConsent.isPending && setConsent.variables === 'no'}
+            onClick={() => choose('no')}
+          >
+            {t('captureConsent.no')}
+          </Button>
+        </div>
+      }
+    >
       <div data-testid="consent-sheet" className="fsl-consent-sheet flex flex-col gap-3">
         <p className={body}>{t('captureConsent.intro')}</p>
 
         <ul className="m-0 p-0 list-none flex flex-col divide-y divide-border">
           <ConsentPoint icon="lightbulb" title={t('captureConsent.aiTitle')} testId="consent-ai">
             <p className={body}>{t('captureConsent.aiBody')}</p>
+            <p data-testid="consent-ai-training" className="m-0 text-sm font-semibold text-foreground">
+              {t('captureConsent.aiTraining')}
+            </p>
           </ConsentPoint>
           <ConsentPoint
             icon="file-spreadsheet"
@@ -89,34 +120,11 @@ export function ConsentSheet({
           </ConsentPoint>
         </ul>
 
-        <p data-testid="consent-change-note" className="m-0 text-xs text-muted-foreground leading-relaxed">
+        <p data-testid="consent-change-note" className="m-0 text-xs text-muted-foreground leading-relaxed text-pretty">
           {t('captureConsent.changeNote')}
         </p>
 
         {setConsent.error && <InlineError error={setConsent.error} />}
-
-        <div className="flex flex-col gap-2 pt-1">
-          <Button
-            variant="primary"
-            block
-            data-testid="consent-yes"
-            disabled={setConsent.isPending}
-            loading={setConsent.isPending && setConsent.variables === 'yes'}
-            onClick={() => choose('yes')}
-          >
-            {t('captureConsent.yes')}
-          </Button>
-          <Button
-            variant="secondary"
-            block
-            data-testid="consent-no"
-            disabled={setConsent.isPending}
-            loading={setConsent.isPending && setConsent.variables === 'no'}
-            onClick={() => choose('no')}
-          >
-            {t('captureConsent.no')}
-          </Button>
-        </div>
       </div>
     </Sheet>
   );

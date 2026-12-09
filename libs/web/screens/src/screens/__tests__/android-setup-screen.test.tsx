@@ -127,13 +127,9 @@ describe('AndroidSetupScreen', () => {
     expect(screen.queryByTestId('android-download-failed')).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['returns failed', { saveFile: async () => 'failed' as const }],
-    ['is missing', { saveFile: undefined }],
-  ])('shows the Chrome note when saveFile %s', async (_label, override) => {
+  it('shows the Chrome note when saveFile returns failed', async () => {
     const user = userEvent.setup();
-    const base = fakePlatform({ kind: 'web', ...(override.saveFile ? { saveFile: override.saveFile } : {}) });
-    const platform: PlatformBridge = override.saveFile ? base : { ...base, saveFile: undefined };
+    const platform = fakePlatform({ kind: 'web', saveFile: async () => 'failed' as const });
     mockApi({
       ...routes({ consent: 'no', apps: ['com.VCB'], lastTestAt: null }),
       'POST /api/me/personal/capture/keys': {
@@ -152,10 +148,22 @@ describe('AndroidSetupScreen', () => {
     );
   });
 
+  it('shows the Chrome note and a copy-link button, with no download button, when saveFile is missing', async () => {
+    const platform: PlatformBridge = { ...fakePlatform({ kind: 'web' }), saveFile: undefined };
+    mockApi(routes({ consent: 'no', apps: ['com.VCB'], lastTestAt: null }));
+    renderScreen(platform);
+
+    expect(await screen.findByTestId('android-download-failed')).toHaveTextContent(
+      'Mở CoinCrew bằng Chrome trên điện thoại Android để tải file.',
+    );
+    expect(screen.getByTestId('android-download-copy-link')).toBeInTheDocument();
+    expect(screen.queryByTestId('android-download')).not.toBeInTheDocument();
+  });
+
   it('with two MacroDroid keys, revoking old keys revokes the older one', async () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
-      ...routes({ consent: 'yes', apps: ['com.VCB'], lastTestAt: null }, [
+      ...routes({ consent: 'yes', apps: ['com.VCB'], lastTestAt: '2026-12-08T02:00:00.000Z' }, [
         key('k-old1', 'MacroDroid · 01/12', '2026-12-01T01:00:00.000Z'),
         key('k-new3', 'MacroDroid · 08/12', '2026-12-08T01:00:00.000Z'),
         key('k-other', 'Tasker', '2026-11-01T01:00:00.000Z'),
@@ -165,6 +173,7 @@ describe('AndroidSetupScreen', () => {
     renderScreen();
 
     await user.click(await screen.findByTestId('android-revoke-old'));
+    await user.click(await screen.findByTestId('android-revoke-confirm'));
 
     await waitFor(() => {
       const revokes = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/revoke'));
