@@ -2651,7 +2651,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     const meta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
     const stmts: BatchItem<'sqlite'>[] = [];
 
-    if (reason === 'not_payment' && meta?.source) {
+    if (reason === 'not_payment' && meta?.source && !meta.test) {
       const [rawRow, tplById] = await Promise.all([
         db
           .select({ rawText: personalCaptureRaw.rawText })

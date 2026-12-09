@@ -309,7 +309,8 @@ export function InboxItemPanel({
   };
 
   const handleDismiss = async () => {
-    if (onDismiss) {
+    // A test arrival (#121) is dismissed straight away: no reason sheet, so it can never teach a layout.
+    if (onDismiss && !capture?.meta.test) {
       onDismiss();
       return;
     }
@@ -662,11 +663,11 @@ export function InboxItemPanel({
               </div>
             </div>
             {testNote}
-            {amountBox}
+            {!isTestItem && amountBox}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {amountBox}
+            {!isTestItem && amountBox}
             <div className="px-1 flex flex-col gap-0.5">
               <div className="flex items-center gap-2">
                 <div className="text-base font-semibold text-foreground truncate min-w-0 flex-1">
