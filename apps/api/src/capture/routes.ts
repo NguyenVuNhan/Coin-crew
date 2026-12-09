@@ -14,6 +14,8 @@ import { ingestCapture, parseOccurredAt } from './ingest';
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_RAW_TEXT_CHARS = 2000;
 const CURRENCY_RE = /^[A-Za-z]{2,10}$/;
+/** A MacroDroid magic-text token left unfilled, e.g. `{not_app_package}` from "Test actions". */
+const UNFILLED_TOKEN_RE = /^[{\[][a-z_=]+[}\]]$/i;
 
 function parseAndValidateCaptureBody(
   raw: Record<string, unknown>,
@@ -151,6 +153,13 @@ export function captureRoutes(): Hono<AppBindings> {
       const parsedLine = await parseCaptureLineBody(strippedBody);
       if (!parsedLine) {
         throw new ApiError('BAD_INPUT', 400, 'Dữ liệu dòng không hợp lệ.');
+      }
+      if (UNFILLED_TOKEN_RE.test(parsedLine.source)) {
+        throw new ApiError(
+          'BAD_INPUT',
+          400,
+          'Thiếu thông tin thông báo (macro chạy thử không có thông báo).',
+        );
       }
       // A forwarded notification is never refused for length: MacroDroid does not retry a 4xx.
       if (parsedLine.rawText !== undefined && parsedLine.rawText.length > MAX_RAW_TEXT_CHARS) {

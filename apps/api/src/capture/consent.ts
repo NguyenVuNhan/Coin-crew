@@ -7,9 +7,10 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
-import type { CaptureSetupView } from '@cc/core';
+import { ANDROID_CAPTURE_APPS, type CaptureSetupView } from '@cc/core';
 
-const APP_PACKAGE_RE = /^[a-z][a-z0-9_.]{2,100}$/;
+/** Known packages, matched case-insensitively; the value is stored as sent. */
+const KNOWN_APP_PACKAGES = new Set(ANDROID_CAPTURE_APPS.map((app) => app.pkg.toLowerCase()));
 const MAX_APPS = 40;
 
 type ConsentRow = {
@@ -146,7 +147,7 @@ export function consentRoutes(): Hono<AppBindings> {
     const seen = new Set<string>();
     const apps: string[] = [];
     for (const entry of raw.apps) {
-      if (typeof entry !== 'string' || !APP_PACKAGE_RE.test(entry)) {
+      if (typeof entry !== 'string' || !KNOWN_APP_PACKAGES.has(entry.toLowerCase())) {
         throw new ApiError('BAD_INPUT', 400, 'Tên gói ứng dụng không hợp lệ.');
       }
       if (!seen.has(entry)) {
