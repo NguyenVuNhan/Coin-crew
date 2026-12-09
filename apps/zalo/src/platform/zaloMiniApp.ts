@@ -83,6 +83,10 @@ export function createZaloPlatform(sdk: ZmpSdk, apiOrigin: string): PlatformBrid
         return 'failed';
       }
     },
+    async saveFile(): Promise<'saved' | 'cancelled' | 'failed'> {
+      // The Mini App can only save images to the gallery, not arbitrary files.
+      return 'failed';
+    },
     async openExternal(url: string) {
       try {
         await sdk.openOutApp({ url });

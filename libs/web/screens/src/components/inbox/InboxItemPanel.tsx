@@ -275,7 +275,7 @@ export function InboxItemPanel({
   }
 
   const handleConfirm = async () => {
-    if (!canConfirm || evaluatedAmount === null) return;
+    if (!canConfirm || evaluatedAmount === null || capture?.meta.test) return;
     setError(null);
     try {
       if (capture) {
@@ -787,7 +787,9 @@ export function InboxItemPanel({
       </>
     );
 
-  const confirmActionBlock = !hasDuplicateFlag ? (
+  // Test arrivals (#121) can only be dismissed: no confirm, no edit-and-save.
+  const isTestItem = Boolean(capture?.meta.test);
+  const confirmActionBlock = !hasDuplicateFlag && !isTestItem ? (
     <div className="flex flex-col gap-1.5">
       {confirmBlockReason && (
         <p
@@ -829,14 +831,16 @@ export function InboxItemPanel({
         </Button>
       )}
 
-      <Button
-        variant="ghost"
-        href={editHref}
-        data-testid="inbox-panel-edit"
-        className="min-h-11 px-3 text-primary"
-      >
-        {t('inbox.editMore')}
-      </Button>
+      {!isTestItem && (
+        <Button
+          variant="ghost"
+          href={editHref}
+          data-testid="inbox-panel-edit"
+          className="min-h-11 px-3 text-primary"
+        >
+          {t('inbox.editMore')}
+        </Button>
+      )}
 
       {capture?.hasRaw && (
         <Button

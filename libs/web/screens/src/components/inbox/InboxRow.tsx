@@ -226,7 +226,7 @@ export function InboxRow({
   const actions: RowAction[] = selectMode
     ? []
     : [
-        ...(quickConfirmable
+        ...(quickConfirmable && !capture?.meta.test
           ? [
               {
                 id: 'confirm',
@@ -255,8 +255,9 @@ export function InboxRow({
         : `${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
       : '—';
 
+  const isTest = Boolean(capture?.meta.test);
   const hasFlagBar =
-    flags.length > 0 || isForeign || needsAmount || isUnfamiliar || ageDays > 3;
+    isTest || flags.length > 0 || isForeign || needsAmount || isUnfamiliar || ageDays > 3;
 
   const leadingCheck = selectMode ? (
     <span className="size-11 -ml-2 grid place-items-center shrink-0">
@@ -354,6 +355,11 @@ export function InboxRow({
 
       {hasFlagBar && (
         <div className="fsl-inbox-row__flags flex flex-wrap items-center gap-1.5 pl-16 pr-4 pb-2.5 -mt-1">
+          {isTest && (
+            <Pill tone="accent" data-testid="inbox-test-pill">
+              {t('inbox.testPill')}
+            </Pill>
+          )}
           {flags.map((flag) => {
             const isGroup =
               flag.kind === 'group_expense' || flag.kind === 'group_payment';

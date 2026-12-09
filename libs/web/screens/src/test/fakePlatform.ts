@@ -2,7 +2,7 @@ import type { PlatformBridge, PlatformStorage, ShareCard, ZaloFriend } from '@cc
 
 /** Every recorded method, so `calls.share` etc. are always defined. */
 export type FakeCallName =
-  | 'share' | 'saveImage' | 'openExternal' | 'zaloAccessToken' | 'zaloUserInfo' | 'chatContext' | 'pickZaloFriends' | 'pickFile'
+  | 'share' | 'saveImage' | 'saveFile' | 'openExternal' | 'zaloAccessToken' | 'zaloUserInfo' | 'chatContext' | 'pickZaloFriends' | 'pickFile'
   | 'storage.get' | 'storage.set' | 'storage.remove';
 export type FakePlatform = PlatformBridge & { calls: Record<FakeCallName, unknown[][]>; store: Map<string, string> };
 
@@ -11,6 +11,7 @@ export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatf
   const calls: Record<FakeCallName, unknown[][]> = {
     share: [],
     saveImage: [],
+    saveFile: [],
     openExternal: [],
     zaloAccessToken: [],
     zaloUserInfo: [],
@@ -65,6 +66,13 @@ export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatf
       record('saveImage', [png, fileName]);
       if (overrides.saveImage) {
         return overrides.saveImage(png, fileName);
+      }
+      return 'saved';
+    },
+    async saveFile(blob: Blob, fileName: string): Promise<'saved' | 'cancelled' | 'failed'> {
+      record('saveFile', [blob, fileName]);
+      if (overrides.saveFile) {
+        return overrides.saveFile(blob, fileName);
       }
       return 'saved';
     },

@@ -2455,6 +2455,30 @@ export const vi: Record<MessageKey, string> = {
   'captureKeys.accountMeta': '{source} · •••• {last4}', // REVIEW
   'captureKeys.merchantMeta': '{count} lần', // REVIEW
   'captureKeys.deleteLearned': 'Xóa', // REVIEW
+  'captureKeys.androidRow': 'Cài cho Android (MacroDroid)', // REVIEW
+  'captureKeys.androidRowHint': 'Tự nhận giao dịch từ thông báo ngân hàng', // REVIEW
+  'captureKeys.consentRow': 'Chia sẻ dữ liệu', // REVIEW
+  'captureKeys.consentYes': 'Đã đồng ý', // REVIEW
+  'captureKeys.consentNo': 'Không', // REVIEW
+  'captureKeys.consentUnset': 'Chưa chọn', // REVIEW
+  'captureConsent.title': 'Cho CoinCrew dùng AI và chia sẻ mẫu?', // REVIEW
+  'captureConsent.intro': 'Không bắt buộc. Một lựa chọn cho cả tài khoản, áp dụng cho mọi tin nhập tự động.', // REVIEW
+  'captureConsent.aiTitle': 'Đọc tin khó bằng AI', // REVIEW
+  'captureConsent.aiBody': 'Chỉ những tin CoinCrew chưa đọc được hoặc đọc sai mới được gửi tới Gemini (Google) hoặc Groq. Các bên này có thể dùng nội dung để huấn luyện AI.', // REVIEW
+  'captureConsent.samplesTitle': 'Chia sẻ mẫu tin', // REVIEW
+  'captureConsent.samplesBody': 'Mẫu tin lạ, đã che, được lưu vào Google Sheet của đội CoinCrew để ai dùng ngân hàng đó cũng được đọc đúng. Không kèm tài khoản hay thông tin nhận dạng bạn.', // REVIEW
+  'captureConsent.maskTitle': 'Luôn được xóa trước khi gửi', // REVIEW
+  'captureConsent.maskBody': 'Số tài khoản, số thẻ, tên người và số dư. Với mẫu tin, cả nội dung chuyển khoản.', // REVIEW
+  'captureConsent.maskExample': 'TK ****3456 -500,000VND … SD [SỐ DƯ] … ND [NỘI DUNG]', // REVIEW
+  'captureConsent.noTitle': 'Nếu bạn chọn Không', // REVIEW
+  'captureConsent.noBody': 'Không dùng AI nào cả. Tin chỉ được đọc bằng quy tắc riêng của CoinCrew. Không gửi mẫu nào đi.', // REVIEW
+  'captureConsent.serverTitle': 'Tin được đọc trên máy chủ CoinCrew', // REVIEW
+  'captureConsent.serverBody': 'Dù chọn gì, tin vẫn được gửi về máy chủ CoinCrew để đọc. Nếu bạn muốn mọi thứ ở lại trên điện thoại, hãy chờ app Android của CoinCrew.', // REVIEW
+  'captureConsent.changeNote': 'Đổi lại bất cứ lúc nào trong "Khóa nhập tự động". Mẫu đã gửi sẽ không được thu hồi, vì chúng không chứa thông tin nhận dạng.', // REVIEW
+  'captureConsent.yes': 'Đồng ý', // REVIEW
+  'captureConsent.no': 'Không, cảm ơn', // REVIEW
+  'inbox.androidSetupLink': 'Cài nhập tự động trên Android', // REVIEW
+  'inbox.testPill': 'Thử', // REVIEW
   'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
   'walletForm.creditLimitHint': 'Tùy chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
   'walletForm.addCreditLimit': 'Thêm hạn mức tín dụng',

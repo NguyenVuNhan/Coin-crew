@@ -14,6 +14,8 @@ export function canQuickConfirm(
     if (currency !== wallet.currency) return false;
     if (flags.length > 0) return false;
     if (meta.notPayment) return false;
+    // Test arrivals (#121) are dismiss-only.
+    if (meta.test) return false;
     return true;
   }
 

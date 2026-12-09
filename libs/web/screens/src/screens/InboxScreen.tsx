@@ -1079,6 +1079,16 @@ export function InboxScreen(): JSX.Element {
                 >
                   {t('import.entryAction')}
                 </Button>
+                <Button
+                  variant="ghost"
+                  block
+                  href="/settings/capture/android"
+                  data-testid="inbox-android-setup-link"
+                  className="min-h-11 text-primary"
+                >
+                  <Icon name="smartphone" size={16} />
+                  <span>{t('inbox.androidSetupLink')}</span>
+                </Button>
               </div>
             }
           />

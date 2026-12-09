@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type JSX } from 'react';
+import { Link } from 'react-router';
 import type { CaptureKeyView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { usePlatform } from '@cc/web-platform';
@@ -7,6 +8,7 @@ import {
   useCreateCaptureKey,
   useRevokeCaptureKey,
 } from '@cc/web-data-access/captureKeys';
+import { useCaptureSetup } from '@cc/web-data-access/captureSetup';
 import { useDeleteLearned, useLearned } from '@cc/web-data-access/inbox';
 import { useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
@@ -20,6 +22,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '../components/Screen';
+import { ConsentSheet } from '../components/capture/ConsentSheet';
 import { formatInboxSource } from '../components/inbox/InboxRow';
 
 function formatShortDate(iso: string): string {
@@ -41,6 +44,7 @@ export function CaptureKeysScreen(): JSX.Element {
   const deleteLearned = useDeleteLearned();
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
+  const setupQuery = useCaptureSetup();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [keyName, setKeyName] = useState('');
@@ -48,6 +52,7 @@ export function CaptureKeysScreen(): JSX.Element {
   const [copied, setCopied] = useState(false);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [revoking, setRevoking] = useState<CaptureKeyView | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const endpointUrl =
     typeof window !== 'undefined' && window.location?.origin
@@ -150,12 +155,72 @@ export function CaptureKeysScreen(): JSX.Element {
     return t('captureKeys.templateKindNotPayment');
   };
 
+  const consent = setupQuery.data?.consent ?? null;
+  const consentLabel = !setupQuery.data
+    ? ''
+    : consent === 'yes'
+      ? t('captureKeys.consentYes')
+      : consent === 'no'
+        ? t('captureKeys.consentNo')
+        : t('captureKeys.consentUnset');
+  const setupRowClass =
+    'flex items-center gap-3 w-full min-h-14 px-4 py-3 text-left text-foreground no-underline bg-transparent border-0 cursor-pointer hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+
   return (
     <Screen title={t('captureKeys.title')} back="/">
       <div
         className="fsl-capture-keys flex flex-col gap-6 py-4"
         data-testid="capture-keys-screen"
       >
+        {/* Phone setup & consent */}
+        <nav
+          data-testid="capture-setup-rows"
+          className="fsl-capture-keys__setup bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
+        >
+          <Link
+            to="/settings/capture/android"
+            data-testid="capture-android-row"
+            className={setupRowClass}
+          >
+            <span
+              aria-hidden="true"
+              className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
+            >
+              <Icon name="smartphone" size={18} />
+            </span>
+            <span className="flex flex-col min-w-0 flex-1">
+              <span className="text-base font-semibold truncate">{t('captureKeys.androidRow')}</span>
+              <span className="text-sm text-muted-foreground truncate">
+                {t('captureKeys.androidRowHint')}
+              </span>
+            </span>
+            <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+          </Link>
+          <button
+            type="button"
+            data-testid="capture-consent-row"
+            className={setupRowClass}
+            onClick={() => setConsentOpen(true)}
+          >
+            <span
+              aria-hidden="true"
+              className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
+            >
+              <Icon name="shield" size={18} />
+            </span>
+            <span className="text-base font-semibold flex-1 min-w-0 truncate">
+              {t('captureKeys.consentRow')}
+            </span>
+            <span
+              data-testid="capture-consent-state"
+              className="text-sm text-muted-foreground shrink-0"
+            >
+              {consentLabel}
+            </span>
+            <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+          </button>
+        </nav>
+
         {/* Explainer & endpoint URL */}
         <section
           data-testid="capture-keys-explainer"
@@ -492,6 +557,8 @@ export function CaptureKeysScreen(): JSX.Element {
           </form>
         )}
       </Sheet>
+
+      <ConsentSheet open={consentOpen} onClose={() => setConsentOpen(false)} />
 
       {/* Revoke confirmation Modal */}
       <Modal
