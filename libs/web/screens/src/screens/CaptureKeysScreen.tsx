@@ -174,6 +174,7 @@ export function CaptureKeysScreen(): JSX.Element {
       >
         {/* Phone setup & consent */}
         <nav
+          aria-label={t('captureKeys.setupNavLabel')}
           data-testid="capture-setup-rows"
           className="fsl-capture-keys__setup bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
         >
@@ -208,14 +209,16 @@ export function CaptureKeysScreen(): JSX.Element {
             >
               <Icon name="shield" size={18} />
             </span>
-            <span className="text-base font-semibold flex-1 min-w-0 truncate">
-              {t('captureKeys.consentRow')}
-            </span>
-            <span
-              data-testid="capture-consent-state"
-              className="text-sm text-muted-foreground shrink-0"
-            >
-              {consentLabel}
+            <span className="flex flex-col min-w-0 flex-1">
+              <span className="text-base font-semibold text-pretty">
+                {t('captureKeys.consentRow')}
+              </span>
+              <span
+                data-testid="capture-consent-state"
+                className="text-sm text-muted-foreground text-pretty"
+              >
+                {consentLabel}
+              </span>
             </span>
             <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
           </button>

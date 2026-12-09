@@ -2458,6 +2458,7 @@ export const vi: Record<MessageKey, string> = {
   'captureKeys.androidRow': 'Cài trên Android', // REVIEW
   'captureKeys.androidRowHint': 'Tự nhận giao dịch từ thông báo ngân hàng', // REVIEW
   'captureKeys.consentRow': 'Chia sẻ dữ liệu', // REVIEW
+  'captureKeys.setupNavLabel': 'Thiết lập nhập tự động', // REVIEW
   'captureKeys.consentYes': 'Đã đồng ý', // REVIEW
   'captureKeys.consentNo': 'Không', // REVIEW
   'captureKeys.consentUnset': 'Chưa chọn · đang là Không', // REVIEW

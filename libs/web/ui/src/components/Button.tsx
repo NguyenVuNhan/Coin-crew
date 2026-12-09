@@ -54,7 +54,7 @@ export function Button({
 
   const content = (
     <>
-      {loading && <Loader2Icon className="animate-spin" />}
+      {loading && <Loader2Icon className="animate-spin motion-reduce:animate-none" />}
       {children}
     </>
   );

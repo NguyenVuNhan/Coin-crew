@@ -5,6 +5,7 @@ export * from './match';
 export * from './otp';
 export * from './mask';
 export * from './lineBody';
+export * from './apps';
 export * from './macro';
 export * from './correction';
 export * from './builtins';

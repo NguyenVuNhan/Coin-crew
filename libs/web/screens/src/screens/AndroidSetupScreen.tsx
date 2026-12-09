@@ -20,6 +20,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '../components/Screen';
 import { ConsentSheet } from '../components/capture/ConsentSheet';
 
@@ -181,12 +182,20 @@ export function AndroidSetupScreen(): JSX.Element {
   const [draftApps, setDraftApps] = useState<string[] | null>(null);
   const [appsOpen, setAppsOpen] = useState<boolean | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The list waiting in the debounce window, so leaving the screen still saves it. */
+  const pendingApps = useRef<string[] | null>(null);
+  const saveApps = useRef(setApps.mutate);
+  saveApps.current = setApps.mutate;
   const selectedApps = draftApps ?? savedApps;
   const appsExpanded = appsOpen ?? savedApps.length === 0;
 
   useEffect(
     () => () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      const pending = pendingApps.current;
+      pendingApps.current = null;
+      if (pending) saveApps.current(pending);
     },
     [],
   );
@@ -201,8 +210,10 @@ export function AndroidSetupScreen(): JSX.Element {
     setDraftApps(list);
     setAppsOpen(true);
     if (saveTimer.current) clearTimeout(saveTimer.current);
+    pendingApps.current = list;
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
+      pendingApps.current = null;
       setApps.mutate(list, { onSuccess: () => setDraftApps((cur) => (cur === list ? null : cur)) });
     }, SAVE_DEBOUNCE_MS);
   };
@@ -289,12 +300,6 @@ export function AndroidSetupScreen(): JSX.Element {
   };
 
   // --- Step 6: test ---------------------------------------------------------
-  useEffect(() => {
-    if (testStartedAt === null) return undefined;
-    const timer = setInterval(() => setTestElapsed(Date.now() - testStartedAt), 1000);
-    return () => clearInterval(timer);
-  }, [testStartedAt]);
-
   const lastTestAt = setup?.lastTestAt ?? null;
   const lastTestMs = lastTestAt ? Date.parse(lastTestAt) : NaN;
   const newestKeyMs = newestKey ? Date.parse(newestKey.createdAt) : NaN;
@@ -307,6 +312,27 @@ export function AndroidSetupScreen(): JSX.Element {
   const testTimedOut = testStartedAt !== null && !polling && !testOk;
   const testDone = testAfterNewestKey && !waiting;
   const showTestHelp = testStartedAt !== null && !testOk && testElapsed >= HELP_AFTER_MS;
+  /** Steps 4 and 5 only count once the apps are saved too. */
+  const phoneStepsDone = testDone && appsDone;
+  /** The one live announcement for the test: start of the wait, then its result. */
+  const testAnnouncement = waiting
+    ? t('androidSetup.testWaiting')
+    : testOk && lastTestAt
+      ? t('androidSetup.testOk', { time: vnTime(new Date(lastTestAt)) })
+      : testTimedOut
+        ? t('androidSetup.testNotReceived')
+        : '';
+
+  // The m:ss counter ticks only while waiting: it stops on success or when the window ends.
+  useEffect(() => {
+    if (testStartedAt === null || testOk) return undefined;
+    const timer = setInterval(() => {
+      const elapsed = Date.now() - testStartedAt;
+      setTestElapsed(elapsed);
+      if (elapsed >= POLL_FOR_MS) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [testStartedAt, testOk]);
 
   const startTest = () => {
     setTestStartedAt(Date.now());
@@ -343,7 +369,7 @@ export function AndroidSetupScreen(): JSX.Element {
           <InlineError error={setupQuery.error} onRetry={() => setupQuery.refetch()} />
         )}
 
-        <ol className="m-0 p-0 list-none bg-card rounded-xl border border-border divide-y divide-border overflow-hidden">
+        <ol className="m-0 p-0 list-none bg-card rounded-xl border border-border divide-y divide-border">
           {/* 1. Apps */}
           <StepCard index={1} title={t('androidSetup.appsTitle')} done={appsDone} testId="android-step-apps">
             {appsExpanded ? (
@@ -355,19 +381,19 @@ export function AndroidSetupScreen(): JSX.Element {
                   return (
                     <section key={kind} data-testid={`android-apps-${kind}`} className="flex flex-col gap-1">
                       <h3 className="m-0 text-xs font-semibold text-muted-foreground">{t(label)}</h3>
-                      <ul className="m-0 p-0 list-none grid grid-cols-1 min-[360px]:grid-cols-2 gap-x-4">
+                      <ul className="m-0 p-0 list-none grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4">
                         {groups.map((group) => {
                           const checked = group.pkgs.every((p) => selectedApps.includes(p));
                           return (
                             <li key={group.slug}>
-                              <label className="flex items-center gap-3 min-h-11 cursor-pointer text-base text-foreground">
+                              <Label className="flex items-center gap-3 min-h-11 cursor-pointer text-base leading-snug font-normal text-foreground">
                                 <Checkbox
                                   data-testid={`android-app-${group.slug}`}
                                   checked={checked}
                                   onCheckedChange={(value) => toggleGroup(group.pkgs, value === true)}
                                 />
-                                <span className="min-w-0 truncate">{group.name}</span>
-                              </label>
+                                <span className="min-w-0 break-words text-pretty">{group.name}</span>
+                              </Label>
                             </li>
                           );
                         })}
@@ -375,8 +401,8 @@ export function AndroidSetupScreen(): JSX.Element {
                     </section>
                   );
                 })}
-                <div className="flex items-center gap-3">
-                  <span className="text-sm text-muted-foreground flex-1" aria-live="polite">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm text-muted-foreground flex-1 min-w-0" aria-live="polite">
                     {setApps.isPending || draftApps !== null
                       ? t('androidSetup.appsSaving')
                       : appsDone
@@ -396,8 +422,8 @@ export function AndroidSetupScreen(): JSX.Element {
                 {setApps.error && <InlineError error={setApps.error} />}
               </>
             ) : (
-              <div className="flex items-center gap-2">
-                <span data-testid="android-apps-summary" className="text-sm text-muted-foreground flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2">
+                <span data-testid="android-apps-summary" className="text-sm text-muted-foreground flex-1 min-w-0 text-pretty">
                   {t('androidSetup.appsSummary', { count: savedNames.length, names: namesPreview })}
                 </span>
                 <button
@@ -421,8 +447,8 @@ export function AndroidSetupScreen(): JSX.Element {
                 {t('androidSetup.consentSkipNote')}
               </p>
             )}
-            <div className="flex items-center gap-3">
-              <span data-testid="android-consent-state" className="text-sm font-semibold text-foreground flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <span data-testid="android-consent-state" className="text-sm font-semibold text-foreground flex-1 min-w-0 text-pretty">
                 {setup ? consentLabel : ''}
               </span>
               <Button
@@ -512,7 +538,7 @@ export function AndroidSetupScreen(): JSX.Element {
                 <p className={body}>{t('androidSetup.revokeOldHint', { count: macroKeys.length })}</p>
                 <Button
                   variant="ghost"
-                  className="text-danger self-start"
+                  className="text-danger border border-danger/40 hover:bg-danger-soft hover:text-danger self-start"
                   data-testid="android-revoke-old"
                   onClick={() => setRevokeOpen(true)}
                 >
@@ -523,7 +549,7 @@ export function AndroidSetupScreen(): JSX.Element {
           </StepCard>
 
           {/* 4. Import */}
-          <StepCard index={4} title={t('androidSetup.importTitle')} done={testDone} testId="android-step-import">
+          <StepCard index={4} title={t('androidSetup.importTitle')} done={phoneStepsDone} testId="android-step-import">
             <div
               data-testid="android-import-warning"
               role="note"
@@ -545,7 +571,7 @@ export function AndroidSetupScreen(): JSX.Element {
           </StepCard>
 
           {/* 5. Permissions & battery */}
-          <StepCard index={5} title={t('androidSetup.permissionsTitle')} done={testDone} testId="android-step-permissions">
+          <StepCard index={5} title={t('androidSetup.permissionsTitle')} done={phoneStepsDone} testId="android-step-permissions">
             <p className="m-0 text-sm text-foreground leading-relaxed text-pretty">{t('androidSetup.permissionsBody')}</p>
             <p className={body}>{t('androidSetup.batteryIntro')}</p>
             <div className="flex flex-col divide-y divide-border">
@@ -577,10 +603,12 @@ export function AndroidSetupScreen(): JSX.Element {
           {/* 6. Test */}
           <StepCard index={6} title={t('androidSetup.testTitle')} done={testDone} testId="android-step-test">
             <p className="m-0 text-sm text-foreground leading-relaxed text-pretty">{t('androidSetup.testBody')}</p>
+            <p data-testid="android-test-status" role="status" className="sr-only">
+              {testAnnouncement}
+            </p>
             {testOk && lastTestAt ? (
               <div
                 data-testid="android-test-ok"
-                role="status"
                 className="flex flex-col gap-2 rounded-xl bg-secondary px-3 py-3"
               >
                 <strong className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -598,20 +626,24 @@ export function AndroidSetupScreen(): JSX.Element {
                 </Link>
               </div>
             ) : waiting ? (
+              // Inert, not "disabled-looking": full-contrast text beside the spinner; the live
+              // announcement is the status region above, so the ticking counter stays silent.
               <Button
-                variant="secondary"
+                variant="ghost"
                 block
                 disabled
                 loading
+                aria-label={t('androidSetup.testWaiting')}
+                className="disabled:opacity-100 justify-start px-0 text-foreground hover:bg-transparent"
                 data-testid="android-test-wait"
               >
-                <span role="status" className="tabular-nums">
+                <span aria-hidden="true" className="tabular-nums">
                   {t('androidSetup.testWaitingBtn', { time: formatElapsed(testElapsed) })}
                 </span>
               </Button>
             ) : testTimedOut ? (
               <div className="flex flex-col gap-2">
-                <p data-testid="android-test-not-received" role="status" className="m-0 text-sm font-semibold text-foreground">
+                <p data-testid="android-test-not-received" className="m-0 text-sm font-semibold text-foreground">
                   {t('androidSetup.testNotReceived')}
                 </p>
                 <Button variant="primary" block data-testid="android-test-retry" onClick={startTest}>

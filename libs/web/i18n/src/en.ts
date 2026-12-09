@@ -2457,6 +2457,7 @@ export const en = {
   'captureKeys.androidRow': 'Set up on Android',
   'captureKeys.androidRowHint': 'Capture transactions from bank notifications',
   'captureKeys.consentRow': 'Data sharing',
+  'captureKeys.setupNavLabel': 'Capture setup',
   'captureKeys.consentYes': 'Agreed',
   'captureKeys.consentNo': 'No',
   'captureKeys.consentUnset': 'Not chosen · currently No',
