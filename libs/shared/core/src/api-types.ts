@@ -1274,6 +1274,12 @@ export interface CaptureKeyCreated {
   secret: string;
 }
 
+export interface CaptureSetupView {
+  consent: 'yes' | 'no' | null;
+  apps: string[];
+  lastTestAt: string | null;
+}
+
 export interface CaptureItemInput {
   source: string;
   rawText?: string;
