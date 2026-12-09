@@ -62,6 +62,7 @@ export type ApiErrorCode =
   | 'ALREADY_IMPORTED'
   | 'IMPORT_LIMIT'
   | 'NOT_IMPLEMENTED'
+  | 'TEST_ITEM'
   | 'INTERNAL';
 
 /** `POST /api/auth/zalo-mini`: the Zalo Mini App handshake (and, with `consent`, its sign-up). */
