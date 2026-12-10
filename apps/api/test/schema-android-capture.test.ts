@@ -28,6 +28,7 @@ describe('android capture tables (0047)', () => {
       'decided_at',
       'apps_json',
       'last_test_at',
+      'samples_choice',
     ]);
     expect(await columnNames('personal_capture_ai_queue')).toEqual([
       'item_id',

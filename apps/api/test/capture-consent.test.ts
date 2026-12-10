@@ -44,6 +44,7 @@ describe('capture consent and apps routes', () => {
     expect(res.status).toBe(200);
     expect(await json<CaptureSetupView>(res)).toEqual({
       consent: null,
+      samples: null,
       apps: [],
       lastTestAt: null,
     });
@@ -62,6 +63,7 @@ describe('capture consent and apps routes', () => {
     expect(yesRes.status).toBe(200);
     expect(await json<CaptureSetupView>(yesRes)).toEqual({
       consent: 'yes',
+      samples: 'yes',
       apps: [],
       lastTestAt: null,
     });
@@ -70,6 +72,7 @@ describe('capture consent and apps routes', () => {
     expect(getRes.status).toBe(200);
     expect(await json<CaptureSetupView>(getRes)).toEqual({
       consent: 'yes',
+      samples: 'yes',
       apps: [],
       lastTestAt: null,
     });
@@ -83,6 +86,7 @@ describe('capture consent and apps routes', () => {
     expect(noRes.status).toBe(200);
     expect(await json<CaptureSetupView>(noRes)).toEqual({
       consent: 'no',
+      samples: 'no',
       apps: [],
       lastTestAt: null,
     });
@@ -132,6 +136,7 @@ describe('capture consent and apps routes', () => {
     expect(putRes.status).toBe(200);
     expect(await json<CaptureSetupView>(putRes)).toEqual({
       consent: 'yes',
+      samples: 'yes',
       apps: ['com.vcb', 'com.mservice.momotransfer'],
       lastTestAt: null,
     });
@@ -200,6 +205,7 @@ describe('capture consent and apps routes', () => {
     expect(getB.status).toBe(200);
     expect(await json<CaptureSetupView>(getB)).toEqual({
       consent: null,
+      samples: null,
       apps: [],
       lastTestAt: null,
     });
@@ -211,6 +217,7 @@ describe('capture consent and apps routes', () => {
     expect(getA.status).toBe(200);
     expect(await json<CaptureSetupView>(getA)).toEqual({
       consent: 'yes',
+      samples: 'yes',
       apps: ['com.vcb', 'com.mservice.momotransfer'],
       lastTestAt: null,
     });
