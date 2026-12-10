@@ -72,7 +72,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { parseOccurredAt } from '../capture/ingest';
-import { readConsent } from '../capture/consent';
+import { readSamplesConsent } from '../capture/consent';
 import { sampleInsertStmt } from '../capture/samples';
 import {
   assetCountDeltaStmts,
@@ -533,7 +533,7 @@ export const captureKindHandler: PlannedKindHandler = {
             )
             .get()
         : Promise.resolve(undefined),
-      readConsent(db, userId),
+      readSamplesConsent(db, userId),
     ]);
 
     let existingTemplate: CaptureTemplate | null = tplById
@@ -585,7 +585,7 @@ export const captureKindHandler: PlannedKindHandler = {
     ];
 
     // A4: a field read from the notification and then corrected → queue a masked layout sample
-    // (same batch that deletes the raw text). Only with consent 'yes'.
+    // (same batch that deletes the raw text). Only when the owner shares samples (0048).
     if (consent === 'yes' && rawRow && meta?.source && meta.read) {
       const final: CaptureRead = {
         amount: confirmed.amount,

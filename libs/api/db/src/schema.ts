@@ -1348,15 +1348,22 @@ export const personalCaptureConsent = sqliteTable(
     userId: text('user_id')
       .primaryKey()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** AI may read hard notifications (Gemini/Groq). */
     choice: text('choice', { enum: ['yes', 'no'] }),
     decidedAt: text('decided_at'),
     appsJson: text('apps_json'),
     lastTestAt: text('last_test_at'),
+    /** Share masked samples with the CoinCrew team (0048). */
+    samplesChoice: text('samples_choice', { enum: ['yes', 'no'] }),
   },
   (t) => [
     check(
       'personal_capture_consent_choice_check',
       sql`${t.choice} IS NULL OR ${t.choice} IN ('yes', 'no')`,
+    ),
+    check(
+      'personal_capture_consent_samples_choice_check',
+      sql`${t.samplesChoice} IS NULL OR ${t.samplesChoice} IN ('yes', 'no')`,
     ),
   ],
 );

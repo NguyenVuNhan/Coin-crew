@@ -9,6 +9,7 @@ import {
   type CaptureItemInput,
 } from '@cc/core';
 import { authenticateCaptureKey } from '../personal/captureKeys';
+import { isUnpickedCaptureApp } from './consent';
 import { ingestCapture, parseOccurredAt } from './ingest';
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -183,6 +184,10 @@ export function captureRoutes(): Hono<AppBindings> {
     const input = parseAndValidateCaptureBody(rawBody);
     const db = getDb(c.env);
     const owner = await authenticateCaptureKey(db, c.req.header('Authorization'));
+    // Dropped before rate limits or any storage: nothing from an app the owner didn't pick is kept.
+    if (await isUnpickedCaptureApp(db, owner.userId, input.source)) {
+      return c.json({ id: null, duplicate: false, ignored: true }, 200);
+    }
     const result = await ingestCapture(db, owner, input, new Date());
 
     return c.json(result, 200);

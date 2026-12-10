@@ -15,9 +15,14 @@ const MAX_APPS = 40;
 
 type ConsentRow = {
   choice: 'yes' | 'no' | null;
+  samplesChoice: 'yes' | 'no' | null;
   appsJson: string | null;
   lastTestAt: string | null;
 };
+
+function yesNo(value: unknown): 'yes' | 'no' | null {
+  return value === 'yes' || value === 'no' ? value : null;
+}
 
 function parseAppsJson(raw: string | null): string[] {
   if (!raw) return [];
@@ -30,12 +35,31 @@ function parseAppsJson(raw: string | null): string[] {
   }
 }
 
+/**
+ * True when `source` is a known Android app the owner did not pick in setup step 1.
+ * The macro covers every supported app, so the app choice lives here and changing it never
+ * needs a new macro file. Other sources (the test line, iPhone, JSON clients) and owners
+ * with no saved list pass through. Query cost: 0 for other sources, else 1.
+ */
+export async function isUnpickedCaptureApp(db: Db, userId: string, source: string): Promise<boolean> {
+  const pkg = source.trim().toLowerCase();
+  if (!KNOWN_APP_PACKAGES.has(pkg)) return false;
+  const row = await db
+    .select({ appsJson: personalCaptureConsent.appsJson })
+    .from(personalCaptureConsent)
+    .where(eq(personalCaptureConsent.userId, userId))
+    .get();
+  const picked = parseAppsJson(row?.appsJson ?? null).map((app) => app.toLowerCase());
+  return picked.length > 0 && !picked.includes(pkg);
+}
+
 function toSetupView(row: ConsentRow | undefined): CaptureSetupView {
   if (!row) {
-    return { consent: null, apps: [], lastTestAt: null };
+    return { consent: null, samples: null, apps: [], lastTestAt: null };
   }
   return {
-    consent: row.choice === 'yes' || row.choice === 'no' ? row.choice : null,
+    consent: yesNo(row.choice),
+    samples: yesNo(row.samplesChoice),
     apps: parseAppsJson(row.appsJson),
     lastTestAt: row.lastTestAt ?? null,
   };
@@ -54,7 +78,17 @@ async function parseBodyObject(c: Context): Promise<Record<string, unknown>> {
   return raw as Record<string, unknown>;
 }
 
-/** Query cost: 1. Reads the account-level capture consent choice. */
+/** Query cost: 1. Reads whether the owner shares masked samples with the team (0048). */
+export async function readSamplesConsent(db: Db, userId: string): Promise<'yes' | 'no' | null> {
+  const row = await db
+    .select({ samplesChoice: personalCaptureConsent.samplesChoice })
+    .from(personalCaptureConsent)
+    .where(eq(personalCaptureConsent.userId, userId))
+    .get();
+  return yesNo(row?.samplesChoice);
+}
+
+/** Query cost: 1. Reads whether AI may read the owner's hard notifications. */
 export async function readConsent(db: Db, userId: string): Promise<'yes' | 'no' | null> {
   const row = await db
     .select({ choice: personalCaptureConsent.choice })
@@ -78,6 +112,7 @@ export function consentRoutes(): Hono<AppBindings> {
     const row = await db
       .select({
         choice: personalCaptureConsent.choice,
+        samplesChoice: personalCaptureConsent.samplesChoice,
         appsJson: personalCaptureConsent.appsJson,
         lastTestAt: personalCaptureConsent.lastTestAt,
       })
@@ -92,10 +127,12 @@ export function consentRoutes(): Hono<AppBindings> {
   app.put('/me/personal/capture/consent', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const raw = await parseBodyObject(c);
-    if (raw.choice !== 'yes' && raw.choice !== 'no') {
+    // Two answers: { ai, samples }. The older { choice } answers both at once.
+    const choice = yesNo(raw.ai ?? raw.choice);
+    const samplesChoice = yesNo(raw.samples ?? raw.choice);
+    if (choice === null || samplesChoice === null) {
       throw new ApiError('BAD_INPUT', 400, 'Lựa chọn phải là yes hoặc no.');
     }
-    const choice = raw.choice;
     const now = nowIso();
     const db = getDb(c.env);
 
@@ -104,6 +141,7 @@ export function consentRoutes(): Hono<AppBindings> {
       .values({
         userId: user.id,
         choice,
+        samplesChoice,
         decidedAt: now,
         appsJson: null,
         lastTestAt: null,
@@ -112,11 +150,13 @@ export function consentRoutes(): Hono<AppBindings> {
         target: personalCaptureConsent.userId,
         set: {
           choice,
+          samplesChoice,
           decidedAt: now,
         },
       })
       .returning({
         choice: personalCaptureConsent.choice,
+        samplesChoice: personalCaptureConsent.samplesChoice,
         appsJson: personalCaptureConsent.appsJson,
         lastTestAt: personalCaptureConsent.lastTestAt,
       });
@@ -176,6 +216,7 @@ export function consentRoutes(): Hono<AppBindings> {
       })
       .returning({
         choice: personalCaptureConsent.choice,
+        samplesChoice: personalCaptureConsent.samplesChoice,
         appsJson: personalCaptureConsent.appsJson,
         lastTestAt: personalCaptureConsent.lastTestAt,
       })

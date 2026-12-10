@@ -1276,7 +1276,10 @@ export interface CaptureKeyCreated {
 }
 
 export interface CaptureSetupView {
+  /** AI may read hard notifications. */
   consent: 'yes' | 'no' | null;
+  /** Share masked samples with the team; absent from older servers, read it as `consent`. */
+  samples?: 'yes' | 'no' | null;
   apps: string[];
   lastTestAt: string | null;
 }

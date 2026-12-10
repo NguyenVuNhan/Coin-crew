@@ -283,6 +283,7 @@ export async function ingestCapture(
       .select({
         seenRef: sql<string | null>`(select ref_key from personal_capture_seen where user_id = ${owner.userId} and ref_key = ${refKey})`,
         consent: sql<string | null>`(select choice from personal_capture_consent where user_id = ${owner.userId})`,
+        samplesConsent: sql<string | null>`(select samples_choice from personal_capture_consent where user_id = ${owner.userId})`,
       })
       .from(personalCaptureKeys)
       .where(eq(personalCaptureKeys.id, owner.keyId))
@@ -362,6 +363,8 @@ export async function ingestCapture(
   const seenRow = stateRow?.seenRef ?? null;
   const consent: 'yes' | 'no' | null =
     stateRow?.consent === 'yes' || stateRow?.consent === 'no' ? stateRow.consent : null;
+  /** Sharing masked samples is its own answer (0048). */
+  const shareSamples = stateRow?.samplesConsent === 'yes';
 
   const existingItem = plannedRows.find((r) => r.refKey === refKey);
   if (existingItem) {
@@ -867,6 +870,8 @@ export async function ingestCapture(
         })
         .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
     );
+  }
+  if (shareSamples && isProblemItem(meta) && rawText !== null) {
     sideEffects.push(
       sampleInsertStmt(db, {
         source,
