@@ -1,20 +1,24 @@
-import type { JSX, ReactNode } from 'react';
+import { useEffect, useId, useState, type JSX, type ReactNode } from 'react';
 import { useT } from '@cc/web-i18n';
-import { useSetCaptureConsent } from '@cc/web-data-access/captureSetup';
+import { useCaptureSetup, useSetCaptureConsent } from '@cc/web-data-access/captureSetup';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Switch } from '@cc/web-ui/components/ui/switch';
 
 function ConsentPoint({
   icon,
   title,
   testId,
+  control,
   children,
 }: {
   icon: IconName;
   title: string;
   testId: string;
+  /** A switch beside the title, for the two points the owner decides. */
+  control?: ReactNode;
   children: ReactNode;
 }): JSX.Element {
   return (
@@ -25,15 +29,21 @@ function ConsentPoint({
       >
         <Icon name={icon} size={16} />
       </span>
-      <div className="flex flex-col gap-1 min-w-0">
-        <h3 className="m-0 text-sm font-semibold text-foreground text-balance">{title}</h3>
+      <div className="flex flex-col gap-1 min-w-0 flex-1">
+        <div className="flex items-start gap-3">
+          <h3 className="m-0 flex-1 min-w-0 text-sm font-semibold text-foreground text-balance">{title}</h3>
+          {control}
+        </div>
         {children}
       </div>
     </li>
   );
 }
 
-/** The one account-level consent (issue 121, spec §7 C1–C3): AI reading and shared samples. */
+/**
+ * Two account-level answers (issue 121, spec §7 C1–C3, split by critique F1 / migration 0048):
+ * AI may read hard notifications, and masked samples may be shared. Both start off.
+ */
 export function ConsentSheet({
   open,
   onClose,
@@ -42,11 +52,28 @@ export function ConsentSheet({
   onClose: () => void;
 }): JSX.Element {
   const t = useT();
+  const setupQuery = useCaptureSetup({ enabled: open });
   const setConsent = useSetCaptureConsent();
+  const aiId = useId();
+  const samplesId = useId();
 
-  const choose = (choice: 'yes' | 'no') => {
+  const [ai, setAi] = useState(false);
+  const [samples, setSamples] = useState(false);
+
+  // Start from the saved answers each time the sheet opens.
+  const saved = setupQuery.data;
+  useEffect(() => {
+    if (!open) return;
+    setAi(saved?.consent === 'yes');
+    setSamples((saved?.samples ?? saved?.consent) === 'yes');
+  }, [open, saved?.consent, saved?.samples]);
+
+  const save = () => {
     if (setConsent.isPending) return;
-    setConsent.mutate(choice, { onSuccess: () => onClose() });
+    setConsent.mutate(
+      { ai: ai ? 'yes' : 'no', samples: samples ? 'yes' : 'no' },
+      { onSuccess: () => onClose() },
+    );
   };
 
   const close = () => {
@@ -62,26 +89,16 @@ export function ConsentSheet({
       onClose={close}
       title={t('captureConsent.title')}
       footer={
-        <div data-testid="consent-actions" className="grid grid-cols-2 gap-2">
+        <div data-testid="consent-actions">
           <Button
-            variant="secondary"
+            variant="primary"
             block
-            data-testid="consent-yes"
+            data-testid="consent-save"
             disabled={setConsent.isPending}
-            loading={setConsent.isPending && setConsent.variables === 'yes'}
-            onClick={() => choose('yes')}
+            loading={setConsent.isPending}
+            onClick={save}
           >
-            {t('captureConsent.yes')}
-          </Button>
-          <Button
-            variant="secondary"
-            block
-            data-testid="consent-no"
-            disabled={setConsent.isPending}
-            loading={setConsent.isPending && setConsent.variables === 'no'}
-            onClick={() => choose('no')}
-          >
-            {t('captureConsent.no')}
+            {t('captureConsent.save')}
           </Button>
         </div>
       }
@@ -90,7 +107,21 @@ export function ConsentSheet({
         <p className={body}>{t('captureConsent.intro')}</p>
 
         <ul className="m-0 p-0 list-none flex flex-col divide-y divide-border">
-          <ConsentPoint icon="lightbulb" title={t('captureConsent.aiTitle')} testId="consent-ai">
+          <ConsentPoint
+            icon="lightbulb"
+            title={t('captureConsent.aiTitle')}
+            testId="consent-ai"
+            control={
+              <Switch
+                id={aiId}
+                data-testid="consent-ai-switch"
+                aria-label={t('captureConsent.aiTitle')}
+                checked={ai}
+                onCheckedChange={setAi}
+                className="mt-0.5"
+              />
+            }
+          >
             <p className={body}>{t('captureConsent.aiBody')}</p>
             <p data-testid="consent-ai-training" className="m-0 text-sm font-semibold text-foreground">
               {t('captureConsent.aiTraining')}
@@ -100,6 +131,16 @@ export function ConsentSheet({
             icon="file-spreadsheet"
             title={t('captureConsent.samplesTitle')}
             testId="consent-samples"
+            control={
+              <Switch
+                id={samplesId}
+                data-testid="consent-samples-switch"
+                aria-label={t('captureConsent.samplesTitle')}
+                checked={samples}
+                onCheckedChange={setSamples}
+                className="mt-0.5"
+              />
+            }
           >
             <p className={body}>{t('captureConsent.samplesBody')}</p>
           </ConsentPoint>
@@ -115,7 +156,7 @@ export function ConsentSheet({
           <ConsentPoint icon="ban" title={t('captureConsent.noTitle')} testId="consent-no-meaning">
             <p className={body}>{t('captureConsent.noBody')}</p>
           </ConsentPoint>
-          <ConsentPoint icon="smartphone" title={t('captureConsent.serverTitle')} testId="consent-server">
+          <ConsentPoint icon="server" title={t('captureConsent.serverTitle')} testId="consent-server">
             <p className={body}>{t('captureConsent.serverBody')}</p>
           </ConsentPoint>
         </ul>

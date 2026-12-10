@@ -7,6 +7,7 @@ import type { PlatformBridge } from '@cc/web-platform';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform, type FakePlatform } from '../../test/fakePlatform';
 import { AndroidSetupScreen } from '../AndroidSetupScreen';
+import { openStep } from './androidSetupTestUtils';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -62,7 +63,7 @@ describe('AndroidSetupScreen', () => {
     ]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
     }
-    expect(screen.getByText('Cài cho Android (MacroDroid)')).toBeInTheDocument();
+    expect(screen.getByText('Cài cho Android')).toBeInTheDocument();
     expect(screen.getByTestId('android-limits')).toBeInTheDocument();
 
     const vpbank = await screen.findByTestId('android-app-vpbank-neo');
@@ -70,6 +71,8 @@ describe('AndroidSetupScreen', () => {
     for (const box of screen.getAllByRole('checkbox')) {
       expect(box).toHaveAttribute('aria-checked', 'false');
     }
+    // Step 3 waits behind its chevron until step 1 is done; the download stays disabled.
+    await openStep('android-step-download');
     expect(screen.getByTestId('android-download')).toBeDisabled();
   });
 
@@ -185,6 +188,7 @@ describe('AndroidSetupScreen', () => {
     mockApi(routes({ consent: null, apps: [], lastTestAt: null }));
     renderScreen();
 
+    await openStep('android-step-import');
     expect(await screen.findByTestId('android-import-warning')).toHaveTextContent(
       'Clear Existing and Import All',
     );
@@ -193,8 +197,11 @@ describe('AndroidSetupScreen', () => {
   it('test step shows success when a newer test arrives after tapping', async () => {
     const user = userEvent.setup();
     let tapped = false;
+    // The test can only start once a MacroDroid file (key) exists.
     mockApi({
-      'GET /api/me/personal/capture/keys': { keys: [] },
+      'GET /api/me/personal/capture/keys': {
+        keys: [key('k-made', 'MacroDroid · 01/12 08:00', '2026-12-01T01:00:00.000Z')],
+      },
       'GET /api/me/personal/capture/setup': () =>
         Response.json({
           consent: 'yes',

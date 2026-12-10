@@ -117,6 +117,7 @@ import {
   Venus,
   Wallet,
   Wifi,
+  Server,
   Wrench,
   X,
   Zap,
@@ -134,7 +135,7 @@ export type IconName =
   | 'wallet' | 'utensils' | 'bus' | 'shopping-bag' | 'heart-pulse' | 'trending-up' | 'landmark' | 'badge-percent'
   | 'candlestick-chart' | 'coins' | 'pie-chart' | 'gem' | 'piggy-bank' | 'gift'
   | 'coffee' | 'car' | 'plane' | 'gamepad-2' | 'graduation-cap' | 'dumbbell' | 'briefcase'
-  | 'laptop' | 'shirt' | 'zap' | 'wifi' | 'stethoscope' | 'music' | 'film' | 'book-open'
+  | 'laptop' | 'shirt' | 'zap' | 'wifi' | 'server' | 'stethoscope' | 'music' | 'film' | 'book-open'
   | 'fuel' | 'wrench' | 'eye' | 'eye-off' | 'sliders' | 'searchX'
   | 'utensils-crossed' | 'shopping-basket' | 'beer' | 'bike' | 'hotel' | 'square-parking' | 'car-taxi-front'
   | 'party-popper' | 'house' | 'tv' | 'sofa' | 'package' | 'paw-print' | 'key-round' | 'concierge-bell'
@@ -231,6 +232,7 @@ const SHAPES: Record<IconName, LucideIcon> = {
   shirt: Shirt,
   zap: Zap,
   wifi: Wifi,
+  server: Server,
   stethoscope: Stethoscope,
   music: Music,
   film: Film,

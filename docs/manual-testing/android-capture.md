@@ -30,10 +30,11 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 ## 4. Checklist page
 
-- [ ] **Open "Cài trên Android".** Expect the step cards in order: apps, data sharing, download, open in MacroDroid, permissions, test.
-- [ ] **Tick apps.** Nothing is ticked at first. Tick **VCB Digibank, MoMo, ZaloPay, ACB ONE, Grab, Xanh SM**. Collapsed summary reads `6 app: …`.
-- [ ] **Consent sheet.** Open **Chia sẻ dữ liệu**. Expect it to list: what Gemini/Groq read (problem messages only) and that they may use content for training; the masked samples sent to the CoinCrew team's Google Sheet (no identity); what is removed first (account/card digits, names, balances, message content); what **"Không"** means; and the note that messages go to CoinCrew's server. Choose **Có** (or **Không**) and check the row updates.
-- [ ] **Download.** Tap the download button in Chrome on the phone. Expect `CoinCrew.mdr` in Downloads and a new key named `MacroDroid · DD/MM` under **Khóa nhập tự động**.
+- [ ] **Open "Cài cho Android".** A status row at the top reads **"Còn N bước"** with a button to the next step. Only the current phase is open: first just **apps + data sharing**; download and the later steps open once the earlier phase is done. Done steps collapse to a one-line summary with a chevron to reopen.
+- [ ] **Tick apps.** The common apps show first with logos; "Xem thêm" lists the rest. Nothing is ticked at first. Tick **VCB Digibank, MoMo, ZaloPay, ACB ONE, Grab, Xanh SM**. Collapsed summary reads `6 app: …`.
+- [ ] **Consent sheet.** Open **Chia sẻ dữ liệu**. Expect **two switches, both off**: AI reading (Gemini/Groq read problem messages only) and sharing masked samples with the CoinCrew team. The mask text says the last 4 digits and the amount are kept. Turn one on, tap **Lưu**, and check the row reads `AI: Bật · Mẫu tin: Tắt` (or as chosen).
+- [ ] **Download.** Tap the download button in Chrome on the phone. Expect `CoinCrew.mdr` in Downloads and a new key named `MacroDroid · DD/MM` under **Khóa nhập tự động**. On a PC the page shows a QR code to open the page on the phone instead.
+- [ ] **Import link.** At the bottom (**Giới hạn**), **"Nhập bảng tính"** opens the spreadsheet import screen (it used to show a blank page).
 
 ---
 
@@ -52,8 +53,8 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 ## 6. Test send
 
-- [ ] **Run the test.** In MacroDroid long-press the CoinCrew macro → **Test actions**.
-- [ ] **Page shows receipt.** Back on the checklist page, the test step turns **"Đã nhận"** (with the time) within a minute.
+- [ ] **Run the test.** On the page tap **"Tôi đã gửi thử"** (it waits up to a minute, with a cancel button), then in MacroDroid long-press the CoinCrew macro → **Test actions** (the page shows a small drawing of this).
+- [ ] **Page shows receipt.** Back on the page, the test step turns done within a minute, with a note naming your apps. The status row reads **"Đang hoạt động · tin gần nhất …"**. If nothing arrives, expect **"Chưa nhận được tin thử. Kiểm tra:"** with links to the macro, access and battery steps.
 - [ ] **Inbox.** A new **"Thử"** item arrived (dismiss only). Run the test twice: two separate items, not folded as duplicates.
 
 ---
@@ -62,13 +63,14 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 - [ ] **Bank transfer.** Make a small real transfer (or receive one) in VCB / ACB ONE. Within a minute the inbox gets an item with the **right amount** and the **right direction** (out = chi, in = thu).
 - [ ] **Wallet payment.** Pay a few thousand đồng with MoMo or ZaloPay (or a Grab/Xanh SM ride). The item lands with the right amount and direction.
+- [ ] **Unticked apps are dropped.** A notification from an app you did **not** tick (e.g. Techcombank, if installed) never reaches the inbox.
 - [ ] **One-time codes never appear.** Trigger an OTP (e.g. login to a bank app or MoMo). Nothing shows in the inbox, and nothing is stored.
 
 ---
 
 ## 8. Second download
 
-- [ ] **Re-download.** On the checklist page download the file a second time. Expect an offer to **revoke the older MacroDroid key(s)**; accept it. The old key disappears (or is marked revoked) under **Khóa nhập tự động**.
+- [ ] **Re-download.** On the finished download step tap the **re-download** text link. Expect a confirm dialog first (it warns the old file stops working), then an offer to **revoke the older MacroDroid key(s)**; accept it. The old key disappears (or is marked revoked) under **Khóa nhập tự động**.
 - [ ] **Old macro stops.** If you did not re-import, the old macro now gets 401 and nothing new arrives; re-import the new file (step 5) and test again.
 
 ---

@@ -6,6 +6,7 @@ import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform, type FakePlatform } from '../../test/fakePlatform';
 import { AndroidSetupScreen } from '../AndroidSetupScreen';
+import { openStep } from './androidSetupTestUtils';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -113,6 +114,7 @@ describe('AndroidSetupScreen critique fixes', () => {
     await waitFor(() => expect(step).toHaveAttribute('data-done', 'true'));
 
     // …but once the user starts a new wait, it is not shown as done until a test arrives.
+    await openStep('android-step-test', user);
     await user.click(screen.getByTestId('android-test-start'));
     expect(await screen.findByTestId('android-test-wait')).toBeDisabled();
     expect(screen.getByTestId('android-test-wait')).toHaveTextContent(/Đang chờ… 0:0\d/);
@@ -161,10 +163,12 @@ describe('AndroidSetupScreen critique fixes', () => {
     expect(screen.getByTestId('android-step-download')).toHaveAttribute('data-done', 'false');
   });
 
-  it('F5: the app list is grouped under bank, wallet and shopping headings', async () => {
+  it('F5: the full app list (behind "Xem thêm") is grouped under bank, wallet and shopping headings', async () => {
+    const user = userEvent.setup();
     mockApi(routes({ consent: null, apps: [], lastTestAt: null }));
     renderScreen();
 
+    await user.click(await screen.findByTestId('android-apps-more'));
     const step = await screen.findByTestId('android-step-apps');
     const apps = within(step);
     expect(apps.getByText('Ngân hàng')).toBeInTheDocument();
@@ -190,7 +194,7 @@ describe('AndroidSetupScreen critique fixes', () => {
     await user.click(button);
 
     expect(await screen.findByTestId('android-download-saved')).toHaveTextContent(
-      'Đã tải CoinCrew.mdr. Không thấy file? Mở trang này bằng Chrome.',
+      'Đã tải CoinCrew.mdr vào thư mục Tải xuống.',
     );
     const post = calls.find((c) => c.method === 'POST');
     expect((post!.body as { name: string }).name).toMatch(/^MacroDroid · \d{2}\/\d{2} \d{2}:\d{2}$/);

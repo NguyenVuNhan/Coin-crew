@@ -41,7 +41,9 @@ test('android capture: apps, consent, macro download, test arrival, inbox test i
   // Step 2: consent.
   await page.getByTestId('android-consent-open').click();
   await expect(page.getByTestId('consent-sheet')).toBeVisible();
-  await page.getByTestId('consent-yes').click();
+  await page.getByTestId('consent-ai-switch').click();
+  await page.getByTestId('consent-samples-switch').click();
+  await page.getByTestId('consent-save').click();
   await expect(page.getByTestId('consent-sheet')).toHaveCount(0);
   await expect(page.getByTestId('android-step-consent-done')).toBeVisible();
 

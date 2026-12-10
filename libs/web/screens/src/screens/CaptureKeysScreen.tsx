@@ -156,13 +156,13 @@ export function CaptureKeysScreen(): JSX.Element {
   };
 
   const consent = setupQuery.data?.consent ?? null;
+  const samplesAnswer = setupQuery.data?.samples ?? consent;
+  const onOff = (v: 'yes' | 'no' | null) => t(v === 'yes' ? 'androidSetup.answerOn' : 'androidSetup.answerOff');
   const consentLabel = !setupQuery.data
     ? ''
-    : consent === 'yes'
-      ? t('captureKeys.consentYes')
-      : consent === 'no'
-        ? t('captureKeys.consentNo')
-        : t('captureKeys.consentUnset');
+    : consent === null && samplesAnswer === null
+      ? t('captureKeys.consentUnset')
+      : t('androidSetup.consentPair', { ai: onOff(consent), samples: onOff(samplesAnswer) });
   const setupRowClass =
     'flex items-center gap-3 w-full min-h-14 px-4 py-3 text-left text-foreground no-underline bg-transparent border-0 cursor-pointer hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
 

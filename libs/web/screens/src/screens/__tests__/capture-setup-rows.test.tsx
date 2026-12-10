@@ -44,8 +44,8 @@ describe('CaptureKeysScreen setup rows', () => {
 
   it.each([
     [null, 'Chưa chọn'],
-    ['yes', 'Đã đồng ý'],
-    ['no', 'Không'],
+    ['yes', 'AI: Bật · Mẫu tin: Bật'],
+    ['no', 'AI: Tắt · Mẫu tin: Tắt'],
   ] as const)('consent %s shows "%s"', async (consent, label) => {
     mockApi(routes({ consent, apps: [], lastTestAt: null }));
     renderScreen();
@@ -59,7 +59,7 @@ describe('CaptureKeysScreen setup rows', () => {
     const user = userEvent.setup();
     mockApi({
       ...routes({ consent: null, apps: [], lastTestAt: null }),
-      'PUT /api/me/personal/capture/consent': { consent: 'yes', apps: [], lastTestAt: null },
+      'PUT /api/me/personal/capture/consent': { consent: 'yes', samples: 'no', apps: [], lastTestAt: null },
     });
     renderScreen();
 
@@ -67,10 +67,11 @@ describe('CaptureKeysScreen setup rows', () => {
       expect(screen.getByTestId('capture-consent-state')).toHaveTextContent('Chưa chọn'),
     );
     await user.click(screen.getByTestId('capture-consent-row'));
-    await user.click(await screen.findByTestId('consent-yes'));
+    await user.click(await screen.findByTestId('consent-ai-switch'));
+    await user.click(screen.getByTestId('consent-save'));
 
     await waitFor(() =>
-      expect(screen.getByTestId('capture-consent-state')).toHaveTextContent('Đã đồng ý'),
+      expect(screen.getByTestId('capture-consent-state')).toHaveTextContent('AI: Bật · Mẫu tin: Tắt'),
     );
   });
 });
