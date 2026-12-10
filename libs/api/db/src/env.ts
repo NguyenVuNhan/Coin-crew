@@ -16,6 +16,9 @@ export type Env = {
   /** Google Apps Script web app that appends feedback to the Sheet (docs/setup.md §4.8). */
   FEEDBACK_SHEET_WEBHOOK_URL?: string;
   FEEDBACK_SHEET_TOKEN?: string;
+  /** Google Apps Script web app that appends shared capture samples to the Sheet (docs/setup.md §4.11). */
+  CAPTURE_SAMPLES_WEBHOOK_URL?: string;
+  CAPTURE_SAMPLES_TOKEN?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   CF_API_TOKEN?: string;
@@ -24,6 +27,9 @@ export type Env = {
   DEVICE_SECRET?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  /** Groq, the second provider for capture AI reading (docs/setup.md §4.5). */
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
   /** Web Push (docs/setup.md). With no public key the push feature is off. */
   VAPID_PUBLIC_KEY?: string;
   /** base64url raw P-256 private scalar `d` (a secret). */

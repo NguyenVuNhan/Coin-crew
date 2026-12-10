@@ -120,6 +120,19 @@ Full checklist: [person-history.md](./person-history.md)
 
 ---
 
+## Android capture inbox items (#121)
+
+Full checklist: [android-capture.md](./android-capture.md)
+
+`npm run seed:local` also adds two waiting capture items per owner (ids `seed-<o>-capture-…`, each with its raw text, kept 60 days):
+
+| Item | Where | Use it to test |
+| --- | --- | --- |
+| `seed:capture-test` (source `cc.test`, "Thử CoinCrew") | **Chờ xác nhận** | "Thử" pill, dismiss only, no amount box |
+| `seed:capture-vcb-unknown` (source `com.VCB`) | **Chờ xác nhận** | Unreadable VCB message shown as needing details |
+
+---
+
 ## Sổ chi tiêu — Ngoại tệ (wallet multi-currency)
 
 Full checklist: [wallet-multi-currency.md](./wallet-multi-currency.md)

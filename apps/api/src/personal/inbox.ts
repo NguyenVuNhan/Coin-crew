@@ -41,6 +41,7 @@ import {
   learnCapture,
   learnNotPayment,
   looksFine,
+  correctedFields,
   merchantKey,
   normaliseCaptureText,
   skeletonOf,
@@ -52,6 +53,7 @@ import {
   type CalcEntry,
   type CaptureDraft,
   type CaptureMeta,
+  type CaptureRead,
   type CaptureSlot,
   type CaptureTemplate,
   type CurrencyCode,
@@ -70,6 +72,8 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { parseOccurredAt } from '../capture/ingest';
+import { readSamplesConsent } from '../capture/consent';
+import { sampleInsertStmt } from '../capture/samples';
 import {
   assetCountDeltaStmts,
   markAllNonVndOrInvestmentReplayStmt,
@@ -471,6 +475,7 @@ export const captureKindHandler: PlannedKindHandler = {
   async confirm(db, userId, item, body, now) {
     const draft = item.draft ? (JSON.parse(item.draft) as CaptureDraft) : null;
     const meta = item.meta ? (JSON.parse(item.meta) as CaptureMeta) : null;
+    if (meta?.test) throw new ApiError('TEST_ITEM', 409, 'Khoản thử chỉ có thể bỏ qua.');
 
     const entryInput: EntryInput =
       body.entry ?? buildEntryInputFromCaptureDraft(draft, item.dueOn);
@@ -495,7 +500,7 @@ export const captureKindHandler: PlannedKindHandler = {
       draft,
     );
 
-    const [rawRow, creditRow, tplById] = await Promise.all([
+    const [rawRow, creditRow, tplById, consent] = await Promise.all([
       db
         .select({ rawText: personalCaptureRaw.rawText })
         .from(personalCaptureRaw)
@@ -528,6 +533,7 @@ export const captureKindHandler: PlannedKindHandler = {
             )
             .get()
         : Promise.resolve(undefined),
+      readSamplesConsent(db, userId),
     ]);
 
     let existingTemplate: CaptureTemplate | null = tplById
@@ -577,6 +583,36 @@ export const captureKindHandler: PlannedKindHandler = {
       ...prepared.items(personalVersionExpr(userId)),
       ...learningStmts,
     ];
+
+    // A4: a field read from the notification and then corrected → queue a masked layout sample
+    // (same batch that deletes the raw text). Only when the owner shares samples (0048).
+    if (consent === 'yes' && rawRow && meta?.source && meta.read) {
+      const final: CaptureRead = {
+        amount: confirmed.amount,
+        direction: confirmed.direction,
+        merchant: confirmed.merchant,
+        occurredAt: entryInput.date ?? null,
+      };
+      // Compare dates by VN day: the snapshot keeps the UTC instant, the entry a VN date.
+      const readAt = meta.read.occurredAt ? new Date(meta.read.occurredAt) : null;
+      const read: CaptureRead = {
+        ...meta.read,
+        occurredAt:
+          readAt && !Number.isNaN(readAt.getTime()) ? vnDate(readAt) : meta.read.occurredAt,
+      };
+      const fields = correctedFields(read, final);
+      if (fields.length > 0) {
+        extra.push(
+          sampleInsertStmt(db, {
+            source: meta.source,
+            text: rawRow.rawText,
+            reason: 'corrected',
+            correctedFields: fields,
+            now,
+          }),
+        );
+      }
+    }
 
     // C2: remember the bank's reported balance / available credit for the wallet the owner confirmed onto.
     if (meta?.balance !== null && meta?.balance !== undefined && !meta.notPayment) {
@@ -1425,6 +1461,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         walletCurrency !== toWalletCurrency;
       const fine =
         row.status === 'waiting' &&
+        !cap.meta.test &&
         !cap.meta.notPayment &&
         cap.draft.type !== null &&
         !crossCurrencyTransfer &&
@@ -1873,6 +1910,9 @@ export function inboxRoutes(): Hono<AppBindings> {
             ? (JSON.parse(item.draft) as CaptureDraft)
             : null;
           const meta = item.meta ? (JSON.parse(item.meta) as CaptureMeta) : null;
+          if (meta?.test) {
+            throw new ApiError('TEST_ITEM', 409, 'Khoản thử chỉ có thể bỏ qua.');
+          }
           if (meta?.warnings && meta.warnings.length > 0) {
             throw new ApiError('NEEDS_REVIEW', 422, 'Item has warnings');
           }
@@ -2611,7 +2651,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     const meta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
     const stmts: BatchItem<'sqlite'>[] = [];
 
-    if (reason === 'not_payment' && meta?.source) {
+    if (reason === 'not_payment' && meta?.source && !meta.test) {
       const [rawRow, tplById] = await Promise.all([
         db
           .select({ rawText: personalCaptureRaw.rawText })

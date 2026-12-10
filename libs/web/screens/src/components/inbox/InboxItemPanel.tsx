@@ -28,6 +28,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
@@ -52,7 +53,7 @@ import {
   isoToVnDateTime,
 } from './CaptureClue';
 import { DuplicateCompare } from './DuplicateCompare';
-import { formatInboxSource, formatInboxVnTime } from './InboxRow';
+import { formatInboxAppSource, formatInboxVnTime } from './InboxRow';
 
 export interface InboxItemPanelProps {
   item: InboxItemView;
@@ -220,11 +221,12 @@ export function InboxItemPanel({
     : item.draft?.note?.trim() || t('inbox.sourceRecurring');
   const time = capture ? formatInboxVnTime(capture.draft.occurredAt) : null;
   const src = capture
-    ? formatInboxSource(
+    ? formatInboxAppSource(
         capture.meta.source,
         t('inbox.sourceRecurring'),
         capture.draft.tags,
         t('import.source.sheet'),
+        t('inbox.sourceTest'),
       )
     : t('inbox.sourceRecurring');
   const dateLabel = formatDayMonth(item.dueOn);
@@ -275,7 +277,7 @@ export function InboxItemPanel({
   }
 
   const handleConfirm = async () => {
-    if (!canConfirm || evaluatedAmount === null) return;
+    if (!canConfirm || evaluatedAmount === null || capture?.meta.test) return;
     setError(null);
     try {
       if (capture) {
@@ -307,7 +309,8 @@ export function InboxItemPanel({
   };
 
   const handleDismiss = async () => {
-    if (onDismiss) {
+    // A test arrival (#121) is dismissed straight away: no reason sheet, so it can never teach a layout.
+    if (onDismiss && !capture?.meta.test) {
       onDismiss();
       return;
     }
@@ -601,6 +604,22 @@ export function InboxItemPanel({
       </div>
     ) : null;
 
+  // Test arrivals (#121) can only be dismissed: no confirm, no edit-and-save, no pickers.
+  const isTestItem = Boolean(capture?.meta.test);
+  const testPill = isTestItem ? (
+    <Pill tone="accent" data-testid="inbox-panel-test-pill" className="shrink-0">
+      {t('inbox.testPill')}
+    </Pill>
+  ) : null;
+  const testNote = isTestItem ? (
+    <p
+      data-testid="inbox-panel-test-note"
+      className="m-0 text-sm text-muted-foreground leading-relaxed text-pretty"
+    >
+      {t('inbox.testNote')}
+    </p>
+  ) : null;
+
   const mainBody =
     hasDuplicateFlag && primaryFlag ? (
       <div className="flex flex-col gap-3">
@@ -633,24 +652,34 @@ export function InboxItemPanel({
               {metaLine && (
                 <div className="text-xs text-muted-foreground tabular-nums">{metaLine}</div>
               )}
-              <div
-                data-testid="inbox-card-title"
-                className="text-lg font-semibold text-foreground leading-snug break-words"
-              >
-                {title}
+              <div className="flex items-start gap-2">
+                <div
+                  data-testid="inbox-card-title"
+                  className="text-lg font-semibold text-foreground leading-snug break-words text-balance min-w-0 flex-1"
+                >
+                  {title}
+                </div>
+                {testPill}
               </div>
             </div>
-            {amountBox}
+            {testNote}
+            {!isTestItem && amountBox}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {amountBox}
+            {!isTestItem && amountBox}
             <div className="px-1 flex flex-col gap-0.5">
-              <div className="text-base font-semibold text-foreground truncate">{title}</div>
+              <div className="flex items-center gap-2">
+                <div className="text-base font-semibold text-foreground truncate min-w-0 flex-1">
+                  {title}
+                </div>
+                {testPill}
+              </div>
               {metaLine && (
                 <div className="text-sm text-muted-foreground tabular-nums">{metaLine}</div>
               )}
             </div>
+            {testNote}
           </div>
         )}
 
@@ -690,6 +719,7 @@ export function InboxItemPanel({
           />
         )}
 
+        {!isTestItem && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -780,14 +810,26 @@ export function InboxItemPanel({
             </div>
           )}
         </div>
+        )}
 
-        {recentChipsRow}
+        {!isTestItem && recentChipsRow}
 
         {error !== null && <InlineError error={error} />}
       </>
     );
 
-  const confirmActionBlock = !hasDuplicateFlag ? (
+  const confirmActionBlock = isTestItem ? (
+    <Button
+      variant="primary"
+      block
+      data-testid="inbox-panel-dismiss"
+      disabled={dismissItem.isPending}
+      loading={dismissItem.isPending}
+      onClick={() => void handleDismiss()}
+    >
+      {t('inbox.dismiss')}
+    </Button>
+  ) : !hasDuplicateFlag ? (
     <div className="flex flex-col gap-1.5">
       {confirmBlockReason && (
         <p
@@ -817,7 +859,7 @@ export function InboxItemPanel({
         isCard ? 'justify-center' : 'justify-between',
       )}
     >
-      {isCard && (onDismiss || capture) && (
+      {isCard && !isTestItem && (onDismiss || capture) && (
         <Button
           variant="ghost"
           data-testid="inbox-panel-dismiss"
@@ -829,14 +871,16 @@ export function InboxItemPanel({
         </Button>
       )}
 
-      <Button
-        variant="ghost"
-        href={editHref}
-        data-testid="inbox-panel-edit"
-        className="min-h-11 px-3 text-primary"
-      >
-        {t('inbox.editMore')}
-      </Button>
+      {!isTestItem && (
+        <Button
+          variant="ghost"
+          href={editHref}
+          data-testid="inbox-panel-edit"
+          className="min-h-11 px-3 text-primary"
+        >
+          {t('inbox.editMore')}
+        </Button>
+      )}
 
       {capture?.hasRaw && (
         <Button
@@ -849,7 +893,7 @@ export function InboxItemPanel({
         </Button>
       )}
 
-      {!isCard && (onDismiss || capture) && (
+      {!isCard && !isTestItem && (onDismiss || capture) && (
         <Button
           variant="ghost"
           data-testid="inbox-panel-dismiss"
@@ -879,7 +923,7 @@ export function InboxItemPanel({
 
           <div className="fsl-inbox-card__actions flex flex-col gap-2.5">
             {confirmActionBlock}
-            {onLater && (
+            {onLater && !isTestItem && (
               <Button
                 variant="secondary"
                 block

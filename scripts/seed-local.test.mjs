@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildAttendanceSeedSql, buildClaimSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -403,4 +403,31 @@ test('buildClaimSeedSql: a group the owner is not in, with a look-alike guest, r
   assert.equal(rows(pair, 'trips').find((t) => t.id === 'seed-abcdef12-claim').organiser_user_id, 'zzzzzz9999');
   assert.equal(rows(pair, 'users').length, 0, 'no mock admin when a real one exists');
   assert.ok(pair.every((s) => s.startsWith('INSERT OR IGNORE')));
+});
+
+test('buildCaptureSeedSql: a MacroDroid test arrival and an unreadable VCB item, each with raw text', () => {
+  const sql = buildCaptureSeedSql([owner('abcdef1234')], NOW);
+  const items = rows(sql, 'personal_planned_items');
+  const raws = rows(sql, 'personal_capture_raw');
+  assert.equal(items.length, 2);
+  assert.equal(raws.length, 2);
+  for (const it of items) {
+    assert.ok(it.id.startsWith('seed-abcdef12-'));
+    assert.equal(it.kind, 'capture');
+    assert.equal(it.status, 'waiting');
+    assert.equal(it.due_on, '2026-11-12');
+    assert.equal(JSON.parse(it.meta).needsAmount, true);
+    assert.equal(JSON.parse(it.draft).amount, null);
+  }
+  const test = items.find((i) => i.ref_key === 'seed:capture-test');
+  assert.equal(JSON.parse(test.meta).source, 'cc.test');
+  assert.equal(JSON.parse(test.meta).test, true);
+  const vcb = items.find((i) => i.ref_key === 'seed:capture-vcb-unknown');
+  assert.equal(JSON.parse(vcb.meta).source, 'com.VCB');
+  assert.equal(JSON.parse(vcb.meta).test, false);
+  assert.equal(raws.find((r) => r.item_id === test.id).raw_text, 'Thử CoinCrew\nGửi thử từ MacroDroid');
+  assert.match(raws.find((r) => r.item_id === vcb.id).raw_text, /^VCB Digibank\nTai khoan 0071000123456/);
+  assert.ok(raws.every((r) => r.expires_at === '2027-01-11T10:00:00.000Z'));
+
+  assert.equal(rows(buildCaptureSeedSql([owner('abcdef1234')], NOW, { hasCaptureRaw: false }), 'personal_capture_raw').length, 0);
 });

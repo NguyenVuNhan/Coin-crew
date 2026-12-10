@@ -2,13 +2,21 @@ import { Hono } from 'hono';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { ApiError } from '@cc/api-util/errors';
-import { parseAmountField, type CaptureItemInput } from '@cc/core';
+import {
+  CAPTURE_LINE_MAGIC,
+  parseAmountField,
+  parseCaptureLineBody,
+  type CaptureItemInput,
+} from '@cc/core';
 import { authenticateCaptureKey } from '../personal/captureKeys';
+import { isUnpickedCaptureApp } from './consent';
 import { ingestCapture, parseOccurredAt } from './ingest';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_RAW_TEXT_CHARS = 2000;
 const CURRENCY_RE = /^[A-Za-z]{2,10}$/;
+/** A MacroDroid magic-text token left unfilled, e.g. `{not_app_package}` from "Test actions". */
+const UNFILLED_TOKEN_RE = /^[{\[][a-z_=]+[}\]]$/i;
 
 function parseAndValidateCaptureBody(
   raw: Record<string, unknown>,
@@ -121,7 +129,7 @@ function parseAndValidateCaptureBody(
 export function captureRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // Query cost: <= 15 (happy path)
+  // Query cost: <= 15 (happy path), <= 4 (OTP ignored)
   app.post('/capture/items', async (c) => {
     const contentLength = c.req.header('Content-Length');
     if (contentLength !== undefined) {
@@ -136,20 +144,50 @@ export function captureRoutes(): Hono<AppBindings> {
       throw new ApiError('TOO_LARGE', 413, 'Nội dung quá lớn (tối đa 8 KB).');
     }
 
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawTextBody);
-    } catch {
-      throw new ApiError('BAD_INPUT', 400, 'Dữ liệu JSON không hợp lệ.');
+    const strippedBody = rawTextBody.replace(/^\uFEFF/, '').trimStart();
+    let rawBody: Record<string, unknown>;
+    if (
+      strippedBody.startsWith(`${CAPTURE_LINE_MAGIC}\n`) ||
+      strippedBody.startsWith(`${CAPTURE_LINE_MAGIC}\r\n`) ||
+      strippedBody.startsWith(`${CAPTURE_LINE_MAGIC}\r`)
+    ) {
+      const parsedLine = await parseCaptureLineBody(strippedBody);
+      if (!parsedLine) {
+        throw new ApiError('BAD_INPUT', 400, 'Dữ liệu dòng không hợp lệ.');
+      }
+      if (UNFILLED_TOKEN_RE.test(parsedLine.source)) {
+        throw new ApiError(
+          'BAD_INPUT',
+          400,
+          'Thiếu thông tin thông báo (macro chạy thử không có thông báo).',
+        );
+      }
+      // A forwarded notification is never refused for length: MacroDroid does not retry a 4xx.
+      if (parsedLine.rawText !== undefined && parsedLine.rawText.length > MAX_RAW_TEXT_CHARS) {
+        parsedLine.rawText = parsedLine.rawText.slice(0, MAX_RAW_TEXT_CHARS);
+      }
+      rawBody = parsedLine as unknown as Record<string, unknown>;
+    } else {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawTextBody);
+      } catch {
+        throw new ApiError('BAD_INPUT', 400, 'Dữ liệu JSON không hợp lệ.');
+      }
+
+      if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+        throw new ApiError('BAD_INPUT', 400, 'Dữ liệu JSON không hợp lệ.');
+      }
+      rawBody = parsedJson as Record<string, unknown>;
     }
 
-    if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
-      throw new ApiError('BAD_INPUT', 400, 'Dữ liệu JSON không hợp lệ.');
-    }
-
-    const input = parseAndValidateCaptureBody(parsedJson as Record<string, unknown>);
+    const input = parseAndValidateCaptureBody(rawBody);
     const db = getDb(c.env);
     const owner = await authenticateCaptureKey(db, c.req.header('Authorization'));
+    // Dropped before rate limits or any storage: nothing from an app the owner didn't pick is kept.
+    if (await isUnpickedCaptureApp(db, owner.userId, input.source)) {
+      return c.json({ id: null, duplicate: false, ignored: true }, 200);
+    }
     const result = await ingestCapture(db, owner, input, new Date());
 
     return c.json(result, 200);

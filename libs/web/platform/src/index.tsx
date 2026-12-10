@@ -28,6 +28,8 @@ export interface PlatformBridge {
   storage: PlatformStorage;
   share(card: ShareCard): Promise<'shared' | 'copied' | 'cancelled' | 'failed'>;
   saveImage(png: Blob, fileName: string): Promise<'saved' | 'cancelled' | 'failed'>;
+  /** Saves an arbitrary file (e.g. a MacroDroid `.macro`). Optional: shells that cannot save files return 'failed'. */
+  saveFile?(blob: Blob, fileName: string): Promise<'saved' | 'cancelled' | 'failed'>;
   openExternal(url: string): Promise<'opened' | 'blocked'>;
   zaloAccessToken(): Promise<string | null>;
   zaloUserInfo(): Promise<{ name: string; avatar: string } | 'declined' | null>;

@@ -55,7 +55,9 @@ export function withLogo(svg: string): string {
  * there is no payload. A picture is kept with the payload it was made from, so a new payload never shows the previous
  * picture.
  */
-export function useQrSvg(payload: string | null): string {
+/** `logo: false` leaves out the money logo, for a QR that is only a link (not a payment). */
+export function useQrSvg(payload: string | null, opts: { logo?: boolean } = {}): string {
+  const logo = opts.logo ?? true;
   const [made, setMade] = useState<{ payload: string; svg: string } | null>(null);
 
   useEffect(() => {
@@ -66,7 +68,7 @@ export function useQrSvg(payload: string | null): string {
     let active = true;
     QRCode.toString(payload, { type: 'svg', errorCorrectionLevel: 'H', margin: 2 })
       .then((svg) => {
-        if (active) setMade({ payload, svg: withLogo(svg) });
+        if (active) setMade({ payload, svg: logo ? withLogo(svg) : svg });
       })
       .catch(() => {
         if (active) setMade(null);
@@ -74,7 +76,7 @@ export function useQrSvg(payload: string | null): string {
     return () => {
       active = false;
     };
-  }, [payload]);
+  }, [payload, logo]);
 
   return payload !== null && made?.payload === payload ? made.svg : '';
 }

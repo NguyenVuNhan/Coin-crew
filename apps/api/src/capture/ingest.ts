@@ -3,11 +3,12 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
   personalCaptureAccounts,
+  personalCaptureAiQueue,
+  personalCaptureConsent,
   personalCaptureCounters,
   personalCaptureFlags,
   personalCaptureKeys,
   personalCaptureRaw,
-  personalCaptureSeen,
   personalCaptureTemplates,
   personalMerchantMemory,
   personalPlannedItems,
@@ -24,18 +25,21 @@ import { newId, sha256Hex } from '@cc/api-util/ids';
 import {
   BANK_APPS,
   BANKS,
+  CAPTURE_TEST_SOURCE,
   foldVi,
   guessFromMemory,
   isLikelyDuplicate,
+  isOneTimeCode,
+  isProblemItem,
   merchantKey,
   normaliseCaptureText,
   parseAmountField,
-  parseCapture,
+  parseWithBuiltins,
   timeBucket,
   vnDate,
   type CaptureDraft,
   type CaptureItemInput,
-  type CaptureItemResult,
+  type CaptureItemResponse,
   type CaptureMeta,
   type CaptureSlot,
   type CaptureTemplate,
@@ -44,6 +48,7 @@ import {
   type ParsedCapture,
 } from '@cc/core';
 import { loadGroupRows } from '../personal/groupShares';
+import { sampleInsertStmt } from './samples';
 
 const KEY_MIN_LIMIT = 30;
 const KEY_DAY_LIMIT = 300;
@@ -172,7 +177,7 @@ export async function ingestCapture(
   owner: { userId: string; keyId: string },
   input: CaptureItemInput,
   now: Date,
-): Promise<CaptureItemResult> {
+): Promise<CaptureItemResponse> {
   // 1. Owner personal area must be enabled (no caching)
   const personalOn = await isPersonalAreaOn(db, owner.userId);
   if (!personalOn) {
@@ -234,12 +239,17 @@ export async function ingestCapture(
     );
   }
 
-  // 3. Normalise raw text & compute idempotency ref_key
-  const source = input.source.trim();
+  // 2b. Drop one-time codes before any item, raw, or template storage
   const rawText =
     typeof input.rawText === 'string' && input.rawText.trim().length > 0
       ? input.rawText
       : null;
+  if (rawText !== null && isOneTimeCode(rawText)) {
+    return { id: null, duplicate: false, ignored: true };
+  }
+
+  // 3. Normalise raw text & compute idempotency ref_key
+  const source = input.source.trim();
   const normalisedText = rawText !== null ? normaliseCaptureText(null, rawText) : null;
 
   const explicitOccurred =
@@ -266,17 +276,17 @@ export async function ingestCapture(
   const initialFrom = addDaysYmd(initialDueOn, -2);
   const initialTo = addDaysYmd(initialDueOn, 2);
 
-  // 4. Load idempotency state, waiting items, templates (if rawText), and active wallets in parallel
-  const [seenRow, plannedRows, templateRows, walletRows] = await Promise.all([
+  // 4. Load idempotency state + consent (one statement on the key row), waiting items,
+  //    templates (if rawText), and active wallets in parallel
+  const [stateRow, plannedRows, templateRows, walletRows] = await Promise.all([
     db
-      .select({ refKey: personalCaptureSeen.refKey })
-      .from(personalCaptureSeen)
-      .where(
-        and(
-          eq(personalCaptureSeen.userId, owner.userId),
-          eq(personalCaptureSeen.refKey, refKey),
-        ),
-      )
+      .select({
+        seenRef: sql<string | null>`(select ref_key from personal_capture_seen where user_id = ${owner.userId} and ref_key = ${refKey})`,
+        consent: sql<string | null>`(select choice from personal_capture_consent where user_id = ${owner.userId})`,
+        samplesConsent: sql<string | null>`(select samples_choice from personal_capture_consent where user_id = ${owner.userId})`,
+      })
+      .from(personalCaptureKeys)
+      .where(eq(personalCaptureKeys.id, owner.keyId))
       .get(),
     db
       .select({
@@ -350,6 +360,11 @@ export async function ingestCapture(
       .orderBy(sql`coalesce(${personalWalletSettings.sortOrder}, 0) asc`, asc(personalWallets.createdAt))
       .all(),
   ]);
+  const seenRow = stateRow?.seenRef ?? null;
+  const consent: 'yes' | 'no' | null =
+    stateRow?.consent === 'yes' || stateRow?.consent === 'no' ? stateRow.consent : null;
+  /** Sharing masked samples is its own answer (0048). */
+  const shareSamples = stateRow?.samplesConsent === 'yes';
 
   const existingItem = plannedRows.find((r) => r.refKey === refKey);
   if (existingItem) {
@@ -372,7 +387,7 @@ export async function ingestCapture(
       corrections: r.corrections,
       streak: r.streak,
     }));
-    parsed = parseCapture(source, normalisedText, templates);
+    parsed = parseWithBuiltins(source, normalisedText, templates);
   }
 
   const explicitFields = input.amount !== undefined && input.amount !== null;
@@ -734,6 +749,13 @@ export async function ingestCapture(
     merchantKey: mKey,
     clue: memGuess?.clue ?? null,
     needsAmount,
+    ...(source === CAPTURE_TEST_SOURCE ? { test: true as const } : {}),
+    read: {
+      amount: finalAmount,
+      direction: finalDirection,
+      merchant: finalMerchant,
+      occurredAt: occurredAtIso,
+    },
   };
 
   const itemId = newId();
@@ -829,6 +851,52 @@ export async function ingestCapture(
             reportedValue: parsed.balance,
             reportedAt: occurredAtIso,
             updatedAt: nowIsoStr,
+          },
+        }) as unknown as BatchItem<'sqlite'>,
+    );
+  }
+
+  if (consent === 'yes' && isProblemItem(meta) && rawText !== null) {
+    sideEffects.push(
+      db
+        .insert(personalCaptureAiQueue)
+        .values({
+          itemId,
+          userId: owner.userId,
+          attempts: 0,
+          lastError: null,
+          nextRunAt: nowIsoStr,
+          createdAt: nowIsoStr,
+        })
+        .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
+    );
+  }
+  if (shareSamples && isProblemItem(meta) && rawText !== null) {
+    sideEffects.push(
+      sampleInsertStmt(db, {
+        source,
+        text: rawText,
+        reason: 'unknown',
+        now: nowIsoStr,
+      }),
+    );
+  }
+
+  if (meta.test) {
+    sideEffects.push(
+      db
+        .insert(personalCaptureConsent)
+        .values({
+          userId: owner.userId,
+          choice: null,
+          decidedAt: null,
+          appsJson: null,
+          lastTestAt: nowIsoStr,
+        })
+        .onConflictDoUpdate({
+          target: personalCaptureConsent.userId,
+          set: {
+            lastTestAt: nowIsoStr,
           },
         }) as unknown as BatchItem<'sqlite'>,
     );

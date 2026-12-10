@@ -45,6 +45,7 @@ const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ d
 const TransactionDetail = lazy(() => import('./screens/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
 const CategoriesScreen = lazy(() => import('./screens/CategoriesScreen').then((module) => ({ default: module.CategoriesScreen })));
 const BudgetsScreen = lazy(() => import('./screens/BudgetsScreen').then((module) => ({ default: module.BudgetsScreen })));
+const AndroidSetupScreen = lazy(() => import('./screens/AndroidSetupScreen').then((module) => ({ default: module.AndroidSetupScreen })));
 const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
 const LoanFormScreen = lazy(() => import('./screens/LoanFormScreen').then((module) => ({ default: module.LoanFormScreen })));
 const LoanPlannerScreen = lazy(() => import('./screens/LoanPlannerScreen').then((module) => ({ default: module.LoanPlannerScreen })));
@@ -152,6 +153,7 @@ export function App() {
         }
       />
       <Route path="/settings/capture" element={<PersonalRoute><CaptureKeysScreen /></PersonalRoute>} />
+      <Route path="/settings/capture/android" element={<PersonalRoute><AndroidSetupScreen /></PersonalRoute>} />
       <Route path="/recurring" element={<PersonalRoute><RecurringScreen /></PersonalRoute>} />
       <Route path="/recurring/:id" element={<PersonalRoute><RuleDetailScreen /></PersonalRoute>} />
       <Route path="/recurring/:id/edit" element={<PersonalRoute><EntryPage /></PersonalRoute>} />

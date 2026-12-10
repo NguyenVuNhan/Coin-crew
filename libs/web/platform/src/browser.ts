@@ -104,6 +104,35 @@ export const browserPlatform: PlatformBridge = {
     }
   },
 
+  async saveFile(blob: Blob, fileName: string): Promise<'saved' | 'cancelled' | 'failed'> {
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return 'failed';
+    }
+    let url: string | null = null;
+    try {
+      url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download = fileName;
+      a.href = url;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      try {
+        a.click();
+      } finally {
+        a.remove();
+      }
+      return 'saved';
+    } catch {
+      return 'failed';
+    } finally {
+      if (url !== null) {
+        const toRevoke = url;
+        // Revoke after the click has handed the URL to the download manager.
+        setTimeout(() => URL.revokeObjectURL(toRevoke), 0);
+      }
+    }
+  },
+
   async openExternal(url: string): Promise<'opened' | 'blocked'> {
     try {
       window.location.assign(url);

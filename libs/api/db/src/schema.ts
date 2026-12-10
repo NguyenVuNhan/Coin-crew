@@ -1341,6 +1341,86 @@ export const personalWalletCredit = sqliteTable('personal_wallet_credit', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** Account-level AI reading & sample-sharing consent plus chosen Android apps (0047, #121). */
+export const personalCaptureConsent = sqliteTable(
+  'personal_capture_consent',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** AI may read hard notifications (Gemini/Groq). */
+    choice: text('choice', { enum: ['yes', 'no'] }),
+    decidedAt: text('decided_at'),
+    appsJson: text('apps_json'),
+    lastTestAt: text('last_test_at'),
+    /** Share masked samples with the CoinCrew team (0048). */
+    samplesChoice: text('samples_choice', { enum: ['yes', 'no'] }),
+  },
+  (t) => [
+    check(
+      'personal_capture_consent_choice_check',
+      sql`${t.choice} IS NULL OR ${t.choice} IN ('yes', 'no')`,
+    ),
+    check(
+      'personal_capture_consent_samples_choice_check',
+      sql`${t.samplesChoice} IS NULL OR ${t.samplesChoice} IN ('yes', 'no')`,
+    ),
+  ],
+);
+
+/** Waiting capture items queued for hourly AI reading for consenting users (0047, #121). */
+export const personalCaptureAiQueue = sqliteTable(
+  'personal_capture_ai_queue',
+  {
+    itemId: text('item_id')
+      .primaryKey()
+      .references(() => personalPlannedItems.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    nextRunAt: text('next_run_at').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('personal_capture_ai_queue_next_run_idx').on(t.nextRunAt)],
+);
+
+/** Anonymous AI provider call metering log (0047, #121). No user id. */
+export const personalCaptureAiCalls = sqliteTable(
+  'personal_capture_ai_calls',
+  {
+    id: text('id').primaryKey(),
+    provider: text('provider').notNull(),
+    ok: integer('ok').notNull(),
+    errorCode: text('error_code'),
+    latencyMs: integer('latency_ms').notNull(),
+    items: integer('items').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('personal_capture_ai_calls_created_idx').on(t.createdAt)],
+);
+
+/** Masked, anonymous notification layout samples for global format improvement (0047, #121). */
+export const captureSamples = sqliteTable(
+  'capture_samples',
+  {
+    id: text('id').primaryKey(),
+    source: text('source').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    maskedText: text('masked_text').notNull(),
+    reason: text('reason', { enum: ['unknown', 'corrected'] }).notNull(),
+    correctedFields: text('corrected_fields'),
+    createdAt: text('created_at').notNull(),
+    deliveredAt: text('delivered_at'),
+  },
+  (t) => [
+    uniqueIndex('capture_samples_uq').on(t.source, t.fingerprint, t.reason),
+    index('capture_samples_delivered_idx').on(t.deliveredAt, t.createdAt),
+    check('capture_samples_reason_check', sql`${t.reason} IN ('unknown', 'corrected')`),
+  ],
+);
+
 /** Daily cached exchange rates keyed by base currency (0043). */
 export const exchangeRatesCache = sqliteTable('exchange_rates_cache', {
   baseCurrency: text('base_currency').primaryKey(),

@@ -39,6 +39,7 @@ import { notificationSettingsRoutes } from './notifications/settingsRoutes';
 import { pushRoutes } from './notifications/push/routes';
 import { adminNotificationRoutes } from './notifications/adminRoutes';
 import { captureRoutes } from './capture/routes';
+import { consentRoutes } from './capture/consent';
 
 export function createApp(opts?: { fxFetch?: FxFetchFn }): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -80,6 +81,7 @@ export function createApp(opts?: { fxFetch?: FxFetchFn }): Hono<AppBindings> {
   app.route('/api', personRoutes());
   app.route('/api', myActivityRoutes());
   app.route('/api', personalRoutes());
+  app.route('/api', consentRoutes());
   app.route('/api', requestRoutes());
   app.route('/api', proposalRoutes());
   app.route('/api', zaloChatRoutes());

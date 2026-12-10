@@ -62,6 +62,7 @@ export type ApiErrorCode =
   | 'ALREADY_IMPORTED'
   | 'IMPORT_LIMIT'
   | 'NOT_IMPLEMENTED'
+  | 'TEST_ITEM'
   | 'INTERNAL';
 
 /** `POST /api/auth/zalo-mini`: the Zalo Mini App handshake (and, with `consent`, its sign-up). */
@@ -1274,6 +1275,15 @@ export interface CaptureKeyCreated {
   secret: string;
 }
 
+export interface CaptureSetupView {
+  /** AI may read hard notifications. */
+  consent: 'yes' | 'no' | null;
+  /** Share masked samples with the team; absent from older servers, read it as `consent`. */
+  samples?: 'yes' | 'no' | null;
+  apps: string[];
+  lastTestAt: string | null;
+}
+
 export interface CaptureItemInput {
   source: string;
   rawText?: string;
@@ -1290,6 +1300,14 @@ export interface CaptureItemResult {
   id: string;
   duplicate: boolean;
 }
+
+export interface CaptureIgnoredResult {
+  id: null;
+  duplicate: false;
+  ignored: true;
+}
+
+export type CaptureItemResponse = CaptureItemResult | CaptureIgnoredResult;
 
 export interface CaptureDraft {
   type: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
@@ -1318,6 +1336,13 @@ export interface CaptureSheetNames {
   asset: string | null;
 }
 
+export interface CaptureRead {
+  amount: number | null;
+  direction: 'out' | 'in' | null;
+  merchant: string | null;
+  occurredAt: string | null;
+}
+
 export interface CaptureMeta {
   source: string;
   templateId: string | null;
@@ -1329,6 +1354,10 @@ export interface CaptureMeta {
   merchantKey: string | null;
   clue: { total: number; categoryId: string; byBucket: boolean } | null;
   needsAmount: boolean;
+  test?: true;
+  /** Filled in by the hourly AI reading (#121 §5); never makes the item trusted. */
+  ai?: true;
+  read?: CaptureRead;
   importId?: string;
   warnings?: ImportWarning[];
   sheet?: CaptureSheetNames;
