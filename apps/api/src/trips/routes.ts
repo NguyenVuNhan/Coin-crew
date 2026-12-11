@@ -657,23 +657,26 @@ export function tripRoutes(): Hono<AppBindings> {
       ratingsEnabled?: unknown;
       multiCurrency?: unknown;
       theme?: unknown;
+      name?: unknown;
     }>(c);
     const hasFewest = body?.fewestTransfers !== undefined;
     const hasRound = body?.roundTransfers !== undefined;
     const hasRatings = body?.ratingsEnabled !== undefined;
     const hasMultiCurrency = body?.multiCurrency !== undefined;
     const hasTheme = body?.theme !== undefined;
+    const hasName = body?.name !== undefined;
 
     if (
       !body ||
       typeof body !== 'object' ||
-      (!hasFewest && !hasRatings && !hasRound && !hasMultiCurrency && !hasTheme) ||
+      (!hasFewest && !hasRatings && !hasRound && !hasMultiCurrency && !hasTheme && !hasName) ||
       (hasFewest && typeof body.fewestTransfers !== 'boolean') ||
       (hasRatings && typeof body.ratingsEnabled !== 'boolean') ||
       (hasRound && typeof body.roundTransfers !== 'boolean') ||
       (hasMultiCurrency && typeof body.multiCurrency !== 'boolean') ||
       (hasTheme && body.theme !== null && !isThemeId(body.theme)) ||
-      (hasTheme && (hasFewest || hasRound || hasRatings || hasMultiCurrency || Object.keys(body).length > 1))
+      (hasTheme && (hasFewest || hasRound || hasRatings || hasMultiCurrency || hasName || Object.keys(body).length > 1)) ||
+      (hasName && (typeof body.name !== 'string' || hasFewest || hasRound || hasRatings || hasMultiCurrency || hasTheme || Object.keys(body).length > 1))
     ) {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
@@ -699,6 +702,22 @@ export function tripRoutes(): Hono<AppBindings> {
       }
       ensure(actor, 'set_theme');
     }
+    let trimmedName: string | undefined;
+    if (hasName) {
+      // Composed form, so a name typed with separate Vietnamese marks counts and compares like the stored one.
+      trimmedName = (body.name as string).normalize('NFC').trim();
+      // eslint-disable-next-line no-control-regex
+      if (trimmedName.length < 1 || trimmedName.length > 60 || /[\u0000-\u001f\u007f]/.test(trimmedName)) {
+        throw validationError('groupNameLength', 'Invalid request');
+      }
+      if (actor.trip.preset === 'direct') {
+        throw new ApiError('VALIDATION', 422, 'Only groups have a name to change.');
+      }
+      ensure(actor, 'rename_group');
+      if (trimmedName === actor.trip.name.normalize('NFC')) {
+        return c.body(null, 204);
+      }
+    }
 
     const db = getDb(c.env);
     const patchSet: Partial<typeof trips.$inferInsert> = {};
@@ -707,27 +726,34 @@ export function tripRoutes(): Hono<AppBindings> {
     if (hasRatings) patchSet.ratingsEnabled = body.ratingsEnabled ? 1 : 0;
     if (hasMultiCurrency) patchSet.multiCurrency = body.multiCurrency ? 1 : 0;
     if (hasTheme) patchSet.theme = body.theme as string | null;
+    if (trimmedName !== undefined) patchSet.name = trimmedName;
 
     const updateQuery = db
       .update(trips)
       .set(patchSet)
       .where(eq(trips.id, tripId));
 
-    const action = hasTheme
-      ? 'theme_changed'
-      : hasRound && !hasFewest && !hasRatings && !hasMultiCurrency
-        ? 'round_transfers_changed'
-        : hasRatings && !hasFewest && !hasRound && !hasMultiCurrency
-          ? 'ratings_changed'
-          : hasMultiCurrency && !hasFewest && !hasRound && !hasRatings
-            ? 'multi_currency_changed'
-            : 'fewest_changed';
+    const action = trimmedName !== undefined
+      ? 'group_renamed'
+      : hasTheme
+        ? 'theme_changed'
+        : hasRound && !hasFewest && !hasRatings && !hasMultiCurrency
+          ? 'round_transfers_changed'
+          : hasRatings && !hasFewest && !hasRound && !hasMultiCurrency
+            ? 'ratings_changed'
+            : hasMultiCurrency && !hasFewest && !hasRound && !hasRatings
+              ? 'multi_currency_changed'
+              : 'fewest_changed';
     const details: Record<string, unknown> = {};
     if (hasRatings) details.ratingsEnabled = body.ratingsEnabled as boolean;
     if (hasFewest) details.fewestTransfers = body.fewestTransfers as boolean;
     if (hasRound) details.roundTransfers = body.roundTransfers as boolean;
     if (hasMultiCurrency) details.multiCurrency = body.multiCurrency as boolean;
     if (hasTheme) details.theme = body.theme as string | null;
+    if (trimmedName !== undefined) {
+      details.from = actor.trip.name;
+      details.to = trimmedName;
+    }
 
     await commitTripWrite(db, tripId, [updateQuery], {
       action,

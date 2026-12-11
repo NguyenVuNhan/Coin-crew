@@ -146,6 +146,10 @@ export function activityLine(
         if (typeof d.multiCurrency !== 'boolean') return null;
         return t(d.multiCurrency ? 'activity.multiCurrencyEnabled' : 'activity.multiCurrencyDisabled', { actor });
       }
+      case 'group_renamed': {
+        if (typeof d.from !== 'string' || typeof d.to !== 'string') return null;
+        return t('activity.groupRenamed', { actor, from: d.from, to: d.to });
+      }
       default:
         return null;
     }
