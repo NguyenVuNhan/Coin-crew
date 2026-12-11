@@ -1506,7 +1506,8 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.draftBannerTitle': 'Tiếp tục khoản đang nhập dở?',
   'personalEntry.draftContinue': 'Tiếp tục',
   'personalEntry.draftStartOver': 'Nhập mới',
-  'personalEntry.addAnother': 'Thêm khoản nữa',
+  'personalEntry.saveAndAdd': 'Lưu & thêm', // REVIEW
+  'personalEntry.saveAndAddHint': 'Lưu rồi mở trang nhập khoản mới', // REVIEW
   'personalEntry.savedWithOutcome': 'Đã lưu · {outcome}',
   'personalEntry.amountInvalid': 'Kiểm tra lại số tiền',
   'transactions.title': 'Giao dịch', // REVIEW
@@ -1967,8 +1968,6 @@ export const vi: Record<MessageKey, string> = {
   'budgets.fineLittle': 'Còn ít', // REVIEW
   'budgets.left': 'còn lại', // REVIEW
   'budgets.overLabel': 'vượt mức', // REVIEW
-  'budgets.pacePerDay': '≈ {amount} mỗi ngày', // REVIEW
-  'budgets.pacePerMonth': '≈ {amount} mỗi tháng', // REVIEW
   'budgets.stopUntilEnd': 'Nên dừng đến hết kỳ', // REVIEW
   'budgets.timeLeftDays': 'còn {n} ngày', // REVIEW
   'budgets.timeLeftMonths': 'còn {y} năm {m} tháng', // REVIEW
@@ -2003,8 +2002,10 @@ export const vi: Record<MessageKey, string> = {
   'budgets.warnAlreadyOver': '{name} đã vượt mức, giờ vượt {amount}', // REVIEW
   'budgets.warnAfter': 'Sau khoản này còn {left}, khoảng {pace}', // REVIEW
   'budgets.warnAlso': '{name} cũng sẽ {state}.', // REVIEW
-  'budgets.savedWithBudget': 'Đã lưu. {name} {state}: {detail}', // REVIEW
   'budgets.see': 'Xem', // REVIEW
+  'budgets.savedFast': '{name} đang chi nhanh quá', // REVIEW
+  'budgets.savedNear': '{name} sắp chạm mức', // REVIEW
+  'budgets.savedOver': '{name} đã vượt mức', // REVIEW
   'budgets.edit': 'Sửa ngân sách', // REVIEW
   'budgets.notFound': 'Không tìm thấy ngân sách', // REVIEW
   'budgets.notFoundBody': 'Ngân sách này có thể đã bị xóa.', // REVIEW

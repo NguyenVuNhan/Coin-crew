@@ -331,7 +331,7 @@ afterEach(() => {
 });
 
 describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and wallet exclusion', () => {
-  it('create path shows savedWithBudget AND Undo ("Hoàn tác") deletes the created entry', async () => {
+  it('create path shows the saved line with a budget note AND Undo ("Hoàn tác") deletes the created entry', async () => {
     const user = userEvent.setup();
     setLocalCopy([
       makeSyncEntry({ id: 'se-coffee', categoryId: 'cat-coffee', amount: 160_000, date: '2026-11-24' }),
@@ -345,7 +345,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
 
     await user.click(screen.getByTestId('entry-save-btn'));
 
-    expect(await screen.findByText(/Đã lưu\. Cà phê chi nhanh quá/)).toBeInTheDocument();
+    expect(await screen.findByText('Chi nhanh quá', { selector: '.fsl-snackbar__status span' })).toBeInTheDocument();
     const undoBtn = screen.getByRole('button', { name: 'Hoàn tác' });
     await user.click(undoBtn);
 
@@ -358,7 +358,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
     });
   });
 
-  it('edit path shows savedWithBudget AND "Xem" navigates to /budgets/<id>', async () => {
+  it('edit path shows the saved line with a budget note AND "Xem" navigates to /budgets/<id>', async () => {
     const user = userEvent.setup();
     const existing = makeEntryView({
       id: 'e-edit-1',
@@ -377,7 +377,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
 
     await user.click(screen.getByTestId('entry-save-btn'));
 
-    expect(await screen.findByText(/Đã lưu\. Cà phê chi nhanh quá/)).toBeInTheDocument();
+    expect(await screen.findByText('Cà phê đang chi nhanh quá')).toBeInTheDocument();
     const seeBtn = screen.getByRole('button', { name: 'Xem' });
     await user.click(seeBtn);
 
@@ -403,7 +403,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
     await user.click(multiplyBtn);
 
     // After multiplying to 60.000₫, the snackbar reflects the recomputed fast state
-    expect(await screen.findByText(/Đã lưu\. Cà phê chi nhanh quá/)).toBeInTheDocument();
+    expect(await screen.findByText('Chi nhanh quá', { selector: '.fsl-snackbar__status span' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hoàn tác' })).toBeInTheDocument();
   });
 

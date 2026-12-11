@@ -145,6 +145,7 @@ export function DockedAmountKeypad({
   return (
     <div
       ref={keypadAreaRef}
+      data-snackbar-avoid=""
       onKeyDown={handleKeyDown}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {

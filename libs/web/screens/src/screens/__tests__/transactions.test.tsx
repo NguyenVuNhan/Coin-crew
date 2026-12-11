@@ -363,7 +363,7 @@ describe('TransactionsScreen, Detail, Filters & SpendingBook widget', () => {
     expect(screen.getByTestId('tx-filter-search')).toHaveValue('');
   });
 
-  it('delete asks first, removes the row, Undo within 5 s restores it, after 5 s it is gone', async () => {
+  it('delete asks first, removes the row, Undo restores it, after 6 s it is gone', async () => {
     mockMedia();
     setupMock();
     const user = userEvent.setup();
@@ -388,7 +388,7 @@ describe('TransactionsScreen, Detail, Filters & SpendingBook widget', () => {
 
     expect(await screen.findByTestId('tx-row-e-1')).toBeInTheDocument();
 
-    // Now delete again and let 5 s elapse
+    // Now delete again and let 6 s elapse
     await user.click(screen.getByTestId('tx-row-e-1'));
     await user.click(await screen.findByTestId('tx-detail-delete'));
     await user.click(await screen.findByTestId('tx-delete-confirm'));
@@ -396,12 +396,13 @@ describe('TransactionsScreen, Detail, Filters & SpendingBook widget', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('tx-row-e-1')).not.toBeInTheDocument();
     });
-    await screen.findByRole('status');
+    await screen.findByText('Deleted');
 
+    // An Undo snackbar stays at least 6 s, so there's time to reach the button.
     act(() => {
-      vi.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(6000);
     });
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Deleted')).not.toBeInTheDocument();
   });
 
   it('deleting one side of a transfer removes both rows', async () => {
