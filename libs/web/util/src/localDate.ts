@@ -10,3 +10,23 @@ export function todayLocal(now: Date = new Date()): string {
 export function currentMonthLocal(now: Date = new Date()): string {
   return todayLocal(now).slice(0, 7);
 }
+
+/** `YYYY-MM-DD` → `dd/MM/yyyy`; anything else comes back as it was. */
+export function formatDayMonthYear(date: string): string {
+  const [y, m, d] = date.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : date;
+}
+
+/** `YYYY-MM-DD` → `dd/MM`; anything else comes back as it was. */
+export function formatDayMonth(date: string): string {
+  const [y, m, d] = date.split('-');
+  return y && m && d ? `${d}/${m}` : date;
+}
+
+/** A `YYYY-MM-DD` calendar date moved by `days` (calendar arithmetic, no time zone). */
+export function addDaysToDate(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return date;
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

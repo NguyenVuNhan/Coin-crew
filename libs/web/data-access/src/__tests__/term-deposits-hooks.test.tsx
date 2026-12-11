@@ -77,7 +77,7 @@ describe('term deposit hooks', () => {
 
     const { result } = renderHook(() => useCloseDeposit(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync('dep-1');
+      await result.current.mutateAsync({ id: 'dep-1' });
     });
 
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
@@ -86,5 +86,19 @@ describe('term deposit hooks', () => {
     for (const queryKey of KEYS) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
+  });
+
+  it('close sends the picked close day', async () => {
+    const calls = mockApi();
+    const { wrapper } = setup();
+
+    const { result } = renderHook(() => useCloseDeposit(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ id: 'dep-1', date: '2026-12-01' });
+    });
+
+    expect(calls).toEqual([
+      { method: 'POST', path: '/api/me/personal/deposits/dep-1/close', body: { date: '2026-12-01' } },
+    ]);
   });
 });

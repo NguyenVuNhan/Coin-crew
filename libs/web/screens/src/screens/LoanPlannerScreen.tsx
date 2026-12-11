@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { Lock } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatMoney, type DepositReturnView, type WalletDetailView } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
@@ -15,7 +14,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
-import { todayLocal } from '@cc/web-util/localDate';
+import { formatDayMonth, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { daysUntil } from '../components/SavingGoalCard';
 import { Screen } from '../components/Screen';
@@ -25,12 +24,8 @@ import {
   formatLoanRatePct,
 } from '../components/loans/loanRates';
 import { LoanQuickCalcSheet } from '../components/loans/LoanQuickCalcSheet';
+import { depositMonthsLabel } from '../components/deposits/DepositFields';
 
-function formatFullDate(ymd: string): string {
-  const [y, m, d] = ymd.split('-');
-  if (!y || !m || !d) return ymd;
-  return `${d}/${m}/${y}`;
-}
 
 /** The savings deposits coming back: day + month block, wallet · term, principal + interest. */
 function UpcomingReturns({
@@ -62,7 +57,7 @@ function UpcomingReturns({
           >
             <span
               role="img"
-              aria-label={formatFullDate(r.endDate)}
+              aria-label={formatDayMonthYear(r.endDate)}
               className="flex w-12 shrink-0 flex-col items-center leading-tight tabular-nums"
             >
               <span aria-hidden="true" className="text-base font-semibold text-foreground">
@@ -75,7 +70,7 @@ function UpcomingReturns({
             <span className="min-w-0 flex-1 text-sm font-medium text-foreground break-words">
               {[
                 walletById.get(r.walletId)?.name,
-                r.termMonths === null ? null : t('deposit.months', { n: r.termMonths }),
+                r.termMonths === null ? null : depositMonthsLabel(r.termMonths, t),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -263,7 +258,7 @@ export function LoanPlannerScreen(): JSX.Element {
                   {firstBill ? (
                     <>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 font-semibold tabular-nums">
-                        <span>{formatFullDate(firstBill.date)}</span>
+                        <span>{formatDayMonthYear(firstBill.date)}</span>
                         <span>≈ {formatMoney(firstBill.estimate, 'VND')}</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -281,11 +276,11 @@ export function LoanPlannerScreen(): JSX.Element {
                       data-testid={`planner-locked-note-${loan.id}`}
                       className="m-0 mt-2 flex items-start gap-1.5 text-xs text-muted-foreground tabular-nums"
                     >
-                      <Lock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+                      <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
                       <span>
                         {t('loans.planner.lockedNote', {
                           amount: formatMoney(loan.lockedAfterNextBill.amount, 'VND'),
-                          date: formatFullDate(loan.lockedAfterNextBill.endDate).slice(0, 5),
+                          date: formatDayMonth(loan.lockedAfterNextBill.endDate),
                         })}
                       </span>
                     </p>
@@ -493,14 +488,14 @@ export function LoanPlannerScreen(): JSX.Element {
                               className="m-0 font-medium"
                             >
                               {t('loans.planner.coveredThenNext', {
-                                next: formatFullDate(nextBillDate),
+                                next: formatDayMonthYear(nextBillDate),
                               })}
                             </p>
                           )}
                           {showDepositHint && (
                             <p className="m-0">
                               {t('loans.planner.depositMaturity', {
-                                example: formatFullDate(lm.depositBefore),
+                                example: formatDayMonthYear(lm.depositBefore),
                               })}
                             </p>
                           )}
@@ -602,7 +597,7 @@ export function LoanPlannerScreen(): JSX.Element {
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 font-semibold text-foreground tabular-nums">
-                                <span>{formatFullDate(bill.date)}</span>
+                                <span>{formatDayMonthYear(bill.date)}</span>
                               </div>
                               <div className="text-xs text-subtle-foreground">
                                 {t('loans.planner.billPlannedSub')}

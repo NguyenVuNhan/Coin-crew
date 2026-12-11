@@ -217,7 +217,7 @@ export function WalletScreen(): JSX.Element {
                   href={`/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`}
                   data-testid="wallet-add-expense"
                 >
-                  + {t('addMenu.expense')}
+                  + {isSaving ? t('wallet.addDeposit') : t('addMenu.expense')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -239,7 +239,9 @@ export function WalletScreen(): JSX.Element {
                 loading={depositsQuery.isPending}
                 error={depositsQuery.error}
                 onRetry={() => void depositsQuery.refetch()}
-                canStart={!wallet.archived && wallet.currency === 'VND'}
+                // The quick-add "+ Gửi tiết kiệm" already offers a new deposit whenever the wallet isn't archived,
+                // and an archived wallet takes no new ones: the empty "start" row is never needed here.
+                canStart={false}
                 onOpen={setSelectedDeposit}
               />
             )}
@@ -377,6 +379,10 @@ export function WalletScreen(): JSX.Element {
                   categories={categoriesQuery.data?.categories ?? []}
                   assets={assets}
                   onDone={() => setSelectedEntry(null)}
+                  onOpenDeposit={(d) => {
+                    setSelectedEntry(null);
+                    setSelectedDeposit(d);
+                  }}
                 />
               )}
             </Sheet>

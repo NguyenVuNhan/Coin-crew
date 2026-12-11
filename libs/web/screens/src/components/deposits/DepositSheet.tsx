@@ -9,14 +9,15 @@ import { useLang, useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError, validationReason } from '@cc/web-ui/components/InlineError';
-import { Pill } from '@cc/web-ui/components/Pill';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '../AmountField';
-import { DepositFields, formatDepositDate, parseRateBps } from './DepositFields';
-import { depositDaysLeft, depositRateText, depositTermLabel } from './DepositList';
+import { showUndo } from '../UndoSnackbarHost';
+import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
+import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
 
 export interface DepositSheetProps {
   deposit: TermDepositView | null;
@@ -45,9 +46,17 @@ export function DepositSheet({
   if (depositProp) lastDeposit.current = depositProp;
   const deposit = depositProp ?? lastDeposit.current;
   const noteId = useId();
+  const editButtonId = useId();
+  const closeDateId = useId();
   const updateDeposit = useUpdateDeposit();
   const closeDeposit = useCloseDeposit();
   const deleteDeposit = useDeleteDeposit();
+  const { reset: resetUpdate } = updateDeposit;
+  const { reset: resetClose } = closeDeposit;
+  const { reset: resetDelete } = deleteDeposit;
+  const amountInputRef = useRef<HTMLInputElement>(null);
+  /** Where focus goes once the form is drawn: the amount on entering edit, the Edit button on leaving it. */
+  const focusNext = useRef<'amount' | 'edit' | null>(null);
 
   const [mode, setMode] = useState<Mode>('view');
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
@@ -57,14 +66,32 @@ export function DepositSheet({
   const [rateText, setRateText] = useState('');
   const [noteText, setNoteText] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [closeDate, setCloseDate] = useState(() => todayLocal());
 
   useEffect(() => {
     if (!open) {
       setMode('view');
       setConfirm(null);
       setEditError(null);
+      // Errors belong to the deposit they were about, not the next one opened.
+      resetUpdate();
+      resetClose();
+      resetDelete();
     }
-  }, [open]);
+  }, [open, resetUpdate, resetClose, resetDelete]);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === 'amount') amountInputRef.current?.focus();
+    else document.getElementById(editButtonId)?.focus();
+  }, [mode, editButtonId]);
+
+  const cancelEdit = () => {
+    focusNext.current = 'edit';
+    setMode('view');
+  };
 
   const startEdit = (d: TermDepositView) => {
     setAmountText(String(d.amount));
@@ -74,7 +101,19 @@ export function DepositSheet({
     setNoteText(d.note ?? '');
     setEditError(null);
     updateDeposit.reset();
+    focusNext.current = 'amount';
     setMode('edit');
+  };
+
+  // Close early: any day from the start up to today, and before the end date.
+  const closeMin = deposit?.startDate ?? '';
+  const closeMax = deposit
+    ? [todayLocal(), addDaysToDate(deposit.endDate, -1)].sort()[0]!
+    : todayLocal();
+  const openClose = () => {
+    setCloseDate(closeMax < closeMin ? closeMin : closeMax);
+    closeDeposit.reset();
+    setConfirm('close');
   };
 
   const active = deposit?.status === 'active';
@@ -82,9 +121,12 @@ export function DepositSheet({
   // Editing frees the deposit's own amount first.
   const editBalance = walletBalance + (deposit?.amount ?? 0);
   const rateBps = parseRateBps(rateText);
+  // An end date today or earlier comes straight back, so today's balance doesn't limit it.
+  const overBalance = amount > editBalance && !depositAlreadyEnded(endDate);
+  const datesBad = endDate !== null && endDate <= startDate;
   const canSave =
     amount > 0 &&
-    amount <= editBalance &&
+    !overBalance &&
     rateBps !== null &&
     endDate !== null &&
     endDate > startDate;
@@ -102,40 +144,57 @@ export function DepositSheet({
           setMode('view');
           onClose();
         },
-        onError: (err) =>
+        onError: (err) => {
           setEditError(
             validationReason(err) === 'depositExceedsBalance'
               ? t('deposit.onlyHave', { balance: formatVnd(editBalance) })
               : null,
-          ),
+          );
+          // Save was busy while it ran; put focus back on it so the error is read from there.
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>('[data-testid="deposit-edit-save"]')?.focus(),
+          );
+        },
       },
     );
   };
 
-  const exceedsText =
-    amount > editBalance ? t('deposit.onlyHave', { balance: formatVnd(editBalance) }) : editError;
-  const daysLeft = deposit ? depositDaysLeft(deposit.endDate) : 0;
-  const statusPill = !deposit ? null : deposit.status === 'active' ? (
-    <Pill data-testid="deposit-status" tone="accent" className="tabular-nums">
-      {daysLeft <= 0 ? t('wallet.endsToday') : t('wallet.daysLeft', { n: daysLeft })}
-    </Pill>
-  ) : deposit.status === 'matured' ? (
-    <Pill data-testid="deposit-status" tone="success" className="tabular-nums">
-      {t('deposit.statusMatured', { date: formatDepositDate(deposit.endDate).slice(0, 5) })}
-    </Pill>
-  ) : (
-    <Pill data-testid="deposit-status" tone="neutral">
-      {t('deposit.statusClosed')}
-    </Pill>
-  );
+  const exceedsText = overBalance
+    ? t('deposit.onlyHave', { balance: formatVnd(editBalance) })
+    : editError;
+  const statusPill = deposit ? <DepositStatusPill deposit={deposit} /> : null;
 
   const title = deposit
-    ? t('wallet.depositEnds', { date: formatDepositDate(deposit.endDate) })
+    ? t('wallet.depositEnds', { date: formatDayMonthYear(deposit.endDate) })
     : '';
 
   return (
     <>
-      <Sheet open={open && deposit !== null} onClose={onClose} title={title}>
+      <Sheet
+        open={open && deposit !== null}
+        onClose={onClose}
+        title={title}
+        footer={
+          deposit && mode === 'edit' ? (
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" className="flex-1" onClick={cancelEdit}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                className="flex-1"
+                data-testid="deposit-edit-save"
+                disabled={!canSave}
+                loading={updateDeposit.isPending}
+                onClick={save}
+              >
+                {t('deposit.save')}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
         {deposit && mode === 'view' && (
           <div data-testid="deposit-sheet" className="flex flex-col gap-3 pb-2">
             <div className="flex">{statusPill}</div>
@@ -155,8 +214,8 @@ export function DepositSheet({
                 value={t('deposit.ratePerYear', { rate: depositRateText(deposit.rateBps, lang) })}
               />
               <DetailRow label={t('deposit.term')} value={depositTermLabel(deposit, t)} />
-              <DetailRow label={t('deposit.startDate')} value={formatDepositDate(deposit.startDate)} />
-              <DetailRow label={t('deposit.endDate')} value={formatDepositDate(deposit.endDate)} />
+              <DetailRow label={t('deposit.startDate')} value={formatDayMonthYear(deposit.startDate)} />
+              <DetailRow label={t('deposit.endDate')} value={formatDayMonthYear(deposit.endDate)} />
               {deposit.note && (
                 <div className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
                   <dt className="text-muted-foreground shrink-0">{t('deposit.note')}</dt>
@@ -186,6 +245,7 @@ export function DepositSheet({
                     type="button"
                     variant="secondary"
                     block
+                    id={editButtonId}
                     data-testid="deposit-edit"
                     onClick={() => startEdit(deposit)}
                   >
@@ -197,7 +257,7 @@ export function DepositSheet({
                     variant="secondary"
                     block
                     data-testid="deposit-close-early"
-                    onClick={() => setConfirm('close')}
+                    onClick={openClose}
                   >
                     {t('deposit.closeEarly')}
                   </Button>
@@ -230,6 +290,7 @@ export function DepositSheet({
               }}
               testId="deposit-edit-amount"
               inputTestId="deposit-edit-amount-input"
+              inputRef={amountInputRef}
             />
             {exceedsText && (
               <InlineError error={ownError(exceedsText)} className="-mt-1" />
@@ -242,9 +303,10 @@ export function DepositSheet({
               onEndDate={setEndDate}
               rateText={rateText}
               onRateText={setRateText}
-              error={null}
+              error={datesBad ? t('deposit.endAfterStart') : null}
+              bordered
             />
-            <div className="rounded-xl bg-card flex flex-col gap-1 px-4 py-2">
+            <div className="rounded-xl bg-card border border-border flex flex-col gap-1 px-4 py-2">
               <Label htmlFor={noteId} className="text-sm font-medium text-muted-foreground">
                 {t('deposit.note')}
               </Label>
@@ -258,22 +320,6 @@ export function DepositSheet({
               />
             </div>
             {updateDeposit.error && editError === null && <InlineError error={updateDeposit.error} />}
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" className="flex-1" onClick={() => setMode('view')}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                className="flex-1"
-                data-testid="deposit-edit-save"
-                disabled={!canSave}
-                loading={updateDeposit.isPending}
-                onClick={save}
-              >
-                {t('deposit.save')}
-              </Button>
-            </div>
           </div>
         )}
       </Sheet>
@@ -284,7 +330,32 @@ export function DepositSheet({
         title={t('deposit.closeEarly')}
       >
         <div className="flex flex-col gap-4">
-          <p className="m-0 text-sm text-muted-foreground">{t('deposit.closeEarlyBody')}</p>
+          <div className="rounded-xl bg-card border border-border px-4 py-2 min-h-11 flex items-center justify-between gap-3">
+            <Label htmlFor={closeDateId} className="text-sm font-medium text-muted-foreground shrink-0">
+              {t('deposit.closeDate')}
+            </Label>
+            <Input
+              id={closeDateId}
+              type="date"
+              data-testid="deposit-close-date"
+              min={closeMin}
+              max={closeMax}
+              value={closeDate}
+              onChange={(e) => {
+                if (e.target.value) setCloseDate(e.target.value);
+              }}
+              className="text-base tabular-nums min-h-11 w-auto border-0 shadow-none px-0 text-right focus-visible:ring-0"
+            />
+          </div>
+          {deposit && (
+            <p data-testid="deposit-close-body" className="m-0 text-sm text-muted-foreground tabular-nums">
+              {t('deposit.closeEarlyBody', {
+                amount: formatVnd(deposit.amount),
+                date: formatDayMonthYear(closeDate),
+                interest: formatVnd(deposit.interest),
+              })}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setConfirm(null)}>
               {t('common.cancel')}
@@ -296,13 +367,23 @@ export function DepositSheet({
               loading={closeDeposit.isPending}
               onClick={() => {
                 if (!deposit) return;
-                closeDeposit.mutate(deposit.id, {
-                  onSuccess: () => {
-                    setConfirm(null);
-                    onClose();
+                const date = closeDate < closeMin || closeDate > closeMax ? closeMax : closeDate;
+                closeDeposit.mutate(
+                  { id: deposit.id, date },
+                  {
+                    onSuccess: () => {
+                      setConfirm(null);
+                      onClose();
+                      showUndo({
+                        message: t('deposit.closedSnack', {
+                          amount: formatVnd(deposit.amount),
+                          date: formatDayMonthYear(date),
+                        }),
+                      });
+                    },
+                    onError: () => setConfirm(null),
                   },
-                  onError: () => setConfirm(null),
-                });
+                );
               }}
             >
               {t('deposit.closeEarly')}
@@ -320,7 +401,7 @@ export function DepositSheet({
           {deposit && (
             <>
               <p className="m-0 text-sm font-medium text-foreground tabular-nums">
-                {t('wallet.depositEnds', { date: formatDepositDate(deposit.endDate) })} ·{' '}
+                {t('wallet.depositEnds', { date: formatDayMonthYear(deposit.endDate) })} ·{' '}
                 {formatVnd(deposit.amount)}
               </p>
               <p data-testid="deposit-delete-body" className="m-0 text-sm text-muted-foreground">
@@ -346,6 +427,7 @@ export function DepositSheet({
                     setConfirm(null);
                     onClose();
                     onRemoved?.();
+                    showUndo({ message: t('deposit.deletedSnack') });
                   },
                   onError: () => setConfirm(null),
                 });

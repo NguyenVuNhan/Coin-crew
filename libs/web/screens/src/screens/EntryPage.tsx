@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -32,9 +32,10 @@ import {
   type RecurringSchedule,
   type TripView,
   type WalletDetailView,
+  depositInterest,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { currentMonthLocal, todayLocal } from '@cc/web-util/localDate';
+import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { useIsMousePointer, useIsWide } from '@cc/web-util/media';
 import { Button } from '@cc/web-ui/components/Button';
 import { ApiClientError } from '@cc/web-data-access/client';
@@ -140,7 +141,11 @@ import {
 } from '../components/budgets/BudgetWarning';
 import { EntryEventRow } from '../components/events/EntryEventRow';
 import { EntryLoanRow } from '../components/loans/EntryLoanRow';
-import { DepositFields, formatDepositDate, parseRateBps } from '../components/deposits/DepositFields';
+import {
+  DepositFields,
+  depositAlreadyEnded,
+  parseRateBps,
+} from '../components/deposits/DepositFields';
 import { SplitWithPeople, type GroupSplitOption } from '../components/quickShare/SplitWithPeople';
 import { SplitFold } from '../components/quickShare/SplitFold';
 import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip';
@@ -993,6 +998,10 @@ export function EntryPage(): JSX.Element {
   const depositNeedsVnd = isDepositMode && selectedWallet?.currency !== 'VND';
   const createDeposit = useCreateDeposit();
   const deleteDeposit = useDeleteDeposit();
+  const depositReasonId = useId();
+  const depositBalanceErrorId = useId();
+  const transferReasonId = useId();
+  const tradeReasonId = useId();
   const [depositStartDate, setDepositStartDate] = useState<string>(() => todayLocal());
   const [depositEndDate, setDepositEndDate] = useState<string | null>(null);
   const [depositRateText, setDepositRateText] = useState('');
@@ -2256,16 +2265,23 @@ export function EntryPage(): JSX.Element {
     depositErrorFor.walletId === selectedWallet?.id
       ? depositErrorFor.text
       : null;
+  // A deposit that has already ended comes straight back, so today's balance doesn't limit it.
+  const depositEnded = depositAlreadyEnded(depositEndDate);
   const depositExceeds =
-    isDepositMode && activeMinor !== null && selectedWallet !== undefined && activeMinor > selectedWallet.balance;
-  const depositDisabledReason = !isDepositMode
+    isDepositMode &&
+    !depositEnded &&
+    activeMinor !== null &&
+    selectedWallet !== undefined &&
+    activeMinor > selectedWallet.balance;
+  // A non-VND wallet already says why under the tab; don't repeat it above Save.
+  const depositDisabledReason = !isDepositMode || depositNeedsVnd
     ? null
-    : depositNeedsVnd
-      ? t('validation.depositNeedsVnd')
-      : depositRateBps === null
-        ? t('deposit.needRate')
-        : depositEndDate === null || depositEndDate <= depositStartDate
-          ? t('deposit.needEndDate')
+    : depositRateBps === null
+      ? t('deposit.needRate')
+      : depositEndDate === null
+        ? t('deposit.needEndDate')
+        : depositEndDate <= depositStartDate
+          ? t('deposit.endAfterStart')
           : depositExceeds && selectedWallet
             ? t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') })
             : null;
@@ -2293,18 +2309,28 @@ export function EntryPage(): JSX.Element {
         endDate: depositEndDate,
         ...(trimmedNote ? { note: trimmedNote } : {}),
       });
-      writeLastWallet(selectedWallet.id);
+      // No writeLastWallet: the next "+" should open on the everyday wallet, not the saving one.
       const createdId = created?.deposit?.id;
       showBudgetSaved({
         impact: null,
-        fallbackMessage: t('deposit.savedSnack', {
-          amount: formatMoney(doneMinor, 'VND'),
-          date: formatDepositDate(depositEndDate),
-        }),
+        fallbackMessage: depositAlreadyEnded(depositEndDate)
+          ? t('deposit.savedEndedSnack', {
+              interest: formatMoney(
+                depositInterest(doneMinor, depositRateBps, depositStartDate, depositEndDate),
+                'VND',
+              ),
+            })
+          : t('deposit.savedSnack', {
+              amount: formatMoney(doneMinor, 'VND'),
+              date: formatDayMonthYear(depositEndDate),
+            }),
         t,
         navigate,
         undo: () => {
-          if (createdId) deleteDeposit.mutate(createdId);
+          if (!createdId) return;
+          deleteDeposit.mutateAsync(createdId).catch(() => {
+            showUndo({ message: t('deposit.undoFailed') });
+          });
         },
       });
       goBack();
@@ -3444,6 +3470,7 @@ export function EntryPage(): JSX.Element {
       <>
         {depositDisabledReason && !isSaving && !hasArchivedWallet && (
           <p
+            id={depositReasonId}
             data-testid="deposit-disabled-reason"
             className="m-0 text-center text-sm text-muted-foreground tabular-nums"
           >
@@ -3452,6 +3479,7 @@ export function EntryPage(): JSX.Element {
         )}
         {transferDisabledReason && !isSaving && !hasArchivedWallet && (
           <p
+            id={transferReasonId}
             data-testid="transfer-disabled-reason"
             className="m-0 text-center text-sm text-muted-foreground"
           >
@@ -3469,6 +3497,7 @@ export function EntryPage(): JSX.Element {
         )}
         {tradeDisabledReason && !isSaving && !hasArchivedWallet && (
           <p
+            id={tradeReasonId}
             data-testid="trade-disabled-reason"
             className="m-0 text-center text-sm text-muted-foreground"
           >
@@ -3497,6 +3526,17 @@ export function EntryPage(): JSX.Element {
             loading={isSaving && !addAnotherRef.current}
             disabled={saveDisabled}
             data-testid="entry-save-btn"
+            aria-describedby={
+              isSaving || hasArchivedWallet
+                ? undefined
+                : depositDisabledReason
+                  ? depositReasonId
+                  : transferDisabledReason
+                    ? transferReasonId
+                    : tradeDisabledReason
+                      ? tradeReasonId
+                      : undefined
+            }
             onClick={() => {
               addAnotherRef.current = false;
               if (activeMinor !== null) void handleSave(activeMinor);
@@ -3880,6 +3920,7 @@ export function EntryPage(): JSX.Element {
                   tone={displayTone}
                   inputRef={primaryInputRef}
                   testId="amount-display"
+                  describedBy={isDepositMode && depositError ? depositBalanceErrorId : undefined}
                   inputTestId="amount-input"
                   disabled={hasArchivedWallet}
                   topSlot={walletChip}
@@ -3906,6 +3947,7 @@ export function EntryPage(): JSX.Element {
                   currency={primaryCurrency}
                   tone={displayTone}
                   testId="amount-display"
+                  describedBy={isDepositMode && depositError ? depositBalanceErrorId : undefined}
                   disabled={hasArchivedWallet}
                   topSlot={walletChip}
                   onCurrencyClick={showCurrencyButton ? () => fx.openSheet('currency') : undefined}
@@ -4022,7 +4064,7 @@ export function EntryPage(): JSX.Element {
             })()}
 
             {isDepositMode && depositError && (
-              <div data-testid="deposit-balance-error">
+              <div id={depositBalanceErrorId} data-testid="deposit-balance-error">
                 <InlineError error={ownError(depositError)} />
               </div>
             )}

@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import type { UserNotificationSettings } from '@cc/core';
+import { DEFAULT_DEPOSIT_REMINDER_DAYS, type UserNotificationSettings } from '@cc/core';
 import { apiFetch } from './client';
 
 export const NOTIFICATION_SETTINGS_KEY = ['me', 'notifications'] as const;
@@ -17,4 +17,10 @@ export function useNotificationSettings(
     queryFn: () => apiFetch<NotificationSettingsResponse>('/api/me/notifications'),
     enabled: opts?.enabled ?? true,
   });
+}
+
+/** Days before a deposit's end date that its reminder goes out; the default until the settings are known. */
+export function useDepositReminderDays(enabled = true): number {
+  const query = useNotificationSettings({ enabled });
+  return query.data?.settings.depositReminderDays ?? DEFAULT_DEPOSIT_REMINDER_DAYS;
 }

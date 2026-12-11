@@ -16,6 +16,12 @@ export const DEPOSITS_KEY = ['me', 'personal', 'deposits'] as const;
 
 const DEPOSITS_PATH = '/api/me/personal/deposits';
 
+/** Close a deposit early; `date` (`YYYY-MM-DD`) is the close day, today when left out. */
+export interface CloseDepositInput {
+  id: string;
+  date?: string;
+}
+
 export interface UpdateDepositInput {
   id: string;
   input: Partial<Omit<TermDepositInput, 'walletId'>>;
@@ -81,11 +87,12 @@ export function useUpdateDeposit() {
 export function useCloseDeposit() {
   const queryClient = useQueryClient();
 
-  return useMutation<{ deposit: TermDepositView }, ApiClientError, string>({
-    mutationFn: (id) =>
+  return useMutation<{ deposit: TermDepositView }, ApiClientError, CloseDepositInput>({
+    mutationFn: ({ id, date }) =>
       apiSend<{ deposit: TermDepositView }>(
         `${DEPOSITS_PATH}/${encodeURIComponent(id)}/close`,
         'POST',
+        date ? { date } : {},
       ),
     onSuccess: () => invalidateDepositQueries(queryClient),
   });

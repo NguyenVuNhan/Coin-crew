@@ -3321,15 +3321,14 @@ export const vi: Record<MessageKey, string> = {
   'deposit.interestEstimate': 'Lãi (ước tính)',
   'deposit.notCounted': 'Trước ngày đó, khoản này chưa tính vào số dư ví.', // REVIEW
   'deposit.save': 'Lưu khoản tiết kiệm',
-  'deposit.exceeds': 'Số tiền gửi lớn hơn số dư ví.',
-  'wallet.lockedLine': 'Đang gửi tiết kiệm {amount}, chưa tính',
+  'wallet.lockedLine': '{amount} đang gửi có kỳ hạn, chưa tính vào số dư', // REVIEW
   'wallet.depositsTitle': 'Đang gửi · {n} khoản',
   'wallet.depositEnds': 'Đáo hạn {date}',
   'wallet.depositMeta': '{term} · {rate}%/năm · gửi {start}',
   'wallet.daysLeft': 'còn {n} ngày',
   'wallet.interestLine': '+{amount} lãi',
   'deposit.closeEarly': 'Tất toán trước hạn',
-  'deposit.closeEarlyBody': 'Tiền gốc về ví hôm nay, không tính lãi.',
+  'deposit.closeEarlyBody': 'Gốc {amount} về ví {date}; bỏ lãi ước tính {interest}.', // REVIEW
   'deposit.delete': 'Xóa khoản gửi',
   'deposit.edit': 'Sửa',
   'deposit.perYearSuffix': '%/năm', // REVIEW
@@ -3345,9 +3344,24 @@ export const vi: Record<MessageKey, string> = {
   'deposit.loadError': 'Chưa tải được các khoản gửi.', // REVIEW
   'deposit.note': 'Ghi chú', // REVIEW
   'deposit.statusMatured': 'Đã về ví {date}', // REVIEW
-  'deposit.statusClosed': 'Tất toán trước hạn', // REVIEW
+  'deposit.statusClosed': 'Đã tất toán trước hạn', // REVIEW
   'deposit.interest': 'Lãi', // REVIEW
   'wallet.endsToday': 'Hôm nay đáo hạn', // REVIEW
+  'deposit.months_one': '1 tháng', // REVIEW
+  'deposit.days_one': '1 ngày', // REVIEW
+  'wallet.daysLeft_one': 'còn 1 ngày', // REVIEW
+  'wallet.interestEstimateLine': '~+{amount} lãi', // REVIEW
+  'wallet.addDeposit': 'Gửi tiết kiệm', // REVIEW
+  'deposit.ratePlaceholder': '5,2', // REVIEW
+  'deposit.endAfterStart': 'Ngày đáo hạn phải sau ngày gửi', // REVIEW
+  'deposit.alreadyEnded': 'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày {date}).', // REVIEW
+  'deposit.savedEndedSnack': 'Đã ghi khoản gửi đã đáo hạn · +{interest} lãi', // REVIEW
+  'deposit.closedSnack': 'Đã tất toán · {amount} về ví {date}', // REVIEW
+  'deposit.deletedSnack': 'Đã xóa khoản gửi', // REVIEW
+  'deposit.closeDate': 'Ngày tất toán', // REVIEW
+  'deposit.undoFailed': 'Không hoàn tác được. Hãy xóa khoản gửi trong ví.', // REVIEW
+  'deposit.linkedNote': 'Giao dịch này thuộc một khoản gửi. Sửa hoặc xóa trong khoản gửi.', // REVIEW
+  'notifications.depositSection': 'Tiết kiệm', // REVIEW
   'notifications.depositLeadLess': 'Bớt một ngày', // REVIEW
   'notifications.depositLeadMore': 'Thêm một ngày', // REVIEW
   'loans.planner.monthShort': 'Th{m}', // REVIEW

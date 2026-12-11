@@ -54,6 +54,11 @@ export function ownError(message: string): { code: 'VALIDATION'; message: string
   return { code: 'VALIDATION', message, [OWN_TEXT]: true } as { code: 'VALIDATION'; message: string };
 }
 
+/** A screen's own words for something that failed to load: shown as they are, with Retry when one is given. */
+export function ownLoadError(message: string): { code: 'LOAD_FAILED'; message: string } {
+  return { code: 'LOAD_FAILED', message, [OWN_TEXT]: true } as { code: 'LOAD_FAILED'; message: string };
+}
+
 function ownText(error: unknown): string | undefined {
   if (!error || typeof error !== 'object' || !(OWN_TEXT in error)) return undefined;
   const message = (error as { message?: unknown }).message;

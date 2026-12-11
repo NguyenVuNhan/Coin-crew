@@ -23,7 +23,12 @@ import {
 import { useCurrentMonthReportTotals } from "@cc/web-data-access/reports";
 import { useDeposits } from "@cc/web-data-access/termDeposits";
 import { upcomingTotals, usePlannedItems, useRecurringRules } from "@cc/web-data-access/recurring";
-import { upcomingOccurrences, vnDate, type WalletDetailView } from "@cc/core";
+import {
+  upcomingOccurrences,
+  vnDate,
+  type TermDepositView,
+  type WalletDetailView,
+} from "@cc/core";
 import { EmptyState } from "@cc/web-ui/components/EmptyState";
 import { Button } from "@cc/web-ui/components/Button";
 import { Card } from "@cc/web-ui/components/ui/card";
@@ -47,6 +52,7 @@ import { BookEventRow } from "../components/events/BookEventRow";
 import { EventShareSync } from "../components/events/EventShareSync";
 import { groupAllocTransfers } from "../components/allocation/allocTransferGroups";
 import { activeDepositsTotal } from "../components/deposits/DepositList";
+import { DepositSheet } from "../components/deposits/DepositSheet";
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -411,6 +417,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
     { enabled: hasWallet, groups: true },
   );
   const [selectedEntry, setSelectedEntry] = useState<EntryView | null>(null);
+  const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
   const [selectedGroupRow, setSelectedGroupRow] = useState<GroupRow | null>(
     null,
   );
@@ -493,9 +500,19 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
             categories={categoriesQuery.data?.categories ?? []}
             assets={assetsQuery.data?.assets ?? []}
             onDone={() => setSelectedEntry(null)}
+            onOpenDeposit={(d) => {
+              setSelectedEntry(null);
+              setSelectedDeposit(d);
+            }}
           />
         )}
       </Sheet>
+      <DepositSheet
+        deposit={selectedDeposit}
+        open={selectedDeposit !== null}
+        onClose={() => setSelectedDeposit(null)}
+        walletBalance={(list ?? []).find((w) => w.id === selectedDeposit?.walletId)?.balance ?? 0}
+      />
       <GroupRowSheet
         row={selectedGroupRow}
         open={selectedGroupRow !== null}

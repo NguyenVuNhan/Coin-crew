@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -382,5 +382,101 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(screen.getByTestId('deposit-only-hint')).toBeInTheDocument();
     expect(screen.queryByTestId('deposit-rate')).toBeNull();
     expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
+  });
+
+  it('does not remember the saving wallet for the next "+"', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-1'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
+    expect(localStorage.getItem('cc.personal.lastWallet')).toBeNull();
+  });
+
+  it('an already-ended deposit is not held to today\'s balance and says it comes straight back', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    // More than the 80.000.000₫ balance.
+    await finishAmount(user, '90000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5,2');
+    fireEvent.change(screen.getByTestId('deposit-start-date-input'), {
+      target: { value: '2026-06-11' },
+    });
+    fireEvent.change(screen.getByTestId('deposit-end-date-input'), {
+      target: { value: '2026-12-11' },
+    });
+
+    expect(screen.queryByTestId('deposit-disabled-reason')).toBeNull();
+    expect(screen.getByTestId('deposit-summary-title')).toHaveTextContent(
+      'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày 11/12/2026).',
+    );
+    expect(screen.getByTestId('deposit-summary')).not.toHaveTextContent('chưa tính vào số dư');
+    expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
+
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(depositPosts(calls)[0]!.body).toMatchObject({
+      amount: 90_000_000,
+      startDate: '2026-06-11',
+      endDate: '2026-12-11',
+    });
+    // 90.000.000 × 5,2% × 183 days / 365.
+    expect(
+      await screen.findByText('Đã ghi khoản gửi đã đáo hạn · +2.346.411₫ lãi'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hoàn tác' })).toBeInTheDocument();
+  });
+
+  it('says so when Undo cannot delete the new deposit', async () => {
+    const user = userEvent.setup();
+    baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+      'DELETE /api/me/personal/deposits/d1': () =>
+        Response.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }),
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-1'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await user.click(await screen.findByRole('button', { name: 'Hoàn tác' }));
+    expect(
+      await screen.findByText('Không hoàn tác được. Hãy xóa khoản gửi trong ví.'),
+    ).toBeInTheDocument();
+  });
+
+  it('an end date not after the start says so, and the picker starts the day after', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '1000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    expect(screen.getByTestId('deposit-end-date-input')).toHaveAttribute('min', '2026-12-12');
+    fireEvent.change(screen.getByTestId('deposit-end-date-input'), {
+      target: { value: '2026-12-11' },
+    });
+    expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent(
+      'Ngày đáo hạn phải sau ngày gửi',
+    );
+    expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
+  });
+
+  it('links the reason to Save', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '1000000');
+    const reason = await screen.findByTestId('deposit-disabled-reason');
+    expect(reason.id).not.toBe('');
+    expect(screen.getByTestId('entry-save-btn')).toHaveAttribute('aria-describedby', reason.id);
   });
 });

@@ -1,6 +1,9 @@
 import type { TermDepositInput, TermDepositView } from './api-types';
 import { clampedDate, parts, toDayNum } from './contractLoan';
 
+/** Days before the end date the first deposit reminder goes out, until the user picks another lead. */
+export const DEFAULT_DEPOSIT_REMINDER_DAYS = 5;
+
 /** Calendar days between `startDate` and `endDate` (`YYYY-MM-DD`, UTC). */
 export function depositDays(startDate: string, endDate: string): number {
   return Math.max(0, toDayNum(endDate) - toDayNum(startDate));

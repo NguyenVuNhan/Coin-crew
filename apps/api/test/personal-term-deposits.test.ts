@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
+  addDays,
   addMonthsClamped,
   depositInterest,
   vnDate,
@@ -367,6 +368,56 @@ describe('term deposits API', () => {
 
     const again = await postJson(`/api/me/personal/deposits/${deposit.id}/close`, sid, {});
     expect(again.status).toBe(409);
+  });
+
+  it('closes early on a chosen past date; the date must be on or after the start, before the end, not in the future', async () => {
+    const uid = 'u-dep-close-date';
+    const { sid, walletId } = await setup(uid);
+    const today = vnDate(new Date());
+    const start = addDays(today, -40);
+    const deposit = await createOk(sid, {
+      walletId,
+      amount: 10_000_000,
+      rateBps: 500,
+      startDate: start,
+      endDate: addMonthsClamped(start, 6),
+    });
+    const closeAt = (date: string) => postJson(`/api/me/personal/deposits/${deposit.id}/close`, sid, { date });
+
+    expect((await closeAt(addDays(start, -1))).status).toBe(422);
+    expect((await closeAt(addDays(today, 1))).status).toBe(422);
+    expect((await closeAt(addMonthsClamped(start, 6))).status).toBe(422);
+
+    const lastWeek = addDays(today, -7);
+    const res = await closeAt(lastWeek);
+    expect(res.status).toBe(200);
+    const closed = (await json<{ deposit: TermDepositView }>(res)).deposit;
+    expect((await txRow(closed.principalTxId!))!.date).toBe(lastWeek);
+  });
+
+  it('an already-ended deposit is not limited by today’s balance; an active one still is', async () => {
+    const uid = 'u-dep-ended-balance';
+    const { sid, walletId } = await setup(uid, { startAmount: 20_000_000 });
+    // 50.000.000₫ that left and came back months ago: allowed though the wallet holds 20.000.000₫ today.
+    const ended = await createOk(sid, {
+      walletId,
+      amount: 50_000_000,
+      rateBps: 500,
+      startDate: '2026-03-01',
+      endDate: '2026-09-01',
+    });
+    expect(ended.status).toBe('matured');
+    expect(await balanceOf(sid, walletId)).toBe(20_000_000 + ended.interest);
+
+    const today = vnDate(new Date());
+    const tooBig = await createDeposit(sid, {
+      walletId,
+      amount: 50_000_000,
+      rateBps: 500,
+      startDate: today,
+      endDate: addMonthsClamped(today, 3),
+    });
+    expect(tooBig.status).toBe(422);
   });
 
   it('deletes an active deposit and its row; a matured one is deleted with all its rows', async () => {

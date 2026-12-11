@@ -10,6 +10,7 @@ import {
   type EntryInput,
   type EntryView,
   type ListResponse,
+  type TermDepositView,
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -33,7 +34,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Icon } from '@cc/web-ui/components/icons';
-import { InlineError } from '@cc/web-ui/components/InlineError';
+import { InlineError, ownLoadError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -41,7 +42,8 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { DepositRow, useReminderDays } from '../components/deposits/DepositList';
+import { useDepositReminderDays } from '@cc/web-data-access/notifications';
+import { DepositRow, DepositStatusPill } from '../components/deposits/DepositList';
 import { DepositSheet } from '../components/deposits/DepositSheet';
 import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
 import { fxRateText } from '../components/FxRateStrip';
@@ -60,6 +62,11 @@ export interface TransactionDetailContentProps {
   categories: CategoryView[];
   assets?: AssetView[];
   onDone(): void;
+  /**
+   * Open a linked deposit in the host's own deposit sheet. The host closes this transaction sheet first, so the two
+   * never stack; without it (a full page) the deposit sheet opens from here.
+   */
+  onOpenDeposit?(deposit: TermDepositView): void;
 }
 
 type ExpandedEntryField = 'category' | 'wallet' | 'datetime' | 'tags' | null;
@@ -73,6 +80,7 @@ export function TransactionDetailContent({
   categories,
   assets = [],
   onDone,
+  onOpenDeposit,
 }: TransactionDetailContentProps): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
@@ -105,18 +113,23 @@ export function TransactionDetailContent({
   // Only the deposit's own categories (the outgoing row and the returned principal) can be linked.
   const depositCandidate =
     (entry.type === 'expense' || entry.type === 'income') && entry.excludeFromReports;
-  const entrySystemKey = categories.find((c) => c.id === entry.categoryId)?.systemKey ?? '';
-  const mayBeLinked = depositCandidate && HIDDEN_PICKER_CATEGORY_KEYS.has(entrySystemKey);
+  const entryCategory = categories.find((c) => c.id === entry.categoryId);
+  // Without the categories (still loading, or failed) the deposits list itself says whether the row is linked.
+  const categoryUnknown = categories.length === 0 && entry.categoryId !== null;
+  const mayBeLinked =
+    depositCandidate &&
+    (categoryUnknown || HIDDEN_PICKER_CATEGORY_KEYS.has(entryCategory?.systemKey ?? ''));
   const depositsQuery = useDeposits(entry.walletId, { status: 'all', enabled: mayBeLinked });
   const linkedDeposit = mayBeLinked
     ? (depositsQuery.data?.deposits.find(
         (d) => d.depositTxId === entry.id || d.principalTxId === entry.id,
       ) ?? null)
     : null;
-  // Until we know, keep Repeat / Edit / Delete in place but disabled, so the layout doesn't jump.
-  const linkPending =
-    (depositCandidate && categories.length === 0) || (mayBeLinked && depositsQuery.isPending);
-  const reminderDays = useReminderDays(linkedDeposit !== null);
+  // Until we know (or when the lookup failed), keep Repeat / Edit / Delete in place but disabled: a deposit's
+  // rows never fall back to a plain edit.
+  const linkLookupFailed = mayBeLinked && depositsQuery.isError;
+  const linkPending = mayBeLinked && (depositsQuery.isPending || depositsQuery.isError);
+  const reminderDays = useDepositReminderDays(linkedDeposit !== null);
   const [depositOpen, setDepositOpen] = useState(false);
 
   useEffect(() => {
@@ -485,16 +498,35 @@ export function TransactionDetailContent({
         )}
       </div>
 
+      {linkLookupFailed && (
+        <InlineError
+          error={ownLoadError(t('deposit.loadError'))}
+          onRetry={() => void depositsQuery.refetch()}
+        />
+      )}
+
       {linkedDeposit ? (
-        <div
-          data-testid="tx-detail-deposit"
-          className="overflow-hidden rounded-xl border border-border bg-card"
-        >
-          <DepositRow
-            deposit={linkedDeposit}
-            reminderDays={reminderDays}
-            onOpen={() => setDepositOpen(true)}
-          />
+        <div className="flex flex-col gap-2">
+          <div
+            data-testid="tx-detail-deposit"
+            className="overflow-hidden rounded-xl border border-border bg-card"
+          >
+            <DepositRow
+              deposit={linkedDeposit}
+              reminderDays={reminderDays}
+              hideDaysLeft
+              onOpen={(d) => {
+                if (onOpenDeposit) onOpenDeposit(d);
+                else setDepositOpen(true);
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 px-1">
+            <DepositStatusPill deposit={linkedDeposit} testId="tx-detail-deposit-status" />
+            <p data-testid="tx-detail-deposit-note" className="m-0 text-sm text-muted-foreground">
+              {t('deposit.linkedNote')}
+            </p>
+          </div>
         </div>
       ) : isStandardEntry ? (
         <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">

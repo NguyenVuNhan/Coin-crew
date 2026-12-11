@@ -279,9 +279,13 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
     assertValid(input, today);
     await requireDepositWallet(db, user.id, input.walletId);
-    const balance = await walletBalanceToday(db, user.id, input.walletId);
-    if (input.amount > balance) {
-      throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
+    // A deposit that has already ended (catching up on an old one) nets only its interest into the wallet,
+    // so today's balance does not limit it.
+    if (input.endDate > today) {
+      const balance = await walletBalanceToday(db, user.id, input.walletId);
+      if (input.amount > balance) {
+        throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
+      }
     }
     await ensureFixedCategories(db, user.id);
 
@@ -423,6 +427,16 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
     const current = await loadDeposit(db, user.id, id);
     requireActive(current);
+    // The day the bank paid the principal back (default today): on or after the start date, before the end date,
+    // never in the future.
+    const raw = await c.req.json().catch(() => ({}));
+    const closeDate =
+      raw && typeof raw === 'object' && 'date' in raw && (raw as { date?: unknown }).date !== undefined
+        ? requireDate((raw as { date: unknown }).date)
+        : today;
+    if (closeDate < current.startDate || closeDate >= current.endDate || closeDate > today) {
+      throw new ApiError('VALIDATION', 422, 'Close date must be on or after the start date, before the end date and not in the future');
+    }
     await ensureFixedCategories(db, user.id);
 
     const principalTxId = newId();
@@ -436,7 +450,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
           amount: current.amount,
           categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_RETURN_CATEGORY_KEY),
           transferId: null,
-          date: today,
+          date: closeDate,
           time: null,
           note: CLOSE_EARLY_NOTE,
           excludeFromReports: 1,

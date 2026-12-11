@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   vnDate,
@@ -12,14 +12,18 @@ import { mockApi, renderAt } from '../../test/render';
 import { App } from '../../App';
 import { WalletScreen } from '../WalletScreen';
 import { TransactionDetailContent } from '../TransactionDetail';
+import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { todayLocal } from '@cc/web-util/localDate';
 
 beforeEach(() => {
   localStorage.clear();
+  hideUndo();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+  hideUndo();
 });
 
 /** VN-local today plus `n` days, as `YYYY-MM-DD`. */
@@ -87,6 +91,11 @@ const later = deposit({
   depositTxId: 'tx-dep-2',
 });
 
+/** The deposits section has finished loading (no skeleton). */
+function depositsSettled(): boolean {
+  return screen.queryByTestId('wallet-deposits-loading') === null;
+}
+
 function renderWallet(deposits: TermDepositView[], extra: Record<string, unknown> = {}) {
   const api = mockApi({
     'GET /api/me/personal/wallets': { wallets: [savingWallet()] },
@@ -96,7 +105,13 @@ function renderWallet(deposits: TermDepositView[], extra: Record<string, unknown
     'GET /api/me/notifications': { settings: { depositReminderDays: 5 } },
     ...extra,
   });
-  renderAt(<WalletScreen />, { route: '/wallets/w-save', path: '/wallets/:id' });
+  renderAt(
+    <>
+      <WalletScreen />
+      <UndoSnackbarHost />
+    </>,
+    { route: '/wallets/w-save', path: '/wallets/:id' },
+  );
   return api;
 }
 
@@ -108,7 +123,7 @@ describe('WalletScreen — term deposits', () => {
     const section = await screen.findByTestId('wallet-deposits');
     expect(section).toHaveTextContent('In deposits · 2');
     expect(screen.getByTestId('wallet-locked-line')).toHaveTextContent(
-      '80.000.000₫ in deposits, not counted',
+      '80.000.000₫ in term deposits, not in the balance',
     );
 
     const rows = within(section).getAllByTestId(/^deposit-row-/);
@@ -152,9 +167,10 @@ describe('WalletScreen — term deposits', () => {
 
     await user.click(await screen.findByTestId('deposit-row-d-soon'));
     await user.click(await screen.findByTestId('deposit-close-early'));
-    expect(
-      await screen.findByText('The principal comes back today, with no interest.'),
-    ).toBeInTheDocument();
+    const today = todayLocal();
+    expect(await screen.findByTestId('deposit-close-body')).toHaveTextContent(
+      `50.000.000₫ principal back in the wallet ${ddmmyyyy(today)}; the estimated 1.296.438₫ interest is dropped.`,
+    );
     expect(calls.some((c) => c.path.endsWith('/close'))).toBe(false);
 
     await user.click(screen.getByTestId('deposit-close-confirm'));
@@ -162,9 +178,57 @@ describe('WalletScreen — term deposits', () => {
       expect(
         calls.find(
           (c) => c.method === 'POST' && c.path === '/api/me/personal/deposits/d-soon/close',
-        ),
-      ).toBeTruthy(),
+        )?.body,
+      ).toEqual({ date: today }),
     );
+    expect(
+      await screen.findByText(`Closed · 50.000.000₫ back in the wallet ${ddmmyyyy(today)}`),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('close early takes a close day between the start and today', async () => {
+    const user = userEvent.setup();
+    const { calls } = renderWallet([soon], {
+      'POST /api/me/personal/deposits/d-soon/close': {
+        deposit: { ...soon, status: 'closed_early' },
+      },
+    });
+    await user.click(await screen.findByTestId('deposit-row-d-soon'));
+    await user.click(await screen.findByTestId('deposit-close-early'));
+    const day = await screen.findByLabelText('Close date');
+    expect(day).toHaveValue(todayLocal());
+    expect(day).toHaveAttribute('min', soon.startDate);
+    expect(day).toHaveAttribute('max', todayLocal());
+    fireEvent.change(day, { target: { value: '2026-09-01' } });
+    expect(screen.getByTestId('deposit-close-body')).toHaveTextContent(
+      'back in the wallet 01/09/2026',
+    );
+    await user.click(screen.getByTestId('deposit-close-confirm'));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.method === 'POST' && c.path.endsWith('/d-soon/close'))?.body,
+      ).toEqual({ date: '2026-09-01' }),
+    );
+  });
+
+  it('a close error does not follow to the next deposit opened', async () => {
+    const user = userEvent.setup();
+    renderWallet([soon], {
+      'POST /api/me/personal/deposits/d-soon/close': () =>
+        Response.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }),
+    });
+    await user.click(await screen.findByTestId('deposit-row-d-soon'));
+    await user.click(await screen.findByTestId('deposit-close-early'));
+    await user.click(await screen.findByTestId('deposit-close-confirm'));
+    const sheet = await screen.findByTestId('deposit-sheet');
+    expect(await within(sheet).findByRole('alert')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('deposit-sheet')).not.toBeInTheDocument());
+    await user.click(screen.getByTestId('deposit-row-d-soon'));
+    const again = await screen.findByTestId('deposit-sheet');
+    expect(within(again).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('delete asks first, then deletes the deposit', async () => {
@@ -181,6 +245,34 @@ describe('WalletScreen — term deposits', () => {
         calls.find((c) => c.method === 'DELETE' && c.path === '/api/me/personal/deposits/d-soon'),
       ).toBeTruthy(),
     );
+    expect(await screen.findByText('Deposit deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('edit focuses the amount, and Cancel goes back to the Edit button', async () => {
+    const user = userEvent.setup();
+    renderWallet([soon]);
+    await user.click(await screen.findByTestId('deposit-row-d-soon'));
+    await user.click(await screen.findByTestId('deposit-edit'));
+    await waitFor(() =>
+      expect(screen.getByTestId('deposit-edit-amount-input')).toHaveFocus(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByTestId('deposit-edit')).toHaveFocus());
+  });
+
+  it('edit with an end date not after the start says why and keeps Save off', async () => {
+    const user = userEvent.setup();
+    renderWallet([soon]);
+    await user.click(await screen.findByTestId('deposit-row-d-soon'));
+    await user.click(await screen.findByTestId('deposit-edit'));
+    const end = await screen.findByTestId('deposit-end-date-input');
+    expect(end).toHaveAttribute('min', '2026-06-12');
+    fireEvent.change(end, { target: { value: soon.startDate } });
+    expect(
+      await screen.findByText('The end date must be after the start date'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('deposit-edit-save')).toBeDisabled();
   });
 
   it('edit saves the new rate through the deposit endpoint', async () => {
@@ -219,12 +311,14 @@ describe('WalletScreen — term deposits', () => {
     );
   });
 
-  it('no active deposits: one row opens the new entry on this wallet', async () => {
+  it('no active deposits: the quick-add "+ Term deposit" opens the new entry, with no second start row', async () => {
     const user = userEvent.setup();
     renderWallet([]);
-    const start = await screen.findByTestId('deposit-start-row');
-    expect(start).toHaveTextContent('Open a term deposit');
-    await user.click(start);
+    const add = await screen.findByTestId('wallet-add-expense');
+    expect(add).toHaveTextContent('+ Term deposit');
+    await waitFor(() => expect(depositsSettled()).toBe(true));
+    expect(screen.queryByTestId('deposit-start-row')).not.toBeInTheDocument();
+    await user.click(add);
     await waitFor(() =>
       expect(screen.getByTestId('location')).toHaveTextContent('/entries/new'),
     );
@@ -417,6 +511,111 @@ describe('TransactionDetail — rows linked to a deposit', () => {
     );
     expect(await screen.findByTestId('tx-detail-delete')).toBeEnabled();
     expect(calls.some((c) => c.path === '/api/me/personal/deposits')).toBe(false);
+  });
+
+  it('a linked row says where to change it and shows the deposit status', async () => {
+    mockApi({ 'GET /api/me/personal/deposits': { deposits: [soon] } });
+    renderAt(
+      <TransactionDetailContent
+        entry={entry({ id: 'tx-dep-1', categoryId: 'cat-dep' })}
+        wallets={[savingWallet()]}
+        categories={depositCats}
+        onDone={() => {}}
+      />,
+    );
+    expect(await screen.findByTestId('tx-detail-deposit-note')).toHaveTextContent(
+      'This transaction belongs to a deposit. Edit or delete it in the deposit.',
+    );
+    expect(screen.getByTestId('tx-detail-deposit-status')).toHaveTextContent('9 days left');
+  });
+
+  it('a closed deposit shows its status too', async () => {
+    const closed = deposit({ id: 'd-closed', status: 'closed_early', principalTxId: 'tx-prin-c' });
+    mockApi({ 'GET /api/me/personal/deposits': { deposits: [closed] } });
+    renderAt(
+      <TransactionDetailContent
+        entry={entry({ id: 'tx-prin-c', type: 'income', categoryId: 'cat-dep-ret' })}
+        wallets={[savingWallet()]}
+        categories={depositCats}
+        onDone={() => {}}
+      />,
+    );
+    expect(await screen.findByTestId('tx-detail-deposit-status')).toHaveTextContent('Closed early');
+  });
+
+  it('with a host, opening the deposit hands it over instead of stacking a sheet', async () => {
+    const user = userEvent.setup();
+    mockApi({ 'GET /api/me/personal/deposits': { deposits: [soon] } });
+    const onOpenDeposit = vi.fn();
+    renderAt(
+      <TransactionDetailContent
+        entry={entry({ id: 'tx-dep-1', categoryId: 'cat-dep' })}
+        wallets={[savingWallet()]}
+        categories={depositCats}
+        onDone={() => {}}
+        onOpenDeposit={onOpenDeposit}
+      />,
+    );
+    await user.click(await screen.findByTestId('deposit-row-d-soon'));
+    expect(onOpenDeposit).toHaveBeenCalledWith(expect.objectContaining({ id: 'd-soon' }));
+    expect(screen.queryByTestId('deposit-sheet')).not.toBeInTheDocument();
+  });
+
+  it('in the wallet, the transaction sheet closes before the deposit sheet opens', async () => {
+    const user = userEvent.setup();
+    renderWallet([soon], {
+      'GET /api/me/personal/transactions': {
+        rows: [{ kind: 'entry', entry: entry({ id: 'tx-dep-1', categoryId: 'cat-dep', date: todayLocal() }) }],
+        totals: [],
+      },
+      'GET /api/me/personal/categories': { categories: depositCats, recentIds: [] },
+    });
+    await user.click(await screen.findByTestId('tx-row-tx-dep-1'));
+    const linked = await screen.findByTestId('tx-detail-deposit');
+    await user.click(within(linked).getByRole('button'));
+    expect(await screen.findByTestId('deposit-sheet')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('tx-detail-deposit')).not.toBeInTheDocument());
+  });
+
+  it('a failed deposit lookup offers Retry and keeps Edit and Delete off', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    mockApi({
+      'GET /api/me/personal/deposits': () =>
+        fail
+          ? Response.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })
+          : Response.json({ deposits: [soon] }),
+    });
+    renderAt(
+      <TransactionDetailContent
+        entry={entry({ id: 'tx-dep-1', categoryId: 'cat-dep' })}
+        wallets={[savingWallet()]}
+        categories={depositCats}
+        onDone={() => {}}
+      />,
+    );
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByText("Couldn't load the deposits.")).toBeInTheDocument();
+    expect(screen.getByTestId('tx-detail-edit')).toBeDisabled();
+    expect(screen.getByTestId('tx-detail-delete')).toBeDisabled();
+    fail = false;
+    await user.click(retry);
+    expect(await screen.findByTestId('deposit-row-d-soon')).toBeInTheDocument();
+    expect(screen.queryByTestId('tx-detail-edit')).not.toBeInTheDocument();
+  });
+
+  it('without categories it asks the deposits list, and frees Edit when the row is not linked', async () => {
+    mockApi({ 'GET /api/me/personal/deposits': { deposits: [soon] } });
+    renderAt(
+      <TransactionDetailContent
+        entry={entry({ id: 'tx-unlinked', categoryId: 'cat-x' })}
+        wallets={[savingWallet()]}
+        categories={[]}
+        onDone={() => {}}
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId('tx-detail-edit')).toBeEnabled());
+    expect(screen.getByTestId('tx-detail-delete')).toBeEnabled();
   });
 
   it('an ordinary row keeps edit and delete', async () => {
