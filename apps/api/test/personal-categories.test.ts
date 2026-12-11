@@ -94,7 +94,7 @@ describe('personal categories and tags', () => {
       .filter((c) => c.type === 'income')
       .map((c) => c.name)
       .sort();
-    expect(incomeNames).toEqual(['Lãi', 'Lương', 'Thu nhập khác', 'Thưởng', 'Đi vay'].sort());
+    expect(incomeNames).toEqual(['Lãi', 'Lương', 'Thu nhập khác', 'Thưởng', 'Đi vay', 'Tiết kiệm về ví'].sort());
 
     const r3 = await getCategories(sid);
     expect((await json<CategoriesResponse>(r3)).categories).toHaveLength(FIXED_CATEGORIES.length);

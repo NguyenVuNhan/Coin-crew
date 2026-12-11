@@ -9,9 +9,9 @@ import {
 } from '../src';
 
 describe('fixedCategories', () => {
-  it('has 6 expense groups with 36 subs, plus general and lend, and borrow plus 4 income', () => {
-    expect(FIXED_CATEGORIES).toHaveLength(49);
-    expect(FIXED_CATEGORY_KEYS.size).toBe(49);
+  it('has 6 expense groups with 36 subs, plus general, lend and term-deposit, and borrow plus 5 income', () => {
+    expect(FIXED_CATEGORIES).toHaveLength(51);
+    expect(FIXED_CATEGORY_KEYS.size).toBe(51);
     expect(GENERAL_CATEGORY_KEY).toBe('general');
 
     const expenses = FIXED_CATEGORIES.filter((c) => c.type === 'expense');
@@ -26,9 +26,9 @@ describe('fixedCategories', () => {
 
     expect(expenseParentsWithChildren).toHaveLength(6);
     expect(expenseChildren).toHaveLength(36);
-    expect(childlessExpense.map((c) => c.key)).toEqual(['general', 'lend']);
-    expect(incomes).toHaveLength(5);
-    expect(incomes.map((c) => c.key)).toEqual(['borrow', 'salary', 'bonus', 'interest', 'other-income']);
+    expect(childlessExpense.map((c) => c.key)).toEqual(['general', 'lend', 'term-deposit']);
+    expect(incomes).toHaveLength(6);
+    expect(incomes.map((c) => c.key)).toEqual(['borrow', 'salary', 'bonus', 'interest', 'other-income', 'term-deposit-return']);
   });
 
   it('keys are unique and every parentKey exists earlier in the list', () => {
@@ -54,10 +54,10 @@ describe('fixedCategories', () => {
 
   it('assigns sortOrder within siblings', () => {
     const topExpense = FIXED_CATEGORIES.filter((c) => c.parentKey === null && c.type === 'expense');
-    expect(topExpense.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(topExpense.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
 
     const topIncome = FIXED_CATEGORIES.filter((c) => c.parentKey === null && c.type === 'income');
-    expect(topIncome.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3, 4]);
+    expect(topIncome.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3, 4, 5]);
 
     const transportChildren = FIXED_CATEGORIES.filter((c) => c.parentKey === 'transport');
     expect(transportChildren.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);

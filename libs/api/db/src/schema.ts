@@ -459,6 +459,8 @@ export const userNotificationSettings = sqliteTable('user_notification_settings'
   loanReminders: integer('loan_reminders').notNull().default(1),
   monthlyNotice: integer('monthly_notice').notNull().default(1),
   updatedAt: text('updated_at').notNull(),
+  depositReminders: integer('deposit_reminders').notNull().default(1),
+  depositReminderDays: integer('deposit_reminder_days').notNull().default(5),
 });
 
 export const userPersonalSettings = sqliteTable('user_personal_settings', {
@@ -1937,5 +1939,46 @@ export const personalSavingGoals = sqliteTable(
   (t) => [
     index('personal_saving_goals_user_idx').on(t.userId),
     check('personal_saving_goals_target_amount_check', sql`${t.targetAmount} >= 0`),
+  ],
+);
+
+/** Term deposits inside saving wallets (0049). */
+export const personalTermDeposits = sqliteTable(
+  'personal_term_deposits',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    walletId: text('wallet_id')
+      .notNull()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    amount: integer('amount').notNull(),
+    rateBps: integer('rate_bps').notNull(),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
+    status: text('status', { enum: ['active', 'matured', 'closed_early'] })
+      .notNull()
+      .default('active'),
+    depositTxId: text('deposit_tx_id').notNull(),
+    principalTxId: text('principal_tx_id'),
+    interestTxId: text('interest_tx_id'),
+    remindedBeforeFor: text('reminded_before_for'),
+    remindedDayFor: text('reminded_day_for'),
+    note: text('note'),
+    closedAt: text('closed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('personal_term_deposits_user_status_end_idx').on(t.userId, t.status, t.endDate),
+    index('personal_term_deposits_status_end_idx').on(t.status, t.endDate),
+    check('personal_term_deposits_amount_check', sql`${t.amount} > 0`),
+    check('personal_term_deposits_rate_bps_check', sql`${t.rateBps} BETWEEN 0 AND 10000`),
+    check(
+      'personal_term_deposits_status_check',
+      sql`${t.status} IN ('active', 'matured', 'closed_early')`,
+    ),
+    check('personal_term_deposits_end_after_start_check', sql`${t.endDate} > ${t.startDate}`),
   ],
 );

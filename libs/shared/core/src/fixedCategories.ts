@@ -8,6 +8,12 @@ export interface FixedCategory {
 }
 
 export const GENERAL_CATEGORY_KEY = 'general';
+export const TERM_DEPOSIT_CATEGORY_KEY = 'term-deposit';
+export const TERM_DEPOSIT_RETURN_CATEGORY_KEY = 'term-deposit-return';
+export const HIDDEN_PICKER_CATEGORY_KEYS: ReadonlySet<string> = new Set([
+  TERM_DEPOSIT_CATEGORY_KEY,
+  TERM_DEPOSIT_RETURN_CATEGORY_KEY,
+]);
 
 type RawFixedCategory = Omit<FixedCategory, 'sortOrder'>;
 
@@ -64,6 +70,7 @@ const RAW_FIXED_CATEGORIES: readonly RawFixedCategory[] = [
   // Childless expense entries
   { key: 'general', parentKey: null, type: 'expense', name: 'Chung', icon: 'tag' },
   { key: 'lend', parentKey: null, type: 'expense', name: 'Cho vay', icon: 'hand-coins' },
+  { key: TERM_DEPOSIT_CATEGORY_KEY, parentKey: null, type: 'expense', name: 'Gửi tiết kiệm', icon: 'piggy-bank' },
 
   // Income entries
   { key: 'borrow', parentKey: null, type: 'income', name: 'Đi vay', icon: 'handshake' },
@@ -71,6 +78,7 @@ const RAW_FIXED_CATEGORIES: readonly RawFixedCategory[] = [
   { key: 'bonus', parentKey: null, type: 'income', name: 'Thưởng', icon: 'trophy' },
   { key: 'interest', parentKey: null, type: 'income', name: 'Lãi', icon: 'piggy-bank' },
   { key: 'other-income', parentKey: null, type: 'income', name: 'Thu nhập khác', icon: 'coins' },
+  { key: TERM_DEPOSIT_RETURN_CATEGORY_KEY, parentKey: null, type: 'income', name: 'Tiết kiệm về ví', icon: 'piggy-bank' },
 ];
 
 function assignSiblingSortOrder(entries: readonly RawFixedCategory[]): FixedCategory[] {

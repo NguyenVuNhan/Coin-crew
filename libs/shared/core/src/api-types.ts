@@ -772,6 +772,8 @@ export type UserNotificationSettings = {
   transactionCrud: boolean;
   loanReminders: boolean;
   monthlyNotice: boolean;
+  depositReminders?: boolean;
+  depositReminderDays?: number;
 };
 
 export type PushLeadMinutes = 15 | 30 | 60 | 120;
@@ -2097,6 +2099,7 @@ export interface ContractLoanPlannerLoanView {
   minPrincipalPerYear: number;
   fundWalletId: string | null;
   saved: number;
+  lockedAfterNextBill?: { amount: number; endDate: string } | null;
   planLine: {
     planId: string;
     planName: string;
@@ -2112,6 +2115,41 @@ export interface ContractLoanPlannerResponse {
   incomeEstimate: { amount: number; months: string[] };
   paydayDay: number;
   loans: ContractLoanPlannerLoanView[];
+  upcomingReturns?: DepositReturnView[];
+}
+
+export type TermDepositStatus = 'active' | 'matured' | 'closed_early';
+
+export interface TermDepositInput {
+  walletId: string;
+  amount: number;
+  rateBps: number;
+  startDate: string;
+  endDate: string;
+  note?: string | null;
+}
+
+export interface TermDepositView extends TermDepositInput {
+  id: string;
+  status: TermDepositStatus;
+  interest: number;
+  returnAmount: number;
+  depositTxId: string;
+  principalTxId: string | null;
+  interestTxId: string | null;
+  closedAt: string | null;
+}
+
+export interface TermDepositsResponse {
+  deposits: TermDepositView[];
+}
+
+export interface DepositReturnView {
+  depositId: string;
+  walletId: string;
+  endDate: string;
+  returnAmount: number;
+  termMonths: number | null;
 }
 
 export interface ContractLoanFundView {

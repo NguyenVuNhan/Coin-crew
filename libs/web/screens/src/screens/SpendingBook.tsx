@@ -21,6 +21,7 @@ import {
   useWalletDetails,
 } from "@cc/web-data-access/personalMoney";
 import { useCurrentMonthReportTotals } from "@cc/web-data-access/reports";
+import { useDeposits } from "@cc/web-data-access/termDeposits";
 import { upcomingTotals, usePlannedItems, useRecurringRules } from "@cc/web-data-access/recurring";
 import { upcomingOccurrences, vnDate, type WalletDetailView } from "@cc/core";
 import { EmptyState } from "@cc/web-ui/components/EmptyState";
@@ -45,6 +46,7 @@ import { BookBudgets } from "../components/budgets/BookBudgets";
 import { BookEventRow } from "../components/events/BookEventRow";
 import { EventShareSync } from "../components/events/EventShareSync";
 import { groupAllocTransfers } from "../components/allocation/allocTransferGroups";
+import { activeDepositsTotal } from "../components/deposits/DepositList";
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -59,6 +61,15 @@ function BookTotal(): JSX.Element {
   const currentMonth = currentMonthLocal();
   const summary = usePersonalSummary(currentMonth, { enabled: hasWallet });
   const monthTotals = useCurrentMonthReportTotals({ enabled: hasWallet });
+  const hasSavingWallet = (list ?? []).some((w) => w.kind === "saving" && !w.archived);
+  const depositsQuery = useDeposits(undefined, { enabled: hasSavingWallet });
+  // Same wallets as the total: archived ones are out of both.
+  const lockedTotal = useMemo(() => {
+    const liveIds = new Set((list ?? []).filter((w) => !w.archived).map((w) => w.id));
+    return activeDepositsTotal(
+      (depositsQuery.data?.deposits ?? []).filter((d) => liveIds.has(d.walletId)),
+    );
+  }, [depositsQuery.data, list]);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -140,6 +151,14 @@ function BookTotal(): JSX.Element {
             tone="neutral"
             size="xl"
           />
+          {lockedTotal > 0 && (
+            <p
+              data-testid="book-locked-line"
+              className="m-0 text-sm text-muted-foreground tabular-nums"
+            >
+              {t("overview.lockedLine", { amount: formatVnd(lockedTotal) })}
+            </p>
+          )}
           {unvaluedWallets.length > 0 && (
             <p className="m-0 text-sm text-muted-foreground break-words">
               {t('book.partialBalance', { wallets: unvaluedWallets.map((wallet) => wallet.name).join(', ') })}

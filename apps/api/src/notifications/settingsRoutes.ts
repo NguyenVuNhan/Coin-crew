@@ -9,6 +9,8 @@ import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import type { UserNotificationSettings } from '@cc/core';
 
+const DEFAULT_DEPOSIT_REMINDER_DAYS = 5;
+
 async function parseJson<T>(c: Context): Promise<T> {
   try {
     return await c.req.json<T>();
@@ -34,6 +36,8 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
       transactionCrud: row ? Boolean(row.transactionCrud) : true,
       loanReminders: row ? Boolean(row.loanReminders) : true,
       monthlyNotice: row ? Boolean(row.monthlyNotice) : true,
+      depositReminders: row ? Boolean(row.depositReminders) : true,
+      depositReminderDays: row ? row.depositReminderDays : DEFAULT_DEPOSIT_REMINDER_DAYS,
     };
 
     return c.json({ settings }, 200);
@@ -47,7 +51,7 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
 
-    const { transactionCrud, loanReminders, monthlyNotice } = body;
+    const { transactionCrud, loanReminders, monthlyNotice, depositReminders, depositReminderDays } = body;
 
     if (transactionCrud !== undefined && typeof transactionCrud !== 'boolean') {
       throw new ApiError('VALIDATION', 422, 'transactionCrud must be a boolean');
@@ -57,6 +61,18 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
     }
     if (monthlyNotice !== undefined && typeof monthlyNotice !== 'boolean') {
       throw new ApiError('VALIDATION', 422, 'monthlyNotice must be a boolean');
+    }
+    if (depositReminders !== undefined && typeof depositReminders !== 'boolean') {
+      throw new ApiError('VALIDATION', 422, 'depositReminders must be a boolean');
+    }
+    if (
+      depositReminderDays !== undefined &&
+      (typeof depositReminderDays !== 'number' ||
+        !Number.isInteger(depositReminderDays) ||
+        depositReminderDays < 1 ||
+        depositReminderDays > 30)
+    ) {
+      throw new ApiError('VALIDATION', 422, 'depositReminderDays must be 1-30');
     }
 
     const db = getDb(c.env);
@@ -81,6 +97,16 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
         ? (monthlyNotice ? 1 : 0)
         : (existing ? existing.monthlyNotice : 1);
 
+    const newDepositReminders =
+      typeof depositReminders === 'boolean'
+        ? (depositReminders ? 1 : 0)
+        : (existing ? existing.depositReminders : 1);
+
+    const newDepositReminderDays =
+      typeof depositReminderDays === 'number'
+        ? depositReminderDays
+        : (existing ? existing.depositReminderDays : DEFAULT_DEPOSIT_REMINDER_DAYS);
+
     const now = nowIso();
 
     await db
@@ -90,6 +116,8 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
         transactionCrud: newTransactionCrud,
         loanReminders: newLoanReminders,
         monthlyNotice: newMonthlyNotice,
+        depositReminders: newDepositReminders,
+        depositReminderDays: newDepositReminderDays,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -98,6 +126,8 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
           transactionCrud: newTransactionCrud,
           loanReminders: newLoanReminders,
           monthlyNotice: newMonthlyNotice,
+          depositReminders: newDepositReminders,
+          depositReminderDays: newDepositReminderDays,
           updatedAt: now,
         },
       });
@@ -106,6 +136,8 @@ export function notificationSettingsRoutes(): Hono<AppBindings> {
       transactionCrud: Boolean(newTransactionCrud),
       loanReminders: Boolean(newLoanReminders),
       monthlyNotice: Boolean(newMonthlyNotice),
+      depositReminders: Boolean(newDepositReminders),
+      depositReminderDays: newDepositReminderDays,
     };
 
     return c.json({ settings }, 200);

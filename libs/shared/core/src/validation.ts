@@ -22,6 +22,8 @@ export const VALIDATION_REASONS = [
   'genderRequired',
   'mapUrl',
   'imageTooLarge',
+  'depositExceedsBalance',
+  'depositNeedsVnd',
 ] as const;
 
 export type ValidationReason = (typeof VALIDATION_REASONS)[number];

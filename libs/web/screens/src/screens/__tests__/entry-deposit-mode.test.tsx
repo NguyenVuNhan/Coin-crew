@@ -1,0 +1,386 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import type { CategoriesResponse, CategoryView, TripView, WalletDetailView } from '@cc/core';
+import { setLang } from '@cc/web-i18n';
+import { browserPlatform, PlatformProvider } from '@cc/web-platform';
+import { mockApi } from '../../test/render';
+import { finishAmount } from '../../test/entry';
+import { NavHistoryProvider } from '../../lib/navHistory';
+import { EntryPage } from '../EntryPage';
+import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { parseRateBps } from '../../components/deposits/DepositFields';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
+  localStorage.clear();
+  hideUndo();
+  setLang('vi');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  hideUndo();
+});
+
+const everydayWallet: WalletDetailView = {
+  id: 'w-vnd',
+  name: 'Tiền mặt',
+  currency: 'VND',
+  balance: 200_000_000,
+  isDefault: true,
+  kind: 'everyday',
+  startAmount: 200_000_000,
+  startDate: '2026-01-01',
+  startCostVnd: null,
+  vndValue: 200_000_000,
+  icon: null,
+  sortOrder: 0,
+  archived: false,
+  entryCount: 0,
+};
+
+const savingWallet: WalletDetailView = {
+  id: 'w-sav',
+  name: 'Tiết kiệm',
+  currency: 'VND',
+  balance: 80_000_000,
+  isDefault: false,
+  kind: 'saving',
+  startAmount: 80_000_000,
+  startDate: '2026-01-01',
+  startCostVnd: null,
+  vndValue: 80_000_000,
+  icon: null,
+  sortOrder: 1,
+  archived: false,
+  entryCount: 0,
+};
+
+const foodCat: CategoryView = {
+  id: 'cat-food',
+  type: 'expense',
+  name: 'Ăn uống',
+  icon: 'utensils',
+  parentId: null,
+  sortOrder: 0,
+  hidden: false,
+  systemKey: 'food',
+};
+
+const depositCat: CategoryView = {
+  id: 'cat-term-deposit',
+  type: 'expense',
+  name: 'Gửi tiết kiệm có kỳ hạn',
+  icon: 'piggy-bank',
+  parentId: null,
+  sortOrder: 1,
+  hidden: false,
+  systemKey: 'term-deposit',
+};
+
+const depositReturnCat: CategoryView = {
+  id: 'cat-term-deposit-return',
+  type: 'income',
+  name: 'Tiết kiệm đáo hạn',
+  icon: 'piggy-bank',
+  parentId: null,
+  sortOrder: 1,
+  hidden: false,
+  systemKey: 'term-deposit-return',
+};
+
+const categoriesResp: CategoriesResponse = {
+  categories: [foodCat, depositCat, depositReturnCat],
+  recentIds: ['cat-food', 'cat-term-deposit', 'cat-term-deposit-return'],
+};
+
+function directTripView(): TripView {
+  return {
+    trip: {
+      id: 't-led',
+      name: 'Quick expenses',
+      currency: 'VND',
+      fewestTransfers: true,
+      archived: false,
+      version: 1,
+      total: 0,
+      preset: 'direct',
+    },
+    me: { kind: 'member', participantId: 'led-o', participantPending: false, isOrganiser: true },
+    people: [{ id: 'led-o', name: 'An', status: 'active', isMember: true, bank: 'none' }],
+    balances: { 'led-o': 0 },
+    suggestions: [],
+    expenses: [],
+    payments: [],
+    myBalance: null,
+    approvals: [],
+    links: null,
+  };
+}
+
+function baseRoutes(extra: Record<string, unknown> = {}) {
+  return mockApi({
+    'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
+    'GET /api/me/personal/wallets': { wallets: [everydayWallet, savingWallet] },
+    'GET /api/me/personal/categories': categoriesResp,
+    'GET /api/trips/t-led': directTripView(),
+    'GET /api/me/people/candidates': [],
+    ...extra,
+  } as Parameters<typeof mockApi>[0]);
+}
+
+function renderEntryPage(route: string) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
+  });
+  return render(
+    <PlatformProvider platform={browserPlatform}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/trips', route]} initialIndex={1}>
+          <NavHistoryProvider>
+            <UndoSnackbarHost />
+            <Routes>
+              <Route path="/entries/new" element={<EntryPage />} />
+              <Route path="/trips" element={<div data-testid="trips-route">Trips</div>} />
+            </Routes>
+          </NavHistoryProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </PlatformProvider>,
+  );
+}
+
+function depositPosts(calls: { method: string; path: string; body?: unknown }[]) {
+  return calls.filter((c) => c.method === 'POST' && c.path.endsWith('/api/me/personal/deposits'));
+}
+
+describe('parseRateBps', () => {
+  it('reads comma and dot decimals as basis points', () => {
+    expect(parseRateBps('5,2')).toBe(520);
+    expect(parseRateBps('5.2')).toBe(520);
+    expect(parseRateBps('6')).toBe(600);
+    expect(parseRateBps('')).toBeNull();
+    expect(parseRateBps('abc')).toBeNull();
+  });
+});
+
+describe('EntryPage — deposit mode in a saving wallet', () => {
+  it('labels tab 1 "Gửi tiết kiệm", keeps three tabs and hides the category grid', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Gửi tiết kiệm'),
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(
+      screen.getByText('Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('category-picker')).toBeNull();
+    expect(screen.queryByTestId('entry-fold-category')).toBeNull();
+    expect(screen.getByTestId('deposit-rate')).toHaveAttribute('inputmode', 'decimal');
+    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu khoản tiết kiệm');
+  });
+
+  it('fills the end date from a term chip and shows the summary, then saves the deposit', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+
+    await user.type(await screen.findByTestId('deposit-rate'), '5,2');
+    await user.click(screen.getByTestId('deposit-term-6'));
+    expect(screen.getByTestId('deposit-term-6')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('deposit-end-date')).toHaveTextContent('11/06/2027');
+    expect(screen.getByTestId('deposit-summary')).toHaveTextContent('1.296.438₫');
+    expect(screen.getByTestId('deposit-summary')).toHaveTextContent('50.000.000₫');
+
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(depositPosts(calls)[0]!.body).toMatchObject({
+      walletId: 'w-sav',
+      amount: 50_000_000,
+      rateBps: 520,
+      startDate: '2026-12-11',
+      endDate: '2027-06-11',
+    });
+    expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
+  });
+
+  it('blocks a deposit above the wallet balance without a request', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '90000000');
+
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-3'));
+    expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent('Ví chỉ còn 80.000.000₫.');
+    await user.click(screen.getByTestId('entry-save-btn'));
+    expect(depositPosts(calls)).toHaveLength(0);
+  });
+
+  it('shows the server "exceeds" error from a 422', async () => {
+    const user = userEvent.setup();
+    baseRoutes({
+      'POST /api/me/personal/deposits': () =>
+        Response.json(
+          {
+            error: {
+              code: 'VALIDATION',
+              message: 'Deposit exceeds wallet balance',
+              reason: 'depositExceedsBalance',
+            },
+          },
+          { status: 422 },
+        ),
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-1'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+    // Under the amount it was about, not below the deposit fields.
+    expect(await screen.findByTestId('deposit-balance-error')).toHaveTextContent(
+      'Ví chỉ còn 80.000.000₫.',
+    );
+  });
+
+  it('switching to an everyday wallet brings back Chi and the category grid, keeping the amount', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    await screen.findByTestId('deposit-rate');
+
+    await user.click(screen.getByTestId('entry-wallet-row'));
+    await user.click(await screen.findByTestId('wallet-option-w-vnd'));
+
+    await waitFor(() => expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Chi'));
+    expect(screen.queryByTestId('deposit-rate')).toBeNull();
+    expect(screen.getByTestId('entry-fold-amount')).toHaveTextContent('50.000.000');
+    // The category step is open again (or one tap away behind its fold line).
+    const foldLine = screen.queryByTestId('entry-fold-category');
+    if (foldLine) await user.click(foldLine);
+    expect(await screen.findByTestId('category-picker')).toBeInTheDocument();
+  });
+
+  it("an everyday wallet's category grid has no term-deposit tiles", async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
+    await finishAmount(user, '100000');
+    await screen.findByTestId('category-picker');
+    expect(screen.getByTestId('category-tile-cat-food')).toBeInTheDocument();
+    expect(screen.queryByTestId('category-tile-cat-term-deposit')).toBeNull();
+
+    await user.click(screen.getByTestId('entry-tab-income'));
+    await screen.findByTestId('category-picker');
+    expect(screen.queryByTestId('category-tile-cat-term-deposit-return')).toBeNull();
+  });
+
+  it('after saving shows the snackbar with Undo, which deletes the new deposit', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+      'DELETE /api/me/personal/deposits/d1': null,
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5,2');
+    await user.click(screen.getByTestId('deposit-term-6'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+
+    expect(
+      await screen.findByText('Đã gửi tiết kiệm 50.000.000₫ · đáo hạn 11/06/2027'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.method === 'DELETE' && c.path === '/api/me/personal/deposits/d1'),
+      ).toHaveLength(1),
+    );
+  });
+
+  it('says why Save is off: rate first, then end date, then the balance', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '90000000');
+
+    const reason = await screen.findByTestId('deposit-disabled-reason');
+    expect(reason).toHaveTextContent('Nhập lãi suất');
+    expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
+
+    await user.type(screen.getByTestId('deposit-rate'), '5');
+    expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent('Chọn ngày đáo hạn');
+
+    await user.click(screen.getByTestId('deposit-term-1'));
+    expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent(
+      'Ví chỉ còn 80.000.000₫.',
+    );
+  });
+
+  it('flags a rate it cannot read, linked to the field', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '1000000');
+    const rate = await screen.findByTestId('deposit-rate');
+    expect(rate).toHaveAttribute('placeholder', '5,2');
+    await user.type(rate, 'abc');
+    const err = screen.getByTestId('deposit-rate-error');
+    expect(err).toHaveTextContent('Nhập lãi suất dạng 5,2');
+    expect(rate).toHaveAttribute('aria-describedby', err.id);
+  });
+
+  it('names the date buttons with their field', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '1000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-6'));
+    expect(screen.getByRole('button', { name: 'Ngày gửi: Hôm nay' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ngày đáo hạn: 11/06/2027' })).toBeInTheDocument();
+  });
+
+  it('a non-VND saving wallet keeps the tab label and explains instead of showing the fields', async () => {
+    const user = userEvent.setup();
+    const usdSaving: WalletDetailView = {
+      ...savingWallet,
+      id: 'w-usd-sav',
+      name: 'USD saving',
+      currency: 'USD',
+      balance: 100_000,
+      startAmount: 100_000,
+    };
+    baseRoutes({
+      'GET /api/me/personal/wallets': { wallets: [everydayWallet, savingWallet, usdSaving] },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-usd-sav');
+    await finishAmount(user, '100');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Gửi tiết kiệm'),
+    );
+    expect(screen.getByTestId('deposit-needs-vnd')).toHaveTextContent(
+      'Khoản gửi có kỳ hạn hiện chỉ dùng cho ví tiết kiệm VND.',
+    );
+    expect(screen.getByTestId('deposit-only-hint')).toBeInTheDocument();
+    expect(screen.queryByTestId('deposit-rate')).toBeNull();
+    expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
+  });
+});

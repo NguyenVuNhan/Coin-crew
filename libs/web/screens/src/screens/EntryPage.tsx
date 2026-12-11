@@ -16,6 +16,7 @@ import {
   parseQuantity,
   quantityInputDecimals,
   eventsForDate,
+  HIDDEN_PICKER_CATEGORY_KEYS,
   type AssetView,
   type BudgetDraft,
   type CategoryView,
@@ -50,6 +51,7 @@ import {
   useRecordLoanPayment,
 } from '@cc/web-data-access/contractLoans';
 import { useEvents } from '@cc/web-data-access/events';
+import { useCreateDeposit, useDeleteDeposit } from '@cc/web-data-access/termDeposits';
 import {
   useConfirmPlanned,
   useCreateRule,
@@ -84,7 +86,7 @@ import { AmountSuggestionChips } from '@cc/web-ui/components/AmountKeypad';
 import { BottomBar } from '@cc/web-ui/components/BottomBar';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Icon } from '@cc/web-ui/components/icons';
-import { InlineError, errorText, ownError } from '@cc/web-ui/components/InlineError';
+import { InlineError, errorText, ownError, validationReason } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -138,6 +140,7 @@ import {
 } from '../components/budgets/BudgetWarning';
 import { EntryEventRow } from '../components/events/EntryEventRow';
 import { EntryLoanRow } from '../components/loans/EntryLoanRow';
+import { DepositFields, formatDepositDate, parseRateBps } from '../components/deposits/DepositFields';
 import { SplitWithPeople, type GroupSplitOption } from '../components/quickShare/SplitWithPeople';
 import { SplitFold } from '../components/quickShare/SplitFold';
 import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip';
@@ -983,6 +986,22 @@ export function EntryPage(): JSX.Element {
   );
 
   const isInvestmentWallet = selectedWallet?.kind === 'investment';
+  // A saving wallet's tab 1 records a term deposit (new entries only); Thu and Chuyển stay as they are.
+  const isSavingWalletNew =
+    selectedWallet?.kind === 'saving' && !isEdit && !isPlannedConfirm && !isRuleEdit;
+  const isDepositMode = isSavingWalletNew && !isTransferMode && entryType === 'expense';
+  const depositNeedsVnd = isDepositMode && selectedWallet?.currency !== 'VND';
+  const createDeposit = useCreateDeposit();
+  const deleteDeposit = useDeleteDeposit();
+  const [depositStartDate, setDepositStartDate] = useState<string>(() => todayLocal());
+  const [depositEndDate, setDepositEndDate] = useState<string | null>(null);
+  const [depositRateText, setDepositRateText] = useState('');
+  // A server balance error, kept with the amount and wallet it was about: a new amount or wallet drops it.
+  const [depositErrorFor, setDepositErrorFor] = useState<{
+    text: string;
+    minor: number;
+    walletId: string;
+  } | null>(null);
   const assetsQuery = useAssets({ enabled: isInvestmentWallet || isTradeMode });
   const holdingsQuery = useHoldings(selectedWallet?.id, {
     enabled: isTradeMode && entryType === 'income' && Boolean(selectedWallet?.id),
@@ -1186,6 +1205,7 @@ export function EntryPage(): JSX.Element {
     !isForeignEntry &&
     !isTransferMode &&
     !isTradeMode &&
+    !isDepositMode &&
     selectedWallet?.currency === 'VND' &&
     Boolean(ledger && directView);
 
@@ -1418,7 +1438,10 @@ export function EntryPage(): JSX.Element {
     [categoriesQuery.data?.categories],
   );
   const pickerCategories = useMemo(
-    () => (categoriesQuery.data?.categories ?? []).filter((c) => !isLoanLinkCategory(c)),
+    () =>
+      (categoriesQuery.data?.categories ?? []).filter(
+        (c) => !isLoanLinkCategory(c) && !HIDDEN_PICKER_CATEGORY_KEYS.has(c.systemKey ?? ''),
+      ),
     [categoriesQuery.data?.categories],
   );
 
@@ -1579,7 +1602,7 @@ export function EntryPage(): JSX.Element {
       : (categoryId ?? guessedCategoryId);
   const activeGuessedId = !categoryPicked && !categoryId && !isActiveLoan ? guessedCategoryId : null;
 
-  const supportsEventTags = !isTransferMode && !isTradeMode;
+  const supportsEventTags = !isTransferMode && !isTradeMode && !isDepositMode;
   const entryDate = dateTime.split('T')[0] || todayLocal();
 
   // Contract loan payment row (expense tab only, never on Vay/nợ, transfer, trade, edit, or planned confirm)
@@ -1601,6 +1624,7 @@ export function EntryPage(): JSX.Element {
     !isActiveSplit &&
     !isTransferMode &&
     !isTradeMode &&
+    !isDepositMode &&
     activeTab === 'expense' &&
     entryType === 'expense';
   const loansQuery = useLoans({ enabled: supportsContractLoan });
@@ -2180,7 +2204,8 @@ export function EntryPage(): JSX.Element {
     createRule.isPending ||
     updateRule.isPending ||
     confirmPlanned.isPending ||
-    recordLoanPayment.isPending;
+    recordLoanPayment.isPending ||
+    createDeposit.isPending;
 
   const handleRetryQuickShareLink = async () => {
     if (isSaving || savingRef.current) return;
@@ -2224,12 +2249,90 @@ export function EntryPage(): JSX.Element {
     }
   };
 
+  const depositRateBps = parseRateBps(depositRateText);
+  const depositError =
+    depositErrorFor &&
+    depositErrorFor.minor === activeMinor &&
+    depositErrorFor.walletId === selectedWallet?.id
+      ? depositErrorFor.text
+      : null;
+  const depositExceeds =
+    isDepositMode && activeMinor !== null && selectedWallet !== undefined && activeMinor > selectedWallet.balance;
+  const depositDisabledReason = !isDepositMode
+    ? null
+    : depositNeedsVnd
+      ? t('validation.depositNeedsVnd')
+      : depositRateBps === null
+        ? t('deposit.needRate')
+        : depositEndDate === null || depositEndDate <= depositStartDate
+          ? t('deposit.needEndDate')
+          : depositExceeds && selectedWallet
+            ? t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') })
+            : null;
+  const depositInvalid =
+    depositNeedsVnd ||
+    depositExceeds ||
+    depositRateBps === null ||
+    depositEndDate === null ||
+    depositEndDate <= depositStartDate ||
+    activeMinor === null ||
+    activeMinor <= 0;
+
+
+  const saveDeposit = async (doneMinor: number) => {
+    if (!selectedWallet || depositInvalid || depositRateBps === null || depositEndDate === null) return;
+    setDepositErrorFor(null);
+    savingRef.current = true;
+    try {
+      const trimmedNote = note.trim();
+      const created = await createDeposit.mutateAsync({
+        walletId: selectedWallet.id,
+        amount: doneMinor,
+        rateBps: depositRateBps,
+        startDate: depositStartDate,
+        endDate: depositEndDate,
+        ...(trimmedNote ? { note: trimmedNote } : {}),
+      });
+      writeLastWallet(selectedWallet.id);
+      const createdId = created?.deposit?.id;
+      showBudgetSaved({
+        impact: null,
+        fallbackMessage: t('deposit.savedSnack', {
+          amount: formatMoney(doneMinor, 'VND'),
+          date: formatDepositDate(depositEndDate),
+        }),
+        t,
+        navigate,
+        undo: () => {
+          if (createdId) deleteDeposit.mutate(createdId);
+        },
+      });
+      goBack();
+    } catch (err) {
+      if (validationReason(err) === 'depositExceedsBalance') {
+        setDepositErrorFor({
+          text: t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') }),
+          minor: doneMinor,
+          walletId: selectedWallet.id,
+        });
+      } else {
+        setValidationError(err);
+      }
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
   const handleSave = async (
     doneMinor: number,
     confirmedOverride?: { target: 'primary' | 'secondary'; minor: number },
   ) => {
     if (isSaving || savingRef.current || hasArchivedWallet) return;
     setValidationError(null);
+    if (isDepositMode) {
+      await saveDeposit(doneMinor);
+      return;
+    }
 
     const [rawDate, rawTime] = dateTime.split('T');
     const date = rawDate || todayLocal();
@@ -3242,7 +3345,9 @@ export function EntryPage(): JSX.Element {
               name: splitNoteTargetName,
             })
           : null;
-  const saveDisabled = isTransferMode
+  const saveDisabled = isDepositMode
+    ? depositInvalid || isSaving || hasArchivedWallet
+    : isTransferMode
     ? transferDisabledReason !== null || isSaving || hasArchivedWallet
     : isTradeMode
       ? tradeDisabledReason !== null || isSaving || hasArchivedWallet
@@ -3315,8 +3420,11 @@ export function EntryPage(): JSX.Element {
           })()
         : null;
     // Recording several in a row: save and land on a fresh form, without a trip back through the list.
-    const canSaveAndAdd = isNewEntryForm && !isTransferMode && !isTradeMode && !isCaptureConfirm;
-    const saveLabel = isCaptureConfirm
+    const canSaveAndAdd =
+      isNewEntryForm && !isTransferMode && !isTradeMode && !isDepositMode && !isCaptureConfirm;
+    const saveLabel = isDepositMode
+      ? t('deposit.save')
+      : isCaptureConfirm
       ? t('inbox.confirmOne')
       : groupSaveLabel
         ? groupSaveLabel
@@ -3334,6 +3442,14 @@ export function EntryPage(): JSX.Element {
               : t('personalEntry.save');
     return (
       <>
+        {depositDisabledReason && !isSaving && !hasArchivedWallet && (
+          <p
+            data-testid="deposit-disabled-reason"
+            className="m-0 text-center text-sm text-muted-foreground tabular-nums"
+          >
+            {depositDisabledReason}
+          </p>
+        )}
         {transferDisabledReason && !isSaving && !hasArchivedWallet && (
           <p
             data-testid="transfer-disabled-reason"
@@ -3484,7 +3600,7 @@ export function EntryPage(): JSX.Element {
                   style={!isMousePointer && !isTransferMode && (isEdit && !isDirectEdit ? entryType : activeTab) === 'expense' ? { viewTransitionName: 'entry-tab' } : undefined}
                   className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
                 >
-                  {t('personalEntry.expense')}
+                  {isSavingWalletNew ? t('personalEntry.depositTab') : t('personalEntry.expense')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="income"
@@ -3657,6 +3773,12 @@ export function EntryPage(): JSX.Element {
                     : undefined
                 }
               />
+            )}
+
+            {isDepositMode && (
+              <p data-testid="deposit-only-hint" className="m-0 px-1 text-sm text-muted-foreground">
+                {t('personalEntry.depositOnlyHint')}
+              </p>
             )}
 
             {/* Two-column form layout from lg (1024px); single column below */}
@@ -3894,9 +4016,16 @@ export function EntryPage(): JSX.Element {
                   {impliedRate}
                 </p>
               )}
+
               </div>
             );
             })()}
+
+            {isDepositMode && depositError && (
+              <div data-testid="deposit-balance-error">
+                <InlineError error={ownError(depositError)} />
+              </div>
+            )}
 
             {effectiveKeypadOpen &&
               !primaryExpr &&
@@ -4044,8 +4173,30 @@ export function EntryPage(): JSX.Element {
               />
             )}
 
+            {depositNeedsVnd && (
+              <p
+                data-testid="deposit-needs-vnd"
+                className="m-0 rounded-xl bg-card px-4 py-3 text-sm text-muted-foreground"
+              >
+                {t('validation.depositNeedsVnd')}
+              </p>
+            )}
+
+            {isDepositMode && !depositNeedsVnd && selectedWallet && (
+              <DepositFields
+                amount={activeMinor ?? 0}
+                startDate={depositStartDate}
+                onStartDate={setDepositStartDate}
+                endDate={depositEndDate}
+                onEndDate={setDepositEndDate}
+                rateText={depositRateText}
+                onRateText={setDepositRateText}
+                error={null}
+              />
+            )}
+
             {/* Category tiles (without transfer tile) */}
-            {!isTransferMode && !isContractLoanOtherPayer && (isActiveLoan ? (
+            {!isTransferMode && !isContractLoanOtherPayer && !isDepositMode && (isActiveLoan ? (
               <div
                 data-testid="entry-loan-category-row"
                 className="rounded-xl bg-card px-4 py-3 min-h-11 flex flex-col gap-1"
@@ -4473,8 +4624,9 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
-            {/* Details fold and card */}
-            {(isMousePointer || !fold.isOpen('category')) &&
+            {/* Details fold and card (a deposit has its own dates) */}
+            {!isDepositMode &&
+              (isMousePointer || !fold.isOpen('category')) &&
               (() => {
                 if (!isMousePointer && fold.isOpen('amount')) {
                   return null;
@@ -4634,6 +4786,7 @@ export function EntryPage(): JSX.Element {
               entryType === 'expense' &&
               !isTransferMode &&
               !isTradeMode &&
+              !isDepositMode &&
               budgetImpacts.length > 0 && (
                 <BudgetWarning
                   impacts={budgetImpacts}

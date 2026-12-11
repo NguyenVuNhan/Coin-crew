@@ -1,8 +1,11 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { UserNotificationSettings } from '@cc/core';
-import { apiFetch, apiSend } from '@cc/web-data-access/client';
+import { apiSend } from '@cc/web-data-access/client';
+import { usePersonalArea } from '@cc/web-data-access/hooks';
+import { useNotificationSettings } from '@cc/web-data-access/notifications';
+import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -28,7 +31,14 @@ const DEFAULT_SETTINGS: UserNotificationSettings = {
   transactionCrud: true,
   loanReminders: true,
   monthlyNotice: true,
+  depositReminders: true,
+  depositReminderDays: 5,
 };
+
+const MIN_REMINDER_DAYS = 1;
+const MAX_REMINDER_DAYS = 30;
+const STEP_CLASS =
+  'size-11 shrink-0 rounded-full p-0 text-lg aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
 
 export function NotificationSettingsModal({
   open,
@@ -48,12 +58,16 @@ export function NotificationSettingsModal({
   const loanDescId = useId();
   const monthlySwitchId = useId();
   const monthlyDescId = useId();
+  const depositSwitchId = useId();
+  const depositDescId = useId();
 
-  const { data, error: fetchError } = useQuery<{ settings: UserNotificationSettings }>({
-    queryKey: ['me', 'notifications'],
-    queryFn: () => apiFetch<{ settings: UserNotificationSettings }>('/api/me/notifications'),
-    enabled: open && hasEmail,
-  });
+  // The deposit reminder is a push, so users without an email read their settings too.
+  const { data, error: fetchError } = useNotificationSettings({ enabled: open && Boolean(user) });
+  const personalOn = usePersonalArea();
+  const walletsQuery = useWalletDetails({ enabled: open && Boolean(user) && personalOn });
+  const hasSavingWallet = (walletsQuery.data?.wallets ?? []).some(
+    (w) => w.kind === 'saving' && !w.archived,
+  );
 
   const settings = data?.settings ?? DEFAULT_SETTINGS;
 
@@ -87,6 +101,33 @@ export function NotificationSettingsModal({
     updateMutation.mutate({ [key]: checked });
   };
 
+  const depositOn = settings.depositReminders ?? true;
+  const savedLeadDays = settings.depositReminderDays ?? 5;
+  // Taps change the number at once; one save goes 500 ms after the last tap.
+  const [localLeadDays, setLocalLeadDays] = useState<number | null>(null);
+  const leadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const leadDays = localLeadDays ?? savedLeadDays;
+  const mutateRef = useRef(updateMutation.mutate);
+  mutateRef.current = updateMutation.mutate;
+  const setLeadDays = (days: number) => {
+    const next = Math.min(MAX_REMINDER_DAYS, Math.max(MIN_REMINDER_DAYS, days));
+    setLocalLeadDays(next);
+    if (leadTimer.current) clearTimeout(leadTimer.current);
+    leadTimer.current = setTimeout(() => {
+      leadTimer.current = null;
+      mutateRef.current(
+        { depositReminderDays: next },
+        { onSettled: () => setLocalLeadDays((cur) => (cur === next ? null : cur)) },
+      );
+    }, 500);
+  };
+  useEffect(
+    () => () => {
+      if (leadTimer.current) clearTimeout(leadTimer.current);
+    },
+    [],
+  );
+
   const linkHref = signInHref('google', returnTo, 'link');
 
   return (
@@ -98,6 +139,75 @@ export function NotificationSettingsModal({
     >
       <div className="fsl-notification-settings__body flex flex-col gap-3">
         <PushSettingsGroup />
+
+        {data && personalOn && hasSavingWallet && (
+          <div className="fsl-notification-settings__deposits flex flex-col divide-y divide-border rounded-xl border border-border bg-card p-1">
+            <div className="flex items-center justify-between gap-3 p-3 min-h-11">
+              <div className="flex flex-col gap-0.5 flex-1 pr-2">
+                <Label
+                  htmlFor={depositSwitchId}
+                  className="font-semibold text-foreground text-base leading-snug cursor-pointer"
+                >
+                  {t('notifications.depositReminders')}
+                </Label>
+                <p id={depositDescId} className="m-0 text-sm text-muted-foreground leading-normal">
+                  {t('notifications.depositRemindersDesc')}
+                </p>
+              </div>
+              <Switch
+                id={depositSwitchId}
+                checked={depositOn}
+                onCheckedChange={(checked) => updateMutation.mutate({ depositReminders: checked })}
+                disabled={updateMutation.isPending}
+                aria-describedby={depositDescId}
+              />
+            </div>
+
+            {depositOn && (
+              <div className="flex flex-col gap-1 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-semibold text-foreground text-base">
+                    {t('notifications.depositLead')}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      className={STEP_CLASS}
+                      aria-label={t('notifications.depositLeadLess')}
+                      aria-disabled={leadDays <= MIN_REMINDER_DAYS ? true : undefined}
+                      onClick={() => {
+                        if (leadDays > MIN_REMINDER_DAYS) setLeadDays(leadDays - 1);
+                      }}
+                    >
+                      −
+                    </Button>
+                    <span
+                      data-testid="deposit-lead-days"
+                      aria-live="polite"
+                      className="min-w-16 text-center font-semibold text-foreground tabular-nums"
+                    >
+                      {t('notifications.depositLeadDays', { n: leadDays })}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      className={STEP_CLASS}
+                      aria-label={t('notifications.depositLeadMore')}
+                      aria-disabled={leadDays >= MAX_REMINDER_DAYS ? true : undefined}
+                      onClick={() => {
+                        if (leadDays < MAX_REMINDER_DAYS) setLeadDays(leadDays + 1);
+                      }}
+                    >
+                      +
+                    </Button>
+                  </div>
+                </div>
+                <p className="m-0 text-sm text-muted-foreground leading-normal">
+                  {t('notifications.depositLeadHint')}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex flex-col gap-2">
           <p className="fsl-notification-settings__section-label m-0 px-1 text-sm font-semibold text-muted-foreground">

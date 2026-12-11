@@ -29,3 +29,8 @@ export async function deleteSubscription(db: Db, id: string): Promise<void> {
   await db.delete(pushReminders).where(eq(pushReminders.subscriptionId, id));
   await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, id));
 }
+
+/** Every device of one user, whatever its switches (deposit reminders use the user-level setting). */
+export async function allSubscriptionsForUser(db: Db, userId: string): Promise<PushSubscriptionRow[]> {
+  return db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all();
+}

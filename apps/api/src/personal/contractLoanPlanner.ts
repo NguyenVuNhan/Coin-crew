@@ -11,6 +11,7 @@ import {
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
+  personalTermDeposits,
   personalWallets,
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -19,6 +20,7 @@ import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import {
   addDays,
+  addMonthsClamped,
   coverTarget,
   loanLineAmount,
   planLoanMonthly,
@@ -29,12 +31,14 @@ import {
   type ContractLoanFundView,
   type ContractLoanPlannerLoanView,
   type ContractLoanPlannerResponse,
+  type DepositReturnView,
   type LoanWithState,
   type PlannerLoan,
   type PlannerResult,
 } from '@cc/core';
 import { loadLoanPayments, toLoanBase } from './contractLoans';
 import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
+import { toDepositView } from './termDeposits';
 import { parseJson } from './validate';
 
 const DEFAULT_COVER_MONTHS = 12;
@@ -66,6 +70,18 @@ export interface LoadedPlannerContext {
   hasDayTrigger: boolean;
   incomeEstimate: { amount: number; months: string[] };
   fundByLoanId: Map<string, string>;
+  /** Earliest active deposit of the loan's fund wallet that ends after its next interest bill. */
+  lockedByLoanId: Map<string, { amount: number; endDate: string }>;
+  /** All active deposits of the user, by end date. */
+  upcomingReturns: DepositReturnView[];
+}
+
+/** Whole months from `startDate` to `endDate` when the term is exact, else null. */
+function wholeTermMonths(startDate: string, endDate: string): number | null {
+  const months =
+    (Number(endDate.slice(0, 4)) - Number(startDate.slice(0, 4))) * 12 +
+    (Number(endDate.slice(5, 7)) - Number(startDate.slice(5, 7)));
+  return months > 0 && addMonthsClamped(startDate, months) === endDate ? months : null;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -242,7 +258,7 @@ export async function loadPlannerContext(
       ? and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.id, planId))
       : and(eq(personalAllocPlans.userId, userId), eq(personalAllocPlans.isCurrent, 1));
 
-  const [walletSummary, incomeEstimate, planRow, rawLoanLines, ownerLoans] = await Promise.all([
+  const [walletSummary, incomeEstimate, planRow, rawLoanLines, ownerLoans, depositRows] = await Promise.all([
     summary !== undefined ? Promise.resolve(summary) : loadCachedWalletsSummary(db, userId),
     loadIncomeEstimate(db, userId, today),
     db
@@ -304,7 +320,23 @@ export async function loadPlannerContext(
           .orderBy(asc(personalAllocPlanLoans.sortOrder))
           .all(),
     loadActiveOwnerLoans(db, userId, today),
+    db
+      .select()
+      .from(personalTermDeposits)
+      .where(and(eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.status, 'active')))
+      .orderBy(asc(personalTermDeposits.endDate), asc(personalTermDeposits.id))
+      .all(),
   ]);
+
+  const activeDeposits = depositRows.map(toDepositView);
+  const upcomingReturns: DepositReturnView[] = activeDeposits.map((d) => ({
+    depositId: d.id,
+    walletId: d.walletId,
+    endDate: d.endDate,
+    returnAmount: d.returnAmount,
+    termMonths: wholeTermMonths(d.startDate, d.endDate),
+  }));
+  const depositsByWallet = groupBy(activeDeposits, (d) => d.walletId);
 
   const plan = planRow ? { id: planRow.id, name: planRow.name } : null;
   const planLines: LoadedPlannerLoanPlanLine[] = plan
@@ -332,7 +364,10 @@ export async function loadPlannerContext(
   }
 
   // Assign each saving wallet's VND balance earliest next interest bill first (§18.2).
+  // An active term deposit's return tops up a bill only when it ends on or before the bill date,
+  // consumed by the earliest bill it can reach.
   const savedByLoanId = new Map<string, number>();
+  const lockedByLoanId = new Map<string, { amount: number; endDate: string }>();
   for (const [walletId, group] of loansByWallet) {
     const sorted = [...group].sort((a, b) => {
       const da = a.withState.state.nextInterestDate ?? '9999-12-31';
@@ -342,17 +377,35 @@ export async function loadPlannerContext(
     });
     const rawBal = walletSummary.vndValues.get(walletId) ?? 0;
     let remaining = Math.max(0, rawBal);
+    const walletDeposits = depositsByWallet.get(walletId) ?? [];
+    const pots = walletDeposits.map((d) => ({ endDate: d.endDate, left: d.returnAmount }));
     for (let i = 0; i < sorted.length; i++) {
       const item = sorted[i]!;
+      const billDate = item.withState.state.nextInterestDate;
+      const need = Math.max(0, item.withState.state.nextInterestEstimate);
+      let take: number;
       if (i === sorted.length - 1) {
-        savedByLoanId.set(item.row.id, remaining);
+        take = remaining;
         remaining = 0;
       } else {
-        const need = Math.max(0, item.withState.state.nextInterestEstimate);
-        const take = Math.min(remaining, need);
-        savedByLoanId.set(item.row.id, take);
+        take = Math.min(remaining, need);
         remaining -= take;
       }
+      if (billDate !== null) {
+        let gap = need - take;
+        for (const pot of pots) {
+          if (gap <= 0 || pot.endDate > billDate) break;
+          const fromPot = Math.min(pot.left, gap);
+          pot.left -= fromPot;
+          gap -= fromPot;
+          take += fromPot;
+        }
+        const locked = walletDeposits.find((d) => d.endDate > billDate);
+        if (locked !== undefined) {
+          lockedByLoanId.set(item.row.id, { amount: locked.returnAmount, endDate: locked.endDate });
+        }
+      }
+      savedByLoanId.set(item.row.id, take);
     }
   }
 
@@ -389,6 +442,8 @@ export async function loadPlannerContext(
     hasDayTrigger: planRow?.day !== null && planRow?.day !== undefined,
     incomeEstimate,
     fundByLoanId,
+    lockedByLoanId,
+    upcomingReturns,
   };
 }
 
@@ -436,6 +491,7 @@ function buildPlannerResponse(
       minPrincipalPerYear: l.terms.minPrincipalPerYear ?? 0,
       fundWalletId: ctx.fundByLoanId.get(l.id) ?? null,
       saved: ctx.savedByLoanId.get(l.id) ?? 0,
+      lockedAfterNextBill: ctx.lockedByLoanId.get(l.id) ?? null,
       planLine,
       result,
     };
@@ -445,6 +501,7 @@ function buildPlannerResponse(
     incomeEstimate: ctx.incomeEstimate,
     paydayDay: ctx.paydayDay,
     loans,
+    upcomingReturns: ctx.upcomingReturns,
   };
 }
 
@@ -587,7 +644,7 @@ async function buildFundView(
 export function contractLoanPlannerRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // §13 cost: ~10 statements (wallet summary, 3-month income aggregate, plan + day trigger, plan loan lines, loans + 4 child tables); writes 0.
+  // §13 cost: ~11 statements (wallet summary, 3-month income aggregate, plan + day trigger, plan loan lines, loans + 4 child tables, active term deposits); writes 0.
   app.get('/me/personal/loans/planner', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);

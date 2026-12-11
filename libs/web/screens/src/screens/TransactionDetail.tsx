@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   assetQuantityLabel,
+  HIDDEN_PICKER_CATEGORY_KEYS,
   formatMoney,
   type AssetView,
   type CategoryView,
@@ -27,6 +28,7 @@ import {
   useRecurringRules,
   useRuleFromTransaction,
 } from '@cc/web-data-access/recurring';
+import { useDeposits } from '@cc/web-data-access/termDeposits';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
@@ -39,6 +41,8 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '../components/CategoryPicker';
+import { DepositRow, useReminderDays } from '../components/deposits/DepositList';
+import { DepositSheet } from '../components/deposits/DepositSheet';
 import { EntryDateRow, formatEntryDayLabel } from '../components/EntryDateRow';
 import { fxRateText } from '../components/FxRateStrip';
 import { draftTitle } from '../components/PlannedItemCard';
@@ -96,6 +100,24 @@ export function TransactionDetailContent({
       entry.type === 'transfer_in' ||
       entry.type === 'transfer_out');
   const rulesQuery = useRecurringRules({ enabled: isRecurring });
+
+  // A deposit's outgoing row and its returned principal are changed through the deposit, past ones included.
+  // Only the deposit's own categories (the outgoing row and the returned principal) can be linked.
+  const depositCandidate =
+    (entry.type === 'expense' || entry.type === 'income') && entry.excludeFromReports;
+  const entrySystemKey = categories.find((c) => c.id === entry.categoryId)?.systemKey ?? '';
+  const mayBeLinked = depositCandidate && HIDDEN_PICKER_CATEGORY_KEYS.has(entrySystemKey);
+  const depositsQuery = useDeposits(entry.walletId, { status: 'all', enabled: mayBeLinked });
+  const linkedDeposit = mayBeLinked
+    ? (depositsQuery.data?.deposits.find(
+        (d) => d.depositTxId === entry.id || d.principalTxId === entry.id,
+      ) ?? null)
+    : null;
+  // Until we know, keep Repeat / Edit / Delete in place but disabled, so the layout doesn't jump.
+  const linkPending =
+    (depositCandidate && categories.length === 0) || (mayBeLinked && depositsQuery.isPending);
+  const reminderDays = useReminderDays(linkedDeposit !== null);
+  const [depositOpen, setDepositOpen] = useState(false);
 
   useEffect(() => {
     setExpanded(null);
@@ -463,7 +485,18 @@ export function TransactionDetailContent({
         )}
       </div>
 
-      {isStandardEntry ? (
+      {linkedDeposit ? (
+        <div
+          data-testid="tx-detail-deposit"
+          className="overflow-hidden rounded-xl border border-border bg-card"
+        >
+          <DepositRow
+            deposit={linkedDeposit}
+            reminderDays={reminderDays}
+            onOpen={() => setDepositOpen(true)}
+          />
+        </div>
+      ) : isStandardEntry ? (
         <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
           <div>
             <button
@@ -759,12 +792,12 @@ export function TransactionDetailContent({
           </div>
         ) : null)}
 
-      {canRepeat && (
+      {canRepeat && !linkedDeposit && (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <button
             type="button"
             data-testid="tx-detail-repeat"
-            disabled={ruleFromTx.isPending}
+            disabled={ruleFromTx.isPending || linkPending}
             onClick={() => void handleRepeatThis()}
             className="flex w-full min-h-12 items-center gap-3 px-4 py-3 text-left text-sm font-semibold text-primary bg-transparent border-0 cursor-pointer hover:bg-accent disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none"
           >
@@ -778,11 +811,13 @@ export function TransactionDetailContent({
       {saveError !== null && <InlineError error={saveError} />}
       {deleteEntry.error && <InlineError error={deleteEntry.error} />}
 
+      {!linkedDeposit && (
       <div className="flex items-center gap-2 pt-1">
         <Button
           type="button"
           variant="secondary"
           data-testid="tx-detail-edit"
+          disabled={linkPending}
           onClick={handleEdit}
           className="flex-1"
         >
@@ -792,12 +827,22 @@ export function TransactionDetailContent({
           type="button"
           variant="ghost"
           data-testid="tx-detail-delete"
+          disabled={linkPending}
           onClick={() => setConfirmOpen(true)}
           className="flex-1 text-danger hover:text-danger hover:bg-danger-soft"
         >
           {t('transactions.delete')}
         </Button>
       </div>
+      )}
+
+      <DepositSheet
+        deposit={linkedDeposit}
+        open={depositOpen && linkedDeposit !== null}
+        onClose={() => setDepositOpen(false)}
+        walletBalance={wallets.find((w) => w.id === entry.walletId)?.balance ?? 0}
+        onRemoved={onDone}
+      />
 
       <Modal
         open={confirmOpen}

@@ -30,6 +30,8 @@ describe('Notification Schema', () => {
       'loan_reminders',
       'monthly_notice',
       'updated_at',
+      'deposit_reminders',
+      'deposit_reminder_days',
     ]);
 
     const logCols = await env.DB.prepare('PRAGMA table_info(notification_logs)').all();

@@ -61,7 +61,7 @@ function ownText(error: unknown): string | undefined {
 }
 
 /** The `reason` a VALIDATION error body carries (`ApiClientError.details`), if it is one we have words for. */
-function validationReason(error: unknown) {
+export function validationReason(error: unknown) {
   if (!error || typeof error !== 'object') return undefined;
   const details = (error as { details?: unknown }).details;
   const reason = details && typeof details === 'object' ? (details as { reason?: unknown }).reason : undefined;
