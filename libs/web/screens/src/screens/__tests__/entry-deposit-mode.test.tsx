@@ -277,6 +277,21 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(await screen.findByTestId('category-picker')).toBeInTheDocument();
   });
 
+  it('switching from an everyday wallet to a saving wallet hides the recent categories', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
+    expect(await screen.findByTestId('entry-recent-categories')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('entry-wallet-row'));
+    await user.click(await screen.findByTestId('wallet-option-w-sav'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Gửi tiết kiệm'),
+    );
+    expect(screen.queryByTestId('entry-recent-categories')).toBeNull();
+  });
+
   it("an everyday wallet's category grid has no term-deposit tiles", async () => {
     const user = userEvent.setup();
     baseRoutes();

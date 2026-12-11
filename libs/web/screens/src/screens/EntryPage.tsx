@@ -1565,7 +1565,7 @@ export function EntryPage(): JSX.Element {
   const autoLoanCategory = entryType === 'income' ? borrowCategory : lendCategory;
 
   const recentCategories = useMemo(() => {
-    if (isTransferMode || isTradeMode) return [];
+    if (isTransferMode || isTradeMode || isDepositMode) return [];
     const visible = pickerCategories.filter(
       (c) =>
         c.type === entryType &&
@@ -1597,6 +1597,7 @@ export function EntryPage(): JSX.Element {
   }, [
     isTransferMode,
     isTradeMode,
+    isDepositMode,
     pickerCategories,
     entryType,
     selectedWallet,
@@ -4073,6 +4074,7 @@ export function EntryPage(): JSX.Element {
               !primaryExpr &&
               !isTransferMode &&
               !isTradeMode &&
+              !isDepositMode &&
               !isActiveLoan &&
               recentCategories.length > 0 && (
                 <div
