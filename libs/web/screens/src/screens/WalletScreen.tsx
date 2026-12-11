@@ -8,6 +8,7 @@ import {
   type EntryView,
   type GroupRow,
   type GroupSettingsView,
+  type TermDepositView,
 } from '@cc/core';
 import { currentMonthLocal } from '@cc/web-util/localDate';
 import { useT } from '@cc/web-i18n';
@@ -23,6 +24,7 @@ import {
   useUpdateWallet,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
+import { useDeposits } from '@cc/web-data-access/termDeposits';
 import type { RowAction } from '@cc/web-ui/components/ActionRow';
 import { ActionSheet } from '@cc/web-ui/components/ActionSheet';
 import { Button } from '@cc/web-ui/components/Button';
@@ -43,6 +45,12 @@ import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
 import { CreditCheckPrompt } from '../components/inbox/CreditCheckPrompt';
 import { TransactionDetailContent } from './TransactionDetail';
 import { WalletVisibilitySheet } from '../components/visibility/WalletVisibilitySheet';
+import {
+  activeDepositsTotal,
+  DepositList,
+  DepositLockedLine,
+} from '../components/deposits/DepositList';
+import { DepositSheet } from '../components/deposits/DepositSheet';
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -63,6 +71,11 @@ export function WalletScreen(): JSX.Element {
   const isInvestment = wallet?.kind === 'investment';
   const assetsQuery = useAssets({ enabled: isInvestment });
   const holdingsQuery = useHoldings(id, { enabled: Boolean(isInvestment && id) });
+  const isSaving = wallet?.kind === 'saving';
+  const depositsQuery = useDeposits(id, { enabled: Boolean(isSaving && id) });
+  const deposits = isSaving ? (depositsQuery.data?.deposits ?? []) : [];
+  const lockedTotal = activeDepositsTotal(deposits);
+  const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
 
   const currentMonth = currentMonthLocal();
   const listQuery = usePersonalList(
@@ -193,6 +206,7 @@ export function WalletScreen(): JSX.Element {
             <BalanceCheckPrompt walletId={wallet.id} />
             <CreditCheckPrompt wallet={wallet} />
             <WalletSummary wallet={wallet} withHoldings={Boolean(isInvestment && holdings.length > 0)} />
+            <DepositLockedLine total={lockedTotal} />
             <SavingGoalCard wallet={wallet} />
 
             {!wallet.archived && (
@@ -203,7 +217,7 @@ export function WalletScreen(): JSX.Element {
                   href={`/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`}
                   data-testid="wallet-add-expense"
                 >
-                  + {t('addMenu.expense')}
+                  + {isSaving ? t('wallet.addDeposit') : t('addMenu.expense')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -217,6 +231,20 @@ export function WalletScreen(): JSX.Element {
             )}
 
             {mutationError && <InlineError error={mutationError} />}
+
+            {isSaving && (
+              <DepositList
+                walletId={wallet.id}
+                deposits={deposits}
+                loading={depositsQuery.isPending}
+                error={depositsQuery.error}
+                onRetry={() => void depositsQuery.refetch()}
+                // The quick-add "+ Gửi tiết kiệm" already offers a new deposit whenever the wallet isn't archived,
+                // and an archived wallet takes no new ones: the empty "start" row is never needed here.
+                canStart={false}
+                onOpen={setSelectedDeposit}
+              />
+            )}
 
             {isInvestment && (
               <section data-testid="wallet-holdings" className="flex flex-col gap-2">
@@ -351,9 +379,19 @@ export function WalletScreen(): JSX.Element {
                   categories={categoriesQuery.data?.categories ?? []}
                   assets={assets}
                   onDone={() => setSelectedEntry(null)}
+                  onOpenDeposit={(d) => {
+                    setSelectedEntry(null);
+                    setSelectedDeposit(d);
+                  }}
                 />
               )}
             </Sheet>
+            <DepositSheet
+              deposit={selectedDeposit}
+              open={selectedDeposit !== null}
+              onClose={() => setSelectedDeposit(null)}
+              walletBalance={wallet.balance}
+            />
             <GroupRowSheet
               row={selectedGroupRow}
               open={selectedGroupRow !== null}

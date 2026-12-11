@@ -57,6 +57,7 @@ import {
 import { optionalTime, parseJson, requireDate } from './validate';
 import { maybeSuggestRule } from './planned';
 import { maybeQueueAllocSuggestion } from './allocationRun';
+import { assertNotLinkedDepositTx } from './termDeposits';
 
 async function loadWalletFlagsMap(
   db: Db,
@@ -234,6 +235,7 @@ export function entryRoutes(): Hono<AppBindings> {
       source: 'manual',
       externalRef: null,
       now,
+      rejectSavingExpense: true,
     });
     const entry = entries[0];
     if (entry && (entry.type === 'expense' || entry.type === 'income')) {
@@ -257,8 +259,9 @@ export function entryRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const id = c.req.param('id');
     const rawBody = await parseJson(c);
-    const input = parseEntryInput(rawBody);
     const db = getDb(c.env);
+    await assertNotLinkedDepositTx(db, user.id, id);
+    const input = parseEntryInput(rawBody);
     const now = nowIso();
 
     const target = await db
@@ -446,6 +449,13 @@ export function entryRoutes(): Hono<AppBindings> {
     if (input.type === 'expense' || input.type === 'income') {
       const wallets = await loadWalletsMap(db, user.id, [input.walletId]);
       const wallet = wallets.get(input.walletId)!;
+
+      // A saving wallet takes no new ordinary expense; editing one already there (old rows,
+      // loan payments) is still allowed.
+      const alreadyExpenseHere = target.type === 'expense' && target.walletId === input.walletId;
+      if (input.type === 'expense' && wallet.kind === 'saving' && !alreadyExpenseHere) {
+        throw new ApiError('VALIDATION', 422, 'Saving wallets only take deposits');
+      }
 
       if (!isValidAmount(input.amount, wallet.currency)) {
         throw new ApiError('VALIDATION', 422, 'Invalid amount');
@@ -716,6 +726,7 @@ export function entryRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const id = c.req.param('id');
     const db = getDb(c.env);
+    await assertNotLinkedDepositTx(db, user.id, id);
 
     const { stmts, deletedIds: txIds, rows: sortedRows } = await prepareTransactionDelete(
       db,

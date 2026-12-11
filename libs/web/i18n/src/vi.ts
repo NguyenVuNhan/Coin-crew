@@ -39,6 +39,8 @@ export const vi: Record<MessageKey, string> = {
   'validation.genderRequired': 'Hãy chọn nam hoặc nữ để vào nhóm này.', // REVIEW
   'validation.mapUrl': 'Hãy nhập link bản đồ bắt đầu bằng http:// hoặc https://.', // REVIEW
   'validation.imageTooLarge': 'Ảnh này quá lớn. Hãy thử ảnh nhỏ hơn.', // REVIEW
+  'validation.depositExceedsBalance': 'Số tiền gửi lớn hơn số dư ví.', // REVIEW
+  'validation.depositNeedsVnd': 'Khoản gửi có kỳ hạn hiện chỉ dùng cho ví tiết kiệm VND.', // REVIEW
 
   'noAccess.title': 'Bạn chưa có quyền vào nhóm này',
   'noAccess.body': 'Đăng nhập nếu bạn là thành viên, hoặc mở link mời mà nhóm đã gửi cho bạn.',
@@ -3305,4 +3307,72 @@ export const vi: Record<MessageKey, string> = {
   'category.bonus': 'Thưởng',
   'category.interest': 'Lãi',
   'category.other-income': 'Thu nhập khác',
+  'personalEntry.depositTab': 'Gửi tiết kiệm',
+  'personalEntry.depositOnlyHint': 'Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.', // REVIEW
+  'deposit.rate': 'Lãi suất',
+  'deposit.ratePerYear': '{rate}%/năm', // REVIEW
+  'deposit.startDate': 'Ngày gửi',
+  'deposit.endDate': 'Ngày đáo hạn',
+  'deposit.term': 'Kỳ hạn',
+  'deposit.months': '{n} tháng',
+  'deposit.pickDate': 'hoặc chọn ngày',
+  'deposit.summaryTitle': 'Ngày {date} tiền tự về lại ví:',
+  'deposit.principal': 'Tiền gốc',
+  'deposit.interestEstimate': 'Lãi (ước tính)',
+  'deposit.notCounted': 'Trước ngày đó, khoản này chưa tính vào số dư ví.', // REVIEW
+  'deposit.save': 'Lưu khoản tiết kiệm',
+  'wallet.lockedLine': '{amount} đang gửi có kỳ hạn, chưa tính vào số dư', // REVIEW
+  'wallet.depositsTitle': 'Đang gửi · {n} khoản',
+  'wallet.depositEnds': 'Đáo hạn {date}',
+  'wallet.depositMeta': '{term} · {rate}%/năm · gửi {start}',
+  'wallet.daysLeft': 'còn {n} ngày',
+  'wallet.interestLine': '+{amount} lãi',
+  'deposit.closeEarly': 'Tất toán trước hạn',
+  'deposit.closeEarlyBody': 'Gốc {amount} về ví {date}; bỏ lãi ước tính {interest}.', // REVIEW
+  'deposit.delete': 'Xóa khoản gửi',
+  'deposit.edit': 'Sửa',
+  'deposit.perYearSuffix': '%/năm', // REVIEW
+  'deposit.days': '{n} ngày', // REVIEW
+  'deposit.savedSnack': 'Đã gửi tiết kiệm {amount} · đáo hạn {date}', // REVIEW
+  'deposit.deleteBodyActive': 'Khoản gửi và giao dịch gửi tiền sẽ bị xóa; {amount} tính lại vào số dư ví.', // REVIEW
+  'deposit.deleteBodyDone': 'Khoản gửi và các giao dịch gửi, về ví, tiền lãi sẽ bị xóa.', // REVIEW
+  'deposit.rateFormat': 'Nhập lãi suất dạng 5,2', // REVIEW
+  'deposit.needRate': 'Nhập lãi suất', // REVIEW
+  'deposit.needEndDate': 'Chọn ngày đáo hạn', // REVIEW
+  'deposit.onlyHave': 'Ví chỉ còn {balance}.', // REVIEW
+  'deposit.startWay': 'Gửi tiết kiệm có kỳ hạn', // REVIEW
+  'deposit.loadError': 'Chưa tải được các khoản gửi.', // REVIEW
+  'deposit.note': 'Ghi chú', // REVIEW
+  'deposit.statusMatured': 'Đã về ví {date}', // REVIEW
+  'deposit.statusClosed': 'Đã tất toán trước hạn', // REVIEW
+  'deposit.interest': 'Lãi', // REVIEW
+  'wallet.endsToday': 'Hôm nay đáo hạn', // REVIEW
+  'deposit.months_one': '1 tháng', // REVIEW
+  'deposit.days_one': '1 ngày', // REVIEW
+  'wallet.daysLeft_one': 'còn 1 ngày', // REVIEW
+  'wallet.interestEstimateLine': '~+{amount} lãi', // REVIEW
+  'wallet.addDeposit': 'Gửi tiết kiệm', // REVIEW
+  'deposit.ratePlaceholder': '5,2', // REVIEW
+  'deposit.endAfterStart': 'Ngày đáo hạn phải sau ngày gửi', // REVIEW
+  'deposit.alreadyEnded': 'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày {date}).', // REVIEW
+  'deposit.savedEndedSnack': 'Đã ghi khoản gửi đã đáo hạn · +{interest} lãi', // REVIEW
+  'deposit.closedSnack': 'Đã tất toán · {amount} về ví {date}', // REVIEW
+  'deposit.deletedSnack': 'Đã xóa khoản gửi', // REVIEW
+  'deposit.closeDate': 'Ngày tất toán', // REVIEW
+  'deposit.undoFailed': 'Không hoàn tác được. Hãy xóa khoản gửi trong ví.', // REVIEW
+  'deposit.linkedNote': 'Giao dịch này thuộc một khoản gửi. Sửa hoặc xóa trong khoản gửi.', // REVIEW
+  'notifications.depositSection': 'Tiết kiệm', // REVIEW
+  'notifications.depositLeadLess': 'Bớt một ngày', // REVIEW
+  'notifications.depositLeadMore': 'Thêm một ngày', // REVIEW
+  'loans.planner.monthShort': 'Th{m}', // REVIEW
+
+  'overview.lockedLine': '+ {amount} đang gửi tiết kiệm',
+  'loans.planner.lockedNote': 'Khoản {amount} đáo hạn {date}, sau kỳ này nên chưa tính.',
+  'loans.planner.upcomingTitle': 'Tiền tiết kiệm sắp về',
+  'loans.planner.upcomingFoot': 'Gốc + lãi ước tính, về lại ví vào ngày đáo hạn.',
+  'notifications.depositReminders': 'Tiết kiệm đáo hạn',
+  'notifications.depositRemindersDesc': 'Nhắc trước và đúng ngày đáo hạn',
+  'notifications.depositLead': 'Nhắc trước',
+  'notifications.depositLeadDays': '{n} ngày',
+  'notifications.depositLeadHint': 'Mặc định 5 ngày. Đúng ngày đáo hạn luôn có một lời nhắc.',
 };

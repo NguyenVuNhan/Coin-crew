@@ -1173,6 +1173,103 @@ export function buildLoanSeedSql(owners, now) {
 }
 
 /**
+ * Pure: term deposit fixtures (2026-12-11 term-deposit design), per owner, inside the "Quỹ nhà" saving wallet
+ * from buildLoanSeedSql (which funds the main loan's yearly 25/12 interest bill):
+ * - "soon": ends in 5 days (inside the default 5-day reminder window, before the bill: the planner counts it),
+ * - "after-bill": ends 5 days after the next 25/12 bill (the planner shows the locked note),
+ * - "matured": 01/03 → 01/09/2026, already back in the wallet with its principal and interest rows.
+ */
+export function buildDepositSeedSql(owners, now) {
+  const VN = 7 * 3600000;
+  const todayMs = Date.parse(now) + VN;
+  const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const today = dayStr(todayMs);
+  const addDays = (ymd, n) => dayStr(Date.parse(`${ymd}T00:00:00.000Z`) + n * 86400000);
+  const addMonths = (ymd, n) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    const total = y * 12 + (m - 1) + n;
+    const ty = Math.floor(total / 12);
+    const tm = (total % 12) + 1;
+    const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+    return `${ty}-${String(tm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+  };
+  const days = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+  const interestOf = (amount, bps, start, end) => Math.round((amount * bps * days(start, end)) / (10000 * 365));
+  const year = Number(today.slice(0, 4));
+  const nextBill = `${year}-12-25` >= today ? `${year}-12-25` : `${year + 1}-12-25`;
+  const nowIso = new Date(Date.parse(now)).toISOString();
+  const setup = '2024-03-15T00:00:00.000Z';
+  const out = [];
+
+  for (const owner of owners) {
+    const o = ownerTag(owner.id);
+    const uid = owner.id;
+    const lid = (s) => `seed-${o}-loan-${s}`;
+    const did = (s) => `seed-${o}-dep-${s}`;
+    const cat = (key) => `${uid}:${key}`;
+    const wallet = lid('w-house-fund');
+
+    // The fixed categories the deposit rows use (the server makes them lazily; same ids it would use).
+    for (const [key, type, name] of [
+      ['term-deposit', 'expense', 'Gửi tiết kiệm'],
+      ['term-deposit-return', 'income', 'Tiết kiệm về ví'],
+      ['interest', 'income', 'Lãi'],
+    ]) {
+      out.push(personalInsert('personal_categories', {
+        id: cat(key), user_id: uid, parent_id: null, type, name, icon: 'piggy-bank',
+        hidden: 0, sort_order: 20, system_key: key, created_at: setup, updated_at: setup,
+      }));
+    }
+
+    // The active deposits' money came into Quỹ nhà earlier (left out of reports), so the loan seed's free
+    // balance (~310.000.000₫, "Đủ" cover) stays as documented while 160.000.000₫ more sits in deposits.
+    const fundingDate = addMonths(addDays(today, 5), -7);
+    out.push(personalInsert('personal_transactions', {
+      id: did('tx-funding'), user_id: uid, wallet_id: wallet, type: 'income', amount: 160000000,
+      category_id: cat('other-income'), transfer_id: null, asset_id: null, quantity: null,
+      date: fundingDate, time: null, note: 'Tiền tiết kiệm chuyển về Quỹ nhà', exclude_from_reports: 1,
+      source: 'manual', external_ref: null, created_at: setup, updated_at: setup, sync_version: 0,
+    }));
+
+    const deposits = [
+      { slug: 'soon', amount: 100000000, bps: 480, start: addMonths(addDays(today, 5), -6), end: addDays(today, 5), matured: false },
+      { slug: 'after-bill', amount: 60000000, bps: 450, start: addMonths(addDays(nextBill, 5), -3), end: addDays(nextBill, 5), matured: false },
+      { slug: 'matured', amount: 50000000, bps: 500, start: `${year}-03-01`, end: `${year}-09-01`, matured: true },
+    ];
+    for (const d of deposits) {
+      const stamp = new Date(Date.parse(`${d.start}T09:00:00.000Z`) - VN).toISOString();
+      const depositTx = did(`tx-${d.slug}-out`);
+      const tx = (id, type, amount, category, date, note, exclude, externalRef) =>
+        personalInsert('personal_transactions', {
+          id, user_id: uid, wallet_id: wallet, type, amount, category_id: cat(category), transfer_id: null,
+          asset_id: null, quantity: null, date, time: null, note, exclude_from_reports: exclude,
+          source: 'manual', external_ref: externalRef, created_at: stamp, updated_at: stamp, sync_version: 0,
+        });
+      out.push(tx(depositTx, 'expense', d.amount, 'term-deposit', d.start, 'Gửi tiết kiệm', 1, null));
+      let principalTx = null;
+      let interestTx = null;
+      if (d.matured) {
+        principalTx = did(`tx-${d.slug}-principal`);
+        interestTx = did(`tx-${d.slug}-interest`);
+        const depositId = did(d.slug);
+        out.push(tx(principalTx, 'income', d.amount, 'term-deposit-return', d.end, 'Tiết kiệm đáo hạn · tiền gốc', 1, `deposit:${depositId}:principal`));
+        out.push(tx(interestTx, 'income', interestOf(d.amount, d.bps, d.start, d.end), 'interest', d.end, 'Lãi tiết kiệm', 0, `deposit:${depositId}:interest`));
+      }
+      out.push(personalInsert('personal_term_deposits', {
+        id: did(d.slug), user_id: uid, wallet_id: wallet, amount: d.amount, rate_bps: d.bps,
+        start_date: d.start, end_date: d.end, status: d.matured ? 'matured' : 'active',
+        deposit_tx_id: depositTx, principal_tx_id: principalTx, interest_tx_id: interestTx,
+        reminded_before_for: d.matured ? d.end : null, reminded_day_for: d.matured ? d.end : null,
+        note: null, closed_at: null, created_at: stamp, updated_at: stamp,
+      }));
+    }
+
+    out.push(`INSERT INTO personal_sync_state (user_id, version, epoch, purged_version, updated_at) VALUES (${lit(uid)}, 1, 1, 0, ${lit(nowIso)}) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, epoch = epoch + 1, updated_at = excluded.updated_at;`);
+  }
+  return out;
+}
+
+/**
  * Pure: Android notification capture fixtures (#121) per owner: a waiting MacroDroid test arrival
  * and an unreadable VCB message (both "needs details"), each with its raw text when the table exists.
  */
@@ -1222,6 +1319,7 @@ export function buildCaptureSeedSql(owners, now, { hasCaptureRaw = true } = {}) 
 // Rows that hang off seeded trips or mock users; deleted by --reset when the table exists.
 const RESET_SQL = [
   ['personal_capture_raw', "DELETE FROM personal_capture_raw WHERE item_id LIKE 'seed-%';"],
+  ['personal_term_deposits', "DELETE FROM personal_term_deposits WHERE id LIKE 'seed-%' OR wallet_id LIKE 'seed-%';"],
   ['personal_planned_items', "DELETE FROM personal_planned_items WHERE id LIKE 'seed-%';"],
   ['personal_alloc_plan_loans', "DELETE FROM personal_alloc_plan_loans WHERE plan_id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_alloc_plan_day_triggers', "DELETE FROM personal_alloc_plan_day_triggers WHERE plan_id LIKE 'seed-%';"],
@@ -1334,6 +1432,7 @@ function main() {
   const captureSql = tables.has('personal_planned_items') && tables.has('personal_sync_state')
     ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
+  const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
     ...buildSeedSql(owners, now),
@@ -1342,6 +1441,7 @@ function main() {
     ...buildClaimSeedSql(owners, now),
     ...personalSql,
     ...loanSql,
+    ...depositSql,
     ...captureSql,
   ];
 

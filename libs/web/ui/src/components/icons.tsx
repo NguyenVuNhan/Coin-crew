@@ -60,11 +60,13 @@ import {
   House,
   Info,
   KeyRound,
+  Leaf,
   Lightbulb,
   Landmark,
   Languages,
   Laptop,
   Link as LinkIcon,
+  Lock,
   Luggage,
   Map as MapIcon,
   Mars,
@@ -129,7 +131,7 @@ export type IconName =
   | 'back' | 'settings' | 'userPlus' | 'userCheck' | 'share' | 'copy' | 'download' | 'check' | 'circleCheck'
   | 'x' | 'chevronLeft' | 'chevronRight' | 'chevronDown' | 'chevronUp' | 'info' | 'receipt' | 'suitcase' | 'map' | 'link'
   | 'qr' | 'clock' | 'users' | 'history' | 'bank' | 'language' | 'search' | 'edit' | 'ban' | 'merge'
-  | 'trash' | 'pie' | 'plus' | 'mars' | 'venus' | 'trophy' | 'rotateCcw' | 'repeat' | 'lightbulb' | 'camera' | 'shield' | 'swap' | 'piggyBank'
+  | 'trash' | 'pie' | 'plus' | 'mars' | 'venus' | 'trophy' | 'rotateCcw' | 'repeat' | 'lightbulb' | 'camera' | 'shield' | 'swap' | 'piggyBank' | 'lock' | 'leaf'
   | 'star' | 'crown' | 'user' | 'home' | 'headset' | 'bell' | 'bellOff' | 'bell-off' | 'palette' | 'calendar'
   | 'calendar-check' | 'alarm-clock' | 'smartphone' | 'ellipsis' | 'ellipsisVertical' | 'squarePlus' | 'shareIos' | 'pause' | 'play'
   | 'wallet' | 'utensils' | 'bus' | 'shopping-bag' | 'heart-pulse' | 'trending-up' | 'landmark' | 'badge-percent'
@@ -196,6 +198,8 @@ const SHAPES: Record<IconName, LucideIcon> = {
   camera: Camera,
   shield: Shield,
   piggyBank: PiggyBank,
+  lock: Lock,
+  leaf: Leaf,
   star: Star,
   crown: Crown,
   palette: Palette,

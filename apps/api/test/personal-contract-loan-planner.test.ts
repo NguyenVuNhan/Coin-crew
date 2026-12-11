@@ -180,6 +180,7 @@ describe('personal contract loan planner v4, saving balance, cover and #122 hook
       saved: 12_000_000,
       planLine: null,
       result: null,
+      lockedAfterNextBill: null,
     });
     expect('counted' in (body.loans[0] as unknown as Record<string, unknown>)).toBe(false);
     expect('typed' in (body.loans[0] as unknown as Record<string, unknown>)).toBe(false);

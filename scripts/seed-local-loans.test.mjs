@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { buildLoanSeedSql, buildPersonalSeedSql } from './seed-local.mjs';
+import { buildDepositSeedSql, buildLoanSeedSql, buildPersonalSeedSql } from './seed-local.mjs';
 
 const NOW = '2026-12-02T10:00:00.000Z';
 const OWNER = { id: 'abcdef1234', name: 'Owner', google_sub: 'g-abcdef1234' };
@@ -297,6 +297,47 @@ test('confirmedDate clamps day to target month length when 2 months back is shor
       )
       .get(OWNER.id);
     assert.equal(confirmedItem.due_on, '2026-02-28');
+  } finally {
+    cleanup();
+  }
+});
+
+test('seed adds two active deposits and one returned deposit to Quỹ nhà', () => {
+  const { db, cleanup } = createMigratedDb();
+  try {
+    const sql = [
+      ...buildPersonalSeedSql([OWNER], NOW),
+      ...buildLoanSeedSql([OWNER], NOW),
+      ...buildDepositSeedSql([OWNER], NOW),
+    ];
+    db.exec(sql.join('\n'));
+
+    const deposits = db
+      .prepare('SELECT * FROM personal_term_deposits WHERE user_id = ? ORDER BY end_date')
+      .all(OWNER.id);
+    assert.equal(deposits.length, 3);
+    const [matured, soon, afterBill] = deposits;
+    // NOW is 2026-12-02 (VN): "soon" ends 5 days later, "after-bill" 5 days after the 25/12 bill.
+    assert.equal(soon.end_date, '2026-12-07');
+    assert.equal(soon.status, 'active');
+    assert.equal(afterBill.end_date, '2026-12-30');
+    assert.equal(matured.status, 'matured');
+    assert.equal(matured.end_date, '2026-09-01');
+
+    // Every deposit's rows exist and point at the fixed categories.
+    const rowOf = (id) => db.prepare('SELECT * FROM personal_transactions WHERE id = ?').get(id);
+    for (const d of deposits) {
+      const out = rowOf(d.deposit_tx_id);
+      assert.equal(out.type, 'expense');
+      assert.equal(out.amount, d.amount);
+      assert.equal(out.date, d.start_date);
+      assert.equal(out.exclude_from_reports, 1);
+      assert.equal(out.category_id, `${OWNER.id}:term-deposit`);
+    }
+    // 50.000.000₫ at 5% for 184 days (01/03 → 01/09) = 1.260.274₫.
+    assert.equal(rowOf(matured.principal_tx_id).amount, 50000000);
+    assert.equal(rowOf(matured.interest_tx_id).amount, 1260274);
+    assert.equal(rowOf(matured.interest_tx_id).exclude_from_reports, 0);
   } finally {
     cleanup();
   }

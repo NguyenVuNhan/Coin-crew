@@ -25,7 +25,7 @@ function shiftDay(now: Date, days: number): string {
   return todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
 }
 
-function openPicker(el: HTMLInputElement | null): void {
+export function openPicker(el: HTMLInputElement | null): void {
   if (!el) return;
   try {
     if (typeof el.showPicker === 'function') {

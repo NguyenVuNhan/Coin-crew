@@ -40,6 +40,8 @@ export interface EntryWriteOptions {
   source: 'manual' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
   externalRef: string | null;
   now: string;
+  /** Entry-page writes: a saving wallet takes no ordinary expense (term deposits only). */
+  rejectSavingExpense?: boolean;
 }
 
 export interface WalletInfo {
@@ -535,6 +537,12 @@ export async function prepareEntryWrite(
   if (input.type === 'expense' || input.type === 'income') {
     const wallets = await loadWalletsMap(db, userId, [input.walletId]);
     const wallet = wallets.get(input.walletId)!;
+
+    // From the entry page a saving wallet's only expense is a term deposit (POST /me/personal/deposits).
+    // Loan payments and other writers still record expenses there.
+    if (input.type === 'expense' && wallet.kind === 'saving' && opts.rejectSavingExpense) {
+      throw new ApiError('VALIDATION', 422, 'Saving wallets only take deposits');
+    }
 
     if (!isValidAmount(input.amount, wallet.currency)) {
       throw new ApiError('VALIDATION', 422, 'Invalid amount');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { formatMoney, type WalletDetailView } from '@cc/core';
+import { formatMoney, type DepositReturnView, type WalletDetailView } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { LOANS_KEY, useLoanPlanner } from '@cc/web-data-access/contractLoans';
 import { useUpdateWallet, useWalletDetails } from '@cc/web-data-access/personalMoney';
@@ -14,7 +14,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
-import { todayLocal } from '@cc/web-util/localDate';
+import { formatDayMonth, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { daysUntil } from '../components/SavingGoalCard';
 import { Screen } from '../components/Screen';
@@ -24,11 +24,66 @@ import {
   formatLoanRatePct,
 } from '../components/loans/loanRates';
 import { LoanQuickCalcSheet } from '../components/loans/LoanQuickCalcSheet';
+import { depositMonthsLabel } from '../components/deposits/DepositFields';
 
-function formatFullDate(ymd: string): string {
-  const [y, m, d] = ymd.split('-');
-  if (!y || !m || !d) return ymd;
-  return `${d}/${m}/${y}`;
+
+/** The savings deposits coming back: day + month block, wallet · term, principal + interest. */
+function UpcomingReturns({
+  returns,
+  walletById,
+}: {
+  returns: DepositReturnView[];
+  walletById: Map<string, WalletDetailView>;
+}): JSX.Element {
+  const t = useT();
+  const enMonth = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
+  // ICU's Vietnamese short month differs between engines ("thg 12" / "Tháng 12"), so the label is our own copy.
+  const monthLabel = (ymd: string) =>
+    t('loans.planner.monthShort', {
+      m: Number(ymd.slice(5, 7)),
+      mon: enMonth.format(new Date(`${ymd}T00:00:00Z`)),
+    });
+  return (
+    <section data-testid="planner-upcoming-returns" className="flex flex-col gap-2">
+      <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+        {t('loans.planner.upcomingTitle')}
+      </h2>
+      <ul className="m-0 list-none p-0 bg-card rounded-xl divide-y divide-border">
+        {returns.map((r) => (
+          <li
+            key={r.depositId}
+            data-testid={`planner-return-${r.depositId}`}
+            className="flex min-h-11 items-center gap-3 px-4 py-3"
+          >
+            <span
+              role="img"
+              aria-label={formatDayMonthYear(r.endDate)}
+              className="flex w-12 shrink-0 flex-col items-center leading-tight tabular-nums"
+            >
+              <span aria-hidden="true" className="text-base font-semibold text-foreground">
+                {r.endDate.slice(8, 10)}
+              </span>
+              <span aria-hidden="true" className="text-xs text-muted-foreground">
+                {monthLabel(r.endDate)}
+              </span>
+            </span>
+            <span className="min-w-0 flex-1 text-sm font-medium text-foreground break-words">
+              {[
+                walletById.get(r.walletId)?.name,
+                r.termMonths === null ? null : depositMonthsLabel(r.termMonths, t),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+              {formatMoney(r.returnAmount, 'VND')}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 px-1 text-xs text-muted-foreground">{t('loans.planner.upcomingFoot')}</p>
+    </section>
+  );
 }
 
 function formatBpsPct(bps: number, lang: string): string {
@@ -203,7 +258,7 @@ export function LoanPlannerScreen(): JSX.Element {
                   {firstBill ? (
                     <>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 font-semibold tabular-nums">
-                        <span>{formatFullDate(firstBill.date)}</span>
+                        <span>{formatDayMonthYear(firstBill.date)}</span>
                         <span>≈ {formatMoney(firstBill.estimate, 'VND')}</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -216,6 +271,20 @@ export function LoanPlannerScreen(): JSX.Element {
                       </div>
                     </>
                   ) : <p className="m-0 text-sm text-muted-foreground">{t('loans.planner.billUnknown')}</p>}
+                  {loan.lockedAfterNextBill && (
+                    <p
+                      data-testid={`planner-locked-note-${loan.id}`}
+                      className="m-0 mt-2 flex items-start gap-1.5 text-xs text-muted-foreground tabular-nums"
+                    >
+                      <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
+                      <span>
+                        {t('loans.planner.lockedNote', {
+                          amount: formatMoney(loan.lockedAfterNextBill.amount, 'VND'),
+                          date: formatDayMonth(loan.lockedAfterNextBill.endDate),
+                        })}
+                      </span>
+                    </p>
+                  )}
                 </div>
               );
               const calculatorShortcut = index === 0 && (
@@ -419,14 +488,14 @@ export function LoanPlannerScreen(): JSX.Element {
                               className="m-0 font-medium"
                             >
                               {t('loans.planner.coveredThenNext', {
-                                next: formatFullDate(nextBillDate),
+                                next: formatDayMonthYear(nextBillDate),
                               })}
                             </p>
                           )}
                           {showDepositHint && (
                             <p className="m-0">
                               {t('loans.planner.depositMaturity', {
-                                example: formatFullDate(lm.depositBefore),
+                                example: formatDayMonthYear(lm.depositBefore),
                               })}
                             </p>
                           )}
@@ -528,7 +597,7 @@ export function LoanPlannerScreen(): JSX.Element {
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 font-semibold text-foreground tabular-nums">
-                                <span>{formatFullDate(bill.date)}</span>
+                                <span>{formatDayMonthYear(bill.date)}</span>
                               </div>
                               <div className="text-xs text-subtle-foreground">
                                 {t('loans.planner.billPlannedSub')}
@@ -547,6 +616,10 @@ export function LoanPlannerScreen(): JSX.Element {
             })}
 
           </>
+        )}
+
+        {planner.upcomingReturns && planner.upcomingReturns.length > 0 && (
+          <UpcomingReturns returns={planner.upcomingReturns} walletById={walletById} />
         )}
 
         <p className="m-0 px-1 text-xs text-muted-foreground">{t('loans.disclaimer')}</p>

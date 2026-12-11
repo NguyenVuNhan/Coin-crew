@@ -80,6 +80,8 @@ export interface AmountFieldProps {
   stacked?: boolean;
   required?: boolean;
   errorId?: string;
+  /** Id of a note about this amount (e.g. "the wallet only has …"), read with the field. */
+  describedBy?: string;
   onBlur?(): void;
   inputRef?: RefObject<HTMLInputElement | null>;
   disabled?: boolean;
@@ -117,6 +119,7 @@ export function AmountField({
   stacked,
   required,
   errorId,
+  describedBy: describedByProp,
   onBlur,
   inputRef,
   disabled = false,
@@ -140,7 +143,8 @@ export function AmountField({
   const isInvalid = value.length > 0 && evaluated === null;
   const showFieldError = !tap && isInvalid && !parseValue;
   const describedBy =
-    [errorId, showFieldError ? fieldErrorId : undefined].filter(Boolean).join(' ') || undefined;
+    [errorId, describedByProp, showFieldError ? fieldErrorId : undefined].filter(Boolean).join(' ') ||
+    undefined;
   /** Tap mode shows the worked-out amount grouped like money (`85.000`, `120,00`), without the symbol the card shows beside it. */
   const tapText =
     evaluated !== null && value.trim() !== ''
@@ -217,6 +221,7 @@ export function AmountField({
       data-testid={testId}
       aria-label={tap.ariaLabel}
       aria-expanded={tap.expanded}
+      aria-describedby={describedByProp}
       disabled={disabled}
       onClick={tap.onOpen}
       className={cn(

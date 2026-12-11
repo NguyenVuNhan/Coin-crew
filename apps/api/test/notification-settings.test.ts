@@ -22,6 +22,8 @@ describe('Notification Settings API Routes', () => {
         transactionCrud: true,
         loanReminders: true,
         monthlyNotice: true,
+        depositReminders: true,
+        depositReminderDays: 5,
       });
     });
   });
@@ -83,6 +85,8 @@ describe('Notification Settings API Routes', () => {
         transactionCrud: false,
         loanReminders: true,
         monthlyNotice: true,
+        depositReminders: true,
+        depositReminderDays: 5,
       });
 
       // 2. Subsequent GET returns persisted updated settings
@@ -95,6 +99,8 @@ describe('Notification Settings API Routes', () => {
         transactionCrud: false,
         loanReminders: true,
         monthlyNotice: true,
+        depositReminders: true,
+        depositReminderDays: 5,
       });
 
       // 3. Second update: turn off loanReminders as well
@@ -109,6 +115,8 @@ describe('Notification Settings API Routes', () => {
         transactionCrud: false,
         loanReminders: false,
         monthlyNotice: true,
+        depositReminders: true,
+        depositReminderDays: 5,
       });
 
       // 4. Third update: turn monthlyNotice off and transactionCrud back on
@@ -123,6 +131,8 @@ describe('Notification Settings API Routes', () => {
         transactionCrud: true,
         loanReminders: false,
         monthlyNotice: false,
+        depositReminders: true,
+        depositReminderDays: 5,
       });
 
       // 5. Subsequent GET returns latest settings
@@ -135,6 +145,8 @@ describe('Notification Settings API Routes', () => {
         transactionCrud: true,
         loanReminders: false,
         monthlyNotice: false,
+        depositReminders: true,
+        depositReminderDays: 5,
       });
     });
   });

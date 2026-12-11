@@ -8,6 +8,7 @@ import {
   type GroupRow,
   type GroupSettingsView,
   type ListQuery,
+  type TermDepositView,
   type WalletDetailView,
 } from '@cc/core';
 import { getLang, useT } from '@cc/web-i18n';
@@ -29,6 +30,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupRowSheet } from '../components/GroupRowSheet';
+import { DepositSheet } from '../components/deposits/DepositSheet';
 import { Screen } from '../components/Screen';
 import {
   ActiveFilterPills,
@@ -251,6 +253,7 @@ export function TransactionsScreen(): JSX.Element {
   const [emptyMonths, setEmptyMonths] = useState<Record<string, boolean>>({});
   const [preStartMonths, setPreStartMonths] = useState<Record<string, boolean>>({});
   const [selectedEntry, setSelectedEntry] = useState<EntryView | null>(null);
+  const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
   const [selectedGroupRow, setSelectedGroupRow] = useState<GroupRow | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   /** The search box's current text, so every list update also searches what is typed there. */
@@ -565,9 +568,20 @@ export function TransactionsScreen(): JSX.Element {
             categories={categories}
             assets={assets}
             onDone={() => setSelectedEntry(null)}
+            onOpenDeposit={(d) => {
+              setSelectedEntry(null);
+              setSelectedDeposit(d);
+            }}
           />
         )}
       </Sheet>
+
+      <DepositSheet
+        deposit={selectedDeposit}
+        open={selectedDeposit !== null}
+        onClose={() => setSelectedDeposit(null)}
+        walletBalance={wallets.find((w) => w.id === selectedDeposit?.walletId)?.balance ?? 0}
+      />
 
       <GroupRowSheet
         row={selectedGroupRow}
