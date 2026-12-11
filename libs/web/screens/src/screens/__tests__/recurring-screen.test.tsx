@@ -435,7 +435,7 @@ describe('RecurringScreen', () => {
     await waitFor(() => {
       expect(confirmSpy).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Đã ghi Tiền điện');
+    expect(await screen.findByText('Đã ghi Tiền điện', { exact: false })).toBeInTheDocument();
 
     await user.click(within(card).getByTestId('planned-skip'));
     await waitFor(() => {

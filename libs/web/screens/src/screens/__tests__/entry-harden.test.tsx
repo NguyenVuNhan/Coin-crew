@@ -336,7 +336,7 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
     expect(await screen.findByTestId('amount-display')).toBeInTheDocument();
   });
 
-  it('6. Ctrl+Enter triggers Save on form and new expense snackbar offers "Add another" to open fresh', async () => {
+  it('6. Ctrl+Enter triggers Save; "Save & add" saves and opens a fresh form', async () => {
     const user = userEvent.setup();
     mockMedia({ mouse: true });
     const postSpy = vi.fn(() =>
@@ -378,13 +378,48 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
 
     await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
 
-    const snack = await screen.findByRole('status');
-    expect(within(snack).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
-    const addAnotherBtn = within(snack).getByRole('button', { name: 'Add another' });
-    expect(addAnotherBtn).toBeInTheDocument();
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(undo.closest('.fsl-snackbar')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add another' })).not.toBeInTheDocument();
+  });
 
-    await user.click(addAnotherBtn);
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('New expense');
-    expect(await screen.findByTestId('amount-input')).toHaveValue('');
+  it('7. "Save & add" saves, then opens a fresh form of the same type', async () => {
+    const user = userEvent.setup();
+    mockMedia({ mouse: true });
+    const postSpy = vi.fn(() =>
+      Response.json(
+        {
+          entries: [
+            {
+              id: 'e-124',
+              type: 'expense',
+              walletId: 'w-bank',
+              amount: 40000,
+              currency: 'VND',
+              categoryId: 'u-1:food',
+              date: todayLocal(new Date()),
+              time: '12:00',
+              note: null,
+              tags: [],
+              excludeFromReports: false,
+              createdAt: '2026-12-06T12:00:00Z',
+            },
+          ],
+        },
+        { status: 201 },
+      ),
+    );
+    mockApi(baseRoutes({ 'POST /api/me/personal/transactions': postSpy }));
+
+    renderAt(<App />, { route: '/entries/new?type=expense' });
+
+    const amountInput = await screen.findByTestId('amount-input');
+    await user.type(amountInput, '40000');
+    await user.click(await screen.findByTestId('category-tile-u-1:food'));
+    await user.click(screen.getByTestId('entry-save-add-btn'));
+
+    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New expense'));
+    await waitFor(() => expect(screen.getByTestId('amount-input')).toHaveValue(''));
   });
 });

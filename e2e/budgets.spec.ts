@@ -171,8 +171,10 @@ test('budgets: monthly food budget, personal + group spending, report parity, an
 
     const snackbar = page.locator('.fsl-snackbar');
     await expect(snackbar).toBeVisible();
-    await expect(snackbar.locator('.fsl-snackbar__message')).toContainText('Ăn uống');
-    await expect(snackbar.locator('.fsl-snackbar__message')).toContainText('200.000₫');
+    // The saved line says what was saved; the budget line under it gives the state (the saved line already names the budget), no figures.
+    await expect(snackbar.locator('.fsl-snackbar__status')).toHaveText('Đã vượt mức');
+    await expect(snackbar.getByRole('button', { name: 'Xem' })).toBeVisible();
+    await expect(snackbar.getByRole('button', { name: 'Hoàn tác' })).toBeVisible();
     await saveShot(page, testInfo, 'entry-over-snackbar', PHONE_VI);
 
     // Edit path triggers showBudgetSaved without undo, showing the "Xem" action to open the budget.

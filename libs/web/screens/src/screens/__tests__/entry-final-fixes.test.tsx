@@ -376,10 +376,9 @@ describe('EntryPage — final critique & audit fixes', () => {
       categoryId: 'u-1:lend',
     });
 
-    // Item 12: Saved snackbar restates the outcome and has no Close button (only Add another)
+    // Item 12: Saved snackbar restates the outcome; "add another" now lives on the form (Save & add), not here
     expect(await screen.findByText('Saved · Minh owes you 45.000₫')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add another' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add another' })).not.toBeInTheDocument();
   });
 
   // Item 3 (Income with lender) & Item 4 (Note field labelled, aria-required, aria-describedby, example placeholder)
@@ -549,9 +548,8 @@ describe('EntryPage — final critique & audit fixes', () => {
     );
   });
 
-  // Item 12: showBudgetSaved drops Close when secondaryAction is provided and no undo
-  it('makes secondaryAction the sole snackbar action when no undo and no budget impact', () => {
-    const onAddAnother = vi.fn();
+  // Item 12: with no undo and no budget, the saved snackbar is a plain notice (no do-nothing Close)
+  it('shows the message alone when there is no undo and no budget impact', () => {
     render(<UndoSnackbarHost />);
     act(() => {
       showBudgetSaved({
@@ -560,13 +558,11 @@ describe('EntryPage — final critique & audit fixes', () => {
         fallbackMessage: 'Saved · Minh owes you 45.000₫',
         t: ((key: string) => (key === 'common.close' ? 'Close' : key)) as never,
         navigate: () => {},
-        secondaryAction: { label: 'Add another', onAction: onAddAnother },
       });
     });
 
     expect(screen.getByText('Saved · Minh owes you 45.000₫')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add another' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
   // Item 13: Category grid semantics, aria-pressed in sheet, orphan sub label, Leisure & Gadgets in en

@@ -512,7 +512,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
     });
   });
 
-  it('after saving a new fast-making expense, snackbar shows savedWithBudget and keeps Hoàn tác without any confirm dialog', async () => {
+  it('after saving a new fast-making expense, snackbar shows a budget note and keeps Hoàn tác without any confirm dialog', async () => {
     const user = userEvent.setup();
     setLocalCopy([
       makeSyncEntry({ id: 'se-coffee', categoryId: 'cat-coffee', amount: 160_000, date: '2026-11-24' }),
@@ -529,8 +529,8 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
     // No confirm dialog
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    // Snackbar shows savedWithBudget message and keeps Undo ("Hoàn tác") on new entries
-    expect(await screen.findByText(/Đã lưu\. Cà phê chi nhanh quá/)).toBeInTheDocument();
+    // Snackbar notes the budget under the saved line and keeps Undo ("Hoàn tác") on new entries
+    expect(await screen.findByText('Chi nhanh quá', { selector: '.fsl-snackbar__status span' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hoàn tác' })).toBeInTheDocument();
   });
 

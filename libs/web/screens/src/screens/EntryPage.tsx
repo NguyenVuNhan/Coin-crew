@@ -144,7 +144,7 @@ import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip'
 import { formatOutcomeSentence } from '../components/quickShare/OutcomeSentence';
 import { useCategoryGuess } from '../components/quickShare/useCategoryGuess';
 import { entriesForSave, useQuickSplit } from '../components/quickShare/useQuickSplit';
-import { useBack } from '../lib/navHistory';
+import { useBack, useNavEntry } from '../lib/navHistory';
 
 type FormEntryType = 'expense' | 'income';
 type TabValue = FormEntryType | 'transfer';
@@ -345,6 +345,9 @@ export function EntryPage(): JSX.Element {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { goBack } = useBack('/trips');
+  const { depth: navDepth } = useNavEntry();
+  /** Set by "Lưu & thêm": after this save, open a fresh entry form instead of only going back. */
+  const addAnotherRef = useRef(false);
   const { ledger, isLoading: ledgerLoading } = useLedger();
   const {
     view: directView,
@@ -2202,6 +2205,25 @@ export function EntryPage(): JSX.Element {
     }
   };
 
+  /** After a successful save: go back, or with "Lưu & thêm", go back and open a fresh form of the same type. */
+  const finishSave = () => {
+    if (!addAnotherRef.current) {
+      goBack();
+      return;
+    }
+    addAnotherRef.current = false;
+    const next = `/entries/new?type=${entryType}`;
+    if (navDepth > 0) {
+      // Going back is a history pop that lands later; push the fresh form only once it has.
+      window.addEventListener('popstate', () => setTimeout(() => navigate(next), 0), { once: true });
+      goBack();
+    } else {
+      // Opened directly: back replaces this page with its parent; let that render before opening the fresh form.
+      goBack();
+      setTimeout(() => navigate(next), 50);
+    }
+  };
+
   const handleSave = async (
     doneMinor: number,
     confirmedOverride?: { target: 'primary' | 'secondary'; minor: number },
@@ -2620,15 +2642,9 @@ export function EntryPage(): JSX.Element {
               fallbackMessage: finalSavedMessage,
               t,
               navigate,
-              secondaryAction: isNewEntryForm
-                ? {
-                    label: t('personalEntry.addAnother'),
-                    onAction: () => navigate(`/entries/new?type=${entryType}`),
-                  }
-                : undefined,
             });
           }
-          goBack();
+          finishSave();
         } catch (err) {
           setValidationError(err);
         } finally {
@@ -2736,14 +2752,8 @@ export function EntryPage(): JSX.Element {
             fallbackMessage: finalSavedMessage,
             t,
             navigate,
-            secondaryAction: isNewEntryForm
-              ? {
-                  label: t('personalEntry.addAnother'),
-                  onAction: () => navigate(`/entries/new?type=${entryType}`),
-                }
-              : undefined,
           });
-          goBack();
+          finishSave();
         } catch (err) {
           setValidationError(err);
         } finally {
@@ -2904,16 +2914,9 @@ export function EntryPage(): JSX.Element {
               deleteEntry.mutate(createdId);
             }
           },
-          secondaryAction:
-            isNewEntryForm && !isTransferMode && !isTradeMode
-              ? {
-                  label: t('personalEntry.addAnother'),
-                  onAction: () => navigate(`/entries/new?type=${entryType}`),
-                }
-              : undefined,
         });
       }
-      goBack();
+      finishSave();
     } catch (err) {
       const code =
         err instanceof ApiClientError
@@ -3311,6 +3314,8 @@ export function EntryPage(): JSX.Element {
               : null;
           })()
         : null;
+    // Recording several in a row: save and land on a fresh form, without a trip back through the list.
+    const canSaveAndAdd = isNewEntryForm && !isTransferMode && !isTradeMode && !isCaptureConfirm;
     const saveLabel = isCaptureConfirm
       ? t('inbox.confirmOne')
       : groupSaveLabel
@@ -3367,25 +3372,47 @@ export function EntryPage(): JSX.Element {
               {t('loanDebt.enterAmount')}
             </p>
           )}
-        <Button
-          type="button"
-          variant="primary"
-          block
-          loading={isSaving}
-          disabled={saveDisabled}
-          data-testid="entry-save-btn"
-          onClick={() => {
-            if (activeMinor !== null) void handleSave(activeMinor);
-          }}
-        >
-          {!isMousePointer ? (
-            <span style={{ viewTransitionName: 'entry-save-label', display: 'inline-block' }}>
-              {saveLabel}
-            </span>
-          ) : (
-            saveLabel
+        <div className="flex items-stretch gap-2">
+          <Button
+            type="button"
+            variant="primary"
+            block
+            className="min-w-0 flex-1"
+            loading={isSaving && !addAnotherRef.current}
+            disabled={saveDisabled}
+            data-testid="entry-save-btn"
+            onClick={() => {
+              addAnotherRef.current = false;
+              if (activeMinor !== null) void handleSave(activeMinor);
+            }}
+          >
+            {!isMousePointer ? (
+              <span style={{ viewTransitionName: 'entry-save-label', display: 'inline-block' }}>
+                {saveLabel}
+              </span>
+            ) : (
+              saveLabel
+            )}
+          </Button>
+          {canSaveAndAdd && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="fsl-entry-save-add h-auto min-h-11 shrink-0"
+              loading={isSaving && addAnotherRef.current}
+              disabled={saveDisabled}
+              data-testid="entry-save-add-btn"
+              title={t('personalEntry.saveAndAddHint')}
+              onClick={() => {
+                addAnotherRef.current = true;
+                if (activeMinor !== null) void handleSave(activeMinor);
+              }}
+            >
+              <Icon name="plus" size={18} />
+              {t('personalEntry.saveAndAdd')}
+            </Button>
           )}
-        </Button>
+        </div>
       </>
     );
   })();

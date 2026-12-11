@@ -110,6 +110,7 @@ Full checklist: [person-history.md](./person-history.md)
 | --- | --- |
 | Wallets `Tiền mặt (seed)`, `Techcombank (seed)`, `Ví đầu tư (seed)` (investment), `MoMo cũ (seed)` (archived), `USD Card` (USD) | Wallet filter; archived wallet history 11–15 months back; foreign-currency entries on VND & USD wallets |
 | Sub-category `Cà phê` under `Ăn uống`; the starter categories | Category filter, parent vs sub-category |
+| Monthly budget `Cà phê` 300.000₫ (from the 1st of this month) | Post-save budget snackbar: save a 150.000₫ coffee, see `docs/manual-testing/snackbar.md` (#184) |
 | Tags `#congtac`, `#giadinh`, `#dulich-dalat`, `#Tết`, `#sinhnhat`, `#hoàn-tiền` | `#` suggestions turning into a chip; tag filter |
 | Assets `BTC`, `FPT`, `Vàng SJC` (buys monthly, FPT sold ~95 days ago) | Asset filter, buy/sell rows |
 | Notes like `Cà phê sữa đá`, `Bún chả`, `Đổ xăng`, `Lương tháng …` | Accent-free search (`ca phe`, `bun cha`, `do xang`) |
