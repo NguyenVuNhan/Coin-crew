@@ -136,7 +136,7 @@ export function DepositFields({
 
         <div className="w-full px-4 py-3 flex flex-col gap-2">
           <span className="text-sm font-medium text-muted-foreground">{t('deposit.term')}</span>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t('deposit.term')}>
+          <div className="grid grid-cols-2 min-[375px]:grid-cols-4 gap-2" role="group" aria-label={t('deposit.term')}>
             {DEPOSIT_TERM_MONTHS.map((n) => {
               const on = termOf(n);
               return (
@@ -147,7 +147,7 @@ export function DepositFields({
                   aria-pressed={on}
                   onClick={() => onEndDate(addMonthsClamped(startDate, n))}
                   className={cn(
-                    'min-h-11 px-4 inline-flex items-center rounded-full text-sm font-semibold border-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'min-h-11 px-1 inline-flex items-center justify-center whitespace-nowrap rounded-full text-sm font-semibold border-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     on ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-muted/80',
                   )}
                 >
