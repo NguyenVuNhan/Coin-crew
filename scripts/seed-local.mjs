@@ -684,6 +684,16 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
       hidden: 0, sort_order: 0, created_at: setup, updated_at: setup,
     }));
 
+    // A tight monthly "Cà phê" budget, so saving one coffee shows the post-save budget snackbar (#184).
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const coffeeBudget = pid('budget-coffee');
+    out.push(personalInsert('personal_budgets', {
+      id: coffeeBudget, user_id: uid, name: 'Cà phê', target_kind: 'category', target_id: coffeeCat, currency: 'VND',
+      period_kind: 'month', month_start_day: 1, from_date: null, to_date: null, suggestion_dismissed_until: null,
+      created_on: monthStart, created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_budget_limits', { budget_id: coffeeBudget, effective_from: monthStart, amount: 300000 }));
+
     // "Cho vay" (lend) starter: the server makes it lazily; the seed's old loan needs it now.
     out.push(personalInsert('personal_categories', {
       id: cat('lend'), user_id: uid, parent_id: null, type: 'expense', name: 'Cho vay', icon: 'hand-coins',
@@ -1232,6 +1242,9 @@ const RESET_SQL = [
   ['personal_group_links', "UPDATE personal_group_links SET wallet_id = NULL WHERE wallet_id LIKE 'seed-%';"],
   ['personal_group_links', "UPDATE personal_group_links SET category_id = NULL WHERE category_id LIKE 'seed-%';"],
   ['personal_balance_checks', "DELETE FROM personal_balance_checks WHERE wallet_id LIKE 'seed-%';"],
+  ['personal_budget_excluded_wallets', "DELETE FROM personal_budget_excluded_wallets WHERE budget_id LIKE 'seed-%';"],
+  ['personal_budget_limits', "DELETE FROM personal_budget_limits WHERE budget_id LIKE 'seed-%';"],
+  ['personal_budgets', "DELETE FROM personal_budgets WHERE id LIKE 'seed-%';"],
   ['personal_transaction_tags', "DELETE FROM personal_transaction_tags WHERE transaction_id LIKE 'seed-%' OR tag_id LIKE 'seed-%';"],
   ['personal_transaction_fx', "DELETE FROM personal_transaction_fx WHERE transaction_id LIKE 'seed-%';"],
   ['personal_transactions', "DELETE FROM personal_transactions WHERE id LIKE 'seed-%' OR wallet_id LIKE 'seed-%';"],
