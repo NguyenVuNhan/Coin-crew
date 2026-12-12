@@ -5,7 +5,7 @@ export interface Actor { kind: ActorKind; participantId: string | null; particip
 export type Action = 'view' | 'add_expense' | 'edit_expense' | 'delete_expense' | 'approve' | 'disable' | 'merge'
   | 'remove_person' | 'regenerate_links' | 'archive' | 'unarchive' | 'delete_group' | 'cancel_delete_group'
   | 'set_fewest' | 'set_own_bank' | 'record_payment' | 'view_bank' | 'manage_bank'
-  | 'approve_expense' | 'add_person' | 'promote_admin' | 'demote_admin' | 'leave' | 'restore_person' | 'manage_fund' | 'manage_ratings' | 'rate_player' | 'set_theme'
+  | 'approve_expense' | 'add_person' | 'promote_admin' | 'demote_admin' | 'leave' | 'restore_person' | 'manage_fund' | 'manage_ratings' | 'rate_player' | 'set_theme' | 'rename_group'
   | 'plan_session';
 export interface ActionContext {
   expenseCreatedById?: string; expenseStatus?: ExpenseStatus;
@@ -71,6 +71,7 @@ export function can(actor: Actor, action: Action, ctx: ActionContext = {}): bool
     case 'manage_fund':
     case 'manage_ratings':
     case 'set_theme':
+    case 'rename_group':
     case 'plan_session':
       return isMember && isAdmin;
     default:

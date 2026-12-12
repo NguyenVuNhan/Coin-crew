@@ -13,6 +13,7 @@ import { apiSend, type ApiClientError } from '@cc/web-data-access/client';
 import { Screen } from '../components/Screen';
 import { ThemePicker } from '../components/ThemePicker';
 import { DeleteGroupSheet } from '../components/DeleteGroupSheet';
+import { RenameGroupSheet } from '../components/RenameGroupSheet';
 import { DeletePendingBanner } from '../components/DeletePendingBanner';
 import { Button } from '@cc/web-ui/components/Button';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -42,6 +43,7 @@ export function Settings() {
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<ApiClientError | null>(null);
   const [coloursOpen, setColoursOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const setGroupTheme = useSetGroupTheme(tripId ?? '');
@@ -83,6 +85,7 @@ export function Settings() {
   const canDelete = !isDirect && can(actor, 'delete_group');
   const canCancelDelete = !isDirect && can(actor, 'cancel_delete_group');
   const canSetTheme = can(actor, 'set_theme') && !view.trip.archived;
+  const canRename = !isDirect && can(actor, 'rename_group') && !view.trip.archived;
   const groupTheme: ThemeId | null = isThemeId(view.trip.theme) ? view.trip.theme : null;
   const groupThemeLabel = groupTheme ? t(`theme.name.${groupTheme}`) : t('theme.useOwnShort');
 
@@ -128,6 +131,23 @@ export function Settings() {
         )}
 
         <ul className={cn('fsl-settings__list list-none m-0 p-0 bg-card border border-border rounded-xl overflow-hidden divide-y divide-border')}>
+          {canRename && (
+            <li>
+              <button
+                type="button"
+                className={cn(
+                  'fsl-settings__row fsl-settings__name w-full flex items-center justify-between gap-3 min-h-[52px] px-4 py-2 text-left text-foreground font-medium text-base no-underline bg-card transition-colors duration-150 ease-out hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none',
+                )}
+                onClick={() => setRenameOpen(true)}
+              >
+                <span className="fsl-settings__label shrink-0">{t('settings.groupName')}</span>
+                <span className="min-w-0 inline-flex items-center gap-2">
+                  <span className="min-w-0 truncate text-right text-muted-foreground font-normal">{view.trip.name}</span>
+                  <Icon name="chevronRight" size={20} className={cn('fsl-settings__chevron shrink-0 text-subtle-foreground')} />
+                </span>
+              </button>
+            </li>
+          )}
           <li>
             <Link
               to={href('/people')}
@@ -171,6 +191,15 @@ export function Settings() {
             </li>
           )}
         </ul>
+
+        {canRename && (
+          <RenameGroupSheet
+            open={renameOpen}
+            onClose={() => setRenameOpen(false)}
+            tripId={tripId ?? ''}
+            currentName={view.trip.name}
+          />
+        )}
 
         {canSetTheme && (
           <ThemePicker

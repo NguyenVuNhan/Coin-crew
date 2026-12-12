@@ -659,6 +659,9 @@ export const en = {
   'share.regenerateConfirm': 'The old link will stop working. Make a new one?',
 
   'settings.title': 'Group settings',
+  'settings.groupName': 'Group name',
+  'settings.groupNameCount': '{count}/{max}',
+  'settings.groupNameSave': 'Save',
   'settings.people': 'People',
   'settings.activity': 'Activity',
   'settings.archive': 'Archive group',
@@ -2663,6 +2666,8 @@ export const en = {
   'activity.multiCurrencyEnabled': '{actor} turned on multiple currencies',
   'activity.multiCurrencyDisabled': '{actor} turned off multiple currencies',
   'activity.action.multi_currency_changed': 'changed the currency setting',
+  'activity.groupRenamed': '{actor} renamed the group: {from} → {to}',
+  'activity.action.group_renamed': 'renamed the group',
   'alloc.tabIncome': 'Income & spending',
   'alloc.tabAlloc': 'Allocation',
   'alloc.paydayTitle': '{name} arrived',

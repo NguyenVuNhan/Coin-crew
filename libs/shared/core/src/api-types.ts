@@ -129,7 +129,8 @@ export type ActivityAction =
   | 'merge_proposed'
   | 'merge_proposal_accepted'
   | 'merge_proposal_declined'
-  | 'multi_currency_changed';
+  | 'multi_currency_changed'
+  | 'group_renamed';
 
 import type { Gender, SplitEntry, SplitMode, SportParticipantEntry, SportRule } from './split';
 import type { Balances, ExpenseStatus, PaymentStatus } from './balances';

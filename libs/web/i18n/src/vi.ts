@@ -663,6 +663,9 @@ export const vi: Record<MessageKey, string> = {
   'share.regenerateConfirm': 'Link cũ sẽ không dùng được nữa. Tạo link mới?',
 
   'settings.title': 'Cài đặt nhóm',
+  'settings.groupName': 'Tên nhóm',
+  'settings.groupNameCount': '{count}/{max}',
+  'settings.groupNameSave': 'Lưu',
   'settings.people': 'Thành viên',
   'settings.activity': 'Hoạt động',
   'settings.archive': 'Lưu trữ nhóm',
@@ -2664,6 +2667,8 @@ export const vi: Record<MessageKey, string> = {
   'activity.multiCurrencyEnabled': '{actor} đã bật nhiều loại tiền', // REVIEW
   'activity.multiCurrencyDisabled': '{actor} đã tắt nhiều loại tiền', // REVIEW
   'activity.action.multi_currency_changed': 'đã đổi cài đặt tiền tệ', // REVIEW
+  'activity.groupRenamed': '{actor} đã đổi tên nhóm: {from} → {to}',
+  'activity.action.group_renamed': 'đã đổi tên nhóm',
   'alloc.tabIncome': 'Thu chi', // REVIEW
   'alloc.tabAlloc': 'Phân bổ', // REVIEW
   'alloc.paydayTitle': '{name} đã về', // REVIEW
