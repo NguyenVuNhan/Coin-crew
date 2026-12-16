@@ -3,7 +3,7 @@
 Test on a laptop (Chrome DevTools) or a phone. The bug only showed between 00:00 and 07:00 Vietnam time, so the easy way to test is to change the device's clock. No new seed is needed: use any group from `npm run seed:local` where you lent a friend money.
 
 ## 1. Payback early in the morning (the reported bug)
-1. Set the device clock to **01:30** today (Vietnam time). In Chrome DevTools: **⋮ → More tools → Sensors → Location → Custom**, or change the Windows clock.
+1. Set the device clock to **01:30** today (Vietnam time): on Windows, **Settings → Time & language → Date & time**, turn off *Set time automatically*, then **Change**; on a phone, turn off automatic date & time and set it by hand. Set it back afterwards.
 2. In a group, record a loan to a friend (**+** → expense, only the friend has a share), then record their payback right away (**Đã trả** / settle).
 3. Expect: both rows show **today's** date in the group history and in the person's history. The payback counts against the loan in your personal book (the loan is no longer shown as open).
 
