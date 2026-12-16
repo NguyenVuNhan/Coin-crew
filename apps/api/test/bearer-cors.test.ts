@@ -45,7 +45,7 @@ describe('CORS for the Zalo Mini App', () => {
       headers: { Origin: ZMP, 'Access-Control-Request-Method': 'POST' },
     });
     expect(res.status).toBe(204);
-    expect(res.headers.get('access-control-allow-headers')).toBe('Authorization, Content-Type, X-Link-Token, X-Device-Restore');
+    expect(res.headers.get('access-control-allow-headers')).toBe('Authorization, Content-Type, X-Link-Token, X-Device-Restore, X-Client-Date');
     expect(res.headers.get('access-control-allow-methods')).toContain('PATCH');
     expect(res.headers.get('access-control-allow-methods')).toContain('DELETE');
     expect(res.headers.get('set-cookie')).toBeNull();

@@ -115,6 +115,12 @@ describe('pairHistory', () => {
     expect(h.twoWay).toBe(100000);
   });
 
+  it("a payment's line is dated by its own day, not the UTC day of createdAt", () => {
+    const pay = payment('a', 'o', 100000, { createdAt: '2026-12-15T18:30:00.000Z', spentOn: '2026-12-16' });
+    const h = run([expense('o', 400000, { o: 200000, a: 200000 })], [pay]);
+    expect(h.lines.find((l) => l.kind === 'payment')!.date).toBe('2026-12-16');
+  });
+
   it('payment owner → other adds to what other owes', () => {
     const h = run([], [payment('o', 'a', 70000)]);
     expect(h.lines[0]).toMatchObject({ kind: 'payment', paidBy: 'owner', effect: 70000 });

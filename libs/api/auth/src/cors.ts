@@ -22,7 +22,7 @@ export const corsMiddleware: MiddlewareHandler<AppBindings> = async (c, next) =>
     c.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
     c.header(
       'Access-Control-Allow-Headers',
-      'Authorization, Content-Type, X-Link-Token, X-Device-Restore',
+      'Authorization, Content-Type, X-Link-Token, X-Device-Restore, X-Client-Date',
     );
     c.header('Access-Control-Max-Age', '86400');
     c.header('Vary', 'Origin');

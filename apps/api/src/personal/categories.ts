@@ -18,7 +18,8 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
-import type { CategoryView, TagView, WalletOverride } from '@cc/core';
+import { requestToday } from '@cc/api-util/today';
+import { addDays, CLIENT_DATE_HEADER, type CategoryView, type TagView, type WalletOverride } from '@cc/core';
 import { ensureFixedCategories } from './fixedCategories';
 import { name1to40, parseJson } from './validate';
 
@@ -95,12 +96,7 @@ export function categoryAndTagRoutes(): Hono<AppBindings> {
       .orderBy(asc(personalCategories.sortOrder), asc(personalCategories.createdAt))
       .all();
 
-    const nowDate = new Date();
-    const cutoff = new Date(
-      Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate() - 29),
-    )
-      .toISOString()
-      .slice(0, 10);
+    const cutoff = addDays(requestToday(c.req.header(CLIENT_DATE_HEADER)), -29);
 
     const recentRows = await db
       .select({

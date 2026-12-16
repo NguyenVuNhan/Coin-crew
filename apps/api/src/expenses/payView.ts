@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { ExpensePayNoRow, ExpensePayView, PaidBy } from '@cc/core';
 import {
+  CLIENT_DATE_HEADER,
   MAX_AMOUNT,
   expenseRemaining,
   expenseShareOf,
@@ -19,6 +20,7 @@ import { accountMergeRequests, participants } from '@cc/api-db/schema';
 import { assertWritable, resolveActor, type ResolvedActor } from '@cc/api-auth/actor';
 import { buildPayInfo } from '../bank/routes';
 import { ApiError, validationError } from '@cc/api-util/errors';
+import { requestToday } from '@cc/api-util/today';
 import { insertPayment } from '../payments/routes';
 import { getSnapshot, toLedger } from '../trips/snapshot';
 import { getClaimGrant } from './claimGrant';
@@ -334,6 +336,7 @@ export function expensePayRoutes(): Hono<AppBindings> {
       metaJson: JSON.stringify({ expenseId: rootId, paidBy }),
       expenseId: rootId,
       ...(claimRequestId ? { claimRequestId } : {}),
+      spentOn: requestToday(c.req.header(CLIENT_DATE_HEADER)),
     });
 
     return c.json({ paymentId, status }, 201);
