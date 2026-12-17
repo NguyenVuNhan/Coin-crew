@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { formatMoney, type DepositReturnView, type WalletDetailView } from '@cc/core';
+import {
+  formatMoney,
+  type DepositBill,
+  type DepositPairing,
+  type DepositReturnView,
+  type WalletDetailView,
+} from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { LOANS_KEY, useLoanPlanner } from '@cc/web-data-access/contractLoans';
 import { useUpdateWallet, useWalletDetails } from '@cc/web-data-access/personalMoney';
@@ -30,12 +36,29 @@ import { depositMonthsLabel } from '../components/deposits/DepositFields';
 /** The savings deposits coming back: day + month block, wallet · term, principal + interest. */
 function UpcomingReturns({
   returns,
+  pairings,
+  depositBills,
+  firstBillByLoan,
   walletById,
 }: {
   returns: DepositReturnView[];
+  pairings: DepositPairing[];
+  depositBills: DepositBill[];
+  firstBillByLoan: Map<string, { date: string; covered: boolean; short: number }>;
   walletById: Map<string, WalletDetailView>;
 }): JSX.Element {
   const t = useT();
+  const pairingByDepositId = new Map(pairings.map((p) => [p.depositId, p]));
+  const billCountByDepositId = new Map<string, number>();
+  for (const bill of depositBills) {
+    const seen = new Set<string>();
+    for (const d of bill.deposits) {
+      if (!seen.has(d.depositId)) {
+        seen.add(d.depositId);
+        billCountByDepositId.set(d.depositId, (billCountByDepositId.get(d.depositId) ?? 0) + 1);
+      }
+    }
+  }
   const enMonth = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
   // ICU's Vietnamese short month differs between engines ("thg 12" / "Tháng 12"), so the label is our own copy.
   const monthLabel = (ymd: string) =>
@@ -49,37 +72,99 @@ function UpcomingReturns({
         {t('loans.planner.upcomingTitle')}
       </h2>
       <ul className="m-0 list-none p-0 bg-card rounded-xl divide-y divide-border">
-        {returns.map((r) => (
-          <li
-            key={r.depositId}
-            data-testid={`planner-return-${r.depositId}`}
-            className="flex min-h-11 items-center gap-3 px-4 py-3"
-          >
-            <span
-              role="img"
-              aria-label={formatDayMonthYear(r.endDate)}
-              className="flex w-12 shrink-0 flex-col items-center leading-tight tabular-nums"
+        {returns.map((r) => {
+          const pairing = pairingByDepositId.get(r.depositId);
+          return (
+            <li
+              key={r.depositId}
+              data-testid={`planner-return-${r.depositId}`}
+              className="flex min-h-11 items-center gap-3 px-4 py-3"
             >
-              <span aria-hidden="true" className="text-base font-semibold text-foreground">
-                {r.endDate.slice(8, 10)}
+              <span
+                role="img"
+                aria-label={formatDayMonthYear(r.endDate)}
+                className="flex w-12 shrink-0 flex-col items-center leading-tight tabular-nums"
+              >
+                <span aria-hidden="true" className="text-base font-semibold text-foreground">
+                  {r.endDate.slice(8, 10)}
+                </span>
+                <span aria-hidden="true" className="text-xs text-muted-foreground">
+                  {monthLabel(r.endDate)}
+                </span>
               </span>
-              <span aria-hidden="true" className="text-xs text-muted-foreground">
-                {monthLabel(r.endDate)}
+              <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground break-words">
+                  {[
+                    walletById.get(r.walletId)?.name,
+                    r.termMonths === null ? null : depositMonthsLabel(r.termMonths, t),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {pairing?.bill ? (() => {
+                  const firstBill = firstBillByLoan.get(pairing.bill.loanId);
+                  const isFirstBill = Boolean(firstBill && firstBill.date === pairing.bill.date);
+                  const isCovered = isFirstBill ? firstBill!.covered : pairing.bill.covered;
+                  const statusText = isFirstBill
+                    ? firstBill!.covered
+                      ? t('loans.planner.returnEnough')
+                      : t('loans.planner.depositBillShort', {
+                          amount: formatMoney(firstBill!.short, 'VND'),
+                        })
+                    : pairing.bill.covered
+                      ? t('loans.planner.returnEnough')
+                      : t('loans.planner.returnPart', {
+                          amount: formatMoney(pairing.bill.amount, 'VND'),
+                          total: formatMoney(pairing.bill.estimate, 'VND'),
+                        });
+                  const billCount = billCountByDepositId.get(r.depositId) ?? 0;
+                  return (
+                    <span
+                      data-testid={`planner-return-bill-${r.depositId}`}
+                      className="flex items-start gap-1 text-xs text-muted-foreground tabular-nums"
+                    >
+                      <span className="min-w-0">
+                        {t('loans.planner.returnFor', {
+                          date: formatDayMonthYear(pairing.bill.date),
+                          loan: pairing.bill.loanName,
+                        })}
+                        {' · '}
+                        {isCovered ? (
+                          <span className="font-semibold text-foreground">{statusText}</span>
+                        ) : (
+                          statusText
+                        )}
+                        {billCount > 1 && (
+                          <>
+                            {' · '}
+                            {t('loans.planner.returnMore', { n: billCount - 1 })}
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  );
+                })() : pairing?.reason === 'no_loan' ? (
+                  <span
+                    data-testid={`planner-return-bill-${r.depositId}`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {t('loans.planner.returnNoLoan')}
+                  </span>
+                ) : pairing?.reason === 'no_bill' ? (
+                  <span
+                    data-testid={`planner-return-bill-${r.depositId}`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {t('loans.planner.returnNoBill')}
+                  </span>
+                ) : null}
+              </div>
+              <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+                {formatMoney(r.returnAmount, 'VND')}
               </span>
-            </span>
-            <span className="min-w-0 flex-1 text-sm font-medium text-foreground break-words">
-              {[
-                walletById.get(r.walletId)?.name,
-                r.termMonths === null ? null : depositMonthsLabel(r.termMonths, t),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-            <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-              {formatMoney(r.returnAmount, 'VND')}
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       <p className="m-0 px-1 text-xs text-muted-foreground">{t('loans.planner.upcomingFoot')}</p>
     </section>
@@ -241,6 +326,23 @@ export function LoanPlannerScreen(): JSX.Element {
 
 
 
+  const upcomingReturns = planner.upcomingReturns ?? [];
+  const depositPairings = planner.depositPairings ?? [];
+  const depositBills = planner.depositBills ?? [];
+  const pairingByDepositId = new Map(depositPairings.map((p) => [p.depositId, p]));
+  const depositBillByKey = new Map(depositBills.map((b) => [`${b.loanId}|${b.date}`, b]));
+  const firstBillByLoan = new Map<string, { date: string; covered: boolean; short: number }>();
+  for (const loan of planner.loans) {
+    const firstBill = loan.result?.bills[0] ?? loan.nextInterestBill;
+    if (firstBill) {
+      firstBillByLoan.set(loan.id, {
+        date: firstBill.date,
+        covered: loan.saved >= firstBill.estimate,
+        short: Math.max(0, firstBill.estimate - loan.saved),
+      });
+    }
+  }
+
   return (
     <Screen title={t('loans.planner.title')} back={backHref}>
       <div className="flex flex-col gap-4 w-full min-w-0 [overflow-wrap:anywhere] pb-6">
@@ -252,6 +354,17 @@ export function LoanPlannerScreen(): JSX.Element {
               const { result } = loan;
               const firstBill = result?.bills[0] ?? loan.nextInterestBill;
               const firstBillCovered = Boolean(firstBill && loan.saved >= firstBill.estimate);
+              const lockedDeposit = loan.lockedAfterNextBill
+                ? upcomingReturns.find(
+                    (r) =>
+                      r.walletId === loan.fundWalletId &&
+                      r.endDate === loan.lockedAfterNextBill!.endDate &&
+                      r.returnAmount === loan.lockedAfterNextBill!.amount,
+                  )
+                : undefined;
+              const lockedBill = lockedDeposit
+                ? pairingByDepositId.get(lockedDeposit.depositId)?.bill ?? null
+                : null;
               const billSummary = (
                 <div data-testid={`planner-upcoming-bills-${loan.id}`} className="border-y border-border py-3">
                   <h3 className="m-0 text-sm font-semibold">{t('loans.planner.nextBill')}</h3>
@@ -282,6 +395,21 @@ export function LoanPlannerScreen(): JSX.Element {
                           amount: formatMoney(loan.lockedAfterNextBill.amount, 'VND'),
                           date: formatDayMonth(loan.lockedAfterNextBill.endDate),
                         })}
+                        {lockedBill && (
+                          <>
+                            {' '}
+                            <span data-testid={`planner-locked-for-${loan.id}`}>
+                              {lockedBill.loanId === loan.id
+                                ? t('loans.planner.lockedFor', {
+                                    date: formatDayMonthYear(lockedBill.date),
+                                  })
+                                : t('loans.planner.lockedForOther', {
+                                    date: formatDayMonthYear(lockedBill.date),
+                                    loan: lockedBill.loanName,
+                                  })}
+                            </span>
+                          </>
+                        )}
                       </span>
                     </p>
                   )}
@@ -590,24 +718,62 @@ export function LoanPlannerScreen(): JSX.Element {
                         {t('loans.planner.upcomingInterest')}
                       </h3>
                       <div className="divide-y divide-border">
-                        {result.bills.slice(1).map((bill, idx) => (
-                          <div
-                            key={`${bill.loanId}-${bill.date}-${idx}`}
-                            className="flex flex-wrap items-baseline justify-between gap-3 py-2 text-sm last:pb-0"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 font-semibold text-foreground tabular-nums">
-                                <span>{formatDayMonthYear(bill.date)}</span>
+                        {result.bills.slice(1).map((bill, idx) => {
+                          const depositBill = depositBillByKey.get(`${loan.id}|${bill.date}`);
+                          const latestEndDate =
+                            depositBill && depositBill.deposits.length > 0
+                              ? depositBill.deposits.reduce(
+                                  (max, d) => (d.endDate > max ? d.endDate : max),
+                                  depositBill.deposits[0]!.endDate,
+                                )
+                              : null;
+                          return (
+                            <div
+                              key={`${bill.loanId}-${bill.date}-${idx}`}
+                              className="flex flex-col py-2 text-sm last:pb-0"
+                            >
+                              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 font-semibold text-foreground tabular-nums">
+                                    <span>{formatDayMonthYear(bill.date)}</span>
+                                  </div>
+                                  <div className="text-xs text-subtle-foreground">
+                                    {t('loans.planner.billPlannedSub')}
+                                  </div>
+                                </div>
+                                <span className="max-w-full font-semibold text-foreground tabular-nums">
+                                  {`≈ ${formatMoney(bill.estimate, 'VND')}`}
+                                </span>
                               </div>
-                              <div className="text-xs text-subtle-foreground">
-                                {t('loans.planner.billPlannedSub')}
-                              </div>
+                              {depositBill && latestEndDate && (
+                                <div
+                                  data-testid={`planner-bill-deposit-${loan.id}-${bill.date}`}
+                                  className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl bg-secondary text-secondary-foreground px-2.5 py-1.5 text-xs tabular-nums"
+                                >
+                                  <Icon name="piggyBank" size={14} className="shrink-0" />
+                                  <span className="min-w-0 flex-1">
+                                    {t('loans.planner.depositBillIn', {
+                                      date: formatDayMonthYear(latestEndDate),
+                                      amount: formatMoney(depositBill.total, 'VND'),
+                                    })}
+                                  </span>
+                                  {depositBill.short === 0 ? (
+                                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold">
+                                      <Icon name="check" size={12} />
+                                      {t('loans.planner.depositBillEnough')}
+                                    </span>
+                                  ) : (
+                                    <span className="shrink-0 whitespace-nowrap font-medium">
+                                      {t('loans.planner.depositBillShort', {
+                                        amount: formatMoney(depositBill.short, 'VND'),
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                            <span className="max-w-full font-semibold text-foreground tabular-nums">
-                              {`≈ ${formatMoney(bill.estimate, 'VND')}`}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -618,8 +784,14 @@ export function LoanPlannerScreen(): JSX.Element {
           </>
         )}
 
-        {planner.upcomingReturns && planner.upcomingReturns.length > 0 && (
-          <UpcomingReturns returns={planner.upcomingReturns} walletById={walletById} />
+        {upcomingReturns.length > 0 && (
+          <UpcomingReturns
+            returns={upcomingReturns}
+            pairings={depositPairings}
+            depositBills={depositBills}
+            firstBillByLoan={firstBillByLoan}
+            walletById={walletById}
+          />
         )}
 
         <p className="m-0 px-1 text-xs text-muted-foreground">{t('loans.disclaimer')}</p>
