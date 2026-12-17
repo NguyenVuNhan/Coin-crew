@@ -33,6 +33,16 @@ Design: `docs/superpowers/specs/2026-12-11-term-deposit-end-date-design.md`. Tes
 2. Expect on the 25/12 bill a muted lock note: `Khoản 60.xxx.xxx₫ đáo hạn 30/12, sau kỳ này nên chưa tính.` The "soon" deposit (ending before 25/12) **is** counted toward the bill.
 3. Section **Tiền tiết kiệm sắp về** lists both active deposits (date block, `Quỹ nhà · 6 tháng`, principal + interest), footer `Gốc + lãi ước tính, về lại ví vào ngày đáo hạn.`
 
+### 4b. Which bill each deposit pays (#175)
+Each deposit goes to the first interest bill on or after its end date, for a loan paid from the same wallet. Display only: the planner's amounts don't change.
+1. The lock note on the 25/12 bill now ends with `Dùng cho kỳ 25/12/<next year>.` (the "after-bill" deposit ends 30/12, so it goes to next year's bill).
+2. **Các kỳ lãi sau**, on the 25/12/<next year> bill: a Jade box `Tiết kiệm về 30/12/<this year>: +60.xxx.xxx₫` and, since 60tr is far less than a yearly bill, `còn thiếu …` on the right. The `nếu theo kế hoạch trên` line stays.
+3. **Tiền tiết kiệm sắp về**, second line of each row:
+   - "soon": `Kỳ lãi 25/12/<this year> · Techcombank – HĐ chính · …`. For the next bill the status is the planner's own (same as the `Đã đủ` / `Còn thiếu` pill on that bill), so the two never disagree.
+   - "after-bill": `Kỳ lãi 25/12/<next year> · Techcombank – HĐ chính · góp 60.xxx.xxx₫ / …`.
+4. Add a deposit in **Quỹ du lịch** (no loan uses it; e.g. 5.000.000₫, 3 tháng): its row says `Ví này không trả khoản vay nào`.
+5. Add a second deposit in **Quỹ nhà** ending after 30/12: it joins the same next-year bill, and the bill box sums both.
+
 ## 5. Reminders
 1. Account menu → **Thông báo**: the card **Tiết kiệm đáo hạn** (switch on) and **Nhắc trước 5 ngày** with −/+ (1–30). Tap + three times quickly: it shows 8 and saves once.
 2. Push (needs push turned on for this device): the hourly job (`'15 * * * *'`) sends `Còn 5 ngày: tiết kiệm đáo hạn` at 09:00 Vietnam time for the "soon" deposit, and on its end date returns the money by itself and sends `Hôm nay tiết kiệm đáo hạn`. Local dev doesn't run cron jobs, so on the tunnel check the push on the real deployment, or trust the job's tests (`apps/api/test/term-deposit-job.test.ts`).

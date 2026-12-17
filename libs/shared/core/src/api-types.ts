@@ -15,6 +15,7 @@ import type {
   PlannerResult,
   PlannerSetting,
 } from './contractLoanMonthly';
+import type { DepositBill, DepositPairing } from './depositBills';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -2119,6 +2120,10 @@ export interface ContractLoanPlannerResponse {
   paydayDay: number;
   loans: ContractLoanPlannerLoanView[];
   upcomingReturns?: DepositReturnView[];
+  /** One per upcomingReturns entry, same order: the bill each deposit pays into. */
+  depositPairings?: DepositPairing[];
+  /** Interest bills that receive deposit money, by date. */
+  depositBills?: DepositBill[];
 }
 
 export type TermDepositStatus = 'active' | 'matured' | 'closed_early';

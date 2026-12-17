@@ -23,6 +23,7 @@ import {
   addMonthsClamped,
   coverTarget,
   loanLineAmount,
+  pairDepositsWithBills,
   planLoanMonthly,
   rateOn,
   vnDate,
@@ -497,11 +498,47 @@ function buildPlannerResponse(
     };
   });
 
+  const estimateOverrides = new Map<string, number>();
+  for (const lv of loans) {
+    if (!lv.result) continue;
+    for (const bill of lv.result.bills) {
+      estimateOverrides.set(`${bill.loanId}|${bill.date}`, bill.estimate);
+    }
+  }
+
+  const { pairings: depositPairings, bills: depositBills } = pairDepositsWithBills({
+    today,
+    deposits: ctx.upcomingReturns.map((r) => ({
+      depositId: r.depositId,
+      walletId: r.walletId,
+      endDate: r.endDate,
+      returnAmount: r.returnAmount,
+    })),
+    loans: ctx.plannerLoans.flatMap((l) => {
+      const walletId = ctx.fundByLoanId.get(l.id);
+      if (walletId === undefined) return [];
+      return [
+        {
+          loanId: l.id,
+          loanName: l.name,
+          walletId,
+          terms: l.terms,
+          principalLeft: l.state.principalLeft,
+          nextInterestDate: l.state.nextInterestDate,
+          nextInterestEstimate: l.state.nextInterestEstimate,
+        },
+      ];
+    }),
+    estimateOverrides,
+  });
+
   return {
     incomeEstimate: ctx.incomeEstimate,
     paydayDay: ctx.paydayDay,
     loans,
     upcomingReturns: ctx.upcomingReturns,
+    depositPairings,
+    depositBills,
   };
 }
 

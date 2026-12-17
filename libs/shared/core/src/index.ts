@@ -48,4 +48,5 @@ export * from './contractLoanSchedule';
 export * from './contractLoanPlan';
 export * from './contractLoanMonthly';
 export * from './termDeposits';
+export * from './depositBills';
 export * from './clientDate';
