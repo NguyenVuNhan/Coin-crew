@@ -2,13 +2,14 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { buildTransferNote, buildVietQrPayload, SETTLE_PURPOSE, findBank, maskAccountNumber, MAX_AMOUNT, normalizeName, spreadSettlement, type PayInfo, type PersonKey } from '@cc/core';
+import { buildTransferNote, buildVietQrPayload, SETTLE_PURPOSE, findBank, maskAccountNumber, MAX_AMOUNT, normalizeName, spreadSettlement, CLIENT_DATE_HEADER, type PayInfo, type PersonKey } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { activity, bankDetails, participants, personLinks, settlementKeys, transactions, transactionShares, trips, users } from '@cc/api-db/schema';
 import { getSessionUser, requireUser } from '@cc/api-auth/session';
 import { ApiError, isDbError, validationError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
+import { requestToday, vietnamToday } from '@cc/api-util/today';
 import { parseIdempotencyKey } from '@cc/api-util/idempotency';
 import { loadPersonItems, type PersonItems } from './balances';
 import { ensurePersonalLedger, findLedger } from './ledger';
@@ -36,6 +37,8 @@ export interface CreateSettlementArgs {
   person?: PersonItems;
   /** D1 statements the caller already prepared in this invocation (counts toward the budget). */
   spent?: number;
+  /** The day the money changed hands (`requestToday`); Vietnam's day when not given. */
+  spentOn?: string;
 }
 
 export interface SettlementResult {
@@ -197,7 +200,7 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
         amount: part.amount,
         amountConfirmed: status === 'confirmed' ? part.amount : null,
         currency: 'VND',
-        spentOn: now.slice(0, 10),
+        spentOn: args.spentOn ?? vietnamToday(),
         payerId: fromId,
         toId,
         splitMode: 'equal',
@@ -438,6 +441,7 @@ export function settleRoutes(): Hono<AppBindings> {
       recordedBy: 'owner',
       device: c.get('deviceHash') ?? null,
       idempotencyKey: parseIdempotencyKey(body.idempotencyKey),
+      spentOn: requestToday(c.req.header(CLIENT_DATE_HEADER)),
     });
     return c.json(result, replayed ? 200 : 201);
   });

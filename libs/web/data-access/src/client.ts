@@ -1,4 +1,5 @@
-import type { ApiErrorCode } from '@cc/core';
+import { CLIENT_DATE_HEADER, type ApiErrorCode } from '@cc/core';
+import { todayLocal } from '@cc/web-util/localDate';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { sessionStore } from '@cc/web-platform/session';
 
@@ -28,6 +29,9 @@ export async function apiFetchWithHeaders<T>(
   if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
   }
+
+  // The phone's own day, so what the server writes now (a payment, a settlement) is dated like the person's entries.
+  headers.set(CLIENT_DATE_HEADER, todayLocal());
 
   if (tripId) {
     const token = linkTokens.get(tripId);

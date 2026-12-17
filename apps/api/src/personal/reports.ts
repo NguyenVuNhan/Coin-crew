@@ -15,6 +15,7 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
+import { requestToday } from '@cc/api-util/today';
 import {
   buildCategoryDrilldown,
   buildReport,
@@ -29,6 +30,7 @@ import {
   type TagView,
   type WalletDetailView,
   type WalletKind,
+  CLIENT_DATE_HEADER,
 } from '@cc/core';
 import { loadGroupRows, loadGroupSettings } from './groupShares';
 import { requireDate } from './validate';
@@ -219,7 +221,9 @@ interface ParsedReportParams {
   walletId?: string;
 }
 
-function parseReportQueryParams(c: { req: { query: (name: string) => string | undefined } }): ParsedReportParams {
+function parseReportQueryParams(c: {
+  req: { query: (name: string) => string | undefined; header: (name: string) => string | undefined };
+}): ParsedReportParams {
   const modeRaw = c.req.query('mode');
   let mode: ReportPeriodMode = 'month';
   if (modeRaw !== undefined) {
@@ -295,7 +299,7 @@ function parseReportQueryParams(c: { req: { query: (name: string) => string | un
   }
 
   const todayRaw = c.req.query('today');
-  const today = todayRaw !== undefined ? requireDate(todayRaw) : nowIso().slice(0, 10);
+  const today = todayRaw !== undefined ? requireDate(todayRaw) : requestToday(c.req.header(CLIENT_DATE_HEADER));
 
   const walletIdRaw = c.req.query('walletId');
   const walletId = walletIdRaw !== undefined && walletIdRaw.trim().length > 0 ? walletIdRaw.trim() : undefined;

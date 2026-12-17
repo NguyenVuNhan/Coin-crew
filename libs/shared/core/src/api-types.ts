@@ -502,6 +502,8 @@ export interface ExpensePayView {
 export interface PaymentView {
   id: string; fromId: string; toId: string; amountClaimed: number; amountConfirmed: number | null;
   status: PaymentStatus; notArrived: boolean; createdAt: string;
+  /** The payment's calendar day (the payer's local day; older payments: the UTC day). */
+  spentOn?: string;
   disabledByName: string | null;
   /** The part of a People settlement that runs against the money handed over: no cash moved in this group. */
   throughPeople?: boolean;

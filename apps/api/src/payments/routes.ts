@@ -9,6 +9,7 @@ import {
   notArrivedOutcome,
   arrivedOutcome,
   statusForNewPayment,
+  CLIENT_DATE_HEADER,
 } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -19,6 +20,7 @@ import { commitTripWrite, guardedTripWrite } from '@cc/api-db/commit';
 import { ApiError, isDbError, validationError } from '@cc/api-util/errors';
 import { parseIdempotencyKey } from '@cc/api-util/idempotency';
 import { newId, nowIso } from '@cc/api-util/ids';
+import { requestToday, vietnamToday } from '@cc/api-util/today';
 import { dispatchPaymentNotification } from '../notifications/transactionDispatcher';
 import { getSnapshot } from '../trips/snapshot';
 
@@ -78,6 +80,8 @@ export interface InsertPaymentArgs {
   claimRequestId?: string | null;
   /** Client key for this submit; written in the same batch so a repeat fails on `payment_keys.key`. */
   idempotencyKey?: string | null;
+  /** The payer's day (`requestToday`); Vietnam's day when not given. */
+  spentOn?: string;
 }
 
 /**
@@ -138,6 +142,7 @@ export async function insertPayment(
     expenseId,
     claimRequestId = null,
     idempotencyKey = null,
+    spentOn = vietnamToday(),
   } = args;
   const paymentId = newId();
   const now = nowIso();
@@ -153,7 +158,7 @@ export async function insertPayment(
     amount,
     amountConfirmed: status === 'confirmed' ? amount : null,
     currency: 'VND',
-    spentOn: now.slice(0, 10),
+    spentOn,
     payerId: fromId,
     toId,
     splitMode: 'equal',
@@ -314,6 +319,7 @@ export function paymentRoutes(): Hono<AppBindings> {
         actorUserId: actor.userId,
         actorDevice: actor.deviceHash,
         idempotencyKey,
+        spentOn: requestToday(c.req.header(CLIENT_DATE_HEADER)),
       });
     } catch (err) {
       if (idempotencyKey && isDbError(err, 'UNIQUE constraint failed: payment_keys.key')) {

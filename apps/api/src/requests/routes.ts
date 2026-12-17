@@ -2,13 +2,14 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { buildTransferNote, buildVietQrPayload, SETTLE_PURPOSE, findBank, maskAccountNumber, pairHistory, type HistoryGap, type PayInfo, type PersonKey, type RequestItem, type RequestView } from '@cc/core';
+import { buildTransferNote, buildVietQrPayload, SETTLE_PURPOSE, findBank, maskAccountNumber, pairHistory, CLIENT_DATE_HEADER, type HistoryGap, type PayInfo, type PersonKey, type RequestItem, type RequestView } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { bankDetails, deviceParticipants, participants, personLinks, trips, users } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
 import { ApiError, validationError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
+import { requestToday } from '@cc/api-util/today';
 import { loadPersonItems, type PersonItems } from '../me/balances';
 import { createSettlement, parseIdempotencyKey, settlementForKey } from '../me/settle';
 
@@ -261,6 +262,7 @@ export function requestRoutes(): Hono<AppBindings> {
       idempotencyKey,
       person,
       spent: PAID_ROUTE_QUERIES,
+      spentOn: requestToday(c.req.header(CLIENT_DATE_HEADER)),
     });
     return c.json(result, replayed ? 200 : 201);
   });

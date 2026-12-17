@@ -468,6 +468,7 @@ export async function buildSnapshot(
       notArrived: p.notArrivedAt !== null,
       disabledByName: p.disabledByUserId ? (disabledNameMap.get(p.disabledByUserId) ?? null) : null,
       createdAt: p.createdAt,
+      spentOn: p.spentOn,
       confirmedById: p.confirmedByParticipantId,
       ...(isOffsetPart(p.metaJson) ? { throughPeople: true } : {}),
       ...(typeof meta?.expenseId === 'string' ? { expenseId: meta.expenseId } : {}),

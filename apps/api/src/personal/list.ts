@@ -16,6 +16,7 @@ import { getSessionUser } from "@cc/api-auth/session";
 import { requirePersonal } from "@cc/api-auth/personal";
 import { ApiError } from "@cc/api-util/errors";
 import { nowIso } from "@cc/api-util/ids";
+import { requestToday } from "@cc/api-util/today";
 import {
   compareListRows,
   compareRecentRows,
@@ -40,6 +41,7 @@ import {
   type ListRow,
   type PersonalEntryType,
   type PersonalSummary,
+  CLIENT_DATE_HEADER,
 } from "@cc/core";
 import { loadGroupSettings } from "./groupShares";
 import { loadCachedGroupRows } from "./tripCache";
@@ -561,7 +563,7 @@ export function listRoutes(): Hono<AppBindings> {
   app.get("/me/personal/summary", requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const rawMonth = c.req.query("month");
-    const month = rawMonth !== undefined ? rawMonth : nowIso().slice(0, 7);
+    const month = rawMonth !== undefined ? rawMonth : requestToday(c.req.header(CLIENT_DATE_HEADER)).slice(0, 7);
     const { from, to } = monthBounds(month);
 
     const db = getDb(c.env);

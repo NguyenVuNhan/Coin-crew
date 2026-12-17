@@ -17,6 +17,7 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
+import { requestToday } from '@cc/api-util/today';
 import {
   findOversell,
   groupWalletEntries,
@@ -36,6 +37,7 @@ import {
   type WalletDetailView,
   type WalletKind,
   type WalletSavingGoal,
+  CLIENT_DATE_HEADER,
 } from '@cc/core';
 import { loadGroupRows, loadGroupSettings } from './groupShares';
 import {
@@ -446,7 +448,7 @@ function parseOptionalIcon(v: unknown): string | null {
 
 function validateCreateWallet(
   body: unknown,
-  now: string,
+  today: string,
   allowNegative: boolean,
 ): {
   name: string;
@@ -487,7 +489,7 @@ function validateCreateWallet(
   }
   const startAmount = input.startAmount;
 
-  const startDate = input.startDate !== undefined ? requireDate(input.startDate) : now.slice(0, 10);
+  const startDate = input.startDate !== undefined ? requireDate(input.startDate) : today;
 
   let startCostVnd: number | null = null;
   if (currency !== 'VND' && startAmount !== 0) {
@@ -598,7 +600,7 @@ export function walletRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const body = await parseJson<Record<string, unknown>>(c);
     const now = nowIso();
-    const validated = validateCreateWallet(body, now, false);
+    const validated = validateCreateWallet(body, requestToday(c.req.header(CLIENT_DATE_HEADER)), false);
 
     const db = getDb(c.env);
 
@@ -702,7 +704,7 @@ export function walletRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const body = await parseJson<Record<string, unknown>>(c);
     const now = nowIso();
-    const validated = validateCreateWallet(body, now, true);
+    const validated = validateCreateWallet(body, requestToday(c.req.header(CLIENT_DATE_HEADER)), true);
 
     const db = getDb(c.env);
 

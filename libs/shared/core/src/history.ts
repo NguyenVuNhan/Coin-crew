@@ -10,7 +10,7 @@ export interface HistoryLine {
   tripId: string;
   /** Expense description; null for a payment. */
   title: string | null;
-  /** YYYY-MM-DD: spentOn (expense) or createdAt's date (payment). */
+  /** YYYY-MM-DD: spentOn (expense or payment; createdAt's date for a payment without one). */
   date: string;
   /** Sort key. */
   createdAt: string;
@@ -117,7 +117,7 @@ function paymentLine(p: PaymentView, input: PairHistoryInput): HistoryLine | nul
     kind: 'payment',
     tripId,
     title: null,
-    date: p.createdAt.slice(0, 10),
+    date: p.spentOn ?? p.createdAt.slice(0, 10),
     createdAt: p.createdAt,
     amount,
     paidBy: ownerSent ? 'owner' : 'other',

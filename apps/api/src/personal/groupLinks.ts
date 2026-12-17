@@ -23,7 +23,8 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
-import { eventsForShare, type EventDef, type GroupLinkView, type GroupSettingsView } from '@cc/core';
+import { requestToday } from '@cc/api-util/today';
+import { CLIENT_DATE_HEADER, eventsForShare, type EventDef, type GroupLinkView, type GroupSettingsView } from '@cc/core';
 import { ensureFixedCategories } from './fixedCategories';
 import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
@@ -556,7 +557,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
     }
 
     const entryId = newId();
-    const today = now.slice(0, 10);
+    const today = requestToday(c.req.header(CLIENT_DATE_HEADER));
     const type = diff > 0 ? 'income' : 'expense';
     const amount = Math.abs(diff);
 
