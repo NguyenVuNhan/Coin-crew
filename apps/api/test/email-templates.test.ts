@@ -28,12 +28,12 @@ describe('Email Templates', () => {
       expect(email.html).toContain('₫');
       expect(email.html).toContain('tabular-nums');
       expect(email.html).toContain('Nam');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/badminton-sat`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/badminton-sat`);
       expect(email.text).toContain('Cầu Lông Thứ 7');
       expect(email.text).toContain('Tiền sân & cầu');
       expect(email.text).toContain('360.000');
       expect(email.text).toContain('90.000');
-      expect(email.text).toContain(`${APP_ORIGIN}/g/badminton-sat`);
+      expect(email.text).toContain(`${APP_ORIGIN}/j/badminton-sat`);
     });
 
     it('renders expense updated and deleted emails in English', () => {
@@ -89,10 +89,10 @@ describe('Email Templates', () => {
       expect(email.html).toContain('Tuấn');
       expect(email.html).toContain('150.000');
       expect(email.html).toContain('Tiền áo đấu');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/pickleball-pro`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/pickleball-pro`);
       expect(email.text).toContain('Hoàng');
       expect(email.text).toContain('150.000');
-      expect(email.text).toContain(`${APP_ORIGIN}/g/pickleball-pro`);
+      expect(email.text).toContain(`${APP_ORIGIN}/j/pickleball-pro`);
     });
 
     it('renders payment confirmed receipt email to payer in English', () => {
@@ -111,7 +111,7 @@ describe('Email Templates', () => {
       expect(email.html).toContain('David');
       expect(email.html).toContain('Alex');
       expect(email.html).toContain('200.000');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/football-club`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/football-club`);
       expect(email.text).toContain('confirmed');
     });
   });
@@ -144,8 +144,8 @@ describe('Email Templates', () => {
       expect(email.html).toContain('Châu');
       expect(email.html).toContain('100.000');
       expect(email.html).toContain('Thanh toán qua VietQR');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/tennis-sg#settle`);
-      expect(email.text).toContain(`${APP_ORIGIN}/g/tennis-sg#settle`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/tennis-sg#settle`);
+      expect(email.text).toContain(`${APP_ORIGIN}/j/tennis-sg#settle`);
       expect(email.text).toContain('250.000');
     });
 
@@ -174,13 +174,13 @@ describe('Email Templates', () => {
       expect(email.subject).toContain('2 groups');
       expect(email.html).toContain('Fansipan');
       expect(email.html).toContain('450.000');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/fansipan-climb#settle`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/fansipan-climb#settle`);
       expect(email.html).toContain('Hội Bạn Cấp 3');
       expect(email.html).toContain('120.000');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/high-school-buddies#settle`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/high-school-buddies#settle`);
       expect(email.html).toContain('Pay via VietQR');
-      expect(email.text).toContain(`${APP_ORIGIN}/g/fansipan-climb#settle`);
-      expect(email.text).toContain(`${APP_ORIGIN}/g/high-school-buddies#settle`);
+      expect(email.text).toContain(`${APP_ORIGIN}/j/fansipan-climb#settle`);
+      expect(email.text).toContain(`${APP_ORIGIN}/j/high-school-buddies#settle`);
     });
   });
 
@@ -217,11 +217,11 @@ describe('Email Templates', () => {
       expect(email.html).toContain('5.200.000');
       expect(email.html).toContain('800.000');
       expect(email.html).toContain('150.000');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/pingpong-q1`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/pingpong-q1`);
       expect(email.html).toContain('Gia Đình Đi Đà Lạt');
       expect(email.html).toContain('12.000.000');
       expect(email.html).toContain('2.000.000');
-      expect(email.html).toContain(`${APP_ORIGIN}/g/family-dalat`);
+      expect(email.html).toContain(`${APP_ORIGIN}/j/family-dalat`);
 
       expect(email.text).toContain('10/2026');
       expect(email.text).toContain('CLB Bóng Bàn Quận 1');

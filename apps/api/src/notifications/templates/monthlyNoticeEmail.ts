@@ -49,7 +49,7 @@ export function renderMonthlyNoticeEmail(options: MonthlyNoticeEmailOptions): {
 
   const groupsHtml = groups
     .map((g) => {
-      const groupUrl = `${appOrigin}/g/${g.groupToken}`;
+      const groupUrl = `${appOrigin}/j/${g.groupToken}`;
       const totalSpendFormatted = formatVnd(g.totalGroupSpend);
       const userSpendFormatted = formatVnd(g.userSpend);
       const userShareFormatted =
@@ -149,7 +149,7 @@ export function renderMonthlyNoticeEmail(options: MonthlyNoticeEmailOptions): {
   ];
 
   for (const g of groups) {
-    const groupUrl = `${appOrigin}/g/${g.groupToken}`;
+    const groupUrl = `${appOrigin}/j/${g.groupToken}`;
     textLines.push(`--- ${g.tripName} ---`);
     textLines.push(`${isVi ? 'Tổng chi tiêu nhóm' : 'Total club spend'}: ${formatVnd(g.totalGroupSpend)}`);
     textLines.push(`${isVi ? 'Bạn đã chi' : 'You paid'}: ${formatVnd(g.userSpend)}`);

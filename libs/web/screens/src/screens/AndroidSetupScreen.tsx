@@ -18,6 +18,8 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
+import { Snackbar } from '@cc/web-ui/components/Snackbar';
+import { copyText } from '@cc/web-util/clipboard';
 import { qrSrc, useQrSvg } from '@cc/web-util/qr';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
@@ -435,6 +437,7 @@ export function AndroidSetupScreen(): JSX.Element {
   );
   const [linkCopied, setLinkCopied] = useState(false);
   const [linkCopyFailed, setLinkCopyFailed] = useState(false);
+  const [macroDroidSnack, setMacroDroidSnack] = useState<string | null>(null);
   const [redownloadOpen, setRedownloadOpen] = useState(false);
   const macroKeys: CaptureKeyView[] = (keysQuery.data?.keys ?? [])
     .filter((k) => k.name.startsWith(MACRO_KEY_PREFIX))
@@ -457,6 +460,16 @@ export function AndroidSetupScreen(): JSX.Element {
     const timer = setTimeout(() => setLinkCopied(false), 2000);
     return () => clearTimeout(timer);
   }, [linkCopied]);
+
+  const handleInstallMacroDroid = async () => {
+    const res = await platform.openExternal(MACRODROID_PLAY_URL);
+    if (res === 'blocked') {
+      const copied = await copyText(MACRODROID_PLAY_URL);
+      setMacroDroidSnack(
+        copied ? t('androidSetup.playBlockedCopied') : t('androidSetup.playBlocked'),
+      );
+    }
+  };
 
   const handleCopyLink = async () => {
     const href = typeof window !== 'undefined' ? window.location.href : '';
@@ -904,7 +917,7 @@ export function AndroidSetupScreen(): JSX.Element {
               type="button"
               data-testid="android-install-macrodroid"
               className={linkClass}
-              onClick={() => void platform.openExternal(MACRODROID_PLAY_URL)}
+              onClick={() => void handleInstallMacroDroid()}
             >
               <Icon name="link" size={16} />
               {t('androidSetup.installMacroDroid')}
@@ -1386,6 +1399,12 @@ export function AndroidSetupScreen(): JSX.Element {
           {revokeKey.error && <InlineError error={revokeKey.error} />}
         </div>
       </Modal>
+      {macroDroidSnack !== null && (
+        <Snackbar
+          message={macroDroidSnack}
+          onDismiss={() => setMacroDroidSnack(null)}
+        />
+      )}
     </Screen>
   );
 }

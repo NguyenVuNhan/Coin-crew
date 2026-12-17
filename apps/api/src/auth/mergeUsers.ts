@@ -14,6 +14,7 @@ import {
   membershipRequests,
   mergeProposals,
   nicknames,
+  notificationLogs,
   participantMerges,
   participants,
   paymentRefs,
@@ -26,6 +27,7 @@ import {
   tripBalanceCache,
   tripViews,
   trips,
+  userNotificationSettings,
   users,
   zaloChatLinks,
 } from '@cc/api-db/schema';
@@ -187,13 +189,30 @@ export async function mergeUsers(
   const aApprovedBank = alias(bankDetails, 'a_approved_bank');
   const aLink = alias(personLinks, 'a_link');
   const aNick = alias(nicknames, 'a_nick');
+  const aNotifSettings = alias(userNotificationSettings, 'a_notif_settings');
 
   const phase1: BatchItem<'sqlite'>[] = [
     // 0. Bump personal sync epochs for both users before B is deleted (FK on users.id).
     bumpPersonalEpoch(db, aId),
     bumpPersonalEpoch(db, bId),
-    // 0b. B's push devices first: their foreign key to `users` would block B's delete.
+    // 0b. B's push devices and notification rows first: their foreign keys to `users` would block B's delete.
     db.update(pushSubscriptions).set({ userId: aId }).where(eq(pushSubscriptions.userId, bId)),
+    db.update(notificationLogs).set({ userId: aId }).where(eq(notificationLogs.userId, bId)),
+    db
+      .update(userNotificationSettings)
+      .set({ userId: aId })
+      .where(
+        and(
+          eq(userNotificationSettings.userId, bId),
+          notExists(
+            db
+              .select({ x: aNotifSettings.userId })
+              .from(aNotifSettings)
+              .where(eq(aNotifSettings.userId, aId)),
+          ),
+        ),
+      ),
+    db.delete(userNotificationSettings).where(eq(userNotificationSettings.userId, bId)),
     // 1. B first, so its identities free the unique indexes A takes next.
     db.delete(users).where(eq(users.id, bId)),
     // 2. A: identities, profile and consent.

@@ -346,12 +346,17 @@ export function useImport(
   });
 }
 
-export function useUndoImport(): UseMutationResult<ImportUndoResult, ApiClientError, string> {
+export function useUndoImport(): UseMutationResult<ImportUndoResult, ApiClientError, string> & {
+  progress: { removed: number };
+} {
   const queryClient = useQueryClient();
-  return useMutation<ImportUndoResult, ApiClientError, string>({
+  const [progress, setProgress] = useState<{ removed: number }>({ removed: 0 });
+
+  const mutation = useMutation<ImportUndoResult, ApiClientError, string>({
     mutationFn: async (id) => {
       let totalRemoved = 0;
       let lastResult: ImportUndoResult | undefined;
+      setProgress({ removed: 0 });
 
       for (let i = 0; i < MAX_UNDO_BATCHES; i++) {
         const res = await apiSend<ImportUndoResult>(
@@ -361,6 +366,7 @@ export function useUndoImport(): UseMutationResult<ImportUndoResult, ApiClientEr
         );
         totalRemoved += res.removed;
         lastResult = res;
+        setProgress({ removed: totalRemoved });
         if (res.done) break;
       }
 
@@ -383,4 +389,6 @@ export function useUndoImport(): UseMutationResult<ImportUndoResult, ApiClientEr
       ]);
     },
   });
+
+  return { ...mutation, progress };
 }

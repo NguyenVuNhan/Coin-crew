@@ -151,6 +151,7 @@ export function GroupRowSheet({
   const quickShare = useSaveQuickShare();
 
   const [linkState, setLinkState] = useState<GroupLinkView>(() => initialLink(row));
+  const [tagNamesOverride, setTagNamesOverride] = useState<string[] | null>(null);
   const [expanded, setExpanded] = useState<ExpandedField>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -173,6 +174,7 @@ export function GroupRowSheet({
     syncedForRef.current = sheetKey;
     if (reopened) {
       savedSinceOpenRef.current = false;
+      setTagNamesOverride(null);
       setExpanded(null);
       setSaveError(null);
       setConfirmDeleteOpen(false);
@@ -243,15 +245,18 @@ export function GroupRowSheet({
     [tags],
   );
 
-  const selectedTagNames = useMemo(
-    () => linkState.tagIds.map((id) => tagById.get(id)?.name ?? id),
-    [linkState.tagIds, tagById],
-  );
+  const selectedTagNames = useMemo(() => {
+    if (tagNamesOverride !== null && linkState.tagIds.some((id) => !tagById.has(id))) {
+      return tagNamesOverride;
+    }
+    return linkState.tagIds.map((id) => tagById.get(id)?.name ?? id);
+  }, [linkState.tagIds, tagById, tagNamesOverride]);
 
   const saveField = (
     input: UpdateGroupLinkInput,
     optimistic: Partial<GroupLinkView>,
     onDone?: () => void,
+    onFail?: () => void,
   ) => {
     if (!row) return;
     const prev = linkState;
@@ -267,6 +272,7 @@ export function GroupRowSheet({
         },
         onError: (err) => {
           setLinkState(prev);
+          onFail?.();
           setSaveError(err);
         },
       },
@@ -286,10 +292,18 @@ export function GroupRowSheet({
   };
 
   const handleTagsChange = (nextNames: string[]) => {
+    const hasNewTag = nextNames.some((name) => !tagIdByLowerName.has(name.toLowerCase()));
     const nextIds = nextNames.map(
       (name) => tagIdByLowerName.get(name.toLowerCase()) ?? name,
     );
-    saveField({ tagIds: nextIds }, { tagIds: nextIds });
+    const prevOverride = tagNamesOverride;
+    setTagNamesOverride(hasNewTag ? nextNames : null);
+    saveField(
+      hasNewTag ? { tagNames: nextNames } : { tagIds: nextIds },
+      { tagIds: nextIds },
+      undefined,
+      () => setTagNamesOverride(prevOverride),
+    );
   };
 
   const handleExcludeChange = (excludeFromReports: boolean) => {

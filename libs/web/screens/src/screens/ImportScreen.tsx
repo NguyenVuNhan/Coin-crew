@@ -16,6 +16,7 @@ import {
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { usePlatform } from '@cc/web-platform';
+import { copyText } from '@cc/web-util/clipboard';
 import {
   readSheetFile,
   rowsHash,
@@ -69,38 +70,6 @@ function dateBounds(rows: ImportRow[]): { firstDate: string | null; lastDate: st
     if (d > last) last = d;
   }
   return { firstDate: first, lastDate: last };
-}
-
-async function copyTextWithFallback(text: string): Promise<boolean> {
-  if (
-    typeof navigator !== 'undefined' &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.writeText === 'function'
-  ) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to execCommand fallback
-    }
-  }
-
-  if (typeof document === 'undefined' || !document.body) return false;
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  textarea.style.pointerEvents = 'none';
-  document.body.appendChild(textarea);
-  try {
-    textarea.select();
-    return typeof document.execCommand === 'function' && document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(textarea);
-  }
 }
 
 export function ImportScreen(): JSX.Element {
@@ -297,7 +266,7 @@ export function ImportScreen(): JSX.Element {
   );
 
   const handleCopyInstruction = useCallback(async () => {
-    const ok = await copyTextWithFallback(GEMINI_INSTRUCTION);
+    const ok = await copyText(GEMINI_INSTRUCTION);
     if (ok) {
       setToast(t('import.copiedInstruction'));
       return;
@@ -319,7 +288,7 @@ export function ImportScreen(): JSX.Element {
 
   const handleCopyUnreadable = useCallback(
     async (text: string) => {
-      const ok = await copyTextWithFallback(text);
+      const ok = await copyText(text);
       setToast(ok ? t('import.copiedUnreadable') : t('import.copyFailed'));
     },
     [t],

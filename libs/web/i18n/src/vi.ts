@@ -161,6 +161,7 @@ export const vi: Record<MessageKey, string> = {
   'book.walletAmountHint': 'Để trống nếu muốn bắt đầu từ 0₫.', // REVIEW
   'book.walletCreate': 'Tạo ví', // REVIEW
   'book.total': 'Tổng tiền', // REVIEW
+  'book.inboxRow': 'Chờ xem lại', // REVIEW
   'book.peopleOwe': 'Mọi người nợ bạn', // REVIEW
   'book.peopleTitle': 'Mọi người', // REVIEW
   'book.reportsTitle': 'Báo cáo', // REVIEW
@@ -567,9 +568,12 @@ export const vi: Record<MessageKey, string> = {
   'invite.cardBody': 'Gửi link này vào nhóm chat. Bạn bè chọn tên của mình, không cần tài khoản.',
   'invite.share': 'Chia sẻ',
   'invite.shareText': 'Tham gia nhóm "{trip}" để chia tiền:',
+  'invite.viewShareText': 'Xem chi tiêu nhóm {trip} trên CoinCrew', // REVIEW
 
   'share.inviteTitle': 'Tham gia nhóm {trip} trên CoinCrew',
   'share.inviteDescription': 'Chia tiền nhóm, trả nhau bằng VietQR.',
+  'share.viewTitle': 'Xem chi tiêu nhóm {trip}', // REVIEW
+  'share.viewDescription': 'Liên kết chỉ để xem, không sửa được.', // REVIEW
   'share.remindTitle': 'Nhắc thanh toán · {trip}',
   'share.sportTitle': 'Hóa đơn {trip}',
   'share.sportPlanningTitle': 'Lịch buổi chơi {trip}',
@@ -978,6 +982,7 @@ export const vi: Record<MessageKey, string> = {
   'merge.review': 'Xem & gộp',
   'merge.decline': 'Từ chối',
   'merge.moves': '{groups} nhóm, thông tin ngân hàng và lịch sử của bạn sẽ chuyển sang tài khoản của {name}.',
+  'merge.bookErased': 'Sổ chi tiêu của bạn (ví, giao dịch, ngân sách, khoản vay, các lần nhập bảng tính) sẽ bị xóa vĩnh viễn, không chuyển sang tài khoản của {name}.', // REVIEW
   'merge.released': '{provider} {email} sẽ không đăng nhập vào tài khoản này được nữa',
   'merge.dot': 'Có yêu cầu gộp tài khoản đang chờ',
   'merge.sheetTitle': 'Gộp với tài khoản {name}',
@@ -1172,6 +1177,7 @@ export const vi: Record<MessageKey, string> = {
   'notifications.monthlyNotice': 'Tổng kết hằng tháng',
   'notifications.monthlyNoticeDesc': 'Tổng kết chi tiêu và số dư của các nhóm khi hết tháng',
   'notifications.noEmailWarning': 'Bạn chưa liên kết email. Hãy liên kết tài khoản Google để nhận thông báo qua email.',
+  'notifications.linkGoogleInZalo': 'Zalo chặn liên kết Google ở đây. Nhấn ⋯ rồi Mở bằng trình duyệt, sau đó liên kết Google trong menu tài khoản.', // REVIEW
 
   'push.sectionLabel': 'Trên điện thoại này', // REVIEW
   'push.sectionHint': 'Chỉ áp dụng cho điện thoại này.', // REVIEW
@@ -1630,6 +1636,7 @@ export const vi: Record<MessageKey, string> = {
   'personalSettings.assets': 'Tài sản', // REVIEW
   'personalSettings.tags': 'Thẻ', // REVIEW
   'personalSettings.budgets': 'Ngân sách', // REVIEW
+  'personalSettings.recurring': 'Khoản định kỳ', // REVIEW
   'categories.title': 'Danh mục chi tiêu', // REVIEW
   'categories.tabs': 'Loại danh mục', // REVIEW
   'categories.hiddenBadge': 'Đã ẩn', // REVIEW
@@ -2572,6 +2579,8 @@ export const vi: Record<MessageKey, string> = {
   'androidSetup.copyLink': 'Chép đường dẫn trang', // REVIEW
   'androidSetup.linkCopied': 'Đã chép đường dẫn', // REVIEW
   'androidSetup.copyLinkFailed': 'Không chép được. Hãy chép địa chỉ trên thanh trình duyệt.', // REVIEW
+  'androidSetup.playBlockedCopied': 'Zalo không mở được Google Play. Đã chép link, dán vào Chrome để cài MacroDroid.', // REVIEW
+  'androidSetup.playBlocked': 'Zalo không mở được Google Play. Mở Google Play và tìm “MacroDroid”.', // REVIEW
   'androidSetup.downloadError': 'Không tạo được file. Thử lại nhé.', // REVIEW
   'androidSetup.testNeedsFile': 'Tải file và nhập vào MacroDroid trước, rồi mới gửi thử.', // REVIEW
   'androidSetup.revokeTitle': 'Thu hồi khóa MacroDroid cũ?', // REVIEW
@@ -2938,6 +2947,10 @@ export const vi: Record<MessageKey, string> = {
   'import.undoConfirm': 'Hoàn tác {count} khoản', // REVIEW
   'import.undoCancel': 'Thôi', // REVIEW
   'import.undoDone': 'Đã hoàn tác {count} khoản', // REVIEW
+  'import.undoStarting': 'Đang hoàn tác…', // REVIEW
+  'import.undoProgress': 'Đang hoàn tác… (đã xóa {count})', // REVIEW
+  'import.undoIncomplete': 'Đã xóa {count} khoản, vẫn còn khoản chưa xóa. Bấm “Tiếp tục hoàn tác” để xóa nốt.', // REVIEW
+  'import.undoContinue': 'Tiếp tục hoàn tác', // REVIEW
   'import.error.unreadable': 'Không đọc được tệp này', // REVIEW
   'import.error.empty': 'Bảng tính không có dòng nào', // REVIEW
   'import.error.tooLarge': 'Tệp quá lớn (tối đa 5 MB)', // REVIEW

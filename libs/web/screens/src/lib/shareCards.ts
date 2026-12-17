@@ -16,14 +16,20 @@ export function thumbnailFor(view: TripView, origin: string): string {
   return view.trip.preset === 'sport' ? `${origin}/og/sport.png` : `${origin}/og/trip.png`;
 }
 
-export function inviteCard(view: TripView, origin: string): ShareCard {
-  const token = encodeURIComponent(groupToken(view));
+export function inviteCard(
+  view: TripView,
+  origin: string,
+  which: 'group' | 'view' = 'group',
+): ShareCard {
+  const isView = which === 'view';
+  const rawToken = isView ? (view.links?.view ?? '') : groupToken(view);
+  const token = encodeURIComponent(rawToken);
   return {
-    title: clip(t('share.inviteTitle', { trip: view.trip.name }), 100),
-    description: clip(t('share.inviteDescription'), 400),
+    title: clip(t(isView ? 'share.viewTitle' : 'share.inviteTitle', { trip: view.trip.name }), 100),
+    description: clip(t(isView ? 'share.viewDescription' : 'share.inviteDescription'), 400),
     path: `j/${token}`,
     thumbnailUrl: thumbnailFor(view, origin),
-    text: t('invite.shareText', { trip: view.trip.name }),
+    text: t(isView ? 'invite.viewShareText' : 'invite.shareText', { trip: view.trip.name }),
     url: `${origin}/j/${token}`,
   };
 }

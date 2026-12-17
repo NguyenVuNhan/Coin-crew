@@ -32,7 +32,7 @@ export function renderTransactionEmail(options: TransactionEmailOptions): {
     lang = 'vi',
   } = options;
 
-  const groupUrl = `${appOrigin}/g/${groupToken}`;
+  const groupUrl = `${appOrigin}/j/${groupToken}`;
   const isVi = lang === 'vi';
 
   let actionTitleVi = 'Khoản chi mới';

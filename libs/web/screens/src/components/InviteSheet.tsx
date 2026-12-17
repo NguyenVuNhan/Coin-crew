@@ -16,7 +16,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 
-function useLinkActions(view: TripView, url: string) {
+function useLinkActions(view: TripView, url: string, which: 'group' | 'view' = 'group') {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -53,7 +53,7 @@ function useLinkActions(view: TripView, url: string) {
   async function share() {
     setCopyFailed(false);
     if (platform.kind === 'zmp') {
-      const r = await platform.share(inviteCard(view, platform.apiBase));
+      const r = await platform.share(inviteCard(view, platform.apiBase, which));
       if (r === 'copied') {
         scheduleCopiedReset();
       }
@@ -62,8 +62,8 @@ function useLinkActions(view: TripView, url: string) {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: view.trip.name,
-          text: t('invite.shareText', { trip: view.trip.name }),
+          title: which === 'view' ? t('share.viewTitle', { trip: view.trip.name }) : view.trip.name,
+          text: t(which === 'view' ? 'invite.viewShareText' : 'invite.shareText', { trip: view.trip.name }),
           url,
         });
         return;
@@ -117,7 +117,7 @@ function LinkBlock({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const url = `${appOrigin()}/j/${token}?lang=${lang}`;
-  const { copied, copyFailed, copy, share } = useLinkActions(view, url);
+  const { copied, copyFailed, copy, share } = useLinkActions(view, url, which);
   const showBankFirst = which === 'group' && needsBankFirst(view);
 
   async function regenerateRequest() {
@@ -230,7 +230,7 @@ export function InviteCard({ view }: { view: TripView }) {
   const [lang] = useLang();
   const titleId = useId();
   const url = view.links ? `${appOrigin()}/j/${view.links.group}?lang=${lang}` : '';
-  const { copied, copyFailed, copy, share } = useLinkActions(view, url);
+  const { copied, copyFailed, copy, share } = useLinkActions(view, url, 'group');
   const showBankFirst = needsBankFirst(view);
 
   if (!view.links) return null;

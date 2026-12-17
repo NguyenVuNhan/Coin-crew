@@ -20,11 +20,15 @@ import {
   useAssets,
   useCategories,
   useDeleteEntry,
+  usePersonalEntry,
   usePersonalList,
   useRestoreEntries,
+  useTags,
   useUpdateEntry,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
+import { hydrateEntryView } from '@cc/web-data-access/reports';
+import { useTxCopy } from '@cc/web-data-access/txCopy/hooks';
 import {
   useRecurringRules,
   useRuleFromTransaction,
@@ -936,37 +940,84 @@ export function TransactionDetail(): JSX.Element {
     return null;
   })();
 
-  const targetMonth =
-    cachedFromCache?.date.slice(0, 7) ?? stateEntry?.date.slice(0, 7) ?? currentMonthLocal();
-  const listQuery = usePersonalList(
-    { month: targetMonth },
-    { enabled: Boolean(id) && !cachedFromCache },
-  );
-
-  const entry = useMemo(() => {
-    if (cachedFromCache) return cachedFromCache;
-    if (id && listQuery.data) {
-      for (const row of listQuery.data.rows) {
-        if (row.kind === 'entry' && row.entry.id === id) {
-          return row.entry;
-        }
-      }
-    }
-    return stateEntry ?? null;
-  }, [cachedFromCache, id, listQuery.data, stateEntry]);
+  const txCopy = useTxCopy();
+  const copyRow = useMemo(() => {
+    if (!id || txCopy.status !== 'ready' || !txCopy.snapshot) return null;
+    return txCopy.snapshot.entries.find((e) => e.id === id) ?? null;
+  }, [id, txCopy.status, txCopy.snapshot]);
 
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
+  const needTagsForCopy = Boolean(copyRow && copyRow.tagIds.length > 0);
+  const tagsQuery = useTags({ enabled: needTagsForCopy });
+
+  const copyHydrating = Boolean(
+    copyRow && (walletsQuery.isPending || (needTagsForCopy && tagsQuery.isPending)),
+  );
+
+  const entryFromCopy = useMemo(() => {
+    if (!copyRow || copyHydrating) return null;
+    const walletById = new Map((walletsQuery.data?.wallets ?? []).map((w) => [w.id, w]));
+    const tagNameById = new Map((tagsQuery.data?.tags ?? []).map((tag) => [tag.id, tag.name]));
+    return hydrateEntryView(copyRow, walletById, tagNameById);
+  }, [copyRow, copyHydrating, walletsQuery.data?.wallets, tagsQuery.data?.tags]);
+
+  const copyOpening = txCopy.status === 'opening';
+  const targetMonth =
+    cachedFromCache?.date.slice(0, 7) ?? stateEntry?.date.slice(0, 7) ?? currentMonthLocal();
+  const needServerLookup = Boolean(id) && !cachedFromCache && !copyRow && !copyOpening;
+  const listQuery = usePersonalList(
+    { month: targetMonth },
+    { enabled: needServerLookup },
+  );
+
+  const entryFromList = useMemo(() => {
+    if (!id || !listQuery.data) return null;
+    for (const row of listQuery.data.rows) {
+      if (row.kind === 'entry' && row.entry.id === id) {
+        return row.entry;
+      }
+    }
+    return null;
+  }, [id, listQuery.data]);
+
+  const entryQuery = usePersonalEntry(id, {
+    enabled: needServerLookup && !entryFromList && listQuery.isSuccess,
+  });
+
+  const entry = useMemo(() => {
+    if (cachedFromCache) return cachedFromCache;
+    if (entryFromCopy) return entryFromCopy;
+    if (entryFromList) return entryFromList;
+    if (entryQuery.data?.entry) return entryQuery.data.entry;
+    return stateEntry ?? null;
+  }, [cachedFromCache, entryFromCopy, entryFromList, entryQuery.data?.entry, stateEntry]);
+
   const isTradeEntry = entry?.type === 'buy' || entry?.type === 'sell';
   const assetsQuery = useAssets({ enabled: isTradeEntry });
+
+  const isEntryLoading =
+    !entry &&
+    (copyOpening ||
+      copyHydrating ||
+      (needServerLookup && listQuery.isPending) ||
+      (needServerLookup && !entryFromList && listQuery.isSuccess && entryQuery.isPending));
+
+  const serverError = !entry
+    ? (listQuery.error ??
+        (entryQuery.error && entryQuery.error.status !== 404 ? entryQuery.error : null))
+    : null;
 
   return (
     <Screen title={t('transactions.detailTitle')} back="/transactions">
       <div className="py-4">
-        {(!entry && listQuery.isPending) || (isTradeEntry && assetsQuery.isPending) ? (
+        {isEntryLoading || (isTradeEntry && assetsQuery.isPending) ? (
           <SkeletonList rows={4} />
-        ) : !entry && listQuery.error ? (
-          <InlineError error={listQuery.error} onRetry={() => listQuery.refetch()} />
+        ) : serverError ? (
+          <InlineError
+            error={serverError}
+            onRetry={() => (listQuery.error ? listQuery.refetch() : entryQuery.refetch())}
+          />
         ) : !entry ? (
           <EmptyState
             icon="receipt"

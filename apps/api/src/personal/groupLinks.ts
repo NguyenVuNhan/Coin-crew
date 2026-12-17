@@ -30,6 +30,8 @@ import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { loadUserEvents } from './events';
+import { parseTags } from './entryInput';
+import { resolveTags } from './entryWrite';
 import { parseJson } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
 
@@ -135,6 +137,13 @@ export function groupLinkRoutes(): Hono<AppBindings> {
     const walletIdInput = parseOptionalId(body.walletId, 'walletId');
     const categoryIdInput = parseOptionalId(body.categoryId, 'categoryId');
     const tagIdsInput = parseTagIds(body.tagIds);
+    let tagNamesInput: string[] | undefined;
+    if (body.tagNames !== undefined) {
+      if (body.tagNames === null) {
+        throw new ApiError('VALIDATION', 422, 'Invalid tagNames');
+      }
+      tagNamesInput = parseTags(body.tagNames);
+    }
     const intentInput = parseIntent(body.intent);
 
     let excludeInput: boolean | undefined;
@@ -230,10 +239,17 @@ export function groupLinkRoutes(): Hono<AppBindings> {
     const nextExclude =
       excludeInput !== undefined ? excludeInput : existing?.excludeFromReports === 1;
 
+    const now = nowIso();
+    const resolvedByName =
+      tagNamesInput !== undefined ? await resolveTags(db, user.id, tagNamesInput, now) : [];
+    const tagsUpdated = tagIdsInput !== undefined || tagNamesInput !== undefined;
+
     let nextTagIds: string[];
     let matchedEvents: EventDef[] = [];
-    if (tagIdsInput !== undefined) {
-      nextTagIds = tagIdsInput;
+    if (tagsUpdated) {
+      const mergedTagIds = new Set<string>(tagIdsInput ?? []);
+      for (const t of resolvedByName) mergedTagIds.add(t.id);
+      nextTagIds = Array.from(mergedTagIds).sort();
       const events = await loadUserEvents(db, user.id);
       matchedEvents = eventsForShare(events, { tripId: ownedTx.tripId, date: ownedTx.spentOn });
     } else {
@@ -250,7 +266,6 @@ export function groupLinkRoutes(): Hono<AppBindings> {
       nextTagIds = existingTags.map((t) => t.tagId).sort();
     }
 
-    const now = nowIso();
     await commitPersonalWrite(db, user.id, (v) => {
       const stmts: BatchItem<'sqlite'>[] = [
         db
@@ -281,7 +296,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
           }) as unknown as BatchItem<'sqlite'>,
       ];
 
-      if (tagIdsInput !== undefined) {
+      if (tagsUpdated) {
         stmts.push(
           db
             .delete(personalGroupLinkTags)
@@ -292,7 +307,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
               ),
             ) as unknown as BatchItem<'sqlite'>,
         );
-        for (const tagId of tagIdsInput) {
+        for (const tagId of nextTagIds) {
           stmts.push(
             db
               .insert(personalGroupLinkTags)
@@ -301,7 +316,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
         }
         for (const matchedEvent of matchedEvents) {
           if (!matchedEvent.tagId) continue;
-          const state = tagIdsInput.includes(matchedEvent.tagId) ? 'tagged' : 'skipped';
+          const state = nextTagIds.includes(matchedEvent.tagId) ? 'tagged' : 'skipped';
           stmts.push(
             db
               .insert(personalEventShareMarks)

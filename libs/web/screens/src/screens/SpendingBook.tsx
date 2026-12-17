@@ -263,6 +263,7 @@ function BookPeople({
 
   return (
     <div className="fsl-book__list bg-card rounded-xl overflow-hidden divide-y divide-border">
+      {hasWallet && <BookInboxRow />}
       <Link
         to="/people"
         data-testid="book-people-row"
@@ -328,6 +329,54 @@ function BookPeople({
   );
 }
 
+function BookInboxRow(): JSX.Element | null {
+  const t = useT();
+  const plannedQuery = usePlannedItems();
+  const today = vnDate(new Date());
+  const captureItems = useMemo(
+    () => (plannedQuery.data?.items ?? []).filter((item) => item.kind === 'capture'),
+    [plannedQuery.data?.items],
+  );
+  if (captureItems.length === 0) return null;
+
+  const todayMs = Date.parse(`${today}T00:00:00Z`);
+  const hasOldCapture = captureItems.some((item) => {
+    const createdMs = Date.parse(`${item.createdOn}T00:00:00Z`);
+    return !Number.isNaN(createdMs) && !Number.isNaN(todayMs) && Math.floor((todayMs - createdMs) / 86_400_000) > 3;
+  });
+
+  const inboxRowName = `${t('book.inboxRow')}: ${t('recurring.homeWaitingPill', { count: captureItems.length })}`;
+
+  return (
+    <Link
+      to="/inbox"
+      data-testid="book-inbox-row"
+      aria-label={inboxRowName}
+      className="fsl-book__inbox flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
+    >
+      <span
+        aria-hidden="true"
+        className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
+      >
+        <Icon name="receipt" size={18} />
+      </span>
+      <div className="flex-1 flex flex-col min-w-0">
+        <span className="text-sm font-semibold text-foreground leading-snug">
+          {t('book.inboxRow')}
+        </span>
+      </div>
+      <Pill
+        tone={hasOldCapture ? 'warning' : 'neutral'}
+        data-testid="book-inbox-count"
+        className="shrink-0 tabular-nums"
+      >
+        {t('recurring.homeWaitingPill', { count: captureItems.length })}
+      </Pill>
+      <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
+    </Link>
+  );
+}
+
 /** Takes the wallets from the parent: a second wallets observer here would refetch them on mount. */
 function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Element {
   const t = useT();
@@ -342,18 +391,21 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
 
   const ruleCount = rulesQuery.data?.rules.length ?? 0;
   const plannedItems = plannedQuery.data?.items ?? [];
-  const allocGroups = useMemo(() => groupAllocTransfers(plannedItems), [plannedItems]);
-  const nonAllocWaitingCount = useMemo(
-    () =>
-      plannedItems.filter(
-        (item) => !(item.kind === 'alloc_transfer' && item.status === 'waiting'),
-      ).length,
+  const recurringItems = useMemo(
+    () => plannedItems.filter((item) => item.kind !== 'capture'),
     [plannedItems],
   );
+  const allocGroups = useMemo(() => groupAllocTransfers(recurringItems), [recurringItems]);
+  const nonAllocWaitingCount = useMemo(
+    () =>
+      recurringItems.filter(
+        (item) => !(item.kind === 'alloc_transfer' && item.status === 'waiting'),
+      ).length,
+    [recurringItems],
+  );
   const waitingCount = nonAllocWaitingCount + allocGroups.length;
-  const hasCaptureWaiting = plannedItems.some((item) => item.kind === 'capture');
   const todayMs = Date.parse(`${today}T00:00:00Z`);
-  const hasOldWaiting = plannedItems.some((item) => {
+  const hasOldWaiting = recurringItems.some((item) => {
     const createdMs = Date.parse(`${item.createdOn}T00:00:00Z`);
     return !Number.isNaN(createdMs) && !Number.isNaN(todayMs) && Math.floor((todayMs - createdMs) / 86_400_000) > 3;
   });
@@ -367,7 +419,7 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
 
   return (
     <Link
-      to={hasCaptureWaiting ? '/inbox' : '/recurring'}
+      to="/recurring"
       data-testid="book-recurring-row"
       className="fsl-book__recurring flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
     >

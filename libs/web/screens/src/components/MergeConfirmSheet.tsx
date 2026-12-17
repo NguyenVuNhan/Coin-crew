@@ -6,6 +6,7 @@ import { useT } from '@cc/web-i18n';
 import { apiSend } from '@cc/web-data-access/client';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
+import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 
 export interface MergeConfirmSheetProps {
@@ -67,6 +68,21 @@ export function MergeConfirmSheet({ request, open, onClose }: MergeConfirmSheetP
               </li>
             ))}
           </ul>
+        )}
+
+        {request.hasPersonalData && (
+          <div
+            data-testid="merge-book-warning"
+            className={cn(
+              'fsl-merge-sheet__book-warning',
+              'flex items-start gap-2.5 rounded-xl bg-danger-soft p-3.5 text-sm leading-5 text-danger',
+            )}
+          >
+            <Icon name="ban" size={18} className="shrink-0 mt-0.5" />
+            <p className="m-0">
+              {t('merge.bookErased', { name: request.survivor.name })}
+            </p>
+          </div>
         )}
 
         {error !== null && <InlineError error={error} />}

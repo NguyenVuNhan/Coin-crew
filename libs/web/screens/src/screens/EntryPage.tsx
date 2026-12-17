@@ -35,6 +35,7 @@ import {
   depositInterest,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
+import { usePlatform } from '@cc/web-platform';
 import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { useIsMousePointer, useIsWide } from '@cc/web-util/media';
 import { Button } from '@cc/web-ui/components/Button';
@@ -340,6 +341,7 @@ export function applyEventTagNames({
 
 export function EntryPage(): JSX.Element {
   const t = useT();
+  const platform = usePlatform();
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const isRuleEdit = Boolean(id) && location.pathname.startsWith('/recurring/');
@@ -3576,7 +3578,10 @@ export function EntryPage(): JSX.Element {
 
   return (
     <div
-      className="fsl-entry-page min-h-screen min-h-dvh bg-background flex flex-col"
+      className={cn(
+        'fsl-entry-page min-h-screen min-h-dvh bg-background flex flex-col',
+        platform.kind === 'zmp' && 'fsl-screen--zmp',
+      )}
       onKeyDown={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !saveDisabled && activeMinor !== null) {
           e.preventDefault();
@@ -3584,8 +3589,8 @@ export function EntryPage(): JSX.Element {
         }
       }}
     >
-      <header className="sticky top-0 h-14 bg-background border-b border-border z-20">
-        <div className="h-full flex items-center gap-2 px-4 mx-auto w-full max-w-[480px] lg:max-w-[880px]">
+      <header className="fsl-screen__header sticky top-0 h-14 bg-background border-b border-border z-20">
+        <div className="fsl-screen__header-inner h-full flex items-center gap-2 px-4 mx-auto w-full max-w-[480px] lg:max-w-[880px]">
           <button
             type="button"
             ref={backButtonRef}
