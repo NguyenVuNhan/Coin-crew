@@ -239,7 +239,13 @@ for (const variant of MATRIX) {
 
         await ctx.nhan.goto(`/t/${ctx.tripId}/pay/${ctx.hungPid}`);
         await expect(ctx.nhan.getByRole('img', { name: /80\.000₫/ })).toBeVisible();
-        await ctx.nhan.getByRole('button', { name: variant.lang === 'vi' ? 'Tôi đã trả' : "I've paid" }).click();
+        // Wait for the payment itself: the 80.000₫ text is already on the QR screen, so it can't tell the save landed.
+        await Promise.all([
+          ctx.nhan.waitForResponse(
+            (res) => res.url().includes(`/api/trips/${ctx.tripId}/`) && res.request().method() === 'POST' && res.ok(),
+          ),
+          ctx.nhan.getByRole('button', { name: variant.lang === 'vi' ? 'Tôi đã trả' : "I've paid" }).click(),
+        ]);
         await expect(
           ctx.nhan.getByText(variant.lang === 'vi' ? /80\.000₫/ : /80\.000₫/).first(),
         ).toBeVisible();
