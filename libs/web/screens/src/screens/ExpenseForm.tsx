@@ -356,12 +356,12 @@ function ExpenseFormContent({
   const t = useT();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { data: groupPeople } = useGroupPeople();
+  const isDirect = view.trip.preset === 'direct';
+  const { data: groupPeople } = useGroupPeople({ enabled: isDirect });
   const { href } = useTrip(view.trip.id);
 
   const isEdit = Boolean(expenseId);
   const me = view.me.participantId;
-  const isDirect = view.trip.preset === 'direct';
 
   // Fund admins may pay from the group fund. A fund-paid expense keeps the choice while it is edited (the route lets
   // only fund admins open it), and may spend its own amount again on top of the balance.

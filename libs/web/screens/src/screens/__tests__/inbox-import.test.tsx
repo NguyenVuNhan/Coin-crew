@@ -270,8 +270,7 @@ describe('InboxScreen — spreadsheet import integration', () => {
       'GET /api/me/personal/wallets': { wallets: [vcbWallet] },
       'GET /api/me/personal/categories': { categories: [foodCategory], recentIds: [] },
       'GET /api/me/personal/assets': { assets: [] },
-      'POST /api/me/personal/inbox/imp1-dup-1/dismiss': { ok: true },
-      'POST /api/me/personal/inbox/imp1-dup-2/dismiss': { ok: true },
+      'POST /api/me/personal/inbox/dismiss-batch': { dismissed: ['imp1-dup-1', 'imp1-dup-2'], failed: [] },
     });
 
     renderInboxVi();
@@ -281,11 +280,11 @@ describe('InboxScreen — spreadsheet import integration', () => {
 
     await waitFor(() => {
       const dismissCalls = api.calls.filter(
-        (c) => c.method === 'POST' && c.path.endsWith('/dismiss'),
+        (c) => c.method === 'POST' && c.path.includes('/dismiss'),
       );
-      expect(dismissCalls).toHaveLength(2);
-      expect(dismissCalls[0]?.body).toEqual({ reason: 'duplicate' });
-      expect(dismissCalls[1]?.body).toEqual({ reason: 'duplicate' });
+      expect(dismissCalls).toHaveLength(1);
+      expect(dismissCalls[0]?.path).toBe('/api/me/personal/inbox/dismiss-batch');
+      expect(dismissCalls[0]?.body).toEqual({ ids: ['imp1-dup-1', 'imp1-dup-2'], reason: 'duplicate' });
     });
   });
 

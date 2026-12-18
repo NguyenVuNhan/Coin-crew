@@ -50,6 +50,8 @@ import {
   vnDate,
   type BatchConfirmInput,
   type BatchConfirmResult,
+  type BatchDismissInput,
+  type BatchDismissResult,
   type CalcEntry,
   type CaptureDraft,
   type CaptureMeta,
@@ -99,6 +101,8 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
 const DISMISSED_RETENTION_DAYS = 30;
 const MAX_BATCH_IDS = 15;
+const MAX_DISMISS_BATCH_IDS = 200;
+const DISMISS_STMT_BATCH_SIZE = 50;
 
 function vnTimeHHMM(d: Date): string {
   const vn = new Date(d.getTime() + VN_OFFSET_MS);
@@ -2609,6 +2613,131 @@ export function inboxRoutes(): Hono<AppBindings> {
     }
 
     return c.json({ item: null }, 200);
+  });
+
+  // Query cost: <= 10 (chunked reads + batched writes for up to 200 ids)
+  app.post('/me/personal/inbox/dismiss-batch', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const body = await parseJson<BatchDismissInput>(c);
+
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !Array.isArray(body.ids) ||
+      body.ids.length > MAX_DISMISS_BATCH_IDS ||
+      body.ids.some((id) => typeof id !== 'string' || id.trim().length === 0)
+    ) {
+      throw new ApiError(
+        'VALIDATION',
+        422,
+        `ids must be an array of at most ${MAX_DISMISS_BATCH_IDS} non-empty strings`,
+      );
+    }
+
+    // Only "skip duplicates" uses the batch. "Not a payment" teaches a template per item: it stays on the single route.
+    let reason: 'duplicate' | undefined;
+    if (body.reason !== undefined && body.reason !== null) {
+      if (body.reason !== 'duplicate') {
+        throw new ApiError('VALIDATION', 422, 'Invalid reason');
+      }
+      reason = body.reason;
+    }
+
+    if (body.ids.length === 0) {
+      const empty: BatchDismissResult = { dismissed: [], failed: [] };
+      return c.json(empty, 200);
+    }
+
+    const db = getDb(c.env);
+    const now = new Date().toISOString();
+    const uniqueIds = [...new Set(body.ids)];
+
+    const itemChunks = await Promise.all(
+      chunk(uniqueIds, 85).map((idsChunk) =>
+        db
+          .select()
+          .from(personalPlannedItems)
+          .where(
+            and(
+              eq(personalPlannedItems.userId, user.id),
+              inArray(personalPlannedItems.id, idsChunk),
+            ),
+          )
+          .all(),
+      ),
+    );
+
+    const itemsById = new Map<string, PlannedItemRow>();
+    for (const row of itemChunks.flat()) {
+      itemsById.set(row.id, row);
+    }
+
+    const dismissed: string[] = [];
+    const failed: string[] = [];
+    const seen = new Set<string>();
+    const stmts: BatchItem<'sqlite'>[] = [];
+
+    for (const id of body.ids) {
+      if (seen.has(id)) {
+        failed.push(id);
+        continue;
+      }
+      seen.add(id);
+
+      const item = itemsById.get(id);
+      if (!item || item.kind !== 'capture' || item.status !== 'waiting') {
+        failed.push(id);
+        continue;
+      }
+
+      const meta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
+
+      const nextMeta =
+        meta && reason ? JSON.stringify({ ...meta, dismissReason: reason }) : item.meta;
+
+      stmts.push(
+        db
+          .update(personalPlannedItems)
+          .set({
+            status: 'dismissed',
+            resolvedAt: now,
+            meta: nextMeta,
+          })
+          .where(
+            and(
+              eq(personalPlannedItems.id, item.id),
+              eq(personalPlannedItems.userId, user.id),
+              eq(personalPlannedItems.status, 'waiting'),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+      );
+      dismissed.push(item.id);
+    }
+
+    if (dismissed.length > 0) {
+      for (const idsChunk of chunk(dismissed, 85)) {
+        stmts.push(
+          db
+            .delete(personalCaptureRaw)
+            .where(
+              and(
+                inArray(personalCaptureRaw.itemId, idsChunk),
+                eq(personalCaptureRaw.userId, user.id),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+          db
+            .delete(personalCaptureFlags)
+            .where(inArray(personalCaptureFlags.itemId, idsChunk)) as unknown as BatchItem<'sqlite'>,
+        );
+      }
+
+      for (const batchChunk of chunk(stmts, DISMISS_STMT_BATCH_SIZE)) {
+        await db.batch(batchChunk as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+      }
+    }
+
+    const resBody: BatchDismissResult = { dismissed, failed };
+    return c.json(resBody, 200);
   });
 
   // Query cost: <= 5

@@ -1,13 +1,13 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { MyBankResponse, PayInfo } from '@cc/core';
 import { buildTransferNote, buildVietQrPayload, can, SETTLE_PURPOSE, equalBillShare, findBank, isFundPaid, isPlanningExpense, maskAccountNumber, snapResidual, toTransferNote } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import type { Db } from '@cc/api-db/client';
 import { getDb } from '@cc/api-db/client';
-import { bankDetails, participants } from '@cc/api-db/schema';
+import { activity, bankDetails, participants, trips } from '@cc/api-db/schema';
 import { getSessionUser, requireUser } from '@cc/api-auth/session';
 import { assertWritable, resolveActor, type TripRow } from '@cc/api-auth/actor';
 import { ensure } from '@cc/api-auth/guard';
@@ -65,6 +65,15 @@ function validateBankInput(body: unknown): ValidatedBankInput {
   };
 }
 
+const ACTIVITY_ROWS_PER_INSERT = 12; // 8 columns (<= 100 D1 bind params)
+const TRIP_IDS_PER_UPDATE = 90;
+
+function chunks<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
 async function saveMemberBank(
   db: Db,
   userId: string,
@@ -102,10 +111,12 @@ async function saveMemberBank(
       participantId: participants.id,
     })
     .from(participants)
+    .innerJoin(trips, eq(trips.id, participants.tripId))
     .where(
       and(
         eq(participants.userId, userId),
         eq(participants.status, 'active'),
+        isNull(trips.archivedAt),
       ),
     );
 
@@ -126,25 +137,33 @@ async function saveMemberBank(
     return;
   }
 
-  const first = tripsList[0]!;
-  await commitTripWrite(db, first.tripId, [updateReplaced, insertApproved], {
-    action: 'bank_submitted',
+  const activeTripIds = tripsList.map((t) => t.tripId);
+  const detailsJson = JSON.stringify({ member: true });
+  const activities = tripsList.map((item) => ({
+    id: newId(),
+    tripId: item.tripId,
+    actorParticipantId: item.participantId,
     actorUserId: userId,
-    actorParticipantId: first.participantId,
     actorDevice: deviceHash,
-    details: { member: true },
-  });
+    action: 'bank_submitted' as const,
+    detailsJson,
+    createdAt: now,
+  }));
 
-  for (let i = 1; i < tripsList.length; i++) {
-    const item = tripsList[i]!;
-    await commitTripWrite(db, item.tripId, [], {
-      action: 'bank_submitted',
-      actorUserId: userId,
-      actorParticipantId: item.participantId,
-      actorDevice: deviceHash,
-      details: { member: true },
-    });
+  const queries: BatchItem<'sqlite'>[] = [updateReplaced, insertApproved];
+  for (const ids of chunks(activeTripIds, TRIP_IDS_PER_UPDATE)) {
+    queries.push(
+      db
+        .update(trips)
+        .set({ version: sql`${trips.version} + 1` })
+        .where(inArray(trips.id, ids)),
+    );
   }
+  for (const rows of chunks(activities, ACTIVITY_ROWS_PER_INSERT)) {
+    queries.push(db.insert(activity).values(rows));
+  }
+
+  await db.batch(queries as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 }
 
 /** The guest whose bank details a member manages: an active person in this trip without an account. */

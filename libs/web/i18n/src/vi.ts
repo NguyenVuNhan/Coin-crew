@@ -2921,6 +2921,7 @@ export const vi: Record<MessageKey, string> = {
   'import.confirmFineBanner': '{count} khoản ổn · Xác nhận hết', // REVIEW
   'import.skipDuplicates': 'Bỏ qua {count} khoản trùng', // REVIEW
   'import.toastSkippedDuplicates': 'Đã bỏ qua {count} khoản trùng', // REVIEW
+  'import.toastSkippedDuplicatesFailed': 'Chưa bỏ qua được {failed} khoản trùng. Thử lại nhé.', // REVIEW
   'import.toastConflictReplaced': 'Đã dùng bản trong bảng tính', // REVIEW
   'import.transferLabel': 'Chuyển khoản', // REVIEW
   'import.transferBetweenWallets': 'chuyển giữa ví', // REVIEW
@@ -3275,6 +3276,8 @@ export const vi: Record<MessageKey, string> = {
   'alloc.confirmSkipAll': 'Bỏ qua {count} chuyển khoản', // REVIEW
   'alloc.confirmDoneToast': 'Đã xác nhận {count} chuyển khoản', // REVIEW
   'alloc.confirmSkippedToast': 'Đã bỏ qua {count} chuyển khoản', // REVIEW
+  'alloc.confirmPartialError': 'Đã xong {ok} khoản. {failed} chuyển khoản chưa được ghi, vẫn nằm trong danh sách bên dưới.', // REVIEW
+  'alloc.confirmFailedError': '{failed} chuyển khoản chưa được ghi. Thử lại nhé.', // REVIEW
 
   'category.food': 'Ăn uống',
   'category.food-dining': 'Ăn ngoài',

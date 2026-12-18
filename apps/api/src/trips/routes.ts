@@ -370,8 +370,102 @@ export function tripRoutes(): Hono<AppBindings> {
   // GET /trips/:id/version
   app.get('/trips/:id/version', async (c) => {
     const tripId = c.req.param('id');
-    const actor = await resolveActor(c, tripId);
-    return c.json({ version: actor.trip.version });
+    const db = getDb(c.env);
+    const token = c.req.header('X-Link-Token');
+
+    if (!token) {
+      const user = await getSessionUser(c);
+      if (user) {
+        const row = await db
+          .select({
+            preset: trips.preset,
+            organiserUserId: trips.organiserUserId,
+            version: trips.version,
+            participantId: participants.id,
+          })
+          .from(trips)
+          .leftJoin(
+            participants,
+            and(
+              eq(participants.tripId, trips.id),
+              eq(participants.userId, user.id),
+              eq(participants.status, 'active'),
+            ),
+          )
+          .where(eq(trips.id, tripId))
+          .get();
+
+        if (!row) {
+          throw new ApiError('NOT_FOUND', 404);
+        }
+        if (row.preset === 'direct' && user.id !== row.organiserUserId) {
+          throw new ApiError('FORBIDDEN', 403);
+        }
+        if (row.participantId) {
+          return c.json({ version: row.version });
+        }
+        throw new ApiError('FORBIDDEN', 403);
+      }
+
+      const trip = await db
+        .select({ id: trips.id })
+        .from(trips)
+        .where(eq(trips.id, tripId))
+        .get();
+      if (!trip) {
+        throw new ApiError('NOT_FOUND', 404);
+      }
+      throw new ApiError('FORBIDDEN', 403);
+    }
+
+    const trip = await db
+      .select({
+        preset: trips.preset,
+        organiserUserId: trips.organiserUserId,
+        groupToken: trips.groupToken,
+        viewToken: trips.viewToken,
+        version: trips.version,
+      })
+      .from(trips)
+      .where(eq(trips.id, tripId))
+      .get();
+
+    if (!trip) {
+      throw new ApiError('NOT_FOUND', 404);
+    }
+
+    const tokenMatches = token === trip.groupToken || token === trip.viewToken;
+    if (trip.preset !== 'direct' && tokenMatches) {
+      return c.json({ version: trip.version });
+    }
+
+    const user = await getSessionUser(c);
+    if (trip.preset === 'direct' && (!user || user.id !== trip.organiserUserId)) {
+      throw new ApiError('FORBIDDEN', 403);
+    }
+
+    if (tokenMatches) {
+      return c.json({ version: trip.version });
+    }
+
+    if (user) {
+      const member = await db
+        .select({ id: participants.id })
+        .from(participants)
+        .where(
+          and(
+            eq(participants.tripId, tripId),
+            eq(participants.userId, user.id),
+            eq(participants.status, 'active'),
+          ),
+        )
+        .get();
+      if (member) {
+        return c.json({ version: trip.version });
+      }
+    }
+
+    throw new ApiError('LINK_DEAD', 410, 'This link no longer works. Ask the organiser for a new one.');
   });
 
   // GET /trips/:id/activity

@@ -84,13 +84,30 @@ export function useTripView(
 
   const view = viewQuery.data;
   const isViewLoaded = view !== undefined;
-  const isPollingEnabled = isViewLoaded && isDocumentVisible && !stopped;
+  const isPollingEnabled = pollMs > 0 && isViewLoaded && isDocumentVisible && !stopped;
+  const pollKey = isPollingEnabled ? `${tripId}:${pollMs}` : null;
+  const [readyPollKey, setReadyPollKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (pollKey === null) {
+      setReadyPollKey(null);
+      return;
+    }
+    const id = setTimeout(() => {
+      setReadyPollKey(pollKey);
+    }, pollMs);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [pollKey, pollMs]);
+
+  const isVersionPollActive = pollKey !== null && readyPollKey === pollKey;
 
   const versionQuery = useQuery({
     queryKey: ['trip', tripId, 'version'],
     queryFn: () => apiFetch<{ version: number }>(`/api/trips/${tripId}/version`, { tripId }),
-    enabled: isPollingEnabled,
-    refetchInterval: isPollingEnabled ? pollMs : false,
+    enabled: isVersionPollActive,
+    refetchInterval: isVersionPollActive ? pollMs : false,
   });
 
   const currentVersion = view?.trip.version;
@@ -131,6 +148,7 @@ export function useMe(opts?: { enabled?: boolean }) {
     enabled: opts?.enabled ?? true,
     queryKey: ['me'],
     queryFn: () => apiFetch<MeResponse>('/api/me'),
+    staleTime: 60_000,
     select: (d) => {
       const p = d as Partial<MeResponse>;
       return {

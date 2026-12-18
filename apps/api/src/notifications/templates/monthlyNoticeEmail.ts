@@ -1,4 +1,12 @@
+import { formatMoneyCode, isCurrencyCode } from '@cc/core';
 import { escapeHtml, formatVnd, renderBaseHtmlLayout } from './base';
+
+export interface MonthlyNoticeCurrencySpend {
+  currency: string;
+  totalGroupSpend: number;
+  userSpend: number;
+  userShare?: number;
+}
 
 export interface MonthlyNoticeGroup {
   tripName: string;
@@ -7,6 +15,33 @@ export interface MonthlyNoticeGroup {
   userSpend: number;
   userShare?: number;
   closingBalance: number;
+  currency?: string;
+  spendByCurrency?: MonthlyNoticeCurrencySpend[];
+}
+
+function formatCurrencyAmount(amount: number, currency?: string): string {
+  if (!currency || currency === 'VND') return formatVnd(amount);
+  if (isCurrencyCode(currency)) return formatMoneyCode(amount, currency);
+  return `${amount} ${currency}`;
+}
+
+function formatSpendAcrossCurrencies(
+  entries: MonthlyNoticeCurrencySpend[],
+  pick: (entry: MonthlyNoticeCurrencySpend) => number,
+  fallbackCurrency?: string,
+): string {
+  if (entries.length === 0) {
+    return formatCurrencyAmount(0, fallbackCurrency);
+  }
+  if (entries.length === 1) {
+    const only = entries[0]!;
+    return formatCurrencyAmount(pick(only), only.currency);
+  }
+  const nonZero = entries.filter((e) => pick(e) !== 0);
+  if (nonZero.length === 0) {
+    return formatCurrencyAmount(0, fallbackCurrency ?? entries[0]!.currency);
+  }
+  return nonZero.map((e) => formatCurrencyAmount(pick(e), e.currency)).join(' + ');
 }
 
 export interface MonthlyNoticeEmailOptions {
@@ -50,10 +85,21 @@ export function renderMonthlyNoticeEmail(options: MonthlyNoticeEmailOptions): {
   const groupsHtml = groups
     .map((g) => {
       const groupUrl = `${appOrigin}/j/${g.groupToken}`;
-      const totalSpendFormatted = formatVnd(g.totalGroupSpend);
-      const userSpendFormatted = formatVnd(g.userSpend);
-      const userShareFormatted =
-        g.userShare !== undefined ? formatVnd(g.userShare) : null;
+      const hasBreakdown = g.spendByCurrency && g.spendByCurrency.length > 0;
+      const totalSpendFormatted = hasBreakdown
+        ? formatSpendAcrossCurrencies(g.spendByCurrency!, (e) => e.totalGroupSpend, g.currency)
+        : formatCurrencyAmount(g.totalGroupSpend, g.currency);
+      const userSpendFormatted = hasBreakdown
+        ? formatSpendAcrossCurrencies(g.spendByCurrency!, (e) => e.userSpend, g.currency)
+        : formatCurrencyAmount(g.userSpend, g.currency);
+      const hasUserShare = hasBreakdown
+        ? g.spendByCurrency!.some((e) => e.userShare !== undefined)
+        : g.userShare !== undefined;
+      const userShareFormatted = hasUserShare
+        ? hasBreakdown
+          ? formatSpendAcrossCurrencies(g.spendByCurrency!, (e) => e.userShare ?? 0, g.currency)
+          : formatCurrencyAmount(g.userShare!, g.currency)
+        : null;
 
       let balanceLabel: string;
       let balanceFormatted: string;
@@ -61,15 +107,16 @@ export function renderMonthlyNoticeEmail(options: MonthlyNoticeEmailOptions): {
 
       if (g.closingBalance < 0) {
         balanceLabel = isVi ? 'Còn nợ:' : 'Amount owed:';
-        balanceFormatted = formatVnd(Math.abs(g.closingBalance));
+        balanceFormatted = formatCurrencyAmount(Math.abs(g.closingBalance), g.currency);
         balanceColor = '#dc2626';
       } else if (g.closingBalance > 0) {
         balanceLabel = isVi ? 'Được nhận lại:' : 'To receive:';
-        balanceFormatted = formatVnd(g.closingBalance);
+        balanceFormatted = formatCurrencyAmount(g.closingBalance, g.currency);
         balanceColor = '#16a34a';
       } else {
         balanceLabel = isVi ? 'Trạng thái:' : 'Status:';
-        balanceFormatted = isVi ? 'Đã quyết toán (0₫)' : 'Settled (0₫)';
+        const zeroFormatted = formatCurrencyAmount(0, g.currency);
+        balanceFormatted = isVi ? `Đã quyết toán (${zeroFormatted})` : `Settled (${zeroFormatted})`;
         balanceColor = '#64748b';
       }
 
@@ -150,18 +197,34 @@ export function renderMonthlyNoticeEmail(options: MonthlyNoticeEmailOptions): {
 
   for (const g of groups) {
     const groupUrl = `${appOrigin}/j/${g.groupToken}`;
+    const hasBreakdown = g.spendByCurrency && g.spendByCurrency.length > 0;
+    const totalSpendFormatted = hasBreakdown
+      ? formatSpendAcrossCurrencies(g.spendByCurrency!, (e) => e.totalGroupSpend, g.currency)
+      : formatCurrencyAmount(g.totalGroupSpend, g.currency);
+    const userSpendFormatted = hasBreakdown
+      ? formatSpendAcrossCurrencies(g.spendByCurrency!, (e) => e.userSpend, g.currency)
+      : formatCurrencyAmount(g.userSpend, g.currency);
+    const hasUserShare = hasBreakdown
+      ? g.spendByCurrency!.some((e) => e.userShare !== undefined)
+      : g.userShare !== undefined;
+    const userShareFormatted = hasUserShare
+      ? hasBreakdown
+        ? formatSpendAcrossCurrencies(g.spendByCurrency!, (e) => e.userShare ?? 0, g.currency)
+        : formatCurrencyAmount(g.userShare!, g.currency)
+      : null;
+
     textLines.push(`--- ${g.tripName} ---`);
-    textLines.push(`${isVi ? 'Tổng chi tiêu nhóm' : 'Total club spend'}: ${formatVnd(g.totalGroupSpend)}`);
-    textLines.push(`${isVi ? 'Bạn đã chi' : 'You paid'}: ${formatVnd(g.userSpend)}`);
-    if (g.userShare !== undefined) {
-      textLines.push(`${isVi ? 'Phần của bạn' : 'Your share'}: ${formatVnd(g.userShare)}`);
+    textLines.push(`${isVi ? 'Tổng chi tiêu nhóm' : 'Total club spend'}: ${totalSpendFormatted}`);
+    textLines.push(`${isVi ? 'Bạn đã chi' : 'You paid'}: ${userSpendFormatted}`);
+    if (userShareFormatted !== null) {
+      textLines.push(`${isVi ? 'Phần của bạn' : 'Your share'}: ${userShareFormatted}`);
     }
     const balanceStr =
       g.closingBalance < 0
-        ? `${isVi ? 'Còn nợ' : 'Amount owed'}: ${formatVnd(Math.abs(g.closingBalance))}`
+        ? `${isVi ? 'Còn nợ' : 'Amount owed'}: ${formatCurrencyAmount(Math.abs(g.closingBalance), g.currency)}`
         : g.closingBalance > 0
-        ? `${isVi ? 'Được nhận lại' : 'To receive'}: ${formatVnd(g.closingBalance)}`
-        : `${isVi ? 'Đã quyết toán' : 'Settled'}: 0₫`;
+        ? `${isVi ? 'Được nhận lại' : 'To receive'}: ${formatCurrencyAmount(g.closingBalance, g.currency)}`
+        : `${isVi ? 'Đã quyết toán' : 'Settled'}: ${formatCurrencyAmount(0, g.currency)}`;
     textLines.push(`${isVi ? 'Số dư cuối tháng' : 'Closing balance'}: ${balanceStr}`);
     textLines.push(`Link: ${groupUrl}`);
     textLines.push('');

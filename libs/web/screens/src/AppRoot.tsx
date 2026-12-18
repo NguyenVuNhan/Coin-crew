@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { DEFAULT_THEME, type MeResponse } from '@cc/core';
+import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { applyTheme, readCachedTheme } from '@cc/web-ui/lib/theme';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App';
@@ -37,7 +38,10 @@ async function zaloBoot(platform: PlatformBridge): Promise<void> {
     if (sessionStore.token() !== null) {
       try {
         const me = await apiFetch<Partial<MeResponse> | undefined>('/api/me');
-        if (me?.user) return;
+        if (me?.user) {
+          queryClient.setQueryData(['me'], me);
+          return;
+        }
         // The API answers a stale bearer with 200 and no user, not 401: treat it the same.
         await sessionStore.setToken(null);
       } catch (err) {
@@ -53,7 +57,7 @@ async function zaloBoot(platform: PlatformBridge): Promise<void> {
   }
 }
 
-const queryClient = new QueryClient({
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // A 4xx (no access, not found…) answers the same the second time.
@@ -68,24 +72,49 @@ const queryClient = new QueryClient({
 export function AppRoot({
   platform = browserPlatform,
   basename,
+  boot,
 }: {
   platform?: PlatformBridge;
   basename?: string;
+  boot?: Promise<void>;
 } = {}) {
+  const [bootReady, setBootReady] = useState(!boot);
+  useEffect(() => {
+    if (!boot) {
+      setBootReady(true);
+      return;
+    }
+    let cancelled = false;
+    setBootReady(false);
+    void boot.finally(() => {
+      if (!cancelled) setBootReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [boot]);
+
   const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter> | null>(null);
   useEffect(() => {
+    if (!bootReady) return;
     const instance = createBrowserRouter([{
       path: '*',
       element: <NavHistoryProvider><App /></NavHistoryProvider>,
     }], { basename });
     setRouter(instance);
     return () => instance.dispose();
-  }, [basename]);
+  }, [basename, bootReady]);
 
   return (
     <PlatformProvider platform={platform}>
       <QueryClientProvider client={queryClient}>
-        {router && <RouterProvider router={router} />}
+        {bootReady
+          ? router && <RouterProvider router={router} />
+          : (
+            <div className="mx-auto max-w-[480px] p-4" data-testid="app-boot-skeleton">
+              <SkeletonList rows={4} />
+            </div>
+          )}
       </QueryClientProvider>
     </PlatformProvider>
   );

@@ -32,10 +32,15 @@ export function PushAskSheet({ open, onClose }: { open: boolean; onClose: () => 
   const me = useMe();
   const signedIn = me.isSuccess && !!me.data.user;
   const pushState = usePushState();
-  const keyQuery = usePushKey();
+  const canFetchPush =
+    open &&
+    platform.kind === 'web' &&
+    pushState !== 'hidden' &&
+    pushState !== 'unsupported';
+  const keyQuery = usePushKey({ enabled: canFetchPush });
   const hasServerKey = typeof keyQuery.data === 'string';
   const deviceQuery = usePushDevice(
-    platform.kind === 'web' && signedIn && pushState === 'granted' && hasServerKey,
+    canFetchPush && signedIn && pushState === 'granted' && hasServerKey,
   );
   const enableMutation = useEnablePush();
   const { reset: resetEnableMutation } = enableMutation;

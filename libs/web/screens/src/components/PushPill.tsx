@@ -16,28 +16,30 @@ export function PushPill(): JSX.Element | null {
   const signedIn = me.isSuccess && !!me.data.user;
   const { pill: installPillVisible } = useInstallVisibility();
   const pushState = usePushState();
-  const keyQuery = usePushKey();
-  const hasServerKey = typeof keyQuery.data === 'string';
   const isWeb = platform.kind === 'web';
-  const deviceQuery = usePushDevice(
-    isWeb && signedIn && pushState === 'granted' && hasServerKey,
-  );
   const [dismissed, setDismissed] = useState(() => pushStore.isDismissed());
   const [open, setOpen] = useState(false);
+
+  const canShowPill =
+    isWeb &&
+    signedIn &&
+    (pushState === 'not-asked' || pushState === 'granted') &&
+    !dismissed &&
+    !pushStore.isDismissed() &&
+    installStore.visits() >= 2 &&
+    !installPillVisible;
+
+  const keyQuery = usePushKey({ enabled: canShowPill });
+  const hasServerKey = typeof keyQuery.data === 'string';
+  const deviceQuery = usePushDevice(
+    canShowPill && pushState === 'granted' && hasServerKey,
+  );
 
   const needsEnable =
     pushState === 'not-asked' ||
     (pushState === 'granted' && deviceQuery.isSuccess && deviceQuery.data === null);
 
-  const pill =
-    isWeb &&
-    signedIn &&
-    needsEnable &&
-    hasServerKey &&
-    !dismissed &&
-    !pushStore.isDismissed() &&
-    installStore.visits() >= 2 &&
-    !installPillVisible;
+  const pill = canShowPill && needsEnable && hasServerKey;
 
   return (
     <>

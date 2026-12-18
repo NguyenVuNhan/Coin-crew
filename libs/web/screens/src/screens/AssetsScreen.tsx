@@ -2,7 +2,6 @@ import { useMemo, useState, type JSX } from 'react';
 import { assetStepText, assetUnitText, type AssetView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { useLedger } from '@cc/web-data-access/people';
 import {
   useAssets,
   useDeleteAsset,
@@ -26,7 +25,6 @@ import { Screen } from '../components/Screen';
 
 export function AssetsScreen(): JSX.Element {
   const t = useT();
-  const { ledger } = useLedger();
   const assetsQuery = useAssets();
   const updateAsset = useUpdateAsset();
   const deleteAsset = useDeleteAsset();
@@ -237,7 +235,7 @@ export function AssetsScreen(): JSX.Element {
     <Screen
       title={t('assets.title')}
       back="/trips"
-      nav={ledger ? { section: 'home', addHref: `/t/${ledger.tripId}/expenses/new` } : undefined}
+      nav={{ section: 'home', addHref: '/entries/new?type=expense' }}
     >
       <div className="fsl-assets flex flex-col gap-4 py-4">
         {assetsQuery.isPending ? (

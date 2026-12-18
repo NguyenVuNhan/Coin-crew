@@ -22,14 +22,14 @@ const root = document.documentElement;
 root.style.setProperty('--zmp-safe-top', 'var(--zaui-safe-area-inset-top, env(safe-area-inset-top, 0px))');
 root.style.setProperty('--zmp-capsule-width', '88px');
 
-void bootApp(platform).then(() => {
-  // Zalo's runtime mounts the app into #app; a local `vite dev` uses index.html's #root.
-  const el = document.getElementById('app') ?? document.getElementById('root');
-  if (el) {
-    createRoot(el).render(
-      <StrictMode>
-        <AppRoot platform={platform} basename={zmpBasename(window.location.pathname)} />
-      </StrictMode>,
-    );
-  }
-});
+const boot = bootApp(platform);
+
+// Zalo's runtime mounts the app into #app; a local `vite dev` uses index.html's #root.
+const el = document.getElementById('app') ?? document.getElementById('root');
+if (el) {
+  createRoot(el).render(
+    <StrictMode>
+      <AppRoot platform={platform} basename={zmpBasename(window.location.pathname)} boot={boot} />
+    </StrictMode>,
+  );
+}

@@ -28,7 +28,7 @@ export function ViewOnlyTrip({ view, selection = null }: { view: TripView; selec
   const { detail, open } = useDetailsSelection(view.trip.id, selection);
 
   const user = useMe().data?.user;
-  const { ledger } = useLedger();
+  const { ledger } = useLedger({ enabled: Boolean(user) });
   const addHref = ledger ? `/t/${ledger.tripId}/expenses/new` : '/trips';
   const nav = user ? { section: 'groups' as const, addHref } : undefined;
 

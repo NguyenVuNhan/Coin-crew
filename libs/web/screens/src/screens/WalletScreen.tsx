@@ -13,7 +13,6 @@ import {
 import { currentMonthLocal } from '@cc/web-util/localDate';
 import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
 import {
   useAssets,
   useCategories,
@@ -63,7 +62,6 @@ export function WalletScreen(): JSX.Element {
   const navigate = useNavigate();
   const meQuery = useMe();
   const user = meQuery.data?.user;
-  const { ledger } = useLedger();
 
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
@@ -188,11 +186,7 @@ export function WalletScreen(): JSX.Element {
           </button>
         ) : undefined
       }
-      nav={
-        ledger
-          ? { section: 'home', addHref: `/t/${ledger.tripId}/expenses/new` }
-          : undefined
-      }
+      nav={{ section: 'home', addHref: '/entries/new?type=expense' }}
     >
       <div className="fsl-wallet flex flex-col gap-4 py-4">
         {walletsQuery.isPending ? (

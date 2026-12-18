@@ -63,51 +63,7 @@ export async function resolveActor(c: Context<AppBindings>, tripId: string): Pro
 
   if (token) {
     if (token === trip.groupToken) {
-      let participantId: string | null = null;
-      let participantPending = false;
-
-      // A Zalo guest's first visit lands on the slot the owner tied to that Zalo account.
-      await claimZaloSlot(db, deviceHash, tripId);
-
-      const dp = await db
-        .select()
-        .from(deviceParticipants)
-        .where(
-          and(
-            eq(deviceParticipants.deviceHash, deviceHash),
-            eq(deviceParticipants.tripId, tripId),
-          ),
-        )
-        .get();
-
-      if (dp) {
-        let current = await db
-          .select()
-          .from(participants)
-          .where(eq(participants.id, dp.participantId))
-          .get();
-
-        let hops = 0;
-        while (current && current.status === 'merged' && current.mergedInto && hops < 10) {
-          hops++;
-          const next = await db
-            .select()
-            .from(participants)
-            .where(eq(participants.id, current.mergedInto))
-            .get();
-          if (!next) {
-            break;
-          }
-          current = next;
-        }
-
-        // A name that now belongs to an account acts only for that account: a guest pick made before
-        // someone claimed (or was merged into) the name no longer speaks for them, so the device picks again.
-        if (current && (current.userId === null || current.userId === user?.id)) {
-          participantId = current.id;
-          participantPending = current.status === 'pending';
-        }
-      }
+      const { participantId, participantPending } = await resolveGuestSlot(db, deviceHash, tripId, user?.id ?? null);
 
       return {
         kind: 'guest',
@@ -142,4 +98,59 @@ export function assertWritable(trip: TripRow): void {
   if (trip.archivedAt) {
     throw new ApiError('TRIP_ARCHIVED', 409, 'This trip is archived.');
   }
+}
+
+/** The name a guest device picked in a group (following merges), or none when it must pick again. */
+export async function resolveGuestSlot(
+  db: ReturnType<typeof getDb>,
+  deviceHash: string,
+  tripId: string,
+  userId: string | null,
+): Promise<{ participantId: string | null; participantPending: boolean }> {
+  let participantId: string | null = null;
+  let participantPending = false;
+
+  // A Zalo guest's first visit lands on the slot the owner tied to that Zalo account.
+  await claimZaloSlot(db, deviceHash, tripId);
+
+  const dp = await db
+    .select()
+    .from(deviceParticipants)
+    .where(
+      and(
+        eq(deviceParticipants.deviceHash, deviceHash),
+        eq(deviceParticipants.tripId, tripId),
+      ),
+    )
+    .get();
+
+  if (dp) {
+    let current = await db
+      .select()
+      .from(participants)
+      .where(eq(participants.id, dp.participantId))
+      .get();
+
+    let hops = 0;
+    while (current && current.status === 'merged' && current.mergedInto && hops < 10) {
+      hops++;
+      const next = await db
+        .select()
+        .from(participants)
+        .where(eq(participants.id, current.mergedInto))
+        .get();
+      if (!next) {
+        break;
+      }
+      current = next;
+    }
+
+    // A name that now belongs to an account acts only for that account: a guest pick made before
+    // someone claimed (or was merged into) the name no longer speaks for them, so the device picks again.
+    if (current && (current.userId === null || current.userId === userId)) {
+      participantId = current.id;
+      participantPending = current.status === 'pending';
+    }
+  }
+  return { participantId, participantPending };
 }

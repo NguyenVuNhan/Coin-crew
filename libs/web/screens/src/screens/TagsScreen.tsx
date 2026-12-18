@@ -2,7 +2,6 @@ import { useMemo, useState, type JSX } from 'react';
 import type { TagView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { useLedger } from '@cc/web-data-access/people';
 import { useDeleteTag, useRenameTag, useTags } from '@cc/web-data-access/personalMoney';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';
 import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
@@ -18,7 +17,6 @@ import { Screen } from '../components/Screen';
 
 export function TagsScreen(): JSX.Element {
   const t = useT();
-  const { ledger } = useLedger();
   const tagsQuery = useTags();
   const renameTag = useRenameTag();
   const deleteTag = useDeleteTag();
@@ -67,7 +65,7 @@ export function TagsScreen(): JSX.Element {
     <Screen
       title={t('tags.title')}
       back="/trips"
-      nav={ledger ? { section: 'home', addHref: `/t/${ledger.tripId}/expenses/new` } : undefined}
+      nav={{ section: 'home', addHref: '/entries/new?type=expense' }}
     >
       <div className="fsl-tags flex flex-col gap-4 py-4">
         {tagsQuery.isPending ? (

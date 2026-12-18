@@ -6,8 +6,12 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type {
+  AllocConfirmBatchInput,
+  AllocConfirmBatchResult,
   BatchConfirmInput,
   BatchConfirmResult,
+  BatchDismissInput,
+  BatchDismissResult,
   DupCandidate,
   InboxItemView,
   InboxResponse,
@@ -39,6 +43,9 @@ export const PERSONAL_INBOX_DISMISSED_MATCH_KEY = [
 export { PERSONAL_PLANNED_KEY } from './personalMoney';
 
 const MAX_BATCH_IDS = 15;
+const MAX_DISMISS_BATCH_IDS = 200;
+const MAX_ALLOC_CONFIRM_CHUNK = 10;
+const MAX_ALLOC_BATCH_IDS = 50;
 
 export type DismissInboxReason = 'not_payment' | 'duplicate';
 
@@ -135,6 +142,90 @@ export function useConfirmBatch() {
   });
 }
 
+export function useDismissInboxBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation<BatchDismissResult, ApiClientError, BatchDismissInput>({
+    mutationFn: async ({ ids, reason }) => {
+      if (ids.length === 0) return { dismissed: [], failed: [] };
+      const dismissed: string[] = [];
+      const failed: string[] = [];
+      for (let i = 0; i < ids.length; i += MAX_DISMISS_BATCH_IDS) {
+        const chunk = ids.slice(i, i + MAX_DISMISS_BATCH_IDS);
+        const res = await apiSend<BatchDismissResult>(
+          '/api/me/personal/inbox/dismiss-batch',
+          'POST',
+          reason ? { ids: chunk, reason } : { ids: chunk },
+        );
+        dismissed.push(...res.dismissed);
+        failed.push(...res.failed);
+      }
+      return { dismissed, failed };
+    },
+    onSuccess: async () => {
+      await invalidateInbox(queryClient);
+    },
+  });
+}
+
+export function useAllocConfirmBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation<AllocConfirmBatchResult, ApiClientError, AllocConfirmBatchInput>({
+    mutationFn: async ({ confirmIds, skipIds }) => {
+      if (confirmIds.length === 0 && skipIds.length === 0) {
+        return { confirmed: [], skipped: [], failed: [] };
+      }
+
+      const requests: AllocConfirmBatchInput[] = [];
+      if (
+        confirmIds.length <= MAX_ALLOC_CONFIRM_CHUNK &&
+        confirmIds.length + skipIds.length <= MAX_ALLOC_BATCH_IDS
+      ) {
+        requests.push({ confirmIds, skipIds });
+      } else {
+        for (let i = 0; i < confirmIds.length; i += MAX_ALLOC_CONFIRM_CHUNK) {
+          requests.push({
+            confirmIds: confirmIds.slice(i, i + MAX_ALLOC_CONFIRM_CHUNK),
+            skipIds: [],
+          });
+        }
+        for (let i = 0; i < skipIds.length; i += MAX_ALLOC_BATCH_IDS) {
+          requests.push({
+            confirmIds: [],
+            skipIds: skipIds.slice(i, i + MAX_ALLOC_BATCH_IDS),
+          });
+        }
+      }
+
+      const confirmed: string[] = [];
+      const skipped: string[] = [];
+      const failed: string[] = [];
+      for (const payload of requests) {
+        const res = await apiSend<AllocConfirmBatchResult>(
+          '/api/me/personal/allocation/confirm-batch',
+          'POST',
+          payload,
+        );
+        confirmed.push(...res.confirmed);
+        skipped.push(...res.skipped);
+        failed.push(...res.failed);
+      }
+      return { confirmed, skipped, failed };
+    },
+    onSuccess: async (data) => {
+      if (data.confirmed.length > 0) {
+        await invalidateInboxWithMoney(queryClient);
+      } else {
+        await Promise.all([
+          invalidateInbox(queryClient),
+          queryClient.invalidateQueries({ queryKey: PERSONAL_RECURRING_KEY }),
+        ]);
+      }
+    },
+  });
+}
+
 export function useDismissInboxItem() {
   const queryClient = useQueryClient();
 
@@ -145,11 +236,8 @@ export function useDismissInboxItem() {
         'POST',
         reason ? { reason } : {},
       ),
-    onSuccess: async (_data, vars) => {
+    onSuccess: async () => {
       await invalidateInbox(queryClient);
-      if (vars.reason === 'not_payment') {
-        await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_LEARNED_KEY });
-      }
     },
   });
 }
