@@ -43,21 +43,13 @@ export async function getSessionUser(c: Context<AppBindings>): Promise<UserRow |
   const idHash = await sha256Hex(sid);
   const db = getDb(c.env);
   const now = nowIso();
-  const session = await db
-    .select()
+  const row = await db
+    .select({ user: users })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.idHash, idHash), gt(sessions.expiresAt, now)))
     .get();
-  if (!session) {
-    c.set('user', null);
-    return null;
-  }
-  const user = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, session.userId))
-    .get();
-  const result = user ?? null;
+  const result = row?.user ?? null;
   c.set('user', result);
   return result;
 }

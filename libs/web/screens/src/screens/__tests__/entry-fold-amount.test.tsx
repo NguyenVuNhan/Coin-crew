@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -336,6 +336,9 @@ describe('EntryPage — amount folding on phones (Task 2)', () => {
 
     await user.click(screen.getByTestId('entry-fold-amount'));
     await screen.findByTestId('amount-keypad');
+    // The dock listens for outside clicks from the next tick on (the opening tap is still bubbling): a person's
+    // next tap always comes later than that, so let the tick pass before clicking outside.
+    await act(() => new Promise((r) => setTimeout(r, 0)));
 
     await user.click(document.querySelector('main') as HTMLElement);
 

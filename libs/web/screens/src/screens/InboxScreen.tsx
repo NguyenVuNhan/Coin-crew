@@ -21,6 +21,7 @@ import {
 import {
   PERSONAL_INBOX_KEY,
   useConfirmBatch,
+  useDismissInboxBatch,
   useDismissInboxItem,
   useInbox,
   useRestoreInboxItem,
@@ -31,7 +32,7 @@ import { ActionSheet } from '@cc/web-ui/components/ActionSheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Icon } from '@cc/web-ui/components/icons';
-import { InlineError } from '@cc/web-ui/components/InlineError';
+import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Screen } from '../components/Screen';
@@ -99,6 +100,7 @@ export function InboxScreen(): JSX.Element {
   const assetsQuery = useAssets();
 
   const confirmBatch = useConfirmBatch();
+  const dismissBatch = useDismissInboxBatch();
   const confirmPlanned = useConfirmPlanned();
   const skipPlanned = useSkipPlanned();
   const dismissItem = useDismissInboxItem();
@@ -416,15 +418,20 @@ export function InboxScreen(): JSX.Element {
     if (duplicateIds.length === 0) return;
     setActionError(null);
     setSkippingImportId(groupId);
-    let skipped = 0;
     try {
-      for (const id of duplicateIds) {
-        await dismissItem.mutateAsync({ id, reason: 'duplicate' });
-        skipped += 1;
-        setResolvedIds((prev) => new Set(prev).add(id));
+      const res = await dismissBatch.mutateAsync({ ids: duplicateIds, reason: 'duplicate' });
+      if (res.dismissed.length > 0) {
+        setResolvedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of res.dismissed) next.add(id);
+          return next;
+        });
+        setToast(t('import.toastSkippedDuplicates', { count: res.dismissed.length }));
       }
-      if (skipped > 0) {
-        setToast(t('import.toastSkippedDuplicates', { count: skipped }));
+      if (res.failed.length > 0) {
+        setActionError(
+          ownError(t('import.toastSkippedDuplicatesFailed', { failed: res.failed.length })),
+        );
       }
     } catch (err) {
       setActionError(err);
@@ -740,7 +747,7 @@ export function InboxScreen(): JSX.Element {
             duplicateIds={duplicateIds}
             confirming={confirmingImportId === group.id}
             skipping={skippingImportId === group.id}
-            disabled={confirmBatch.isPending || dismissItem.isPending}
+            disabled={confirmBatch.isPending || dismissItem.isPending || dismissBatch.isPending}
             onConfirmFine={(ids) => void handleConfirmImportFine(group.id, ids)}
             onSkipDuplicates={(ids) => void handleSkipImportDuplicates(group.id, ids)}
             onUndo={(id) => setUndoImportId(id)}

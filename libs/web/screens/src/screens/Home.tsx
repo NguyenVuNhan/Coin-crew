@@ -49,8 +49,8 @@ export function Home({
   const meQuery = useMe();
   const user = meQuery.data?.user;
 
-  const { ledger, isLoading: ledgerLoading } = useLedger();
-  const { view: ledgerView, isLoading: ledgerViewLoading } = useTripView(ledger?.tripId ?? '', 0);
+  const { ledger, isLoading: ledgerLoading } = useLedger({ enabled: !book });
+  const { view: ledgerView, isLoading: ledgerViewLoading } = useTripView(book ? '' : (ledger?.tripId ?? ''), 0);
 
   const [activeTab, setActiveTab] = useEntryState<'expenses' | 'payments'>('tab', 'expenses');
   // From 1024px the open transaction lives in the search params (`/trips?expense=<id>`), so Activity, an edit's
@@ -91,7 +91,10 @@ export function Home({
   }, [meQuery.isSuccess, user, navigate]);
 
   // Phones show details as a page of their own.
-  const phoneDetail = !wide && fromSearch && ledger ? ledgerDetailsPath(ledger.tripId, fromSearch.kind, fromSearch.id) : null;
+  const phoneDetail =
+    !book && !wide && fromSearch && ledger
+      ? ledgerDetailsPath(ledger.tripId, fromSearch.kind, fromSearch.id)
+      : null;
   useEffect(() => {
     if (phoneDetail) navigate(phoneDetail, { replace: true });
   }, [phoneDetail, navigate]);
@@ -104,9 +107,11 @@ export function Home({
   const handleOpenPayment = handleOpen('payment');
   const handleOpenIncome = handleOpen('income');
 
-  const navProps = ledger
-    ? { section: 'home' as const, addHref: `/t/${ledger.tripId}/expenses/new` }
-    : undefined;
+  const navProps = book
+    ? { section: 'home' as const, addHref: '/entries/new?type=expense' }
+    : ledger
+      ? { section: 'home' as const, addHref: `/t/${ledger.tripId}/expenses/new` }
+      : undefined;
 
   const groupLists = book ? null : (
     ledgerLoading || ledgerViewLoading ? (

@@ -254,24 +254,13 @@ function baseHandlers(extra: Record<string, unknown> = {}) {
 }
 
 describe('AllocConfirmScreen', () => {
-  it('renders summary bullets and rows, and unchecking one then submitting confirms 2 and skips 1 sequentially', async () => {
+  it('renders summary bullets and rows, and unchecking one then submitting confirms 2 and skips 1 in one request', async () => {
     const user = userEvent.setup();
-    const callOrder: string[] = [];
 
-    mockApi(
+    const api = mockApi(
       baseHandlers({
-        'POST /api/me/personal/planned/pi-tr-1/confirm': () => {
-          callOrder.push('confirm:pi-tr-1');
-          return Response.json({ ok: true, transactionId: 'tx-1' });
-        },
-        'POST /api/me/personal/planned/pi-tr-2/confirm': () => {
-          callOrder.push('confirm:pi-tr-2');
-          return Response.json({ ok: true, transactionId: 'tx-2' });
-        },
-        'POST /api/me/personal/planned/pi-tr-3/skip': () => {
-          callOrder.push('skip:pi-tr-3');
-          return Response.json({ ok: true });
-        },
+        'POST /api/me/personal/allocation/confirm-batch': () =>
+          Response.json({ confirmed: ['pi-tr-1', 'pi-tr-2'], skipped: ['pi-tr-3'], failed: [] }),
       }),
     );
 
@@ -295,7 +284,9 @@ describe('AllocConfirmScreen', () => {
     await user.click(submitBtn);
 
     await waitFor(() => {
-      expect(callOrder).toEqual(['confirm:pi-tr-1', 'confirm:pi-tr-2', 'skip:pi-tr-3']);
+      const batch = api.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/allocation/confirm-batch'));
+      expect(batch).toHaveLength(1);
+      expect(batch[0]?.body).toEqual({ confirmIds: ['pi-tr-1', 'pi-tr-2'], skipIds: ['pi-tr-3'] });
     });
 
     await waitFor(() => {
@@ -303,40 +294,34 @@ describe('AllocConfirmScreen', () => {
     });
   });
 
-  it('stops on a failing confirm, shows InlineError, and refetches so done items vanish', async () => {
+  it('reports a failing confirm with InlineError and refetches so done items vanish', async () => {
     const user = userEvent.setup();
     let remaining: PlannedItemView[] = [...threeTransfers];
-    const skipSpy = vi.fn(() => Response.json({ ok: true }));
 
     mockApi(
       baseHandlers({
         'GET /api/me/personal/planned': () => Response.json({ items: remaining }),
-        'POST /api/me/personal/planned/pi-tr-1/confirm': () => {
-          remaining = remaining.filter((i) => i.id !== 'pi-tr-1');
-          return Response.json({ ok: true, transactionId: 'tx-1' });
+        'POST /api/me/personal/allocation/confirm-batch': () => {
+          remaining = remaining.filter((i) => i.id !== 'pi-tr-1' && i.id !== 'pi-tr-3');
+          return Response.json({ confirmed: ['pi-tr-1'], skipped: ['pi-tr-3'], failed: ['pi-tr-2'] });
         },
-        'POST /api/me/personal/planned/pi-tr-2/confirm': () =>
-          Response.json({ error: { code: 'SERVER_ERROR', message: 'Không thể ghi giao dịch' } }, { status: 500 }),
-        'POST /api/me/personal/planned/pi-tr-3/skip': skipSpy,
       }),
     );
 
     renderVi('/allocation/confirm/sug-jan');
 
     await screen.findByTestId('alloc-confirm-row-pi-tr-1');
-    // Uncheck item 3 so it would be skipped if run didn't stop
     await user.click(screen.getByTestId('alloc-confirm-check-pi-tr-3'));
     await user.click(screen.getByTestId('alloc-confirm-submit'));
 
-    // Error is shown and skip for item 3 is never called
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(skipSpy).not.toHaveBeenCalled();
 
-    // Done item 1 vanishes after refetch; remaining items stay
+    // Done items vanish after refetch; the failed one stays to retry
     await waitFor(() => {
       expect(screen.queryByTestId('alloc-confirm-row-pi-tr-1')).not.toBeInTheDocument();
     });
     expect(screen.getByTestId('alloc-confirm-row-pi-tr-2')).toBeInTheDocument();
+    expect(screen.getByTestId('location-full')).not.toHaveTextContent('/recurring');
   });
 
   it('navigates to /entries/new?planned=<id> when tapping a transfer row', async () => {
@@ -433,26 +418,10 @@ describe('AllocConfirmScreen', () => {
 
   it('unchecking all turns submit into secondary "Bỏ qua N chuyển khoản" and skips every item', async () => {
     const user = userEvent.setup();
-    const skipped: string[] = [];
-    const confirmSpy = vi.fn(() => Response.json({ ok: true, transactionId: 'tx-x' }));
-
-    mockApi(
+    const api = mockApi(
       baseHandlers({
-        'POST /api/me/personal/planned/pi-tr-1/confirm': confirmSpy,
-        'POST /api/me/personal/planned/pi-tr-2/confirm': confirmSpy,
-        'POST /api/me/personal/planned/pi-tr-3/confirm': confirmSpy,
-        'POST /api/me/personal/planned/pi-tr-1/skip': () => {
-          skipped.push('pi-tr-1');
-          return Response.json({ ok: true });
-        },
-        'POST /api/me/personal/planned/pi-tr-2/skip': () => {
-          skipped.push('pi-tr-2');
-          return Response.json({ ok: true });
-        },
-        'POST /api/me/personal/planned/pi-tr-3/skip': () => {
-          skipped.push('pi-tr-3');
-          return Response.json({ ok: true });
-        },
+        'POST /api/me/personal/allocation/confirm-batch': () =>
+          Response.json({ confirmed: [], skipped: ['pi-tr-1', 'pi-tr-2', 'pi-tr-3'], failed: [] }),
       }),
     );
 
@@ -471,9 +440,10 @@ describe('AllocConfirmScreen', () => {
     await user.click(submitBtn);
 
     await waitFor(() => {
-      expect(skipped).toEqual(['pi-tr-1', 'pi-tr-2', 'pi-tr-3']);
+      const batch = api.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/allocation/confirm-batch'));
+      expect(batch).toHaveLength(1);
+      expect(batch[0]?.body).toEqual({ confirmIds: [], skipIds: ['pi-tr-1', 'pi-tr-2', 'pi-tr-3'] });
     });
-    expect(confirmSpy).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByTestId('location-full')).toHaveTextContent('/recurring');
     });

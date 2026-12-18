@@ -389,7 +389,7 @@ describe('EntryPage — final critique & audit fixes', () => {
 
     await finishAmount(user, '200000');
     await openPeopleSheet(user);
-    await user.click(screen.getByRole('button', { name: 'Add Minh' }));
+    await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
     // Loan category row shows Borrowing on Income

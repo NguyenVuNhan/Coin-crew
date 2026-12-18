@@ -599,6 +599,22 @@ export interface PickerView {
 
 export interface JoinResponse { participantId: string; rejoined: boolean }
 
+/** `GET /api/links/:token`: resolves a shared group or view-only link and the caller's actor status for routing. */
+export interface LinkResponse {
+  tripId: string;
+  tripName: string;
+  access: 'group' | 'view';
+  theme?: ThemeId | null;
+  /** Whether the group is archived; left out by an older server. */
+  archived?: boolean;
+  /** Caller's actor status in this group so Join can route after one request; left out by an older server. */
+  me?: {
+    kind: ActorKind;
+    participantId: string | null;
+    participantPending: boolean;
+  };
+}
+
 export interface ExpenseInput {
   /** 1–80 characters. */
   description: string;
@@ -1429,6 +1445,28 @@ export interface BatchConfirmInput {
 
 export interface BatchConfirmResult {
   results: { id: string; ok: boolean; code?: string }[];
+}
+
+export interface BatchDismissInput {
+  ids: string[];
+  /** Only "skip duplicates" is batched; "not a payment" learns per item on the single route. */
+  reason?: 'duplicate';
+}
+
+export interface BatchDismissResult {
+  dismissed: string[];
+  failed: string[];
+}
+
+export interface AllocConfirmBatchInput {
+  confirmIds: string[];
+  skipIds: string[];
+}
+
+export interface AllocConfirmBatchResult {
+  confirmed: string[];
+  skipped: string[];
+  failed: string[];
 }
 
 export interface LearnedResponse {

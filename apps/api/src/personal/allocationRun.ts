@@ -42,6 +42,8 @@ import {
   vnDate,
   yearlyFundNeed,
   type AcceptResponse,
+  type AllocConfirmBatchInput,
+  type AllocConfirmBatchResult,
   type AllocLoanSummary,
   type AllocLoanSummaryItem,
   type AllocPlanFixedLineView,
@@ -75,6 +77,11 @@ import {
 import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
 import { parseJson, requireDate } from './validate';
 import { loadLoanFundOverrides, loadPlannerContext } from './contractLoanPlanner';
+import { chunk } from './importWrite';
+import { plannedKinds, type PlannedItemRow } from './planned';
+
+const MAX_ALLOC_BATCH_IDS = 50;
+const ALLOC_SKIP_BATCH_SIZE = 50;
 
 interface AllocWalletRow {
   walletId: string;
@@ -1773,6 +1780,153 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       items: createdItems,
       created: createdItems.length,
     };
+    return c.json(resBody, 200);
+  });
+
+  // Query cost: <= 1 + 4*confirmIds.length + ceil(skipIds.length / 50)
+  app.post('/me/personal/allocation/confirm-batch', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const body = await parseJson<AllocConfirmBatchInput>(c);
+
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !Array.isArray(body.confirmIds) ||
+      !Array.isArray(body.skipIds) ||
+      body.confirmIds.length + body.skipIds.length > MAX_ALLOC_BATCH_IDS ||
+      body.confirmIds.some((id) => typeof id !== 'string' || id.trim().length === 0) ||
+      body.skipIds.some((id) => typeof id !== 'string' || id.trim().length === 0)
+    ) {
+      throw new ApiError(
+        'VALIDATION',
+        422,
+        `confirmIds and skipIds must be arrays of non-empty strings totalling at most ${MAX_ALLOC_BATCH_IDS}`,
+      );
+    }
+
+    if (body.confirmIds.length === 0 && body.skipIds.length === 0) {
+      const empty: AllocConfirmBatchResult = { confirmed: [], skipped: [], failed: [] };
+      return c.json(empty, 200);
+    }
+
+    const db = getDb(c.env);
+    const now = new Date().toISOString();
+    const allUniqueIds = [...new Set([...body.confirmIds, ...body.skipIds])];
+
+    const itemChunks = await Promise.all(
+      chunk(allUniqueIds, 85).map((idsChunk) =>
+        db
+          .select()
+          .from(personalPlannedItems)
+          .where(
+            and(
+              eq(personalPlannedItems.userId, user.id),
+              inArray(personalPlannedItems.id, idsChunk),
+            ),
+          )
+          .all(),
+      ),
+    );
+
+    const itemsById = new Map<string, PlannedItemRow>();
+    for (const row of itemChunks.flat()) {
+      itemsById.set(row.id, row);
+    }
+
+    const confirmed: string[] = [];
+    const skipped: string[] = [];
+    const failed: string[] = [];
+    const seen = new Set<string>();
+
+    const confirmHandler = plannedKinds.alloc_transfer!;
+
+    for (const id of body.confirmIds) {
+      if (seen.has(id)) {
+        failed.push(id);
+        continue;
+      }
+      seen.add(id);
+
+      const item = itemsById.get(id);
+      if (!item || item.kind !== 'alloc_transfer' || item.status !== 'waiting') {
+        failed.push(id);
+        continue;
+      }
+
+      try {
+        const { transactionId, extra } = await confirmHandler.confirm(db, user.id, item, {}, now);
+        const updateItemStmt = db
+          .update(personalPlannedItems)
+          .set({
+            status: 'confirmed',
+            transactionId,
+            resolvedAt: now,
+          })
+          .where(
+            and(
+              eq(personalPlannedItems.id, item.id),
+              eq(personalPlannedItems.userId, user.id),
+              eq(personalPlannedItems.status, 'waiting'),
+            ),
+          ) as unknown as BatchItem<'sqlite'>;
+
+        await db.batch([updateItemStmt, ...extra] as [
+          BatchItem<'sqlite'>,
+          ...BatchItem<'sqlite'>[],
+        ]);
+        confirmed.push(id);
+      } catch (err) {
+        // One item that fails (already handled, lock, a bad wallet) must not stop the rest.
+        console.warn('alloc confirm-batch item failed', id, err);
+        failed.push(id);
+      }
+    }
+
+    const skipOps: { id: string; stmt: BatchItem<'sqlite'> }[] = [];
+    for (const id of body.skipIds) {
+      if (seen.has(id)) {
+        failed.push(id);
+        continue;
+      }
+      seen.add(id);
+
+      const item = itemsById.get(id);
+      if (!item || item.kind !== 'alloc_transfer' || item.status !== 'waiting') {
+        failed.push(id);
+        continue;
+      }
+
+      skipOps.push({
+        id: item.id,
+        stmt: db
+          .update(personalPlannedItems)
+          .set({ status: 'dismissed', resolvedAt: now })
+          .where(
+            and(
+              eq(personalPlannedItems.id, item.id),
+              eq(personalPlannedItems.userId, user.id),
+              eq(personalPlannedItems.status, 'waiting'),
+            ),
+          ) as unknown as BatchItem<'sqlite'>,
+      });
+    }
+
+    for (const batchChunk of chunk(skipOps, ALLOC_SKIP_BATCH_SIZE)) {
+      try {
+        await db.batch(
+          batchChunk.map((op) => op.stmt) as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]],
+        );
+        for (const op of batchChunk) {
+          skipped.push(op.id);
+        }
+      } catch {
+        for (const op of batchChunk) {
+          failed.push(op.id);
+        }
+      }
+    }
+
+    const resBody: AllocConfirmBatchResult = { confirmed, skipped, failed };
     return c.json(resBody, 200);
   });
 

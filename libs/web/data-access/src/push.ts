@@ -24,10 +24,11 @@ async function fetchPushKey(): Promise<string | null> {
   return res?.publicKey ?? null;
 }
 
-export function usePushKey(): UseQueryResult<string | null> {
+export function usePushKey(opts?: { enabled?: boolean }): UseQueryResult<string | null> {
   return useQuery<string | null>({
     queryKey: PUSH_KEY_QUERY_KEY,
     queryFn: fetchPushKey,
+    enabled: opts?.enabled ?? true,
     staleTime: Infinity,
   });
 }

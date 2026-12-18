@@ -2920,6 +2920,7 @@ export const en = {
   'import.confirmFineBanner': '{count} fine · Confirm all',
   'import.skipDuplicates': 'Skip {count} duplicates',
   'import.toastSkippedDuplicates': 'Skipped {count} duplicates',
+  'import.toastSkippedDuplicatesFailed': "Couldn't skip {failed} duplicates. Try again.",
   'import.toastConflictReplaced': 'Used spreadsheet version',
   'import.transferLabel': 'Transfer',
   'import.transferBetweenWallets': 'transfer between wallets',
@@ -3274,6 +3275,8 @@ export const en = {
   'alloc.confirmSkipAll': 'Skip {count} transfers',
   'alloc.confirmDoneToast': 'Confirmed {count} transfers',
   'alloc.confirmSkippedToast': 'Skipped {count} transfers',
+  'alloc.confirmPartialError': "{ok} done. {failed} transfers didn't go through and are still listed below.",
+  'alloc.confirmFailedError': "{failed} transfers didn't go through. Try again.",
 
   'category.food': 'Food & drink',
   'category.food-dining': 'Eating out',

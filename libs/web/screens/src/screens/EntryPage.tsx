@@ -339,6 +339,15 @@ export function applyEventTagNames({
   return next;
 }
 
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(id);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 export function EntryPage(): JSX.Element {
   const t = useT();
   const platform = usePlatform();
@@ -358,15 +367,27 @@ export function EntryPage(): JSX.Element {
   const { depth: navDepth } = useNavEntry();
   /** Set by "Lưu & thêm": after this save, open a fresh entry form instead of only going back. */
   const addAnotherRef = useRef(false);
+  const [splitSheetOpen, setSplitSheetOpen] = useState(false);
+  const [splitActivated, setSplitActivated] = useState(false);
+  const handleSplitSheetOpenChange = useCallback((open: boolean) => {
+    setSplitSheetOpen(open);
+    if (open) setSplitActivated(true);
+  }, []);
+  const needDirectLedger = isDirectEdit || splitSheetOpen || splitActivated;
+  // The ledger id is one cached read and decides whether the Split row shows; its view (and 20s poll) waits for Split.
   const { ledger, isLoading: ledgerLoading } = useLedger();
   const {
     view: directView,
     error: directViewError,
     isLoading: directViewLoading,
     refetch: refetchDirectView,
-  } = useTripView(ledger?.tripId ?? '', 20_000, {
-    stopAfterMs: 15 * 60_000,
-  });
+  } = useTripView(
+    needDirectLedger ? (ledger?.tripId ?? '') : '',
+    splitSheetOpen || isDirectEdit ? 20_000 : 0,
+    {
+      stopAfterMs: 15 * 60_000,
+    },
+  );
   const quickShare = useSaveQuickShare();
 
   const stateEntry = (location.state as { entry?: EntryView } | null)?.entry;
@@ -536,7 +557,6 @@ export function EntryPage(): JSX.Element {
   const [activeTab, setActiveTab] = useState<TabValue>(initial.tab);
   const [entryType, setEntryType] = useState<FormEntryType>(initial.type);
   const [iAmPartOfThis, setIAmPartOfThis] = useState<boolean>(true);
-  const [splitSheetOpen, setSplitSheetOpen] = useState(false);
   const isLoanMode = entryType === 'income' || !iAmPartOfThis;
   // Reading group settings is what creates the "Cho vay" / "Đi vay" starters on a new account.
   const groupSettingsQuery = useGroupSettings({ enabled: isLoanMode || isDirectEdit });
@@ -1193,11 +1213,27 @@ export function EntryPage(): JSX.Element {
   const isPlainNewEntry =
     !isEdit && !isPlannedConfirm && !isTransferMode && !isTradeMode;
   const dismissedMatchDate = dateTime.split('T')[0] || todayLocal();
+  const dismissedMatchCandidate =
+    isPlainNewEntry && primaryMinor !== null && primaryMinor > 0;
+  const debouncedDismissedAmount = useDebouncedValue(
+    dismissedMatchCandidate ? primaryMinor : null,
+    400,
+  );
+  const debouncedDismissedCurrency = useDebouncedValue(primaryCurrency, 400);
+  const debouncedDismissedDate = useDebouncedValue(dismissedMatchDate, 400);
+  const dismissedMatchEnabled =
+    dismissedMatchCandidate &&
+    debouncedDismissedAmount !== null &&
+    debouncedDismissedAmount > 0;
   const dismissedMatchQuery = useDismissedMatch(
-    isPlainNewEntry && primaryMinor !== null && primaryMinor > 0
-      ? { amount: primaryMinor, currency: primaryCurrency, at: dismissedMatchDate }
+    dismissedMatchEnabled
+      ? {
+          amount: debouncedDismissedAmount,
+          currency: debouncedDismissedCurrency,
+          at: debouncedDismissedDate,
+        }
       : null,
-    { enabled: isPlainNewEntry && primaryMinor !== null && primaryMinor > 0 },
+    { enabled: dismissedMatchEnabled },
   );
   const dismissedMatchItem =
     dismissedMatchQuery.data?.item &&
@@ -1218,7 +1254,7 @@ export function EntryPage(): JSX.Element {
     !isTradeMode &&
     !isDepositMode &&
     selectedWallet?.currency === 'VND' &&
-    Boolean(ledger && directView);
+    Boolean(ledger);
 
   const quickSplitKind = isLoanMode ? 'loan' : 'shared';
   // "Paid by": someone else in the split paid (Expense only). One id, valid in whichever split is active.
@@ -1232,13 +1268,15 @@ export function EntryPage(): JSX.Element {
     payerOverride: entryType === 'expense' ? payerOverride : null,
   });
 
+  const [pickedGroupId, setPickedGroupId] = useState<string | null>(null);
   const canPickGroup = canShare && !isEdit && !isPlannedConfirm && entryType === 'expense';
-  const myGroupsQuery = useMyGroups({ enabled: canPickGroup });
+  const myGroupsQuery = useMyGroups({
+    enabled: canPickGroup && (splitSheetOpen || splitActivated || pickedGroupId !== null),
+  });
   const myGroups = useMemo(
     () => (myGroupsQuery.data?.items ?? []).filter((g) => !g.archived && g.preset !== 'direct'),
     [myGroupsQuery.data?.items],
   );
-  const [pickedGroupId, setPickedGroupId] = useState<string | null>(null);
   const [groupChosenIds, setGroupChosenIds] = useState<Set<string>>(() => new Set());
   const [groupMembersInitKey, setGroupMembersInitKey] = useState<string | null>(null);
 
@@ -1252,7 +1290,7 @@ export function EntryPage(): JSX.Element {
     error: pickedGroupViewError,
     isLoading: pickedGroupViewLoading,
     refetch: refetchPickedGroupView,
-  } = useTripView(activeGroup?.id ?? '', 20_000, {
+  } = useTripView(activeGroup?.id ?? '', splitSheetOpen ? 20_000 : 0, {
     stopAfterMs: 15 * 60_000,
   });
 
@@ -3134,6 +3172,9 @@ export function EntryPage(): JSX.Element {
     quickSplit.setChosen(new Set(pendingDraft.chosenPeopleIds));
     setIAmPartOfThis(pendingDraft.iAmPartOfThis);
     setPickedGroupId(pendingDraft.pickedGroupId);
+    if (pendingDraft.chosenPeopleIds.length > 0 || pendingDraft.pickedGroupId !== null) {
+      setSplitActivated(true);
+    }
     setPendingDraft(null);
   };
 
@@ -4609,7 +4650,7 @@ export function EntryPage(): JSX.Element {
                         : undefined
                     }
                     open={splitSheetOpen}
-                    onOpenChange={setSplitSheetOpen}
+                    onOpenChange={handleSplitSheetOpenChange}
                     singlePerson={entryType === 'income'}
                   />
                   <SplitFold

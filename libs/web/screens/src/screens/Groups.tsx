@@ -12,7 +12,7 @@ export function Groups(): JSX.Element {
   const t = useT();
   const meQuery = useMe();
   const user = meQuery.data?.user;
-  const { ledger } = useLedger();
+  const { ledger } = useLedger({ enabled: Boolean(user) });
 
   const addHref = ledger ? `/t/${ledger.tripId}/expenses/new` : '/trips';
 

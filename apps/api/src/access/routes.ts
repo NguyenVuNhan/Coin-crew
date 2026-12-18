@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
-import { eq, or } from 'drizzle-orm';
-import { isThemeId } from '@cc/core';
+import { and, eq, or } from 'drizzle-orm';
+import { isThemeId, type LinkResponse } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
-import { trips } from '@cc/api-db/schema';
+import { participants, trips } from '@cc/api-db/schema';
+import { getSessionUser } from '@cc/api-auth/session';
+import { resolveGuestSlot } from '@cc/api-auth/actor';
 import { ApiError } from '@cc/api-util/errors';
 
 export function accessRoutes(): Hono<AppBindings> {
@@ -24,12 +26,59 @@ export function accessRoutes(): Hono<AppBindings> {
     }
 
     const access = trip.groupToken === token ? 'group' : 'view';
-    return c.json({
+    const user = await getSessionUser(c);
+
+    let me: NonNullable<LinkResponse['me']> | null = null;
+
+    if (user) {
+      const participant = await db
+        .select({ id: participants.id })
+        .from(participants)
+        .where(
+          and(
+            eq(participants.tripId, trip.id),
+            eq(participants.userId, user.id),
+            eq(participants.status, 'active'),
+          ),
+        )
+        .get();
+
+      if (participant) {
+        me = {
+          kind: 'member',
+          participantId: participant.id,
+          participantPending: false,
+        };
+      }
+    }
+
+    if (!me && access === 'group') {
+      const { participantId, participantPending } = await resolveGuestSlot(db, c.get('deviceHash'), trip.id, user?.id ?? null);
+
+      me = {
+        kind: 'guest',
+        participantId,
+        participantPending,
+      };
+    }
+
+    if (!me) {
+      me = {
+        kind: 'viewer',
+        participantId: null,
+        participantPending: false,
+      };
+    }
+
+    const body: LinkResponse = {
       tripId: trip.id,
       tripName: trip.name,
       access,
       theme: isThemeId(trip.theme) ? trip.theme : null,
-    });
+      archived: trip.archivedAt !== null,
+      me,
+    };
+    return c.json(body);
   });
 
   return app;

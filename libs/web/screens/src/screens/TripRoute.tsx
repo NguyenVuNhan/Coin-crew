@@ -92,7 +92,6 @@ export function TripRoute() {
   const t = useT();
   const wide = useIsWide();
   const user = useMe().data?.user;
-  const { ledger } = useLedger();
   const onApprovals = location.pathname === href('/approvals');
   const onRatings = location.pathname === href('/ratings');
   const selection: Selection | null = onApprovals
@@ -103,6 +102,7 @@ export function TripRoute() {
 
   // Polling pauses after 15 minutes so a forgotten tab doesn't use up the free plan (spec §5).
   const { view, error, isLoading, refetch, stopped, resume } = useTripView(tripId ?? '', 20000, { stopAfterMs: 15 * 60_000 });
+  const { ledger } = useLedger({ enabled: Boolean(user) && error?.code === 'FORBIDDEN' });
 
   useEffect(() => {
     applyInheritedLang(searchParams.get('lang'), view?.trip.defaultLang);

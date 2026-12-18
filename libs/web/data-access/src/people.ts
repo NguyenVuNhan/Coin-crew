@@ -264,8 +264,9 @@ export function useInvalidatePeople(): () => Promise<void> {
 }
 
 /** People from my groups to pick into a quick expense; cached like `useRecentPeople`, failures just mean no suggestions. */
-export function useGroupPeople() {
+export function useGroupPeople(opts?: { enabled?: boolean }) {
   return useQuery<GroupPerson[]>({
+    enabled: opts?.enabled ?? true,
     queryKey: ['me', 'people', 'candidates'],
     queryFn: () => apiFetch<GroupPerson[]>('/api/me/people/candidates'),
     staleTime: 5 * 60_000,

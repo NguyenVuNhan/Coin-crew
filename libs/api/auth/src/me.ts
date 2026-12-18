@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
 import type {
   AuthProvider,
   ClaimStatus,
@@ -70,100 +70,176 @@ export async function buildMeResponse(
   }
 
   const now = nowIso();
+  const survivorUser = alias(users, 'survivor_user');
+  const mergedUser = alias(users, 'merged_user');
+  const claimParticipant = alias(participants, 'claim_participant');
 
-  const [incomingRows, outgoingRows, joiningRows, claimRows, personalAreaOn] = await Promise.all([
+  const [mergeRows, personalAreaOn] = await Promise.all([
     db
       .select({
         id: accountMergeRequests.id,
-        provider: accountMergeRequests.provider,
-        expiresAt: accountMergeRequests.expiresAt,
-        survivorId: users.id,
-        survivorName: users.name,
-        survivorAvatarUrl: users.avatarUrl,
-        survivorEmail: users.email,
-        survivorGoogleSub: users.googleSub,
-        survivorZaloSub: users.zaloSub,
-      })
-      .from(accountMergeRequests)
-      .innerJoin(users, eq(users.id, accountMergeRequests.survivorUserId))
-      .where(
-        and(
-          eq(accountMergeRequests.mergedUserId, user.id),
-          eq(accountMergeRequests.status, 'pending'),
-          gt(accountMergeRequests.expiresAt, now),
-          eq(accountMergeRequests.initiatedBy, 'survivor'),
-        ),
-      )
-      .orderBy(desc(accountMergeRequests.createdAt)),
-
-    db
-      .select({
-        id: accountMergeRequests.id,
+        survivorUserId: accountMergeRequests.survivorUserId,
+        mergedUserId: accountMergeRequests.mergedUserId,
         provider: accountMergeRequests.provider,
         status: accountMergeRequests.status,
+        initiatedBy: accountMergeRequests.initiatedBy,
         expiresAt: accountMergeRequests.expiresAt,
+        dismissedAt: accountMergeRequests.dismissedAt,
         otherName: accountMergeRequests.otherName,
         identityLabel: accountMergeRequests.identityLabel,
-        mergedName: users.name,
+        claimTripId: accountMergeRequests.claimTripId,
+        claimParticipantId: accountMergeRequests.claimParticipantId,
         createdAt: accountMergeRequests.createdAt,
+        survivorId: survivorUser.id,
+        survivorName: survivorUser.name,
+        survivorAvatarUrl: survivorUser.avatarUrl,
+        survivorEmail: survivorUser.email,
+        survivorGoogleSub: survivorUser.googleSub,
+        survivorZaloSub: survivorUser.zaloSub,
+        mergedId: mergedUser.id,
+        mergedName: mergedUser.name,
+        mergedZaloName: mergedUser.zaloName,
+        mergedAvatarUrl: mergedUser.avatarUrl,
+        claimParticipantName: claimParticipant.name,
       })
       .from(accountMergeRequests)
-      .leftJoin(users, eq(users.id, accountMergeRequests.mergedUserId))
+      .leftJoin(survivorUser, eq(survivorUser.id, accountMergeRequests.survivorUserId))
+      .leftJoin(mergedUser, eq(mergedUser.id, accountMergeRequests.mergedUserId))
+      .leftJoin(claimParticipant, eq(claimParticipant.id, accountMergeRequests.claimParticipantId))
       .where(
         and(
-          eq(accountMergeRequests.survivorUserId, user.id),
-          inArray(accountMergeRequests.status, ['pending', 'accepted', 'declined']),
           gt(accountMergeRequests.expiresAt, now),
-          isNull(accountMergeRequests.dismissedAt),
-          eq(accountMergeRequests.initiatedBy, 'survivor'),
+          or(
+            and(
+              eq(accountMergeRequests.mergedUserId, user.id),
+              eq(accountMergeRequests.status, 'pending'),
+            ),
+            and(
+              eq(accountMergeRequests.survivorUserId, user.id),
+              eq(accountMergeRequests.initiatedBy, 'survivor'),
+              inArray(accountMergeRequests.status, ['pending', 'accepted', 'declined']),
+              isNull(accountMergeRequests.dismissedAt),
+            ),
+            and(
+              eq(accountMergeRequests.survivorUserId, user.id),
+              eq(accountMergeRequests.initiatedBy, 'merged'),
+              eq(accountMergeRequests.status, 'pending'),
+            ),
+          ),
         ),
       )
       .orderBy(desc(accountMergeRequests.createdAt)),
-
-    db
-      .select({
-        id: accountMergeRequests.id,
-        expiresAt: accountMergeRequests.expiresAt,
-        mergedUserId: accountMergeRequests.mergedUserId,
-        zaloName: users.name,
-        zaloAccountName: users.zaloName,
-        zaloAvatarUrl: users.avatarUrl,
-      })
-      .from(accountMergeRequests)
-      .innerJoin(users, eq(users.id, accountMergeRequests.mergedUserId))
-      .where(
-        and(
-          eq(accountMergeRequests.survivorUserId, user.id),
-          eq(accountMergeRequests.status, 'pending'),
-          gt(accountMergeRequests.expiresAt, now),
-          eq(accountMergeRequests.initiatedBy, 'merged'),
-        ),
-      )
-      .orderBy(desc(accountMergeRequests.createdAt)),
-
-    db
-      .select({
-        id: accountMergeRequests.id,
-        tripId: accountMergeRequests.claimTripId,
-        participantId: accountMergeRequests.claimParticipantId,
-        name: participants.name,
-        expiresAt: accountMergeRequests.expiresAt,
-      })
-      .from(accountMergeRequests)
-      .leftJoin(participants, eq(participants.id, accountMergeRequests.claimParticipantId))
-      .where(
-        and(
-          eq(accountMergeRequests.mergedUserId, user.id),
-          eq(accountMergeRequests.status, 'pending'),
-          gt(accountMergeRequests.expiresAt, now),
-          eq(accountMergeRequests.initiatedBy, 'merged'),
-        ),
-      )
-      .orderBy(desc(accountMergeRequests.createdAt))
-      .limit(1),
 
     isPersonalAreaOn(db, user.id),
   ]);
+
+  const incomingRows: {
+    id: string;
+    provider: AuthProvider;
+    expiresAt: string;
+    survivorId: string;
+    survivorName: string;
+    survivorAvatarUrl: string | null;
+    survivorEmail: string | null;
+    survivorGoogleSub: string | null;
+    survivorZaloSub: string | null;
+  }[] = [];
+  const outgoingRows: {
+    id: string;
+    provider: AuthProvider;
+    status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+    expiresAt: string;
+    otherName: string | null;
+    identityLabel: string | null;
+    mergedName: string | null;
+    createdAt: string;
+  }[] = [];
+  const joiningRows: {
+    id: string;
+    expiresAt: string;
+    mergedUserId: string;
+    zaloName: string;
+    zaloAccountName: string | null;
+    zaloAvatarUrl: string | null;
+  }[] = [];
+  let claimRow:
+    | {
+        id: string;
+        tripId: string | null;
+        participantId: string | null;
+        name: string | null;
+        expiresAt: string;
+      }
+    | undefined;
+
+  for (const r of mergeRows) {
+    if (
+      r.mergedUserId === user.id &&
+      r.status === 'pending' &&
+      r.initiatedBy === 'survivor' &&
+      r.survivorId != null &&
+      r.survivorName != null
+    ) {
+      incomingRows.push({
+        id: r.id,
+        provider: r.provider,
+        expiresAt: r.expiresAt,
+        survivorId: r.survivorId,
+        survivorName: r.survivorName,
+        survivorAvatarUrl: r.survivorAvatarUrl,
+        survivorEmail: r.survivorEmail,
+        survivorGoogleSub: r.survivorGoogleSub,
+        survivorZaloSub: r.survivorZaloSub,
+      });
+    }
+    if (
+      r.survivorUserId === user.id &&
+      (r.status === 'pending' || r.status === 'accepted' || r.status === 'declined') &&
+      r.dismissedAt === null &&
+      r.initiatedBy === 'survivor'
+    ) {
+      outgoingRows.push({
+        id: r.id,
+        provider: r.provider,
+        status: r.status,
+        expiresAt: r.expiresAt,
+        otherName: r.otherName,
+        identityLabel: r.identityLabel,
+        mergedName: r.mergedName,
+        createdAt: r.createdAt,
+      });
+    }
+    if (
+      r.survivorUserId === user.id &&
+      r.status === 'pending' &&
+      r.initiatedBy === 'merged' &&
+      r.mergedId != null &&
+      r.mergedName != null
+    ) {
+      joiningRows.push({
+        id: r.id,
+        expiresAt: r.expiresAt,
+        mergedUserId: r.mergedUserId,
+        zaloName: r.mergedName,
+        zaloAccountName: r.mergedZaloName,
+        zaloAvatarUrl: r.mergedAvatarUrl,
+      });
+    }
+    if (
+      !claimRow &&
+      r.mergedUserId === user.id &&
+      r.status === 'pending' &&
+      r.initiatedBy === 'merged'
+    ) {
+      claimRow = {
+        id: r.id,
+        tripId: r.claimTripId,
+        participantId: r.claimParticipantId,
+        name: r.claimParticipantName,
+        expiresAt: r.expiresAt,
+      };
+    }
+  }
 
   const seenProviders = new Set<AuthProvider>();
   const outgoing: OutgoingMergeRequest[] = [];
@@ -183,7 +259,6 @@ export async function buildMeResponse(
     });
   }
 
-  const claimRow = claimRows[0];
   const claim: ClaimStatus | null =
     claimRow && claimRow.tripId && claimRow.participantId
       ? {

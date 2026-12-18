@@ -65,7 +65,7 @@ export function PushSettingsGroup(): JSX.Element | null {
   const state = usePushState();
   const isZmp = platform.kind === 'zmp';
 
-  const keyQuery = usePushKey();
+  const keyQuery = usePushKey({ enabled: !isZmp && state !== 'hidden' });
   const hasServerKey = typeof keyQuery.data === 'string';
 
   const deviceQuery = usePushDevice(!isZmp && state === 'granted' && keyQuery.data !== null);

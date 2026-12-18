@@ -15,14 +15,11 @@ import {
   useCategories,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
-import {
-  useConfirmPlanned,
-  usePlannedItems,
-  useSkipPlanned,
-} from '@cc/web-data-access/recurring';
+import { useAllocConfirmBatch } from '@cc/web-data-access/inbox';
+import { usePlannedItems } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
-import { InlineError } from '@cc/web-ui/components/InlineError';
+import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { cn } from '@cc/web-ui/lib/utils';
@@ -232,8 +229,7 @@ export function AllocConfirmScreen(): JSX.Element {
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
   const assetsQuery = useAssets();
-  const confirmPlanned = useConfirmPlanned();
-  const skipPlanned = useSkipPlanned();
+  const allocConfirmBatch = useAllocConfirmBatch();
 
   const [uncheckedIds, setUncheckedIds] = useState<Set<string>>(() => new Set());
   const [running, setRunning] = useState(false);
@@ -317,18 +313,28 @@ export function AllocConfirmScreen(): JSX.Element {
     const toConfirm = [...checkedItems];
     const toSkip = [...uncheckedItems];
     try {
-      for (const item of toConfirm) {
-        await confirmPlanned.mutateAsync({ id: item.id });
-      }
-      for (const item of toSkip) {
-        await skipPlanned.mutateAsync(item.id);
+      const res = await allocConfirmBatch.mutateAsync({
+        confirmIds: toConfirm.map((item) => item.id),
+        skipIds: toSkip.map((item) => item.id),
+      });
+      if (res.failed.length > 0) {
+        const okCount = res.confirmed.length + res.skipped.length;
+        setFrozenGroup(null);
+        setRunError(
+          ownError(
+            okCount > 0
+              ? t('alloc.confirmPartialError', { failed: res.failed.length, ok: okCount })
+              : t('alloc.confirmFailedError', { failed: res.failed.length }),
+          ),
+        );
+        return;
       }
       setDone(true);
       showUndo({
         message:
-          toConfirm.length > 0
-            ? t('alloc.confirmDoneToast', { count: toConfirm.length })
-            : t('alloc.confirmSkippedToast', { count: toSkip.length }),
+          res.confirmed.length > 0
+            ? t('alloc.confirmDoneToast', { count: res.confirmed.length })
+            : t('alloc.confirmSkippedToast', { count: res.skipped.length }),
         actionLabel: t('common.close'),
         onAction: () => {},
       });
