@@ -5,6 +5,7 @@ import { formatVnd, pairHistory, type PayInfo, type TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '@cc/web-data-access/people';
+import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { useTrip } from '../lib/tripBase';
 import { useBackLink } from '../lib/navHistory';
@@ -161,10 +162,7 @@ export function PayScreen() {
         tripId,
       );
       payKey.current = null;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['trip', tripId] }),
-        queryClient.invalidateQueries({ queryKey: ['pay', tripId] }),
-      ]);
+      await invalidateTripMutation(queryClient, tripId);
       setRecorded({ id: res.paymentId, amount, status: res.status });
       setRestOpen(false);
     } catch (err) {

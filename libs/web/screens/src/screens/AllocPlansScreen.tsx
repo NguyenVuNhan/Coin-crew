@@ -31,6 +31,7 @@ import {
 import { useRecurringRules } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -658,14 +659,13 @@ export function AllocPlansScreen(): JSX.Element {
   const dirty = baseline.current !== null && draftSnapshot !== JSON.stringify(baseline.current);
   const discardPrompt = t('alloc.discardPrompt');
 
+  const [pendingSelectPlan, setPendingSelectPlan] = useState<{ plan?: AllocPlanView } | null>(null);
+  const [deletePlanConfirmOpen, setDeletePlanConfirmOpen] = useState(false);
+
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     dirty && currentLocation.pathname !== nextLocation.pathname,
   );
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    if (window.confirm(discardPrompt)) blocker.proceed();
-    else blocker.reset();
-  }, [blocker, discardPrompt]);
+  const discardModalOpen = blocker.state === 'blocked' || pendingSelectPlan !== null;
 
   useEffect(() => {
     if (!dirty) return;
@@ -677,9 +677,7 @@ export function AllocPlansScreen(): JSX.Element {
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, [dirty]);
 
-  const handleSelectPlan = (plan?: AllocPlanView) => {
-    if ((plan?.id ?? 'new') === selectedId || savePlan.isPending) return;
-    if (dirty && !window.confirm(discardPrompt)) return;
+  const applySelectPlan = (plan?: AllocPlanView) => {
     if (!plan) {
       startNewPlanDraft();
       return;
@@ -687,6 +685,32 @@ export function AllocPlansScreen(): JSX.Element {
     setSelectedId(plan.id);
     hydratedKeyRef.current = plan.id;
     loadPlanIntoDraft(plan);
+  };
+
+  const handleSelectPlan = (plan?: AllocPlanView) => {
+    if ((plan?.id ?? 'new') === selectedId || savePlan.isPending) return;
+    if (dirty) {
+      setPendingSelectPlan({ plan });
+      return;
+    }
+    applySelectPlan(plan);
+  };
+
+  const handleCancelDiscard = () => {
+    if (blocker.state === 'blocked') blocker.reset();
+    setPendingSelectPlan(null);
+  };
+
+  const handleConfirmDiscard = () => {
+    if (blocker.state === 'blocked') {
+      blocker.proceed();
+      return;
+    }
+    if (pendingSelectPlan !== null) {
+      const { plan } = pendingSelectPlan;
+      setPendingSelectPlan(null);
+      applySelectPlan(plan);
+    }
   };
 
   const handleKindPctChange = (key: string, value: string) => {
@@ -959,14 +983,23 @@ export function AllocPlansScreen(): JSX.Element {
     );
   };
 
-  const handleDeleteCurrentPlan = () => {
-    if (!activePlan) return;
+  const getDeletePlanQuestion = () => {
+    if (!activePlan) return '';
     // The plans query uses the same sort order and creation-time tie-break as deletion.
     const successor = plans.find((plan) => plan.id !== activePlan.id && (activePlan.isCurrent || plan.isCurrent));
-    const question = successor
+    return successor
       ? t(activePlan.isCurrent ? 'alloc.deleteSuccessor' : 'alloc.deleteInactive', { name: activePlan.name, next: successor.name })
       : t('alloc.deleteLast', { name: activePlan.name });
-    if (!window.confirm(question)) return;
+  };
+
+  const handleDeleteCurrentPlan = () => {
+    if (!activePlan) return;
+    setDeletePlanConfirmOpen(true);
+  };
+
+  const executeDeleteCurrentPlan = () => {
+    if (!activePlan) return;
+    setDeletePlanConfirmOpen(false);
     deletePlan.mutate(activePlan.id, {
       onSuccess: () => {
         setMetaSheetOpen(false);
@@ -1515,7 +1548,7 @@ export function AllocPlansScreen(): JSX.Element {
           {deletePlan.error && (
             <div role="alert">
               <p className="text-sm font-semibold">{t('alloc.deleteFailed')}</p>
-              <InlineError error={deletePlan.error} onRetry={handleDeleteCurrentPlan} />
+              <InlineError error={deletePlan.error} onRetry={executeDeleteCurrentPlan} />
             </div>
           )}
         </div>
@@ -2207,6 +2240,41 @@ export function AllocPlansScreen(): JSX.Element {
           </div>
         </div>
       </Sheet>
+
+      <Modal
+        open={discardModalOpen}
+        onClose={handleCancelDiscard}
+        title={discardPrompt}
+      >
+        <div className="flex flex-col gap-4">
+          <div className="mt-1 flex flex-col gap-2">
+            <Button variant="danger" block data-testid="alloc-discard-confirm" onClick={handleConfirmDiscard}>
+              {t('common.continue')}
+            </Button>
+            <Button variant="ghost" block onClick={handleCancelDiscard}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={deletePlanConfirmOpen}
+        onClose={() => setDeletePlanConfirmOpen(false)}
+        title={t('alloc.deletePlan')}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-muted-foreground">{getDeletePlanQuestion()}</p>
+          <div className="mt-1 flex flex-col gap-2">
+            <Button variant="danger" block data-testid="alloc-plan-delete-confirm" onClick={executeDeleteCurrentPlan}>
+              {t('alloc.deletePlan')}
+            </Button>
+            <Button variant="ghost" block onClick={() => setDeletePlanConfirmOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Screen>
   );
 }

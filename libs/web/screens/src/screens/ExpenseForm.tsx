@@ -43,6 +43,7 @@ import { useTripView } from '@cc/web-data-access/hooks';
 import { useTrip } from '../lib/tripBase';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { useGroupPeople, importPerson } from '@cc/web-data-access/people';
+import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 import { useAttendance } from '@cc/web-data-access/attendance';
 import { readSplitInput, fromEntryValue } from '@cc/web-util/splitInput';
 import { compressBookingImage } from '@cc/web-util/qr';
@@ -1351,7 +1352,7 @@ function ExpenseFormContent({
         } else {
           await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
         }
-        await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+        await invalidateTripMutation(queryClient, tripId);
         finishSuccessfulSave();
       } else if (sportSelected) {
         let finalLocation = resolvedLocation;
@@ -1414,11 +1415,11 @@ function ExpenseFormContent({
 
           if (isEdit && expenseId) {
             await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
-            await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+            await invalidateTripMutation(queryClient, tripId);
             leave();
           } else {
             const res = await apiSend<{ expenseId: string }>(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
-            await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+            await invalidateTripMutation(queryClient, tripId);
             navigate(href(`/expenses/${res.expenseId}`), { replace: true });
           }
           return;
@@ -1458,11 +1459,11 @@ function ExpenseFormContent({
 
         if (isEdit && expenseId) {
           await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
-          await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+          await invalidateTripMutation(queryClient, tripId);
           finishSuccessfulSave();
         } else {
           const res = await apiSend<{ expenseId: string }>(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
-          await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+          await invalidateTripMutation(queryClient, tripId);
           finishSuccessfulSave(() => navigate(href(`/expenses/${res.expenseId}`), { replace: true }));
         }
       } else {
@@ -1488,7 +1489,7 @@ function ExpenseFormContent({
         } else {
           await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
         }
-        await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+        await invalidateTripMutation(queryClient, tripId);
         finishSuccessfulSave();
       }
     } catch (err) {

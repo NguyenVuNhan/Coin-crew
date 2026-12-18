@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TripView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
@@ -25,16 +25,20 @@ function anView(): TripView {
 }
 
 describe('Leaving a group', () => {
-  it('a member who is not the organiser leaves after confirming, and lands on My Trips', async () => {
+  it('a member who is not the organiser leaves after confirming in the dialog, and lands on Groups', async () => {
     const { calls } = mockApi({ 'GET /api/trips/t-1': anView(), 'POST /api/trips/t-1/leave': null });
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const confirmSpy = vi.spyOn(window, 'confirm');
     renderAt(<Settings />, at);
     expect(await screen.findByText(hint)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Leave group' }));
+    const first = await screen.findByRole('dialog', { name: 'Leave Đà Lạt · Oct 2026?' });
+    await userEvent.click(within(first).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.path === '/api/trips/t-1/leave')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Leave group' }));
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
-    expect(window.confirm).toHaveBeenCalledWith('Leave Đà Lạt · Oct 2026?');
+    const second = await screen.findByRole('dialog', { name: 'Leave Đà Lạt · Oct 2026?' });
+    await userEvent.click(within(second).getByRole('button', { name: 'Leave group' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/groups$/));
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it('the organiser has Archive and no Leave', async () => {
@@ -57,9 +61,10 @@ describe('Leaving a group', () => {
       'GET /api/trips/t-1': anView(),
       'POST /api/trips/t-1/leave': () => Response.json({ error: { code: 'INTERNAL', message: 'Boom' } }, { status: 500 }),
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt(<Settings />, at);
     await userEvent.click(await screen.findByRole('button', { name: 'Leave group' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave group' }));
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/t/t-1/settings');
   });

@@ -1,34 +1,21 @@
-import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
-  personalCaptureAccounts,
   personalCaptureAiQueue,
   personalCaptureConsent,
   personalCaptureCounters,
-  personalCaptureFlags,
   personalCaptureKeys,
   personalCaptureRaw,
   personalCaptureTemplates,
-  personalMerchantMemory,
   personalPlannedItems,
-  personalTransactionFx,
-  personalTransactions,
   personalWalletCredit,
-  personalWalletOptions,
-  personalWalletSettings,
-  personalWallets,
 } from '@cc/api-db/schema';
 import { isPersonalAreaOn } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, sha256Hex } from '@cc/api-util/ids';
 import {
-  BANK_APPS,
-  BANKS,
   CAPTURE_TEST_SOURCE,
-  foldVi,
-  guessFromMemory,
-  isLikelyDuplicate,
   isOneTimeCode,
   isProblemItem,
   merchantKey,
@@ -43,11 +30,16 @@ import {
   type CaptureMeta,
   type CaptureSlot,
   type CaptureTemplate,
-  type DupCandidate,
-  type MemoryRow,
   type ParsedCapture,
 } from '@cc/core';
-import { loadGroupRows } from '../personal/groupShares';
+import {
+  addDaysYmd,
+  duplicateFlagInsertStmt,
+  findCaptureDuplicates,
+  guessCaptureFields,
+  loadActiveWallets,
+  vnTimeHHMM,
+} from './guess';
 import { sampleInsertStmt } from './samples';
 
 const KEY_MIN_LIMIT = 30;
@@ -55,7 +47,6 @@ const KEY_DAY_LIMIT = 300;
 const USER_DAY_LIMIT = 1000;
 const RAW_RETENTION_DAYS = 60;
 const MAX_TEMPLATES_LOADED = 20;
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
 
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -108,64 +99,6 @@ export function parseOccurredAt(
   const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${secStr}${frac}${tz}`;
   const dt = new Date(iso);
   return Number.isNaN(dt.getTime()) ? null : { date: dt, hasTime: true };
-}
-
-function vnTimeHHMM(d: Date): string {
-  const vn = new Date(d.getTime() + VN_OFFSET_MS);
-  return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
-}
-
-function addDaysYmd(ymd: string, delta: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d! + delta));
-  const yy = String(dt.getUTCFullYear()).padStart(4, '0');
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
-}
-
-function bankCodeFromSource(source: string): string | null {
-  const s = source.trim().toLowerCase();
-  if (!s) return null;
-
-  if (s.startsWith('android:')) {
-    const pkg = s.slice('android:'.length);
-    const appMatch = BANK_APPS.android.find(
-      (a) => a.appId.toLowerCase() === pkg,
-    );
-    if (appMatch?.bankCode) {
-      return appMatch.bankCode.toUpperCase();
-    }
-    const bankMatch = BANKS.find((b) => {
-      const code = b.code.toLowerCase();
-      return pkg === code || pkg.endsWith(`.${code}`);
-    });
-    if (bankMatch) {
-      return bankMatch.code.toUpperCase();
-    }
-  }
-
-  const direct = BANKS.find(
-    (b) => b.code.toLowerCase() === s || b.shortName.toLowerCase() === s,
-  );
-  return direct ? direct.code.toUpperCase() : null;
-}
-
-function matchWalletHint(
-  hint: string,
-  wallets: { id: string; name: string }[],
-): string | null {
-  const foldedHint = foldVi(hint.trim());
-  if (!foldedHint) return null;
-
-  const exact = wallets.find((w) => foldVi(w.name) === foldedHint);
-  if (exact) return exact.id;
-
-  const partial = wallets.find((w) => {
-    const fn = foldVi(w.name);
-    return fn.includes(foldedHint) || foldedHint.includes(fn);
-  });
-  return partial ? partial.id : null;
 }
 
 /**
@@ -335,30 +268,7 @@ export async function ingestCapture(
           .limit(MAX_TEMPLATES_LOADED)
           .all()
       : Promise.resolve([]),
-    db
-      .select({
-        id: personalWallets.id,
-        name: personalWallets.name,
-        currency: personalWallets.currency,
-        linkedBankCode: personalWalletOptions.linkedBankCode,
-      })
-      .from(personalWallets)
-      .leftJoin(
-        personalWalletOptions,
-        eq(personalWalletOptions.walletId, personalWallets.id),
-      )
-      .leftJoin(
-        personalWalletSettings,
-        eq(personalWalletSettings.walletId, personalWallets.id),
-      )
-      .where(
-        and(
-          eq(personalWallets.userId, owner.userId),
-          isNull(personalWalletSettings.archivedAt),
-        ),
-      )
-      .orderBy(sql`coalesce(${personalWalletSettings.sortOrder}, 0) asc`, asc(personalWallets.createdAt))
-      .all(),
+    loadActiveWallets(db, owner.userId),
   ]);
   const seenRow = stateRow?.seenRef ?? null;
   const consent: 'yes' | 'no' | null =
@@ -453,272 +363,40 @@ export async function ingestCapture(
   const mKey = finalMerchant ? merchantKey(finalMerchant) || null : null;
   const accountLast4 = parsed?.accountLast4 ?? null;
 
-  // 6. Load account hint (if last4) and merchant memory (if merchantKey) in parallel
-  const [accountHintRow, memoryRows] = await Promise.all([
-    accountLast4 !== null
-      ? db
-          .select({ walletId: personalCaptureAccounts.walletId })
-          .from(personalCaptureAccounts)
-          .where(
-            and(
-              eq(personalCaptureAccounts.userId, owner.userId),
-              eq(personalCaptureAccounts.source, source),
-              eq(personalCaptureAccounts.last4, accountLast4),
-            ),
-          )
-          .get()
-      : Promise.resolve(undefined),
-    mKey !== null
-      ? db
-          .select({
-            bucket: personalMerchantMemory.bucket,
-            categoryId: personalMerchantMemory.categoryId,
-            walletId: personalMerchantMemory.walletId,
-            count: personalMerchantMemory.count,
-          })
-          .from(personalMerchantMemory)
-          .where(
-            and(
-              eq(personalMerchantMemory.userId, owner.userId),
-              eq(personalMerchantMemory.merchantKey, mKey),
-            ),
-          )
-          .all()
-      : Promise.resolve([]),
-  ]);
-
-  const memInput: MemoryRow[] = memoryRows.map((r) => ({
-    bucket: r.bucket,
-    categoryId: r.categoryId || null,
-    walletId: r.walletId || null,
-    count: r.count,
-  }));
-  const memGuess = mKey !== null ? guessFromMemory(memInput, bucket) : null;
-
-  // 7. Guess wallet (walletHint -> account hint -> linked bank -> merchant memory) and category (memory)
-  const activeWalletIds = new Set(walletRows.map((w) => w.id));
-  let guessedWalletId: string | null = null;
-
-  if (typeof input.walletHint === 'string' && input.walletHint.trim().length > 0) {
-    guessedWalletId = matchWalletHint(input.walletHint, walletRows);
-  }
-  if (
-    guessedWalletId === null &&
-    accountHintRow &&
-    activeWalletIds.has(accountHintRow.walletId)
-  ) {
-    guessedWalletId = accountHintRow.walletId;
-  }
-  if (guessedWalletId === null) {
-    const bankCode = bankCodeFromSource(source);
-    if (bankCode) {
-      const linked = walletRows.find(
-        (w) => w.linkedBankCode?.toUpperCase() === bankCode,
-      );
-      if (linked) {
-        guessedWalletId = linked.id;
-      }
-    }
-  }
-  if (
-    guessedWalletId === null &&
-    memGuess?.walletId &&
-    activeWalletIds.has(memGuess.walletId)
-  ) {
-    guessedWalletId = memGuess.walletId;
-  }
-
-  const guessedCategoryId = memGuess?.categoryId ?? null;
+  // 6 & 7. Guess wallet (walletHint -> account hint -> linked bank -> merchant memory) and category (memory)
+  const {
+    walletId: guessedWalletId,
+    categoryId: guessedCategoryId,
+    clue: guessedClue,
+  } = await guessCaptureFields(db, {
+    userId: owner.userId,
+    source,
+    accountLast4,
+    merchantKey: mKey,
+    bucket,
+    wallets: walletRows,
+    walletHint: input.walletHint,
+  });
 
   // 8. Duplicate candidates (confirmed personal transactions, waiting capture items, group rows)
-  const matchedFlags: {
-    matchKind: DupCandidate['kind'];
-    matchId: string;
-  }[] = [];
-
-  if (finalAmount !== null && finalDirection !== null && !notPayment) {
-    const dupFrom = addDaysYmd(dueOn, -2);
-    const dupTo = addDaysYmd(dueOn, 2);
-    const txType = finalDirection === 'out' ? 'expense' : 'income';
-    const needExtraWaitingQuery = dupFrom < initialFrom || dupTo > initialTo;
-    const captureCurrency = finalCurrency ?? 'VND';
-    const guessedWalletCurrency = guessedWalletId
-      ? (walletRows.find((w) => w.id === guessedWalletId)?.currency ?? null)
-      : null;
-    const needFxDupQuery =
-      guessedWalletCurrency !== null
-        ? captureCurrency !== guessedWalletCurrency
-        : captureCurrency !== 'VND';
-
-    const [txCandidates, fxCandidates, extraWaitingRows, groupRows] = await Promise.all([
-      db
-        .select({
-          id: personalTransactions.id,
-          walletId: personalTransactions.walletId,
-          amount: personalTransactions.amount,
-          date: personalTransactions.date,
-          time: personalTransactions.time,
-          currency: personalWallets.currency,
-        })
-        .from(personalTransactions)
-        .innerJoin(
-          personalWallets,
-          eq(personalWallets.id, personalTransactions.walletId),
-        )
-        .where(
-          and(
-            eq(personalTransactions.userId, owner.userId),
-            eq(personalTransactions.type, txType),
-            eq(personalTransactions.amount, finalAmount),
-            gte(personalTransactions.date, dupFrom),
-            lte(personalTransactions.date, dupTo),
-          ),
-        )
-        .all(),
-      needFxDupQuery
-        ? db
-            .select({
-              id: personalTransactions.id,
-              walletId: personalTransactions.walletId,
-              amount: personalTransactionFx.amount,
-              currency: personalTransactionFx.currency,
-              date: personalTransactions.date,
-              time: personalTransactions.time,
-            })
-            .from(personalTransactionFx)
-            .innerJoin(
-              personalTransactions,
-              eq(personalTransactions.id, personalTransactionFx.transactionId),
-            )
-            .where(
-              and(
-                eq(personalTransactionFx.userId, owner.userId),
-                eq(personalTransactionFx.currency, captureCurrency),
-                eq(personalTransactionFx.amount, finalAmount),
-                eq(personalTransactions.type, txType),
-                gte(personalTransactions.date, dupFrom),
-                lte(personalTransactions.date, dupTo),
-              ),
-            )
-            .all()
-        : Promise.resolve([]),
-      needExtraWaitingQuery
-        ? db
-            .select({
-              id: personalPlannedItems.id,
-              refKey: personalPlannedItems.refKey,
-              status: personalPlannedItems.status,
-              dueOn: personalPlannedItems.dueOn,
-              draft: personalPlannedItems.draft,
-            })
-            .from(personalPlannedItems)
-            .where(
-              and(
-                eq(personalPlannedItems.userId, owner.userId),
-                eq(personalPlannedItems.kind, 'capture'),
-                eq(personalPlannedItems.status, 'waiting'),
-                gte(personalPlannedItems.dueOn, dupFrom),
-                lte(personalPlannedItems.dueOn, dupTo),
-              ),
-            )
-            .all()
-        : Promise.resolve(null),
-      loadGroupRows(db, owner.userId, { from: dupFrom, to: dupTo }),
-    ]);
-
-    const itemCandidate: Omit<DupCandidate, 'kind' | 'id'> = {
-      amount: finalAmount,
-      currency: finalCurrency ?? 'VND',
-      walletId: guessedWalletId,
-      at: occurredAtIso,
-      hasTime,
-      direction: finalDirection,
-    };
-
-    const seenMatchedTxIds = new Set<string>();
-    for (const tx of [...txCandidates, ...fxCandidates]) {
-      if (seenMatchedTxIds.has(tx.id)) continue;
-      const txHasTime = tx.time !== null && tx.time.trim().length > 0;
-      const timeStr = txHasTime
-        ? tx.time!.trim().length === 5
-          ? `${tx.time!.trim()}:00`
-          : tx.time!.trim()
-        : `${itemVnTime}:00`;
-      const cand: DupCandidate = {
-        kind: 'transaction',
-        id: tx.id,
-        amount: tx.amount,
-        currency: tx.currency,
-        walletId: tx.walletId,
-        at: `${tx.date}T${timeStr}+07:00`,
-        hasTime: txHasTime,
-        direction: finalDirection,
-      };
-      if (isLikelyDuplicate(itemCandidate, cand)) {
-        seenMatchedTxIds.add(tx.id);
-        matchedFlags.push({ matchKind: 'transaction', matchId: tx.id });
-      }
-    }
-
-    const waitingItems = (extraWaitingRows ?? plannedRows).filter(
-      (r) => r.status === 'waiting',
-    );
-    for (const w of waitingItems) {
-      if (!w.draft) continue;
-      let wDraft: CaptureDraft;
-      try {
-        wDraft = JSON.parse(w.draft) as CaptureDraft;
-      } catch {
-        continue;
-      }
-      if (wDraft.amount === null || wDraft.type === null) continue;
-      const cand: DupCandidate = {
-        kind: 'item',
-        id: w.id,
-        amount: wDraft.amount,
-        currency: wDraft.currency ?? 'VND',
-        walletId: wDraft.walletId,
-        at: wDraft.occurredAt,
-        hasTime: true,
-        direction: wDraft.type === 'expense' ? 'out' : 'in',
-      };
-      if (isLikelyDuplicate(itemCandidate, cand)) {
-        matchedFlags.push({ matchKind: 'item', matchId: w.id });
-      }
-    }
-
-    for (const g of groupRows) {
-      if (g.source === 'expense' && g.iPaid) {
-        const cand: DupCandidate = {
-          kind: 'group_expense',
-          id: g.rootId,
-          amount: g.total,
-          currency: 'VND',
-          walletId: g.link?.walletId ?? null,
-          at: `${g.date}T${itemVnTime}:00+07:00`,
-          hasTime: false,
-          direction: 'out',
-        };
-        if (isLikelyDuplicate(itemCandidate, cand)) {
-          matchedFlags.push({ matchKind: 'group_expense', matchId: g.rootId });
-        }
-      } else if (g.source === 'payment') {
-        const cand: DupCandidate = {
-          kind: 'group_payment',
-          id: g.rootId,
-          amount: g.total,
-          currency: 'VND',
-          walletId: g.link?.walletId ?? null,
-          at: `${g.date}T${itemVnTime}:00+07:00`,
-          hasTime: false,
-          direction: g.iPaid ? 'out' : 'in',
-        };
-        if (isLikelyDuplicate(itemCandidate, cand)) {
-          matchedFlags.push({ matchKind: 'group_payment', matchId: g.rootId });
-        }
-      }
-    }
-  }
+  const matchedFlags = await findCaptureDuplicates(db, {
+    userId: owner.userId,
+    amount: finalAmount,
+    currency: finalCurrency,
+    direction: finalDirection,
+    notPayment,
+    walletId: guessedWalletId,
+    occurredAtIso,
+    dueOn,
+    itemVnTime,
+    hasTime,
+    wallets: walletRows,
+    preloadedWaiting: {
+      from: initialFrom,
+      to: initialTo,
+      rows: plannedRows,
+    },
+  });
 
   // 9. Build draft & meta, insert planned row (race-safe ON CONFLICT DO NOTHING)
   const draft: CaptureDraft = {
@@ -747,7 +425,7 @@ export async function ingestCapture(
     accountLast4,
     balance: parsed?.balance ?? null,
     merchantKey: mKey,
-    clue: memGuess?.clue ?? null,
+    clue: guessedClue,
     needsAmount,
     ...(source === CAPTURE_TEST_SOURCE ? { test: true as const } : {}),
     read: {
@@ -817,20 +495,9 @@ export async function ingestCapture(
     );
   }
 
-  if (matchedFlags.length > 0) {
-    sideEffects.push(
-      db
-        .insert(personalCaptureFlags)
-        .values(
-          matchedFlags.map((f) => ({
-            itemId,
-            matchKind: f.matchKind,
-            matchId: f.matchId,
-            createdAt: nowIsoStr,
-          })),
-        )
-        .onConflictDoNothing() as unknown as BatchItem<'sqlite'>,
-    );
+  const flagStmt = duplicateFlagInsertStmt(db, itemId, matchedFlags, nowIsoStr);
+  if (flagStmt) {
+    sideEffects.push(flagStmt);
   }
 
   if (parsed?.balance !== null && parsed?.balance !== undefined && guessedWalletId !== null && !notPayment) {

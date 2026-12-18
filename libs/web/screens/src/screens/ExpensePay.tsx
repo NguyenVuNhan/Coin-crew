@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { formatMoneyCode, formatVnd, payerLabel, roundToThousand, type ExpensePayView, type PaidBy } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useTrip } from '../lib/tripBase';
+import { ApiClientError } from '@cc/web-data-access/client';
 import { useTripView, useMe } from '@cc/web-data-access/hooks';
 import { useExpensePay, useReportExpensePayment } from '@cc/web-data-access/expensePay';
+import { newIdempotencyKey } from '@cc/web-data-access/people';
 import { Screen } from '../components/Screen';
 import { GuestSignIn } from '../components/GuestGate';
 import { Button } from '@cc/web-ui/components/Button';
@@ -107,6 +109,8 @@ export function ExpensePay() {
   const me = useMe({ enabled: claimParam === 'incoming' }).data;
 
   const reportMutation = useReportExpensePayment(tripId, expenseId);
+  const payKey = useRef<{ key: string; amount: number; paidBy: PaidBy } | null>(null);
+  const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
@@ -239,30 +243,53 @@ export function ExpensePay() {
           : t('fx.read.leftAfterNetting', { amount: formatVnd(v.row.remaining), payer: v.payer.name })
       : null;
 
+  const submitReport = async (r: { amount: number; paidBy: PaidBy }) => {
+    if (reportMutation.isPending || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitError(null);
+    try {
+      if (
+        !payKey.current ||
+        payKey.current.amount !== r.amount ||
+        payKey.current.paidBy !== r.paidBy
+      ) {
+        payKey.current = { key: newIdempotencyKey(), amount: r.amount, paidBy: r.paidBy };
+      }
+      await reportMutation.mutateAsync({
+        amount: r.amount,
+        paidBy: r.paidBy,
+        idempotencyKey: payKey.current.key,
+      });
+      payKey.current = null;
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'CONFLICT') {
+        payKey.current = null;
+      }
+      setSubmitError(err);
+      throw err;
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
   const onPaid = async () => {
+    if (reportMutation.isPending || submittingRef.current) return;
     if (!isLocked && v.row.slots >= 2) {
       setSheetOpen(true);
       return;
     }
-    setSubmitError(null);
     try {
-      await reportMutation.mutateAsync({
+      await submitReport({
         amount: v.row.remaining,
         paidBy: v.viewer === 'claim' ? 'self' : v.viewer,
       });
-    } catch (err) {
-      setSubmitError(err);
+    } catch {
+      // submitError already set in submitReport
     }
   };
 
   const handleSheetReport = async (r: { amount: number; paidBy: PaidBy }) => {
-    setSubmitError(null);
-    try {
-      await reportMutation.mutateAsync(r);
-    } catch (err) {
-      setSubmitError(err);
-      throw err;
-    }
+    await submitReport(r);
   };
 
   return (

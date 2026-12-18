@@ -362,6 +362,8 @@ function setupPlansApi(overrides?: {
   });
 }
 
+const CANCEL = 'Hủy';
+
 describe('AllocPlansScreen (/allocation/plans)', () => {
   it('keeps edits made during a save and submits them on the next save', async () => {
     const user = userEvent.setup();
@@ -438,45 +440,41 @@ describe('AllocPlansScreen (/allocation/plans)', () => {
 
   it('names the active plan and its successor before deletion and allows cancellation', async () => {
     const user = userEvent.setup();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    try {
-      setupPlansApi();
-      renderVi('/allocation/plans');
-      await user.click(await screen.findByTestId('alloc-plan-edit-meta'));
-      await user.click(screen.getByTestId('alloc-plan-delete'));
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining(monthlyPlan.name));
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining(cautiousPlan.name));
-      expect(screen.getByTestId('alloc-meta-sheet')).toBeVisible();
-    } finally {
-      confirm.mockRestore();
-    }
+    setupPlansApi();
+    renderVi('/allocation/plans');
+    await user.click(await screen.findByTestId('alloc-plan-edit-meta'));
+    await user.click(screen.getByTestId('alloc-plan-delete'));
+    const confirmBtn = await screen.findByTestId('alloc-plan-delete-confirm');
+    const dialog = confirmBtn.closest('[role="dialog"]') as HTMLElement;
+    expect(dialog).toHaveTextContent(monthlyPlan.name);
+    expect(dialog).toHaveTextContent(cautiousPlan.name);
+    await user.click(within(dialog).getByRole('button', { name: CANCEL }));
+    await waitFor(() => expect(screen.queryByTestId('alloc-plan-delete-confirm')).toBeNull());
+    expect(screen.getByTestId('alloc-meta-sheet')).toBeVisible();
   });
 
   it('keeps edits on reselection and asks before switching or creating a plan', async () => {
     const user = userEvent.setup();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    try {
-      setupPlansApi();
-      renderVi('/allocation/plans');
-      const current = await screen.findByTestId('alloc-plan-chip-p-monthly', {}, { timeout: 5000 });
-      const input = screen.getByTestId('alloc-plan-kind-pct-category:k-sav');
-      await user.clear(input);
-      await user.type(input, '45');
-      await user.click(current);
-      expect(confirm).not.toHaveBeenCalled();
-      await user.click(screen.getByTestId('alloc-plan-add'));
-      expect(input).toHaveValue('45');
-      confirm.mockReturnValue(true);
-      await user.click(screen.getByTestId('alloc-plan-chip-p-cautious'));
-      expect(confirm).toHaveBeenCalledTimes(2);
-      expect(screen.getByTestId('alloc-plan-kind-pct-category:k-sav')).toHaveValue('50');
-      expect(current).toHaveTextContent('Đang dùng');
-      expect(current).toHaveAttribute('aria-pressed', 'false');
-      await user.click(screen.getByTestId('alloc-plan-edit-meta'));
-      expect(screen.getByRole('button', { name: 'Dùng làm kế hoạch hiện tại' })).toBeVisible();
-    } finally {
-      confirm.mockRestore();
-    }
+    setupPlansApi();
+    renderVi('/allocation/plans');
+    const current = await screen.findByTestId('alloc-plan-chip-p-monthly', {}, { timeout: 5000 });
+    const input = screen.getByTestId('alloc-plan-kind-pct-category:k-sav');
+    await user.clear(input);
+    await user.type(input, '45');
+    await user.click(current);
+    expect(screen.queryByTestId('alloc-discard-confirm')).toBeNull();
+    await user.click(screen.getByTestId('alloc-plan-add'));
+    const first = await screen.findByTestId('alloc-discard-confirm');
+    await user.click(within(first.closest('[role="dialog"]') as HTMLElement).getByRole('button', { name: CANCEL }));
+    await waitFor(() => expect(screen.queryByTestId('alloc-discard-confirm')).toBeNull());
+    expect(input).toHaveValue('45');
+    await user.click(screen.getByTestId('alloc-plan-chip-p-cautious'));
+    await user.click(await screen.findByTestId('alloc-discard-confirm'));
+    await waitFor(() => expect(screen.getByTestId('alloc-plan-kind-pct-category:k-sav')).toHaveValue('50'));
+    expect(current).toHaveTextContent('Đang dùng');
+    expect(current).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByTestId('alloc-plan-edit-meta'));
+    expect(screen.getByRole('button', { name: 'Dùng làm kế hoạch hiện tại' })).toBeVisible();
   });
 
   it('shows "100% ✓" only at exactly 100, "còn 5%" / "thừa 5%" otherwise, and disables Save until 100', async () => {

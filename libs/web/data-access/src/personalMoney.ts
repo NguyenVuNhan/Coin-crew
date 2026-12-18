@@ -144,7 +144,7 @@ async function invalidateEntry(queryClient: QueryClient): Promise<void> {
     queryClient.invalidateQueries({ queryKey: PERSONAL_TAGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_CATEGORIES_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_ASSETS_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
+    // Holdings are already refreshed by invalidateMoney.
     queryClient.invalidateQueries({ queryKey: PERSONAL_PLANNED_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_RECURRING_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_FX_LAST_RATES_KEY }),

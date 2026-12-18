@@ -14,6 +14,7 @@ import { Screen } from '../components/Screen';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Button } from '@cc/web-ui/components/Button';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { ActionRow } from '@cc/web-ui/components/ActionRow';
 import { ActionSheet } from '@cc/web-ui/components/ActionSheet';
@@ -67,6 +68,11 @@ export function People() {
   const queryClient = useQueryClient();
 
   const [mergeSource, setMergeSource] = useState<PersonView | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'remove'; person: PersonView }
+    | { kind: 'merge'; from: PersonView; into: { id: string; name: string }; dropHint?: boolean }
+    | null
+  >(null);
   const [menuFor, setMenuFor] = useState<PersonView | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -110,11 +116,9 @@ export function People() {
     return null;
   }
 
-  const remove = async (person: PersonView) => {
+  const remove = (person: PersonView) => {
     if (busy) return;
-    if (!window.confirm(t('people.removeConfirm', { name: person.name }))) return;
-    setActingId(person.id);
-    await run(`/people/${person.id}`, undefined, 'DELETE');
+    setPendingConfirm({ kind: 'remove', person });
   };
 
   /** A refused action (e.g. removing someone not allowed) shows a plain message. */
@@ -175,21 +179,13 @@ export function People() {
   const subLine = (person: PersonView): string | null =>
     [isMe(person) ? t('trip.you') : null, bankLine(person)].filter((part) => part !== null).join(' · ') || null;
 
-  const handleChooseTarget = async (target: PersonView) => {
+  const handleChooseTarget = (target: PersonView) => {
     if (!mergeSource || busy) return;
-
-    const confirmed = window.confirm(
-      t('people.mergeConfirm', {
-        from: mergeSource.name,
-        into: target.name,
-      }),
-    );
-    if (!confirmed) return;
-
-    const sourceId = mergeSource.id;
-    setMergeSource(null);
-    setActingId(sourceId);
-    await run('/people/merge', { fromId: sourceId, intoId: target.id });
+    setPendingConfirm({
+      kind: 'merge',
+      from: mergeSource,
+      into: { id: target.id, name: target.name },
+    });
   };
 
   const isSport = view.trip.preset === 'sport';
@@ -274,12 +270,29 @@ export function People() {
     return job;
   };
 
-  const mergeIntoLookAlike = async (person: PersonView, match: { id: string; name: string }) => {
+  const mergeIntoLookAlike = (person: PersonView, match: { id: string; name: string }) => {
     if (busy) return;
-    if (!window.confirm(t('people.mergeConfirm', { from: person.name, into: match.name }))) return;
-    setActingId(person.id);
-    await run('/people/merge', { fromId: person.id, intoId: match.id });
-    dropHints([person.id]);
+    setPendingConfirm({
+      kind: 'merge',
+      from: person,
+      into: match,
+      dropHint: true,
+    });
+  };
+
+  const confirmPendingAction = async () => {
+    if (!pendingConfirm || busy) return;
+    const action = pendingConfirm;
+    setPendingConfirm(null);
+    if (action.kind === 'remove') {
+      setActingId(action.person.id);
+      await run(`/people/${action.person.id}`, undefined, 'DELETE');
+      return;
+    }
+    setMergeSource(null);
+    setActingId(action.from.id);
+    await run('/people/merge', { fromId: action.from.id, intoId: action.into.id });
+    if (action.dropHint) dropHints([action.from.id]);
   };
 
   const changeGender = async (person: PersonView, next: Gender) => {
@@ -529,6 +542,30 @@ export function People() {
                 ))}
           </div>
         </Sheet>
+
+        <Modal
+          open={pendingConfirm !== null}
+          onClose={() => setPendingConfirm(null)}
+          title={pendingConfirm?.kind === 'remove' ? t('people.remove') : t('people.merge')}
+        >
+          {pendingConfirm && (
+            <div className="flex flex-col gap-4">
+              <p className="m-0 text-sm text-muted-foreground">
+                {pendingConfirm.kind === 'remove'
+                  ? t('people.removeConfirm', { name: pendingConfirm.person.name })
+                  : t('people.mergeConfirm', { from: pendingConfirm.from.name, into: pendingConfirm.into.name })}
+              </p>
+              <div className="mt-1 flex flex-col gap-2">
+                <Button variant="danger" block data-testid="people-confirm-action" onClick={() => void confirmPendingAction()}>
+                  {pendingConfirm.kind === 'remove' ? t('people.remove') : t('people.merge')}
+                </Button>
+                <Button variant="ghost" block onClick={() => setPendingConfirm(null)}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
       </div>
     </Screen>
   );

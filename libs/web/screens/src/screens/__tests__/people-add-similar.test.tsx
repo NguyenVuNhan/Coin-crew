@@ -43,13 +43,13 @@ describe('Adding a name that looks like someone already in the group', () => {
   });
 
   it('Merge offers to move the new person into the look-alike', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { calls } = mockApi({ ...groupThatGrows('Bình Anh'), 'POST /api/trips/t-1/people/merge': null });
     renderAt(<People />, at);
     await userEvent.type(await screen.findByLabelText('Name to add'), 'Bình Anh{Enter}');
     await screen.findByText('Like Bình?');
     await userEvent.click(within(likeHint()).getByRole('button', { name: 'Merge' }));
-    expect(confirm).toHaveBeenCalledWith('Move every expense and payment from Bình Anh to Bình?');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Move every expense and payment from Bình Anh to Bình?');
+    await userEvent.click(screen.getByTestId('people-confirm-action'));
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/api/trips/t-1/people/merge')?.body).toEqual({ fromId: 'p-new', intoId: PIDS.B }),
     );

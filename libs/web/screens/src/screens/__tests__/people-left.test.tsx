@@ -95,14 +95,16 @@ describe('People who left', () => {
 describe('Removing people', () => {
   it('Remove is offered on a signed-in member and asks first', async () => {
     const { calls } = mockApi({ 'GET /api/trips/t-1': anView(), 'DELETE /api/trips/t-1/people/p-binh': null });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderAt(<People />, at);
     await screen.findByRole('button', { name: /^Bình,/ });
     await userEvent.click(within(rowOf('Bình')).getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Remove Bình from the group? Their past expenses and payments stay.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     await userEvent.click(within(rowOf('Bình')).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(await screen.findByTestId('people-confirm-action'));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/trips/t-1/people/p-binh')).toBe(true));
-    expect(confirm).toHaveBeenCalledWith('Remove Bình from the group? Their past expenses and payments stay.');
   });
 
   it('an admin gets no Remove on another admin; the organiser does', async () => {
@@ -124,10 +126,10 @@ describe('Removing people', () => {
       'GET /api/trips/t-1': anView(),
       'DELETE /api/trips/t-1/people/p-chi': () => Response.json({ error: { code: 'FORBIDDEN', message: 'Forbidden' } }, { status: 403 }),
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt(<People />, at);
     await screen.findByRole('button', { name: /^Chi,/ });
     await userEvent.click(within(rowOf('Chi')).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(await screen.findByTestId('people-confirm-action'));
     expect(await within(rowOf('Chi')).findByText("You can't remove this person.")).toBeInTheDocument();
   });
 });

@@ -7,6 +7,7 @@ export type ExpensePayResponse = ExpensePayView | ExpensePayNoRow;
 export interface ReportExpensePaymentBody {
   amount: number;
   paidBy: PaidBy;
+  idempotencyKey?: string;
 }
 
 export interface ReportExpensePaymentResult {

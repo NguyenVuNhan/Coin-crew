@@ -10,12 +10,14 @@ import { useTripView } from '@cc/web-data-access/hooks';
 import { useSetGroupTheme } from '@cc/web-data-access/theme';
 import { useCancelTripDelete } from '@cc/web-data-access/tripDelete';
 import { apiSend, type ApiClientError } from '@cc/web-data-access/client';
+import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 import { Screen } from '../components/Screen';
 import { ThemePicker } from '../components/ThemePicker';
 import { DeleteGroupSheet } from '../components/DeleteGroupSheet';
 import { RenameGroupSheet } from '../components/RenameGroupSheet';
 import { DeletePendingBanner } from '../components/DeletePendingBanner';
 import { Button } from '@cc/web-ui/components/Button';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
@@ -45,6 +47,8 @@ export function Settings() {
   const [coloursOpen, setColoursOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const setGroupTheme = useSetGroupTheme(tripId ?? '');
   const cancelDelete = useCancelTripDelete(tripId ?? '');
@@ -89,34 +93,41 @@ export function Settings() {
   const groupTheme: ThemeId | null = isThemeId(view.trip.theme) ? view.trip.theme : null;
   const groupThemeLabel = groupTheme ? t(`theme.name.${groupTheme}`) : t('theme.useOwnShort');
 
-  // Archiving asks first; unarchiving loses nothing, so it doesn't.
-  const handleArchive = async () => {
-    if (!archived && !window.confirm(t('settings.archiveConfirm'))) return;
+  // Archiving asks first in a Modal; unarchiving loses nothing, so it runs directly.
+  const performArchive = async () => {
     setArchiving(true);
     setArchiveError(null);
     try {
       await apiSend(`/api/trips/${tripId}/${archived ? 'unarchive' : 'archive'}`, 'POST', undefined, tripId);
-      await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      if (tripId) {
+        await invalidateTripMutation(queryClient, tripId);
+      }
+      setArchiveOpen(false);
       goBack();
     } catch (err) {
       setArchiveError(err as ApiClientError);
       setArchiving(false);
+      setArchiveOpen(false);
     }
   };
 
-  // Anyone but the organiser can leave; the group then drops out of their list, so they go back to it.
+  // Anyone but the organiser can leave; the group then drops out of their list, so they go back to /groups.
   const canLeave = can(actorOf(view), 'leave');
-  const handleLeave = async () => {
-    if (!window.confirm(t('settings.leaveConfirm', { group: view.trip.name }))) return;
+  const performLeave = async () => {
     setLeaving(true);
     setLeaveError(null);
     try {
       await apiSend(`/api/trips/${tripId}/leave`, 'POST', undefined, tripId);
-      queryClient.resetQueries();
-      navigate('/', { replace: true });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['trips'] }),
+        queryClient.invalidateQueries({ queryKey: ['me', 'activity'] }),
+      ]);
+      setLeaveOpen(false);
+      navigate('/groups', { replace: true });
     } catch (err) {
       setLeaveError(err as ApiClientError);
       setLeaving(false);
+      setLeaveOpen(false);
     }
   };
 
@@ -124,10 +135,10 @@ export function Settings() {
     <Screen title={t('settings.title')} back={href()}>
       <div className={cn('fsl-settings flex flex-col gap-4 py-4')}>
         {archiveError && (
-          <InlineError error={archiveError} onRetry={handleArchive} />
+          <InlineError error={archiveError} onRetry={performArchive} />
         )}
         {leaveError && (
-          <InlineError error={leaveError} onRetry={handleLeave} />
+          <InlineError error={leaveError} onRetry={performLeave} />
         )}
 
         <ul className={cn('fsl-settings__list list-none m-0 p-0 bg-card border border-border rounded-xl overflow-hidden divide-y divide-border')}>
@@ -269,7 +280,7 @@ export function Settings() {
             {view.me.isOrganiser && !isDirect && (
               <>
                 <div className={cn('fsl-settings__restore flex flex-col gap-2 mt-4')}>
-                  <Button variant="secondary" block loading={archiving} onClick={handleArchive}>
+                  <Button variant="secondary" block loading={archiving} onClick={performArchive}>
                     {t('settings.unarchive')}
                   </Button>
                   <p className={cn('fsl-settings__hint m-0 text-sm text-muted-foreground')}>{t('settings.unarchiveHint')}</p>
@@ -314,11 +325,28 @@ export function Settings() {
               block
               loading={archiving}
               className={cn('fsl-settings__archive', DANGER_OUTLINE_CLASS)}
-              onClick={handleArchive}
+              onClick={() => setArchiveOpen(true)}
             >
               {t('settings.archive')}
             </Button>
             <p className={cn('fsl-settings__hint m-0 text-sm text-muted-foreground')}>{t('settings.archiveHint')}</p>
+            <Modal
+              open={archiveOpen}
+              onClose={() => {
+                if (!archiving) setArchiveOpen(false);
+              }}
+              dismissible={!archiving}
+              title={t('settings.archiveConfirm')}
+            >
+              <div className="flex flex-col gap-2 pt-2">
+                <Button variant="danger" block loading={archiving} onClick={performArchive}>
+                  {t('settings.archive')}
+                </Button>
+                <Button variant="ghost" block disabled={archiving} onClick={() => setArchiveOpen(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </Modal>
           </section>
         ) : canLeave ? (
           <section className={cn('fsl-settings__danger flex flex-col gap-2 mt-4')} aria-labelledby={headingId}>
@@ -330,11 +358,28 @@ export function Settings() {
               block
               loading={leaving}
               className={cn('fsl-settings__archive', DANGER_OUTLINE_CLASS)}
-              onClick={handleLeave}
+              onClick={() => setLeaveOpen(true)}
             >
               {t('settings.leave')}
             </Button>
             <p className={cn('fsl-settings__hint m-0 text-sm text-muted-foreground')}>{t('settings.leaveHint')}</p>
+            <Modal
+              open={leaveOpen}
+              onClose={() => {
+                if (!leaving) setLeaveOpen(false);
+              }}
+              dismissible={!leaving}
+              title={t('settings.leaveConfirm', { group: view.trip.name })}
+            >
+              <div className="flex flex-col gap-2 pt-2">
+                <Button variant="danger" block loading={leaving} onClick={performLeave}>
+                  {t('settings.leave')}
+                </Button>
+                <Button variant="ghost" block disabled={leaving} onClick={() => setLeaveOpen(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </Modal>
           </section>
         ) : null}
       </div>

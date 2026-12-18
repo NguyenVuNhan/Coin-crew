@@ -19,7 +19,8 @@ import { maturityStmts } from './termDeposits';
 export const TERM_DEPOSIT_STATEMENT_BUDGET = 45;
 
 const PICK_LIMIT = 50;
-const REMINDER_UTC_HOUR = 2; // 09:00 VN
+const REMINDER_START_UTC_HOUR = 2; // 09:00 VN
+const REMINDER_END_UTC_HOUR = 17; // 00:00 VN next day (end of VN day is 16:xx UTC)
 const MAX_LEAD_DAYS = 30;
 const DEFAULT_LEAD_DAYS = 5;
 const REMINDER_TTL_SECONDS = 86400;
@@ -39,8 +40,9 @@ function clampLead(days: number | null): number {
 
 /**
  * Hourly (`15 * * * *`): returns active deposits whose end date (VN local) has come, oldest first, each in one
- * personal write; in the 02:00 UTC hour (09:00 VN) also sends the "N days before" and "on the day" reminders,
- * each once per deposit and end date. Everything stays within TERM_DEPOSIT_STATEMENT_BUDGET.
+ * personal write; from 02:00 UTC (09:00 VN) through the end of the VN day (16:xx UTC) also sends the
+ * "N days before" and "on the day" reminders, each once per deposit and end date. Everything stays within
+ * TERM_DEPOSIT_STATEMENT_BUDGET.
  */
 export async function runTermDeposits(
   env: Env,
@@ -91,7 +93,8 @@ export async function runTermDeposits(
     }
   }
 
-  if (now.getUTCHours() !== REMINDER_UTC_HOUR) {
+  const utcHour = now.getUTCHours();
+  if (utcHour < REMINDER_START_UTC_HOUR || utcHour >= REMINDER_END_UTC_HOUR) {
     return { matured, reminded: 0 };
   }
 

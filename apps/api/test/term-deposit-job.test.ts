@@ -128,15 +128,15 @@ describe('runTermDeposits: maturity', () => {
 });
 
 describe('runTermDeposits: reminders', () => {
-  it('sends the before-reminder once, only in the 02:00 UTC hour', async () => {
+  it('sends the before-reminder once, from the 02:00 UTC hour on (not before)', async () => {
     const uid = 'u-tdj-before';
     const { sid, walletId } = await setup(uid);
     const d = await createAt('2026-12-10T03:00:00.000Z', sid, { walletId, ...EXAMPLE });
 
-    const late = fakeSend();
-    const atThree = await runTermDeposits(env, new Date('2026-12-15T03:10:00Z'), { send: late.send });
-    expect(atThree.reminded).toBe(0);
-    expect(late.payloads).toEqual([]);
+    const early = fakeSend();
+    const atOne = await runTermDeposits(env, new Date('2026-12-15T01:10:00Z'), { send: early.send });
+    expect(atOne.reminded).toBe(0);
+    expect(early.payloads).toEqual([]);
 
     const s = fakeSend();
     const res = await runTermDeposits(env, new Date('2026-12-15T02:10:00Z'), { send: s.send });

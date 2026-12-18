@@ -111,12 +111,15 @@ export async function withTryAgain<T>(send: () => Promise<T>, retries = 3, delay
   }
 }
 
-/** Money moved: refresh the summary, every person page and every group's history. */
+/** Money moved: refresh the summary, every person page, pay screens, and every group view. */
 async function invalidatePersonViews(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: PEOPLE_SUMMARY_QUERY_KEY }),
     queryClient.invalidateQueries({ queryKey: ['me', 'people'] }),
     queryClient.invalidateQueries({ queryKey: ['me', 'trips'] }),
+    queryClient.invalidateQueries({ queryKey: ['trip'] }),
+    queryClient.invalidateQueries({ queryKey: ['trips'] }),
+    queryClient.invalidateQueries({ queryKey: ['pay'] }),
   ]);
 }
 

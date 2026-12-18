@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
-import { and, eq, max, or } from 'drizzle-orm';
+import { and, eq, max, or, sql } from 'drizzle-orm';
 import type { JoinResponse } from '@cc/core';
 import { normalizeName } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
@@ -12,8 +12,8 @@ import {
 } from '@cc/api-db/schema';
 import { getSessionUser } from '@cc/api-auth/session';
 import { assertWritable, resolveActor } from '@cc/api-auth/actor';
-import { commitTripWrite } from '@cc/api-db/commit';
-import { ApiError, validationError } from '@cc/api-util/errors';
+import { commitTripWrite, guardedTripWrite } from '@cc/api-db/commit';
+import { ApiError, isDbError, validationError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 
 async function parseJson<T>(c: Context): Promise<T> {
@@ -45,10 +45,12 @@ export function joinRoutes(): Hono<AppBindings> {
       throw new ApiError('UNAUTHENTICATED', 401);
     }
 
+    const alreadyInGroup = () => new ApiError('ALREADY_HANDLED', 409, 'You are already in this group.');
+
     const tripId = c.req.param('id');
     const actor = await resolveActor(c, tripId);
     if (actor.kind === 'member') {
-      throw new ApiError('ALREADY_HANDLED', 409, 'You are already in this group.');
+      throw alreadyInGroup();
     }
     if (actor.kind === 'viewer') {
       throw new ApiError('FORBIDDEN', 403);
@@ -83,16 +85,21 @@ export function joinRoutes(): Hono<AppBindings> {
       .get();
 
     if (left) {
-      await commitTripWrite(
+      const rejoinGuard = db
+        .update(participants)
+        .set({ status: 'active' })
+        .where(
+          and(
+            eq(participants.id, left.id),
+            eq(participants.status, 'left'),
+            sql`NOT EXISTS (SELECT 1 FROM participants WHERE trip_id = ${tripId} AND user_id = ${user.id} AND status = 'active')`,
+          ),
+        );
+      await guardedTripWrite(
         db,
         tripId,
-        [
-          db
-            .update(participants)
-            .set({ status: 'active' })
-            .where(eq(participants.id, left.id)),
-          rejectClaims,
-        ],
+        rejoinGuard,
+        [rejectClaims],
         {
           action: 'member_rejoined',
           actorParticipantId: left.id,
@@ -100,6 +107,7 @@ export function joinRoutes(): Hono<AppBindings> {
           actorDevice: actor.deviceHash,
           details: { name: left.name },
         },
+        alreadyInGroup,
       );
       return c.json({ participantId: left.id, rejoined: true } satisfies JoinResponse, 201);
     }
@@ -138,7 +146,7 @@ export function joinRoutes(): Hono<AppBindings> {
 
     const insertParticipant = db.insert(participants).values({
       id: participantId,
-      tripId,
+      tripId: sql<string>`CASE WHEN EXISTS (SELECT 1 FROM participants WHERE trip_id = ${tripId} AND user_id = ${user.id} AND status = 'active') THEN NULL ELSE ${tripId} END`,
       name,
       normalizedName: normalizeName(name),
       gender,
@@ -165,18 +173,25 @@ export function joinRoutes(): Hono<AppBindings> {
         },
       });
 
-    await commitTripWrite(
-      db,
-      tripId,
-      [insertParticipant, upsertDevice, rejectClaims],
-      {
-        action: 'member_joined',
-        actorParticipantId: participantId,
-        actorUserId: user.id,
-        actorDevice: actor.deviceHash,
-        details: { name },
-      },
-    );
+    try {
+      await commitTripWrite(
+        db,
+        tripId,
+        [insertParticipant, upsertDevice, rejectClaims],
+        {
+          action: 'member_joined',
+          actorParticipantId: participantId,
+          actorUserId: user.id,
+          actorDevice: actor.deviceHash,
+          details: { name },
+        },
+      );
+    } catch (err) {
+      if (isDbError(err, 'NOT NULL constraint failed: participants.trip_id')) {
+        throw alreadyInGroup();
+      }
+      throw err;
+    }
 
     return c.json({ participantId, rejoined: false } satisfies JoinResponse, 201);
   });

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { ExpensePayNoRow, ExpensePayView, PaidBy } from '@cc/core';
 import {
   CLIENT_DATE_HEADER,
@@ -16,12 +16,16 @@ import {
 } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
-import { accountMergeRequests, participants } from '@cc/api-db/schema';
+import { accountMergeRequests, participants, paymentKeys, transactions, transactionShares, trips } from '@cc/api-db/schema';
 import { assertWritable, resolveActor, type ResolvedActor } from '@cc/api-auth/actor';
+import { guardedTripWrite } from '@cc/api-db/commit';
 import { buildPayInfo } from '../bank/routes';
-import { ApiError, validationError } from '@cc/api-util/errors';
+import { ApiError, isDbError, validationError } from '@cc/api-util/errors';
+import { parseIdempotencyKey } from '@cc/api-util/idempotency';
+import { newId, nowIso } from '@cc/api-util/ids';
 import { requestToday } from '@cc/api-util/today';
-import { insertPayment } from '../payments/routes';
+import { dispatchPaymentNotification } from '../notifications/transactionDispatcher';
+import { paymentForKey } from '../payments/routes';
 import { getSnapshot, toLedger } from '../trips/snapshot';
 import { getClaimGrant } from './claimGrant';
 import { getFriendGrant } from './friendGrant';
@@ -225,7 +229,7 @@ export function expensePayRoutes(): Hono<AppBindings> {
       throw new ApiError('FORBIDDEN', 403);
     }
 
-    let body: { amount?: unknown; paidBy?: unknown };
+    let body: { amount?: unknown; paidBy?: unknown; idempotencyKey?: unknown };
     try {
       body = await c.req.json();
     } catch {
@@ -235,6 +239,8 @@ export function expensePayRoutes(): Hono<AppBindings> {
     if (!body || typeof body !== 'object') {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
+
+    const idempotencyKey = parseIdempotencyKey(body.idempotencyKey);
 
     const db = getDb(c.env);
     const view = await buildExpensePayView(db, actor, expenseId);
@@ -266,6 +272,20 @@ export function expensePayRoutes(): Hono<AppBindings> {
           ? 'self'
           : (body.paidBy as PaidBy);
 
+    const rowId = view.row.participantId;
+    const payerId = view.payer.id;
+    const rootId = view.expense.id;
+
+    // Before the remaining check, so a retry of a submit that brought remaining to 0 returns the original payment.
+    if (idempotencyKey) {
+      const existing = await paymentForKey(db, idempotencyKey, tripId, {
+        fromId: rowId,
+        toId: payerId,
+        amount,
+      });
+      if (existing) return c.json(existing, 200);
+    }
+
     if (view.row.remaining === 0) {
       throw new ApiError('ALREADY_HANDLED', 409, 'Someone already handled this.');
     }
@@ -273,10 +293,6 @@ export function expensePayRoutes(): Hono<AppBindings> {
     if (amount > view.row.remaining) {
       throw validationError('amountInvalid', 'Invalid amount');
     }
-
-    const rowId = view.row.participantId;
-    const payerId = view.payer.id;
-    const rootId = view.expense.id;
 
     const tripParticipants = await db
       .select()
@@ -323,21 +339,101 @@ export function expensePayRoutes(): Hono<AppBindings> {
       status = receiverIsMember ? 'says_paid' : 'confirmed';
     }
 
-    const paymentId = await insertPayment(db, {
+    const paidSum = view.paid
+      .filter((p) => !p.notArrived && (p.status === 'says_paid' || p.status === 'confirmed'))
+      .reduce((sum, p) => sum + p.amount, 0);
+    const maxAllowedPaid = paidSum + view.row.remaining;
+
+    const paymentId = newId();
+    const now = nowIso();
+    const spentOn = requestToday(c.req.header(CLIENT_DATE_HEADER));
+    const metaJson = JSON.stringify({ expenseId: rootId, paidBy });
+
+    const guard = db
+      .update(trips)
+      .set({ version: trips.version })
+      .where(
+        and(
+          eq(trips.id, tripId),
+          sql`(SELECT coalesce(sum(coalesce(amount_confirmed, amount)), 0) FROM transactions WHERE trip_id = ${tripId} AND type = 'payment' AND is_latest = 1 AND payer_id = ${rowId} AND json_extract(meta_json, '$.expenseId') = ${rootId} AND status IN ('says_paid', 'confirmed') AND not_arrived_at IS NULL) + ${amount} <= ${maxAllowedPaid}`,
+        ),
+      );
+
+    const paymentRow = db.insert(transactions).values({
+      id: paymentId,
+      rootId: paymentId,
+      parentId: null,
+      isLatest: 1,
       tripId,
-      fromId: rowId,
-      toId: payerId,
+      type: 'payment',
+      description: '',
       amount,
+      amountConfirmed: status === 'confirmed' ? amount : null,
+      currency: 'VND',
+      spentOn,
+      payerId: rowId,
+      toId: payerId,
+      splitMode: 'equal',
       status,
+      rejectReason: null,
+      notArrivedAt: null,
+      disabledByUserId: null,
       createdByParticipantId: rowId,
-      actorParticipantId: actor.participantId,
-      actorUserId: actor.userId,
-      actorDevice: actor.deviceHash,
-      metaJson: JSON.stringify({ expenseId: rootId, paidBy }),
-      expenseId: rootId,
-      ...(claimRequestId ? { claimRequestId } : {}),
-      spentOn: requestToday(c.req.header(CLIENT_DATE_HEADER)),
+      createdByDevice: actor.deviceHash,
+      confirmedByParticipantId: status === 'confirmed' ? actor.participantId : null,
+      metaJson,
+      claimRequestId,
+      createdAt: now,
+      updatedAt: now,
     });
+
+    const shareRow = db.insert(transactionShares).values({
+      transactionId: paymentId,
+      participantId: payerId,
+      inputValue: amount,
+      amount,
+    });
+
+    const keyRow = idempotencyKey
+      ? [db.insert(paymentKeys).values({ key: idempotencyKey, tripId, paymentId, createdAt: now })]
+      : [];
+
+    try {
+      await guardedTripWrite(db, tripId, guard, [...keyRow, paymentRow, shareRow], {
+        action: 'payment_recorded',
+        actorParticipantId: actor.participantId,
+        actorUserId: actor.userId,
+        actorDevice: actor.deviceHash,
+        details: {
+          fromId: rowId,
+          toId: payerId,
+          amount,
+          status,
+          expenseId: rootId,
+        },
+      });
+    } catch (err) {
+      if (
+        idempotencyKey &&
+        (isDbError(err, 'UNIQUE constraint failed: payment_keys.key') ||
+          (err instanceof ApiError && err.code === 'ALREADY_HANDLED'))
+      ) {
+        const existing = await paymentForKey(db, idempotencyKey, tripId, {
+          fromId: rowId,
+          toId: payerId,
+          amount,
+        });
+        if (existing) return c.json(existing, 200);
+      }
+      throw err;
+    }
+
+    if (status === 'says_paid') {
+      await dispatchPaymentNotification(c, 'says_paid', paymentId, {
+        actorUserId: actor.userId,
+        actorParticipantId: actor.participantId,
+      });
+    }
 
     return c.json({ paymentId, status }, 201);
   });

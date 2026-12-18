@@ -634,6 +634,7 @@ describe('finished steps', () => {
 
     const archiveBtn = await screen.findByRole('button', { name: 'Archive group' });
     await userEvent.click(archiveBtn);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Archive group' }));
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/t/t-1'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Đà Lạt · Oct 2026' })).toBeInTheDocument();
@@ -673,6 +674,7 @@ describe('finished steps', () => {
 
     const leaveBtn = await screen.findByRole('button', { name: 'Leave group' });
     await userEvent.click(leaveBtn);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave group' }));
 
     await waitFor(() => expect(screen.getByTestId('navigation-kind')).toHaveTextContent('REPLACE'));
     unmount();

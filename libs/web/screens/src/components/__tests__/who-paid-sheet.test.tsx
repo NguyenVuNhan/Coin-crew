@@ -213,7 +213,7 @@ describe('WhoPaidSheet', () => {
     await waitFor(() => {
       const postCall = calls.find((c) => c.path === '/api/trips/t-1/expenses/e-1/pay-report');
       expect(postCall).toBeDefined();
-      expect(postCall?.body).toEqual({ amount: 85000, paidBy: 'self' });
+      expect(postCall?.body).toEqual({ amount: 85000, paidBy: 'self', idempotencyKey: expect.any(String) });
     });
 
     expect(screen.queryByRole('dialog')).toBeNull();
