@@ -61,8 +61,13 @@ export function RuleDetailScreen(): JSX.Element {
 
   const rulesQuery = useRecurringRules();
   const walletsQuery = useWalletDetails();
+  const hasInvestmentWallet =
+    walletsQuery.data?.wallets.some((w) => w.kind === 'investment') ?? false;
+  const hasAssetRef = Boolean(
+    id && rulesQuery.data?.rules.find((r) => r.id === id)?.draft.assetId,
+  );
   const categoriesQuery = useCategories();
-  const assetsQuery = useAssets();
+  const assetsQuery = useAssets({ enabled: hasInvestmentWallet || hasAssetRef });
   const txListQuery = usePersonalList({ rule: id }, { enabled: Boolean(id) });
 
   const pauseRule = usePauseRule();

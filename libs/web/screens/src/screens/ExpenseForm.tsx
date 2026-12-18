@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
@@ -59,6 +59,16 @@ import { FundPaidPanel } from '../components/FundPaidPanel';
 import { SplitModePicker } from '../components/SplitModePicker';
 import { Screen } from '../components/Screen';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { SmallAmountModal } from '../components/SmallAmountModal';
+import { showUndo } from '../components/UndoSnackbarHost';
+import {
+  EXPENSE_DRAFT_DEBOUNCE_MS,
+  clearExpenseDraft,
+  hasExpenseDraftContent,
+  readExpenseDraft,
+  writeExpenseDraft,
+  type ExpenseDraft,
+} from './expenseDraft';
 import { CurrencyRateSheet, type CurrencyRateResult } from '../components/CurrencyRateSheet';
 import { FxRateStrip } from '../components/FxRateStrip';
 import {
@@ -87,6 +97,12 @@ function getTodayLocalDate(): string {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function focusAndScroll(el: HTMLElement | null | undefined) {
+  if (!el) return;
+  el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  el.focus?.({ preventScroll: true });
 }
 
 function parseTimeToMinutes(t: string): number | null {
@@ -408,15 +424,35 @@ function ExpenseFormContent({
   const [openedWith] = useState(() => new Map(formPeople.map((p) => [p.id, p.name])));
   const goneNames = [...openedWith].filter(([id]) => !formPeople.some((p) => p.id === id)).map(([, name]) => name);
 
+  // Restore an unsaved draft when reopening a new expense in this group.
+  const canUseDraft = !isEdit && !isPlanningMode;
+  const [initialDraft] = useState<ExpenseDraft | null>(() => (canUseDraft ? readExpenseDraft(tripId) : null));
+  const [draftRestored, setDraftRestored] = useState<boolean>(() => initialDraft !== null);
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearDraftTimer = useCallback(() => {
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+  }, []);
+
   // Form field states
-  const [description, setDescription] = useState(() => expense?.description ?? '');
+  const [description, setDescription] = useState(() => expense?.description ?? initialDraft?.description ?? '');
   const [titleError, setTitleError] = useState<string | null>(null);
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+  const [smallAmountConfirm, setSmallAmountConfirm] = useState<number | null>(null);
+  const addAnotherRef = useRef(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const splitSectionRef = useRef<HTMLDivElement | null>(null);
+  const sportCourtInputRef = useRef<HTMLInputElement | null>(null);
+  const sportLocNameRef = useRef<HTMLInputElement | null>(null);
+  const sportLocAddressRef = useRef<HTMLInputElement | null>(null);
   const [category, setCategory] = useState<DanhMucValue>(() =>
     expense?.categoryKey ? { kind: 'fixed', key: expense.categoryKey } : null,
   );
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
-  const [note, setNote] = useState(() => expense?.note ?? '');
+  const [note, setNote] = useState(() => expense?.note ?? initialDraft?.note ?? '');
   // Foreign currency (travel groups with multi-currency on, or an expense already paid in one). A new expense starts
   // in the group's last currency at its last rate; an edited one in what it was paid in.
   const existingFx = expense?.meta?.fx;
@@ -442,15 +478,25 @@ function ExpenseFormContent({
   /** True after typing a new amount released a locked bank total, until the next rate change. */
   const [fxLockReleased, setFxLockReleased] = useState(false);
   const [amountText, setAmountText] = useState(() => {
-    if (!expense) return '';
+    if (!expense) return initialDraft?.amountText ?? '';
     if (existingFx) return fromEntryValue('amounts', existingFx.amount, existingFx.currency);
     return fromEntryValue('amounts', expense.amount);
   });
-  const [spentOn, setSpentOn] = useState(() => expense?.spentOn ?? getTodayLocalDate());
-  const [payerId, setPayerId] = useState(() =>
-    editingFundPaid ? FUND_PAYER : (expense?.payerId ?? (me ?? formPeople[0]?.id ?? '')),
-  );
-  const [mode, setMode] = useState<SplitMode>(() => expense?.mode ?? 'equal');
+  const [spentOn, setSpentOn] = useState(() => {
+    if (expense?.spentOn) return expense.spentOn;
+    if (initialDraft?.spentOn && /^\d{4}-\d{2}-\d{2}$/.test(initialDraft.spentOn)) return initialDraft.spentOn;
+    return getTodayLocalDate();
+  });
+  const [payerId, setPayerId] = useState(() => {
+    if (editingFundPaid) return FUND_PAYER;
+    if (expense?.payerId) return expense.payerId;
+    if (initialDraft?.payerId) {
+      if (initialDraft.payerId === FUND_PAYER && offerFund) return FUND_PAYER;
+      if (formPeople.some((p) => p.id === initialDraft.payerId)) return initialDraft.payerId;
+    }
+    return me ?? formPeople[0]?.id ?? '';
+  });
+  const [mode, setMode] = useState<SplitMode>(() => expense?.mode ?? initialDraft?.mode ?? 'equal');
 
 
   // Sport mode toggle
@@ -606,6 +652,10 @@ function ExpenseFormContent({
     if (expense && !editingFundPaid) {
       return new Set(expense.shares.map((s) => s.participantId));
     }
+    if (initialDraft && initialDraft.includedIds.length > 0) {
+      const validIds = initialDraft.includedIds.filter((id) => formPeople.some((p) => p.id === id));
+      if (validIds.length > 0) return new Set(validIds);
+    }
     if (isDirect) {
       return new Set(me ? [me] : []);
     }
@@ -615,7 +665,7 @@ function ExpenseFormContent({
 
   const [amountsInputs, setAmountsInputs] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    for (const p of formPeople) init[p.id] = '';
+    for (const p of formPeople) init[p.id] = initialDraft?.amountsInputs[p.id] ?? '';
     if (expense && expense.mode === 'amounts') {
       if (existingFx) {
         for (const s of existingFx.shares) init[s.participantId] = fromEntryValue('amounts', s.inputValue ?? null, existingFx.currency);
@@ -630,7 +680,7 @@ function ExpenseFormContent({
 
   const [percentInputs, setPercentInputs] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    for (const p of formPeople) init[p.id] = '';
+    for (const p of formPeople) init[p.id] = initialDraft?.percentInputs[p.id] ?? '';
     if (expense && expense.mode === 'percent') {
       for (const s of expense.shares) {
         init[s.participantId] = fromEntryValue('percent', s.inputValue);
@@ -641,7 +691,7 @@ function ExpenseFormContent({
 
   const [sharesInputs, setSharesInputs] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    for (const p of formPeople) init[p.id] = '';
+    for (const p of formPeople) init[p.id] = initialDraft?.sharesInputs[p.id] ?? '';
     if (expense && expense.mode === 'shares') {
       for (const s of expense.shares) {
         init[s.participantId] = fromEntryValue('shares', s.inputValue);
@@ -652,7 +702,7 @@ function ExpenseFormContent({
 
   const [adjustInputs, setAdjustInputs] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    for (const p of formPeople) init[p.id] = '';
+    for (const p of formPeople) init[p.id] = initialDraft?.adjustInputs[p.id] ?? '';
     if (expense && expense.mode === 'adjust') {
       if (existingFx) {
         for (const s of existingFx.shares) init[s.participantId] = fromEntryValue('adjust', s.inputValue ?? null, existingFx.currency);
@@ -667,6 +717,54 @@ function ExpenseFormContent({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+
+  // Auto-focus the first field when creating a new expense without scrolling the sticky header away.
+  useEffect(() => {
+    if (isEdit) return;
+    titleInputRef.current?.focus({ preventScroll: true });
+  }, [isEdit]);
+
+  useEffect(() => {
+    return () => clearDraftTimer();
+  }, [clearDraftTimer]);
+
+  // Debounced draft persistence for new expenses.
+  useEffect(() => {
+    if (!canUseDraft) return;
+    clearDraftTimer();
+    if (!hasExpenseDraftContent({ description, amountText, note })) return;
+    draftTimerRef.current = setTimeout(() => {
+      writeExpenseDraft(tripId, {
+        description,
+        amountText,
+        payerId,
+        mode,
+        includedIds: Array.from(included),
+        amountsInputs,
+        percentInputs,
+        sharesInputs,
+        adjustInputs,
+        spentOn,
+        note,
+      });
+    }, EXPENSE_DRAFT_DEBOUNCE_MS);
+    return () => clearDraftTimer();
+  }, [
+    canUseDraft,
+    tripId,
+    description,
+    amountText,
+    payerId,
+    mode,
+    included,
+    amountsInputs,
+    percentInputs,
+    sharesInputs,
+    adjustInputs,
+    spentOn,
+    note,
+    clearDraftTimer,
+  ]);
 
   // A payer who left while the form was open is not offered any more, nor the fund to someone who stopped being an
   // admin: the form asks who paid instead.
@@ -908,12 +1006,14 @@ function ExpenseFormContent({
     [attendance.data],
   );
   const isPayerValid = payer !== '';
-  const isAmountValid = parsedAmount !== null;
-  const isSplitValid = Boolean(splitResult?.ok && !hasInvalidInput);
   // Checked as the API checks it. With no amount yet 1₫ stands in, so a fund with nothing to spend says so as soon as
   // it is chosen (spec §9.1).
   const fundCheck = fundPaidCheck(view, expense, parsedAmount ?? 1);
-  const isFundAmountValid = parsedAmount !== null && !fundCheck.over;
+  // Save stays enabled for a missing field (tapping it points at the field), but not while a message already on
+  // screen says why it can't save: split amounts that don't add up, or more than the fund holds (spec §9.1).
+  const blockedByMessage =
+    (fromFund && fundCheck.over) ||
+    (!fromFund && !sportSelected && parsedAmount !== null && splitResult != null && !splitResult.ok);
 
   const isSportAmountValid = sportTotal > 0;
   const isSportSplitValid = Boolean(sportResult?.ok);
@@ -975,17 +1075,6 @@ function ExpenseFormContent({
   );
 
   const overallRangeText = useMemo(() => formatSlotsRange(courtSlots), [courtSlots]);
-
-  const canSubmit =
-    isDescriptionValid &&
-    isPayerValid &&
-    (fromFund
-      ? isFundAmountValid
-      : isPlanningMode
-        ? isLocationValid && totalMaleSlots + totalFemaleSlots > 0
-        : sportSelected
-          ? isLocationValid && isSportAmountValid && isSportSplitValid
-          : isAmountValid && isSplitValid);
 
   const pickedFixed = category?.kind === 'fixed' ? fixedCategory(category.key) : undefined;
   const categoryIcon = pickedFixed?.icon ?? fixedCategory(GENERAL_CATEGORY_KEY)?.icon ?? 'tag';
@@ -1073,13 +1162,167 @@ function ExpenseFormContent({
     return err;
   }
 
-  async function submitExpense(overrideAmount?: number) {
-    if (!isDescriptionValid) {
-      setTitleError(t('sharedExpense.titleRequired'));
-      titleInputRef.current?.focus();
+  const canSaveAndAdd = !isEdit && !isPlanningMode;
+
+  function emptyInputsForPeople() {
+    const init: Record<string, string> = {};
+    for (const p of formPeople) init[p.id] = '';
+    return init;
+  }
+
+  function resetForAnotherExpense() {
+    setDescription('');
+    setTitleError(null);
+    setHasAttemptedSubmit(false);
+    setCategory(null);
+    setAmountText('');
+    setSpentOn(getTodayLocalDate());
+    setNote('');
+    setFxLockReleased(false);
+    if (fxRateMode === 'total') {
+      setFxRateMode('rate');
+      setLockedVndTotal(null);
+    }
+    setAmountsInputs(emptyInputsForPeople());
+    setPercentInputs(emptyInputsForPeople());
+    setSharesInputs(emptyInputsForPeople());
+    setAdjustInputs(emptyInputsForPeople());
+    if (sportSelected) {
+      setCourtText('');
+      setShuttleRows([]);
+      setShowExtra(false);
+      setExtraText('');
+      setBookingCode('');
+      setBookingImageDataUrl(null);
+      setCourtSlots([]);
+      setTotalDuration('');
+    }
+    setSubmitError(null);
+    titleInputRef.current?.focus({ preventScroll: true });
+  }
+
+  function handleDiscardDraft() {
+    clearDraftTimer();
+    clearExpenseDraft(tripId);
+    setDraftRestored(false);
+    setPayerId(me ?? formPeople[0]?.id ?? '');
+    setMode('equal');
+    setIncluded(isDirect ? new Set(me ? [me] : []) : new Set(formPeople.map((p) => p.id)));
+    resetForAnotherExpense();
+  }
+
+  function finishSuccessfulSave(fallbackNavigate?: () => void) {
+    clearDraftTimer();
+    if (!isEdit) {
+      clearExpenseDraft(tripId);
+      setDraftRestored(false);
+    }
+    if (addAnotherRef.current && canSaveAndAdd) {
+      addAnotherRef.current = false;
+      showUndo({
+        message:
+          view.me.kind === 'guest'
+            ? t('entry.groupSavedPending', { group: view.trip.name })
+            : t('personalEntry.saved'),
+      });
+      resetForAnotherExpense();
       return;
     }
-    if (!canSubmit || isSubmitting) return;
+    addAnotherRef.current = false;
+    if (fallbackNavigate) fallbackNavigate();
+    else leave();
+  }
+
+  async function submitExpense(options?: { overrideAmount?: number; skipSmallAmountCheck?: boolean }) {
+    if (isSubmitting) return;
+    setHasAttemptedSubmit(true);
+
+    if (!isDescriptionValid) {
+      setTitleError(t('sharedExpense.titleRequired'));
+      focusAndScroll(titleInputRef.current);
+      addAnotherRef.current = false;
+      return;
+    }
+
+    const effectiveAmount = options?.overrideAmount ?? parsedAmount;
+    if (!sportShown) {
+      if (fxCurrency) {
+        if (parsedForeign === null) {
+          focusAndScroll(amountInputRef.current);
+          addAnotherRef.current = false;
+          return;
+        }
+        if (fxRate === null) {
+          const strip = document.querySelector<HTMLElement>('[data-testid="fx-rate-strip"]');
+          focusAndScroll(strip ?? amountInputRef.current);
+          addAnotherRef.current = false;
+          return;
+        }
+        if (fxVndTotal === null) {
+          focusAndScroll(amountInputRef.current);
+          addAnotherRef.current = false;
+          return;
+        }
+      } else if (effectiveAmount === null) {
+        focusAndScroll(amountInputRef.current);
+        addAnotherRef.current = false;
+        return;
+      } else if (fromFund && fundPaidCheck(view, expense, effectiveAmount).over) {
+        focusAndScroll(amountInputRef.current);
+        addAnotherRef.current = false;
+        return;
+      }
+    }
+
+    if (!isPayerValid) {
+      focusAndScroll(document.getElementById('expense-paid-by'));
+      addAnotherRef.current = false;
+      return;
+    }
+
+    if (sportShown) {
+      if (!isLocationValid) {
+        focusAndScroll(!locName.trim() ? sportLocNameRef.current : sportLocAddressRef.current);
+        addAnotherRef.current = false;
+        return;
+      }
+      if (!isPlanningMode && !isSportAmountValid) {
+        focusAndScroll(sportCourtInputRef.current);
+        addAnotherRef.current = false;
+        return;
+      }
+      if (isPlanningMode ? totalMaleSlots + totalFemaleSlots <= 0 : !isSportSplitValid) {
+        splitSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        addAnotherRef.current = false;
+        return;
+      }
+    } else if (!fromFund) {
+      const effectiveSplit =
+        options?.overrideAmount !== undefined && !fxCurrency
+          ? computeShares(options.overrideAmount, mode, entries)
+          : splitResult;
+      if (hasInvalidInput || !effectiveSplit?.ok) {
+        const firstInvalidSplitInput =
+          splitSectionRef.current?.querySelector<HTMLElement>(
+            'input[aria-invalid="true"], input.fsl-split-row__input',
+          ) ?? splitSectionRef.current;
+        focusAndScroll(firstInvalidSplitInput);
+        addAnotherRef.current = false;
+        return;
+      }
+    }
+
+    if (
+      !options?.skipSmallAmountCheck &&
+      !fxCurrency &&
+      !sportShown &&
+      effectiveAmount !== null &&
+      effectiveAmount >= 1 &&
+      effectiveAmount <= 999
+    ) {
+      setSmallAmountConfirm(effectiveAmount);
+      return;
+    }
 
     setIsSubmitting(true);
     setSubmitError(null);
@@ -1089,13 +1332,13 @@ function ExpenseFormContent({
 
     try {
       if (fromFund) {
-        if (parsedAmount === null || me === null) return;
+        if (effectiveAmount === null || me === null) return;
         // Nobody owes a share: no entries, and whoever records it is the payer (the API sets that too).
         const body: ExpenseInput = {
           description: description.trim(),
           categoryKey,
           note: trimmedNote,
-          amount: parsedAmount,
+          amount: effectiveAmount,
           spentOn,
           payerId: me,
           mode: 'equal',
@@ -1109,7 +1352,7 @@ function ExpenseFormContent({
           await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
         }
         await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
-        leave();
+        finishSuccessfulSave();
       } else if (sportSelected) {
         let finalLocation = resolvedLocation;
         if (
@@ -1216,14 +1459,14 @@ function ExpenseFormContent({
         if (isEdit && expenseId) {
           await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
           await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
-          leave();
+          finishSuccessfulSave();
         } else {
           const res = await apiSend<{ expenseId: string }>(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
           await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
-          navigate(href(`/expenses/${res.expenseId}`), { replace: true });
+          finishSuccessfulSave(() => navigate(href(`/expenses/${res.expenseId}`), { replace: true }));
         }
       } else {
-        const finalAmount = overrideAmount ?? parsedAmount;
+        const finalAmount = effectiveAmount;
         if (finalAmount === null) return;
         const body: ExpenseInput = {
           description: description.trim(),
@@ -1246,9 +1489,10 @@ function ExpenseFormContent({
           await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
         }
         await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
-        leave();
+        finishSuccessfulSave();
       }
     } catch (err) {
+      addAnotherRef.current = false;
       setSubmitError(err);
       // The trip changed under the form: fetch it again so whoever left drops off the split, or so an
       // expense someone approved or edited meanwhile shows as it is now.
@@ -1292,6 +1536,7 @@ function ExpenseFormContent({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    addAnotherRef.current = false;
     void submitExpense();
   }
 
@@ -1377,6 +1622,7 @@ function ExpenseFormContent({
                     {t('sport.locationName')}
                   </Label>
                   <Input
+                    ref={sportLocNameRef}
                     id="sport-loc-name"
                     type="text"
                     className="fsl-input"
@@ -1390,6 +1636,7 @@ function ExpenseFormContent({
                     {t('sport.locationAddress')}
                   </Label>
                   <Input
+                    ref={sportLocAddressRef}
                     id="sport-loc-address"
                     type="text"
                     className="fsl-input"
@@ -1620,6 +1867,7 @@ function ExpenseFormContent({
                 {t('sport.court')}
               </Label>
               <Input
+                ref={sportCourtInputRef}
                 id="sport-court"
                 type="text"
                 inputMode="decimal"
@@ -1631,6 +1879,11 @@ function ExpenseFormContent({
               {parsedCourt > 0 && (
                 <div className={cn('fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground')}>
                   {formatVnd(parsedCourt)}
+                </div>
+              )}
+              {hasAttemptedSubmit && !isPlanningMode && !isSportAmountValid && (
+                <div id="sport-court-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
+                  {t('expenseForm.amountInvalid')}
                 </div>
               )}
             </div>
@@ -1783,6 +2036,10 @@ function ExpenseFormContent({
     </>
   );
 
+  const saveAndAddHintId = 'expense-save-and-add-hint';
+  const showFxAmountError = (hasAttemptedSubmit || amountText.trim() !== '') && parsedForeign === null;
+  const showVndAmountError = (hasAttemptedSubmit || amountText.trim() !== '') && parsedAmount === null;
+
   return (
     <>
       <Screen
@@ -1797,16 +2054,46 @@ function ExpenseFormContent({
                   {t('expenseForm.peopleLeft', { names: goneNames.join(', ') })}
                 </p>
               )}
-              <Button
-                type="submit"
-                form="expense-form"
-                variant="primary"
-                block
-                loading={isSubmitting}
-                disabled={!canSubmit || isSubmitting}
-              >
-                {submitText}
-              </Button>
+              <div className="flex items-stretch gap-2">
+                <Button
+                  type="submit"
+                  form="expense-form"
+                  variant="primary"
+                  block
+                  className="min-w-0 flex-1"
+                  loading={isSubmitting && !addAnotherRef.current}
+                  disabled={isSubmitting || blockedByMessage}
+                  onClick={() => {
+                    addAnotherRef.current = false;
+                  }}
+                >
+                  {submitText}
+                </Button>
+                {canSaveAndAdd && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-auto min-h-11 shrink-0"
+                      loading={isSubmitting && addAnotherRef.current}
+                      disabled={isSubmitting || blockedByMessage}
+                      data-testid="expense-save-and-add"
+                      title={t('expense.saveAndAddHint')}
+                      aria-describedby={saveAndAddHintId}
+                      onClick={() => {
+                        addAnotherRef.current = true;
+                        void submitExpense();
+                      }}
+                    >
+                      <Icon name="plus" size={18} />
+                      {t('expense.saveAndAdd')}
+                    </Button>
+                    <span id={saveAndAddHintId} className="sr-only">
+                      {t('expense.saveAndAddHint')}
+                    </span>
+                  </>
+                )}
+              </div>
             </>
           )
         }
@@ -1820,6 +2107,25 @@ function ExpenseFormContent({
           )}
         >
           {!isDirect && switcher}
+
+          {draftRestored && canUseDraft && (
+            <div
+              data-testid="expense-draft-notice"
+              role="status"
+              className="rounded-xl bg-secondary text-secondary-foreground px-4 py-2 flex items-center justify-between gap-3"
+            >
+              <span className="text-sm font-medium">{t('expense.draftRestored')}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                data-testid="expense-draft-discard"
+                className="min-h-11 shrink-0 text-secondary-foreground hover:bg-card/50"
+                onClick={handleDiscardDraft}
+              >
+                {t('expense.draftDiscard')}
+              </Button>
+            </div>
+          )}
 
           <TitleWithCategory
             title={description}
@@ -1843,6 +2149,8 @@ function ExpenseFormContent({
                 currency={amountCurrency}
                 tone="neutral"
                 inputId="expense-amount"
+                inputRef={amountInputRef}
+                errorId={(fxCurrency ? showFxAmountError : showVndAmountError) ? 'expense-amount-error' : undefined}
                 parseValue={fxCurrency ? (text) => parseForeignAmount(text, fxCurrency) : parseGroupAmount}
                 sanitizeValue={fxCurrency ? (raw) => sanitizeForeignAmount(raw, fxCurrency) : sanitizeGroupAmount}
                 testId="amount-display"
@@ -1865,7 +2173,7 @@ function ExpenseFormContent({
                   <p data-testid="fx-lock-released" role="status" className={cn(fxLockReleased ? 'm-0 px-1 text-sm text-muted-foreground' : 'sr-only')}>
                     {fxLockReleased ? t('fx.form.lockReleased') : null}
                   </p>
-                  {amountText.trim() !== '' && parsedForeign === null && (
+                  {showFxAmountError && (
                     <div id="expense-amount-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
                       {t('fx.amountInvalid')}
                     </div>
@@ -1883,7 +2191,7 @@ function ExpenseFormContent({
                   {formatVnd(parsedAmount)}
                 </div>
               )}
-              {amountText.trim() !== '' && parsedAmount === null ? (
+              {showVndAmountError ? (
                 <div id="expense-amount-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
                   {t('expenseForm.amountInvalid')}
                 </div>
@@ -1944,8 +2252,13 @@ function ExpenseFormContent({
             date={spentOn}
             onDateChange={setSpentOn}
           />
+          {hasAttemptedSubmit && !isPayerValid && (
+            <div id="expense-payer-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
+              {t('expenseForm.choosePayer')}
+            </div>
+          )}
 
-          <div className={cn('fsl-expense-form__split-section flex flex-col gap-2')}>
+          <div ref={splitSectionRef} className={cn('fsl-expense-form__split-section flex flex-col gap-2')}>
             <h2 className={cn('fsl-section-heading text-sm font-semibold text-muted-foreground m-0')}>{t('expenseForm.split')}</h2>
             {fromFund ? (
               <FundPaidPanel available={available} after={parsedAmount === null ? null : fundCheck.after} over={fundCheck.over} />
@@ -2385,6 +2698,7 @@ function ExpenseFormContent({
                             inputMode="decimal"
                             className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
                             aria-label={t('expenseForm.adjustFor', { name: person.name })}
+                            aria-invalid={isInputInvalid || undefined}
                             value={adjustInputs[person.id] ?? ''}
                             placeholder={placeholderFor(person.id)}
                             onChange={(e) =>
@@ -2409,6 +2723,7 @@ function ExpenseFormContent({
                             inputMode="decimal"
                             className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
                             aria-label={t('expenseForm.amountFor', { name: person.name })}
+                            aria-invalid={isInputInvalid || undefined}
                             value={amountsInputs[person.id] ?? ''}
                             placeholder={placeholderFor(person.id)}
                             onChange={(e) =>
@@ -2433,6 +2748,7 @@ function ExpenseFormContent({
                             inputMode="decimal"
                             className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
                             aria-label={t('expenseForm.percentFor', { name: person.name })}
+                            aria-invalid={isInputInvalid || undefined}
                             value={percentInputs[person.id] ?? ''}
                             placeholder={placeholderFor(person.id)}
                             onChange={(e) =>
@@ -2457,6 +2773,7 @@ function ExpenseFormContent({
                             inputMode="decimal"
                             className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
                             aria-label={t('expenseForm.sharesFor', { name: person.name })}
+                            aria-invalid={isInputInvalid || undefined}
                             value={sharesInputs[person.id] ?? ''}
                             placeholder={placeholderFor(person.id)}
                             onChange={(e) =>
@@ -2550,6 +2867,31 @@ function ExpenseFormContent({
           onClose={() => setCategorySheetOpen(false)}
           value={category}
           onChange={setCategory}
+        />
+
+        <SmallAmountModal
+          minor={smallAmountConfirm}
+          onClose={() => {
+            setSmallAmountConfirm(null);
+            addAnotherRef.current = false;
+          }}
+          disabled={isSubmitting}
+          onKeep={(minor) => {
+            setSmallAmountConfirm(null);
+            void submitExpense({ overrideAmount: minor, skipSmallAmountCheck: true });
+          }}
+          onMultiply={(multiplied) => {
+            setAmountText(fromEntryValue('amounts', multiplied));
+            setSmallAmountConfirm(null);
+            if (!fromFund && !fxCurrency) {
+              const nextSplit = computeShares(multiplied, mode, entries);
+              if (!nextSplit.ok) {
+                addAnotherRef.current = false;
+                return;
+              }
+            }
+            void submitExpense({ overrideAmount: multiplied, skipSmallAmountCheck: true });
+          }}
         />
 
       </Screen>

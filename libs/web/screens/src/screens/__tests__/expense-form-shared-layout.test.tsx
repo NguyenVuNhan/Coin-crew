@@ -120,7 +120,7 @@ describe('ExpenseForm shared layout', () => {
     expect(screen.getByTestId('shared-note-input')).toHaveValue('Đã cọc trước 50%');
   });
 
-  it('Save stays disabled until there is a title', async () => {
+  it('Save without a title points at the title instead of saving', async () => {
     stubMousePointer();
     const { calls } = mockApi({
       'GET /api/trips/t-1': tripView(),
@@ -129,9 +129,8 @@ describe('ExpenseForm shared layout', () => {
     renderAt(<ExpenseForm />, newRoute);
 
     await userEvent.type(await screen.findByTestId('amount-input'), '100000');
-    expect(screen.getByRole('button', { name: 'Add expense' })).toBeDisabled();
-    await userEvent.type(screen.getByTestId('shared-title-input'), 'Ăn tối');
-    expect(screen.getByRole('button', { name: 'Add expense' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+    expect(screen.getByTestId('shared-title-input')).toHaveFocus();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 

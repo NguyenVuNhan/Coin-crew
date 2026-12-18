@@ -43,6 +43,7 @@ import {
 } from '@cc/core';
 import { todayLocal } from '@cc/web-util/localDate';
 import { apiFetch, apiSend, type ApiClientError } from './client';
+import { WALLETS_KEY } from './personal';
 import {
   PERSONAL_BUDGETS_KEY,
   useCategories,
@@ -153,12 +154,19 @@ export interface BudgetsProgress {
   rowsFor(id: string, period: BudgetPeriod): CountedSpendRow[];
 }
 
-export function useBudgetsSource(opts: { enabled: boolean; allowServerFallback: boolean }) {
-  const { enabled, allowServerFallback } = opts;
+export function useBudgetsSource(opts: {
+  enabled: boolean;
+  allowServerFallback: boolean;
+  skipWalletsIfCached?: boolean;
+}) {
+  const { enabled, allowServerFallback, skipWalletsIfCached } = opts;
   const today = todayLocal();
+  const queryClient = useQueryClient();
+  const walletsAlreadyCached = queryClient.getQueryData(WALLETS_KEY) !== undefined;
+  const walletsEnabled = enabled && (!skipWalletsIfCached || !walletsAlreadyCached);
 
   const budgetsQuery = useBudgets({ enabled });
-  const walletsQuery = useWalletDetails({ enabled });
+  const walletsQuery = useWalletDetails({ enabled: walletsEnabled });
   const categoriesQuery = useCategories({ enabled });
   const tagsQuery = useTags({ enabled });
   const groupSettingsQuery = useGroupSettings({ enabled });
@@ -170,7 +178,7 @@ export function useBudgetsSource(opts: { enabled: boolean; allowServerFallback: 
 
   const metadataReady = Boolean(wallets && categories && tags && groupSettings);
 
-  const txCopy = useTxCopySafe();
+  const txCopy = useTxCopySafe({ enabled });
   const groupCopy = useGroupCopySafe({ enabled });
 
   const lookupsLoading =
@@ -278,6 +286,7 @@ export function useBudgetsSource(opts: { enabled: boolean; allowServerFallback: 
 
 export function useBudgetsProgress(opts?: {
   enabled?: boolean;
+  skipWalletsIfCached?: boolean;
 }): BudgetsProgress & {
   retry: () => void;
   isPending: boolean;
@@ -288,6 +297,7 @@ export function useBudgetsProgress(opts?: {
   const { source, rows, defs, categories, today, isPending, error, retry } = useBudgetsSource({
     enabled,
     allowServerFallback: true,
+    skipWalletsIfCached: opts?.skipWalletsIfCached,
   });
 
   const defById = useMemo(() => {

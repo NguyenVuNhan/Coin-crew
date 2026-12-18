@@ -367,8 +367,8 @@ describe('Wallets', () => {
     expect(pie).toHaveTextContent('Other');
     expect(pie).not.toHaveTextContent('W5');
     expect(pie).not.toHaveTextContent('DebtCard');
-    // Legend shows VND amounts and rounded shares
-    expect(pie).toHaveTextContent('5.000.000₫');
+    // Quiet Overview on the Spending Book (PM-8): shares only, no amounts in the legend
+    expect(pie).not.toHaveTextContent('5.000.000₫');
     expect(pie).toHaveTextContent('33%');
     expect(screen.getByRole('img', { name: /W1, W2, W3, W4, Other/ })).toBeInTheDocument();
   });

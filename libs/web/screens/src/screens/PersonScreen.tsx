@@ -147,6 +147,20 @@ function PersonAll(): JSX.Element {
 
   const { people, isLoading, error, refetch } = usePeopleSummary();
   const person = people?.find((p) => p.key === key);
+  // Remember the last loaded person for this key so settling up doesn't flash "not found" on refetch.
+  const [loadedPerson, setLoadedPerson] = useState<{ key: PersonKey; name: string } | null>(null);
+
+  useEffect(() => {
+    if (person) {
+      setLoadedPerson((prev) =>
+        prev?.key === person.key && prev.name === person.name
+          ? prev
+          : { key: person.key, name: person.name },
+      );
+    } else if (loadedPerson && loadedPerson.key !== key) {
+      setLoadedPerson(null);
+    }
+  }, [person, key, loadedPerson]);
 
   const [editSheetOpen, setEditSheetOpen] = useState(false);
   const [nicknameValue, setNicknameValue] = useState('');
@@ -207,6 +221,24 @@ function PersonAll(): JSX.Element {
   }
 
   if (!person) {
+    if (loadedPerson?.key === key) {
+      return (
+        <Screen title={loadedPerson.name} back="/trips" nav={nav}>
+          <div data-testid="person-settled-here">
+            <EmptyState
+              icon="circleCheck"
+              title={t('person.settledHere', { name: loadedPerson.name })}
+              body={t('person.settledHereBody')}
+              action={
+                <Button variant="secondary" block href="/trips">
+                  {t('common.back')}
+                </Button>
+              }
+            />
+          </div>
+        </Screen>
+      );
+    }
     return (
       <Screen title={t('person.title')} back="/trips" nav={nav}>
         <EmptyState icon="users" title={t('person.notFound')} action={null} />

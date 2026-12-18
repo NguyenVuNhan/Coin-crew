@@ -120,7 +120,7 @@ function renderEntryPage(initialEntries: string[]) {
 
 // Vay/Nợ is folded into Chia với ai? on the entry page, so the AddMenu no longer offers it.
 describe('Review Round 2 — Vay/Nợ shortcut', () => {
-  it('AddMenu has no Vay/Nợ item', async () => {
+  it('+ has no Vay/Nợ shortcut: it opens a new expense', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': {
@@ -134,11 +134,10 @@ describe('Review Round 2 — Vay/Nợ shortcut', () => {
 
     renderAt(<AppNav section="home" addHref="/t/t-led/expenses/new" />, { route: '/trips' });
     await waitFor(() =>
-      expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('aria-haspopup', 'dialog'),
+      expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('href', '/entries/new?type=expense'),
     );
+    // No menu any more (PM-7): + opens a new expense, whose Chi / Thu tabs cover income; no other shortcuts.
     await user.click(screen.getAllByTestId('nav-add')[0]!);
-
-    expect(await screen.findByTestId('add-menu-expense')).toBeInTheDocument();
-    expect(screen.queryByTestId('add-menu-loan-debt')).toBeNull();
+    expect(screen.queryByTestId('add-menu-expense')).toBeNull();
   });
 });

@@ -3407,4 +3407,17 @@ export const vi: Record<MessageKey, string> = {
   'notifications.depositLead': 'Nhắc trước',
   'notifications.depositLeadDays': '{n} ngày',
   'notifications.depositLeadHint': 'Mặc định 5 ngày. Đúng ngày đáo hạn luôn có một lời nhắc.',
+  'notFound.title': 'Không tìm thấy trang này', // REVIEW
+  'notFound.body': 'Có thể link đã cũ hoặc bị gõ nhầm.', // REVIEW
+  'notFound.home': 'Về trang chính', // REVIEW
+  'person.settledHere': 'Bạn và {name} đã hết nợ nhau', // REVIEW
+  'person.settledHereBody': 'Giữa hai bạn không còn khoản nào.', // REVIEW
+  'expense.saveAndAdd': 'Lưu & thêm', // REVIEW
+  'expense.saveAndAddHint': 'Lưu rồi thêm khoản chi mới', // REVIEW
+  'expense.draftRestored': 'Đã khôi phục khoản chi chưa lưu.', // REVIEW
+  'expense.draftDiscard': 'Bỏ', // REVIEW
+  'home.startGroupTitle': 'Chia tiền cùng bạn bè', // REVIEW
+  'home.startGroupBody': 'Tạo nhóm, ghi ai đã trả gì và xem ai nợ ai.', // REVIEW
+  'home.startGroupCta': 'Tạo nhóm', // REVIEW
+  'book.monthNet': 'Chênh lệch', // REVIEW
 };

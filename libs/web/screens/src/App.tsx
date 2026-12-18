@@ -2,21 +2,8 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
-import { Placeholder } from './screens/Placeholder';
 import { Landing } from './screens/Landing';
 import { MainScreen } from './screens/SpendingBook';
-import { PeopleOwed } from './screens/PeopleOwed';
-import { WalletsScreen } from './screens/WalletsScreen';
-import { WalletScreen } from './screens/WalletScreen';
-import { TransactionsScreen } from './screens/TransactionsScreen';
-import { AssetsScreen } from './screens/AssetsScreen';
-import { TagsScreen } from './screens/TagsScreen';
-import { EventsScreen } from './screens/EventsScreen';
-
-import { RecurringScreen } from './screens/RecurringScreen';
-import { CaptureKeysScreen } from './screens/CaptureKeysScreen';
-import { LoanScreen } from './screens/LoanScreen';
-import { LoanFundScreen } from './screens/LoanFundScreen';
 import { Groups } from './screens/Groups';
 import { MyActivity } from './screens/MyActivity';
 import { PersonScreen } from './screens/PersonScreen';
@@ -33,13 +20,26 @@ import { OweScreen } from './screens/OweScreen';
 import { ExpensePay } from './screens/ExpensePay';
 import { BankDetails } from './screens/BankDetails';
 import { GuestBank } from './screens/GuestBank';
-import { CrewAwards } from './screens/CrewAwards';
+import { NotFound } from './screens/NotFound';
 import { AuthNotice } from './components/AuthNotice';
 import { ConsentSheet } from './components/ConsentSheet';
 import { UndoSnackbarHost } from './components/UndoSnackbarHost';
 import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
 import { GuestGate } from './components/GuestGate';
+
+const PeopleOwed = lazy(() => import('./screens/PeopleOwed').then((module) => ({ default: module.PeopleOwed })));
+const WalletsScreen = lazy(() => import('./screens/WalletsScreen').then((module) => ({ default: module.WalletsScreen })));
+const WalletScreen = lazy(() => import('./screens/WalletScreen').then((module) => ({ default: module.WalletScreen })));
+const TransactionsScreen = lazy(() => import('./screens/TransactionsScreen').then((module) => ({ default: module.TransactionsScreen })));
+const AssetsScreen = lazy(() => import('./screens/AssetsScreen').then((module) => ({ default: module.AssetsScreen })));
+const TagsScreen = lazy(() => import('./screens/TagsScreen').then((module) => ({ default: module.TagsScreen })));
+const EventsScreen = lazy(() => import('./screens/EventsScreen').then((module) => ({ default: module.EventsScreen })));
+const RecurringScreen = lazy(() => import('./screens/RecurringScreen').then((module) => ({ default: module.RecurringScreen })));
+const CaptureKeysScreen = lazy(() => import('./screens/CaptureKeysScreen').then((module) => ({ default: module.CaptureKeysScreen })));
+const LoanScreen = lazy(() => import('./screens/LoanScreen').then((module) => ({ default: module.LoanScreen })));
+const LoanFundScreen = lazy(() => import('./screens/LoanFundScreen').then((module) => ({ default: module.LoanFundScreen })));
+const CrewAwards = lazy(() => import('./screens/CrewAwards').then((module) => ({ default: module.CrewAwards })));
 
 const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
 const TransactionDetail = lazy(() => import('./screens/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
@@ -143,22 +143,7 @@ export function App() {
       <Route path="/events/:id" element={<PersonalRoute><EventDetailScreen /></PersonalRoute>} />
 
       <Route path="/inbox" element={<PersonalRoute><InboxScreen /></PersonalRoute>} />
-      <Route
-        path="/inbox/import"
-        element={
-          <PersonalRoute>
-            <Suspense
-              fallback={
-                <div className="max-w-[480px] mx-auto p-4">
-                  <SkeletonList rows={4} />
-                </div>
-              }
-            >
-              <ImportScreen />
-            </Suspense>
-          </PersonalRoute>
-        }
-      />
+      <Route path="/inbox/import" element={<PersonalRoute><ImportScreen /></PersonalRoute>} />
       <Route path="/settings/capture" element={<PersonalRoute><CaptureKeysScreen /></PersonalRoute>} />
       <Route path="/settings/capture/android" element={<PersonalRoute><AndroidSetupScreen /></PersonalRoute>} />
       <Route path="/recurring" element={<PersonalRoute><RecurringScreen /></PersonalRoute>} />
@@ -194,6 +179,7 @@ export function App() {
         <Route path="e/:expenseId" element={<OldExpenseLink />} />
       </Route>
       <Route path="/g/:token/*" element={<LegacyGroupRedirect />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
     </>

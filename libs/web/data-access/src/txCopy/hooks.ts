@@ -220,11 +220,14 @@ function getActiveController(): TxCopyController | null {
  * Opens the store on first use, syncs on first mount and when the tab becomes visible,
  * and falls back to `'unavailable'` when signed out or when IndexedDB cannot be used.
  */
-export function useTxCopy(): { status: TxCopyStatus; snapshot: TxCopySnapshot | null } {
+export function useTxCopy(opts?: {
+  enabled?: boolean;
+}): { status: TxCopyStatus; snapshot: TxCopySnapshot | null } {
+  const enabled = opts?.enabled ?? true;
   const { data, isPending: meLoading } = useMe();
-  const userId = data?.user?.id;
+  const userId = enabled ? data?.user?.id : undefined;
   // Until we know who is signed in, the copy may still be there: say "opening", not "unavailable".
-  const noUserState = meLoading ? OPENING_STATE : UNAVAILABLE_STATE;
+  const noUserState = enabled && meLoading ? OPENING_STATE : UNAVAILABLE_STATE;
   const controller = userId ? getOrCreateController(userId) : null;
 
   useEffect(() => {

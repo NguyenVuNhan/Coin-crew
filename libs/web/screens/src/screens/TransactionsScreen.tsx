@@ -307,8 +307,10 @@ export function TransactionsScreen(): JSX.Element {
   }, [selectedMonth, canAutoLoadOlder]);
 
   const walletsQuery = useWalletDetails();
+  const hasInvestmentWallet =
+    walletsQuery.data?.wallets.some((w) => w.kind === 'investment') ?? false;
   const categoriesQuery = useCategories();
-  const assetsQuery = useAssets();
+  const assetsQuery = useAssets({ enabled: hasInvestmentWallet });
   const tagsQuery = useTags();
   const groupSettingsQuery = useGroupSettings();
 
