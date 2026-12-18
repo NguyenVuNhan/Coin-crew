@@ -81,6 +81,7 @@ export async function deliverSamples(env: Env, ids: string[]): Promise<void> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: env.CAPTURE_SAMPLES_TOKEN ?? '', rows }),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       console.warn(`Capture sample delivery failed with status ${res.status}`);

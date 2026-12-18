@@ -49,6 +49,7 @@ export function toMeUserView(user: UserRow): MeUserView {
     avatarUrl: user.avatarUrl ?? null,
     theme: isThemeId(user.theme) ? user.theme : null,
     consentAt: user.consentAt ?? null,
+    deleteAfter: user.deleteAfter ?? null,
     providers: providersOf(user),
     zaloName: user.zaloName ?? null,
   };

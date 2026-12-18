@@ -162,6 +162,7 @@ export interface MeUserView {
   avatarUrl?: string | null;
   theme?: ThemeId | null;
   consentAt: string | null;
+  deleteAfter?: string | null;
   providers: AuthProvider[];
   /** The name on the linked Zalo login, when one is linked. */
   zaloName?: string | null;

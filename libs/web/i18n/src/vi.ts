@@ -314,8 +314,20 @@ export const vi: Record<MessageKey, string> = {
   'privacy.sections.risks.body': 'Bất kỳ ai có link tham gia nhóm (/j/...) đều có thể xem lịch sử chi tiêu của nhóm. Việc chuyển khoản đúng người phụ thuộc vào thông tin tài khoản do người dùng nhập.',
   'privacy.sections.retention.title': '6. Thời gian lưu trữ dữ liệu',
   'privacy.sections.retention.body': 'Dữ liệu được lưu cho đến khi bạn xóa nhóm, xóa thông tin ngân hàng hoặc yêu cầu xóa tài khoản.',
+  'accountDelete.row': 'Xóa tài khoản', // REVIEW
+  'accountDelete.title': 'Xóa tài khoản của bạn?', // REVIEW
+  'accountDelete.warnData': 'Toàn bộ dữ liệu trong Sổ chi tiêu, các cách đăng nhập, thông tin ngân hàng và thông báo sẽ bị xóa vĩnh viễn vào {date}.', // REVIEW
+  'accountDelete.warnShared': 'Trong các nhóm chung, tên và các khoản thanh toán của bạn vẫn được giữ để số dư của người khác không thay đổi.', // REVIEW
+  'accountDelete.warnOrganiser': 'Các nhóm bạn làm trưởng nhóm sẽ chuyển cho một thành viên khác đã đăng nhập, hoặc bị xóa nếu không còn ai.', // REVIEW
+  'accountDelete.warnCancel': 'Đổi ý? Đăng nhập trước ngày này và chạm Giữ tài khoản.', // REVIEW
+  'accountDelete.confirm': 'Xóa tài khoản sau 30 ngày', // REVIEW
+  'accountDelete.banner': 'Tài khoản của bạn sẽ bị xóa sau {days} ngày ({date})', // REVIEW
+  'accountDelete.bannerOneDay': 'Tài khoản của bạn sẽ bị xóa sau 1 ngày ({date})', // REVIEW
+  'accountDelete.bannerToday': 'Tài khoản của bạn sẽ bị xóa trong hôm nay', // REVIEW
+  'accountDelete.bannerNote': 'Mọi thứ vẫn dùng bình thường cho đến lúc đó.', // REVIEW
+  'accountDelete.keep': 'Giữ tài khoản', // REVIEW
   'privacy.sections.rights.title': '7. Quyền của bạn theo quy định pháp luật',
-  'privacy.sections.rights.body': 'Bạn có đầy đủ 11 quyền theo Điều 9 Nghị định 13/2023 và Luật Bảo vệ dữ liệu cá nhân 2026: quyền được biết, đồng ý, truy cập, chỉnh sửa, xóa dữ liệu, rút lại sự đồng ý, hạn chế xử lý, nhận dữ liệu, phản đối xử lý, khiếu nại, tố cáo và yêu cầu bồi thường thiệt hại.',
+  'privacy.sections.rights.body': 'Bạn có đầy đủ 11 quyền theo Điều 9 Nghị định 13/2023 và Luật Bảo vệ dữ liệu cá nhân 2026: quyền được biết, đồng ý, truy cập, chỉnh sửa, xóa dữ liệu, rút lại sự đồng ý, hạn chế xử lý, nhận dữ liệu, phản đối xử lý, khiếu nại, tố cáo và yêu cầu bồi thường thiệt hại. Bạn có thể xóa tài khoản bất cứ lúc nào trong menu tài khoản; tài khoản sẽ bị xóa vĩnh viễn sau 30 ngày nếu bạn không đăng nhập lại để hủy.',
   'privacy.sections.contact.title': '8. Liên hệ & yêu cầu xóa dữ liệu',
   'privacy.sections.contact.body': 'Để hỏi về quyền riêng tư, thực hiện các quyền về dữ liệu hoặc yêu cầu xóa hẳn tài khoản, vui lòng liên hệ qua email:',
 
@@ -2598,6 +2610,42 @@ export const vi: Record<MessageKey, string> = {
   'androidSetup.testRetry': 'Tôi đã gửi lại', // REVIEW
   'androidSetup.testResendHint': 'Trong MacroDroid, nhấn giữ macro "CoinCrew" › Test actions, rồi bấm nút dưới.', // REVIEW
   'androidSetup.testCancel': 'Hủy', // REVIEW
+  'captureIphone.rowTitle': 'Cài trên iPhone', // REVIEW
+  'captureIphone.rowHint': 'Tự nhận giao dịch Apple Pay qua Phím tắt', // REVIEW
+  'captureIphone.title': 'Cài cho iPhone', // REVIEW
+  'captureIphone.intro': 'Tạo phím tắt để mỗi lần chạm Apple Pay, giao dịch tự vào mục Chờ xem lại.', // REVIEW
+  'captureIphone.addShortcutBtn': 'Thêm phím tắt', // REVIEW
+  'captureIphone.shortcutBlockedCopied': 'Zalo không mở được Phím tắt. Đã sao chép link, dán vào Safari để thêm phím tắt.', // REVIEW
+  'captureIphone.shortcutBlocked': 'Zalo không mở được Phím tắt. Hãy mở trang này bằng Safari để thêm phím tắt.', // REVIEW
+  'captureIphone.step1Title': 'Tạo khóa nhập tự động', // REVIEW
+  'captureIphone.step1Body': 'Quay lại màn hình Khóa nhập tự động, tạo khóa mới (ví dụ "Phím tắt iPhone") và sao chép ngay.', // REVIEW
+  'captureIphone.step1Link': 'Mở Khóa nhập tự động', // REVIEW
+  'captureIphone.step2Title': 'Tạo phím tắt', // REVIEW
+  'captureIphone.step2Body': 'Mở ứng dụng Phím tắt, tạo phím tắt mới và thêm tác vụ "Lấy nội dung của URL" với các mục sau:', // REVIEW
+  'captureIphone.urlLabel': 'URL', // REVIEW
+  'captureIphone.methodLabel': 'Phương thức', // REVIEW
+  'captureIphone.headersLabel': 'Tiêu đề (Header)', // REVIEW
+  'captureIphone.headerHint': 'Khóa: Authorization. Nút Sao chép dán "Bearer "; thêm khóa bạn tạo ở bước 1 ngay sau dấu cách.', // REVIEW
+  'captureIphone.bodyLabel': 'Nội dung yêu cầu (JSON)', // REVIEW
+  'captureIphone.fieldSourceHint': 'Chữ cố định: apple_pay', // REVIEW
+  'captureIphone.fieldAmountHint': 'Đầu vào phím tắt › Số tiền', // REVIEW
+  'captureIphone.fieldMerchantHint': 'Đầu vào phím tắt › Người bán', // REVIEW
+  'captureIphone.fieldRawTextHint': 'Tùy chọn — ghi chú hoặc nội dung gốc', // REVIEW
+  'captureIphone.step3Title': 'Gắn vào Tự động hóa Apple Pay', // REVIEW
+  'captureIphone.step3Item1': 'Trong Phím tắt, mở tab Tự động hóa › nhấn Tự động hóa cá nhân.', // REVIEW
+  'captureIphone.step3Item2': 'Chọn mục Giao dịch (Ví) và đánh dấu các thẻ bạn muốn theo dõi.', // REVIEW
+  'captureIphone.step3Item3': 'Chọn chạy ngay (tắt "Hỏi trước khi chạy"), rồi chọn phím tắt bạn vừa tạo.', // REVIEW
+  'captureIphone.step4Title': 'Thử bằng Apple Pay', // REVIEW
+  'captureIphone.step4Body': 'Chạm thanh toán bằng Apple Pay. Giao dịch sẽ hiện trong Chờ xem lại để bạn xác nhận.', // REVIEW
+  'captureIphone.openInbox': 'Mở Chờ xem lại', // REVIEW
+  'captureIphone.limitsTitle': 'Giới hạn trên iPhone', // REVIEW
+  'captureIphone.limitsBody': 'iOS chỉ cho phép Phím tắt chạy khi chạm Apple Pay, không đọc được thông báo từ ứng dụng ngân hàng. Với giao dịch chuyển khoản, bạn có thể nhập từ bảng tính sao kê.', // REVIEW
+  'captureIphone.limitsImport': 'Nhập bảng tính', // REVIEW
+  'captureIphone.copy': 'Sao chép', // REVIEW
+  'captureIphone.copied': 'Đã sao chép', // REVIEW
+  'captureIphone.copiedEndpoint': 'Đã sao chép địa chỉ gửi giao dịch', // REVIEW
+  'captureIphone.copiedHeader': 'Đã sao chép tiêu đề Authorization', // REVIEW
+  'captureIphone.copyFailed': 'Không sao chép được. Hãy chọn chữ để chép thủ công.', // REVIEW
   'captureConsent.aiTraining': 'Có thể được dùng để huấn luyện AI', // REVIEW
   'inbox.testNote': 'Tin thử từ MacroDroid: chỉ để kiểm tra, không thành giao dịch.', // REVIEW
   'inbox.sourceTest': 'MacroDroid · thử', // REVIEW

@@ -13,6 +13,7 @@ import { AccountMenu } from '../components/AccountMenu';
 import { FeedbackButton } from '../components/FeedbackButton';
 import { InstallPill } from '../components/InstallPill';
 import { PushPill } from '../components/PushPill';
+import { DeleteAccountPendingBanner } from '../components/DeleteAccountPendingBanner';
 import { MergeRequestBanner } from '../components/MergeRequestBanner';
 import { ProposalBanner } from '../components/ProposalBanner';
 import { Button } from '@cc/web-ui/components/Button';
@@ -129,6 +130,9 @@ export function Home({
 
   const incomingMerge = meQuery.data?.mergeRequests?.incoming?.[0];
   const joiningMerges = meQuery.data?.mergeRequests?.joining ?? [];
+  const accountDeleteBanner = user?.deleteAfter ? (
+    <DeleteAccountPendingBanner deleteAfter={user.deleteAfter} />
+  ) : null;
   const banners = !book ? (
     <>
       {incomingMerge && <MergeRequestBanner key={incomingMerge.id} request={incomingMerge} />}
@@ -212,6 +216,7 @@ export function Home({
         <div className="fsl-home flex flex-col gap-4 py-4">
           <InstallPill />
           <PushPill />
+          {accountDeleteBanner}
           {banners}
           <TripLayout
             left={
@@ -242,6 +247,7 @@ export function Home({
         <div className="fsl-home flex flex-col gap-4 py-4">
           <InstallPill />
           <PushPill />
+          {accountDeleteBanner}
           {banners}
           {startGroupCard}
           {summary}

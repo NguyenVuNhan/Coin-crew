@@ -10,6 +10,7 @@ import { runTermDeposits } from './personal/termDepositJob';
 import { runAllocDayTriggers } from './personal/allocationDayTrigger';
 import { purgeSyncDeletions } from './personal/syncPurge';
 import { purgeDeletedGroups } from './trips/purge';
+import { purgeDeletedUsers } from './auth/purgeUsers';
 import { purgeCapture } from './capture/purge';
 import { runCaptureAi } from './capture/ai/runner';
 import { retryUndeliveredSamples } from './capture/samples';
@@ -28,6 +29,7 @@ export default {
     }
     if (controller.cron === '30 * * * *') {
       ctx.waitUntil(purgeDeletedGroups(env, now));
+      ctx.waitUntil(purgeDeletedUsers(env, now));
       return;
     }
     if (controller.cron === '45 * * * *') {

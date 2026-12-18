@@ -131,7 +131,8 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
     const firstCall = fetchSpy.mock.calls[0];
     expect(firstCall).toBeDefined();
     const [calledUrl, calledInit] = firstCall!;
-    expect(String(calledUrl)).toContain('gemini-2.5-flash-lite:generateContent?key=test-key');
+    expect(String(calledUrl)).toContain('gemini-2.5-flash-lite:generateContent');
+    expect(String(calledUrl)).not.toContain('key=');
     const sentBody = JSON.parse(String(calledInit?.body));
     expect(sentBody.contents[0].parts[0].inlineData).toEqual({
       mimeType: 'image/png',
@@ -172,7 +173,8 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
     const customCall = fetchSpy.mock.calls[0];
     expect(customCall).toBeDefined();
     const [calledUrl] = customCall!;
-    expect(String(calledUrl)).toContain('gemini-1.5-pro:generateContent?key=test-key');
+    expect(String(calledUrl)).toContain('gemini-1.5-pro:generateContent');
+    expect(String(calledUrl)).not.toContain('key=');
   });
 
   it('normalizes DD/MM/YYYY date into YYYY-MM-DD and drops invalid date strings', async () => {
