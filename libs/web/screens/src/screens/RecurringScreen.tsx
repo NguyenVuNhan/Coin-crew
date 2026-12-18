@@ -99,8 +99,13 @@ export function RecurringScreen(): JSX.Element {
   const plannedQuery = usePlannedItems();
   const upcoming = useUpcoming(30);
   const walletsQuery = useWalletDetails();
+  const hasInvestmentWallet =
+    walletsQuery.data?.wallets.some((w) => w.kind === 'investment') ?? false;
+  const hasAssetRef =
+    (rulesQuery.data?.rules.some((r) => Boolean(r.draft.assetId)) ?? false) ||
+    (plannedQuery.data?.items.some((i) => Boolean(i.draft?.assetId)) ?? false);
   const categoriesQuery = useCategories();
-  const assetsQuery = useAssets();
+  const assetsQuery = useAssets({ enabled: hasInvestmentWallet || hasAssetRef });
   const resumeRule = useResumeRule();
 
   const [toast, setToast] = useState<string | null>(null);

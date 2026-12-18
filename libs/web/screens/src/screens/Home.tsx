@@ -1,8 +1,9 @@
 import type { JSX, ReactNode } from 'react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useT } from '@cc/web-i18n';
 import { useMe, useTripView } from '@cc/web-data-access/hooks';
+import { useMyGroups } from '@cc/web-data-access/groups';
 import { useLedger } from '@cc/web-data-access/people';
 import { useIsWide } from '@cc/web-util/media';
 import { homeDetailsFrom, ledgerDetailsPath, useOpenDetails, type HomeDetailKind } from '../lib/detailsNav';
@@ -12,7 +13,12 @@ import { AccountMenu } from '../components/AccountMenu';
 import { FeedbackButton } from '../components/FeedbackButton';
 import { InstallPill } from '../components/InstallPill';
 import { PushPill } from '../components/PushPill';
+import { MergeRequestBanner } from '../components/MergeRequestBanner';
+import { ProposalBanner } from '../components/ProposalBanner';
+import { Button } from '@cc/web-ui/components/Button';
+import { Card } from '@cc/web-ui/components/ui/card';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { TripTabs } from '../components/TripTabs';
 import { ExpenseList } from '../components/ExpenseList';
 import { PaymentsList } from '../components/PaymentsList';
@@ -51,6 +57,14 @@ export function Home({
 
   const { ledger, isLoading: ledgerLoading } = useLedger({ enabled: !book });
   const { view: ledgerView, isLoading: ledgerViewLoading } = useTripView(book ? '' : (ledger?.tripId ?? ''), 0);
+  const groupsQuery = useMyGroups({ enabled: !book && Boolean(user) });
+  const [acceptedJoin, setAcceptedJoin] = useState(false);
+
+  useEffect(() => {
+    if (!acceptedJoin) return;
+    const id = setTimeout(() => setAcceptedJoin(false), 4000);
+    return () => clearTimeout(id);
+  }, [acceptedJoin]);
 
   const [activeTab, setActiveTab] = useEntryState<'expenses' | 'payments'>('tab', 'expenses');
   // From 1024px the open transaction lives in the search params (`/trips?expense=<id>`), so Activity, an edit's
@@ -113,6 +127,50 @@ export function Home({
       ? { section: 'home' as const, addHref: `/t/${ledger.tripId}/expenses/new` }
       : undefined;
 
+  const incomingMerge = meQuery.data?.mergeRequests?.incoming?.[0];
+  const joiningMerges = meQuery.data?.mergeRequests?.joining ?? [];
+  const banners = !book ? (
+    <>
+      {incomingMerge && <MergeRequestBanner key={incomingMerge.id} request={incomingMerge} />}
+      {joiningMerges.map((req) => (
+        <MergeRequestBanner
+          key={req.id}
+          request={req}
+          onAccepted={() => setAcceptedJoin(true)}
+        />
+      ))}
+      <ProposalBanner />
+    </>
+  ) : null;
+
+  const hasNoGroups =
+    groupsQuery.isSuccess &&
+    groupsQuery.data.items.length === 0 &&
+    groupsQuery.data.archivedCount === 0;
+  const hasNoQuickExpenses =
+    ledgerView !== undefined &&
+    ledgerView.expenses.length === 0 &&
+    ledgerView.payments.length === 0;
+  const startGroupCard =
+    !book && hasNoGroups && hasNoQuickExpenses ? (
+      <Card
+        data-testid="home-start-group"
+        className="fsl-home__start-group rounded-xl bg-card p-5 border border-border shadow-none ring-0 flex flex-col items-start gap-3 text-left w-full text-card-foreground"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="fsl-home__start-group-title m-0 text-base font-semibold text-foreground">
+            {t('home.startGroupTitle')}
+          </h2>
+          <p className="fsl-home__start-group-body m-0 text-sm text-muted-foreground">
+            {t('home.startGroupBody')}
+          </p>
+        </div>
+        <Button variant="primary" block href="/trips/new">
+          {t('home.startGroupCta')}
+        </Button>
+      </Card>
+    ) : null;
+
   const groupLists = book ? null : (
     ledgerLoading || ledgerViewLoading ? (
       <SkeletonList rows={4} />
@@ -154,8 +212,18 @@ export function Home({
         <div className="fsl-home flex flex-col gap-4 py-4">
           <InstallPill />
           <PushPill />
+          {banners}
           <TripLayout
-            left={wideMain !== undefined ? wideMain : groupLists}
+            left={
+              wideMain !== undefined ? (
+                wideMain
+              ) : (
+                <>
+                  {startGroupCard}
+                  {groupLists}
+                </>
+              )
+            }
             right={
               selection && ledgerView ? (
                 <DetailsPanel view={ledgerView} selection={selection} onClose={closeDetails} />
@@ -174,6 +242,8 @@ export function Home({
         <div className="fsl-home flex flex-col gap-4 py-4">
           <InstallPill />
           <PushPill />
+          {banners}
+          {startGroupCard}
           {summary}
           {!book && (
             <>
@@ -200,6 +270,7 @@ export function Home({
           )}
         </div>
       )}
+      {!book && acceptedJoin && <Snackbar message={t('join.accepted')} />}
     </Screen>
   );
 }

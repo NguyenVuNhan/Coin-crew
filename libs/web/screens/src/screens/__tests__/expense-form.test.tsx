@@ -200,7 +200,8 @@ describe('ExpenseForm', () => {
     expect(screen.getByText('Exact amounts · 4 people · 3 share 50.000₫ left')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Amount for An'), '50.000');
     expect(screen.getByText('Exact amounts · 4 people · 2 owe nothing')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add expense' })).toBeDisabled(); // no "What for" yet
+    // No "What for" yet: Save stays enabled and points at the field when tapped (GR-4).
+    expect(screen.getByRole('button', { name: 'Add expense' })).toBeEnabled();
     await userEvent.type(screen.getByLabelText('Amount for Bình'), '10.000');
     expect(screen.getByText('Exact amounts · 4 people · 10.000₫ over')).toBeInTheDocument();
     expect(within(rowOf('Bình')).getByText('10.000₫')).toBeInTheDocument();

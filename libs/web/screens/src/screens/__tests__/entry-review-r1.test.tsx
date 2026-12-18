@@ -134,7 +134,7 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     expect(screen.getByTestId('entry-tab-transfer')).toHaveTextContent('Chuyển');
   });
 
-  it('R1: AddMenu lists Khoản chi and Khoản thu only (no Vay/Nợ, Chuyển tiền or Với người khác)', async () => {
+  it('R1: + opens a new expense directly (no Vay/Nợ, Chuyển tiền or Với người khác shortcuts)', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': {
@@ -148,15 +148,11 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
 
     renderAt(<AppNav section="home" addHref="/t/t-led/expenses/new" />, { route: '/trips' });
     await waitFor(() =>
-      expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('aria-haspopup', 'dialog'),
+      expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('href', '/entries/new?type=expense'),
     );
+    // No menu any more (PM-7): + opens a new expense, whose Chi / Thu tabs cover income; no other shortcuts.
     await user.click(screen.getAllByTestId('nav-add')[0]!);
-
-    expect(await screen.findByTestId('add-menu-expense')).toHaveTextContent('Expense');
-    expect(screen.getByTestId('add-menu-income')).toHaveTextContent('Income');
-    expect(screen.queryByTestId('add-menu-loan-debt')).toBeNull();
-    expect(screen.queryByTestId('add-menu-transfer')).toBeNull();
-    expect(screen.queryByTestId('add-menu-with-people')).toBeNull();
+    expect(screen.queryByTestId('add-menu-expense')).toBeNull();
   });
 
   it('R2: the Transfer tab posts a transfer body (from=page wallet, to=picked)', async () => {

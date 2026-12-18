@@ -556,6 +556,8 @@ export function useCurrentMonthReportTotals(opts?: { enabled?: boolean }): {
   income: number;
   approximate: boolean;
   ready: boolean;
+  /** Still loading (so the caller can show a skeleton); false once loaded or failed. */
+  pending: boolean;
 } {
   const query = useMemo<ReportQuery>(
     () => ({
@@ -566,7 +568,7 @@ export function useCurrentMonthReportTotals(opts?: { enabled?: boolean }): {
     [],
   );
 
-  const { data } = usePersonalReport(query, {
+  const { data, isPending, error } = usePersonalReport(query, {
     enabled: opts?.enabled ?? true,
     retryOnFallback: false,
     skipWalletsIfCached: true,
@@ -578,6 +580,7 @@ export function useCurrentMonthReportTotals(opts?: { enabled?: boolean }): {
       income: data.totals.income,
       approximate: data.approximate,
       ready: true,
+      pending: false,
     };
   }
 
@@ -586,5 +589,6 @@ export function useCurrentMonthReportTotals(opts?: { enabled?: boolean }): {
     income: 0,
     approximate: false,
     ready: false,
+    pending: isPending && !error,
   };
 }

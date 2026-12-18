@@ -33,8 +33,9 @@ export function WalletVisibilitySheet({
   wallet,
 }: WalletVisibilitySheetProps): JSX.Element {
   const t = useT();
+  const isInvestment = wallet.kind === 'investment';
   const categoriesQuery = useCategories({ enabled: open });
-  const assetsQuery = useAssets({ enabled: open });
+  const assetsQuery = useAssets({ enabled: open && isInvestment });
   const setWalletVisibility = useSetWalletVisibility();
 
   const [expandedCats, setExpandedCats] = useState<Set<string>>(() => new Set());
@@ -52,7 +53,7 @@ export function WalletVisibilitySheet({
   }, [open, wallet.id]);
 
   const allCategories = categoriesQuery.data?.categories ?? [];
-  const allAssets = assetsQuery.data?.assets ?? [];
+  const allAssets = isInvestment ? (assetsQuery.data?.assets ?? []) : [];
 
   const { expenseRoots, incomeRoots, subsByParent } = useMemo(() => {
     const active = allCategories.filter((c) => !c.hidden);
@@ -295,8 +296,8 @@ export function WalletVisibilitySheet({
     );
   };
 
-  const isLoading = categoriesQuery.isPending || assetsQuery.isPending;
-  const loadError = categoriesQuery.error ?? assetsQuery.error;
+  const isLoading = categoriesQuery.isPending || (isInvestment && assetsQuery.isPending);
+  const loadError = categoriesQuery.error ?? (isInvestment ? assetsQuery.error : null);
 
   return (
     <Sheet open={open} onClose={onClose} title={t('visibility.walletSheetTitle')}>
@@ -308,7 +309,9 @@ export function WalletVisibilitySheet({
               error={loadError}
               onRetry={() => {
                 void categoriesQuery.refetch();
-                void assetsQuery.refetch();
+                if (isInvestment) {
+                  void assetsQuery.refetch();
+                }
               }}
             />
           ) : (

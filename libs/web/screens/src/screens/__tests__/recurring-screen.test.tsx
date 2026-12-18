@@ -451,7 +451,8 @@ describe('RecurringScreen', () => {
     renderRecurringVi();
 
     const card = await screen.findByTestId('planned-item-p-buy');
-    expect(card).toHaveTextContent('Mua E1VFVN30');
+    // Assets load only once an item needs them (PM-11), so the asset's name arrives a moment later.
+    await waitFor(() => expect(card).toHaveTextContent('Mua E1VFVN30'));
     const editBtn = within(card).getByTestId('planned-edit');
     expect(editBtn).toHaveTextContent('Nhập & xác nhận');
     expect(editBtn).toHaveAttribute('href', '/entries/new?planned=p-buy');

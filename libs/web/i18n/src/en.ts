@@ -3406,6 +3406,19 @@ export const en = {
   'notifications.depositLead': 'Remind me',
   'notifications.depositLeadDays': '{n} days',
   'notifications.depositLeadHint': '5 days by default. You always get one on the day.',
+  'notFound.title': 'Page not found',
+  'notFound.body': 'The link may be old or mistyped.',
+  'notFound.home': 'Go to home',
+  'person.settledHere': 'All settled with {name}',
+  'person.settledHereBody': 'Nothing is open between you now.',
+  'expense.saveAndAdd': 'Save & add',
+  'expense.saveAndAddHint': 'Save, then start a new expense',
+  'expense.draftRestored': 'Your unsaved expense is back.',
+  'expense.draftDiscard': 'Discard',
+  'home.startGroupTitle': 'Split costs with friends',
+  'home.startGroupBody': 'Create a group, add what each person paid, and see who owes whom.',
+  'home.startGroupCta': 'Create a group',
+  'book.monthNet': 'Net',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -120,7 +120,9 @@ describe('the roster catches up with changes made in another window', () => {
       });
       await waitFor(() => expect(screen.getByLabelText('Paid by')).toHaveValue(''));
       expect(screen.getByRole('option', { name: 'Choose who paid' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add expense' })).toBeDisabled();
+      // Save stays enabled for a missing field and points at it (GR-4): tapping it focuses "Paid by", sends nothing.
+      await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+      expect(screen.getByLabelText('Paid by')).toHaveFocus();
     } finally {
       stop();
     }

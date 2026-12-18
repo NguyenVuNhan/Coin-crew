@@ -38,7 +38,10 @@ function cardStateWords(
  */
 export function BookBudgets({ show = true }: { show?: boolean }): JSX.Element | null {
   const t = useT();
-  const { groups, defs, isPending, error, retry } = useBudgetsProgress();
+  const { groups, defs, isPending, error, retry } = useBudgetsProgress({
+    enabled: show,
+    skipWalletsIfCached: true,
+  });
 
   const defById = useMemo(() => new Map(defs.map((d) => [d.id, d])), [defs]);
 

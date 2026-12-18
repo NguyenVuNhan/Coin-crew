@@ -316,7 +316,7 @@ describe('Task 9 — Holdings, trade rows, asset filter, and + menu', () => {
     });
   });
 
-  it('+ menu omits "Mua / bán tài sản" even when an active investment wallet exists', async () => {
+  it('+ opens a new expense, not "Mua / bán tài sản", even when an active investment wallet exists', async () => {
     const user = userEvent.setup();
 
     mockBase({
@@ -328,10 +328,10 @@ describe('Task 9 — Holdings, trade rows, asset filter, and + menu', () => {
       route: '/trips',
     });
     await waitFor(() =>
-      expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('aria-haspopup', 'dialog'),
+      expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('href', '/entries/new?type=expense'),
     );
+    // No menu any more (PM-7): + opens a new expense, whose Chi / Thu tabs cover income; no other shortcuts.
     await user.click(screen.getAllByTestId('nav-add')[0]!);
-    expect(await screen.findByTestId('add-menu-expense')).toBeInTheDocument();
-    expect(screen.queryByTestId('add-menu-buy-sell')).toBeNull();
+    expect(screen.queryByTestId('add-menu-expense')).toBeNull();
   });
 });

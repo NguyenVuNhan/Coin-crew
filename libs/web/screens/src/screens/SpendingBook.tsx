@@ -37,8 +37,9 @@ import { Amount } from "@cc/web-ui/components/Amount";
 import { Pill } from "@cc/web-ui/components/Pill";
 import { Icon } from "@cc/web-ui/components/icons";
 import { Sheet } from "@cc/web-ui/components/Sheet";
-import { SkeletonList } from "@cc/web-ui/components/Skeleton";
+import { Skeleton, SkeletonList } from "@cc/web-ui/components/Skeleton";
 import { InlineError } from "@cc/web-ui/components/InlineError";
+import { cn } from "@cc/web-ui/lib/utils";
 import { Home } from "./Home";
 import { TransactionDetailContent } from "./TransactionDetail";
 import { usePeopleTotals } from "../components/PeopleSummary";
@@ -65,7 +66,9 @@ function BookTotal(): JSX.Element {
   const list = wallets.data?.wallets;
   const hasWallet = (list?.length ?? 0) > 0;
   const currentMonth = currentMonthLocal();
-  const summary = usePersonalSummary(currentMonth, { enabled: hasWallet });
+  const summary = usePersonalSummary(currentMonth, {
+    enabled: wallets.isPending || hasWallet,
+  });
   const monthTotals = useCurrentMonthReportTotals({ enabled: hasWallet });
   const hasSavingWallet = (list ?? []).some((w) => w.kind === "saving" && !w.archived);
   const depositsQuery = useDeposits(undefined, { enabled: hasSavingWallet });
@@ -127,6 +130,16 @@ function BookTotal(): JSX.Element {
     approximate: w.currency !== "VND",
   }));
 
+  const monthNet = monthTotals.income - monthTotals.spent;
+  const monthNetSign = monthNet > 0 ? "+" : monthNet < 0 ? "−" : "";
+  const monthNetColorClass =
+    monthNet > 0
+      ? "text-success"
+      : monthNet < 0
+        ? "text-danger"
+        : "text-foreground";
+  const monthApprox = monthTotals.approximate ? "≈ " : "";
+
   return (
     <>
       {wallets.isPending ? (
@@ -180,29 +193,50 @@ function BookTotal(): JSX.Element {
               })}
             </p>
           )}
-          {monthTotals.ready && (
-            <p
-              data-testid="book-month-totals"
-              className="m-0 text-xs text-muted-foreground tabular-nums flex flex-wrap items-center gap-x-1.5"
+          {monthTotals.pending ? (
+            <div
+              data-testid="book-month-totals-skeleton"
+              className="w-full py-2"
+              aria-busy="true"
             >
-              <span>
-                {t('book.monthSpent')}{' '}
-                <span className="font-semibold text-danger">
-                  {monthTotals.approximate ? '≈ ' : ''}
-                  {formatMoney(monthTotals.spent, 'VND')}
+              <Skeleton width="80%" height={20} radius="sm" />
+            </div>
+          ) : monthTotals.ready ? (
+            <Link
+              to="/reports"
+              data-testid="book-month-totals"
+              className="fsl-book__month-totals w-full min-h-11 py-1.5 px-2 -mx-2 rounded-lg text-sm text-muted-foreground tabular-nums flex items-center justify-between gap-2 no-underline hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none"
+            >
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                <span>
+                  {t('book.monthSpent')}{' '}
+                  <span className="font-semibold text-danger">
+                    {monthApprox}
+                    {formatMoney(monthTotals.spent, 'VND')}
+                  </span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t('book.monthIncome')}{' '}
+                  <span className="font-semibold text-success">
+                    {monthApprox}
+                    {formatMoney(monthTotals.income, 'VND')}
+                  </span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t('book.monthNet')}{' '}
+                  <span className={cn('font-semibold', monthNetColorClass)}>
+                    {monthApprox}
+                    {monthNetSign}
+                    {formatMoney(Math.abs(monthNet), 'VND')}
+                  </span>
                 </span>
               </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {t('book.monthIncome')}{' '}
-                <span className="font-semibold text-success">
-                  {monthTotals.approximate ? '≈ ' : ''}
-                  {formatMoney(monthTotals.income, 'VND')}
-                </span>
-              </span>
-            </p>
-          )}
-          <WalletPie slices={pieSlices} />
+              <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
+            </Link>
+          ) : null}
+          <WalletPie slices={pieSlices} showAmounts={false} />
         </Card>
       ) : (
         <div data-testid="book-empty" className="fsl-book__empty">
@@ -466,7 +500,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
   // Newest activity first, across all months: a payment just marked paid or an entry just added sits on top.
   const recentList = usePersonalList(
     { recent: limit },
-    { enabled: hasWallet, groups: true },
+    { enabled: wallets.isPending || hasWallet, groups: true },
   );
   const [selectedEntry, setSelectedEntry] = useState<EntryView | null>(null);
   const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);

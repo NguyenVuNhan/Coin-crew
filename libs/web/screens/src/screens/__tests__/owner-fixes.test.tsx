@@ -5,7 +5,6 @@ import type { AssetView, HoldingView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { finishAmount } from '../../test/entry';
-import { AddMenu } from '../../components/AddMenu';
 import { EntryPage } from '../EntryPage';
 import { SpendingBook } from '../SpendingBook';
 import { WalletScreen } from '../WalletScreen';
@@ -206,23 +205,6 @@ describe('Owner review fixes (PR #131)', () => {
       assetId: 'a-btc',
       quantity: 1,
     });
-  });
-
-  it('AddMenu does not render Mua / bán tài sản', async () => {
-    const user = userEvent.setup();
-    mockApi({
-      'GET /api/me': meOn,
-      'GET /api/me/personal/wallets': { wallets: [usdtWalletPos] },
-    });
-
-    renderAt(<AddMenu addHref="/entries/new" align="end" side="top" variant="fab" />, {
-      route: '/wallets',
-    });
-    act(() => setLang('vi'));
-
-    await user.click(screen.getByTestId('nav-add'));
-    expect(await screen.findByTestId('add-menu-expense')).toBeInTheDocument();
-    expect(screen.queryByTestId('add-menu-buy-sell')).toBeNull();
   });
 
   it('WalletsScreen and SpendingBook show cashVnd as big total and "Tổng gồm tài sản" below it', async () => {

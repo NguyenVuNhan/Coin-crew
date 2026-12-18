@@ -7,7 +7,6 @@ import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Button } from '@cc/web-ui/components/Button';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { AccountMenu } from './AccountMenu';
-import { AddMenu } from './AddMenu';
 import { cn } from '@cc/web-ui/lib/utils';
 
 export type NavSection = 'home' | 'groups' | 'activity';
@@ -33,7 +32,8 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
   const personalArea = usePersonalArea();
   const shouldReplace = TAB_ROOTS.includes(location.pathname);
   const inGroup = location.pathname.startsWith('/t/') || location.pathname.startsWith('/j/');
-  const showAddMenu = personalArea && !planHref && !inGroup;
+  // The entry page has Chi / Thu tabs, so + opens a new expense directly (no menu in between).
+  const resolvedAddHref = personalArea && !planHref && !inGroup ? '/entries/new?type=expense' : addHref;
   // While typing on a phone the floating bar would ride up onto the keyboard and cover the field; step aside until it closes.
   const keyboardOpen = useKeyboard().open;
 
@@ -119,11 +119,9 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
             </PopoverTrigger>
             {renderPlanMenu('end', 'top')}
           </Popover>
-        ) : showAddMenu ? (
-          <AddMenu addHref={addHref} align="end" side="top" variant="fab" />
         ) : (
           <Link
-            to={addHref}
+            to={resolvedAddHref}
             data-testid="nav-add"
             aria-label={t('nav.add')}
             className="pointer-events-auto size-14 rounded-full bg-foreground text-background shadow-lg inline-flex items-center justify-center text-3xl font-light hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-opacity shrink-0 leading-none select-none"
@@ -156,13 +154,11 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
             </PopoverTrigger>
             {renderPlanMenu('start', 'bottom')}
           </Popover>
-        ) : showAddMenu ? (
-          <AddMenu addHref={addHref} align="start" side="bottom" variant="button" />
         ) : (
           <Button
             variant="primary"
             block
-            href={addHref}
+            href={resolvedAddHref}
             data-testid="nav-add"
             className="mb-2"
           >
