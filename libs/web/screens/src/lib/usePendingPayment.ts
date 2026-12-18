@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiClientError, apiSend } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '@cc/web-data-access/people';
+import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 
 export interface PendingPayment {
   fromId: string;
@@ -78,7 +79,7 @@ export function usePendingPayment(tripId: string): {
     setInFlight([...inFlight, entry]);
     apiSend(`/api/trips/${id}/payments`, 'POST', { ...rest, settles: true, idempotencyKey }, id, { keepalive: true })
       // Reload the trip even if nothing shows it now, so a screen that comes back finds the debt gone.
-      .then(() => queryClient.invalidateQueries({ queryKey: ['trip', id], refetchType: 'all' }))
+      .then(() => invalidateTripMutation(queryClient, id, { refetchType: 'all' }))
       .catch((err: unknown) => {
         // Someone recorded it first: reload so the row goes away, and say so.
         if (err instanceof ApiClientError && err.code === 'ALREADY_HANDLED') {

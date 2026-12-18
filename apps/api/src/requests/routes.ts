@@ -12,6 +12,7 @@ import { nowIso } from '@cc/api-util/ids';
 import { requestToday } from '@cc/api-util/today';
 import { loadPersonItems, type PersonItems } from '../me/balances';
 import { createSettlement, parseIdempotencyKey, settlementForKey } from '../me/settle';
+import { dispatchPaymentNotification } from '../notifications/transactionDispatcher';
 
 /** One request link: a person's row in an owner's personal ledger. */
 export interface RequestTarget {
@@ -252,7 +253,7 @@ export function requestRoutes(): Hono<AppBindings> {
 
     // The pair loaded here goes straight into the settlement (no second load), and the budget
     // counts what this route already spent.
-    const { replayed, ...result } = await createSettlement(db, {
+    const { replayed, paymentIds, ...result } = await createSettlement(db, {
       ownerUserId: target.ownerUserId,
       key: target.key,
       paid: amount,
@@ -264,6 +265,12 @@ export function requestRoutes(): Hono<AppBindings> {
       spent: PAID_ROUTE_QUERIES,
       spentOn: requestToday(c.req.header(CLIENT_DATE_HEADER)),
     });
+    if (!replayed && result.status === 'says_paid' && paymentIds[0]) {
+      await dispatchPaymentNotification(c, 'says_paid', paymentIds[0], {
+        actorUserId: person.userId,
+        actorParticipantId: target.personPid,
+      });
+    }
     return c.json(result, replayed ? 200 : 201);
   });
 

@@ -67,13 +67,15 @@ describe('Settings', () => {
 
   it('asks before archiving', async () => {
     const { calls } = mockApi({ 'GET /api/trips/t-1': tripView(), 'POST /api/trips/t-1/archive': null });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderAt(<Settings />, at('settings'));
     await userEvent.click(await screen.findByRole('button', { name: 'Archive group' }));
+    const first = await screen.findByRole('dialog');
+    await userEvent.click(within(first).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Archive group' }));
+    const second = await screen.findByRole('dialog');
+    await userEvent.click(within(second).getByRole('button', { name: 'Archive group' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/trips/t-1/archive')).toBe(true));
-    expect(confirm).toHaveBeenCalledTimes(2);
   });
 
   it('says so when the trip is archived and offers nothing to change', async () => {
@@ -217,7 +219,6 @@ describe('People', () => {
 
   it('merges one name into another, explaining it first', async () => {
     const { calls } = mockApi({ 'GET /api/trips/t-1': anView(), 'POST /api/trips/t-1/people/merge': null });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt(<People />, at('people'));
     await screen.findByRole('button', { name: /^Bình,/ });
     expect(screen.queryByText(/Merge moves every expense and payment/)).toBeNull();
@@ -226,7 +227,8 @@ describe('People', () => {
     expect(within(dialog).getByText('Merge moves every expense and payment from one name to another, for duplicates that slipped through.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Bình' })).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Chi' }));
-    expect(confirm).toHaveBeenCalledWith('Move every expense and payment from Bình to Chi?');
+    expect(await screen.findByText('Move every expense and payment from Bình to Chi?')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('people-confirm-action'));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ fromId: PIDS.B, intoId: PIDS.C }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
@@ -238,13 +240,14 @@ describe('People', () => {
       'DELETE /api/trips/t-1/people/p-chi': () => Response.json({ error: { code: 'FORBIDDEN', message: 'Forbidden' } }, { status: 403 }),
       'DELETE /api/trips/t-1/people/p-binh': null,
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt(<People />, at('people'));
     await screen.findByRole('button', { name: /^Chi,/ });
     await userEvent.click(within(rowOf('Chi')).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(await screen.findByTestId('people-confirm-action'));
     expect(await within(rowOf('Chi')).findByText("You can't remove this person.")).toBeInTheDocument();
     expect(screen.queryByText('Forbidden')).toBeNull();
     await userEvent.click(within(rowOf('Bình')).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(await screen.findByTestId('people-confirm-action'));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/trips/t-1/people/p-binh')).toBe(true));
     // The next try clears the old message; only the row that was just acted on can show one.
     await waitFor(() => expect(screen.queryByText("You can't remove this person.")).toBeNull());

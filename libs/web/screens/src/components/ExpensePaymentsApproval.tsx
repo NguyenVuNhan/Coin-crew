@@ -13,6 +13,7 @@ import {
 } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { apiSend } from '@cc/web-data-access/client';
+import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 import { useT, getLang } from '@cc/web-i18n';
 import { expenseLink, remind, remindText } from '../lib/remind';
 import { nameOf } from '@cc/web-util/tripText';
@@ -73,7 +74,7 @@ export function ExpensePaymentsApproval({
       actionLabel: t('epa.undo'),
       onAction: () => {
         void apiSend(`/api/trips/${tripId}/payments/${paymentId}/revise`, 'POST', { action: 'undo' }, tripId)
-          .then(() => queryClient.invalidateQueries({ queryKey: ['trip', tripId] }))
+          .then(() => invalidateTripMutation(queryClient, tripId))
           .catch(() => queryClient.invalidateQueries({ queryKey: ['trip', tripId] }));
       },
     });
@@ -191,7 +192,7 @@ export function ExpensePaymentsApproval({
         {},
         tripId,
       );
-      await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      await invalidateTripMutation(queryClient, tripId);
       showSnackbar(payment.id, name, payment.amountClaimed);
     } catch (err) {
       setError(err);
@@ -211,7 +212,7 @@ export function ExpensePaymentsApproval({
           tripId,
         );
       }
-      await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      await invalidateTripMutation(queryClient, tripId);
       if (waitingPayments.length > 0) {
         const last = waitingPayments[waitingPayments.length - 1]!;
         const r = rows.find((row) => row.pid === last.fromId);
@@ -279,7 +280,7 @@ export function ExpensePaymentsApproval({
         );
         showSnackbar(selectedPayment.id, selectedRow.nameLabel, otherAmount);
       }
-      await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      await invalidateTripMutation(queryClient, tripId);
     } catch (err) {
       setError(err);
     } finally {
@@ -307,7 +308,7 @@ export function ExpensePaymentsApproval({
           tripId,
         );
       }
-      await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      await invalidateTripMutation(queryClient, tripId);
     } catch (err) {
       setError(err);
     } finally {

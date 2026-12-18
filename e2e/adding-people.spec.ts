@@ -108,8 +108,9 @@ test('a look-alike is added and offered as a merge', async ({ browser }) => {
   const likeHint = page.locator('.fsl-people__like');
   await expect(likeHint).toContainText('Like Bình?');
 
-  page.once('dialog', (d) => d.accept());
   await likeHint.getByRole('button', { name: 'Merge' }).click();
+  // Wave 4 (ST-3): the merge is confirmed in the app's own dialog, not window.confirm.
+  await page.getByTestId('people-confirm-action').click();
 
   await expect(rows.filter({ hasText: 'Bình' })).toHaveCount(1);
   await expect(rows.locator('.fsl-people__name', { hasText: /^Binh$/ })).toHaveCount(0);

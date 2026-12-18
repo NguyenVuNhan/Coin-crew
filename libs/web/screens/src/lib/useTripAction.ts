@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiClientError, apiSend } from '@cc/web-data-access/client';
+import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 
 /**
  * Runs a POST (or a PATCH, or a DELETE, which sends no body) under `/api/trips/:tripId`, then refreshes the trip (after
@@ -18,7 +19,7 @@ export function useTripAction(tripId: string) {
       setError(null);
       try {
         await apiSend(`/api/trips/${tripId}${path}`, method, method === 'DELETE' ? undefined : body, tripId);
-        await queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+        await invalidateTripMutation(queryClient, tripId);
         return true;
       } catch (err) {
         // The fund moved since the trip was loaded: refresh it, so what the screen says about the fund is current.

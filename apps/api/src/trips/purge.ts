@@ -20,12 +20,15 @@ import {
   paymentKeys,
   paymentRefs,
   personLinks,
+  personalEventGroups,
+  personalEventShareMarks,
   personalGroupLinkTags,
   personalGroupLinks,
   playerRatings,
   pushReminders,
   transactionShares,
   transactions,
+  tripBalanceCache,
   tripLocations,
   tripViews,
   trips,
@@ -38,6 +41,7 @@ export const PURGE_BATCH_LIMIT = 10;
 const TRIP_SCOPED_TABLES = [
   notificationLogs,
   tripViews,
+  tripBalanceCache,
   activity,
   paymentRefs,
   playerRatings,
@@ -52,6 +56,7 @@ const TRIP_SCOPED_TABLES = [
   attendanceScores,
   attendanceCounted,
   attendanceState,
+  personalEventGroups,
   participants,
 ] as const;
 
@@ -131,6 +136,12 @@ export async function purgeDeletedGroups(env: Env, now: Date): Promise<void> {
         ),
       ),
       db.delete(participantMerges).where(inArray(participantMerges.tripId, ids)),
+      db.delete(personalEventShareMarks).where(
+        inArray(
+          personalEventShareMarks.rootId,
+          db.select({ rootId: transactions.rootId }).from(transactions).where(inArray(transactions.tripId, ids)),
+        ),
+      ),
       db.delete(transactionShares).where(
         inArray(
           transactionShares.transactionId,

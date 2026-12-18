@@ -80,24 +80,26 @@ describe('GuestBank', () => {
   });
 
   it('Delete asks first and then deletes', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const { calls } = mockApi({ 'GET /api/trips/t-1': withChi('approved', account), 'DELETE /api/trips/t-1/people/p-chi/bank': null });
     renderAt(<GuestBank />, route());
     const del = await screen.findByRole('button', { name: 'Delete' });
     await userEvent.click(del);
-    expect(confirm).toHaveBeenCalledWith("Delete Chi's bank details? Nobody can pay Chi by QR until new ones are added.");
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent("Delete Chi's bank details? Nobody can pay Chi by QR until new ones are added.");
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     await userEvent.click(del);
+    await userEvent.click(await screen.findByTestId('guest-bank-delete-confirm'));
     await waitFor(() => expect(calls.find((c) => c.method === 'DELETE')?.path).toBe('/api/trips/t-1/people/p-chi/bank'));
     expect(await screen.findByRole('status')).toHaveTextContent('Deleted');
   });
 
   it('a refused save or delete shows the error and keeps the screen', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const refuse = () => Response.json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } }, { status: 403 });
     mockApi({ 'GET /api/trips/t-1': withChi('approved', account), 'DELETE /api/trips/t-1/people/p-chi/bank': refuse });
     renderAt(<GuestBank />, route());
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByTestId('guest-bank-delete-confirm'));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('VPBank · 0123 •••• 6789')).toBeInTheDocument();
   });

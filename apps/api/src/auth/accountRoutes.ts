@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
-import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { accountMergeRequests, users } from '@cc/api-db/schema';
@@ -71,21 +71,21 @@ export function accountRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
-    if (provider === 'google') {
-      await db
-        .update(users)
-        .set({ googleSub: null, email: null })
-        .where(eq(users.id, user.id));
-    } else {
-      await db
-        .update(users)
-        .set({ zaloSub: null, zaloName: null })
-        .where(eq(users.id, user.id));
-    }
+    const [updated] =
+      provider === 'google'
+        ? await db
+            .update(users)
+            .set({ googleSub: null, email: null })
+            .where(and(eq(users.id, user.id), isNotNull(users.zaloSub)))
+            .returning()
+        : await db
+            .update(users)
+            .set({ zaloSub: null, zaloName: null })
+            .where(and(eq(users.id, user.id), isNotNull(users.googleSub)))
+            .returning();
 
-    const updated = await db.select().from(users).where(eq(users.id, user.id)).get();
     if (!updated) {
-      throw new ApiError('NOT_FOUND', 404);
+      throw new ApiError('LAST_IDENTITY', 409, 'You need at least one sign-in method');
     }
     c.set('user', updated);
 

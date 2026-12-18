@@ -6,6 +6,7 @@ import {
   personalCaptureAiCalls,
   personalCaptureAiQueue,
   personalCaptureConsent,
+  personalCaptureFlags,
   personalCaptureRaw,
   personalPlannedItems,
 } from '@cc/api-db/schema';
@@ -15,11 +16,14 @@ import {
   maskCaptureText,
   merchantKey,
   parseAmountField,
-  vnDate,
   type AiCaptureResult,
   type CaptureDraft,
   type CaptureMeta,
 } from '@cc/core';
+import {
+  duplicateFlagInsertStmt,
+  reguessAndFlagCaptureBatch,
+} from '../guess';
 import { parseOccurredAt } from '../ingest';
 import { runChain } from './chain';
 import { providerConfigured } from './providers';
@@ -228,7 +232,8 @@ export async function runCaptureAi(env: Env, now: Date): Promise<void> {
       failedByError.set(error, list);
     };
 
-    for (const work of byUser.values()) {
+    for (const [userId, work] of byUser) {
+      const userApplied: { prev: Work; draft: CaptureDraft; meta: AiMeta }[] = [];
       for (let start = 0; start < work.length; start += ITEMS_PER_CALL) {
         const chunk = work.slice(start, start + ITEMS_PER_CALL);
         const { results, attempts } = await runChain(
@@ -249,27 +254,64 @@ export async function runCaptureAi(env: Env, now: Date): Promise<void> {
           });
         }
         const lastError = attempts.at(-1)?.error ?? 'other';
-        chunk.forEach((w, i) => {
+        for (let i = 0; i < chunk.length; i++) {
+          const w = chunk[i]!;
           const r = results?.get(i);
           if (!r) {
             fail(w.row.itemId, results ? 'missing' : lastError);
-            return;
+            continue;
           }
           const next = applyAiResult(w.draft, w.meta, r);
+          userApplied.push({ prev: w, draft: next.draft, meta: next.meta });
+        }
+      }
+
+      if (userApplied.length === 0) continue;
+
+      const enriched = await reguessAndFlagCaptureBatch(
+        db,
+        userId,
+        userApplied.map((a) => ({
+          itemId: a.prev.row.itemId,
+          draft: a.draft,
+          meta: a.meta,
+        })),
+        now,
+      );
+
+      for (let i = 0; i < enriched.length; i++) {
+        const item = enriched[i]!;
+        const prevDraft = userApplied[i]!.prev.draft;
+        writes.push(
+          db
+            .update(personalPlannedItems)
+            .set({
+              draft: JSON.stringify(item.draft),
+              meta: JSON.stringify(item.meta),
+              dueOn: item.dueOn,
+            })
+            .where(
+              and(eq(personalPlannedItems.id, item.itemId), eq(personalPlannedItems.status, 'waiting')),
+            ) as unknown as Write,
+        );
+        if (
+          prevDraft.amount !== null &&
+          (item.draft.amount !== prevDraft.amount ||
+            item.draft.type !== prevDraft.type ||
+            item.draft.occurredAt !== prevDraft.occurredAt ||
+            item.draft.walletId !== prevDraft.walletId)
+        ) {
           writes.push(
             db
-              .update(personalPlannedItems)
-              .set({
-                draft: JSON.stringify(next.draft),
-                meta: JSON.stringify(next.meta),
-                dueOn: vnDate(new Date(next.draft.occurredAt)),
-              })
-              .where(
-                and(eq(personalPlannedItems.id, w.row.itemId), eq(personalPlannedItems.status, 'waiting')),
-              ) as unknown as Write,
+              .delete(personalCaptureFlags)
+              .where(eq(personalCaptureFlags.itemId, item.itemId)) as unknown as Write,
           );
-          doneIds.push(w.row.itemId);
-        });
+        }
+        const flagStmt = duplicateFlagInsertStmt(db, item.itemId, item.matchedFlags, nowIso);
+        if (flagStmt) {
+          writes.push(flagStmt);
+        }
+        doneIds.push(item.itemId);
       }
     }
 

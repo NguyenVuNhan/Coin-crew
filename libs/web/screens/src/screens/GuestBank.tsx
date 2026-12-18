@@ -10,6 +10,7 @@ import { useBackLink } from '../lib/navHistory';
 import { Screen } from '../components/Screen';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { BankFields, type BankFieldsValue } from '../components/BankFields';
 import { PrivacyNoticeLink } from '../components/PrivacyNotice';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
@@ -30,6 +31,7 @@ export function GuestBank(): JSX.Element | null {
   const [modeOverride, setModeOverride] = useState<Mode | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<unknown>(null);
 
   const [value, setValue] = useState<BankFieldsValue>({
@@ -80,9 +82,7 @@ export function GuestBank(): JSX.Element | null {
   const mode = modeOverride ?? initialMode;
 
   const handleDelete = async () => {
-    if (!window.confirm(t('guestBank.deleteConfirm', { name: person.name }))) {
-      return;
-    }
+    setDeleteConfirmOpen(false);
     setIsDeleting(true);
     setDeleteError(null);
     try {
@@ -200,7 +200,7 @@ export function GuestBank(): JSX.Element | null {
                   >
                     {t('guestBank.change')}
                   </Button>
-                  <Button variant="danger" loading={isDeleting} onClick={handleDelete}>
+                  <Button variant="danger" loading={isDeleting} onClick={() => setDeleteConfirmOpen(true)}>
                     {t('guestBank.delete')}
                   </Button>
                 </div>
@@ -255,6 +255,25 @@ export function GuestBank(): JSX.Element | null {
           </div>
         )}
       </div>
+      <Modal
+        open={deleteConfirmOpen}
+        onClose={() => setDeleteConfirmOpen(false)}
+        title={t('guestBank.delete')}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-muted-foreground">
+            {t('guestBank.deleteConfirm', { name: person.name })}
+          </p>
+          <div className="mt-1 flex flex-col gap-2">
+            <Button variant="danger" block data-testid="guest-bank-delete-confirm" onClick={() => void handleDelete()}>
+              {t('guestBank.delete')}
+            </Button>
+            <Button variant="ghost" block onClick={() => setDeleteConfirmOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Screen>
   );
 }

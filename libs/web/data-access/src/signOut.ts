@@ -1,11 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { PlatformBridge } from '@cc/web-platform';
-import { unsubscribeBrowser } from '@cc/web-platform/push';
+import { getBrowserSubscription, unsubscribeBrowser } from '@cc/web-platform/push';
 import { sessionStore } from '@cc/web-platform/session';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { cacheTheme } from '@cc/web-util/themeCache';
 import { apiSend } from './client';
 import { clearPendingZaloDeviceConsent } from './deviceConsent';
+import { writePersonalHint } from './personalHint';
 import { forgetTxCopy } from './txCopy/hooks';
 import { forgetGroupCopy } from './txCopy/groupCopy';
 
@@ -40,9 +41,9 @@ function forgetPerGroupChoices(): void {
 export async function signOut(platform: PlatformBridge, queryClient: QueryClient): Promise<void> {
   if (platform.kind === 'web') {
     try {
-      const endpoint = await unsubscribeBrowser();
-      if (endpoint) {
-        await apiSend<void>('/api/push/subscription', 'DELETE', { endpoint });
+      const sub = await getBrowserSubscription();
+      if (sub?.endpoint) {
+        await apiSend<void>('/api/push/subscription', 'DELETE', { endpoint: sub.endpoint });
       }
     } catch {
       // Best-effort: sign-out must still succeed when push cleanup fails.
@@ -50,6 +51,13 @@ export async function signOut(platform: PlatformBridge, queryClient: QueryClient
   }
   await apiSend<void>('/api/auth/logout', 'POST');
   try {
+    if (platform.kind === 'web') {
+      try {
+        await unsubscribeBrowser();
+      } catch {
+        // Best-effort: sign-out must still succeed when push cleanup fails.
+      }
+    }
     if (platform.kind === 'zmp') {
       await platform.storage.set(SIGNED_OUT_KEY, '1');
     }
@@ -57,6 +65,7 @@ export async function signOut(platform: PlatformBridge, queryClient: QueryClient
     await sessionStore.clearDeviceId();
     linkTokens.clearAll();
     cacheTheme(null);
+    writePersonalHint(false);
     forgetPerGroupChoices();
     await platform.storage.remove('zaloName');
     await clearPendingZaloDeviceConsent(platform);

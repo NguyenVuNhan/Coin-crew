@@ -13,6 +13,7 @@ import { requestToday, vietnamToday } from '@cc/api-util/today';
 import { parseIdempotencyKey } from '@cc/api-util/idempotency';
 import { loadPersonItems, type PersonItems } from './balances';
 import { ensurePersonalLedger, findLedger } from './ledger';
+import { dispatchPaymentNotification } from '../notifications/transactionDispatcher';
 
 /**
  * D1 statements a settlement may prepare in one Worker invocation (the hard limit is 50; every
@@ -46,6 +47,8 @@ export interface SettlementResult {
   status: 'confirmed' | 'says_paid';
   /** True when the key had been used: nothing new was written. */
   replayed: boolean;
+  /** Payment row IDs created by this settlement (empty on replay). */
+  paymentIds: string[];
 }
 
 /** Kept here too: `requests/routes.ts` imports it from this module. */
@@ -107,7 +110,7 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
   if (key) {
     const existing = await settlementForKey(db, key, args.ownerUserId);
     spent += 1;
-    if (existing) return { settlementId: existing, status, replayed: true };
+    if (existing) return { settlementId: existing, status, replayed: true, paymentIds: [] };
   }
 
   const person = args.person ?? (await loadPersonItems(db, args.ownerUserId, args.key));
@@ -175,6 +178,7 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
   const shares: (typeof transactionShares.$inferInsert)[] = [];
   const activities: (typeof activity.$inferInsert)[] = [];
   const tripIds = new Set<string>();
+  const paymentIds: string[] = [];
 
   for (const part of parts) {
     const target = targets.get(part.tripId)!;
@@ -186,6 +190,7 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
     const offset = part.fromOwner !== (args.direction === 'fromOwner');
     const metaJson = JSON.stringify(offset ? { settlementId, offset: true } : { settlementId });
     const paymentId = newId();
+    if (!offset) paymentIds.push(paymentId);
     tripIds.add(target.tripId);
 
     queries.push(
@@ -240,11 +245,11 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
     if (key && isDbError(err, 'UNIQUE constraint failed: settlement_keys.key')) {
       // The same submit landed meanwhile (a double tap or a retry): answer with that settlement.
       const existing = await settlementForKey(db, key, args.ownerUserId);
-      if (existing) return { settlementId: existing, status, replayed: true };
+      if (existing) return { settlementId: existing, status, replayed: true, paymentIds: [] };
     }
     throw err;
   }
-  return { settlementId, status, replayed: false };
+  return { settlementId, status, replayed: false, paymentIds };
 }
 
 interface SettlementPartRow {
@@ -289,7 +294,7 @@ async function waitingPartsToAnswer(db: Db, userId: string, settlementId: string
  * Parts in a group archived since are confirmed too: confirming only settles a status the
  * settlement already counted, and refusing would leave the settlement waiting for good.
  */
-export async function confirmSettlement(db: Db, userId: string, settlementId: string): Promise<void> {
+export async function confirmSettlement(db: Db, userId: string, settlementId: string): Promise<string | null> {
   const waiting = await waitingPartsToAnswer(db, userId, settlementId);
 
   const now = nowIso();
@@ -301,6 +306,10 @@ export async function confirmSettlement(db: Db, userId: string, settlementId: st
         .update(transactions)
         .set({ status: 'confirmed', amountConfirmed: r.amount, confirmedByParticipantId: r.owner_pid, updatedAt: now })
         .where(and(eq(transactions.id, r.id), eq(transactions.isLatest, 1), eq(transactions.status, 'says_paid'))),
+      db
+        .update(trips)
+        .set({ version: sql`CASE WHEN changes() > 0 THEN ${trips.version} ELSE NULL END` })
+        .where(eq(trips.id, r.trip_id)),
       db
         .update(transactionShares)
         .set({ amount: r.amount })
@@ -318,6 +327,7 @@ export async function confirmSettlement(db: Db, userId: string, settlementId: st
     });
   }
   await commitParts(db, queries, waiting, activities);
+  return waiting.find((r) => r.to_id === r.owner_pid)?.id ?? waiting[0]?.id ?? null;
 }
 
 /**
@@ -334,8 +344,12 @@ export async function rejectSettlement(db: Db, userId: string, settlementId: str
     queries.push(
       db
         .update(transactions)
-        .set({ status: 'disabled', updatedAt: now })
+        .set({ status: 'disabled', disabledByUserId: userId, updatedAt: now })
         .where(and(eq(transactions.id, r.id), eq(transactions.isLatest, 1), eq(transactions.status, 'says_paid'))),
+      db
+        .update(trips)
+        .set({ version: sql`CASE WHEN changes() > 0 THEN ${trips.version} ELSE NULL END` })
+        .where(eq(trips.id, r.trip_id)),
     );
     activities.push({
       id: newId(),
@@ -361,7 +375,14 @@ async function commitParts(
   const tripIds = [...new Set(parts.map((r) => r.trip_id))];
   queries.push(db.update(trips).set({ version: sql`${trips.version} + 1` }).where(inArray(trips.id, tripIds)));
   for (const chunk of chunks(activities, ACTIVITY_ROWS_PER_INSERT)) queries.push(db.insert(activity).values(chunk));
-  await db.batch(asBatch(queries));
+  try {
+    await db.batch(asBatch(queries));
+  } catch (err) {
+    if (isDbError(err, 'NOT NULL constraint failed: trips.version')) {
+      throw new ApiError('ALREADY_HANDLED', 409, 'Someone already handled this.');
+    }
+    throw err;
+  }
 }
 
 /**
@@ -433,7 +454,7 @@ export function settleRoutes(): Hono<AppBindings> {
     if (!body || typeof body !== 'object' || typeof body.paid !== 'number' || (body.direction !== 'toOwner' && body.direction !== 'fromOwner')) {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
-    const { replayed, ...result } = await createSettlement(getDb(c.env), {
+    const { replayed, paymentIds: _paymentIds, ...result } = await createSettlement(getDb(c.env), {
       ownerUserId: user.id,
       key,
       paid: body.paid,
@@ -454,7 +475,13 @@ export function settleRoutes(): Hono<AppBindings> {
 
   app.post('/me/settlements/:sid/confirm', requireUser, async (c) => {
     const user = (await getSessionUser(c))!;
-    await confirmSettlement(getDb(c.env), user.id, c.req.param('sid'));
+    const paymentId = await confirmSettlement(getDb(c.env), user.id, c.req.param('sid'));
+    if (paymentId) {
+      await dispatchPaymentNotification(c, 'confirmed', paymentId, {
+        actorUserId: user.id,
+        actorParticipantId: null,
+      });
+    }
     return c.body(null, 204);
   });
 

@@ -196,7 +196,7 @@ describe('ExpensePay claim and locked screen', () => {
         (c) => c.path === '/api/trips/t-1/expenses/e-1/pay-report',
       );
       expect(reportCall).toBeDefined();
-      expect(reportCall?.body).toEqual({ amount: 85000, paidBy: 'self' });
+      expect(reportCall?.body).toEqual({ amount: 85000, paidBy: 'self', idempotencyKey: expect.any(String) });
     });
 
     // WhoPaidSheet is not opened
