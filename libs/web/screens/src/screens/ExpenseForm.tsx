@@ -2581,6 +2581,17 @@ export function ExpenseForm() {
           ? t('expenseForm.titleEdit')
           : t('expenseForm.titleNew');
   const wantsIncome = searchParams.get('type') === 'income';
+  const loadTitle = incomeId || wantsIncome ? (incomeId ? title : t('fund.addTitle')) : title;
+
+  if (tripError && !view) {
+    return (
+      <Screen title={loadTitle} onBack={leave}>
+        <div className={cn('fsl-expense-form flex flex-col gap-4 w-full')}>
+          <InlineError error={tripError} onRetry={refetch} />
+        </div>
+      </Screen>
+    );
+  }
 
   if (isLoading || !view) {
     if (incomeId || wantsIncome) {
@@ -2623,16 +2634,6 @@ export function ExpenseForm() {
             <SkeletonList rows={4} />
           </div>
           <Skeleton width="100%" height={48} radius="md" />
-        </div>
-      </Screen>
-    );
-  }
-
-  if (tripError) {
-    return (
-      <Screen title={title} onBack={leave}>
-        <div className={cn('fsl-expense-form flex flex-col gap-4 w-full')}>
-          <InlineError error={tripError} onRetry={refetch} />
         </div>
       </Screen>
     );

@@ -11,7 +11,15 @@ import type {
 import { isThemeId } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { accountMergeRequests, participants, transactions, trips, users } from '@cc/api-db/schema';
+import {
+  accountMergeRequests,
+  participants,
+  personalTransactions,
+  personalWallets,
+  transactions,
+  trips,
+  users,
+} from '@cc/api-db/schema';
 import type { Env } from '@cc/api-db/env';
 import { nowIso } from '@cc/api-util/ids';
 import type { UserRow } from './session';
@@ -201,7 +209,7 @@ export async function buildMeResponse(
   const toMember = alias(participants, 'to_member');
   const joiningIds = joiningRows.map((r) => r.id);
 
-  const [groupCounts, joiningParticipantRows, autoConfirmRows] = await Promise.all([
+  const [groupCounts, personalDataRows, joiningParticipantRows, autoConfirmRows] = await Promise.all([
     incomingUserIds.length > 0
       ? db
           .select({
@@ -216,6 +224,16 @@ export async function buildMeResponse(
             ),
           )
           .groupBy(participants.userId)
+      : Promise.resolve([]),
+
+    incomingRows.length > 0
+      ? db
+          .select({
+            hasData: sql<number>`CASE WHEN EXISTS (SELECT 1 FROM ${personalWallets} WHERE ${personalWallets.userId} = ${user.id}) OR EXISTS (SELECT 1 FROM ${personalTransactions} WHERE ${personalTransactions.userId} = ${user.id}) THEN 1 ELSE 0 END`,
+          })
+          .from(users)
+          .where(eq(users.id, user.id))
+          .limit(1)
       : Promise.resolve([]),
 
     joiningUserIds.length > 0
@@ -281,6 +299,8 @@ export async function buildMeResponse(
     }
   }
 
+  const hasPersonalData = Boolean(personalDataRows[0]?.hasData);
+
   const incoming: IncomingMergeRequest[] = incomingRows.map((r) => {
     const P = r.provider;
     const Q: AuthProvider = P === 'google' ? 'zalo' : 'google';
@@ -315,6 +335,7 @@ export async function buildMeResponse(
         merged: groupCountMap.get(user.id) ?? 0,
       },
       released,
+      hasPersonalData,
     };
   });
 

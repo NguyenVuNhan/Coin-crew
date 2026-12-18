@@ -8,6 +8,7 @@ import type {
   CurrencyCode,
   EntriesResponse,
   EntryInput,
+  EntryView,
   FxLastRatesResponse,
   GroupLinkView,
   GroupListQuery,
@@ -28,6 +29,7 @@ export const PERSONAL_SUMMARY_KEY = ['me', 'personal', 'summary'] as const;
 export const PERSONAL_CATEGORIES_KEY = ['me', 'personal', 'categories'] as const;
 export const PERSONAL_TAGS_KEY = ['me', 'personal', 'tags'] as const;
 export const PERSONAL_LIST_KEY = ['me', 'personal', 'list'] as const;
+export const PERSONAL_ENTRY_KEY = ['me', 'personal', 'entry'] as const;
 export const PERSONAL_ASSETS_KEY = ['me', 'personal', 'assets'] as const;
 export const PERSONAL_HOLDINGS_KEY = ['me', 'personal', 'holdings'] as const;
 export const PERSONAL_GROUP_SETTINGS_KEY = ['me', 'personal', 'group-settings'] as const;
@@ -53,6 +55,10 @@ export interface UpdateCategoryInput {
   hidden?: boolean;
   sortOrder?: number;
   parentId?: string | null;
+}
+
+export interface EntryResponse {
+  entry: EntryView;
 }
 
 export interface CategoryResponse {
@@ -101,6 +107,7 @@ export interface UpdateGroupLinkInput {
   walletId?: string | null;
   categoryId?: string | null;
   tagIds?: string[];
+  tagNames?: string[];
   intent?: 'shared' | 'loan' | null;
   excludeFromReports?: boolean;
 }
@@ -124,6 +131,7 @@ async function invalidateMoney(queryClient: QueryClient): Promise<void> {
     queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_SUMMARY_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_LIST_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_ENTRY_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_REPORT_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_BUDGETS_KEY }),
@@ -379,6 +387,20 @@ export function usePersonalList(
     queryFn: () =>
       apiFetch<ListResponse>(`/api/me/personal/transactions${buildListQueryString(effectiveQuery)}`),
     enabled: opts?.enabled ?? true,
+  });
+}
+
+export function usePersonalEntry(id: string | undefined, opts?: { enabled?: boolean }) {
+  const enabled = (opts?.enabled ?? true) && Boolean(id);
+  return useQuery<EntryResponse, ApiClientError>({
+    queryKey: [...PERSONAL_ENTRY_KEY, id ?? ''],
+    queryFn: () =>
+      apiFetch<EntryResponse>(`/api/me/personal/transactions/${encodeURIComponent(id!)}`),
+    enabled,
+    retry: (failureCount, error) => {
+      if (error.status === 404) return false;
+      return failureCount < 1;
+    },
   });
 }
 

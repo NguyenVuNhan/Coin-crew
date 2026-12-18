@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { useT } from '@cc/web-i18n';
 import { useImport, useUndoImport } from '@cc/web-data-access/imports';
 import { Button } from '@cc/web-ui/components/Button';
@@ -24,10 +24,30 @@ export function UndoImportSheet({
   const importQuery = useImport(importId, { enabled: open });
   const undoImport = useUndoImport();
   const [undoError, setUndoError] = useState<unknown>(null);
+  const [stoppedEarly, setStoppedEarly] = useState(false);
+  const [removedBeforeResume, setRemovedBeforeResume] = useState(0);
+  const [failedRunHandled, setFailedRunHandled] = useState(true);
+
+  useEffect(() => {
+    setUndoError(null);
+    setStoppedEarly(false);
+    setRemovedBeforeResume(0);
+    setFailedRunHandled(true);
+  }, [importId]);
+
+  useEffect(() => {
+    if (failedRunHandled || undoImport.isPending || !undoImport.isError) return;
+    setFailedRunHandled(true);
+    if (undoImport.progress.removed > 0) {
+      setRemovedBeforeResume((prev) => prev + undoImport.progress.removed);
+      setStoppedEarly(true);
+    }
+  }, [failedRunHandled, undoImport.isPending, undoImport.isError, undoImport.progress.removed]);
 
   const data = importQuery.data;
   const preview = data?.undoPreview;
   const totalCount = preview ? preview.confirmed + preview.waiting : 0;
+  const removedSoFar = removedBeforeResume + undoImport.progress.removed;
 
   const providerLabel = data
     ? data.provider === 'gemini'
@@ -40,10 +60,22 @@ export function UndoImportSheet({
   const handleConfirm = async () => {
     if (!importId) return;
     setUndoError(null);
+    setStoppedEarly(false);
+    setFailedRunHandled(false);
     try {
       const res = await undoImport.mutateAsync(importId);
-      onUndone(res.removed);
-      onClose();
+      const totalRemoved = removedBeforeResume + res.removed;
+      if (res.done) {
+        setRemovedBeforeResume(0);
+        setStoppedEarly(false);
+        setFailedRunHandled(true);
+        onUndone(totalRemoved);
+        onClose();
+      } else {
+        setRemovedBeforeResume(totalRemoved);
+        setStoppedEarly(true);
+        setFailedRunHandled(true);
+      }
     } catch (err) {
       setUndoError(err);
     }
@@ -117,6 +149,30 @@ export function UndoImportSheet({
               </div>
             )}
 
+            {undoImport.isPending && (
+              <p
+                role="status"
+                data-testid="undo-import-progress"
+                className="m-0 text-sm text-muted-foreground tabular-nums"
+              >
+                {removedSoFar === 0
+                  ? t('import.undoStarting')
+                  : t('import.undoProgress', { count: formatImportCount(removedSoFar) })}
+              </p>
+            )}
+
+            {stoppedEarly && (
+              <p
+                role="status"
+                data-testid="undo-import-stopped-early"
+                className="m-0 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground tabular-nums"
+              >
+                {t('import.undoIncomplete', {
+                  count: formatImportCount(removedBeforeResume),
+                })}
+              </p>
+            )}
+
             {undoError !== null && <InlineError error={undoError} />}
 
             <div className="flex flex-col gap-2.5">
@@ -129,7 +185,9 @@ export function UndoImportSheet({
                 onClick={() => void handleConfirm()}
                 className="border border-danger/40 text-danger hover:bg-danger-soft/50"
               >
-                {t('import.undoConfirm', { count: formatImportCount(totalCount) })}
+                {stoppedEarly
+                  ? t('import.undoContinue')
+                  : t('import.undoConfirm', { count: formatImportCount(totalCount) })}
               </Button>
               <Button
                 variant="secondary"

@@ -23,8 +23,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { PodiumTop3, podiumPlayers } from '../components/LeaderboardWidget';
-import { ZaloSignIn } from '../components/ZaloSignIn';
-import { usePlatform } from '@cc/web-platform';
+import { SignInButtons } from '../components/SignInButtons';
 import { cn } from '@cc/web-ui/lib/utils';
 import { buttonVariants } from '@cc/web-ui/components/ui/button';
 
@@ -302,7 +301,6 @@ export function StarVote({
 
 export function RatingsPanel({ view }: { view: TripView }) {
   const t = useT();
-  const platform = usePlatform();
   const { href } = useTrip(view.trip.id);
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -459,20 +457,10 @@ export function RatingsPanel({ view }: { view: TripView }) {
         <div className="fsl-ratings__guest-card rounded-xl bg-card border border-border p-4 flex flex-col gap-2">
           <p className="fsl-ratings__guest-title m-0 text-base font-semibold text-foreground">{t('ratings.guestTitle')}</p>
           <p className="fsl-ratings__guest-body m-0 text-sm text-muted-foreground">{t('ratings.guestBody')}</p>
-          {platform.kind === 'zmp' ? (
-            <ZaloSignIn />
-          ) : (
-            <a
-              href={`/api/auth/google/start?returnTo=${encodeURIComponent(href('/ratings'))}`}
-              className={cn(
-                'fsl-button fsl-button--secondary fsl-button--block',
-                buttonVariants({ variant: 'secondary' }),
-                'w-full',
-              )}
-            >
-              {t('who.guestSignIn')}
-            </a>
-          )}
+          <SignInButtons
+            returnTo={href('/ratings')}
+            layout="stack"
+          />
         </div>
       ) : null}
 

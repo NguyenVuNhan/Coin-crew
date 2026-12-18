@@ -175,6 +175,8 @@ export interface IncomingMergeRequest {
   /** Active memberships of each account. */
   groups: { survivor: number; merged: number };
   released: { provider: AuthProvider; email: string | null }[];
+  /** True when the account being merged away has any Spending Book wallets or transactions. */
+  hasPersonalData?: boolean;
 }
 
 export interface OutgoingMergeRequest {
@@ -1074,6 +1076,8 @@ export interface SyncEntryRow {
   excludeFromReports: boolean;
   createdAt: string;
   syncVersion: number;
+  /** Set when known; older sync rows omit it and infer 'recurring' from ruleId. */
+  source?: EntryView['source'];
   /** Set only on rows a recurring rule recorded. */
   ruleId?: string | null;
   fx?: EntryFx;

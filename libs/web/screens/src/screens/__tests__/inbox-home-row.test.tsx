@@ -158,16 +158,16 @@ function renderAppVi(route: string) {
 }
 
 describe('Inbox home row and route gating', () => {
-  it('links the home row to /inbox when a capture item waits and uses quiet pill under 3 days', async () => {
+  it('keeps the recurring row on /recurring and adds an inbox row with a quiet pill under 3 days (PM-6)', async () => {
     stubAppApis({ planned: [freshCaptureItem] });
     renderAppVi('/trips');
 
     const row = await screen.findByTestId('book-recurring-row');
-    await waitFor(() => {
-      expect(row).toHaveAttribute('href', '/inbox');
-    });
+    expect(row).toHaveAttribute('href', '/recurring');
 
-    const pill = within(row).getByTestId('book-recurring-count');
+    const inbox = await screen.findByTestId('book-inbox-row');
+    expect(inbox).toHaveAttribute('href', '/inbox');
+    const pill = within(inbox).getByTestId('book-inbox-count');
     expect(pill).toHaveTextContent('1 chờ');
     expect(pill).toHaveClass('fsl-pill--neutral');
   });
@@ -176,8 +176,8 @@ describe('Inbox home row and route gating', () => {
     stubAppApis({ planned: [oldCaptureItem] });
     renderAppVi('/trips');
 
-    const row = await screen.findByTestId('book-recurring-row');
-    const pill = await within(row).findByTestId('book-recurring-count');
+    const inbox = await screen.findByTestId('book-inbox-row');
+    const pill = await within(inbox).findByTestId('book-inbox-count');
     expect(pill).toHaveClass('fsl-pill--warning');
   });
 

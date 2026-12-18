@@ -79,7 +79,7 @@ export function renderLoanReminderEmail(options: LoanReminderEmailOptions): {
 
   const groupsHtml = groups
     .map((g) => {
-      const settleUrl = `${appOrigin}/g/${g.groupToken}#settle`;
+      const settleUrl = `${appOrigin}/j/${g.groupToken}#settle`;
       const groupDebtFormatted = formatVnd(Math.abs(g.totalDebt));
       const payButtonText = isVi ? 'Thanh toán qua VietQR' : 'Pay via VietQR';
 
@@ -163,7 +163,7 @@ export function renderLoanReminderEmail(options: LoanReminderEmailOptions): {
   ];
 
   for (const g of groups) {
-    const settleUrl = `${appOrigin}/g/${g.groupToken}#settle`;
+    const settleUrl = `${appOrigin}/j/${g.groupToken}#settle`;
     const groupDebtFormatted = formatVnd(Math.abs(g.totalDebt));
     textLines.push(`--- ${g.tripName} ---`);
     textLines.push(`${isVi ? 'Cần trả' : 'Amount owed'}: ${groupDebtFormatted}`);

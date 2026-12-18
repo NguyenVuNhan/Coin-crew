@@ -31,7 +31,7 @@ export function renderPaymentEmail(options: PaymentEmailOptions): {
     lang = 'vi',
   } = options;
 
-  const groupUrl = `${appOrigin}/g/${groupToken}`;
+  const groupUrl = `${appOrigin}/j/${groupToken}`;
   const isVi = lang === 'vi';
   const formattedAmount = formatVnd(amount);
 

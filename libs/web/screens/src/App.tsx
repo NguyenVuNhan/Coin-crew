@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router';
+import { Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Placeholder } from './screens/Placeholder';
@@ -77,6 +77,13 @@ function PersonalRoute({ children }: { children: ReactNode }) {
   // On a phone with no remembered setting, wait for the server's answer before sending anyone away.
   if (!personalArea && me.isPending) return null;
   return personalArea ? <>{children}</> : <Navigate to="/trips" replace />;
+}
+
+function LegacyGroupRedirect() {
+  const { token = '', '*': splat } = useParams<{ token: string; '*': string }>();
+  const { search, hash } = useLocation();
+  const rest = splat ? `/${splat}` : '';
+  return <Navigate to={{ pathname: `/j/${token}${rest}`, search, hash }} replace />;
 }
 
 /** A trip's pages, mounted under `/t/:tripId` (members) and `/j/:token` (guests and view-only links). */
@@ -186,6 +193,7 @@ export function App() {
         {tripPages}
         <Route path="e/:expenseId" element={<OldExpenseLink />} />
       </Route>
+      <Route path="/g/:token/*" element={<LegacyGroupRedirect />} />
     </Routes>
     </Suspense>
     </>

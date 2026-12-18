@@ -306,7 +306,7 @@ describe('RatingsScreen & /t/:tripId/ratings', () => {
     renderAt(<RatingsScreen view={gView} />);
 
     expect(screen.getByText('Sign in to rate teammates')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in with Google for full access' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Sign in with Google' })).toHaveAttribute(
       'href',
       expect.stringContaining('/api/auth/google/start'),
     );

@@ -7,6 +7,8 @@ import { usePersonalArea } from '@cc/web-data-access/hooks';
 import { useNotificationSettings } from '@cc/web-data-access/notifications';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useT } from '@cc/web-i18n';
+import { usePlatform } from '@cc/web-platform';
+import { isZaloWebView } from '@cc/web-util/zaloEnv';
 import { Button } from '@cc/web-ui/components/Button';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -46,6 +48,16 @@ export function NotificationSettingsModal({
   user,
 }: NotificationSettingsModalProps) {
   const t = useT();
+  const platform = usePlatform();
+  const isZmp = platform.kind === 'zmp';
+  const inZalo = isZaloWebView();
+  const webHost = (() => {
+    try {
+      return new URL(platform.apiBase).host;
+    } catch {
+      return platform.apiBase;
+    }
+  })();
   const location = useLocation();
   const returnTo = location.pathname;
   const queryClient = useQueryClient();
@@ -301,14 +313,36 @@ export function NotificationSettingsModal({
                     {t('notifications.noEmailWarning')}
                   </p>
                 </div>
-                <Button
-                  variant="secondary"
-                  href={linkHref}
-                  className="fsl-notification-settings__link-btn self-start min-h-11"
-                >
-                  <Icon name="link" size={16} />
-                  <span>{t('account.link')}</span>
-                </Button>
+                {!isZmp && !inZalo ? (
+                  <Button
+                    variant="secondary"
+                    href={linkHref}
+                    className="fsl-notification-settings__link-btn self-start min-h-11"
+                  >
+                    <Icon name="link" size={16} />
+                    <span>{t('account.link')}</span>
+                  </Button>
+                ) : isZmp ? (
+                  <div className="fsl-notification-settings__zmp-web flex flex-col items-start gap-1">
+                    <p className="m-0 text-sm text-muted-foreground">
+                      {t('account.manageOnWeb')}
+                    </p>
+                    <Button
+                      variant="ghost"
+                      className="fsl-notification-settings__open-web -ml-2"
+                      onClick={() => {
+                        void platform.openExternal(platform.apiBase + '/groups');
+                      }}
+                    >
+                      <span>{webHost}</span>
+                      <Icon name="arrow-up-right" size={16} />
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="fsl-notification-settings__zalo-web m-0 text-sm text-muted-foreground">
+                    {t('notifications.linkGoogleInZalo')}
+                  </p>
+                )}
               </div>
             )}
           </div>

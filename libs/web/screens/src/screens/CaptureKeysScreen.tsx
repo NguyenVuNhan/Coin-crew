@@ -54,10 +54,9 @@ export function CaptureKeysScreen(): JSX.Element {
   const [revoking, setRevoking] = useState<CaptureKeyView | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
 
-  const endpointUrl =
-    typeof window !== 'undefined' && window.location?.origin
-      ? `${window.location.origin}/api/capture/items`
-      : '/api/capture/items';
+  const origin =
+    platform.apiBase || (typeof window !== 'undefined' ? window.location?.origin ?? '' : '');
+  const endpointUrl = origin ? `${origin}/api/capture/items` : '/api/capture/items';
 
   useEffect(() => {
     if (!copied) return undefined;

@@ -124,6 +124,7 @@ describe('GET /api/me', () => {
         merged: 1,
       },
       released: [],
+      hasPersonalData: false,
     });
     expect(bBody.mergeRequests.outgoing).toEqual([]);
 

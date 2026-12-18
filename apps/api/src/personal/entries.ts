@@ -22,6 +22,7 @@ import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import {
+  isBeforeStart,
   isValidAmount,
   isValidQuantity,
   roundSig8,
@@ -224,6 +225,96 @@ function parseRestoreItem(raw: unknown): ParsedRestoreItem {
 
 export function entryRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
+
+  app.get('/me/personal/transactions/:id', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const id = c.req.param('id');
+    const db = getDb(c.env);
+
+    const row = await db
+      .select({
+        id: personalTransactions.id,
+        walletId: personalTransactions.walletId,
+        type: personalTransactions.type,
+        amount: personalTransactions.amount,
+        categoryId: personalTransactions.categoryId,
+        assetId: personalTransactions.assetId,
+        quantity: personalTransactions.quantity,
+        transferId: personalTransactions.transferId,
+        counterpartWalletId: sql<string | null>`(SELECT pt2.wallet_id FROM personal_transactions pt2 WHERE pt2.transfer_id = personal_transactions.transfer_id AND pt2.id <> personal_transactions.id LIMIT 1)`,
+        date: personalTransactions.date,
+        time: personalTransactions.time,
+        note: personalTransactions.note,
+        excludeFromReports: personalTransactions.excludeFromReports,
+        source: personalTransactions.source,
+        externalRef: personalTransactions.externalRef,
+        createdAt: personalTransactions.createdAt,
+      })
+      .from(personalTransactions)
+      .where(and(eq(personalTransactions.id, id), eq(personalTransactions.userId, user.id)))
+      .get();
+
+    if (!row) {
+      throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
+    }
+
+    const [wallet, tagRows, fxByTx] = await Promise.all([
+      db
+        .select({
+          id: personalWallets.id,
+          currency: personalWallets.currency,
+          startDate: personalWallets.startDate,
+        })
+        .from(personalWallets)
+        .where(and(eq(personalWallets.id, row.walletId), eq(personalWallets.userId, user.id)))
+        .get(),
+      db
+        .select({ name: personalTags.name })
+        .from(personalTransactionTags)
+        .innerJoin(personalTags, eq(personalTags.id, personalTransactionTags.tagId))
+        .where(eq(personalTransactionTags.transactionId, row.id))
+        .orderBy(sql`${personalTransactionTags}.rowid asc`)
+        .all(),
+      loadEntryFxMap(db, [row.id]),
+    ]);
+
+    if (!wallet) {
+      throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
+    }
+
+    const entrySource: EntryView['source'] =
+      row.source === 'recurring' ? 'recurring' : 'manual';
+    const ruleId =
+      entrySource === 'recurring' && row.externalRef
+        ? row.externalRef.split(':')[0] || null
+        : null;
+    const fx = fxByTx.get(row.id);
+
+    const entry: EntryView = {
+      id: row.id,
+      walletId: row.walletId,
+      type: row.type as PersonalEntryType,
+      amount: row.amount,
+      currency: wallet.currency as CurrencyCode,
+      categoryId: row.categoryId ?? null,
+      assetId: row.assetId ?? null,
+      quantity: row.quantity ?? null,
+      transferId: row.transferId ?? null,
+      counterpartWalletId: row.counterpartWalletId ?? null,
+      date: row.date,
+      time: row.time ?? null,
+      note: row.note ?? null,
+      tags: tagRows.map((t) => t.name),
+      excludeFromReports: Boolean(row.excludeFromReports),
+      source: entrySource,
+      ...(ruleId ? { ruleId } : {}),
+      ...(fx ? { fx } : {}),
+      beforeStart: isBeforeStart({ date: row.date }, { startDate: wallet.startDate }),
+      createdAt: row.createdAt,
+    };
+
+    return c.json({ entry }, 200);
+  });
 
   app.post('/me/personal/transactions', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
