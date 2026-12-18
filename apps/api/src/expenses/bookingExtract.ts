@@ -127,7 +127,7 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
     const data = match[2];
 
     const model = c.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(c.env.GEMINI_API_KEY)}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const prompt =
       'Extract sport court booking details from this image. ' +
@@ -146,7 +146,11 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
     try {
       geminiRes = await fetch(geminiUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': c.env.GEMINI_API_KEY,
+        },
+        signal: AbortSignal.timeout(15_000),
         body: JSON.stringify({
           contents: [
             {
@@ -168,13 +172,12 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
           },
         }),
       });
-    } catch (e) {
-      throw new ApiError('INTERNAL', 502, `Failed to connect to Gemini API: ${e instanceof Error ? e.message : 'network error'}`);
+    } catch {
+      throw new ApiError('INTERNAL', 502, 'AI extraction service is unavailable');
     }
 
     if (!geminiRes.ok) {
-      const errText = await geminiRes.text().catch(() => '');
-      throw new ApiError('INTERNAL', 502, `Gemini API error (${geminiRes.status}): ${errText}`);
+      throw new ApiError('INTERNAL', 502, 'AI extraction service returned an error');
     }
 
     let geminiJson: {
@@ -189,10 +192,11 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
     try {
       geminiJson = await geminiRes.json();
     } catch {
-      throw new ApiError('INTERNAL', 502, 'Invalid JSON from Gemini API');
+      throw new ApiError('INTERNAL', 502, 'Invalid response from AI extraction service');
     }
 
     const rawText = geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    // A photo the model can't read answers with nothing filled in (the form stays as typed), not an error.
     let parsed: unknown = null;
     try {
       parsed = JSON.parse(stripCodeFences(rawText));

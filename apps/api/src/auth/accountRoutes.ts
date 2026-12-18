@@ -10,6 +10,9 @@ import { toMeUserView } from '@cc/api-auth/me';
 import { mergeUsers } from './mergeUsers';
 import { getSessionUser, requireUser } from '@cc/api-auth/session';
 
+const DELETE_GRACE_DAYS = 30;
+const MS_PER_DAY = 86_400_000;
+
 /**
  * Decline (on the side that must approve) or cancel (on the side that started it) an open request in one conditional write.
  * 404 when the request is not this user's on that side, or is no longer pending, or has expired.
@@ -171,6 +174,51 @@ export function accountRoutes(): Hono<AppBindings> {
       .returning({ id: accountMergeRequests.id });
     if (dismissed.length === 0) {
       throw new ApiError('NOT_FOUND', 404);
+    }
+    return c.body(null, 204);
+  });
+
+  app.post('/me/delete', requireUser, async (c) => {
+    const user = (await getSessionUser(c))!;
+    if (user.deleteAfter) {
+      return c.json({ deleteAfter: user.deleteAfter }, 200);
+    }
+
+    const deleteAfter = new Date(Date.now() + DELETE_GRACE_DAYS * MS_PER_DAY).toISOString();
+    const db = getDb(c.env);
+    const [updated] = await db
+      .update(users)
+      .set({ deleteAfter })
+      .where(and(eq(users.id, user.id), isNull(users.deleteAfter)))
+      .returning();
+
+    if (updated) {
+      c.set('user', updated);
+      return c.json({ deleteAfter: updated.deleteAfter }, 200);
+    }
+
+    const latest = await db
+      .select({ deleteAfter: users.deleteAfter })
+      .from(users)
+      .where(eq(users.id, user.id))
+      .get();
+    return c.json({ deleteAfter: latest?.deleteAfter ?? deleteAfter }, 200);
+  });
+
+  app.post('/me/delete/cancel', requireUser, async (c) => {
+    const user = (await getSessionUser(c))!;
+    if (!user.deleteAfter) {
+      return c.body(null, 204);
+    }
+
+    const db = getDb(c.env);
+    const [updated] = await db
+      .update(users)
+      .set({ deleteAfter: null })
+      .where(and(eq(users.id, user.id), isNotNull(users.deleteAfter)))
+      .returning();
+    if (updated) {
+      c.set('user', updated);
     }
     return c.body(null, 204);
   });

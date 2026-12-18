@@ -196,6 +196,25 @@ export function CaptureKeysScreen(): JSX.Element {
             </span>
             <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
           </Link>
+          <Link
+            to="/settings/capture/iphone"
+            data-testid="capture-iphone-row"
+            className={setupRowClass}
+          >
+            <span
+              aria-hidden="true"
+              className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
+            >
+              <Icon name="smartphone" size={18} />
+            </span>
+            <span className="flex flex-col min-w-0 flex-1">
+              <span className="text-base font-semibold truncate">{t('captureIphone.rowTitle')}</span>
+              <span className="text-sm text-muted-foreground text-pretty">
+                {t('captureIphone.rowHint')}
+              </span>
+            </span>
+            <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+          </Link>
           <button
             type="button"
             data-testid="capture-consent-row"

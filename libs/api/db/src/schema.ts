@@ -16,11 +16,15 @@ export const users = sqliteTable(
     theme: text('theme'),
     customProfile: integer('custom_profile').notNull().default(0),
     consentAt: text('consent_at'),
+    deleteAfter: text('delete_after'),
     createdAt: text('created_at').notNull(),
   },
   (t) => [
     uniqueIndex('users_google_sub_unique').on(t.googleSub).where(sql`${t.googleSub} IS NOT NULL`),
     uniqueIndex('users_zalo_sub_unique').on(t.zaloSub).where(sql`${t.zaloSub} IS NOT NULL`),
+    index('users_delete_after_idx')
+      .on(t.deleteAfter)
+      .where(sql`${t.deleteAfter} IS NOT NULL`),
     check('users_identity_check', sql`${t.googleSub} IS NOT NULL OR ${t.zaloSub} IS NOT NULL`),
   ],
 );

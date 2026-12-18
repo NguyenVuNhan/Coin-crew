@@ -25,6 +25,8 @@ import { LinkedAccounts } from './LinkedAccounts';
 import { MergeRequestBanner } from './MergeRequestBanner';
 import { ThemePicker } from './ThemePicker';
 import { NotificationSettingsModal } from './NotificationSettingsModal';
+import { DeleteAccountSheet } from './DeleteAccountSheet';
+import { DeleteAccountPendingBanner } from './DeleteAccountPendingBanner';
 import { InstallAppSheet } from './InstallAppSheet';
 import { useInstallVisibility } from './InstallPill';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
@@ -87,6 +89,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
   const [themeOpen, setThemeOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const { menuRow } = useInstallVisibility();
   const setMyTheme = useSetMyTheme();
 
@@ -161,7 +164,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
   };
 
   useEffect(() => {
-    if (!wide || !open || cropOpen || themeOpen || notificationsOpen || installOpen) return;
+    if (!wide || !open || cropOpen || themeOpen || notificationsOpen || installOpen || deleteOpen) return;
 
     const onMouseDown = (event: MouseEvent) => {
       const target = event.target;
@@ -185,7 +188,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
       document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [wide, open, cropOpen, themeOpen, notificationsOpen, installOpen]);
+  }, [wide, open, cropOpen, themeOpen, notificationsOpen, installOpen, deleteOpen]);
 
   if (!u) {
     return null;
@@ -297,6 +300,9 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
 
   const body = (
     <div className="fsl-account-menu__body flex flex-col gap-3">
+      {meQuery.data?.user?.deleteAfter && (
+        <DeleteAccountPendingBanner deleteAfter={meQuery.data.user.deleteAfter} />
+      )}
       <div className="fsl-account-menu__identity m-0">
         <div className="fsl-account-menu__avatar-row flex items-center gap-3 mb-2">
           <Avatar name={u.name} avatarUrl={u.avatarUrl} size="md" />
@@ -563,6 +569,18 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
           <span>{t('privacy.title')}</span>
           <Icon name="chevronRight" size={20} className="fsl-account-menu__chevron text-muted-foreground shrink-0" />
         </Link>
+
+        <button
+          type="button"
+          data-testid="account-delete-row"
+          className={cn(
+            'fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete flex items-center gap-2 min-h-11 rounded-lg px-3 text-base text-danger bg-transparent hover:bg-accent transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          )}
+          onClick={() => setDeleteOpen(true)}
+        >
+          <Icon name="trash" size={20} />
+          <span>{t('accountDelete.row')}</span>
+        </button>
       </div>
 
       {error !== null && (
@@ -614,13 +632,15 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
     />
   );
 
+  const deleteSheet = <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />;
+
   const installSheet = <InstallAppSheet open={installOpen} onClose={() => setInstallOpen(false)} />;
 
   if (wide) {
     return (
       <div className="fsl-account-menu relative inline-flex" ref={wrapperRef}>
         {trigger}
-        {open && !cropOpen && !themeOpen && !notificationsOpen && !installOpen && (
+        {open && !cropOpen && !themeOpen && !notificationsOpen && !installOpen && !deleteOpen && (
           <div
             role="dialog"
             aria-label={t('account.label')}
@@ -633,6 +653,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
         {themePicker}
         {notificationsModal}
         {installSheet}
+        {deleteSheet}
       </div>
     );
   }
@@ -640,13 +661,14 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
   return (
     <span className="fsl-account-menu inline-flex">
       {trigger}
-      <Sheet open={open && !cropOpen && !themeOpen && !notificationsOpen && !installOpen} onClose={close} title={t('account.label')}>
+      <Sheet open={open && !cropOpen && !themeOpen && !notificationsOpen && !installOpen && !deleteOpen} onClose={close} title={t('account.label')}>
         {body}
       </Sheet>
       {cropModal}
       {themePicker}
       {notificationsModal}
       {installSheet}
+      {deleteSheet}
     </span>
   );
 }
