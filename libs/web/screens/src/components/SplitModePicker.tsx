@@ -31,7 +31,7 @@ export interface SplitModePickerProps {
 export function SplitModePicker({
   value,
   onChange,
-  variant = 'words',
+  variant = 'symbols',
   showSport = false,
   sportSelected = false,
   onSelectSport,
@@ -68,7 +68,7 @@ export function SplitModePicker({
     <div
       role="radiogroup"
       aria-label={t('expenseForm.split')}
-      className={cn('fsl-split-picker flex flex-wrap sm:flex-nowrap bg-muted rounded-2xl sm:rounded-full p-1 gap-1 max-w-full')}
+      className="fsl-split-picker flex flex-nowrap bg-muted rounded-full p-1 gap-1 max-w-full"
     >
       {showSport && (
         <button
@@ -79,8 +79,8 @@ export function SplitModePicker({
           type="button"
           role="radio"
           className={cn(
-            'fsl-split-picker__option flex-1 shrink-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-full cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            variant === 'words' ? 'px-3 text-sm whitespace-nowrap' : 'min-w-0 px-2 text-base tabular-nums',
+            'fsl-split-picker__option flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-full cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            variant === 'words' ? 'shrink-0 px-3 text-sm whitespace-nowrap' : 'min-w-0 px-2 text-base tabular-nums',
             sportSelected
               ? 'fsl-split-picker__option--active bg-card text-foreground font-semibold shadow-sm'
               : 'text-muted-foreground hover:text-foreground font-medium',
@@ -110,8 +110,8 @@ export function SplitModePicker({
             type="button"
             role="radio"
             className={cn(
-              'fsl-split-picker__option flex-1 shrink-0 min-h-11 inline-flex items-center justify-center rounded-full cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              variant === 'words' ? 'px-3 text-sm whitespace-nowrap' : 'min-w-0 px-2 text-base tabular-nums',
+              'fsl-split-picker__option flex-1 min-h-11 inline-flex items-center justify-center rounded-full cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              variant === 'words' ? 'shrink-0 px-3 text-sm whitespace-nowrap' : 'min-w-0 px-2 text-base tabular-nums',
               selected
                 ? 'fsl-split-picker__option--active bg-card text-foreground font-semibold shadow-sm'
                 : 'text-muted-foreground hover:text-foreground font-medium',

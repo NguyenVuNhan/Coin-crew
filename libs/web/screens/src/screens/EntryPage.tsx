@@ -4373,6 +4373,20 @@ export function EntryPage(): JSX.Element {
             );
             })()}
 
+            {showFormLists &&
+              !isActiveLoan &&
+              !isContractLoanOtherPayer &&
+              entryType === 'expense' &&
+              !isTransferMode &&
+              !isTradeMode &&
+              !isDepositMode &&
+              budgetImpacts.length > 0 && (
+                <BudgetWarning
+                  impacts={budgetImpacts}
+                  currency={selectedWallet?.currency ?? 'VND'}
+                />
+              )}
+
             {isDepositMode && depositError && (
               <div id={depositBalanceErrorId} data-testid="deposit-balance-error">
                 <InlineError error={ownError(depositError)} />
@@ -4959,17 +4973,6 @@ export function EntryPage(): JSX.Element {
                         date={dateTime.split('T')[0] ?? ''}
                         time={dateTime.split('T')[1]?.slice(0, 5) || null}
                         showTime
-                        highlight={dateHeld}
-                        badge={
-                          dateHeld ? (
-                            <span
-                              data-testid="entry-held-date-tag"
-                              className="text-xs font-semibold rounded-full px-2 py-0.5 bg-warning-soft text-warning-foreground"
-                            >
-                              {t('entry.heldDateTag')}
-                            </span>
-                          ) : undefined
-                        }
                         onChange={(next) => {
                           const nextValue = `${next.date}T${next.time ?? '00:00'}`;
                           setDateTime(nextValue);
@@ -4999,132 +5002,6 @@ export function EntryPage(): JSX.Element {
                 )}
               </div>
             )}
-
-            {/* Extras list: repeat, tags, events, leave out of reports. With Cho ai set (a group or a person),
-                only the event rows stay, so an event tag is never saved without being shown. */}
-            {showFormLists &&
-              !isDepositMode &&
-              (() => {
-                const showRepeat = canRepeat && !isActiveSplit;
-                const showTags = !isDirectEdit && !isActiveSplit;
-                const showEvents = supportsEventTags && eventMatches.length > 0;
-                const showExclude = !isTradeMode && !isActiveSplit;
-                if (!showRepeat && !showTags && !showEvents && !showExclude) return null;
-                return (
-                  <>
-                    <div
-                      data-testid="entry-extras"
-                      className="rounded-xl bg-card divide-y divide-border overflow-hidden"
-                    >
-                      {showRepeat && (
-                        <RepeatField
-                          date={dateTime.split('T')[0] || todayLocal()}
-                          value={repeatValue}
-                          onChange={(next) => {
-                            setRepeatValue(next);
-                            if (next !== null && isForeignEntry) {
-                              if (fxWalletMinor !== null) {
-                                setPrimaryExpr(formatKeypadValue(fxWalletMinor, walletCurrency));
-                              }
-                              fx.reset();
-                            }
-                          }}
-                          isBuy={isBuyMode}
-                          allowNone={!isRuleEdit}
-                        />
-                      )}
-
-                      {showTags && (
-                        <div>
-                          <button
-                            type="button"
-                            data-testid="entry-row-field-tags"
-                            aria-expanded={tagsExpanded}
-                            onClick={() => setTagsExpanded((curr) => !curr)}
-                            className="flex w-full min-h-11 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0"
-                          >
-                            <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground shrink-0">
-                              <Icon name="tag" size={18} className="text-muted-foreground shrink-0" />
-                              <span>{t('personalEntry.tags')}</span>
-                            </span>
-                            <span className="flex min-w-0 items-center gap-1 text-base font-medium">
-                              <span
-                                className={cn(
-                                  'truncate',
-                                  tags.length > 0 ? 'text-foreground' : 'text-muted-foreground',
-                                )}
-                              >
-                                {tags.length > 0
-                                  ? tags.map((n) => `#${n}`).join(' ')
-                                  : t('personalEntry.tagsEmpty')}
-                              </span>
-                              <Icon
-                                name="chevronDown"
-                                size={18}
-                                className={cn(
-                                  'shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-                                  tagsExpanded && 'rotate-180',
-                                )}
-                              />
-                            </span>
-                          </button>
-
-                          {tagsExpanded && (
-                            <div className="border-t border-border px-4 py-3">
-                              <TagInput value={tags} onChange={setTags} />
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {showEvents && (
-                        <div className="contents" data-testid="entry-event-group">
-                          {eventMatches.map((match) => (
-                            <EntryEventRow
-                              key={match.event.id}
-                              match={match}
-                              on={isEventOn(match)}
-                              onToggle={(next) =>
-                                setEventOnById((prev) => ({ ...prev, [match.event.id]: next }))
-                              }
-                              testId={
-                                eventMatches.length === 1
-                                  ? 'entry-event-row'
-                                  : `entry-event-row-${match.event.id}`
-                              }
-                            />
-                          ))}
-                        </div>
-                      )}
-
-                      {showExclude && excludeRow}
-                    </div>
-
-                    {isRuleEdit && (
-                      <p
-                        data-testid="rule-edit-hint"
-                        className="m-0 px-1 text-xs text-muted-foreground"
-                      >
-                        {t('recurring.editRuleHint')}
-                      </p>
-                    )}
-                  </>
-                );
-              })()}
-
-            {showFormLists &&
-              !isActiveLoan &&
-              !isContractLoanOtherPayer &&
-              entryType === 'expense' &&
-              !isTransferMode &&
-              !isTradeMode &&
-              !isDepositMode &&
-              budgetImpacts.length > 0 && (
-                <BudgetWarning
-                  impacts={budgetImpacts}
-                  currency={selectedWallet?.currency ?? 'VND'}
-                />
-              )}
               </div>
 
               <div
@@ -5263,6 +5140,118 @@ export function EntryPage(): JSX.Element {
                   />}
                 </section>
               )}
+
+            {/* Extras list: repeat, tags, events, leave out of reports. With Cho ai set (a group or a person),
+                only the event rows stay, so an event tag is never saved without being shown. */}
+            {showFormLists &&
+              !isDepositMode &&
+              (() => {
+                const showRepeat = canRepeat && !isActiveSplit;
+                const showTags = !isDirectEdit && !isActiveSplit;
+                const showEvents = supportsEventTags && eventMatches.length > 0;
+                const showExclude = !isTradeMode && !isActiveSplit;
+                if (!showRepeat && !showTags && !showEvents && !showExclude) return null;
+                return (
+                  <>
+                    <div
+                      data-testid="entry-extras"
+                      className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+                    >
+                      {showRepeat && (
+                        <RepeatField
+                          date={dateTime.split('T')[0] || todayLocal()}
+                          value={repeatValue}
+                          onChange={(next) => {
+                            setRepeatValue(next);
+                            if (next !== null && isForeignEntry) {
+                              if (fxWalletMinor !== null) {
+                                setPrimaryExpr(formatKeypadValue(fxWalletMinor, walletCurrency));
+                              }
+                              fx.reset();
+                            }
+                          }}
+                          isBuy={isBuyMode}
+                          allowNone={!isRuleEdit}
+                        />
+                      )}
+
+                      {showTags && (
+                        <div>
+                          <button
+                            type="button"
+                            data-testid="entry-row-field-tags"
+                            aria-expanded={tagsExpanded}
+                            onClick={() => setTagsExpanded((curr) => !curr)}
+                            className="flex w-full min-h-11 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0"
+                          >
+                            <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground shrink-0">
+                              <Icon name="tag" size={18} className="text-muted-foreground shrink-0" />
+                              <span>{t('personalEntry.tags')}</span>
+                            </span>
+                            <span className="flex min-w-0 items-center gap-1 text-base font-medium">
+                              <span
+                                className={cn(
+                                  'truncate',
+                                  tags.length > 0 ? 'text-foreground' : 'text-muted-foreground',
+                                )}
+                              >
+                                {tags.length > 0
+                                  ? tags.map((n) => `#${n}`).join(' ')
+                                  : t('personalEntry.tagsEmpty')}
+                              </span>
+                              <Icon
+                                name="chevronDown"
+                                size={18}
+                                className={cn(
+                                  'shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                                  tagsExpanded && 'rotate-180',
+                                )}
+                              />
+                            </span>
+                          </button>
+
+                          {tagsExpanded && (
+                            <div className="border-t border-border px-4 py-3">
+                              <TagInput value={tags} onChange={setTags} />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {showEvents && (
+                        <div className="contents" data-testid="entry-event-group">
+                          {eventMatches.map((match) => (
+                            <EntryEventRow
+                              key={match.event.id}
+                              match={match}
+                              on={isEventOn(match)}
+                              onToggle={(next) =>
+                                setEventOnById((prev) => ({ ...prev, [match.event.id]: next }))
+                              }
+                              testId={
+                                eventMatches.length === 1
+                                  ? 'entry-event-row'
+                                  : `entry-event-row-${match.event.id}`
+                              }
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {showExclude && excludeRow}
+                    </div>
+
+                    {isRuleEdit && (
+                      <p
+                        data-testid="rule-edit-hint"
+                        className="m-0 px-1 text-xs text-muted-foreground"
+                      >
+                        {t('recurring.editRuleHint')}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
 
             {isWide && !effectiveKeypadOpen && (
               <div

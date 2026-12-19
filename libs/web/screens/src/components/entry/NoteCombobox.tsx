@@ -180,7 +180,7 @@ export function NoteCombobox({
   };
 
   return (
-    <div className="relative flex-1 min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-ring focus-within:ring-inset">
+    <div className="relative flex-1 min-w-0">
       <Input
         ref={inputRef}
         id={id}

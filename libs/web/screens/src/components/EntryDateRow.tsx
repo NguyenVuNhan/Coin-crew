@@ -1,8 +1,7 @@
-import { useRef, type JSX, type ReactNode } from 'react';
+import { useRef, type JSX } from 'react';
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { Input } from '@cc/web-ui/components/ui/input';
-import { cn } from '@cc/web-ui/lib/utils';
 import { todayLocal } from '@cc/web-util/localDate';
 
 export interface EntryDateRowProps {
@@ -14,8 +13,6 @@ export interface EntryDateRowProps {
   showTime?: boolean;
   /** Injected "now" for tests; defaults to the current time. */
   now?: Date;
-  badge?: ReactNode;
-  highlight?: boolean;
 }
 
 function parseDay(date: string): Date | null {
@@ -137,8 +134,6 @@ export function EntryDateRow({
   onChange,
   showTime = true,
   now,
-  badge,
-  highlight = false,
 }: EntryDateRowProps): JSX.Element {
   const t = useT();
   const dateRef = useRef<HTMLInputElement>(null);
@@ -151,14 +146,12 @@ export function EntryDateRow({
   const dayText = formatEntryDayLabel(date, t, current);
 
   const shownTime = showTime && time ? time : null;
+  const isToday = date === today;
   const isYesterday = date === yesterday;
 
   return (
     <div
-      className={cn(
-        'w-full px-4 py-2 flex flex-col gap-1',
-        highlight && 'bg-warning-soft/40 rounded-b-xl',
-      )}
+      className="w-full px-4 py-2 flex flex-col gap-1"
       data-testid="entry-date-row"
     >
       <div className="min-h-11 flex items-center justify-between gap-3">
@@ -209,34 +202,34 @@ export function EntryDateRow({
           )}
         </span>
       </div>
-      {badge && <div className="flex items-center">{badge}</div>}
-
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          data-testid="entry-date-chip-quick"
-          onClick={() => onChange({ date: isYesterday ? today : yesterday, time })}
-          className={chipClass}
-        >
-          {isYesterday ? t('entryDate.today') : t('entryDate.yesterday')}
-        </button>
-        <span className="relative inline-flex">
+      {!isToday && (
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            data-testid="entry-date-chip-pick"
-            onClick={() => openPicker(dateRef.current)}
+            data-testid="entry-date-chip-quick"
+            onClick={() => onChange({ date: isYesterday ? today : yesterday, time })}
             className={chipClass}
           >
-            {t('entryDate.chipPick')}
+            {isYesterday ? t('entryDate.today') : t('entryDate.yesterday')}
           </button>
-          <PickerOverlay
-            type="date"
-            testId="entry-date-overlay-chip"
-            value={date}
-            onValue={(v) => onChange({ date: v, time })}
-          />
-        </span>
-      </div>
+          <span className="relative inline-flex">
+            <button
+              type="button"
+              data-testid="entry-date-chip-pick"
+              onClick={() => openPicker(dateRef.current)}
+              className={chipClass}
+            >
+              {t('entryDate.chipPick')}
+            </button>
+            <PickerOverlay
+              type="date"
+              testId="entry-date-overlay-chip"
+              value={date}
+              onValue={(v) => onChange({ date: v, time })}
+            />
+          </span>
+        </div>
+      )}
 
       <Input
         ref={dateRef}
