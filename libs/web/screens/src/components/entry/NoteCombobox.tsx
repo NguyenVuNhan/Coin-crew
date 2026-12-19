@@ -245,7 +245,9 @@ export function NoteCombobox({
                   <span className="size-7 shrink-0 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center">
                     <Icon name={categoryIconName(info.icon)} size={14} />
                   </span>
-                ) : null}
+                ) : (
+                  <span className="size-7 shrink-0" aria-hidden="true" />
+                )}
                 <span className="text-base flex-1 text-left truncate text-foreground">
                   {renderHighlightedNote(suggestion.note, value)}
                 </span>

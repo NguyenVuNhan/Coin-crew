@@ -55,7 +55,7 @@ export function AddRoute(): JSX.Element {
       tripId: g.id,
       name: g.name,
       kindLabel: g.preset === 'sport' ? t('create.presetSport') : t('create.presetTrip'),
-      peopleCount: 0,
+      peopleCount: null,
       multiCurrency: false,
     }));
     if (ledgerQuery.ledger?.tripId) {
@@ -63,7 +63,7 @@ export function AddRoute(): JSX.Element {
         tripId: ledgerQuery.ledger.tripId,
         name: t('choAi.quickLedger'),
         kindLabel: t('choAi.onePerson'),
-        peopleCount: 0,
+        peopleCount: null,
         multiCurrency: false,
       });
     }

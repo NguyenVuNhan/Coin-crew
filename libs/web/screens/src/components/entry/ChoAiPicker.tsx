@@ -15,7 +15,7 @@ export interface ChoAiGroupOption {
   name: string;
   /** 'trip' | 'sport' | other preset; shown as the second line. */
   kindLabel: string;
-  peopleCount: number;
+  peopleCount: number | null;
   multiCurrency: boolean;
 }
 
@@ -89,7 +89,7 @@ export function ChoAiPicker({
               className="size-9 shrink-0 rounded-xl bg-muted text-foreground inline-flex items-center justify-center text-xs font-semibold"
               aria-hidden="true"
             >
-              Tôi
+              {t('trip.you')}
             </span>
             <span className="flex flex-col min-w-0">
               <span className="text-base font-semibold text-foreground truncate">{t('choAi.me')}</span>
@@ -105,9 +105,14 @@ export function ChoAiPicker({
             </div>
             {visibleGroups.map((g) => {
               const selected = value.kind === 'group' && value.tripId === g.tripId;
-              const meta = `${g.kindLabel} · ${t('choAi.people', { n: g.peopleCount })}${
-                g.multiCurrency ? ` · ${t('choAi.multiCurrency')}` : ''
-              }`;
+              const metaParts = [g.kindLabel];
+              if (g.peopleCount !== null && g.peopleCount > 0) {
+                metaParts.push(t('choAi.people', { n: g.peopleCount }));
+              }
+              if (g.multiCurrency) {
+                metaParts.push(t('choAi.multiCurrency'));
+              }
+              const meta = metaParts.join(' · ');
               return (
                 <button
                   key={g.tripId}
