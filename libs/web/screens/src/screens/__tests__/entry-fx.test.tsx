@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { openCategorySheet } from '../../test/entry';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -324,7 +325,8 @@ describe('EntryPage foreign currency (FX)', () => {
 
     expect(await screen.findByTestId('fx-rate-strip')).toHaveTextContent('432.000');
 
-    await user.click(screen.getByRole('button', { name: 'Ăn uống' }));
+    await openCategorySheet(user);
+    await user.click(await screen.findByRole('button', { name: 'Ăn uống' }));
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {

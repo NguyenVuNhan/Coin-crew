@@ -1,0 +1,103 @@
+import { useMemo } from 'react';
+import {
+  suggestNotes,
+  type GroupListQuery,
+  type NoteSuggestion,
+  type NoteUse,
+} from '@cc/core';
+import { useCopyGroupRows } from '@cc/web-data-access/txCopy/groupCopy';
+import { useTxCopy } from '@cc/web-data-access/txCopy/hooks';
+import { useT } from '@cc/web-i18n';
+import { todayLocal } from '@cc/web-util/localDate';
+
+const ALL_GROUP_ROWS_QUERY: GroupListQuery = {
+  from: '1970-01-01',
+  to: '9999-12-31',
+  groups: 'show',
+};
+
+export interface UseNoteSuggestionsArgs {
+  query: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  destinationId: string | null;
+  destinationName: string | null;
+  enabled: boolean;
+  extraPool?: readonly NoteUse[];
+}
+
+export function useNoteSuggestions({
+  query,
+  categoryId,
+  categoryName,
+  destinationId,
+  destinationName,
+  enabled,
+  extraPool,
+}: UseNoteSuggestionsArgs): { suggestions: NoteSuggestion[]; heading: string } {
+  const t = useT();
+  const { status: txStatus, snapshot: txSnapshot } = useTxCopy();
+  const { groupRows, ready: groupReady } = useCopyGroupRows(ALL_GROUP_ROWS_QUERY, { enabled });
+
+  const pool = useMemo<NoteUse[]>(() => {
+    const uses: NoteUse[] = [];
+
+    if (txStatus === 'ready' && txSnapshot) {
+      for (const entry of txSnapshot.entries) {
+        if (entry.note && entry.note.trim()) {
+          uses.push({
+            note: entry.note,
+            categoryId: entry.categoryId,
+            destinationId: null,
+            date: entry.date,
+          });
+        }
+      }
+    }
+
+    if (groupReady && groupRows) {
+      for (const row of groupRows) {
+        if (row.title && row.title.trim()) {
+          uses.push({
+            note: row.title,
+            categoryId: row.link?.categoryId ?? null,
+            destinationId: row.tripId,
+            date: row.date,
+          });
+        }
+      }
+    }
+
+    if (extraPool) {
+      for (const item of extraPool) {
+        if (item.note && item.note.trim()) {
+          uses.push(item);
+        }
+      }
+    }
+
+    return uses;
+  }, [txStatus, txSnapshot, groupReady, groupRows, extraPool]);
+
+  const suggestions = useMemo<NoteSuggestion[]>(() => {
+    if (!enabled) return [];
+    return suggestNotes({
+      pool,
+      query,
+      categoryId,
+      destinationId,
+      today: todayLocal(),
+    });
+  }, [enabled, pool, query, categoryId, destinationId]);
+
+  const trimmedQuery = query.trim();
+  const heading = trimmedQuery
+    ? t('entry.noteSuggestMatch', { q: trimmedQuery })
+    : destinationName
+      ? t('entry.noteSuggestUsualGroup', { name: destinationName })
+      : categoryName
+        ? t('entry.noteSuggestUsualCategory', { name: categoryName })
+        : t('entry.noteSuggestUsual');
+
+  return { suggestions, heading };
+}

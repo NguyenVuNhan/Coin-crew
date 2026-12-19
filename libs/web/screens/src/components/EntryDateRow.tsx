@@ -1,7 +1,8 @@
-import { useRef, type JSX } from 'react';
+import { useRef, type JSX, type ReactNode } from 'react';
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { cn } from '@cc/web-ui/lib/utils';
 import { todayLocal } from '@cc/web-util/localDate';
 
 export interface EntryDateRowProps {
@@ -13,6 +14,8 @@ export interface EntryDateRowProps {
   showTime?: boolean;
   /** Injected "now" for tests; defaults to the current time. */
   now?: Date;
+  badge?: ReactNode;
+  highlight?: boolean;
 }
 
 function parseDay(date: string): Date | null {
@@ -108,7 +111,15 @@ export function formatEntryDayLabel(
 }
 
 /** One compact "Ngày" row: readable value, a yesterday chip, and native pickers kept out of sight. */
-export function EntryDateRow({ date, time, onChange, showTime = true, now }: EntryDateRowProps): JSX.Element {
+export function EntryDateRow({
+  date,
+  time,
+  onChange,
+  showTime = true,
+  now,
+  badge,
+  highlight = false,
+}: EntryDateRowProps): JSX.Element {
   const t = useT();
   const dateRef = useRef<HTMLInputElement>(null);
   const timeRef = useRef<HTMLInputElement>(null);
@@ -123,10 +134,14 @@ export function EntryDateRow({ date, time, onChange, showTime = true, now }: Ent
   const isYesterday = date === yesterday;
 
   return (
-    <div className="w-full px-4 py-2 flex flex-col gap-1" data-testid="entry-date-row">
+    <div
+      className={cn('w-full px-4 py-2 flex flex-col gap-1', highlight && 'bg-warning-soft/40')}
+      data-testid="entry-date-row"
+    >
       <div className="min-h-11 flex items-center justify-between gap-3">
         <span className="text-sm font-medium text-muted-foreground shrink-0">{t('personalEntry.date')}</span>
-        <span className="flex items-center justify-end min-w-0 text-base font-medium text-foreground">
+        <span className="flex items-center justify-end gap-2 min-w-0 text-base font-medium text-foreground">
+          {badge}
           <span className="relative inline-flex">
             <button
               type="button"

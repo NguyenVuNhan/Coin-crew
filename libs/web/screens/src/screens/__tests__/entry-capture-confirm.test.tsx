@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { clickCategoryTile, openCategorySheet } from '../../test/entry';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -239,11 +240,11 @@ describe('EntryPage — capture confirm & dismissed match', () => {
 
     expect(screen.getByTestId('entry-note-input')).toHaveValue('GRAB*FOOD 8821 HCM');
     expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('VCB');
-    expect(screen.getByTestId('category-tile-cat-food')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('entry-category-row')).toHaveTextContent('Ăn uống');
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Xác nhận');
 
     // Change category and confirm
-    await user.click(screen.getByTestId('category-tile-cat-move'));
+    await clickCategoryTile(user, 'category-tile-cat-move');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {

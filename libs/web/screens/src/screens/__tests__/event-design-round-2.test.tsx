@@ -23,6 +23,7 @@ import { mockMedia } from '../../test/media';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
+import { closeKeypad } from '../../test/entry';
 import { EntryPage } from '../EntryPage';
 import { EventForm } from '../../components/events/EventForm';
 import { TagBarsCard } from '../../components/reports/TagBarsCard';
@@ -463,7 +464,10 @@ describe('Design round 2 (R1–R6)', () => {
       </PlatformProvider>,
     );
 
-    const group = await screen.findByTestId('entry-event-group');
+    // B9: the keypad stage shows only the amount; hide it to see the lists. The event rows sit in the extras list.
+    await closeKeypad(userEvent.setup());
+    await screen.findByTestId('entry-event-group');
+    const group = screen.getByTestId('entry-extras');
     expect(group).toHaveClass('rounded-xl', 'bg-card', 'divide-y', 'divide-border');
 
     const row1 = within(group).getByTestId('entry-event-row-ev-dalat');

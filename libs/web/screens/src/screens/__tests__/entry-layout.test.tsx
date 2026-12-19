@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, openCategorySheet } from '../../test/entry';
 import { mockMedia } from '../../test/media';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
@@ -227,6 +227,7 @@ describe('EntryPage layout redesign', () => {
     await user.click(expenseTab);
     expect(expenseTab).toHaveAttribute('aria-selected', 'true');
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-grid')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-transfer')).not.toBeInTheDocument();
@@ -290,8 +291,10 @@ describe('EntryPage layout redesign', () => {
     renderEntryPage('/entries/new?type=expense');
 
     const recentBox = await screen.findByTestId('entry-recent-categories');
-    expect(recentBox).toHaveTextContent('Gần đây');
-    expect(within(recentBox).getAllByRole('button')).toHaveLength(4);
+    expect(recentBox).toHaveTextContent('Danh mục gần đây');
+    // Four recent categories, then the "Tất cả" chip that opens the category sheet.
+    expect(within(recentBox).getAllByRole('button')).toHaveLength(5);
+    expect(within(recentBox).getByTestId('entry-recent-all')).toHaveTextContent('Tất cả');
 
     await user.click(screen.getByTestId('entry-recent-category-cat-eat-out'));
     expect(screen.getByTestId('entry-recent-category-cat-eat-out')).toHaveAttribute(
@@ -303,7 +306,7 @@ describe('EntryPage layout redesign', () => {
 
     await finishAmount(user, '45000');
     // Category step counts as done, showing the folded category line
-    const foldCat = await screen.findByTestId('entry-fold-category');
+    const foldCat = await screen.findByTestId('entry-category-row');
     expect(foldCat).toHaveTextContent('Ăn ngoài');
     expect(screen.queryByTestId('entry-recent-categories')).not.toBeInTheDocument();
   });

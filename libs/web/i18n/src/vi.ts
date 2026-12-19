@@ -1477,6 +1477,8 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.transfer': 'Chuyển tiền', // REVIEW
   'personalEntry.transferTab': 'Chuyển',
   'personalEntry.recentCategories': 'Gần đây',
+  'personalEntry.recentCategoriesTap': 'Danh mục gần đây · chạm để chọn', // REVIEW
+  'personalEntry.allCategories': 'Tất cả', // REVIEW
   'personalEntry.transferToWallet': 'Chuyển sang ví', // REVIEW
   'personalEntry.transferFromWallet': 'Nhận từ ví', // REVIEW
   'personalEntry.wallet': 'Ví', // REVIEW
@@ -1488,8 +1490,6 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.date': 'Ngày', // REVIEW
   'personalEntry.note': 'Ghi chú', // REVIEW
   'personalEntry.notePlaceholder': 'Thêm ghi chú', // REVIEW
-  'personalEntry.noNote': 'Không ghi chú', // REVIEW
-  'personalEntry.addDetails': 'Thêm chi tiết', // REVIEW
   'personalEntry.time': 'Giờ', // REVIEW
   'personalEntry.tags': 'Thẻ', // REVIEW
   'personalEntry.tagsPlaceholder': 'Thêm thẻ...', // REVIEW
@@ -1499,8 +1499,6 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.moreCategories': 'Tất cả',
   'personalEntry.pickCategory': 'Tất cả danh mục', // REVIEW
   'personalEntry.pickCategoryError': 'Hãy chọn một danh mục.', // REVIEW
-  'personalEntry.categoryPromptExpense': 'Chi cho việc gì?', // REVIEW
-  'personalEntry.categoryPromptIncome': 'Thu từ đâu?', // REVIEW
   'personalEntry.categoryLine': 'Danh mục', // REVIEW
   'personalEntry.amountReceivedError': 'Hãy nhập số tiền nhận được.', // REVIEW
   'personalEntry.differentWalletsError': 'Hãy chọn hai ví khác nhau.', // REVIEW
@@ -1510,7 +1508,7 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.save': 'Lưu', // REVIEW
   'personalEntry.saveSummary': 'Lưu {amount} · {what}', // REVIEW
   'personalEntry.deleteDigit': 'Xóa', // REVIEW
-  'personalEntry.done': 'Xong', // REVIEW
+  'personalEntry.hideKeypad': 'Ẩn bàn phím', // REVIEW
   'personalEntry.amountLabel': 'Số tiền: {amount}', // REVIEW
   'personalEntry.amountNotEntered': 'chưa nhập', // REVIEW
   'personalEntry.amountBoxLabel': 'Số tiền', // REVIEW
@@ -1828,6 +1826,9 @@ export const vi: Record<MessageKey, string> = {
   'wallet.totalInclAssets': 'Tổng gồm tài sản', // REVIEW
   'entry.shareWith': 'Chia với ai? (không bắt buộc)', // REVIEW
   'entry.lentToYouBy': 'Ai cho bạn vay? (không bắt buộc)',
+  'entry.choAi': 'Cho ai', // REVIEW
+  'entry.fromWho': 'Từ ai', // REVIEW
+  'entry.required': 'bắt buộc', // REVIEW
   'entry.partOfThis': 'Tôi cũng chia phần',
   'entry.partOfThisHintOn': 'Bạn trả phần của mình',
   'entry.partOfThisHintOff': 'Tắt: họ nợ bạn toàn bộ (cho vay)',
@@ -1863,8 +1864,22 @@ export const vi: Record<MessageKey, string> = {
   'entry.partOfThisHintPaidBy': 'Bật: {name} trả nên bạn có phần',
   'entry.saveOwe': 'Lưu · Bạn nợ {name} {amount}',
   'entry.notFromWallet': 'Không trừ ví',
+  'entry.notInWallet': 'Không ghi vào ví', // REVIEW
+  'entry.notInWalletHint': 'Cho khoản bạn ghi cách khác, như giao dịch thẻ', // REVIEW
+  'entry.walletLinkFailed': 'Đã lưu vào nhóm nhưng chưa ghi vào ví. Mở từ Sổ chi tiêu để thử lại.', // REVIEW
   'entry.groupSummaryOwe': '{name} trả · phần bạn {mine}',
   'entry.flip': 'Đổi người trả', // REVIEW
+  'entry.noteSuggestUsual': 'Hay dùng', // REVIEW
+  'entry.noteSuggestUsualCategory': 'Hay dùng với {name}', // REVIEW
+  'entry.noteSuggestUsualGroup': 'Hay dùng trong {name}', // REVIEW
+  'entry.noteSuggestMatch': 'Khớp với “{q}”', // REVIEW
+  'entry.noteUses': '{n} lần · {category}', // REVIEW
+  'entry.noteUsesOnly': '{n} lần', // REVIEW
+  'entry.categoryFromNote': 'theo ghi chú', // REVIEW
+  'entry.heldDatePill': 'Ghi cho {date}', // REVIEW
+  'entry.heldDateClear': 'Về hôm nay', // REVIEW
+  'entry.heldDateTag': 'giữ đến khi mở lại app', // REVIEW
+  'entry.groupRow': 'Nhóm', // REVIEW
   'outcome.myShare': 'Phần bạn {amount}', // REVIEW
   'outcome.owesMe': '{name} nợ bạn {amount}', // REVIEW
   'outcome.eachOwesMe': '{names} mỗi người nợ bạn {amount}', // REVIEW
@@ -3496,4 +3511,15 @@ export const vi: Record<MessageKey, string> = {
   'home.startGroupBody': 'Tạo nhóm, ghi ai đã trả gì và xem ai nợ ai.', // REVIEW
   'home.startGroupCta': 'Tạo nhóm', // REVIEW
   'book.monthNet': 'Chênh lệch', // REVIEW
+  'choAi.title': 'Cho ai?', // REVIEW
+  'choAi.me': 'Chỉ mình tôi', // REVIEW
+  'choAi.meHint': 'Sổ chi tiêu', // REVIEW
+  'choAi.groups': 'Nhóm', // REVIEW
+  'choAi.people': '{n} người', // REVIEW
+  'choAi.multiCurrency': 'nhiều tiền tệ', // REVIEW
+  'choAi.onePerson': 'Một người', // REVIEW
+  'choAi.quickLedger': 'Khoản chi nhanh', // REVIEW
+  'choAi.otherPerson': 'Người khác…', // REVIEW
+  'choAi.turnOnBook': 'Muốn ghi chi tiêu riêng? Bật Sổ chi tiêu trong tài khoản.', // REVIEW
+  'choAi.empty': 'Chưa có nhóm hay người nào', // REVIEW
 };

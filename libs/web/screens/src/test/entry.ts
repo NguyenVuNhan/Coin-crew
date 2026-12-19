@@ -7,6 +7,11 @@ export async function finishAmount(
   digits: string,
 ): Promise<void> {
   // The entry route is loaded on demand before its keypad mounts.
+  await screen.findByTestId('amount-display', {}, { timeout: 5000 });
+  if (!screen.queryByTestId('amount-keypad')) {
+    // B9: the keypad may have been hidden (see closeKeypad); tap the amount to bring it back.
+    await user.click(screen.getByTestId('amount-display'));
+  }
   await screen.findByTestId('amount-keypad', {}, { timeout: 5000 });
   for (const ch of digits) {
     const testId = ch === ',' ? 'key-comma' : `key-${ch}`;
@@ -16,15 +21,23 @@ export async function finishAmount(
 }
 
 /**
- * Expands the details fold to reveal wallet, date, note, and extra details rows.
+ * Formerly expanded the details fold to reveal wallet, date, note, and extra details rows.
  * Vay/Nợ shows payer, date and wallet in an always-open card (#140), so there is nothing to open.
  */
 export async function openDetails(
   user: ReturnType<typeof userEvent.setup>,
 ): Promise<void> {
+  // B9: the details are always visible once the keypad is closed; nothing to open.
+  void user;
   if (screen.queryByTestId('shared-details-card')) return;
-  const toggle = await screen.findByTestId('entry-fold-details');
-  await user.click(toggle);
+  await screen.findByTestId('entry-essentials');
+}
+
+/** B9: the category grid lives in a sheet opened from the "Danh mục" row. */
+export async function openCategorySheet(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<void> {
+  await user.click(await screen.findByTestId('entry-category-row'));
 }
 
 /**
@@ -41,4 +54,32 @@ export async function pickPeople(
     await user.click(await screen.findByRole('button', { name: new RegExp(`^(Thêm|Add) ${name}$`) }));
   }
   await user.click(screen.getByRole('button', { name: /^(Xong|Done)$/ }));
+}
+
+/**
+ * B9: clicks a category tile, opening the category sheet from the "Danh mục" row first when the
+ * grid isn't on screen (the grid now lives in a sheet).
+ */
+export async function clickCategoryTile(
+  user: ReturnType<typeof userEvent.setup>,
+  testId: string,
+): Promise<void> {
+  if (!screen.queryByTestId(testId)) {
+    const row = await screen.findByTestId('entry-category-row', {}, { timeout: 5000 });
+    await user.click(row);
+  }
+  await user.click(await screen.findByTestId(testId));
+}
+
+/** B9: hides the keypad (its ⌄ key) so the lists below the amount render. */
+export async function closeKeypad(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  // Edit flows open with the keypad already closed; then there is nothing to do.
+  await screen.findByTestId('amount-display', {}, { timeout: 5000 });
+  const keypad = screen.queryByTestId('amount-keypad');
+  if (keypad) await user.click(within(keypad).getByTestId('key-done'));
+}
+
+/** B9: closes an open sheet (the category sheet) with Escape. */
+export async function closeSheet(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.keyboard('{Escape}');
 }

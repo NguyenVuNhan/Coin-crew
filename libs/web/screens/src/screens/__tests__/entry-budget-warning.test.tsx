@@ -19,7 +19,7 @@ import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import type { GroupCopySnapshot } from '@cc/web-data-access/txCopy/groupCopy';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount, pickPeople } from '../../test/entry';
+import { finishAmount, pickPeople, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
@@ -352,14 +352,14 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '20000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
 
     // 20k out of 300k weekly on Thursday is fine -> no warning
     expect(screen.queryByTestId('entry-budget-warning')).not.toBeInTheDocument();
 
     // Switch to unbudgeted category -> still no warning
-    await user.click(screen.getByTestId('entry-fold-category'));
-    await user.click(await screen.findByTestId('category-tile-cat-other'));
+    await user.click(screen.getByTestId('entry-category-row'));
+    await clickCategoryTile(user, 'category-tile-cat-other');
     expect(screen.queryByTestId('entry-budget-warning')).not.toBeInTheDocument();
   });
 
@@ -372,7 +372,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
 
     const warning = await screen.findByTestId('entry-budget-warning');
     expect(warning).toHaveAttribute('role', 'status');
@@ -394,7 +394,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '1200000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     const warning = await screen.findByTestId('entry-budget-warning');
     expect(warning).toHaveAttribute('role', 'status');
@@ -414,7 +414,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
 
     const warning = await screen.findByTestId('entry-budget-warning');
     expect(warning).toHaveTextContent('Khoản này làm Cà phê chi nhanh quá');
@@ -435,7 +435,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-shopping'));
+    await clickCategoryTile(user, 'category-tile-cat-shopping');
 
     const warning = await screen.findByTestId('entry-budget-warning');
     expect(warning.className).toContain('bg-danger-soft');
@@ -489,7 +489,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
 
     // Unsplit 60k -> fast warning appears
     expect(await screen.findByTestId('entry-budget-warning')).toHaveTextContent(
@@ -498,7 +498,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     // Now test 40k: unsplit 40k -> 200k / (4/7) = 350k >= 330k (fast),
     // split with Minh -> owner share 20k -> 180k / (4/7) = 315k < 330k (fine, warning disappears!)
-    await user.click(screen.getByTestId('entry-fold-amount'));
+    await user.click(screen.getByTestId('amount-display'));
     await screen.findByTestId('amount-keypad');
     for (let i = 0; i < 6; i++) {
       await user.click(screen.getByTestId('key-back'));
@@ -521,7 +521,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
     await screen.findByTestId('entry-budget-warning');
 
     await user.click(screen.getByTestId('entry-save-btn'));
@@ -541,7 +541,7 @@ describe('EntryPage — live budget warning and post-save snackbar (Task 11)', (
 
     renderEntry();
     await finishAmount(user, '20000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
     expect(screen.queryByTestId('entry-budget-warning')).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId('entry-save-btn'));

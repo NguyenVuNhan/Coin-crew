@@ -8,7 +8,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { writeLastWallet } from '@cc/web-data-access/personalMoney';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -164,9 +164,9 @@ describe('EntryPage critique step 1 (save safety)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
-    await user.click(screen.getByTestId('entry-fold-amount'));
+    await user.click(screen.getByTestId('amount-display'));
 
     // On phones the 1..999 suggestions live in the keypad once the amount folds.
     expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
 
     const { unmount } = renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     expect(postedBodies).toHaveLength(0);
@@ -211,7 +211,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     // Also verify Giữ 85₫ saves 85
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
     await screen.findByTestId('small-amount-keep');
     await user.click(screen.getByTestId('small-amount-keep'));
@@ -235,7 +235,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '0,85');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     expect(screen.queryByText('Số tiền này đúng chưa?')).toBeNull();
@@ -282,7 +282,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     // Expense
     const r1 = renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     const snack1 = await screen.findByRole('status');
@@ -295,7 +295,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     // Income
     const r2 = renderEntryPage('/entries/new?type=income');
     await finishAmount(user, '2000000');
-    await user.click(screen.getByTestId('category-tile-cat-salary'));
+    await clickCategoryTile(user, 'category-tile-cat-salary');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     const snack2 = await screen.findByRole('status');
@@ -438,7 +438,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     const saveBtn = screen.getByTestId('entry-save-btn');
     await user.dblClick(saveBtn);
@@ -462,7 +462,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     await user.type(screen.getByTestId('entry-note-input'), 'Cà phê');
     fireEvent.change(screen.getByTestId('entry-date-picker'), { target: { value: '2026-11-15' } });
@@ -470,8 +470,8 @@ describe('EntryPage critique step 1 (save safety)', () => {
     await user.click(screen.getByTestId('entry-save-btn'));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-fold-amount')).toHaveTextContent('85.000₫');
-    expect(screen.getByTestId('entry-fold-category')).toHaveTextContent('Ăn uống');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('85.000');
+    expect(screen.getByTestId('entry-category-row')).toHaveTextContent('Ăn uống');
     const walletRow = screen.getByTestId('entry-wallet-row');
     expect(walletRow).toHaveTextContent('Tiền mặt');
     expect(walletRow).toHaveAccessibleName(/Tiền mặt/);
@@ -490,7 +490,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     // Small-amount modal opened from Lưu button
     const saveBtn = screen.getByTestId('entry-save-btn');

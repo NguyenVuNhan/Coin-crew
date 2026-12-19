@@ -15,7 +15,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -228,7 +228,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
 
     renderEntryRoute('/entries/new?type=expense');
     await finishAmount(user, '6000000');
-    await user.click(await screen.findByTestId('category-tile-cat-rent'));
+    await clickCategoryTile(user, 'category-tile-cat-rent');
     await openDetails(user);
 
     // Set entry date to 2026-11-05
@@ -295,7 +295,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
 
     renderEntryRoute('/entries/new?type=expense');
     await finishAmount(user, '500000');
-    await user.click(await screen.findByTestId('category-tile-cat-rent'));
+    await clickCategoryTile(user, 'category-tile-cat-rent');
     await openDetails(user);
 
     fireEvent.change(screen.getByTestId('entry-date-picker'), {
@@ -347,7 +347,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
 
     renderEntryRoute('/entries/new?type=expense');
     await finishAmount(user, '250000');
-    await user.click(await screen.findByTestId('category-tile-cat-rent'));
+    await clickCategoryTile(user, 'category-tile-cat-rent');
     await openDetails(user);
 
     fireEvent.change(screen.getByTestId('entry-date-picker'), {
@@ -397,7 +397,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
 
     renderEntryRoute('/entries/new?type=expense');
     await finishAmount(user, '150000');
-    await user.click(await screen.findByTestId('category-tile-cat-rent'));
+    await clickCategoryTile(user, 'category-tile-cat-rent');
     await openDetails(user);
 
     // 2026-11-02 is Monday (1)
@@ -637,7 +637,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
 
     renderEntryRoute('/entries/new?type=expense');
     await finishAmount(user, '120000');
-    await user.click(await screen.findByTestId('category-tile-cat-rent'));
+    await clickCategoryTile(user, 'category-tile-cat-rent');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(postedTxBodies.length).toBe(1));

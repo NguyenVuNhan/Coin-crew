@@ -16,7 +16,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount, pickPeople } from '../../test/entry';
+import { finishAmount, pickPeople, clickCategoryTile, closeKeypad } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
@@ -258,12 +258,13 @@ describe('EntryPage event rows for income and loan/debt', () => {
 
     renderEntry('/entries/new?type=income');
 
+    await closeKeypad(user);
     const row = await screen.findByTestId('entry-event-row');
     expect(row).toHaveTextContent('Đà Lạt');
     expect(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' })).toBeInTheDocument();
 
     await finishAmount(user, '500000');
-    await user.click(await screen.findByTestId('category-tile-cat-salary'));
+    await clickCategoryTile(user, 'category-tile-cat-salary');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -284,6 +285,7 @@ describe('EntryPage event rows for income and loan/debt', () => {
 
     renderEntry('/entries/new?type=income');
 
+    await closeKeypad(user);
     const row = await screen.findByTestId('entry-event-row');
     expect(row).toHaveTextContent('Đà Lạt');
     expect(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' })).toBeInTheDocument();
@@ -310,9 +312,10 @@ describe('EntryPage event rows for income and loan/debt', () => {
     const apiIncome = setupApi();
 
     const { unmount } = renderEntry('/entries/new?type=income');
+    await closeKeypad(user);
     await screen.findByTestId('entry-event-row');
     await finishAmount(user, '300000');
-    await user.click(await screen.findByTestId('category-tile-cat-salary'));
+    await clickCategoryTile(user, 'category-tile-cat-salary');
     await user.click(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' }));
     await user.click(screen.getByTestId('entry-save-btn'));
 
@@ -327,6 +330,7 @@ describe('EntryPage event rows for income and loan/debt', () => {
 
     const apiLoan = setupApi();
     renderEntry('/entries/new?type=income');
+    await closeKeypad(user);
     await screen.findByTestId('entry-event-row');
     await finishAmount(user, '150000');
     await pickPeople(user, ['Minh']);

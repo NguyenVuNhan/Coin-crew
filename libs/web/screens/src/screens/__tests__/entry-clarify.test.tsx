@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile, openCategorySheet } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -115,6 +115,7 @@ describe('EntryPage — wording and save feedback (clarify)', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '45000');
+    await openCategorySheet(user);
 
     const foodTile = await screen.findByTestId('category-tile-u-1:food');
     expect(foodTile).toHaveTextContent('Food & drink');
@@ -132,7 +133,7 @@ describe('EntryPage — wording and save feedback (clarify)', () => {
 
     // Select stock food from the sheet; folded category line and Save button show "Food & drink"
     await user.click(within(sheetList).getByTestId('category-option-u-1:food'));
-    expect(await screen.findByTestId('entry-fold-category')).toHaveTextContent('Food & drink');
+    expect(await screen.findByTestId('entry-category-row')).toHaveTextContent('Food & drink');
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Save 45.000₫ · Food & drink');
   });
 
@@ -161,8 +162,7 @@ describe('EntryPage — wording and save feedback (clarify)', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-u-1:food'));
-    await user.click(await screen.findByTestId('entry-fold-details'));
+    await clickCategoryTile(user, 'category-tile-u-1:food');
 
     expect(screen.queryByTestId('entry-more-details-toggle')).toBeNull();
     const excludeSwitch = await screen.findByTestId('entry-exclude-switch');
@@ -176,6 +176,7 @@ describe('EntryPage — wording and save feedback (clarify)', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
     expect(await screen.findByTestId('category-more')).toHaveTextContent('All');
 
     act(() => {

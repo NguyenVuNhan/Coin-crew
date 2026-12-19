@@ -12,7 +12,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile, openCategorySheet } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { SplitBetween } from '../../components/SplitBetween';
 import { CategoryPicker } from '../../components/CategoryPicker';
@@ -324,8 +324,8 @@ describe('EntryPage — final critique & audit fixes', () => {
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '45000');
     // Pick Food first
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
-    expect(screen.getByTestId('entry-fold-category')).toBeInTheDocument();
+    await clickCategoryTile(user, 'category-tile-cat-food');
+    expect(screen.getByTestId('entry-category-row')).toBeInTheDocument();
 
     // Open people sheet, pick Minh, and turn OFF "I'm part of this"
     await openPeopleSheet(user);
@@ -335,7 +335,7 @@ describe('EntryPage — final critique & audit fixes', () => {
 
     // Category grid & fold line are hidden; read-only loan category row is shown
     expect(screen.queryByTestId('category-grid')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('entry-fold-category')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('entry-category-row')).not.toBeInTheDocument();
     const loanRow = screen.getByTestId('entry-loan-category-row');
     expect(loanRow).toHaveTextContent('Category');
     expect(loanRow).toHaveTextContent('Lending');
@@ -351,11 +351,13 @@ describe('EntryPage — final critique & audit fixes', () => {
     await user.click(screen.getByTestId('split-part-of-this-switch'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('entry-loan-category-row')).not.toBeInTheDocument();
-    const grid = screen.getByTestId('category-grid');
+    // B9: the category row asks again ("Pick a category"); its sheet shows nothing pressed.
+    await openCategorySheet(user);
+    const grid = await screen.findByTestId('category-grid');
     expect(within(grid).getByTestId('category-tile-cat-food')).toHaveAttribute('aria-pressed', 'false');
 
     // Pick Food again, then turn switch OFF again and save -> saves with u-1:lend, not cat-food
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openPeopleSheet(user);
     await user.click(screen.getByTestId('split-part-of-this-switch'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -421,28 +423,6 @@ describe('EntryPage — final critique & audit fixes', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(splitBtn);
     });
-  });
-
-  // Item 6: Folded amount never clipped (class & structure)
-  it('keeps folded amount non-truncating with flex-[1_0_auto] and allows wallet chip to shrink and wrap', async () => {
-    const user = userEvent.setup();
-    mockApi(baseRoutes());
-    renderAt(<App />, { route: '/entries/new' });
-
-    await finishAmount(user, '15000000');
-    const foldAmount = await screen.findByTestId('entry-fold-amount');
-    const foldWrapper = foldAmount.parentElement!;
-    const row = foldWrapper.parentElement!;
-    const walletChip = screen.getByTestId('entry-wallet-row');
-
-    expect(row.className).toContain('flex-wrap');
-    expect(foldWrapper.className).toContain('flex-[1_0_auto]');
-    expect(foldAmount).toHaveTextContent('15.000.000₫');
-    const valueSpan = foldAmount.querySelectorAll('span')[1]!;
-    expect(valueSpan.className).toContain('whitespace-nowrap');
-    expect(valueSpan.className).not.toContain('truncate');
-    expect(walletChip.className).toContain('min-w-0');
-    expect(walletChip.className).toContain('shrink');
   });
 
   // Item 7, 8, 9: Switch at top of sheet, agreeing group counts, long pill truncation, failed group retry
@@ -606,7 +586,10 @@ describe('EntryPage — final critique & audit fixes', () => {
     renderAt(<App />, { route: '/entries/new?type=income' });
 
     const recentRow = await screen.findByTestId('entry-recent-categories');
-    const buttons = within(recentRow).getAllByRole('button');
+    // B9: the row ends with an "All" chip that opens the category sheet.
+    const buttons = within(recentRow)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('data-testid') !== 'entry-recent-all');
     expect(buttons).toHaveLength(4);
     expect(buttons[0]).toHaveTextContent('Lương');
     expect(buttons[1]).toHaveTextContent('Thưởng');

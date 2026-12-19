@@ -13,7 +13,7 @@ import { setLang } from '@cc/web-i18n';
 import type { TxCopyStatus } from '@cc/web-data-access/txCopy/hooks';
 import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount, openDetails, pickPeople } from '../../test/entry';
+import { finishAmount, openDetails, pickPeople, clickCategoryTile } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -223,7 +223,7 @@ function shareRoutes(categoryId: string) {
 async function saveChiWithMinh(user: ReturnType<typeof userEvent.setup>, tileId: string) {
   renderNewEntry();
   await finishAmount(user, '50000');
-  await user.click(await screen.findByTestId(`category-tile-${tileId}`));
+  await clickCategoryTile(user, `category-tile-${tileId}`);
   await pickPeople(user, ['Minh']);
   // "Cho việc gì" is required once someone is picked.
   await user.type(screen.getByTestId('entry-note-input'), 'Ăn trưa');

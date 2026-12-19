@@ -13,7 +13,7 @@ import { setLang } from '@cc/web-i18n';
 import type { TxCopyStatus } from '@cc/web-data-access/txCopy/hooks';
 import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount, openDetails, pickPeople } from '../../test/entry';
+import { finishAmount, openDetails, pickPeople, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -211,7 +211,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
 
     renderNewEntry();
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -243,7 +243,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
 
     renderNewEntry();
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await pickPeople(user, ['Minh']);
     // "Cho việc gì" is required once someone is picked.
     await user.type(screen.getByTestId('entry-note-input'), 'Ăn trưa');
@@ -287,7 +287,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
 
     renderNewEntry();
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await pickPeople(user, ['Minh']);
 
     expect(screen.getByTestId('entry-split-fold')).toBeInTheDocument();
@@ -325,7 +325,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
 
     renderNewEntry();
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await pickPeople(user, ['Minh']);
     // "Cho việc gì" is required once someone is picked.
     await user.type(screen.getByTestId('entry-note-input'), 'Ăn trưa');
@@ -355,7 +355,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
 
     renderNewEntry();
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     expect(await screen.findByTestId('entry-people')).toBeInTheDocument();
 
     await openDetails(user);
@@ -380,7 +380,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
 
     renderNewEntry();
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     expect(screen.queryByTestId('entry-people')).toBeNull();
 
@@ -458,9 +458,13 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     renderNewEntry();
     await finishAmount(user, '45000');
 
+    // B9: the guess shows on the category row; its sheet marks the guessed tile.
+    expect(screen.getByTestId('entry-category-row')).toHaveTextContent('Cà phê');
+    await openCategorySheet(user);
     const coffeeTile = await screen.findByTestId('category-tile-cat-coffee');
     expect(coffeeTile).toHaveAttribute('data-guess', 'true');
     expect(coffeeTile).toHaveAttribute('aria-pressed', 'true');
+    await closeSheet(user);
 
     await user.click(screen.getByTestId('entry-save-btn'));
 
@@ -558,7 +562,7 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
       setLang('vi');
     });
 
-    expect(await screen.findByTestId('entry-fold-amount')).toHaveTextContent('80.000₫');
+    expect(await screen.findByTestId('amount-display')).toHaveTextContent('80.000');
     expect(screen.getByTestId('entry-note-input')).toHaveValue('Bún chả trưa');
     expect(screen.getByTestId('entry-people')).toHaveTextContent('Chia cho 2 người');
     // The row restates who owes what instead of listing names.
@@ -802,11 +806,11 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
       setLang('vi');
     });
 
-    expect(await screen.findByTestId('entry-fold-amount')).toHaveTextContent('50.000₫');
+    expect(await screen.findByTestId('amount-display')).toHaveTextContent('50.000');
     // A lent loan opens on Chi with "Tôi cũng chia phần" off, so the row reads as lent.
     expect(screen.getByTestId('entry-tab-expense')).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('entry-tab-loan-debt')).toBeNull();
-    expect(screen.getByTestId('entry-people')).toHaveTextContent('Chia với ai?');
+    expect(screen.getByTestId('entry-people')).toHaveTextContent('Cho ai');
     expect(screen.getByTestId('entry-outcome')).toHaveTextContent('Minh nợ bạn 50.000₫');
     expect(screen.getByTestId('entry-people')).toHaveTextContent('Cho vay · không tính vào chi tiêu');
 

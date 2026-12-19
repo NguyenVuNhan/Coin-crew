@@ -1,17 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { clickCategoryTile } from '../../test/entry';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { CategoriesResponse, CategoryView, EntryView, TripView, WalletDetailView } from '@cc/core';
-import { setLang, t } from '@cc/web-i18n';
+import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { todayLocal } from '@cc/web-util/localDate';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
-import { EntryPage, formatDetailsFoldSummary } from '../EntryPage';
+import { EntryPage } from '../EntryPage';
 
 beforeEach(() => {
   localStorage.clear();
@@ -151,78 +152,11 @@ async function enterAmountAndFold(user: ReturnType<typeof userEvent.setup>, digi
     await user.click(screen.getByTestId(`key-${ch}`));
   }
   await user.click(screen.getByTestId('key-done'));
-  await screen.findByTestId('entry-fold-amount');
+  await screen.findByTestId('amount-display');
 }
 
-describe('EntryPage — details folding on phones (Task 4)', () => {
-  it('shows entry-fold-details only after category is done, keeps top wallet row visible, and hides other compact rows before and after', async () => {
-    const user = userEvent.setup();
-    mockEntryApi();
-
-    renderEntryPage('/entries/new?type=expense');
-    await screen.findByTestId('amount-keypad');
-
-    // Step 1 (amount open): top wallet row sits above amount-display; details line and date row stay absent
-    const step1WalletRow = screen.getByTestId('entry-wallet-row');
-    expect(step1WalletRow).toBeInTheDocument();
-    expect(
-      step1WalletRow.compareDocumentPosition(screen.getByTestId('amount-display')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.queryByTestId('entry-fold-details')).toBeNull();
-    expect(screen.queryByTestId('entry-note-input')).toBeNull();
-    expect(screen.queryByTestId('entry-date-row')).toBeNull();
-
-    // Step 2 (amount folded, category open): top wallet row stays above folded amount; note is visible; date row stays absent
-    await enterAmountAndFold(user);
-    expect(screen.queryByTestId('entry-fold-details')).toBeNull();
-    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
-    expect(screen.queryByTestId('entry-date-row')).toBeNull();
-
-    // Step 3 (category folded): entry-fold-details appears below note without repeating wallet; date row stays absent
-    await user.click(screen.getByTestId('category-tile-cat-food'));
-    const categoryFold = screen.getByTestId('entry-fold-category');
-    const noteInput = screen.getByTestId('entry-note-input');
-    const detailsFold = await screen.findByTestId('entry-fold-details');
-    expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    // The Note row is on screen, so the folded line shows the time instead of "Không ghi chú" (critique F7).
-    expect(detailsFold).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
-    expect(detailsFold).not.toHaveTextContent('Không ghi chú');
-    expect(
-      categoryFold.compareDocumentPosition(noteInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      noteInput.compareDocumentPosition(detailsFold) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-
-    expect(screen.queryByTestId('entry-date-row')).toBeNull();
-    expect(screen.queryByTestId('entry-date-value')).toBeNull();
-    expect(screen.queryByTestId('entry-date-picker')).toBeNull();
-    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
-    expect(screen.queryByTestId('entry-more-details-toggle')).toBeNull();
-  });
-
-  it('expands compact rows and the exclude switch when clicking entry-fold-details', async () => {
-    const user = userEvent.setup();
-    mockEntryApi();
-
-    renderEntryPage('/entries/new?type=expense');
-    await enterAmountAndFold(user);
-    await user.click(screen.getByTestId('category-tile-cat-food'));
-
-    const detailsFold = await screen.findByTestId('entry-fold-details');
-    await user.click(detailsFold);
-
-    expect(screen.queryByTestId('entry-fold-details')).toBeNull();
-    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-date-row')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
-    // The exclude switch sits in the details card itself now; there is no "More details" toggle.
-    expect(screen.getByTestId('entry-exclude-switch')).toBeInTheDocument();
-  });
-
-  it('starts with details expanded in edit mode with note "Phở" and date yesterday', async () => {
+describe('EntryPage — details rows are always visible (B9)', () => {
+  it('opens an edit with note "Phở", date yesterday, wallet and exclude switch visible', async () => {
     mockEntryApi();
     const now = new Date();
     const yesterday = todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -255,61 +189,7 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(screen.getByTestId('entry-exclude-switch')).toBeInTheDocument();
   });
 
-  it('formats the folded details summary with note "Phở" and truncates notes longer than 24 chars', () => {
-    const today = todayLocal(new Date());
-    expect(
-      formatDetailsFoldSummary({
-        date: today,
-        walletName: 'Tiền mặt',
-        note: '  Phở  ',
-        includeWallet: true,
-        translate: t,
-      }),
-    ).toBe('Hôm nay · Tiền mặt · Phở');
-
-    expect(
-      formatDetailsFoldSummary({
-        date: today,
-        walletName: 'Tiền mặt',
-        note: '1234567890123456789012345',
-        includeWallet: true,
-        translate: t,
-      }),
-    ).toBe('Hôm nay · Tiền mặt · 123456789012345678901234…');
-
-    expect(
-      formatDetailsFoldSummary({
-        date: today,
-        walletName: 'Tiền mặt',
-        note: 'Phở',
-        tags: ['cafe', 'work'],
-        includeWallet: true,
-        translate: t,
-      }),
-    ).toBe('Hôm nay · Tiền mặt · Phở · #cafe #work');
-  });
-
-  it('keeps wallet rows and note visible for transfer and folds date behind entry-fold-details', async () => {
-    const user = userEvent.setup();
-    mockEntryApi();
-
-    renderEntryPage('/entries/new?type=expense');
-    await enterAmountAndFold(user);
-    await user.click(screen.getByTestId('entry-tab-transfer'));
-
-    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
-
-    const detailsFold = await screen.findByTestId('entry-fold-details');
-    expect(detailsFold).toHaveTextContent('Thêm chi tiết');
-    // The Note row is on screen, so the folded line shows the time instead of "Không ghi chú" (critique F7).
-    expect(detailsFold).toHaveTextContent(/Hôm nay · \d{2}:\d{2}/);
-    expect(detailsFold).not.toHaveTextContent('Không ghi chú');
-    expect(screen.queryByTestId('entry-date-row')).toBeNull();
-    expect(screen.getByTestId('entry-note-input')).toBeInTheDocument();
-  });
-
-  it('opens details when hasArchivedWallet is true so entry-wallet-row is visible and entry-fold-details is absent', async () => {
+  it('an archived wallet keeps its wallet row visible with the archived notice', async () => {
     const archivedCash: WalletDetailView = {
       ...vndCash,
       archived: true,
@@ -340,21 +220,6 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
     expect(await screen.findByTestId('entry-wallet-row')).toBeInTheDocument();
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();
     expect(screen.getByText('Ví này đã lưu trữ. Khôi phục ví để sửa giao dịch.')).toBeInTheDocument();
-  });
-
-  it('moves focus to the date row after opening entry-fold-details (I4)', async () => {
-    const user = userEvent.setup();
-    mockEntryApi();
-
-    renderEntryPage('/entries/new?type=expense');
-    await enterAmountAndFold(user);
-    await user.click(screen.getByTestId('category-tile-cat-food'));
-
-    const detailsFold = await screen.findByTestId('entry-fold-details');
-    await user.click(detailsFold);
-
-    const dateButton = await screen.findByTestId('entry-date-value');
-    expect(document.activeElement).toBe(dateButton);
   });
 
   it('allows adding tags when creating a new transaction and sends them on save', async () => {
@@ -400,10 +265,8 @@ describe('EntryPage — details folding on phones (Task 4)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user);
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
-    const detailsFold = await screen.findByTestId('entry-fold-details');
-    await user.click(detailsFold);
 
     const tagsRow = await screen.findByTestId('entry-row-field-tags');
     await user.click(tagsRow);

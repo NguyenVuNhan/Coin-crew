@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { openCategorySheet } from '../../test/entry';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -149,8 +150,9 @@ describe('EntryPage critique step 4 — screen reader and keyboard', () => {
     fireEvent.click(screen.getByTestId('key-7'));
     fireEvent.click(screen.getByTestId('key-000'));
     expect(screen.getByTestId('amount-display')).toHaveAccessibleName('Số tiền: 7.000₫');
-    expect(screen.getByTestId('key-done')).toHaveAccessibleName('Xong');
-    expect(screen.getByTestId('key-done')).toHaveAttribute('title', 'Xong');
+    // B9: the done key is an icon that hides the keypad.
+    expect(screen.getByTestId('key-done')).toHaveAccessibleName('Ẩn bàn phím');
+    expect(screen.getByTestId('key-done')).toHaveAttribute('title', 'Ẩn bàn phím');
   });
 
   it('live region announces the amount once, after the debounce', async () => {
@@ -211,16 +213,16 @@ describe('EntryPage critique step 4 — screen reader and keyboard', () => {
     expect(screen.getByTestId('amount-display')).toHaveAccessibleName('Số tiền: 85.000₫');
     await user.keyboard('{Enter}');
 
-    // Transfer is a tab now, so the first tile is the first category.
-    const tiles = screen.getByTestId('category-grid').querySelectorAll('button');
-    expect(tiles[0]).toHaveFocus();
-    const food = screen.getByTestId('category-tile-cat-food');
-    expect(food).toHaveFocus();
+    // B9: Enter moves focus to the category row; Enter opens the category sheet.
+    await waitFor(() => expect(screen.getByTestId('entry-category-row')).toHaveFocus());
+    await user.keyboard('{Enter}');
+    const food = await screen.findByTestId('category-tile-cat-food');
     expect(food).toHaveAccessibleName('Ăn uống');
     expect(food).toHaveAttribute('aria-pressed', 'false');
+    food.focus();
     await user.keyboard(' ');
-    // Keyboard-only stays keyboard-only: the pick folds the grid into its summary line.
-    expect(screen.getByTestId('entry-fold-category')).toHaveTextContent('Ăn uống');
+    // Keyboard-only stays keyboard-only: the pick closes the sheet and the row shows it.
+    expect(screen.getByTestId('entry-category-row')).toHaveTextContent('Ăn uống');
 
     const save = await screen.findByTestId('entry-save-btn');
     for (let i = 0; i < 15 && document.activeElement !== save; i += 1) await user.tab();

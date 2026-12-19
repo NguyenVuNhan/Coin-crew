@@ -5,10 +5,9 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang, t } from '@cc/web-i18n';
 import { todayLocal } from '@cc/web-util/localDate';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile } from '../../test/entry';
 import { mockMedia } from '../../test/media';
 import { hideUndo } from '../../components/UndoSnackbarHost';
-import { formatDetailsFoldSummary } from '../EntryPage';
 import { entryDraftKey } from '../entry/entryDraft';
 import { App } from '../../App';
 
@@ -125,50 +124,13 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
     localStorage.clear();
   });
 
-  it('1. folded details summary omits "No note" when Note row is visible and shows date + time instead', async () => {
-    const today = todayLocal(new Date());
-    expect(
-      formatDetailsFoldSummary({
-        date: today,
-        time: '14:23',
-        note: '',
-        includeWallet: false,
-        includeNote: false,
-        translate: t,
-      }),
-    ).toBe('Today · 14:23');
-
-    expect(
-      formatDetailsFoldSummary({
-        date: today,
-        time: '14:23',
-        note: '',
-        includeWallet: false,
-        includeNote: true,
-        translate: t,
-      }),
-    ).toBe('Today · No note');
-
-    const user = userEvent.setup();
-    mockApi(baseRoutes());
-    renderAt(<App />, { route: '/entries/new' });
-
-    await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-u-1:food'));
-
-    const foldDetails = await screen.findByTestId('entry-fold-details');
-    expect(foldDetails).not.toHaveTextContent('No note');
-    expect(foldDetails).toHaveTextContent(/Today · \d{2}:\d{2}/);
-  });
-
   it('2. tags row shows "Add tags" placeholder in muted style and toggles down/up chevron inline', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-u-1:food'));
-    await user.click(await screen.findByTestId('entry-fold-details'));
+    await clickCategoryTile(user, 'category-tile-u-1:food');
 
     const tagsRow = await screen.findByTestId('entry-row-field-tags');
     expect(tagsRow).toHaveAttribute('aria-expanded', 'false');
@@ -190,9 +152,10 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
     const saveBtn = await screen.findByTestId('entry-save-btn');
     expect(saveBtn).toHaveTextContent('Choose a category');
 
+    // B9: tapping Save with no category opens the category sheet.
     await user.click(saveBtn);
     const foodTile = await screen.findByTestId('category-tile-u-1:food');
-    expect(document.activeElement).toBe(foodTile);
+    expect(foodTile).toBeVisible();
 
     await user.click(foodTile);
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Save 50.000₫ · Food & drink');
@@ -315,7 +278,7 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
       { timeout: 1500 },
     );
 
-    await user.click(await screen.findByTestId('category-tile-u-1:food'));
+    await clickCategoryTile(user, 'category-tile-u-1:food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
@@ -372,7 +335,7 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
 
     const amountInput = await screen.findByTestId('amount-input');
     await user.type(amountInput, '40000');
-    await user.click(await screen.findByTestId('category-tile-u-1:food'));
+    await clickCategoryTile(user, 'category-tile-u-1:food');
 
     fireEvent.keyDown(amountInput, { key: 'Enter', ctrlKey: true });
 
@@ -415,7 +378,7 @@ describe('EntryPage — trim leftovers and harden (Task 5)', () => {
 
     const amountInput = await screen.findByTestId('amount-input');
     await user.type(amountInput, '40000');
-    await user.click(await screen.findByTestId('category-tile-u-1:food'));
+    await clickCategoryTile(user, 'category-tile-u-1:food');
     await user.click(screen.getByTestId('entry-save-add-btn'));
 
     await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));

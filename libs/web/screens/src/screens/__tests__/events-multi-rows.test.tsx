@@ -18,7 +18,7 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { mockMedia } from '../../test/media';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, closeKeypad } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
@@ -310,13 +310,14 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
     const api = setupEntryApi([evDaLat, evTetOpen]);
 
     renderEntry();
+    await closeKeypad(user);
     const rowDaLat = await screen.findByTestId('entry-event-row-ev-dalat');
     const rowTet = await screen.findByTestId('entry-event-row-ev-tet');
     expect(rowDaLat).toHaveTextContent('Đà Lạt');
     expect(rowTet).toHaveTextContent('Mua sắm Tết');
 
     await finishAmount(user, '120000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     await user.click(screen.getByRole('button', { name: 'Bỏ khỏi Mua sắm Tết' }));
     expect(screen.getByTestId('entry-event-row-ev-tet')).toHaveTextContent('Thêm vào Mua sắm Tết');
@@ -349,6 +350,7 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
     const api = setupEntryApi([evDaLat, evHueUpcoming]);
 
     renderEntry();
+    await closeKeypad(user);
     const runningRow = await screen.findByTestId('entry-event-row-ev-dalat');
     const leadupRow = await screen.findByTestId('entry-event-row-ev-hue');
 
@@ -357,9 +359,10 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
     expect(leadupRow).toHaveTextContent('Thêm vào Huế');
 
     await finishAmount(user, '250000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
-    await user.click(leadupRow);
+    // The rows remount when the keypad closes again; click the current one.
+    await user.click(screen.getByTestId('entry-event-row-ev-hue'));
     expect(screen.getByTestId('entry-event-row-ev-hue')).toHaveTextContent('Huế');
 
     await user.click(screen.getByTestId('entry-save-btn'));
@@ -457,6 +460,7 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
 
     renderEntry('/entries/e-both/edit', { entry: bothEntry });
 
+    await closeKeypad(user);
     const rowDaLat = await screen.findByTestId('entry-event-row-ev-dalat');
     const rowTet = await screen.findByTestId('entry-event-row-ev-tet');
     expect(rowDaLat).toHaveTextContent('Đà Lạt');
@@ -581,6 +585,7 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
 
     renderEntry('/entries/exp-both/edit?group=1');
 
+    await closeKeypad(user);
     const rowDaLat = await screen.findByTestId('entry-event-row-ev-dalat');
     const rowTet = await screen.findByTestId('entry-event-row-ev-tet');
     expect(rowDaLat).toHaveTextContent('Đà Lạt');
@@ -620,12 +625,13 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
     renderEntry();
 
     // On 2026-11-26, only Đà Lạt matches (on)
+    await closeKeypad(user);
     const rowDaLat = await screen.findByTestId('entry-event-row');
     expect(rowDaLat).toHaveTextContent('Đà Lạt');
     expect(screen.queryByTestId('entry-event-row-ev-tet-lead')).not.toBeInTheDocument();
 
     await finishAmount(user, '120000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     // Turn Đà Lạt off
     await user.click(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' }));

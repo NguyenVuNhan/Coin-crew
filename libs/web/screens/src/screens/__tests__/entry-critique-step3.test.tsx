@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -88,7 +88,7 @@ describe('EntryPage critique step 3 — date row', () => {
     });
     const { container } = renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     expect(container.querySelector('input[type="datetime-local"]')).toBeNull();
     expect(screen.getByTestId('entry-date-row')).toHaveTextContent('Hôm nay · 08:20');
@@ -104,7 +104,7 @@ describe('EntryPage critique step 3 — date row', () => {
     });
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     await user.click(screen.getByRole('button', { name: 'Hôm qua' }));
     expect(screen.getByTestId('entry-date-row')).toHaveTextContent('Hôm qua · 08:20');

@@ -12,6 +12,8 @@ export interface DockedAmountKeypadProps {
   onChange(next: string): void;
   onDone(minor: number): void;
   doneLabel: string;
+  doneVariant?: 'label' | 'hide';
+  onHide?(): void;
   deleteLabel: string;
   disabled?: boolean;
   /** Bump to move focus back into the keypad (e.g. the amount was tapped again). */
@@ -75,6 +77,8 @@ export function DockedAmountKeypad({
   onChange,
   onDone,
   doneLabel,
+  doneVariant,
+  onHide,
   deleteLabel,
   disabled = false,
   focusToken = 0,
@@ -152,7 +156,6 @@ export function DockedAmountKeypad({
           setSuppressFocusRing(false);
         }
       }}
-      style={!isMousePointer ? { viewTransitionName: 'entry-keypad' } : undefined}
       className="sticky bottom-0 z-10 bg-background border-t border-border px-4 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
     >
       <div className="mx-auto w-full max-w-[480px]">
@@ -163,6 +166,8 @@ export function DockedAmountKeypad({
             onChange={onChange}
             onDone={onDone}
             doneLabel={doneLabel}
+            doneVariant={doneVariant}
+            onHide={onHide}
             deleteLabel={deleteLabel}
             className={suppressFocusRing ? 'focus-visible:ring-0' : undefined}
           />

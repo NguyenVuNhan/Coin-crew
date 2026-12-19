@@ -8,7 +8,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { writeLastWallet } from '@cc/web-data-access/personalMoney';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { AppNav } from '../../components/AppNav';
@@ -230,15 +230,15 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     expect(screen.queryByTestId('tag-input')).toBeNull();
 
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
-    expect(screen.getByTestId('entry-fold-amount')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('amount-display')).toHaveAttribute('aria-expanded', 'false');
     unmount();
 
     // Edit entry: keypad is hidden until amount is tapped
     renderEntryPage('/entries/e-1/edit', { entry: existingEntry });
-    const amountBtn = await screen.findByTestId('entry-fold-amount');
+    const amountBtn = await screen.findByTestId('amount-display');
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
     expect(amountBtn).toHaveAttribute('aria-expanded', 'false');
 
@@ -317,7 +317,7 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     await finishAmount(user, '50000');
 
     // Xong already folded the amount; tapping a category tile folds the grid and leaves the docked BottomBar Lưu button ready
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
 
     const saveBtn = screen.getByTestId('entry-save-btn');
@@ -415,7 +415,7 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '12,5');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     const walletRow = screen.getByTestId('entry-wallet-row');
     expect(walletRow).toHaveTextContent('USD Card');
@@ -428,7 +428,7 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     await user.click(await screen.findByTestId('foreign-save'));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByTestId('entry-note-input')).toHaveValue('Lunch');
-    expect(screen.getByTestId('entry-fold-amount')).toHaveTextContent('12,50 $');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('12,50');
 
     return422 = false;
     await user.click(screen.getByTestId('entry-save-btn'));

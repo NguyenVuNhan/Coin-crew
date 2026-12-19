@@ -20,7 +20,7 @@ import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import type { GroupCopySnapshot } from '@cc/web-data-access/txCopy/groupCopy';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, closeKeypad } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
@@ -323,11 +323,12 @@ describe('EntryPage — trip row (Task 10)', () => {
     const api = setupApi();
 
     renderEntry();
+    await closeKeypad(user);
     const row = await screen.findByTestId('entry-event-row');
     expect(row).toHaveTextContent('Đà Lạt');
 
     await finishAmount(user, '120000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -344,10 +345,11 @@ describe('EntryPage — trip row (Task 10)', () => {
     const api = setupApi();
 
     renderEntry();
+    await closeKeypad(user);
     await screen.findByTestId('entry-event-row');
 
     await finishAmount(user, '120000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     const removeBtn = screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' });
     await user.click(removeBtn);
@@ -371,11 +373,12 @@ describe('EntryPage — trip row (Task 10)', () => {
     const api = setupApi();
 
     renderEntry();
+    await closeKeypad(user);
     const row = await screen.findByTestId('entry-event-row');
     expect(row).toHaveTextContent('Thêm vào Đà Lạt');
 
     await finishAmount(user, '350000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     await user.click(screen.getByTestId('entry-event-row'));
     expect(screen.getByTestId('entry-event-row')).toHaveTextContent('Đà Lạt');
@@ -408,10 +411,11 @@ describe('EntryPage — trip row (Task 10)', () => {
 
     renderEntry();
     // 1. during (2026-11-12) -> pre-filled on
+    await closeKeypad(user);
     expect(await screen.findByTestId('entry-event-row')).toHaveTextContent('Đà Lạt');
 
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     // 2. lead-up (2026-11-08) -> suggestion
     await changeDate(user, '2026-11-08');
@@ -431,10 +435,11 @@ describe('EntryPage — trip row (Task 10)', () => {
     const api = setupApi();
 
     renderEntry();
+    await closeKeypad(user);
     await screen.findByTestId('entry-event-row');
 
     await finishAmount(user, '80000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     // Remove the pre-filled trip tag
     await user.click(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' }));
@@ -467,6 +472,7 @@ describe('EntryPage — trip row (Task 10)', () => {
 
     // Outside trip initially -> no row
     await screen.findByTestId('entry-save-btn');
+    await closeKeypad(user);
     expect(screen.queryByTestId('entry-event-row')).not.toBeInTheDocument();
 
     // Move date into the trip dates (2026-11-13)
@@ -496,6 +502,7 @@ describe('EntryPage — trip row (Task 10)', () => {
 
     renderEntry('/entries/e-tagged/edit', { entry: taggedEntry });
 
+    await closeKeypad(user);
     expect(await screen.findByTestId('entry-event-row')).toHaveTextContent('Đà Lạt');
     await user.click(screen.getByRole('button', { name: 'Bỏ khỏi Đà Lạt' }));
     await user.click(screen.getByTestId('entry-save-btn'));
@@ -526,10 +533,11 @@ describe('EntryPage — trip row (Task 10)', () => {
     });
 
     renderEntry();
+    await closeKeypad(user);
     await screen.findByTestId('entry-event-row');
 
     await finishAmount(user, '100000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     // 450k + 100k = 550k > 500k trip budget -> warning appears
     expect(await screen.findByTestId('entry-budget-warning')).toBeInTheDocument();

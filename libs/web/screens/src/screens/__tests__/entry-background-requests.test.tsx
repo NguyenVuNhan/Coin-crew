@@ -11,7 +11,7 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -156,7 +156,7 @@ describe('EntryPage — background requests (PM-1, GR-12)', () => {
 
     renderAt(<App />, { route: '/entries/new?type=expense' });
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {

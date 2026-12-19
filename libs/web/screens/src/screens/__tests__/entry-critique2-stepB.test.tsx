@@ -83,7 +83,7 @@ function renderEntryPage(route: string, state?: unknown) {
 }
 
 describe('EntryPage critique 2 step B — one save button (✓ means Xong)', () => {
-  it('✓ key reads "Xong" (and "Done" in English) as visible text, accessible name, and title', async () => {
+  it('the done key is a hide-keypad icon ("Ẩn bàn phím" / "Hide keypad") with no visible text', async () => {
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'p-me' },
       'GET /api/me/personal/wallets': { wallets: [vndCash] },
@@ -92,18 +92,17 @@ describe('EntryPage critique 2 step B — one save button (✓ means Xong)', () 
     const { unmount } = renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
     const doneBtn = screen.getByTestId('key-done');
-    expect(doneBtn).toHaveTextContent('Xong');
-    expect(doneBtn).toHaveAccessibleName('Xong');
-    expect(doneBtn).toHaveAttribute('title', 'Xong');
+    expect(doneBtn).toHaveTextContent('');
+    expect(doneBtn).toHaveAccessibleName('Ẩn bàn phím');
+    expect(doneBtn).toHaveAttribute('title', 'Ẩn bàn phím');
     unmount();
 
     setLang('en');
     renderEntryPage('/entries/new?type=expense');
     await screen.findByTestId('amount-keypad');
     const enDoneBtn = screen.getByTestId('key-done');
-    expect(enDoneBtn).toHaveTextContent('Done');
-    expect(enDoneBtn).toHaveAccessibleName('Done');
-    expect(enDoneBtn).toHaveAttribute('title', 'Done');
+    expect(enDoneBtn).toHaveAccessibleName('Hide keypad');
+    expect(enDoneBtn).toHaveAttribute('title', 'Hide keypad');
   });
 
   it('on new Chi with no category: typing 85 then ✓ posts nothing, shows no error, closes keypad, focuses first tile; picking category + Lưu posts once', async () => {
@@ -131,11 +130,12 @@ describe('EntryPage critique 2 step B — one save button (✓ means Xong)', () 
     expect(screen.queryByTestId('category-error')).toBeNull();
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
 
-    const firstTile = screen.getByTestId('category-grid').querySelector('button:not([disabled])');
-    expect(firstTile).toHaveFocus();
+    // B9: focus moves to the "Danh mục" row; the grid opens in a sheet from there.
+    await waitFor(() => expect(screen.getByTestId('entry-category-row')).toHaveFocus());
     expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
 
-    fireEvent.click(screen.getByTestId('category-tile-cat-food'));
+    fireEvent.click(screen.getByTestId('entry-category-row'));
+    fireEvent.click(await screen.findByTestId('category-tile-cat-food'));
     fireEvent.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({ walletId: 'w-vnd', amount: 85000, categoryId: 'cat-food' });
@@ -172,7 +172,7 @@ describe('EntryPage critique 2 step B — one save button (✓ means Xong)', () 
     });
 
     renderEntryPage('/entries/e-1/edit', { entry: existingEntry });
-    const amountBtn = await screen.findByTestId('entry-fold-amount');
+    const amountBtn = await screen.findByTestId('amount-display');
     fireEvent.click(amountBtn);
     await screen.findByTestId('amount-keypad');
     fireEvent.click(screen.getByTestId('key-0'));

@@ -10,7 +10,7 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -255,7 +255,7 @@ describe('EntryPage — Split with one of my groups', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '300000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openPeopleSheet(user);
 
     const pills = await screen.findAllByTestId('split-group-pill');
@@ -336,7 +336,7 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '400000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     await openPeopleSheet(user);
     const pills = await screen.findAllByTestId('split-group-pill');
@@ -464,7 +464,7 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '500000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openPeopleSheet(user);
     await user.click((await screen.findAllByTestId('split-group-pill'))[0]!);
     await screen.findByTestId('split-group-members');
@@ -512,7 +512,7 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '400000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openPeopleSheet(user);
     await user.click((await screen.findAllByTestId('split-group-pill'))[0]!);
     await screen.findByTestId('split-group-members');
@@ -544,7 +544,7 @@ describe('EntryPage — Split with one of my groups', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '200000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.type(screen.getByTestId('entry-note-input'), 'Coffee');
 
     await openPeopleSheet(user);
@@ -613,7 +613,7 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '200000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     await openPeopleSheet(user);
     const pills = await screen.findAllByTestId('split-group-pill');

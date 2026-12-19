@@ -9,7 +9,7 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount, pickPeople } from '../../test/entry';
+import { finishAmount, pickPeople, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -173,11 +173,14 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
 
     // Finish amount to inspect category grid on Expense
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
     expect(await screen.findByTestId('category-tile-cat-food')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-u-1:lend')).not.toBeInTheDocument();
+    await closeSheet(user);
 
     // Switch to Income and verify borrow link category is hidden
     await user.click(incomeTab);
+    await openCategorySheet(user);
     expect(await screen.findByTestId('category-tile-cat-salary')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-u-1:borrow')).not.toBeInTheDocument();
   });
@@ -286,7 +289,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     await finishAmount(user, '300000');
 
     const peopleSection = await screen.findByTestId('entry-people');
-    expect(within(peopleSection).getByText('Lent to you by? (optional)')).toBeInTheDocument();
+    expect(within(peopleSection).getByText('From whom')).toBeInTheDocument();
 
     // Open people sheet: switch must be hidden on Income
     await user.click(within(peopleSection).getAllByRole('button')[0]!);
@@ -433,7 +436,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '300000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     // Switch off first: picking another payer turns it back on and locks it.
     await user.click(within(await screen.findByTestId('entry-people')).getAllByRole('button')[0]!);
@@ -484,7 +487,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     mockApi(baseRoutes());
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '300000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(within(await screen.findByTestId('entry-people')).getAllByRole('button')[0]!);
     await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -505,7 +508,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '100000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await pickPeople(user, ['Minh']);
 
     const saveBtn = screen.getByTestId('entry-save-btn');

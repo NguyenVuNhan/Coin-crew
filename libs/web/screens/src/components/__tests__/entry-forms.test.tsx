@@ -8,7 +8,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { writeLastWallet } from '@cc/web-data-access/personalMoney';
 import { renderAt, mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../../screens/EntryPage';
 import { AppNav } from '../AppNav';
@@ -159,7 +159,7 @@ describe('EntryPage and AddMenu', () => {
 
     const { unmount } = renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-c-food'));
+    await clickCategoryTile(user, 'category-tile-c-food');
     await openDetails(user);
     expect(await screen.findByTestId('entry-exclude-switch')).toHaveAttribute('aria-checked', 'false');
     unmount();
