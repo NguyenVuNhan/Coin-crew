@@ -18,6 +18,8 @@ export interface NoteComboboxProps {
   onPick(s: NoteSuggestion): void;
   required?: boolean;
   describedBy?: string;
+  /** Marks the field invalid for assistive tech (aria-invalid). */
+  invalid?: boolean;
   maxLength?: number;
   testId?: string;
   className?: string;
@@ -113,6 +115,7 @@ export function NoteCombobox({
   onPick,
   required,
   describedBy,
+  invalid,
   maxLength = 200,
   testId = 'entry-note-input',
   className,
@@ -177,7 +180,7 @@ export function NoteCombobox({
   };
 
   return (
-    <div className="relative flex-1 min-w-0">
+    <div className="relative flex-1 min-w-0 rounded-xl focus-within:ring-2 focus-within:ring-ring focus-within:ring-inset">
       <Input
         ref={inputRef}
         id={id}
@@ -189,8 +192,9 @@ export function NoteCombobox({
         autoComplete="off"
         role="combobox"
         aria-expanded={isOpen}
-        aria-controls={listId}
+        aria-controls={isOpen ? listId : undefined}
         aria-autocomplete="list"
+        aria-invalid={invalid || undefined}
         aria-activedescendant={effectiveActiveIndex >= 0 ? optionId(effectiveActiveIndex) : undefined}
         aria-required={required ? true : undefined}
         aria-describedby={describedBy}
@@ -236,8 +240,10 @@ export function NoteCombobox({
                   'min-h-11 px-3 flex items-center gap-2.5 cursor-pointer',
                   isActive && 'bg-muted',
                 )}
-                onPointerDown={(e) => {
+                onMouseDown={(e) => {
                   e.preventDefault();
+                }}
+                onClick={() => {
                   pick(suggestion);
                 }}
               >

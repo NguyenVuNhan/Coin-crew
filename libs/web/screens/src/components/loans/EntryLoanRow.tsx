@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import {
   formatMoney,
   type ContractLoanBase,
@@ -59,6 +59,26 @@ export function EntryLoanRow({
   const t = useT();
   const [pickerOpen, setPickerOpen] = useState(false);
   const kindButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const loanHeaderButtonRef = useRef<HTMLButtonElement>(null);
+  const clearButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<'panel' | 'add' | null>(null);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    if (target === 'panel' && selectedLoan) {
+      pendingFocusRef.current = null;
+      const firstControl =
+        loanHeaderButtonRef.current && !loanHeaderButtonRef.current.disabled
+          ? loanHeaderButtonRef.current
+          : clearButtonRef.current;
+      firstControl?.focus();
+    } else if (target === 'add' && !selectedLoan) {
+      pendingFocusRef.current = null;
+      addButtonRef.current?.focus();
+    }
+  }, [selectedLoan]);
 
   if (loans.length === 0) return null;
 
@@ -97,6 +117,7 @@ export function EntryLoanRow({
 
   const handleOpenPicker = () => {
     if (loans.length === 1 && !selectedLoan) {
+      pendingFocusRef.current = 'panel';
       onSelectLoan(loans[0]!.id);
       return;
     }
@@ -144,6 +165,7 @@ export function EntryLoanRow({
       <>
         <div className="rounded-xl bg-card overflow-hidden">
           <button
+            ref={addButtonRef}
             type="button"
             data-testid={testId}
             onClick={handleOpenPicker}
@@ -186,6 +208,7 @@ export function EntryLoanRow({
       >
         <div className="w-full min-h-11 px-4 py-1 flex items-center justify-between gap-2">
           <button
+            ref={loanHeaderButtonRef}
             type="button"
             disabled={loans.length <= 1}
             onClick={() => {
@@ -215,9 +238,13 @@ export function EntryLoanRow({
             )}
           </button>
           <button
+            ref={clearButtonRef}
             type="button"
             aria-label={t('loans.entryClearLoan')}
-            onClick={() => onSelectLoan(null)}
+            onClick={() => {
+              pendingFocusRef.current = 'add';
+              onSelectLoan(null);
+            }}
             className="size-11 -mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 cursor-pointer border-0 bg-transparent transition-colors motion-reduce:transition-none"
           >
             <span

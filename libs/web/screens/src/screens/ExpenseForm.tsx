@@ -855,6 +855,11 @@ function ExpenseFormContent({
     effectiveWalletChoice !== 'none'
       ? (activeWallets.find((w) => w.id === effectiveWalletChoice) ?? null)
       : null;
+  const walletChipText = !payerIsMe
+    ? t('entry.notFromWallet')
+    : selectedWallet
+      ? selectedWallet.name
+      : t('entry.notInWallet');
 
   const choAiGroups = useMemo<ChoAiGroupOption[]>(() => {
     const items = myGroupsData?.items ?? [];
@@ -1195,6 +1200,7 @@ function ExpenseFormContent({
     destinationId: tripId,
     destinationName: view.trip.name,
     enabled: true,
+    personalEnabled: bookOn && view.me.kind === 'member',
     extraPool: groupExpensePool,
   });
 
@@ -2405,6 +2411,7 @@ function ExpenseFormContent({
                     <button
                       type="button"
                       data-testid="group-wallet-chip"
+                      aria-label={`${t('personalEntry.wallet')}: ${walletChipText}`}
                       disabled={!payerIsMe || isSubmitting}
                       onClick={() => setWalletSheetOpen(true)}
                       className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full bg-muted text-sm font-semibold border-0 text-foreground cursor-pointer transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2414,13 +2421,7 @@ function ExpenseFormContent({
                       ) : (
                         <Icon name="wallet" size={16} className="text-muted-foreground shrink-0" />
                       )}
-                      <span className="truncate max-w-[160px]">
-                        {!payerIsMe
-                          ? t('entry.notFromWallet')
-                          : selectedWallet
-                            ? selectedWallet.name
-                            : t('entry.notInWallet')}
-                      </span>
+                      <span className="truncate max-w-[160px]">{walletChipText}</span>
                       {payerIsMe && <Icon name="chevronDown" size={14} className="text-muted-foreground shrink-0" />}
                     </button>
                   ) : undefined
@@ -2492,7 +2493,9 @@ function ExpenseFormContent({
                   {t('entry.whatFor')}
                 </Label>
                 {description.trim() === '' && (
-                  <Pill tone="warning">{t('entry.required')}</Pill>
+                  <span aria-hidden="true" className="shrink-0">
+                    <Pill tone="warning">{t('entry.required')}</Pill>
+                  </span>
                 )}
                 <NoteCombobox
                   id="expense-what-for"
@@ -2510,6 +2513,7 @@ function ExpenseFormContent({
                   onPick={handlePickNoteSuggestion}
                   required
                   describedBy={titleError ? 'expense-what-for-error' : undefined}
+                  invalid={Boolean(titleError)}
                   maxLength={80}
                   className="fsl-input truncate"
                 />
@@ -2572,6 +2576,8 @@ function ExpenseFormContent({
                 <button
                   type="button"
                   data-testid="group-cho-ai-group"
+                  aria-haspopup="dialog"
+                  aria-expanded={choAiOpen}
                   onClick={() => setChoAiOpen(true)}
                   className="w-full min-h-11 px-4 flex items-center justify-between gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
@@ -3275,7 +3281,7 @@ function ExpenseFormContent({
                     key={w.id}
                     type="button"
                     data-testid={`wallet-option-${w.id}`}
-                    aria-pressed={isSelected}
+                    aria-current={isSelected ? 'true' : undefined}
                     onClick={() => {
                       setWalletChoice(w.id);
                       setWalletSheetOpen(false);
@@ -3302,7 +3308,7 @@ function ExpenseFormContent({
               <button
                 type="button"
                 data-testid="group-wallet-none"
-                aria-pressed={effectiveWalletChoice === 'none'}
+                aria-current={effectiveWalletChoice === 'none' ? 'true' : undefined}
                 onClick={() => {
                   setWalletChoice('none');
                   setWalletSheetOpen(false);

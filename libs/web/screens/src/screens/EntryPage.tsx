@@ -1025,7 +1025,9 @@ export function EntryPage(): JSX.Element {
   const depositReasonId = useId();
   const depositBalanceErrorId = useId();
   const transferReasonId = useId();
+  const splitReasonId = useId();
   const tradeReasonId = useId();
+  const saveAmountReasonId = useId();
   const [depositStartDate, setDepositStartDate] = useState<string>(() => todayLocal());
   const [depositEndDate, setDepositEndDate] = useState<string | null>(null);
   const [depositRateText, setDepositRateText] = useState('');
@@ -1934,6 +1936,14 @@ export function EntryPage(): JSX.Element {
       }
     }
   };
+  const otherWalletRowRef = useRef<HTMLButtonElement>(null);
+  const focusOtherWalletRowRef = useRef(false);
+  useEffect(() => {
+    if (focusOtherWalletRowRef.current && !(isLoanTransfer && selectedContractLoan)) {
+      focusOtherWalletRowRef.current = false;
+      otherWalletRowRef.current?.focus();
+    }
+  }, [isLoanTransfer, selectedContractLoan]);
   const eventsQuery = useEvents({ enabled: supportsEventTags });
   const eventMatches = useMemo(
     () => (supportsEventTags ? eventsForDate(eventsQuery.data?.events ?? [], entryDate) : []),
@@ -3779,9 +3789,39 @@ export function EntryPage(): JSX.Element {
                   what: saveWhat,
                 })
               : t('personalEntry.save');
+    const showDepositReason = Boolean(depositDisabledReason && !isSaving && !hasArchivedWallet);
+    const showTransferReason = Boolean(transferDisabledReason && !isSaving && !hasArchivedWallet);
+    const showSplitReason = Boolean(
+      splitDisabledReason &&
+        !(splitNoteMissing && !groupDisabledReason && !splitInvalid) &&
+        !isSaving &&
+        !hasArchivedWallet,
+    );
+    const showTradeReason = Boolean(tradeDisabledReason && !isSaving && !hasArchivedWallet);
+    const showSaveAmountReason = Boolean(
+      (!isTransferMode || isLoanTransfer) &&
+        !isTradeMode &&
+        !splitDisabledReason &&
+        activeMinor === null &&
+        !isSaving &&
+        !hasArchivedWallet,
+    );
+    const showNoteRequiredHint = Boolean(
+      showFormLists && isActiveSplit && note.trim().length === 0 && !isSaving && !hasArchivedWallet,
+    );
+    const saveDescribedByIds = [
+      showDepositReason ? depositReasonId : null,
+      showTransferReason ? transferReasonId : null,
+      showSplitReason ? splitReasonId : null,
+      showTradeReason ? tradeReasonId : null,
+      showSaveAmountReason ? saveAmountReasonId : null,
+      showNoteRequiredHint ? 'entry-note-required-hint' : null,
+    ].filter((id): id is string => id !== null);
+    const saveDescribedBy = saveDescribedByIds.length > 0 ? saveDescribedByIds.join(' ') : undefined;
+
     return (
       <>
-        {depositDisabledReason && !isSaving && !hasArchivedWallet && (
+        {showDepositReason && (
           <p
             id={depositReasonId}
             data-testid="deposit-disabled-reason"
@@ -3790,7 +3830,7 @@ export function EntryPage(): JSX.Element {
             {depositDisabledReason}
           </p>
         )}
-        {transferDisabledReason && !isSaving && !hasArchivedWallet && (
+        {showTransferReason && (
           <p
             id={transferReasonId}
             data-testid="transfer-disabled-reason"
@@ -3800,15 +3840,16 @@ export function EntryPage(): JSX.Element {
           </p>
         )}
         {/* The missing-note reason already sits under the "Cho việc gì" field; don't repeat it above Save. */}
-        {splitDisabledReason && !(splitNoteMissing && !groupDisabledReason && !splitInvalid) && !isSaving && !hasArchivedWallet && (
+        {showSplitReason && (
           <p
+            id={splitReasonId}
             data-testid="split-disabled-reason"
             className="m-0 text-center text-sm text-muted-foreground"
           >
             {splitDisabledReason}
           </p>
         )}
-        {tradeDisabledReason && !isSaving && !hasArchivedWallet && (
+        {showTradeReason && (
           <p
             id={tradeReasonId}
             data-testid="trade-disabled-reason"
@@ -3817,19 +3858,15 @@ export function EntryPage(): JSX.Element {
             {tradeDisabledReason}
           </p>
         )}
-        {(!isTransferMode || isLoanTransfer) &&
-          !isTradeMode &&
-          !splitDisabledReason &&
-          activeMinor === null &&
-          !isSaving &&
-          !hasArchivedWallet && (
-            <p
-              data-testid="entry-save-disabled-reason"
-              className="m-0 text-center text-sm text-muted-foreground"
-            >
-              {t('loanDebt.enterAmount')}
-            </p>
-          )}
+        {showSaveAmountReason && (
+          <p
+            id={saveAmountReasonId}
+            data-testid="entry-save-disabled-reason"
+            className="m-0 text-center text-sm text-muted-foreground"
+          >
+            {t('loanDebt.enterAmount')}
+          </p>
+        )}
         <div className="flex items-stretch gap-2">
           <Button
             type="button"
@@ -3839,17 +3876,7 @@ export function EntryPage(): JSX.Element {
             loading={isSaving && !addAnotherRef.current}
             disabled={saveDisabled}
             data-testid="entry-save-btn"
-            aria-describedby={
-              isSaving || hasArchivedWallet
-                ? undefined
-                : depositDisabledReason
-                  ? depositReasonId
-                  : transferDisabledReason
-                    ? transferReasonId
-                    : tradeDisabledReason
-                      ? tradeReasonId
-                      : undefined
-            }
+            aria-describedby={saveDescribedBy}
             onClick={() => {
               addAnotherRef.current = false;
               if (activeMinor !== null) void handleSave(activeMinor);
@@ -4356,11 +4383,11 @@ export function EntryPage(): JSX.Element {
               <button
                 type="button"
                 data-testid="entry-held-date-pill"
-                aria-label={t('entry.heldDateClear')}
                 data-keypad-keep-open="true"
                 onClick={() => {
                   releaseHeldDateTime();
                   setDateTime(nowDatetimeLocal());
+                  setKeypadFocusToken((n) => n + 1);
                 }}
                 className="self-start inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full bg-warning-soft text-warning-foreground text-sm font-semibold border-0 cursor-pointer"
               >
@@ -4369,6 +4396,7 @@ export function EntryPage(): JSX.Element {
                     date: formatHeldDayLabel(dateTime.split('T')[0] ?? '', t),
                   })}
                 </span>
+                <span className="sr-only">, {t('entry.heldDateClear')}</span>
                 <Icon name="x" size={16} />
               </button>
             )}
@@ -4596,7 +4624,10 @@ export function EntryPage(): JSX.Element {
                       type="button"
                       aria-label={t('loans.entryClearLoan')}
                       data-testid="entry-transfer-loan-clear"
-                      onClick={() => handleSelectContractLoan(null)}
+                      onClick={() => {
+                        focusOtherWalletRowRef.current = true;
+                        handleSelectContractLoan(null);
+                      }}
                       className="size-11 -mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 cursor-pointer border-0 bg-transparent"
                     >
                       <span
@@ -4610,6 +4641,7 @@ export function EntryPage(): JSX.Element {
                 ) : (
                   <button
                     type="button"
+                    ref={otherWalletRowRef}
                     data-testid={
                       entryType === 'expense' ? 'entry-to-wallet-row' : 'entry-from-wallet-row'
                     }
@@ -5115,6 +5147,8 @@ export function EntryPage(): JSX.Element {
                       type="button"
                       ref={choAiRowRef}
                       data-testid="entry-cho-ai-row"
+                      aria-haspopup="dialog"
+                      aria-expanded={choAiOpen}
                       onClick={handleOpenChoAi}
                       className="min-h-11 px-4 w-full flex items-center gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >

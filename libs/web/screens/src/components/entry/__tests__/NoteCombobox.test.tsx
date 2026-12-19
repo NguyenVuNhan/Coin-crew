@@ -88,13 +88,13 @@ describe('NoteCombobox', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('calls onPick with that suggestion on pointer-down', () => {
+  it('calls onPick with that suggestion on click', () => {
     const { onPick } = renderCombobox();
     const input = screen.getByTestId('entry-note-input');
 
     fireEvent.focus(input);
     const options = screen.getAllByRole('option');
-    fireEvent.pointerDown(options[1]!);
+    fireEvent.click(options[1]!);
 
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onPick).toHaveBeenCalledWith(SUGGESTIONS[1]);

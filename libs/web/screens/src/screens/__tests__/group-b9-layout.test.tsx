@@ -98,7 +98,7 @@ describe('ExpenseForm B9 group layout', () => {
     const option = within(listbox).getByRole('option', { name: /ăn tối hải sản/ });
     expect(option).toBeInTheDocument();
 
-    fireEvent.pointerDown(option);
+    fireEvent.click(option);
 
     expect(titleInput).toHaveValue('ăn tối hải sản');
     expect(screen.getByTestId('group-category-from-note')).toBeInTheDocument();

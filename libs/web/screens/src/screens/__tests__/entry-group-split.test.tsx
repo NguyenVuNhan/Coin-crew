@@ -230,9 +230,9 @@ describe('EntryPage — Split with one of my groups', () => {
 
     const dalat = await screen.findByTestId('choai-group-g-dalat');
     expect(dalat).toHaveTextContent('Đà Lạt 2026');
-    expect(dalat).toHaveAttribute('aria-pressed', 'false');
+    expect(dalat).not.toHaveAttribute('aria-current');
     expect(screen.getByTestId('choai-group-g-badminton')).toHaveTextContent('Cầu lông T5');
-    expect(screen.getByTestId('choai-me')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('choai-me')).toHaveAttribute('aria-current', 'true');
   }, 15_000); // first test in the file: cold App load
 
   it('picking a group ticks all active members (excluding me and left), hides add-new, and unticking one updates the summary', async () => {
@@ -545,7 +545,7 @@ describe('EntryPage — Split with one of my groups', () => {
     // B9: Cho ai shows the group as picked; "Chỉ mình tôi" goes back to a plain entry, and the people sheet
     // offers the ledger's people again.
     await openChoAi(user);
-    expect(await screen.findByTestId('choai-group-g-dalat')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByTestId('choai-group-g-dalat')).toHaveAttribute('aria-current', 'true');
     await user.click(screen.getByTestId('choai-me'));
     expect(screen.queryByTestId('entry-people')).not.toBeInTheDocument();
     await openPeopleSheet(user);

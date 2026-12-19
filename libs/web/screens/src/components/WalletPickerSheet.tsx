@@ -48,7 +48,7 @@ export function WalletPickerSheet({
               key={w.id}
               type="button"
               data-testid={`wallet-option-${w.id}`}
-              aria-pressed={isSelected}
+              aria-current={isSelected ? 'true' : undefined}
               onClick={() => onPick(w.id)}
               className={cn(
                 'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

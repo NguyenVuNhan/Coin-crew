@@ -8,16 +8,15 @@ import type { MessageKey } from '@cc/web-i18n/en';
 interface SplitModeOption {
   readonly mode: SplitMode;
   readonly labelKey: MessageKey;
-  readonly wordKey: MessageKey;
   readonly content: ReactNode;
 }
 
 const MODES: readonly SplitModeOption[] = [
-  { mode: 'equal', labelKey: 'split.mode.equal', wordKey: 'split.word.equal', content: '=' },
-  { mode: 'amounts', labelKey: 'split.mode.exact', wordKey: 'split.word.amounts', content: '1.23' },
-  { mode: 'percent', labelKey: 'split.mode.percent', wordKey: 'split.word.percent', content: '%' },
-  { mode: 'shares', labelKey: 'split.mode.shares', wordKey: 'split.word.shares', content: <PieChart className="size-5" /> },
-  { mode: 'adjust', labelKey: 'split.mode.adjust', wordKey: 'split.word.adjust', content: '+/\u2212' },
+  { mode: 'equal', labelKey: 'split.mode.equal', content: '=' },
+  { mode: 'amounts', labelKey: 'split.mode.exact', content: '1.23' },
+  { mode: 'percent', labelKey: 'split.mode.percent', content: '%' },
+  { mode: 'shares', labelKey: 'split.mode.shares', content: <PieChart className="size-5" /> },
+  { mode: 'adjust', labelKey: 'split.mode.adjust', content: '+/\u2212' },
 ];
 
 export interface SplitModePickerProps {
@@ -69,7 +68,7 @@ export function SplitModePicker({
     <div
       role="radiogroup"
       aria-label={t('expenseForm.split')}
-      className={cn('fsl-split-picker flex bg-muted rounded-full p-1 gap-1 overflow-x-auto max-w-full')}
+      className={cn('fsl-split-picker flex flex-wrap sm:flex-nowrap bg-muted rounded-2xl sm:rounded-full p-1 gap-1 max-w-full')}
     >
       {showSport && (
         <button

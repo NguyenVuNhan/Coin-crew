@@ -124,7 +124,7 @@ export function AmountKeypad({
       handleComma();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      handleDone();
+      handleDoneClick();
     }
   };
 

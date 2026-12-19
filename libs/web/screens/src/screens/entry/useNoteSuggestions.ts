@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import {
   foldNote,
   suggestNotes,
@@ -24,6 +24,7 @@ export interface UseNoteSuggestionsArgs {
   destinationId: string | null;
   destinationName: string | null;
   enabled: boolean;
+  personalEnabled?: boolean;
   extraPool?: readonly NoteUse[];
 }
 
@@ -34,11 +35,14 @@ export function useNoteSuggestions({
   destinationId,
   destinationName,
   enabled,
+  personalEnabled,
   extraPool,
 }: UseNoteSuggestionsArgs): { suggestions: NoteSuggestion[]; heading: string } {
   const t = useT();
-  const { status: txStatus, snapshot: txSnapshot } = useTxCopy();
-  const { groupRows, ready: groupReady } = useCopyGroupRows(ALL_GROUP_ROWS_QUERY, { enabled });
+  const personal = personalEnabled ?? enabled;
+  const { status: txStatus, snapshot: txSnapshot } = useTxCopy({ enabled: personal });
+  const { groupRows, ready: groupReady } = useCopyGroupRows(ALL_GROUP_ROWS_QUERY, { enabled: personal });
+  const deferredQuery = useDeferredValue(query);
 
   const pool = useMemo<NoteUse[]>(() => {
     const uses: NoteUse[] = [];
@@ -104,12 +108,12 @@ export function useNoteSuggestions({
     if (!enabled) return [];
     return suggestNotes({
       pool,
-      query,
+      query: deferredQuery,
       categoryId,
       destinationId,
       today: todayLocal(),
     });
-  }, [enabled, pool, query, categoryId, destinationId]);
+  }, [enabled, pool, deferredQuery, categoryId, destinationId]);
 
   const trimmedQuery = query.trim();
   const heading = trimmedQuery

@@ -47,12 +47,12 @@ describe('ChoAiPicker', () => {
     renderPicker();
 
     const me = screen.getByTestId('choai-me');
-    expect(me).toHaveAttribute('aria-pressed', 'true');
+    expect(me).toHaveAttribute('aria-current', 'true');
     expect(me).toHaveTextContent('Just me');
     expect(me).toHaveTextContent('Spending Book');
 
     const g1 = screen.getByTestId('choai-group-t-1');
-    expect(g1).toHaveAttribute('aria-pressed', 'false');
+    expect(g1).not.toHaveAttribute('aria-current');
     expect(g1).toHaveTextContent('Đà Lạt');
     expect(g1).toHaveTextContent('Chuyến đi · 5 people');
 

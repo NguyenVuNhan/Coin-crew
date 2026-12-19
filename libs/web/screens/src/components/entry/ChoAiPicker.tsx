@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useId, type JSX } from 'react';
 import { useT } from '@cc/web-i18n';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -66,6 +66,8 @@ export function ChoAiPicker({
   onAddPerson,
 }: ChoAiPickerProps): JSX.Element {
   const t = useT();
+  const groupsHeadingId = useId();
+  const peopleHeadingId = useId();
   const visibleGroups = incomeOnly ? [] : groups;
   const hasPeopleSection = people.length > 0 || Boolean(onAddPerson);
 
@@ -81,7 +83,7 @@ export function ChoAiPicker({
           <button
             type="button"
             data-testid="choai-me"
-            aria-pressed={value.kind === 'me'}
+            aria-current={value.kind === 'me' ? 'true' : undefined}
             onClick={() => pick({ kind: 'me' })}
             className={cn(ROW_BASE, value.kind === 'me' ? 'bg-secondary' : 'hover:bg-muted')}
           >
@@ -99,8 +101,8 @@ export function ChoAiPicker({
         )}
 
         {visibleGroups.length > 0 && (
-          <>
-            <div className="px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
+          <div role="group" aria-labelledby={groupsHeadingId}>
+            <div id={groupsHeadingId} className="px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
               {t('choAi.groups')}
             </div>
             {visibleGroups.map((g) => {
@@ -118,7 +120,7 @@ export function ChoAiPicker({
                   key={g.tripId}
                   type="button"
                   data-testid={`choai-group-${g.tripId}`}
-                  aria-pressed={selected}
+                  aria-current={selected ? 'true' : undefined}
                   onClick={() => pick({ kind: 'group', tripId: g.tripId })}
                   className={cn(ROW_BASE, selected ? 'bg-secondary' : 'hover:bg-muted')}
                 >
@@ -135,12 +137,12 @@ export function ChoAiPicker({
                 </button>
               );
             })}
-          </>
+          </div>
         )}
 
         {hasPeopleSection && (
-          <>
-            <div className="px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
+          <div role="group" aria-labelledby={peopleHeadingId}>
+            <div id={peopleHeadingId} className="px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
               {t('choAi.onePerson')}
             </div>
             {people.map((p) => {
@@ -150,7 +152,7 @@ export function ChoAiPicker({
                   key={p.key}
                   type="button"
                   data-testid={`choai-person-${p.key}`}
-                  aria-pressed={selected}
+                  aria-current={selected ? 'true' : undefined}
                   onClick={() => pick({ kind: 'person', key: p.key, name: p.name })}
                   className={cn(ROW_BASE, selected ? 'bg-secondary' : 'hover:bg-muted')}
                 >
@@ -183,7 +185,7 @@ export function ChoAiPicker({
                 </span>
               </button>
             )}
-          </>
+          </div>
         )}
 
         {visibleGroups.length === 0 && people.length === 0 && (
