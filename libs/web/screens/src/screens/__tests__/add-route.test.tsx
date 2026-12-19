@@ -128,6 +128,19 @@ describe('AddRoute (/add)', () => {
     });
   });
 
+  it('sends a signed-out visitor to the landing page', async () => {
+    mockApi({
+      'GET /api/me': () => Response.json({ error: { code: 'UNAUTHENTICATED' } }, { status: 401 }),
+    });
+
+    renderAddRoute();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/trips');
+    });
+    expect(screen.queryByTestId('choai-group-t-ledger')).not.toBeInTheDocument();
+  });
+
   it('opens the quick-expense ledger directly when there are no groups', async () => {
     mockApi({
       'GET /api/me': makeMe(false),

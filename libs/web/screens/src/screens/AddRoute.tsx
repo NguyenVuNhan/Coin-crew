@@ -74,6 +74,11 @@ export function AddRoute(): JSX.Element {
     return <Navigate to="/entries/new?type=expense" replace />;
   }
 
+  // Signed out: there is nowhere to add yet; the landing page offers sign-in.
+  if (!meQuery.isLoading && !userId) {
+    return <Navigate to="/trips" replace />;
+  }
+
   if (isLoading) {
     return (
       <Screen title={t('choAi.title')} back="/trips">
