@@ -3141,15 +3141,19 @@ export const en = {
   'loans.recordPayment': 'Record payment',
 
   'loans.entrySection': 'Bank loan',
-  'loans.entryPartPrincipal': 'Pay principal',
   'loans.entryPartInterest': 'Pay interest',
   'loans.entryPartFee': 'Prepayment fee',
   'loans.entryHintInterest':
     'Reference: app estimates {amount} for this period. Enter the figure from your bank notice.',
-  'loans.entryHintPrincipal':
-    'Remaining principal drops as soon as you save; interest from today accrues on the new balance.',
   'loans.entrySavedSnack': 'Payment recorded',
   'loans.entryClearLoan': 'Clear loan',
+  'loans.pickerSection': 'Loans',
+  'loans.pickerNew': 'New loan…',
+  'loans.kindLabel': 'Type',
+  'loans.kindInstallment': "This month's instalment",
+  'loans.kindPrepay': 'Prepay principal',
+  'loans.remainingAfter': 'Left to pay after this: {amount}',
+  'loans.installmentSplit': 'Interest {interest} · principal {principal}',
 
   'loans.planRowDetail': 'interest {interest} · principal {principal}',
 
@@ -3254,7 +3258,6 @@ export const en = {
   'loans.fundVerdictOk': 'Covered, {amount} surplus',
   'loans.fundVerdictExact': 'Meets target',
   'loans.fundVerdictShort': 'Short by {amount}',
-  'loans.entryPartLabel': 'Payment part',
   'loans.formSaveReasonName': 'Enter a loan name to save.',
   'loans.formSaveReasonPrincipal': 'Enter a borrowed amount greater than 0.',
   'loans.formSaveReasonEndDate': 'Choose an end date after the start date.',

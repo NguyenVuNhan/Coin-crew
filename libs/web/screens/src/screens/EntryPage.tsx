@@ -156,7 +156,11 @@ import {
   showBudgetSaved,
 } from '../components/budgets/BudgetWarning';
 import { EntryEventRow } from '../components/events/EntryEventRow';
-import { EntryLoanRow } from '../components/loans/EntryLoanRow';
+import {
+  EntryLoanRow,
+  computeLoanInstallmentSplit,
+  type LoanPayKind,
+} from '../components/loans/EntryLoanRow';
 import {
   DepositFields,
   depositAlreadyEnded,
@@ -1786,13 +1790,23 @@ export function EntryPage(): JSX.Element {
   // Contract loan payment row (expense tab only, never on Vay/nợ, transfer, trade, edit, or planned confirm)
   const urlLoanId = !isEdit && !isPlannedConfirm ? searchParams.get('loan') : null;
   const rawUrlLoanPart = !isEdit && !isPlannedConfirm ? searchParams.get('part') : null;
-  const initialLoanPart: ContractLoanPaymentPart =
-    rawUrlLoanPart === 'interest' ? 'interest' : rawUrlLoanPart === 'fee' ? 'fee' : 'principal';
+  const initialLoanKind: LoanPayKind =
+    rawUrlLoanPart === 'interest'
+      ? 'interest'
+      : rawUrlLoanPart === 'fee'
+        ? 'fee'
+        : rawUrlLoanPart === 'principal'
+          ? 'prepay'
+          : 'installment';
   const [contractLoanId, setContractLoanId] = useState<string | null>(urlLoanId || null);
-  const [contractLoanPart, setContractLoanPart] = useState<ContractLoanPaymentPart>(initialLoanPart);
+  const [contractLoanKind, setContractLoanKind] = useState<LoanPayKind>(initialLoanKind);
   const [contractLoanSource, setContractLoanSource] =
     useState<ContractLoanPaymentSource>('wallet');
   const appliedLoanPartKeyRef = useRef<string | null>(null);
+  const loanRecordedRef = useRef<{ key: string; parts: Set<ContractLoanPaymentPart> }>({
+    key: '',
+    parts: new Set(),
+  });
   const appliedLoanWalletRef = useRef<string | null>(null);
   const appliedLoanSourceRef = useRef<string | null>(null);
 
@@ -1805,10 +1819,21 @@ export function EntryPage(): JSX.Element {
     !isDepositMode &&
     activeTab === 'expense' &&
     entryType === 'expense';
-  const loansQuery = useLoans({ enabled: supportsContractLoan });
+  const loansQuery = useLoans({
+    enabled: supportsContractLoan || (isTransferMode && !isEdit && !isPlannedConfirm),
+  });
   const activeLoans = useMemo(
     () => (loansQuery.data?.loans ?? []).filter((l) => !l.archivedAt),
     [loansQuery.data?.loans],
+  );
+  const transferPickerLoans = useMemo(
+    () =>
+      activeLoans.map((l) => ({
+        id: l.id,
+        name: l.name,
+        principalLeft: l.state.principalLeft,
+      })),
+    [activeLoans],
   );
   const selectedContractLoan = useMemo(
     () =>
@@ -1856,17 +1881,23 @@ export function EntryPage(): JSX.Element {
 
   useEffect(() => {
     if (!isContractLoanActive || !selectedContractLoan || !loanPartDefaultsQuery.data) return;
-    const key = `${selectedContractLoan.id}:${contractLoanPart}`;
+    const key = `${selectedContractLoan.id}:${contractLoanKind}`;
     if (appliedLoanPartKeyRef.current === key) return;
     appliedLoanPartKeyRef.current = key;
-    const partDef = loanPartDefaultsQuery.data[contractLoanPart];
+    const defaultPart: ContractLoanPaymentPart =
+      contractLoanKind === 'interest'
+        ? 'interest'
+        : contractLoanKind === 'fee'
+          ? 'fee'
+          : 'principal';
+    const partDef = loanPartDefaultsQuery.data[defaultPart];
     if (!partDef) return;
     setCategoryId(partDef.categoryId);
     setCategoryPicked(Boolean(partDef.categoryId));
     setExcludeFromReports(partDef.excludeFromReports);
     setExcludeTouched(true);
     setTags(partDef.tags);
-  }, [isContractLoanActive, selectedContractLoan, contractLoanPart, loanPartDefaultsQuery.data]);
+  }, [isContractLoanActive, selectedContractLoan, contractLoanKind, loanPartDefaultsQuery.data]);
 
   const handleSelectContractLoan = (nextLoanId: string | null) => {
     setContractLoanId(nextLoanId);
@@ -1875,6 +1906,11 @@ export function EntryPage(): JSX.Element {
       appliedLoanPartKeyRef.current = null;
       appliedLoanWalletRef.current = null;
       appliedLoanSourceRef.current = null;
+    } else {
+      const nextLoan = activeLoans.find((l) => l.id === nextLoanId);
+      if (contractLoanKind === 'fee' && nextLoan && nextLoan.fees.length === 0) {
+        setContractLoanKind('installment');
+      }
     }
   };
   const eventsQuery = useEvents({ enabled: supportsEventTags });
@@ -2581,9 +2617,7 @@ export function EntryPage(): JSX.Element {
         return;
       }
 
-      const paymentInput: ContractLoanPaymentInput = {
-        part: contractLoanPart,
-        amount: amountToSave,
+      const basePayment = {
         date,
         source: contractLoanSource,
         ...(contractLoanSource === 'wallet'
@@ -2597,9 +2631,36 @@ export function EntryPage(): JSX.Element {
         ...(note.trim() ? { note: note.trim() } : {}),
       };
 
+      const paymentsToRecord: ContractLoanPaymentInput[] = [];
+      if (contractLoanKind === 'installment') {
+        const split = computeLoanInstallmentSplit(amountToSave, contractLoanInterestEstimate);
+        if (split.interest > 0) {
+          paymentsToRecord.push({ ...basePayment, part: 'interest', amount: split.interest });
+        }
+        if (split.principal > 0) {
+          paymentsToRecord.push({ ...basePayment, part: 'principal', amount: split.principal });
+        }
+      } else {
+        const part: ContractLoanPaymentPart =
+          contractLoanKind === 'prepay' ? 'principal' : contractLoanKind;
+        paymentsToRecord.push({ ...basePayment, part, amount: amountToSave });
+      }
+
+      if (paymentsToRecord.length === 0) return;
+
+      // An instalment is two payments: if the second fails, a retry of the same payment skips the part already recorded.
+      const attemptKey = `${selectedContractLoan?.id ?? ''}:${contractLoanKind}:${amountToSave}:${date}`;
+      if (loanRecordedRef.current.key !== attemptKey) {
+        loanRecordedRef.current = { key: attemptKey, parts: new Set() };
+      }
       savingRef.current = true;
       try {
-        await recordLoanPayment.mutateAsync(paymentInput);
+        for (const paymentInput of paymentsToRecord) {
+          if (loanRecordedRef.current.parts.has(paymentInput.part)) continue;
+          await recordLoanPayment.mutateAsync(paymentInput);
+          loanRecordedRef.current.parts.add(paymentInput.part);
+        }
+        loanRecordedRef.current = { key: '', parts: new Set() };
         if (contractLoanSource === 'wallet' && selectedWallet) {
           writeLastWallet(selectedWallet.id);
         }
@@ -3435,6 +3496,66 @@ export function EntryPage(): JSX.Element {
       fold.finish('amount');
       setKeypadOpen(false);
     }
+  };
+
+  const isTransferNew = isTransferMode && !isEdit && !isPlannedConfirm;
+  const isTransferToPicker =
+    isTransferNew &&
+    ((entryType === 'expense' && walletSheetTarget === 'other') ||
+      (entryType === 'income' && walletSheetTarget === 'single'));
+  const isTransferFromPicker =
+    isTransferNew &&
+    ((entryType === 'expense' && walletSheetTarget === 'single') ||
+      (entryType === 'income' && walletSheetTarget === 'other'));
+
+  const handlePickLoanFromTransfer = (loanId: string) => {
+    setWalletSheetTarget(null);
+    const payingWalletId = fromWallet?.id ?? selectedWallet?.id ?? null;
+    if (payingWalletId) {
+      setWalletId(payingWalletId);
+    }
+    appliedLoanWalletRef.current = loanId;
+    appliedLoanSourceRef.current = loanId;
+    appliedLoanPartKeyRef.current = null;
+    setActiveTab('expense');
+    setEntryType('expense');
+    setIsTransferMode(false);
+    setIsTradeMode(false);
+    setActiveTransferField('primary');
+    setCategoryId(null);
+    setCategoryPicked(false);
+    setCategoryFromNote(false);
+    setServerOversellError(null);
+    setValidationError(null);
+    clearCategoryError();
+    if (!excludeTouched) {
+      setExcludeFromReports(false);
+    }
+    if (!isEdit) {
+      const params = new URLSearchParams(searchParams);
+      params.set('type', 'expense');
+      setSearchParams(params, { replace: true });
+    }
+    setContractLoanId(loanId);
+    setContractLoanKind('installment');
+    setContractLoanSource('wallet');
+  };
+
+  const handleNewLoanFromTransfer = () => {
+    setWalletSheetTarget(null);
+    const params = new URLSearchParams();
+    params.set('disburse', '1');
+    if (activeCurrency === 'VND' && activeMinor !== null && activeMinor > 0) {
+      params.set('amount', String(activeMinor));
+    }
+    if (entryDate) {
+      params.set('date', entryDate);
+    }
+    const receiveWallet = toWallet ?? selectedWallet;
+    if (receiveWallet?.id) {
+      params.set('wallet', receiveWallet.id);
+    }
+    navigate(`/loans/new?${params.toString()}`);
   };
 
   const isDirectEditLoading =
@@ -4363,11 +4484,12 @@ export function EntryPage(): JSX.Element {
               <EntryLoanRow
                 loans={activeLoans}
                 selectedLoan={selectedContractLoan}
-                part={contractLoanPart}
+                kind={contractLoanKind}
                 source={contractLoanSource}
+                amount={activeMinor ?? 0}
                 interestEstimate={contractLoanInterestEstimate}
                 onSelectLoan={handleSelectContractLoan}
-                onPartChange={setContractLoanPart}
+                onKindChange={setContractLoanKind}
                 onSourceChange={setContractLoanSource}
               />
             )}
@@ -5121,6 +5243,9 @@ export function EntryPage(): JSX.Element {
           (walletSheetTarget === 'other' ? otherWallet?.id : selectedWallet?.id) ?? null
         }
         onPick={handleWalletPick}
+        loans={isTransferToPicker ? transferPickerLoans : undefined}
+        onPickLoan={isTransferToPicker ? handlePickLoanFromTransfer : undefined}
+        onNewLoan={isTransferFromPicker ? handleNewLoanFromTransfer : undefined}
       />
       {canUseFx && selectedWallet && (
         <CurrencyRateSheet

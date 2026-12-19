@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import type { WalletDetailView } from '@cc/core';
+import { formatMoney, type WalletDetailView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -16,6 +16,11 @@ export interface WalletPickerSheetProps {
   onPick(walletId: string): void;
   /** Sheet title; defaults to "Chọn ví". */
   title?: string;
+  /** Contract loans shown in their own "Khoản vay" section under the wallets. */
+  loans?: Array<{ id: string; name: string; principalLeft: number }>;
+  onPickLoan?(loanId: string): void;
+  /** Shows a "Khoản vay mới…" row at the end of the loans section. */
+  onNewLoan?(): void;
 }
 
 /** Bottom sheet listing wallets (icon, name, currency, balance, check on the selected one). */
@@ -26,8 +31,13 @@ export function WalletPickerSheet({
   selectedId,
   onPick,
   title,
+  loans,
+  onPickLoan,
+  onNewLoan,
 }: WalletPickerSheetProps): JSX.Element {
   const t = useT();
+  const hasLoansSection = Boolean((loans && loans.length > 0) || onNewLoan);
+
   return (
     <Sheet open={open} onClose={onClose} title={title ?? t('personalEntry.pickWallet')}>
       <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
@@ -60,6 +70,60 @@ export function WalletPickerSheet({
           );
         })}
       </div>
+
+      {hasLoansSection && (
+        <div className="mt-4">
+          <p className="m-0 mb-1 px-2 text-xs font-semibold text-muted-foreground">
+            {t('loans.pickerSection')}
+          </p>
+          <div data-testid="wallet-picker-loans" className="flex flex-col divide-y divide-border">
+            {loans?.map((loan) => (
+              <button
+                key={loan.id}
+                type="button"
+                data-testid={`loan-option-${loan.id}`}
+                onClick={() => onPickLoan?.(loan.id)}
+                className="min-h-12 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl bg-transparent hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    aria-hidden="true"
+                    className="grid place-items-center shrink-0 size-9 rounded-xl bg-secondary text-secondary-foreground"
+                  >
+                    <Icon name="house" size={18} />
+                  </div>
+                  <span className="text-base font-medium text-foreground truncate">
+                    {loan.name}
+                  </span>
+                </div>
+                <span className="text-sm text-muted-foreground tabular-nums shrink-0">
+                  {formatMoney(loan.principalLeft, 'VND')}
+                </span>
+              </button>
+            ))}
+            {onNewLoan && (
+              <button
+                type="button"
+                data-testid="loan-option-new"
+                onClick={onNewLoan}
+                className="min-h-12 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl bg-transparent hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    aria-hidden="true"
+                    className="grid place-items-center shrink-0 size-9 rounded-xl bg-muted text-primary"
+                  >
+                    <Icon name="plus" size={18} />
+                  </div>
+                  <span className="text-base font-medium text-primary truncate">
+                    {t('loans.pickerNew')}
+                  </span>
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </Sheet>
   );
 }

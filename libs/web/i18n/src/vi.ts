@@ -3142,15 +3142,19 @@ export const vi: Record<MessageKey, string> = {
   'loans.recordPayment': 'Ghi khoản trả', // REVIEW
 
   'loans.entrySection': 'Khoản vay ngân hàng', // REVIEW
-  'loans.entryPartPrincipal': 'Trả gốc', // REVIEW
   'loans.entryPartInterest': 'Trả lãi', // REVIEW
   'loans.entryPartFee': 'Phí trả trước', // REVIEW
   'loans.entryHintInterest':
     'Tham khảo: lãi kỳ này app ước tính khoảng {amount}. Nhập số trên thông báo ngân hàng.', // REVIEW
-  'loans.entryHintPrincipal':
-    'Gốc còn lại sẽ giảm ngay sau khi lưu; lãi từ hôm nay tính trên số gốc mới.', // REVIEW
   'loans.entrySavedSnack': 'Đã ghi khoản trả', // REVIEW
   'loans.entryClearLoan': 'Bỏ chọn khoản vay', // REVIEW
+  'loans.pickerSection': 'Khoản vay', // REVIEW
+  'loans.pickerNew': 'Khoản vay mới…', // REVIEW
+  'loans.kindLabel': 'Loại', // REVIEW
+  'loans.kindInstallment': 'Trả góp kỳ này', // REVIEW
+  'loans.kindPrepay': 'Trả trước gốc', // REVIEW
+  'loans.remainingAfter': 'Còn nợ sau lần này: {amount}', // REVIEW
+  'loans.installmentSplit': 'Lãi {interest} · gốc {principal}', // REVIEW
 
   'loans.planRowDetail': 'lãi {interest} · gốc {principal}', // REVIEW
 
@@ -3255,7 +3259,6 @@ export const vi: Record<MessageKey, string> = {
   'loans.fundVerdictOk': 'Đủ, dư {amount}', // REVIEW
   'loans.fundVerdictExact': 'Vừa đủ mục tiêu', // REVIEW
   'loans.fundVerdictShort': 'Còn thiếu {amount}', // REVIEW
-  'loans.entryPartLabel': 'Phần trả', // REVIEW
   'loans.formSaveReasonName': 'Nhập tên khoản vay để lưu.', // REVIEW
   'loans.formSaveReasonPrincipal': 'Nhập số tiền vay lớn hơn 0.', // REVIEW
   'loans.formSaveReasonEndDate': 'Chọn ngày hết hạn sau ngày giải ngân.', // REVIEW

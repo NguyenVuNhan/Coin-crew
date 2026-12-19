@@ -1,8 +1,7 @@
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import {
   formatMoney,
   type ContractLoanBase,
-  type ContractLoanPaymentPart,
   type ContractLoanPaymentSource,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -11,49 +10,90 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
-import { SegmentedRadioGroup } from './SegmentedRadioGroup';
+
+export type LoanPayKind = 'installment' | 'prepay' | 'interest' | 'fee';
+
+/** Splits an installment payment into interest (up to estimate) and principal (the rest). */
+export function computeLoanInstallmentSplit(
+  amount: number,
+  interestEstimate: number | null,
+): { interest: number; principal: number } {
+  const safeAmount = Math.max(0, amount);
+  const interest = Math.min(safeAmount, Math.max(0, interestEstimate ?? 0));
+  const principal = Math.max(0, safeAmount - interest);
+  return { interest, principal };
+}
 
 export interface EntryLoanRowProps {
   loans: ContractLoanBase[];
   selectedLoan: ContractLoanBase | null;
-  part: ContractLoanPaymentPart;
+  kind: LoanPayKind;
   source: ContractLoanPaymentSource;
+  /** Current payment amount in minor units (VND) for split and remaining-balance preview. */
+  amount?: number;
   interestEstimate: number | null;
   onSelectLoan(loanId: string | null): void;
-  onPartChange(part: ContractLoanPaymentPart): void;
+  onKindChange(kind: LoanPayKind): void;
   onSourceChange(source: ContractLoanPaymentSource): void;
   testId?: string;
 }
 
 /**
  * Bank loan payment row shown in the expense entry form when the user has
- * active contract loans. Lets the user pick a loan, choose Trả gốc / Trả lãi,
- * see the interest reference hint (never prefilling the amount), and mark
- * payments made by someone else ("Người khác trả").
+ * active contract loans. Lets the user pick a loan, choose Loại (installment /
+ * prepay / interest / fee), see the installment split and remaining balance,
+ * and mark payments made by someone else ("Người khác trả").
  */
 export function EntryLoanRow({
   loans,
   selectedLoan,
-  part,
+  kind,
   source,
+  amount = 0,
   interestEstimate,
   onSelectLoan,
-  onPartChange,
+  onKindChange,
   onSourceChange,
   testId = 'entry-loan-row',
 }: EntryLoanRowProps): JSX.Element | null {
   const t = useT();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const kindButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   if (loans.length === 0) return null;
 
-  const partOptions: Array<{ value: ContractLoanPaymentPart; label: string }> = [
-    { value: 'principal', label: t('loans.entryPartPrincipal') },
+  const kindOptions: Array<{ value: LoanPayKind; label: string }> = [
+    { value: 'installment', label: t('loans.kindInstallment') },
+    { value: 'prepay', label: t('loans.kindPrepay') },
     { value: 'interest', label: t('loans.entryPartInterest') },
     ...(selectedLoan && selectedLoan.fees.length > 0
       ? [{ value: 'fee' as const, label: t('loans.entryPartFee') }]
       : []),
   ];
+
+  const activeKindIdx = Math.max(
+    0,
+    kindOptions.findIndex((o) => o.value === kind),
+  );
+
+  const handleKindKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % kindOptions.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + kindOptions.length) % kindOptions.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = kindOptions.length - 1;
+    }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextOpt = kindOptions[nextIdx];
+    if (!nextOpt) return;
+    onKindChange(nextOpt.value);
+    kindButtonRefs.current[nextIdx]?.focus();
+  };
 
   const handleOpenPicker = () => {
     if (loans.length === 1 && !selectedLoan) {
@@ -123,12 +163,20 @@ export function EntryLoanRow({
     );
   }
 
-  const hintText =
-    part === 'interest' && interestEstimate !== null
+  const safeAmount = Math.max(0, amount);
+  const installmentSplit = computeLoanInstallmentSplit(safeAmount, interestEstimate);
+  const principalPart =
+    kind === 'prepay'
+      ? safeAmount
+      : kind === 'installment'
+        ? installmentSplit.principal
+        : 0;
+  const remainingAfter = Math.max(0, selectedLoan.state.principalLeft - principalPart);
+
+  const interestHint =
+    kind === 'interest' && interestEstimate !== null
       ? t('loans.entryHintInterest', { amount: formatMoney(interestEstimate, 'VND') })
-      : part === 'principal'
-        ? t('loans.entryHintPrincipal')
-        : null;
+      : null;
 
   return (
     <>
@@ -182,22 +230,67 @@ export function EntryLoanRow({
         </div>
 
         <div className="px-4 py-3 flex flex-col gap-2">
-          <SegmentedRadioGroup
-            options={partOptions}
-            value={part}
-            onChange={onPartChange}
-            ariaLabel={t('loans.entryPartLabel')}
-            testId="entry-loan-part"
-            optionClassName="px-3 text-sm"
-          />
-          {hintText && (
+          <span id="entry-loan-kind-label" className="text-xs font-medium text-muted-foreground">
+            {t('loans.kindLabel')}
+          </span>
+          <div
+            role="radiogroup"
+            aria-labelledby="entry-loan-kind-label"
+            data-testid="entry-loan-kind"
+            className="flex flex-wrap gap-2"
+          >
+            {kindOptions.map((opt, idx) => {
+              const active = opt.value === kind;
+              return (
+                <button
+                  key={opt.value}
+                  ref={(el) => {
+                    kindButtonRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  tabIndex={idx === activeKindIdx ? 0 : -1}
+                  data-testid={`entry-loan-kind-${opt.value}`}
+                  onClick={() => onKindChange(opt.value)}
+                  onKeyDown={(e) => handleKindKeyDown(e, idx)}
+                  className={cn(
+                    'min-h-11 rounded-full px-3.5 text-sm font-semibold transition-colors motion-reduce:transition-none border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    active
+                      ? 'bg-secondary text-secondary-foreground'
+                      : 'bg-muted text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          {kind === 'installment' && (
+            <p
+              data-testid="entry-loan-split"
+              className="m-0 text-xs text-muted-foreground tabular-nums"
+            >
+              {t('loans.installmentSplit', {
+                interest: formatMoney(installmentSplit.interest, 'VND'),
+                principal: formatMoney(installmentSplit.principal, 'VND'),
+              })}
+            </p>
+          )}
+          {interestHint && (
             <p
               data-testid="entry-loan-hint"
               className="m-0 text-xs text-muted-foreground tabular-nums"
             >
-              {hintText}
+              {interestHint}
             </p>
           )}
+          <p
+            data-testid="entry-loan-remaining"
+            className="m-0 text-xs text-muted-foreground tabular-nums"
+          >
+            {t('loans.remainingAfter', { amount: formatMoney(remainingAfter, 'VND') })}
+          </p>
         </div>
 
         <div className="w-full min-h-11 flex items-center justify-between gap-3">
