@@ -40,16 +40,45 @@ export async function openCategorySheet(
   await user.click(await screen.findByTestId('entry-category-row'));
 }
 
+/** B9: opens the "Cho ai" picker (closing the keypad first when it hides the lists). */
+export async function openChoAi(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  let row = screen.queryByTestId('entry-cho-ai-row');
+  if (!row) {
+    await closeKeypad(user);
+    row = await screen.findByTestId('entry-cho-ai-row');
+  }
+  await user.click(row);
+}
+
 /**
- * Picks people the way the entry page now does it, like a group expense: open the "Chia cho" line under
- * "Chia với ai?" / "Với ai?", add each name in the people sheet, then close it.
+ * B9: opens the people sheet. Once someone is picked, the "Chia cho" line under Cho ai opens it; before that,
+ * it opens through Cho ai → "Người khác".
+ */
+export async function openPeopleSheet(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const section = screen.queryByTestId('entry-people');
+  if (section) {
+    await user.click(within(section).getAllByRole('button')[0]!);
+    return;
+  }
+  await openChoAi(user);
+  await user.click(await screen.findByTestId('choai-other-person'));
+}
+
+/** B9: picks one of my groups through Cho ai. */
+export async function pickGroup(user: ReturnType<typeof userEvent.setup>, tripId: string): Promise<void> {
+  await openChoAi(user);
+  await user.click(await screen.findByTestId(`choai-group-${tripId}`));
+}
+
+/**
+ * Picks people the way the entry page now does it: open the people sheet (through Cho ai the first time),
+ * add each name, then close it.
  */
 export async function pickPeople(
   user: ReturnType<typeof userEvent.setup>,
   names: readonly string[],
 ): Promise<void> {
-  const section = await screen.findByTestId('entry-people');
-  await user.click(within(section).getAllByRole('button')[0]!);
+  await openPeopleSheet(user);
   for (const name of names) {
     await user.click(await screen.findByRole('button', { name: new RegExp(`^(Thêm|Add) ${name}$`) }));
   }

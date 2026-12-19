@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { mockMedia } from '../../test/media';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderAt, mockApi } from '../../test/render';
@@ -13,6 +14,11 @@ const editRoute = { route: '/t/t-1/expenses/e-5/edit', path: '/t/:tripId/expense
 beforeEach(() => {
   window.localStorage.clear();
   hideUndo();
+});
+
+/** The group form shows its typed Amount field on a PC; phones get the keypad (tests in group-b9-keypad). */
+beforeEach(() => {
+  mockMedia({ mouse: true });
 });
 
 afterEach(() => {

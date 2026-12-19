@@ -166,7 +166,8 @@ describe('Home main screen (Khoản chi nhanh)', () => {
 
     const addLinks = await screen.findAllByTestId('nav-add');
     expect(addLinks.length).toBeGreaterThan(0);
-    expect(addLinks[0]).toHaveAttribute('href', '/t/t-led/expenses/new');
+    // B9: with the Book off, + on home goes to /add (the last place used, or a picker).
+    expect(addLinks[0]).toHaveAttribute('href', '/add');
   });
 
   it('from lg it sets a local selection and shows DetailsPanel in the right column', async () => {

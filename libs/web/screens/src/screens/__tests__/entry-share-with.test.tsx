@@ -349,22 +349,23 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     expect(linkPuts).toHaveLength(2);
   });
 
-  it('(e) picking a USD wallet hides entry-people', async () => {
+  it('(e) picking a USD wallet hides Cho ai', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());
 
     renderNewEntry();
     await finishAmount(user, '50000');
     await clickCategoryTile(user, 'category-tile-cat-food');
-    expect(await screen.findByTestId('entry-people')).toBeInTheDocument();
+    expect(await screen.findByTestId('entry-cho-ai')).toBeInTheDocument();
 
     await openDetails(user);
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-usd'));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('entry-people')).toBeNull();
+      expect(screen.queryByTestId('entry-cho-ai')).toBeNull();
     });
+    expect(screen.queryByTestId('entry-people')).toBeNull();
   });
 
   it('(f) GET /api/me/ledger 500 hides entry-people and plain save still works', async () => {
@@ -697,7 +698,9 @@ describe('EntryPage — Chi with Chia với ai? and category guess', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Xong' }));
 
-    expect(screen.getByTestId('entry-people')).toHaveTextContent('Chưa chọn ai');
+    // B9: with nobody left, the "Chia cho" line goes away and Cho ai reads "Chỉ mình tôi".
+    expect(screen.queryByTestId('entry-people')).not.toBeInTheDocument();
+    expect(screen.getByTestId('entry-cho-ai-row')).toHaveTextContent('Chỉ mình tôi');
     expect(screen.queryByRole('alert')).toBeNull();
 
     await user.click(screen.getByTestId('entry-save-btn'));

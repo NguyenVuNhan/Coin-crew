@@ -130,6 +130,13 @@ import { useEntryFx } from './entry/useEntryFx';
 import { useNoteSuggestions } from './entry/useNoteSuggestions';
 import { NoteCombobox } from '../components/entry/NoteCombobox';
 import {
+  ChoAiPicker,
+  type ChoAiDestination,
+  type ChoAiGroupOption,
+  type ChoAiPersonOption,
+} from '../components/entry/ChoAiPicker';
+import { addCarryState, readAddCarry, type AddCarry } from './entry/addCarry';
+import {
   ENTRY_DRAFT_DEBOUNCE_MS,
   clearEntryDraft,
   readEntryDraft,
@@ -340,12 +347,21 @@ export function EntryPage(): JSX.Element {
   /** Set by "Lưu & thêm": after this save, open a fresh entry form instead of only going back. */
   const addAnotherRef = useRef(false);
   const [splitSheetOpen, setSplitSheetOpen] = useState(false);
+  const [choAiOpen, setChoAiOpen] = useState(false);
+  // Mount the Cho ai sheet only once it has been opened (it then stays mounted for its close animation):
+  // a closed sheet mounted from the start held up leaving the page after "Lưu & thêm".
+  const [choAiMounted, setChoAiMounted] = useState(false);
   const [splitActivated, setSplitActivated] = useState(false);
   const handleSplitSheetOpenChange = useCallback((open: boolean) => {
     setSplitSheetOpen(open);
     if (open) setSplitActivated(true);
   }, []);
-  const needDirectLedger = isDirectEdit || splitSheetOpen || splitActivated;
+  const handleOpenChoAi = useCallback(() => {
+    setChoAiMounted(true);
+    setChoAiOpen(true);
+    setSplitActivated(true);
+  }, []);
+  const needDirectLedger = isDirectEdit || splitSheetOpen || choAiOpen || splitActivated;
   // The ledger id is one cached read and decides whether the Split row shows; its view (and 20s poll) waits for Split.
   const { ledger, isLoading: ledgerLoading } = useLedger();
   const {
@@ -527,6 +543,16 @@ export function EntryPage(): JSX.Element {
     isEdit ? null : searchParams.get('type'),
     isEdit ? null : searchParams.get('tile'),
   );
+  const [initialCarry] = useState<AddCarry | null>(() =>
+    !isEdit &&
+    !isPlannedConfirm &&
+    !isRuleEdit &&
+    !initial.transfer &&
+    !initial.trade &&
+    initial.type === 'expense'
+      ? readAddCarry(location.state)
+      : null,
+  );
   const [activeTab, setActiveTab] = useState<TabValue>(initial.tab);
   const [entryType, setEntryType] = useState<FormEntryType>(initial.type);
   const [iAmPartOfThis, setIAmPartOfThis] = useState<boolean>(true);
@@ -548,9 +574,14 @@ export function EntryPage(): JSX.Element {
   const [primaryExpr, setPrimaryExpr] = useState('');
   const [secondaryExpr, setSecondaryExpr] = useState('');
   const [activeTransferField, setActiveTransferField] = useState<'primary' | 'secondary'>('primary');
-  const [dateTime, setDateTime] = useState(() =>
-    isHoldableNewEntry ? (getHeldDateTime() ?? nowDatetimeLocal()) : nowDatetimeLocal(),
-  );
+  const [dateTime, setDateTime] = useState(() => {
+    const now = nowDatetimeLocal();
+    if (initialCarry?.date && /^\d{4}-\d{2}-\d{2}$/.test(initialCarry.date)) {
+      const timePart = now.split('T')[1] ?? '00:00';
+      return `${initialCarry.date}T${timePart}`;
+    }
+    return isHoldableNewEntry ? (getHeldDateTime() ?? now) : now;
+  });
   const dateHeld = isHoldableNewEntry && getHeldDateTime() !== null && !isTodayLocal(dateTime, todayLocal());
   const [repeatValue, setRepeatValue] = useState<RepeatValue | null>(() => {
     if (!isRepeatPreset) return null;
@@ -560,7 +591,7 @@ export function EntryPage(): JSX.Element {
       askMe: initial.trade && initial.type === 'expense',
     };
   });
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => initialCarry?.note ?? '');
   const [tags, setTags] = useState<string[]>([]);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const tagsQuery = useTags({ enabled: isDirectEdit || tags.length > 0 });
@@ -954,6 +985,21 @@ export function EntryPage(): JSX.Element {
     if (isEdit || isPlannedConfirm) return allWallets.find((w) => w.id === walletId);
     return activeWallets.find((w) => w.id === walletId) ?? activeWallets[0];
   }, [isEdit, isPlannedConfirm, allWallets, activeWallets, walletId]);
+
+  const carryAmountAppliedRef = useRef(false);
+  useEffect(() => {
+    if (carryAmountAppliedRef.current) return;
+    if (!initialCarry || !walletDefaultsApplied || !selectedWallet) return;
+    carryAmountAppliedRef.current = true;
+    if (
+      initialCarry.currency === null &&
+      selectedWallet.currency === 'VND' &&
+      initialCarry.amountText.trim().length > 0 &&
+      primaryExpr.trim().length === 0
+    ) {
+      setPrimaryExpr(initialCarry.amountText);
+    }
+  }, [initialCarry, walletDefaultsApplied, selectedWallet, primaryExpr]);
   const otherWallet = useMemo(
     () =>
       isEdit || isPlannedConfirm
@@ -1216,7 +1262,7 @@ export function EntryPage(): JSX.Element {
   const [pickedGroupId, setPickedGroupId] = useState<string | null>(null);
   const canPickGroup = canShare && !isEdit && !isPlannedConfirm && entryType === 'expense';
   const myGroupsQuery = useMyGroups({
-    enabled: canPickGroup && (splitSheetOpen || splitActivated || pickedGroupId !== null),
+    enabled: canPickGroup && (choAiOpen || splitSheetOpen || splitActivated || pickedGroupId !== null),
   });
   const myGroups = useMemo(
     () => (myGroupsQuery.data?.items ?? []).filter((g) => !g.archived && g.preset !== 'direct'),
@@ -1290,9 +1336,11 @@ export function EntryPage(): JSX.Element {
     });
   }, [canPickGroup, myGroups, pickedGroupView, queryClient]);
 
+  const handedOverGroupRef = useRef<string | null>(null);
   const groupQuickSplitReset = groupQuickSplit.reset;
   const handleSelectGroup = useCallback(
     (groupId: string | null) => {
+      handedOverGroupRef.current = null;
       setPickedGroupId(groupId);
       setGroupMembersInitKey(null);
       setGroupChosenIds(new Set());
@@ -1304,6 +1352,24 @@ export function EntryPage(): JSX.Element {
     },
     [quickSplit.setChosen, groupQuickSplitReset],
   );
+
+  // Hand over to the per-group expense form when the picked trip group uses multi-currency.
+  useEffect(() => {
+    if (!pickedGroupId || !pickedGroupView) return;
+    if (pickedGroupView.trip.id !== pickedGroupId) return;
+    if (pickedGroupView.trip.preset !== 'trip' || !pickedGroupView.trip.multiCurrency) return;
+    if (handedOverGroupRef.current === pickedGroupId) return;
+    handedOverGroupRef.current = pickedGroupId;
+    navigate(`/t/${encodeURIComponent(pickedGroupId)}/expenses/new`, {
+      replace: true,
+      state: addCarryState({
+        amountText: primaryExpr,
+        currency: primaryCurrency === 'VND' ? null : primaryCurrency,
+        note,
+        date: dateTime.split('T')[0] || null,
+      }),
+    });
+  }, [pickedGroupId, pickedGroupView, navigate, primaryExpr, primaryCurrency, note, dateTime]);
 
   const handleToggleGroupMember = useCallback((memberId: string) => {
     setGroupChosenIds((prev) => {
@@ -1456,6 +1522,93 @@ export function EntryPage(): JSX.Element {
     }
     return map;
   }, [quickSplit.people, ledger?.ownerPid, t]);
+
+  const choAiValue = useMemo<ChoAiDestination>(() => {
+    if (activeGroup) {
+      return { kind: 'group', tripId: activeGroup.id };
+    }
+    if (quickSplit.chosen.size === 1) {
+      const onlyId = [...quickSplit.chosen][0]!;
+      return {
+        kind: 'person',
+        key: onlyId,
+        name: quickSplitNames.get(onlyId) ?? onlyId,
+      };
+    }
+    return { kind: 'me' };
+  }, [activeGroup, quickSplit.chosen, quickSplitNames]);
+
+  const choAiGroups = useMemo<ChoAiGroupOption[]>(() => {
+    if (!canPickGroup) return [];
+    const memberCountById = new Map(groupOptions.map((g) => [g.id, g.memberCount ?? 0]));
+    return myGroups.map((g) => {
+      const cachedView =
+        pickedGroupView && pickedGroupView.trip.id === g.id
+          ? pickedGroupView
+          : queryClient.getQueryData<TripView>(['trip', g.id]);
+      return {
+        tripId: g.id,
+        name: g.name,
+        kindLabel: g.preset === 'sport' ? t('create.presetSport') : t('create.presetTrip'),
+        peopleCount: memberCountById.get(g.id) ?? 0,
+        multiCurrency: Boolean(cachedView?.trip.multiCurrency),
+      };
+    });
+  }, [canPickGroup, myGroups, groupOptions, pickedGroupView, queryClient, t]);
+
+  const choAiPeople = useMemo<ChoAiPersonOption[]>(() => {
+    const meId = ledger?.ownerPid ?? null;
+    const rank = new Map(quickSplit.chipIds.map((pid, i) => [pid, i]));
+    const order = (pid: string) => rank.get(pid) ?? Number.MAX_SAFE_INTEGER;
+    return quickSplit.people
+      .filter((p) => p.id !== meId)
+      .sort((a, b) => order(a.id) - order(b.id))
+      .slice(0, 6)
+      .map((p) => ({ key: p.id, name: p.name, avatarUrl: p.avatarUrl }));
+  }, [quickSplit.people, quickSplit.chipIds, ledger?.ownerPid]);
+
+  const handlePickChoAi = useCallback(
+    (next: ChoAiDestination) => {
+      if (next.kind === 'me') {
+        handleSelectGroup(null);
+        quickSplit.setChosen(new Set());
+        return;
+      }
+      if (next.kind === 'group') {
+        setSplitActivated(true);
+        handleSelectGroup(next.tripId);
+        return;
+      }
+      setSplitActivated(true);
+      handleSelectGroup(null);
+      quickSplit.setChosen(new Set([next.key]));
+    },
+    [handleSelectGroup, quickSplit.setChosen],
+  );
+
+  // The people sheet opened from Cho ai → "Người khác" and closed with nobody picked: its "Chia cho" row goes away,
+  // so give focus back to the Cho ai row instead of losing it.
+  const choAiRowRef = useRef<HTMLButtonElement>(null);
+  const wasSplitSheetOpen = useRef(false);
+  useEffect(() => {
+    if (wasSplitSheetOpen.current && !splitSheetOpen && activeGroup === null && quickSplit.chosen.size === 0) {
+      choAiRowRef.current?.focus();
+    }
+    wasSplitSheetOpen.current = splitSheetOpen;
+  }, [splitSheetOpen, activeGroup, quickSplit.chosen.size]);
+
+  const choAiRowLabel =
+    entryType === 'income'
+      ? t('entry.fromWho')
+      : activeGroup
+        ? t('entry.groupRow')
+        : t('entry.choAi');
+
+  const choAiRowValue = activeGroup
+    ? activeGroup.name
+    : quickSplit.chosen.size > 0
+      ? [...quickSplit.chosen].map((pid) => quickSplitNames.get(pid) ?? pid).join(', ')
+      : t('choAi.me');
 
   // "Paid by": you, or one of the people / group members in the split (Expense only).
   const activeSplitState = activeGroup ? groupQuickSplit : quickSplit;
@@ -4752,84 +4905,128 @@ export function EntryPage(): JSX.Element {
               canShare &&
               (showFormLists ||
                 splitSheetOpen ||
+                choAiOpen ||
                 quickSplit.chosen.size > 0 ||
                 activeGroup !== null) && (
-                <section data-testid="entry-cho-ai" className="flex flex-col gap-1">
-                  <SplitWithPeople
-                    split={quickSplit}
-                    label={
-                      entryType === 'income' ? t('entry.fromWho') : t('entry.choAi')
-                    }
-                    me={ledger?.ownerPid ?? null}
-                    kind={quickSplitKind}
-                    names={quickSplitNames}
-                    partOfThis={
-                      entryType === 'expense'
-                        ? {
-                            checked: iAmPartOfThis || someoneElsePaid,
-                            disabled: someoneElsePaid,
-                            hint: someoneElsePaid
-                              ? t('entry.partOfThisHintPaidBy', { name: payerDisplayName ?? '' })
-                              : undefined,
-                            onChange: (next) => {
-                              setIAmPartOfThis(next);
-                              if (next) {
-                                // The category row now reads "Chọn danh mục"; don't stack its sheet on the people sheet.
-                                setCategoryId(null);
-                                setCategoryPicked(false);
-                              }
-                            },
+                <section data-testid="entry-cho-ai" className="flex flex-col gap-2">
+                  <div
+                    data-testid="entry-cho-ai-list"
+                    className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      ref={choAiRowRef}
+                      data-testid="entry-cho-ai-row"
+                      onClick={handleOpenChoAi}
+                      className="min-h-11 px-4 w-full flex items-center gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="text-sm font-medium text-muted-foreground flex-1">
+                        {choAiRowLabel}
+                      </span>
+                      <span className="text-base font-semibold text-foreground truncate max-w-[60%]">
+                        {choAiRowValue}
+                      </span>
+                      <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                    </button>
+
+                    {(activeGroup !== null || quickSplit.chosen.size > 0 || splitSheetOpen) && (
+                      <div className="px-4 py-3 flex flex-col gap-2">
+                        <SplitWithPeople
+                          split={quickSplit}
+                          label={
+                            entryType === 'income' ? t('entry.fromWho') : t('entry.choAi')
                           }
-                        : undefined
-                    }
-                    groupSplit={
-                      canPickGroup && groupOptions.length > 0
-                        ? {
-                            groups: groupOptions,
-                            selectedGroup: activeGroup
-                              ? (groupOptions.find((g) => g.id === activeGroup.id) ?? {
-                                  id: activeGroup.id,
-                                  name: activeGroup.name,
-                                })
-                              : null,
-                            onSelectGroup: handleSelectGroup,
-                            members: groupOtherMembers,
-                            allPeople: groupActivePeople,
-                            myParticipantId: myGroupParticipantId,
-                            chosenMemberIds: groupChosenIds,
-                            onToggleMember: handleToggleGroupMember,
-                            onSelectAll: handleSelectAllGroupMembers,
-                            onClearAll: handleClearAllGroupMembers,
-                            isLoading:
-                              Boolean(activeGroup) &&
-                              (pickedGroupViewLoading ||
-                                (!pickedGroupView && !pickedGroupViewError)),
-                            error: pickedGroupViewError,
-                            onRetry: refetchPickedGroupView,
-                            amount: primaryMinor,
-                            myShare: groupMyShare,
-                            payerName: someoneElsePaid ? payerDisplayName : null,
+                          me={ledger?.ownerPid ?? null}
+                          kind={quickSplitKind}
+                          names={quickSplitNames}
+                          hideGroupPills
+                          partOfThis={
+                            entryType === 'expense'
+                              ? {
+                                  checked: iAmPartOfThis || someoneElsePaid,
+                                  disabled: someoneElsePaid,
+                                  hint: someoneElsePaid
+                                    ? t('entry.partOfThisHintPaidBy', { name: payerDisplayName ?? '' })
+                                    : undefined,
+                                  onChange: (next) => {
+                                    setIAmPartOfThis(next);
+                                    if (next) {
+                                      // The category row now reads "Chọn danh mục"; don't stack its sheet on the people sheet.
+                                      setCategoryId(null);
+                                      setCategoryPicked(false);
+                                    }
+                                  },
+                                }
+                              : undefined
                           }
-                        : undefined
-                    }
-                    open={splitSheetOpen}
-                    onOpenChange={handleSplitSheetOpenChange}
-                    singlePerson={entryType === 'income'}
-                  />
-                  <SplitFold
-                    split={activeGroup ? groupQuickSplit : quickSplit}
-                    amount={primaryMinor}
-                    names={activeGroup ? groupQuickSplitNames : quickSplitNames}
-                    leading={
-                      payerOptions.length > 1 ? (
-                        <PayerChip
-                          options={payerOptions}
-                          payerId={someoneElsePaid ? activeSplitState.payerId : (splitMeId ?? '')}
-                          onChange={handlePickPayer}
+                          groupSplit={
+                            canPickGroup && groupOptions.length > 0
+                              ? {
+                                  groups: groupOptions,
+                                  selectedGroup: activeGroup
+                                    ? (groupOptions.find((g) => g.id === activeGroup.id) ?? {
+                                        id: activeGroup.id,
+                                        name: activeGroup.name,
+                                      })
+                                    : null,
+                                  onSelectGroup: handleSelectGroup,
+                                  members: groupOtherMembers,
+                                  allPeople: groupActivePeople,
+                                  myParticipantId: myGroupParticipantId,
+                                  chosenMemberIds: groupChosenIds,
+                                  onToggleMember: handleToggleGroupMember,
+                                  onSelectAll: handleSelectAllGroupMembers,
+                                  onClearAll: handleClearAllGroupMembers,
+                                  isLoading:
+                                    Boolean(activeGroup) &&
+                                    (pickedGroupViewLoading ||
+                                      (!pickedGroupView && !pickedGroupViewError)),
+                                  error: pickedGroupViewError,
+                                  onRetry: refetchPickedGroupView,
+                                  amount: primaryMinor,
+                                  myShare: groupMyShare,
+                                  payerName: someoneElsePaid ? payerDisplayName : null,
+                                }
+                              : undefined
+                          }
+                          open={splitSheetOpen}
+                          onOpenChange={handleSplitSheetOpenChange}
+                          singlePerson={entryType === 'income'}
                         />
-                      ) : undefined
-                    }
-                  />
+                        {(activeGroup !== null || quickSplit.chosen.size > 0) && (
+                          <SplitFold
+                            split={activeGroup ? groupQuickSplit : quickSplit}
+                            amount={primaryMinor}
+                            names={activeGroup ? groupQuickSplitNames : quickSplitNames}
+                            leading={
+                              payerOptions.length > 1 ? (
+                                <PayerChip
+                                  options={payerOptions}
+                                  payerId={someoneElsePaid ? activeSplitState.payerId : (splitMeId ?? '')}
+                                  onChange={handlePickPayer}
+                                />
+                              ) : undefined
+                            }
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {choAiMounted && <ChoAiPicker
+                    open={choAiOpen}
+                    onOpenChange={setChoAiOpen}
+                    value={choAiValue}
+                    onPick={handlePickChoAi}
+                    allowMe
+                    incomeOnly={entryType === 'income'}
+                    groups={choAiGroups}
+                    people={choAiPeople}
+                    onAddPerson={() => {
+                      setChoAiOpen(false);
+                      handleSplitSheetOpenChange(true);
+                    }}
+                  />}
                 </section>
               )}
 

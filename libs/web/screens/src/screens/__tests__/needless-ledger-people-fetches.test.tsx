@@ -6,6 +6,7 @@ import { TripRoute } from '../TripRoute';
 import { ViewOnlyTrip } from '../ViewOnlyTrip';
 import { Groups } from '../Groups';
 import { ExpenseForm } from '../ExpenseForm';
+import { mockMedia } from '../../test/media';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -75,6 +76,7 @@ describe('needless ledger and group-people fetches', () => {
   });
 
   it('non-direct ExpenseForm makes no /api/me/people/candidates call', async () => {
+    mockMedia({ mouse: true }); // the typed Amount field (phones get the keypad)
     const { calls } = mockApi({
       'GET /api/trips/t-1': tripView(),
       'GET /api/me/people/candidates': [],
@@ -87,6 +89,7 @@ describe('needless ledger and group-people fetches', () => {
   });
 
   it('direct ExpenseForm fetches /api/me/people/candidates', async () => {
+    mockMedia({ mouse: true }); // the typed Amount field (phones get the keypad)
     const base = tripView();
     const { calls } = mockApi({
       'GET /api/trips/t-1': tripView({ trip: { ...base.trip, preset: 'direct' } }),

@@ -69,6 +69,8 @@ export interface SplitWithPeopleProps {
   singlePerson?: boolean;
   /** Optional group-split section inside the people sheet (Expense, VND, new entry only). */
   groupSplit?: GroupSplitControl;
+  /** Hide the in-sheet group pills when an outer picker (e.g. ChoAiPicker) chooses the group. */
+  hideGroupPills?: boolean;
   testId?: string;
 }
 
@@ -87,6 +89,7 @@ export function SplitWithPeople({
   onOpenChange,
   singlePerson = false,
   groupSplit,
+  hideGroupPills = false,
   testId = 'entry-people',
 }: SplitWithPeopleProps): JSX.Element {
   const t = useT();
@@ -282,7 +285,7 @@ export function SplitWithPeople({
 
   const renderAboveList = (query: string) => {
     const visibleGroups =
-      groupSplit && groupSplit.groups.length > 0
+      !hideGroupPills && groupSplit && groupSplit.groups.length > 0
         ? groupSplit.groups.filter((g) => matchesWordStart(query, g.name))
         : [];
     if (!partOfThisRow && visibleGroups.length === 0) return null;

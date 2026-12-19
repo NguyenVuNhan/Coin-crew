@@ -270,3 +270,4 @@ As in stage 3, the exact specs are written here before dispatch. The boundaries:
 
 - `docs/manual-testing/one-add-flow.md`: scenarios per stage plus the 12 add-entry journeys from the feature map. Extend the local seed so each scenario can be tried.
 - Check out `feat/one-add-flow` in `C:\repo\experience\coin-crew`, build, restart the tunnel, browser-check it, and report. No PR.
+

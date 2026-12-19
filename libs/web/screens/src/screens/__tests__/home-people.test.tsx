@@ -123,7 +123,7 @@ describe('Home screen', () => {
     });
   });
 
-  it('nav-add has href "/t/t-ledger/expenses/new"', async () => {
+  it('nav-add has href "/add" (B9: Book off, last place used)', async () => {
     mockApi({
       'GET /api/me': me(),
       'GET /api/trips': [],
@@ -137,7 +137,7 @@ describe('Home screen', () => {
     renderAt(<Home />, { route: '/trips' });
 
     const addLinks = await screen.findAllByTestId('nav-add');
-    expect(addLinks[0]).toHaveAttribute('href', '/t/t-ledger/expenses/new');
+    expect(addLinks[0]).toHaveAttribute('href', '/add');
   });
 
   it('with people: [] it shows "No open debts"', async () => {

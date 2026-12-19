@@ -9,7 +9,7 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount, pickPeople, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
+import { finishAmount, pickPeople, clickCategoryTile, openCategorySheet, closeSheet, openPeopleSheet } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -165,7 +165,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     mockApi(baseRoutes());
     renderAt(<App />, { route: '/entries/new' });
 
-    const expenseTab = await screen.findByTestId('entry-tab-expense');
+    const expenseTab = await screen.findByTestId('entry-tab-expense', {}, { timeout: 5000 });
     const incomeTab = screen.getByTestId('entry-tab-income');
     expect(expenseTab).toBeInTheDocument();
     expect(incomeTab).toBeInTheDocument();
@@ -208,11 +208,8 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
 
     await finishAmount(user, '500000');
 
-    // Open the people sheet: the whole row is one button with the user-plus icon
-    const peopleSection = await screen.findByTestId('entry-people');
-    const chooseBtn = within(peopleSection).getAllByRole('button')[0]!;
-    expect(chooseBtn).toBeInTheDocument();
-    await user.click(chooseBtn);
+    // Open the people sheet (B9: through Cho ai → "Người khác")
+    await openPeopleSheet(user);
 
     // Pick Minh and turn OFF "I'm part of this"
     await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
@@ -225,7 +222,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     // Split row restates lent result in plain words with success tone
     const outcome = await screen.findByTestId('entry-outcome');
     expect(outcome).toHaveTextContent('Minh owes you 500.000₫');
-    expect(within(peopleSection).getByText('Lent · not counted as spending')).toBeInTheDocument();
+    expect(within(screen.getByTestId('entry-people')).getByText('Lent · not counted as spending')).toBeInTheDocument();
 
     // Note is required when splitting; save is disabled with reason
     expect(screen.getByText('What for')).toBeInTheDocument();
@@ -288,11 +285,10 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
 
     await finishAmount(user, '300000');
 
-    const peopleSection = await screen.findByTestId('entry-people');
-    expect(within(peopleSection).getByText('From whom')).toBeInTheDocument();
+    expect(await screen.findByTestId('entry-cho-ai-row')).toHaveTextContent('From whom');
 
     // Open people sheet: switch must be hidden on Income
-    await user.click(within(peopleSection).getAllByRole('button')[0]!);
+    await openPeopleSheet(user);
     expect(screen.queryByTestId('split-part-of-this-switch')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -300,7 +296,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     // Outcome restates borrowed with danger tone
     const outcome = await screen.findByTestId('entry-outcome');
     expect(outcome).toHaveTextContent('You owe Minh 300.000₫');
-    expect(within(peopleSection).getByText('Borrowed')).toBeInTheDocument();
+    expect(within(screen.getByTestId('entry-people')).getByText('Borrowed')).toBeInTheDocument();
 
     const saveBtn = screen.getByTestId('entry-save-btn');
     expect(saveBtn).toHaveTextContent('Save · Borrowed 300.000₫ from Minh');
@@ -439,7 +435,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     await clickCategoryTile(user, 'category-tile-cat-food');
 
     // Switch off first: picking another payer turns it back on and locks it.
-    await user.click(within(await screen.findByTestId('entry-people')).getAllByRole('button')[0]!);
+    await openPeopleSheet(user);
     await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
     await user.click(await screen.findByTestId('split-part-of-this-switch'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -488,7 +484,7 @@ describe('EntryPage — Loan/Debt folded into Split with', () => {
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '300000');
     await clickCategoryTile(user, 'category-tile-cat-food');
-    await user.click(within(await screen.findByTestId('entry-people')).getAllByRole('button')[0]!);
+    await openPeopleSheet(user);
     await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
 

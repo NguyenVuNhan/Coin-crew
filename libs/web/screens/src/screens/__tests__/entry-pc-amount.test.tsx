@@ -169,7 +169,7 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
 
     // Switch to Thu: a loan you received is a Thu with "Ai cho bạn vay?", on the page's own amount field
     await user.click(screen.getByTestId('entry-tab-income'));
-    expect(await screen.findByTestId('entry-people')).toBeInTheDocument();
+    expect(await screen.findByTestId('entry-cho-ai-row')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Số tiền' })).toBeInTheDocument();
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
     expect(screen.queryByTestId('amount-suggestions')).toBeNull();

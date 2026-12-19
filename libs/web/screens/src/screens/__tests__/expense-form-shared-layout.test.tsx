@@ -38,13 +38,15 @@ function precedes(a: Element, b: Element): boolean {
 }
 
 describe('ExpenseForm shared layout', () => {
-  it('order is title, amount, payer+date, split, note', async () => {
+  it('order is amount, essentials (title, category, date), Cho ai (payer, split), note', async () => {
     stubMousePointer();
     mockApi({ 'GET /api/trips/t-1': tripView() });
     const { container } = renderAt(<ExpenseForm />, newRoute);
 
     const title = await screen.findByTestId('shared-title-input');
     const amount = screen.getByTestId('amount-display');
+    const category = screen.getByTestId('group-category-row');
+    const date = screen.getByTestId('entry-date-row');
     const details = screen.getByTestId('shared-details-card');
     const split = container.querySelector('.fsl-expense-form__split-section');
     const note = screen.getByTestId('shared-note-input');
@@ -55,8 +57,10 @@ describe('ExpenseForm shared layout', () => {
     expect(amountInput).toHaveAttribute('id', 'expense-amount');
     expect(split).not.toBeNull();
 
-    expect(precedes(title, amount)).toBe(true);
-    expect(precedes(amount, details)).toBe(true);
+    expect(precedes(amount, title)).toBe(true);
+    expect(precedes(title, category)).toBe(true);
+    expect(precedes(category, date)).toBe(true);
+    expect(precedes(date, details)).toBe(true);
     expect(precedes(details, split!)).toBe(true);
     expect(precedes(split!, note)).toBe(true);
     expect(precedes(note, save)).toBe(true);
@@ -72,7 +76,7 @@ describe('ExpenseForm shared layout', () => {
     expect(payerRow).toBeVisible();
     expect(payerRow).toHaveTextContent('Minh (me)');
     expect(dateRow).toBeVisible();
-    expect(screen.getByTestId('shared-category-btn')).toHaveAttribute('data-icon', 'tag');
+    expect(screen.getByTestId('group-category-row')).toHaveTextContent('Pick category');
   });
 
   it('save sends categoryKey and note', async () => {
@@ -84,9 +88,9 @@ describe('ExpenseForm shared layout', () => {
     renderAt(<ExpenseForm />, newRoute);
 
     await userEvent.type(await screen.findByTestId('shared-title-input'), 'Ăn tối quán nướng');
-    await userEvent.click(screen.getByTestId('shared-category-btn'));
+    await userEvent.click(screen.getByTestId('group-category-row'));
     await userEvent.click(await screen.findByTestId('danh-muc-option-food-dining'));
-    expect(screen.getByTestId('shared-category-btn')).toHaveAttribute('data-icon', 'utensils-crossed');
+    expect(screen.getByTestId('group-category-row')).toHaveTextContent('Ăn ngoài');
 
     await userEvent.type(screen.getByTestId('amount-input'), '350000');
     await userEvent.type(screen.getByTestId('shared-note-input'), 'Kèm nước ngọt');
@@ -116,7 +120,7 @@ describe('ExpenseForm shared layout', () => {
     renderAt(<ExpenseForm />, editRoute('e-1'));
 
     expect(await screen.findByTestId('shared-title-input')).toHaveValue('Homestay Bloom · 2 nights');
-    expect(screen.getByTestId('shared-category-btn')).toHaveAttribute('data-icon', 'hotel');
+    expect(screen.getByTestId('group-category-row')).toHaveTextContent('Khách sạn');
     expect(screen.getByTestId('shared-note-input')).toHaveValue('Đã cọc trước 50%');
   });
 
@@ -206,12 +210,12 @@ describe('ExpenseForm shared layout', () => {
     const split = container.querySelector('.fsl-expense-form__split-section');
     const note = screen.getByTestId('shared-note-input');
 
-    expect(screen.getByTestId('shared-category-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('group-category-row')).toBeInTheDocument();
     expect(screen.getByTestId('shared-payer-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-date-row')).toBeInTheDocument();
     expect(split).not.toBeNull();
-    expect(precedes(title, amount)).toBe(true);
-    expect(precedes(amount, details)).toBe(true);
+    expect(precedes(amount, title)).toBe(true);
+    expect(precedes(title, details)).toBe(true);
     expect(precedes(details, split!)).toBe(true);
     expect(precedes(split!, note)).toBe(true);
   });

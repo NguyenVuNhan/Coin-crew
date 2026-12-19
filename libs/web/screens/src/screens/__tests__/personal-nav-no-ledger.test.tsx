@@ -58,7 +58,8 @@ describe('Personal screens render bottom nav without waiting on ledger (PM-3)', 
 
     const addLinks = screen.getAllByTestId('nav-add');
     expect(addLinks.length).toBeGreaterThan(0);
-    expect(addLinks[0]).toHaveAttribute('href', '/entries/new?type=expense');
+    // The Book flag arrives with /api/me; until then + points at /add, which redirects to the same page.
+    await waitFor(() => expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute('href', '/entries/new?type=expense'));
 
     expect(calls.some((c) => c.path === '/api/me/ledger')).toBe(false);
     expect(calls.some((c) => c.path.startsWith('/api/trips/'))).toBe(false);

@@ -9,6 +9,7 @@ import { MyActivity } from './screens/MyActivity';
 import { PersonScreen } from './screens/PersonScreen';
 import { RequestPage } from './screens/RequestPage';
 import { CreateTrip } from './screens/CreateTrip';
+import { AddRoute } from './screens/AddRoute';
 import { Privacy } from './screens/Privacy';
 import { Join, OldExpenseLink } from './screens/Join';
 import { TripRoute } from './screens/TripRoute';
@@ -126,6 +127,7 @@ export function App() {
       <Route path="/groups" element={<Groups />} />
       <Route path="/activity" element={<MyActivity />} />
       <Route path="/trips/new" element={<CreateTrip />} />
+      <Route path="/add" element={<AddRoute />} />
       <Route path="/people" element={<PersonalRoute><PeopleOwed /></PersonalRoute>} />
       <Route path="/wallets" element={<PersonalRoute><WalletsScreen /></PersonalRoute>} />
       <Route path="/wallets/:id" element={<PersonalRoute><WalletScreen /></PersonalRoute>} />
