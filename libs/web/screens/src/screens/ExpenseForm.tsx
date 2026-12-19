@@ -28,6 +28,7 @@ import {
   computeSportShares,
   CURRENCIES,
   convertForeignToVnd,
+  FIXED_CATEGORIES,
   fixedCategory,
   formatMoneyCode,
   formatVnd,
@@ -87,8 +88,10 @@ import {
 import { EntryDateRow } from '../components/EntryDateRow';
 import { categoryIconName } from '../components/categoryIcon';
 import { NoteCombobox } from '../components/entry/NoteCombobox';
+import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { ChoAiPicker, type ChoAiDestination, type ChoAiGroupOption } from '../components/entry/ChoAiPicker';
 import { WalletIcon } from '../components/WalletIcon';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { useNoteSuggestions } from './entry/useNoteSuggestions';
 import { addCarryState, readAddCarry, type AddCarry } from './entry/addCarry';
 import { writeLastDestination } from './entry/lastDestination';
@@ -97,7 +100,6 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Pill } from '@cc/web-ui/components/Pill';
-import { Sheet } from '@cc/web-ui/components/Sheet';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -1177,6 +1179,44 @@ function ExpenseFormContent({
   const pickedFixed = category?.kind === 'fixed' ? fixedCategory(category.key) : undefined;
   const categoryIcon = pickedFixed?.icon ?? fixedCategory(GENERAL_CATEGORY_KEY)?.icon ?? 'tag';
   const categoryLabel = pickedFixed ? pickedFixed.name : t('sharedExpense.pickCategory');
+
+  const recentCategoryChips = useMemo<RecentCategoryChip[]>(() => {
+    const picked: RecentCategoryChip[] = [];
+    const seen = new Set<string>();
+    const sorted = [...view.expenses].sort((a, b) => {
+      const dateA = a.spentOn || a.createdAt || '';
+      const dateB = b.spentOn || b.createdAt || '';
+      return dateB.localeCompare(dateA);
+    });
+    for (const exp of sorted) {
+      if (picked.length >= 3) break;
+      if (exp.status === 'disabled' || exp.status === 'rejected') continue;
+      if (!exp.categoryKey || seen.has(exp.categoryKey)) continue;
+      const fc = fixedCategory(exp.categoryKey);
+      if (!fc || fc.type !== 'expense') continue;
+      seen.add(exp.categoryKey);
+      picked.push({
+        id: fc.key,
+        label: fc.name,
+        icon: categoryIconName(fc.icon, 'expense'),
+      });
+    }
+    if (picked.length < 3) {
+      for (const fc of FIXED_CATEGORIES) {
+        if (picked.length >= 3) break;
+        if (fc.type !== 'expense' || seen.has(fc.key)) continue;
+        seen.add(fc.key);
+        picked.push({
+          id: fc.key,
+          label: fc.name,
+          icon: categoryIconName(fc.icon, 'expense'),
+        });
+      }
+    }
+    return picked;
+  }, [view.expenses]);
+
+  const activeKeypadMinor = fxCurrency ? parsedForeign : parsedAmount;
 
   const groupExpensePool = useMemo<NoteUse[]>(() => {
     const uses: NoteUse[] = [];
@@ -3270,74 +3310,26 @@ function ExpenseFormContent({
         />
 
         {showWalletChip && (
-          <Sheet
+          <WalletPickerSheet
             open={walletSheetOpen}
             onClose={() => setWalletSheetOpen(false)}
-            title={t('personalEntry.pickWallet')}
-          >
-            <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
-              {activeWallets.map((w) => {
-                const isSelected = effectiveWalletChoice === w.id;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    data-testid={`wallet-option-${w.id}`}
-                    aria-current={isSelected ? 'true' : undefined}
-                    onClick={() => {
-                      setWalletChoice(w.id);
-                      setWalletSheetOpen(false);
-                    }}
-                    className={cn(
-                      'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      isSelected ? 'bg-accent' : 'bg-transparent hover:bg-muted',
-                    )}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <WalletIcon icon={w.icon} size="sm" />
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-base font-medium text-foreground truncate">{w.name}</span>
-                        <span className="text-xs text-muted-foreground">{w.currency}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Amount value={w.balance} currency={w.currency} size="sm" tone="neutral" />
-                      {isSelected && <Icon name="check" size={18} className="text-primary" />}
-                    </div>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                data-testid="group-wallet-none"
-                aria-current={effectiveWalletChoice === 'none' ? 'true' : undefined}
-                onClick={() => {
-                  setWalletChoice('none');
-                  setWalletSheetOpen(false);
-                }}
-                className={cn(
-                  'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  effectiveWalletChoice === 'none' ? 'bg-accent' : 'bg-transparent hover:bg-muted',
-                )}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className="size-9 shrink-0 rounded-xl bg-muted text-muted-foreground inline-flex items-center justify-center"
-                    aria-hidden="true"
-                  >
-                    <Icon name="wallet" size={18} />
-                  </span>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-base font-medium text-foreground">{t('entry.notInWallet')}</span>
-                    <span className="text-xs text-muted-foreground">{t('entry.notInWalletHint')}</span>
-                  </div>
-                </div>
-                {effectiveWalletChoice === 'none' && (
-                  <Icon name="check" size={18} className="text-primary shrink-0" />
-                )}
-              </button>
-            </div>
-          </Sheet>
+            wallets={activeWallets}
+            selectedId={effectiveWalletChoice === 'none' ? null : effectiveWalletChoice}
+            onPick={(walletId) => {
+              setWalletChoice(walletId);
+              setWalletSheetOpen(false);
+            }}
+            noneOption={{
+              label: t('entry.notInWallet'),
+              hint: t('entry.notInWalletHint'),
+              selected: effectiveWalletChoice === 'none',
+              onPick: () => {
+                setWalletChoice('none');
+                setWalletSheetOpen(false);
+              },
+              testId: 'group-wallet-none',
+            }}
+          />
         )}
 
         {canSwitchGroup && (
@@ -3381,22 +3373,49 @@ function ExpenseFormContent({
       </Screen>
 
       {canUseKeypad && (
-        <DockedAmountKeypad
-          open={keypadOpen}
-          onClose={handleKeypadClose}
-          onEscape={handleKeypadEscape}
-          onHide={handleKeypadEscape}
-          focusToken={keypadFocusToken}
-          amountAreaRef={amountAreaRef}
-          value={amountText}
-          currency={amountCurrency}
-          onChange={changeAmountText}
-          onDone={handleKeypadDone}
-          doneVariant="hide"
-          doneLabel={t('personalEntry.hideKeypad')}
-          deleteLabel={t('personalEntry.deleteDigit')}
-          disabled={isSubmitting}
-        />
+        <div className={effectiveKeypadOpen ? 'sticky bottom-0 z-10 flex flex-col' : undefined}>
+          {effectiveKeypadOpen &&
+            activeKeypadMinor !== null &&
+            activeKeypadMinor > 0 &&
+            recentCategoryChips.length > 0 && (
+              <div
+                data-keypad-keep-open="true"
+                className="bg-background border-t border-border px-4 py-2"
+              >
+                <RecentCategoryStrip
+                  categories={recentCategoryChips}
+                  selectedId={category?.kind === 'fixed' ? category.key : null}
+                  onPick={(key) => {
+                    setCategory({ kind: 'fixed', key });
+                    setCategoryFromNote(false);
+                    setKeypadOpen(false);
+                  }}
+                  onAll={() => {
+                    handleKeypadEscape();
+                    setCategorySheetOpen(true);
+                  }}
+                  testIdPrefix="group"
+                  className="mx-auto w-full max-w-[480px]"
+                />
+              </div>
+            )}
+          <DockedAmountKeypad
+            open={keypadOpen}
+            onClose={handleKeypadClose}
+            onEscape={handleKeypadEscape}
+            onHide={handleKeypadEscape}
+            focusToken={keypadFocusToken}
+            amountAreaRef={amountAreaRef}
+            value={amountText}
+            currency={amountCurrency}
+            onChange={changeAmountText}
+            onDone={handleKeypadDone}
+            doneVariant="hide"
+            doneLabel={t('personalEntry.hideKeypad')}
+            deleteLabel={t('personalEntry.deleteDigit')}
+            disabled={isSubmitting}
+          />
+        </div>
       )}
     </>
   );

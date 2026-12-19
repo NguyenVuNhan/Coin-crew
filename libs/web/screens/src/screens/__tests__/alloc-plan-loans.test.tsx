@@ -103,6 +103,7 @@ function makeLoan(overrides: Partial<ContractLoanBase> & { id: string; name: str
   return {
     lender: 'Techcombank',
     principal: 1_000_000_000,
+    totalDisbursed: 1_000_000_000,
     startDate: '2025-01-01',
     endDate: '2035-01-01',
     interest: { kind: 'yearly', mmdd: '03-15', every: 1 },

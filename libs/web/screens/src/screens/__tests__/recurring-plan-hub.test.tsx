@@ -118,6 +118,7 @@ const sampleLoan: ContractLoanBase = {
   name: 'Vay mua nhà',
   lender: 'VCB',
   principal: 1_000_000_000,
+  totalDisbursed: 1_000_000_000,
   startDate: '2025-01-01',
   endDate: '2035-01-01',
   interest: { kind: 'monthly', day: 5 },

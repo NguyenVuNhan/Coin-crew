@@ -104,6 +104,7 @@ import { AssetPicker } from '../components/AssetPicker';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { categoryIconName } from '../components/categoryIcon';
 import { categoryLabel } from '../lib/categoryLabel';
+import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '../components/EntryDateRow';
 import {
   getHeldDateTime,
@@ -1797,6 +1798,16 @@ export function EntryPage(): JSX.Element {
       : recentCategories;
     return combined.slice(0, 3);
   }, [activeGuessedId, pickerCategories, recentCategories]);
+
+  const recentStripChips = useMemo<RecentCategoryChip[]>(
+    () =>
+      recentRowCategories.map((cat) => ({
+        id: cat.id,
+        label: categoryLabel(cat, t),
+        icon: categoryIconName(cat.icon, entryType),
+      })),
+    [recentRowCategories, t, entryType],
+  );
 
   const supportsEventTags = !isTransferMode && !isTradeMode && !isDepositMode;
   const entryDate = dateTime.split('T')[0] || todayLocal();
@@ -4423,49 +4434,13 @@ export function EntryPage(): JSX.Element {
               !isDepositMode &&
               !isActiveLoan &&
               !isContractLoanActive &&
-              recentCategories.length > 0 && (
-                <div
-                  data-testid="entry-recent-categories"
-                  data-keypad-keep-open="true"
-                  className="flex flex-col gap-2"
-                >
-                  <span className="px-1 text-xs font-semibold text-muted-foreground">
-                    {t('personalEntry.recentCategoriesTap')}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <div className="flex flex-1 min-w-0 gap-2 overflow-x-auto">
-                      {recentRowCategories.map((cat) => {
-                        const selected = categoryPicked && effectiveCategoryId === cat.id;
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            data-testid={`entry-recent-category-${cat.id}`}
-                            aria-pressed={selected}
-                            onClick={() => handleSelectCategory(cat.id)}
-                            className={cn(
-                              'shrink-0 inline-flex items-center gap-1.5 min-h-11 pl-1.5 pr-3 rounded-full bg-card border border-border text-sm font-semibold text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                              selected && 'ring-2 ring-primary',
-                            )}
-                          >
-                            <span className="size-8 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center shrink-0">
-                              <Icon name={categoryIconName(cat.icon, entryType)} size={16} />
-                            </span>
-                            <span className="whitespace-nowrap">{categoryLabel(cat, t)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="entry-recent-all"
-                      onClick={() => setCategorySheetOpen(true)}
-                      className="shrink-0 inline-flex items-center min-h-11 px-3.5 rounded-full bg-muted text-sm font-semibold text-foreground cursor-pointer border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {t('personalEntry.allCategories')}
-                    </button>
-                  </div>
-                </div>
+              recentStripChips.length > 0 && (
+                <RecentCategoryStrip
+                  categories={recentStripChips}
+                  selectedId={categoryPicked ? effectiveCategoryId : null}
+                  onPick={handleSelectCategory}
+                  onAll={() => setCategorySheetOpen(true)}
+                />
               )}
 
             {isForeignEntry && fx.currency && (
@@ -5286,53 +5261,21 @@ export function EntryPage(): JSX.Element {
               !isDepositMode &&
               !isActiveLoan &&
               !isContractLoanActive &&
-              recentCategories.length > 0 && (
+              recentStripChips.length > 0 && (
                 <div
-                  data-testid="entry-recent-categories"
                   data-keypad-keep-open="true"
                   className="bg-background border-t border-border px-4 py-2"
                 >
-                  <div className="mx-auto w-full max-w-[480px] flex flex-col gap-2">
-                    <span className="px-1 text-xs font-semibold text-muted-foreground">
-                      {t('personalEntry.recentCategoriesTap')}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <div className="flex flex-1 min-w-0 gap-2 overflow-x-auto">
-                        {recentRowCategories.map((cat) => {
-                          const selected = categoryPicked && effectiveCategoryId === cat.id;
-                          return (
-                            <button
-                              key={cat.id}
-                              type="button"
-                              data-testid={`entry-recent-category-${cat.id}`}
-                              aria-pressed={selected}
-                              onClick={() => handleSelectCategory(cat.id)}
-                              className={cn(
-                                'shrink-0 inline-flex items-center gap-1.5 min-h-11 pl-1.5 pr-3 rounded-full bg-card border border-border text-sm font-semibold text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                selected && 'ring-2 ring-primary',
-                              )}
-                            >
-                              <span className="size-8 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center shrink-0">
-                                <Icon name={categoryIconName(cat.icon, entryType)} size={16} />
-                              </span>
-                              <span className="whitespace-nowrap">{categoryLabel(cat, t)}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <button
-                        type="button"
-                        data-testid="entry-recent-all"
-                        onClick={() => {
-                          handleKeypadEscape();
-                          setCategorySheetOpen(true);
-                        }}
-                        className="shrink-0 inline-flex items-center min-h-11 px-3.5 rounded-full bg-muted text-sm font-semibold text-foreground cursor-pointer border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {t('personalEntry.allCategories')}
-                      </button>
-                    </div>
-                  </div>
+                  <RecentCategoryStrip
+                    categories={recentStripChips}
+                    selectedId={categoryPicked ? effectiveCategoryId : null}
+                    onPick={handleSelectCategory}
+                    onAll={() => {
+                      handleKeypadEscape();
+                      setCategorySheetOpen(true);
+                    }}
+                    className="mx-auto w-full max-w-[480px]"
+                  />
                 </div>
               )}
             <DockedAmountKeypad

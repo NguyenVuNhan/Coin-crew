@@ -21,6 +21,8 @@ export interface WalletPickerSheetProps {
   onPickLoan?(loanId: string): void;
   /** Shows a "Khoản vay mới…" row at the end of the loans section. */
   onNewLoan?(): void;
+  /** Adds a first row for "not in a wallet" (e.g. a group expense paid by card). */
+  noneOption?: { label: string; hint?: string; selected: boolean; onPick(): void; testId?: string };
 }
 
 /** Bottom sheet listing wallets (icon, name, currency, balance, check on the selected one). */
@@ -34,6 +36,7 @@ export function WalletPickerSheet({
   loans,
   onPickLoan,
   onNewLoan,
+  noneOption,
 }: WalletPickerSheetProps): JSX.Element {
   const t = useT();
   const hasLoansSection = Boolean((loans && loans.length > 0) || onNewLoan);
@@ -41,6 +44,36 @@ export function WalletPickerSheet({
   return (
     <Sheet open={open} onClose={onClose} title={title ?? t('personalEntry.pickWallet')}>
       <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
+        {noneOption && (
+          <button
+            type="button"
+            data-testid={noneOption.testId ?? 'wallet-option-none'}
+            aria-current={noneOption.selected ? 'true' : undefined}
+            onClick={noneOption.onPick}
+            className={cn(
+              'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              noneOption.selected ? 'bg-accent' : 'bg-transparent hover:bg-muted',
+            )}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                className="size-9 shrink-0 rounded-xl bg-muted text-muted-foreground inline-flex items-center justify-center"
+                aria-hidden="true"
+              >
+                <Icon name="wallet" size={18} />
+              </span>
+              <div className="flex flex-col min-w-0">
+                <span className="text-base font-medium text-foreground">{noneOption.label}</span>
+                {noneOption.hint && (
+                  <span className="text-xs text-muted-foreground">{noneOption.hint}</span>
+                )}
+              </div>
+            </div>
+            {noneOption.selected && (
+              <Icon name="check" size={18} className="text-primary shrink-0" />
+            )}
+          </button>
+        )}
         {wallets.map((w) => {
           const isSelected = w.id === selectedId;
           return (

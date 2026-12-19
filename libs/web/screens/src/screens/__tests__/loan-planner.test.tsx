@@ -53,6 +53,7 @@ const mainLoanBase: ContractLoanBase = {
   name: 'Vay mua nhà',
   lender: 'Techcombank',
   principal: 2_800_000_000,
+  totalDisbursed: 2_800_000_000,
   startDate: '2024-03-15',
   endDate: '2046-12-15',
   interest: { kind: 'yearly', mmdd: '12-25' },

@@ -81,6 +81,8 @@ const loan: ContractLoanView = {
   name: 'Vay mua xe',
   lender: 'Techcombank',
   principal: 50_000_000,
+  totalDisbursed: 50_000_000,
+  disbursements: [],
   startDate: '2026-12-01',
   endDate: '2028-12-01',
   interest: { kind: 'monthly', day: 15 },
