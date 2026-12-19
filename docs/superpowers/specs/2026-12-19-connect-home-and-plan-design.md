@@ -149,3 +149,11 @@ Vietnamese first. Every new string gets a `// REVIEW` marker in `libs/web/i18n/s
 - How the by-group data is derived, provided it adds no per-group requests.
 - Section empty states on the Recurring page.
 - Whether the Recurring summary includes loans (see above).
+
+## Implementation notes (build, 2026-12-19)
+
+- **The Recurring page keeps its waiting section.** The review page (`/inbox`) can't act on check-ins (keep / pause a rule), rule suggestions, paused-rule notices or a payday batch (the batch confirm screen). So those stay on the Recurring page with their own buttons, and card captures stay one "Mở hộp chờ" row there. The section's count is worked out like the home's review row: each payday transfer counts, and not-a-payment captures don't.
+- **Back targets:** the loan screens go back to `/recurring`. The payday-plan screen goes back to `/recurring` when opened from there, otherwise to Reports as before.
+- **`alloc.plansTitle`** is now "Kế hoạch ngày lương" (`// REVIEW`), so the plan screen and its section on the Recurring page share one name.
+- **The Recurring row on the Book home** keeps its rule count and next-30-days line. With no rules, it reads "Quy tắc lặp lại, kế hoạch ngày lương và khoản vay" instead of a per-item count, which would have cost the home two more requests.
+- **Copy clash for review:** "Khoản chi nhanh" is both the groups-home title (Book off) and the ledger section on the People page.

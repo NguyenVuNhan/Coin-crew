@@ -4,7 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
 import { Screen } from '../components/Screen';
-import { PeopleByPerson } from '../components/PeopleSummary';
+import { PeopleBalances } from '../components/PeopleSummary';
 
 export function PeopleOwed(): JSX.Element {
   const t = useT();
@@ -30,7 +30,7 @@ export function PeopleOwed(): JSX.Element {
       }
     >
       <div className="fsl-people-owed flex flex-col gap-4 py-4">
-        <PeopleByPerson />
+        <PeopleBalances />
       </div>
     </Screen>
   );

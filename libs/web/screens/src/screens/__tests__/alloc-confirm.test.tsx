@@ -150,9 +150,14 @@ const categories: CategoryView[] = [
   { id: 'k-inv', parentId: null, type: 'expense', name: 'Chứng chỉ quỹ', icon: 'trending-up', hidden: false, sortOrder: 1 },
 ];
 
+// The Recurring page lists loans (B5), so the loan needs the fields its row reads.
 const homeLoan = {
   id: 'loan-home',
   name: 'Vay mua nhà',
+  endDate: '2045-01-01',
+  paidBy: 'me',
+  rates: [{ id: 'r-1', fromDate: '2026-01-01', partAMicro: 70_000, partBMicro: 0 }],
+  state: { paidOff: false, principalLeft: 1_000_000_000 },
 };
 
 const threeTransfers: PlannedItemView[] = [
@@ -347,7 +352,7 @@ describe('AllocConfirmScreen', () => {
     expect(await screen.findByText('Đã xác nhận hết')).toBeInTheDocument();
   });
 
-  it('shows one group row on RecurringScreen for 3 transfers and counts the group as 1 on home pill', async () => {
+  it('shows one group row on RecurringScreen for 3 transfers and counts each transfer, like the home review row', async () => {
     mockApi(baseHandlers());
 
     renderVi('/recurring');
@@ -356,16 +361,17 @@ describe('AllocConfirmScreen', () => {
     expect(groupRow).toHaveAttribute('href', '/allocation/confirm/sug-jan');
     expect(groupRow).toHaveTextContent('Phân bổ 5/1');
     expect(groupRow).toHaveTextContent('3 chuyển khoản · 40.000.000₫');
-    expect(screen.getByText('Chờ xác nhận · 1')).toBeInTheDocument();
+    expect(screen.getByText('Chờ xác nhận · 3')).toBeInTheDocument();
   });
 
-  it('counts a 3-transfer group as 1 on the home waiting pill', async () => {
+  it('counts each of the 3 transfers on the home review pill, as /inbox lists them', async () => {
     mockApi(baseHandlers());
 
     renderVi('/trips');
 
-    const pill = await screen.findByTestId('book-recurring-count');
-    expect(pill).toHaveTextContent('1 chờ');
+    const pill = await screen.findByTestId('book-inbox-count');
+    expect(pill).toHaveTextContent('3 chờ');
+    expect(screen.queryByTestId('book-recurring-count')).not.toBeInTheDocument();
   });
 
   it('navigates to /allocation/confirm/<key> after accepting a suggestion when items are returned', async () => {

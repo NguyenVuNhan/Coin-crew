@@ -61,6 +61,7 @@ describe('Home screen', () => {
     });
 
     renderAt(<Home />, { route: '/trips' });
+    await userEvent.click(await screen.findByTestId('people-view-person'));
 
     const owedHeading = await screen.findByRole('heading', { name: 'Owed to you' });
     const oweHeading = screen.getByRole('heading', { name: 'You owe' });
@@ -112,6 +113,7 @@ describe('Home screen', () => {
     });
 
     renderAt(<Home />, { route: '/trips' });
+    await userEvent.click(await screen.findByTestId('people-view-person'));
 
     const linhRow = await screen.findByTestId('person-row-u:u-linh');
     await userEvent.click(linhRow);
@@ -188,6 +190,13 @@ describe('Home screen', () => {
     });
 
     renderAt(<Home />, { route: '/trips' });
+
+    // By group (the default) lists them after the groups, since the summary doesn't say which group it is in.
+    const waitingSection = await screen.findByTestId('people-group-waiting');
+    expect(within(waitingSection).getByText('Waiting for you to confirm')).toBeInTheDocument();
+    expect(within(waitingSection).getByTestId('person-row-p:p-minh')).toBeInTheDocument();
+    expect(screen.queryByText('No open debts')).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByTestId('people-view-person'));
 
     const row = await screen.findByTestId('person-row-p:p-minh');
     expect(within(row).getByText('Waiting for you to confirm')).toBeInTheDocument();

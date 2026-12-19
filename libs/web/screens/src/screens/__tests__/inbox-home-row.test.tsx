@@ -186,8 +186,10 @@ describe('Inbox home row and route gating', () => {
     renderAppVi('/trips');
 
     const row = await screen.findByTestId('book-recurring-row');
-    await within(row).findByTestId('book-recurring-count');
     expect(row).toHaveAttribute('href', '/recurring');
+    // The waiting pill moved to the one review row.
+    expect(within(row).queryByTestId('book-recurring-count')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('book-inbox-count')).toHaveTextContent('1 chờ');
   });
 
   it('shows the "Mở hộp chờ" row on RecurringScreen when capture items wait', async () => {

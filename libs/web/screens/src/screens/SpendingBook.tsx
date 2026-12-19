@@ -4,6 +4,8 @@ import {
   compareRecentRows,
   formatMoney,
   formatVnd,
+  isReviewItem,
+  reviewCount,
   type BookRow,
   type EntryView,
   type GroupRow,
@@ -51,7 +53,6 @@ import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "../components/budgets/BookBudgets";
 import { BookEventRow } from "../components/events/BookEventRow";
 import { EventShareSync } from "../components/events/EventShareSync";
-import { groupAllocTransfers } from "../components/allocation/allocTransferGroups";
 import { activeDepositsTotal } from "../components/deposits/DepositList";
 import { DepositSheet } from "../components/deposits/DepositSheet";
 
@@ -273,6 +274,7 @@ function BookPeople({
   const t = useT();
   const {
     owedToYou,
+    youOwe,
     sumPositive,
     sumNegative,
     hasData,
@@ -281,12 +283,35 @@ function BookPeople({
     refetch,
   } = usePeopleTotals();
 
+  const owePlaces = useMemo(() => {
+    const places = new Map<string, string>();
+    for (const person of youOwe) {
+      if (person.total >= 0) continue;
+      for (const item of person.items) {
+        if (item.amount < 0) {
+          const key = item.kind === "direct" ? "__direct__" : item.tripId;
+          const name = item.kind === "direct" ? t("people.quickLedger") : item.tripName;
+          if (!places.has(key)) {
+            places.set(key, name);
+          }
+        }
+      }
+    }
+    return [...places.values()];
+  }, [youOwe, t]);
+
+  const oweText =
+    sumNegative > 0
+      ? owePlaces.length === 1
+        ? t("book.peopleOweIn", { amount: formatVnd(sumNegative), group: owePlaces[0]! })
+        : owePlaces.length > 1
+          ? t("book.peopleOweInMany", { amount: formatVnd(sumNegative), count: owePlaces.length })
+          : t("home.totalOwe", { amount: formatVnd(sumNegative) })
+      : null;
+
   // Read out as one sentence, with each amount next to what it means.
   const owedLine = `${t("book.peopleOwe")}: ${formatVnd(sumPositive)}`;
-  const peopleRowName =
-    sumNegative > 0
-      ? `${owedLine}. ${t("home.totalOwe", { amount: formatVnd(sumNegative) })}`
-      : owedLine;
+  const peopleRowName = oweText ? `${owedLine}. ${oweText}` : owedLine;
 
   if (isLoading || !hasData) {
     return <SkeletonList rows={1} />;
@@ -320,9 +345,9 @@ function BookPeople({
           <span className="text-sm font-semibold text-foreground leading-snug">
             {t("book.peopleOwe")}
           </span>
-          {sumNegative > 0 && (
-            <span className="text-sm text-muted-foreground tabular-nums leading-snug">
-              {t("home.totalOwe", { amount: formatVnd(sumNegative) })}
+          {oweText && (
+            <span className="text-xs text-muted-foreground tabular-nums leading-snug line-clamp-2">
+              {oweText}
             </span>
           )}
         </div>
@@ -367,19 +392,27 @@ function BookInboxRow(): JSX.Element | null {
   const t = useT();
   const plannedQuery = usePlannedItems();
   const today = vnDate(new Date());
-  const captureItems = useMemo(
-    () => (plannedQuery.data?.items ?? []).filter((item) => item.kind === 'capture'),
-    [plannedQuery.data?.items],
-  );
-  if (captureItems.length === 0) return null;
+  const items = plannedQuery.data?.items;
+  const counts = useMemo(() => reviewCount(items ?? []), [items]);
+  if (counts.total === 0) return null;
 
   const todayMs = Date.parse(`${today}T00:00:00Z`);
-  const hasOldCapture = captureItems.some((item) => {
+  const hasOld = (items ?? []).some((item) => {
+    if (!isReviewItem(item)) return false;
     const createdMs = Date.parse(`${item.createdOn}T00:00:00Z`);
     return !Number.isNaN(createdMs) && !Number.isNaN(todayMs) && Math.floor((todayMs - createdMs) / 86_400_000) > 3;
   });
 
-  const inboxRowName = `${t('book.inboxRow')}: ${t('recurring.homeWaitingPill', { count: captureItems.length })}`;
+  const subParts: string[] = [];
+  if (counts.captures > 0) {
+    subParts.push(t('book.reviewCaptures', { count: counts.captures }));
+  }
+  if (counts.planned > 0) {
+    subParts.push(t('book.reviewPlanned', { count: counts.planned }));
+  }
+  const subLine = subParts.join(' · ');
+
+  const inboxRowName = `${t('book.inboxRow')}: ${t('recurring.homeWaitingPill', { count: counts.total })}`;
 
   return (
     <Link
@@ -398,13 +431,18 @@ function BookInboxRow(): JSX.Element | null {
         <span className="text-sm font-semibold text-foreground leading-snug">
           {t('book.inboxRow')}
         </span>
+        {subLine && (
+          <span className="text-xs text-muted-foreground leading-snug truncate tabular-nums">
+            {subLine}
+          </span>
+        )}
       </div>
       <Pill
-        tone={hasOldCapture ? 'warning' : 'neutral'}
+        tone={hasOld ? 'warning' : 'neutral'}
         data-testid="book-inbox-count"
         className="shrink-0 tabular-nums"
       >
-        {t('recurring.homeWaitingPill', { count: captureItems.length })}
+        {t('recurring.homeWaitingPill', { count: counts.total })}
       </Pill>
       <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
     </Link>
@@ -415,7 +453,6 @@ function BookInboxRow(): JSX.Element | null {
 function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Element {
   const t = useT();
   const rulesQuery = useRecurringRules();
-  const plannedQuery = usePlannedItems();
   const today = vnDate(new Date());
   const rules = rulesQuery.data?.rules;
   const vndOut = useMemo(
@@ -424,25 +461,6 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
   );
 
   const ruleCount = rulesQuery.data?.rules.length ?? 0;
-  const plannedItems = plannedQuery.data?.items ?? [];
-  const recurringItems = useMemo(
-    () => plannedItems.filter((item) => item.kind !== 'capture'),
-    [plannedItems],
-  );
-  const allocGroups = useMemo(() => groupAllocTransfers(recurringItems), [recurringItems]);
-  const nonAllocWaitingCount = useMemo(
-    () =>
-      recurringItems.filter(
-        (item) => !(item.kind === 'alloc_transfer' && item.status === 'waiting'),
-      ).length,
-    [recurringItems],
-  );
-  const waitingCount = nonAllocWaitingCount + allocGroups.length;
-  const todayMs = Date.parse(`${today}T00:00:00Z`);
-  const hasOldWaiting = recurringItems.some((item) => {
-    const createdMs = Date.parse(`${item.createdOn}T00:00:00Z`);
-    return !Number.isNaN(createdMs) && !Number.isNaN(todayMs) && Math.floor((todayMs - createdMs) / 86_400_000) > 3;
-  });
   const subLine =
     ruleCount > 0
       ? t('recurring.homeDesc', {
@@ -471,15 +489,6 @@ function BookRecurringRow({ wallets }: { wallets: WalletDetailView[] }): JSX.Ele
           {subLine}
         </span>
       </div>
-      {waitingCount > 0 && (
-        <Pill
-          tone={hasOldWaiting ? 'warning' : 'neutral'}
-          data-testid="book-recurring-count"
-          className="shrink-0 tabular-nums"
-        >
-          {t('recurring.homeWaitingPill', { count: waitingCount })}
-        </Pill>
-      )}
       <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
     </Link>
   );

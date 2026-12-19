@@ -266,6 +266,7 @@ function setupAllocPlansMocks(loans: ContractLoanBase[]) {
     'GET /api/me/personal/holdings': () => Response.json({ holdings: [] }),
     'GET /api/me/personal/recurring/rules': () => Response.json({ rules: [] }),
     'GET /api/me/personal/loans': () => Response.json({ loans }),
+    'GET /api/me/personal/planned': () => Response.json({ items: [] }),
   });
 }
 
@@ -339,9 +340,9 @@ function setupLoanDetailMocks(opts?: {
 }
 
 describe('Loans in Kế hoạch and LoanScreen', () => {
-  it('Kế hoạch shows a Khoản vay section with one row per loan', async () => {
+  it('the Recurring page shows a Khoản vay section with one row per loan (moved from Kế hoạch, B5)', async () => {
     setupAllocPlansMocks([mainLoanBase, wifeLoanBase]);
-    renderVi('/allocation/plans');
+    renderVi('/recurring');
 
     const section = await screen.findByTestId('loans-section');
     expect(section).toHaveTextContent('Khoản vay');
@@ -356,7 +357,7 @@ describe('Loans in Kế hoạch and LoanScreen', () => {
 
   it('empty state offers Thêm khoản vay', async () => {
     setupAllocPlansMocks([]);
-    renderVi('/allocation/plans');
+    renderVi('/recurring');
 
     const section = await screen.findByTestId('loans-section');
     expect(await within(section).findByText('Thêm khoản vay')).toBeInTheDocument();

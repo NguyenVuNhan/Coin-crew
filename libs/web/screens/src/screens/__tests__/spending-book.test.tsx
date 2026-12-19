@@ -136,7 +136,7 @@ describe('Spending book (Sổ chi tiêu)', () => {
       expect(screen.queryByTestId('book-people-row')).not.toBeInTheDocument();
       expect(screen.queryByTestId('first-wallet-form')).not.toBeInTheDocument();
       expect(within(screen.getByTestId('app-nav-bar')).getByTestId('nav-home')).toHaveAccessibleName(
-        'Quick expenses',
+        'Home',
       );
       expect(calls.some((c) => c.path.startsWith('/api/me/personal'))).toBe(false);
     });
@@ -232,6 +232,8 @@ describe('Spending book (Sổ chi tiêu)', () => {
       await userEvent.click(row);
 
       expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument();
+      // The people page opens By group (B1); these fixture people carry no per-group items, so look By person.
+      await userEvent.click(await screen.findByTestId('people-view-person'));
       expect(await screen.findByTestId('person-row-u:u-linh')).toBeInTheDocument();
       expect(screen.getByTestId('person-row-p:p-tuan')).toBeInTheDocument();
       expect(screen.getByTestId('location')).toHaveTextContent(/^\/people$/);
@@ -255,14 +257,14 @@ describe('Spending book (Sổ chi tiêu)', () => {
       );
     });
 
-    it('on a computer, the side panel names the spending book', async () => {
+    it('on a computer, the side panel calls the first tab Home (B1)', async () => {
       mockMedia({ wide: true });
       mockApp(meOn);
       renderApp('/trips');
 
       await screen.findByTestId('book-total');
       expect(within(screen.getByTestId('app-nav-side')).getByTestId('nav-home')).toHaveTextContent(
-        'Spending book',
+        'Home',
       );
       expect(await screen.findByTestId('book-people-row')).toBeInTheDocument();
     });

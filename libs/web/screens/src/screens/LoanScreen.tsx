@@ -61,7 +61,7 @@ export function LoanScreen(): JSX.Element {
 
   if (loanQuery.isPending) {
     return (
-      <Screen title={t('loans.sectionTitle')} back="/allocation/plans">
+      <Screen title={t('loans.sectionTitle')} back="/recurring">
         <SkeletonList rows={5} />
       </Screen>
     );
@@ -69,7 +69,7 @@ export function LoanScreen(): JSX.Element {
 
   if (loanQuery.error || !loan) {
     return (
-      <Screen title={t('loans.sectionTitle')} back="/allocation/plans">
+      <Screen title={t('loans.sectionTitle')} back="/recurring">
         <InlineError error={loanQuery.error} onRetry={loanQuery.refetch} />
       </Screen>
     );
@@ -158,7 +158,7 @@ export function LoanScreen(): JSX.Element {
     <Screen
       title={loan.name}
       className="fsl-loan-detail"
-      back="/allocation/plans"
+      back="/recurring"
       right={
         <Link
           to={`/loans/${encodeURIComponent(loan.id)}/edit`}

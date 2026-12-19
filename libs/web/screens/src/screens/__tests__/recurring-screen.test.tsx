@@ -397,9 +397,9 @@ describe('RecurringScreen', () => {
     // Transfer row is still listed in upcoming
     expect(within(upcoming).getByText('Ví ngân hàng → Tiết kiệm')).toBeInTheDocument();
 
-    // Header "+" links to /entries/new?repeat=1
-    const addBtn = screen.getByTestId('recurring-add');
-    expect(addBtn).toHaveAttribute('href', '/entries/new?repeat=1');
+    // Header "+" opens a menu whose first choice is a new rule (/entries/new?repeat=1)
+    await userEvent.click(screen.getByTestId('recurring-add'));
+    expect(await screen.findByTestId('recurring-add-rule')).toHaveAttribute('href', '/entries/new?repeat=1');
   });
 
   it('hides the waiting section when there are no waiting items', async () => {
@@ -557,7 +557,8 @@ describe('RecurringScreen', () => {
     const cta = await screen.findByTestId('recurring-empty-add');
     expect(cta).toHaveTextContent('Thêm quy tắc');
     expect(cta).toHaveAttribute('href', '/entries/new?repeat=1');
-    expect(screen.getByText('Chưa có khoản định kỳ')).toBeInTheDocument();
+    // One quiet empty row per section (B5); the header + is the main way to add.
+    expect(screen.getByText(/Tiền nhà, lương, Netflix/)).toBeInTheDocument();
   });
 
   it('is unreachable when personalArea is switched off', async () => {

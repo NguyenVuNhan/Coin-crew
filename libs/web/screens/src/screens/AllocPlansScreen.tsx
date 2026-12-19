@@ -1,4 +1,4 @@
-import { Link, useBlocker, useSearchParams } from 'react-router';
+import { Link, useBlocker, useLocation, useSearchParams } from 'react-router';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   allocTargetKey,
@@ -60,7 +60,7 @@ import { WalletIcon } from '../components/WalletIcon';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { CategoryFormSheet } from './CategoriesScreen';
 import { showUndo } from '../components/UndoSnackbarHost';
-import { formatLoanMonthYear, LoansSection } from '../components/loans/LoansSection';
+import { formatLoanMonthYear } from '../components/loans/LoansSection';
 
 interface ServiceDraft {
   walletId: string;
@@ -321,6 +321,9 @@ export function AllocPlansScreen(): JSX.Element {
 
   const [params] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get('plan'));
+  // Opened from the Recurring page (B5) it goes back there; from Reports, as before.
+  const location = useLocation();
+  const backHref = (location.state as { from?: string } | null)?.from === '/recurring' ? '/recurring' : '/reports?view=alloc';
   const [name, setName] = useState('');
   const [leanPreset, setLeanPreset] = useState<LeanPreset>('normal');
   const [roundStep, setRoundStep] = useState<number>(10_000);
@@ -451,7 +454,12 @@ export function AllocPlansScreen(): JSX.Element {
 
   useEffect(() => {
     if (plansQuery.isPending) return;
-    if (selectedId === 'new') return;
+    if (selectedId === 'new') {
+      if (hydratedKeyRef.current !== 'new') {
+        startNewPlanDraft();
+      }
+      return;
+    }
 
     const current = plans.find((p) => p.isCurrent) ?? plans[0] ?? null;
     if (!current) {
@@ -1113,7 +1121,7 @@ export function AllocPlansScreen(): JSX.Element {
 
   if (plansQuery.isPending && plans.length === 0) {
     return (
-      <Screen title={t('alloc.plansTitle')} back="/reports?view=alloc">
+      <Screen title={t('alloc.plansTitle')} back={backHref}>
         <SkeletonList rows={5} />
       </Screen>
     );
@@ -1121,7 +1129,7 @@ export function AllocPlansScreen(): JSX.Element {
 
   if (plansQuery.error && plans.length === 0) {
     return (
-      <Screen title={t('alloc.plansTitle')} back="/reports?view=alloc">
+      <Screen title={t('alloc.plansTitle')} back={backHref}>
         <InlineError error={plansQuery.error} onRetry={plansQuery.refetch} />
       </Screen>
     );
@@ -1130,7 +1138,7 @@ export function AllocPlansScreen(): JSX.Element {
   return (
     <Screen
       title={name.trim() || t('alloc.plansTitle')}
-      back="/reports?view=alloc"
+      back={backHref}
       right={
         <button
           type="button"
@@ -1234,8 +1242,6 @@ export function AllocPlansScreen(): JSX.Element {
             </button>
           </div>
         </div>
-
-        <LoansSection />
 
         {/* Target fixed amounts section (renders above percentages when there is any fixed line) */}
         {hasAnyFixed && (
