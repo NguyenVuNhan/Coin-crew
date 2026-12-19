@@ -88,6 +88,10 @@ test('a quick expense, a request link and a confirmed "I\'ve paid"', async ({ br
 
 /** New quick expense from the footer "+", split equally between me and one new name. */
 async function addQuickExpense(page: import('@playwright/test').Page, what: string, amount: string, name: string) {
+  // B9: "+" remembers the last person and presets them; each expense here starts fresh with a new name.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('cc.add.lastDest.')) localStorage.removeItem(key);
+  });
   await openQuickAdd(page);
   await page.getByLabel('What for').fill(what);
   await page.getByLabel('Amount', { exact: true }).fill(amount);
