@@ -3,22 +3,13 @@ import {
   createActorContext,
   getCategories,
   openEntry,
+  pickCategory,
   PHONE_VI,
   saveShot,
   setupNhanBook,
   signIn,
   typeAmount,
 } from './group-shares-helpers';
-
-async function pickCategoryInPicker(page: Page, categoryId: string): Promise<void> {
-  const tile = page.getByTestId(`category-tile-${categoryId}`);
-  if (await tile.isVisible()) {
-    await tile.click();
-    return;
-  }
-  await page.getByTestId('category-more').click();
-  await page.getByTestId(`category-option-${categoryId}`).click();
-}
 
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -69,7 +60,7 @@ test('events: create with name only, auto-tag expense, run two events, stop one,
     // 2. Add an expense; the entry form shows the event row on.
     await openEntry(page);
     await typeAmount(page, PHONE_VI, '450000');
-    await pickCategoryInPicker(page, foodCat!.id);
+    await pickCategory(page, foodCat!.id);
 
     const entryEventRow = page.getByTestId('entry-event-row');
     await expect(entryEventRow).toBeVisible();

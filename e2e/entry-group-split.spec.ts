@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import {
   createActorContext,
   createTrip,
+  closeKeypad,
+  openChoAi,
   openEntry,
   PHONE_VI,
   setupNhanBook,
@@ -28,15 +30,23 @@ test('from personal EntryPage, Split -> pick a multi-person group -> save -> exp
 
     await openEntry(page, 'expense');
     await typeAmount(page, variant, '300000');
-    await page.getByRole('group', { name: 'Category' }).getByRole('button').first().click();
+    // B9: the first recent-category chip over the keypad picks a category and closes the keypad.
+    const firstChip = page.getByTestId('entry-recent-categories').getByRole('button').first();
+    if (await firstChip.isVisible()) {
+      await firstChip.click();
+    } else {
+      await closeKeypad(page);
+      await page.getByTestId('entry-category-row').click();
+      await page.getByRole('group', { name: 'Category' }).getByRole('button').first().click();
+    }
 
-    // Open Split sheet and pick the multi-person group.
-    await page.getByTestId('entry-people').getByRole('button').first().click();
-    const groupPill = page.getByTestId('split-group-pill').filter({ hasText: 'Đà Lạt' });
-    await expect(groupPill).toBeVisible();
-    await groupPill.click();
-    await expect(page.getByTestId('split-group-members')).toBeVisible();
-    await page.getByRole('button', { name: /^(Xong|Done)$/ }).click();
+    // Open "Cho ai" and pick the multi-person group.
+    await openChoAi(page);
+    const groupRow = page.getByTestId(`choai-group-${trip.tripId}`);
+    await expect(groupRow).toBeVisible();
+    await groupRow.click();
+    // The whole group is in by default; the split row says so.
+    await expect(page.getByTestId('entry-people')).toContainText('Đà Lạt · everyone (3)');
 
     await page.getByTestId('entry-note-input').fill('Cà phê nhóm');
     await page.getByTestId('entry-save-btn').click();

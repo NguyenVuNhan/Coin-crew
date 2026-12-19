@@ -6,6 +6,7 @@ import {
   getPersonalList,
   getWallets,
   openEntry,
+  pickCategory,
   setupNhanBook,
   signIn,
   todayIso,
@@ -33,7 +34,7 @@ test.describe('Personal entry flows (PM-15)', () => {
       // 1. Plain personal expense: 55.000₫ from default wallet (Techcombank)
       await openEntry(page, 'expense');
       await typeAmount(page, PHONE_VI, '55000');
-      await page.getByTestId(`category-tile-${expenseCat!.id}`).click();
+      await pickCategory(page, expenseCat!.id);
       await page.getByTestId('entry-note-input').fill('Cà phê sáng');
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),
@@ -43,7 +44,7 @@ test.describe('Personal entry flows (PM-15)', () => {
       // 2. Plain personal income: 200.000₫ into default wallet (Techcombank)
       await openEntry(page, 'income');
       await typeAmount(page, PHONE_VI, '200000');
-      await page.getByTestId(`category-tile-${incomeCat!.id}`).click();
+      await pickCategory(page, incomeCat!.id);
       await page.getByTestId('entry-note-input').fill('Thưởng dự án');
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),
@@ -106,7 +107,7 @@ test.describe('Personal entry flows (PM-15)', () => {
       await typeAmount(page, PHONE_VI, '10');
       await expect(page.getByTestId('fx-rate-strip')).toBeVisible();
 
-      await page.getByTestId(`category-tile-${expenseCat!.id}`).click();
+      await pickCategory(page, expenseCat!.id);
       await page.getByTestId('entry-note-input').fill('Mua app USD');
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),

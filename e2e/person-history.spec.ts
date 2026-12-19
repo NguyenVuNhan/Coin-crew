@@ -1,5 +1,16 @@
 import { test, expect, type Browser } from '@playwright/test';
 
+/** B9: with the Book off, "+" opens /add; with nothing remembered yet it asks where, so pick the quick-expense ledger (listed last). */
+async function openQuickAdd(page: import('@playwright/test').Page) {
+  await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
+  const heading = page.getByRole('heading', { name: 'New expense' });
+  const ledgerOption = page.getByTestId(/^choai-group-/).last();
+  await expect(heading.or(ledgerOption)).toBeVisible();
+  if (await ledgerOption.isVisible()) await ledgerOption.click();
+  await expect(heading).toBeVisible();
+}
+
+
 // Issue #98 at 375px: the person screen lists the quick expenses and payments behind the total, and the
 // request link explains which expenses its row covers.
 
@@ -27,7 +38,7 @@ test('the person screen and the request link show what makes up the total', asyn
   await page.getByRole('button', { name: 'Continue' }).click();
 
   // One quick expense: Taxi 240.000, split equally with a new name "Tuan".
-  await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
+  await openQuickAdd(page);
   await page.getByLabel('What for').fill('Taxi');
   await page.getByLabel('Amount', { exact: true }).fill('240.000');
   await page.getByRole('button', { name: /^Split between/ }).click();

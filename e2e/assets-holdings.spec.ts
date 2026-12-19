@@ -7,6 +7,7 @@ import {
   signIn,
   typeAmount,
   type WalletRecord,
+  closeKeypad,
 } from './group-shares-helpers';
 
 test.describe('Assets & Holdings (PM-15)', () => {
@@ -49,6 +50,9 @@ test.describe('Assets & Holdings (PM-15)', () => {
       await expect(page.getByTestId('amount-input').or(page.getByTestId('amount-keypad'))).toBeVisible();
 
       await typeAmount(page, PHONE_VI, '4000000');
+      // B9: the buy/sell tiles live in the category sheet behind the "Danh mục" row.
+      await closeKeypad(page);
+      await page.getByTestId('entry-category-row').click();
       await page.getByTestId('category-tile-buy').click();
       await expect(page.getByTestId('entry-asset-row')).toBeVisible();
 
@@ -78,6 +82,9 @@ test.describe('Assets & Holdings (PM-15)', () => {
       await expect(page.getByTestId('amount-input').or(page.getByTestId('amount-keypad'))).toBeVisible();
 
       await typeAmount(page, PHONE_VI, '2200000');
+      // B9: the buy/sell tiles live in the category sheet behind the "Danh mục" row.
+      await closeKeypad(page);
+      await page.getByTestId('entry-category-row').click();
       await page.getByTestId('category-tile-sell').click();
       await expect(page.getByTestId('entry-asset-row')).toBeVisible();
 

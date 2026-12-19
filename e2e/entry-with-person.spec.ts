@@ -4,6 +4,7 @@ import {
   MINUS,
   addLedgerPerson,
   addTripExpense,
+  closeKeypad,
   createActorContext,
   createPersonalEntry,
   currentMonth,
@@ -13,6 +14,7 @@ import {
   getPersonalList,
   getWallets,
   openEntry,
+  pickCategory,
   pickPeople,
   recordPayment,
   saveShot,
@@ -41,16 +43,6 @@ async function setupBookUser(
     wallets,
     close: () => context.close(),
   };
-}
-
-async function pickCategoryInPicker(page: Page, categoryId: string): Promise<void> {
-  const tile = page.getByTestId(`category-tile-${categoryId}`);
-  if (await tile.isVisible()) {
-    await tile.click();
-    return;
-  }
-  await page.getByTestId('category-more').click();
-  await page.getByTestId(`category-option-${categoryId}`).click();
 }
 
 for (const variant of MATRIX) {
@@ -85,12 +77,17 @@ for (const variant of MATRIX) {
         await openEntry(user.page);
         await typeAmount(user.page, variant, '45000');
 
+        // B9: the guess is preselected; the category sheet behind the "Danh mục" row shows it as the guess.
+        await closeKeypad(user.page);
+        await user.page.getByTestId('entry-category-row').click();
         const coffeeTile = user.page.getByTestId(`category-tile-${coffeeCat.id}`);
         await expect(coffeeTile).toBeVisible();
         await expect(coffeeTile).toHaveAttribute('data-guess', 'true');
         await expect(coffeeTile).toHaveAttribute('aria-pressed', 'true');
+        await user.page.keyboard.press('Escape');
+        await expect(coffeeTile).toHaveCount(0);
 
-        // Taps after amount (phone): (1) key-done, (2) entry-save-btn -> 2 taps.
+        // Taps after amount (phone): (1) key-done, (2) entry-save-btn -> 2 taps (the sheet above is only a check).
         const [saveRes] = await Promise.all([
           user.page.waitForResponse(
             (res) =>
@@ -122,7 +119,7 @@ for (const variant of MATRIX) {
 
         await openEntry(ctx.nhan);
         await typeAmount(ctx.nhan, variant, '50000');
-        await pickCategoryInPicker(ctx.nhan, foodCat.id);
+        await pickCategory(ctx.nhan, foodCat.id);
         await pickPeople(ctx.nhan, ['Minh']);
 
         // Taps after amount (phone): (1) key-done, (2) category, (3) Minh, (4) entry-save-btn -> 4 taps.
@@ -186,7 +183,7 @@ for (const variant of MATRIX) {
 
         await openEntry(user.page);
         await typeAmount(user.page, variant, '50000');
-        await pickCategoryInPicker(user.page, foodCat.id);
+        await pickCategory(user.page, foodCat.id);
         await pickPeople(user.page, ['Minh']);
 
         await expect(user.page.getByTestId('entry-split-fold')).toBeVisible();
@@ -361,7 +358,7 @@ for (const variant of MATRIX) {
 
         await openEntry(user.page);
         await typeAmount(user.page, variant, '120000');
-        await pickCategoryInPicker(user.page, foodCat.id);
+        await pickCategory(user.page, foodCat.id);
         await pickPeople(user.page, ['Minh', 'Lan']);
 
         await user.page.getByTestId('entry-split-fold').click();
@@ -475,8 +472,15 @@ for (const variant of MATRIX) {
         await user.page.goto(`/t/${ledger.tripId}/expenses/new`);
         await expect(user.page.getByTestId('split-row-Nhan')).toBeVisible();
 
-        await user.page.getByLabel(variant.lang === 'vi' ? 'Tiêu đề' : 'What for').fill('Trà đá');
-        await user.page.locator('#expense-amount').fill('20000');
+        await user.page.getByLabel(variant.lang === 'vi' ? 'Cho việc gì' : 'What for').fill('Trà đá');
+        // B9: on phones a new group expense opens with the docked keypad; on desktop it's a text field.
+        const keypad = user.page.getByTestId('amount-keypad');
+        if (await keypad.isVisible()) {
+          for (const ch of '20000') await keypad.getByTestId(`key-${ch}`).click();
+          await keypad.getByTestId('key-done').click();
+        } else {
+          await user.page.locator('#expense-amount').fill('20000');
+        }
 
         await Promise.all([
           user.page.waitForResponse(
@@ -524,7 +528,7 @@ for (const variant of MATRIX) {
 
         await openEntry(user.page);
         await typeAmount(user.page, variant, '50000');
-        await pickCategoryInPicker(user.page, foodCat.id);
+        await pickCategory(user.page, foodCat.id);
         await pickPeople(user.page, ['Minh']);
         await user.page.getByTestId('entry-save-btn').click();
 
@@ -559,14 +563,17 @@ for (const variant of MATRIX) {
 
         await openEntry(user.page);
         await typeAmount(user.page, variant, '50');
-        await expect(user.page.getByTestId('entry-people')).toBeVisible();
+        await closeKeypad(user.page);
+        // B9: "Cho ai" offers people on a VND wallet…
+        await expect(user.page.getByTestId('entry-cho-ai-row')).toBeVisible();
 
         const food = (await getCategories(user.page)).find((c) => c.type === 'expense' && c.name === 'Ăn uống')!;
-        await user.page.getByTestId(`category-tile-${food.id}`).click();
+        await pickCategory(user.page, food.id);
         await user.page.getByTestId('entry-wallet-row').click();
         await user.page.getByTestId(`wallet-option-${user.wallets.usd.id}`).click();
 
-        await expect(user.page.getByTestId('entry-people')).toHaveCount(0);
+        // …and goes away on a USD wallet (splitting stays VND-only).
+        await expect(user.page.getByTestId('entry-cho-ai')).toHaveCount(0);
 
 
         await saveShot(user.page, testInfo, 'E-11', variant);
