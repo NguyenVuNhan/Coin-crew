@@ -39,17 +39,21 @@ function createMigratedDb() {
   };
 }
 
-test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
+test('seed creates three loans, one other-paid, and a loan-linked fund', () => {
   const { db, cleanup } = createMigratedDb();
   try {
     const sql = [...buildPersonalSeedSql([OWNER], NOW), ...buildLoanSeedSql([OWNER], NOW)];
     db.exec(sql.join('\n'));
 
-    // Two loans: main (owner-paid, linked to Quỹ nhà) + bonus (other-paid).
+    // Three loans: main (owner-paid, linked to Quỹ nhà), bonus (other-paid), car (fee tier, B9 Loại "Phí").
     const loans = db
       .prepare('SELECT * FROM personal_contract_loans WHERE user_id = ? ORDER BY name')
       .all(OWNER.id);
-    assert.equal(loans.length, 2);
+    assert.equal(loans.length, 3);
+    const car = loans.find((l) => l.name === 'VPBank – Vay mua xe');
+    assert.ok(car, 'missing VPBank – Vay mua xe');
+    const carFees = db.prepare('SELECT * FROM personal_contract_loan_fees WHERE loan_id = ?').all(car.id);
+    assert.equal(carFees.length, 1);
 
     const main = loans.find((l) => l.name === 'Techcombank – HĐ chính');
     const bonus = loans.find((l) => l.name === 'Techcombank – HĐ ưu đãi');
@@ -266,7 +270,7 @@ test('seed creates two loans, one other-paid, and a loan-linked fund', () => {
     db.exec(sql.join('\n'));
     assert.equal(
       db.prepare('SELECT count(*) AS c FROM personal_contract_loans WHERE user_id = ?').get(OWNER.id).c,
-      2,
+      3,
     );
     assert.equal(
       db.prepare('SELECT count(*) AS c FROM personal_contract_loan_payments WHERE loan_id = ?').get(main.id).c,

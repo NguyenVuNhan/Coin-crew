@@ -1039,6 +1039,25 @@ export function buildLoanSeedSql(owners, now) {
       from_date: '2024-03-15', part_a_micro: 65000, part_b_micro: 0,
     }));
 
+    // --- Loan 3: VPBank – Vay mua xe (300M, monthly day 10, annuity, early-repayment fee 2%): B9's
+    // Chuyển → loan repayment shows the "Phí" Loại chip only for a loan with fee tiers.
+    const carLoanId = lid('car');
+    out.push(personalInsert('personal_contract_loans', {
+      id: carLoanId, user_id: uid, name: 'VPBank – Vay mua xe', lender: 'VPBank',
+      principal: 300000000, start_date: '2025-06-10', end_date: '2030-06-10',
+      interest_json: '{"kind":"monthly","day":10}', principal_mode: 'annuity',
+      grace_end: null, shorten_on_prepay: 0, day_count: 'skip_first',
+      fee_free_per_year: 0, min_prepay: 0, paid_by: 'owner',
+      fund_wallet_id: bankWallet, archived_at: null, created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_contract_loan_rates', {
+      id: lid('car-rate-1'), loan_id: carLoanId, user_id: uid,
+      from_date: '2025-06-10', part_a_micro: 95000, part_b_micro: 0,
+    }));
+    out.push(personalInsert('personal_contract_loan_fees', {
+      loan_id: carLoanId, user_id: uid, from_month: 1, fee_bps: 200,
+    }));
+
     // --- One irregular month (3 months back).
     const irregularDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 3, 15));
     const irregularStamp = new Date(Date.parse(`${irregularDate}T10:00:00.000Z`) - VN).toISOString();

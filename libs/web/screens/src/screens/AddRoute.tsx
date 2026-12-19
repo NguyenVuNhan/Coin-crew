@@ -86,6 +86,11 @@ export function AddRoute(): JSX.Element {
     return <Navigate to={`/t/${rememberedTripId}/expenses/new`} replace />;
   }
 
+  // No groups yet: the quick-expense ledger is the only place, so open it without a picker tap.
+  if (activeGroups.length === 0 && ledgerQuery.ledger?.tripId) {
+    return <Navigate to={`/t/${ledgerQuery.ledger.tripId}/expenses/new`} replace />;
+  }
+
   const handlePick = (next: ChoAiDestination) => {
     if (next.kind === 'group') {
       pickedRef.current = true;

@@ -128,6 +128,21 @@ describe('AddRoute (/add)', () => {
     });
   });
 
+  it('opens the quick-expense ledger directly when there are no groups', async () => {
+    mockApi({
+      'GET /api/me': makeMe(false),
+      'GET /api/trips': [],
+      'GET /api/me/ledger': { tripId: 't-ledger', ownerPid: 'p-me' },
+    });
+
+    renderAddRoute();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/t/t-ledger/expenses/new');
+    });
+    expect(screen.queryByTestId('choai-group-t-ledger')).not.toBeInTheDocument();
+  });
+
   it('navigates to the picked group expense form when a group is chosen', async () => {
     const user = userEvent.setup();
     mockApi({
