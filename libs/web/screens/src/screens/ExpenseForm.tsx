@@ -451,6 +451,14 @@ function ExpenseFormContent({
   const canUseDraft = !isEdit && !isPlanningMode;
   const [initialDraft] = useState<ExpenseDraft | null>(() => (canUseDraft ? readExpenseDraft(tripId) : null));
   const [initialCarry] = useState<AddCarry | null>(() => (!isEdit ? readAddCarry(location.state) : null));
+  const [initialAddPerson] = useState<string | null>(() => {
+    if (isEdit || !isDirect) return null;
+    if (typeof location.state !== 'object' || location.state === null || !('addPerson' in location.state)) {
+      return null;
+    }
+    const raw = (location.state as { addPerson?: unknown }).addPerson;
+    return typeof raw === 'string' && raw.trim() !== '' ? raw : null;
+  });
   const [draftRestored, setDraftRestored] = useState<boolean>(() => initialDraft !== null);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearDraftTimer = useCallback(() => {
@@ -713,7 +721,15 @@ function ExpenseFormContent({
       if (validIds.length > 0) return new Set(validIds);
     }
     if (isDirect) {
-      return new Set(me ? [me] : []);
+      const ids = me ? [me] : [];
+      if (
+        initialAddPerson &&
+        initialAddPerson !== me &&
+        formPeople.some((p) => p.id === initialAddPerson && p.status === 'active')
+      ) {
+        ids.push(initialAddPerson);
+      }
+      return new Set(ids);
     }
     return new Set(formPeople.map((p) => p.id));
   });
@@ -1542,7 +1558,8 @@ function ExpenseFormContent({
         } else {
           await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
           if (view.me.kind === 'member' && myUserId) {
-            writeLastDestination(myUserId, tripId);
+            const otherIncluded = isDirect ? [...included].filter((id) => id !== me) : [];
+            writeLastDestination(myUserId, tripId, otherIncluded.length === 1 ? otherIncluded[0]! : null);
           }
         }
         await invalidateTripMutation(queryClient, tripId);
@@ -1689,7 +1706,8 @@ function ExpenseFormContent({
             tripId,
           );
           if (view.me.kind === 'member' && myUserId) {
-            writeLastDestination(myUserId, tripId);
+            const otherIncluded = isDirect ? [...included].filter((id) => id !== me) : [];
+            writeLastDestination(myUserId, tripId, otherIncluded.length === 1 ? otherIncluded[0]! : null);
           }
           const shouldLinkWallet =
             bookOn &&

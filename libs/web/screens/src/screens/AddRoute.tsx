@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, type JSX } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { recentDirectPeopleIds } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
+import { useMe, usePersonalArea, useTripView } from '@cc/web-data-access/hooks';
 import { useMyGroups } from '@cc/web-data-access/groups';
 import { useLedger } from '@cc/web-data-access/people';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -10,8 +11,9 @@ import {
   ChoAiPicker,
   type ChoAiDestination,
   type ChoAiGroupOption,
+  type ChoAiPersonOption,
 } from '../components/entry/ChoAiPicker';
-import { clearLastDestination, readLastDestination } from './entry/lastDestination';
+import { clearLastDestination, readLastDestinationFull } from './entry/lastDestination';
 
 /** Book-off "+" entry point: routes to the last used group/ledger, or asks where to add. */
 export function AddRoute(): JSX.Element {
@@ -24,6 +26,8 @@ export function AddRoute(): JSX.Element {
   const shouldLoadDestinations = !bookOn && Boolean(userId);
   const groupsQuery = useMyGroups({ enabled: shouldLoadDestinations });
   const ledgerQuery = useLedger({ enabled: shouldLoadDestinations });
+  const ledgerTripId = ledgerQuery.ledger?.tripId ?? '';
+  const ledgerViewQuery = useTripView(shouldLoadDestinations ? ledgerTripId : '', 0);
 
   const pickedRef = useRef(false);
 
@@ -32,23 +36,48 @@ export function AddRoute(): JSX.Element {
     [groupsQuery.data?.items],
   );
 
-  const rememberedTripId = userId ? readLastDestination(userId) : null;
+  const meId = ledgerQuery.ledger?.ownerPid ?? null;
+  const activeLedgerPeople = useMemo(
+    () => (ledgerViewQuery.view ? ledgerViewQuery.view.people.filter((p) => p.status === 'active') : []),
+    [ledgerViewQuery.view],
+  );
+
+  const choAiPeople = useMemo<ChoAiPersonOption[]>(() => {
+    const view = ledgerViewQuery.view;
+    if (!view) return [];
+    const chipIds = recentDirectPeopleIds(view, meId ?? '', 4);
+    const rank = new Map(chipIds.map((pid, i) => [pid, i]));
+    const order = (pid: string) => rank.get(pid) ?? Number.MAX_SAFE_INTEGER;
+    return activeLedgerPeople
+      .filter((p) => p.id !== meId)
+      .sort((a, b) => order(a.id) - order(b.id))
+      .slice(0, 6)
+      .map((p) => ({ key: p.id, name: p.name, avatarUrl: p.avatarUrl }));
+  }, [ledgerViewQuery.view, activeLedgerPeople, meId]);
+
+  const remembered = userId ? readLastDestinationFull(userId) : null;
   const isLoading =
     !bookOn &&
     (meQuery.isLoading ||
-      (shouldLoadDestinations && (groupsQuery.isLoading || ledgerQuery.isLoading)));
+      (shouldLoadDestinations &&
+        (groupsQuery.isLoading ||
+          ledgerQuery.isLoading ||
+          (Boolean(ledgerTripId) && ledgerViewQuery.isLoading))));
 
   const rememberedValid =
     !isLoading &&
-    rememberedTripId !== null &&
-    (rememberedTripId === ledgerQuery.ledger?.tripId ||
-      activeGroups.some((g) => g.id === rememberedTripId));
+    remembered !== null &&
+    (remembered.personId !== null
+      ? remembered.tripId === ledgerTripId &&
+        activeLedgerPeople.some((p) => p.id === remembered.personId && p.id !== meId)
+      : remembered.tripId === ledgerTripId ||
+        activeGroups.some((g) => g.id === remembered.tripId));
 
   useEffect(() => {
-    if (!bookOn && !isLoading && userId && rememberedTripId !== null && !rememberedValid) {
+    if (!bookOn && !isLoading && userId && remembered !== null && !rememberedValid) {
       clearLastDestination(userId);
     }
-  }, [bookOn, isLoading, userId, rememberedTripId, rememberedValid]);
+  }, [bookOn, isLoading, userId, remembered, rememberedValid]);
 
   const pickerGroups = useMemo<ChoAiGroupOption[]>(() => {
     const options: ChoAiGroupOption[] = activeGroups.map((g) => ({
@@ -58,9 +87,9 @@ export function AddRoute(): JSX.Element {
       peopleCount: null,
       multiCurrency: false,
     }));
-    if (ledgerQuery.ledger?.tripId) {
+    if (ledgerTripId) {
       options.push({
-        tripId: ledgerQuery.ledger.tripId,
+        tripId: ledgerTripId,
         name: t('choAi.quickLedger'),
         kindLabel: t('choAi.onePerson'),
         peopleCount: null,
@@ -68,7 +97,7 @@ export function AddRoute(): JSX.Element {
       });
     }
     return options;
-  }, [activeGroups, ledgerQuery.ledger?.tripId, t]);
+  }, [activeGroups, ledgerTripId, t]);
 
   if (bookOn) {
     return <Navigate to="/entries/new?type=expense" replace />;
@@ -87,19 +116,33 @@ export function AddRoute(): JSX.Element {
     );
   }
 
-  if (rememberedValid && rememberedTripId) {
-    return <Navigate to={`/t/${rememberedTripId}/expenses/new`} replace />;
+  if (rememberedValid && remembered) {
+    return (
+      <Navigate
+        to={`/t/${remembered.tripId}/expenses/new`}
+        replace
+        state={remembered.personId ? { addPerson: remembered.personId } : undefined}
+      />
+    );
   }
 
-  // No groups yet: the quick-expense ledger is the only place, so open it without a picker tap.
-  if (activeGroups.length === 0 && ledgerQuery.ledger?.tripId) {
-    return <Navigate to={`/t/${ledgerQuery.ledger.tripId}/expenses/new`} replace />;
+  // No groups and no ledger people yet: the quick-expense ledger is the only place, so open it without a picker tap.
+  if (activeGroups.length === 0 && choAiPeople.length === 0 && ledgerTripId) {
+    return <Navigate to={`/t/${ledgerTripId}/expenses/new`} replace />;
   }
 
   const handlePick = (next: ChoAiDestination) => {
     if (next.kind === 'group') {
       pickedRef.current = true;
       navigate(`/t/${next.tripId}/expenses/new`, { replace: true });
+      return;
+    }
+    if (next.kind === 'person' && ledgerTripId) {
+      pickedRef.current = true;
+      navigate(`/t/${ledgerTripId}/expenses/new`, {
+        replace: true,
+        state: { addPerson: next.key },
+      });
     }
   };
 
@@ -119,7 +162,7 @@ export function AddRoute(): JSX.Element {
         allowMe={false}
         showTurnOnBook
         groups={pickerGroups}
-        people={[]}
+        people={choAiPeople}
       />
     </Screen>
   );
