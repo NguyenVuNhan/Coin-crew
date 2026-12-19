@@ -1205,8 +1205,9 @@ function ExpenseFormContent({
   });
 
   const noteCategoryInfo = useCallback((id: string | null) => {
-    if (!id) return null;
-    const fc = fixedCategory(id);
+    const key = toFixedCategoryKey(id);
+    if (!key) return null;
+    const fc = fixedCategory(key);
     if (!fc) return null;
     return { icon: categoryIconName(fc.icon, 'expense'), label: fc.name };
   }, []);
@@ -1215,8 +1216,9 @@ function ExpenseFormContent({
     (suggestion: NoteSuggestion) => {
       setDescription(suggestion.note);
       if (titleError) setTitleError(null);
-      if (!category && suggestion.categoryId && fixedCategory(suggestion.categoryId)) {
-        setCategory({ kind: 'fixed', key: suggestion.categoryId });
+      const key = toFixedCategoryKey(suggestion.categoryId);
+      if (!category && key) {
+        setCategory({ kind: 'fixed', key });
         setCategoryFromNote(true);
       }
     },
@@ -3398,6 +3400,16 @@ function ExpenseFormContent({
       )}
     </>
   );
+}
+
+/**
+ * A note suggestion's category as a fixed group category key. Suggestions from the Book carry
+ * per-user ids (`<userId>:<key>`); the group form uses the bare fixed key.
+ */
+function toFixedCategoryKey(id: string | null): string | null {
+  if (!id) return null;
+  const key = id.slice(id.lastIndexOf(':') + 1);
+  return fixedCategory(key) ? key : null;
 }
 
 export function ExpenseForm() {

@@ -69,6 +69,9 @@ export function useNoteSuggestions({
     if (groupReady && groupRows) {
       for (const row of groupRows) {
         if (!row.title || !row.title.trim()) continue;
+        // The caller's own pool (the group form's expenses) is the source for that group: its category keys
+        // are the group's, not the Book's per-user ids, so a pick can fill the group's category.
+        if (extraPool && destinationId && row.tripId === destinationId) continue;
         const sourceId = row.id || row.rootId;
         const idKey = sourceId
           ? `group:${sourceId}`
@@ -102,7 +105,7 @@ export function useNoteSuggestions({
     }
 
     return uses;
-  }, [txStatus, txSnapshot, groupReady, groupRows, extraPool]);
+  }, [txStatus, txSnapshot, groupReady, groupRows, extraPool, destinationId]);
 
   const suggestions = useMemo<NoteSuggestion[]>(() => {
     if (!enabled) return [];

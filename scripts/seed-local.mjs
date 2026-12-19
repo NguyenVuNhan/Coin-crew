@@ -245,6 +245,16 @@ export function buildSeedSql(owners, now) {
     // checks how an existing loan edits now that loans live under "Chia với ai?".
     expense(ledger, 'Cho Dũng mượn', 500000, me, [[dung, 500000]], { fixedId: 'loan-dung' });
 
+    // B9: group expenses carry a category, so picking a suggested title on a group's form fills it.
+    const GROUP_CATEGORY = {
+      Lunch: 'food-dining', Dinner: 'food-dining', Coffee: 'food-dining', Snack: 'food', Taxi: 'transport-taxi',
+      Fuel: 'transport-fuel', Bus: 'transport-bus-train', Room: 'transport-hotel', Villa: 'transport-hotel',
+      'Ice cream': 'food', Kayak: 'entertainment', Bar: 'food-liquor', Lantern: 'entertainment',
+      'Lantern tour': 'entertainment', Tea: 'food-dining', Boat: 'entertainment', Court: 'entertainment-sports',
+    };
+    const groupCategory = (description) =>
+      GROUP_CATEGORY[description] ?? (description.startsWith('Ăn vặt') ? 'food' : null);
+
     const step = (end - start) / events.length;
     events.forEach((e, i) => {
       const txId = e.fixedId ? id(e.fixedId) : id(`t${String(i + 1).padStart(2, '0')}`);
@@ -264,7 +274,8 @@ export function buildSeedSql(owners, now) {
       }
       const status = e.status ?? 'approved';
       out.push(insert('transactions', {
-        ...base, type: 'expense', description: e.description, amount: e.amount, amount_confirmed: null,
+        ...base, type: 'expense', description: e.description, category_key: groupCategory(e.description),
+        amount: e.amount, amount_confirmed: null,
         payer_id: e.payer, to_id: null, split_mode: 'amounts', status,
         disabled_by_user_id: status === 'disabled' ? owner.id : null,
         created_by_participant_id: e.createdBy ?? e.payer, confirmed_by_participant_id: null,
@@ -483,6 +494,7 @@ export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true
         slug: 'e1',
         kind: 'expense',
         description: 'Lẩu Trùng Khánh',
+        categoryKey: 'food-dining',
         amount: 668450,
         payer: me,
         splitMode: 'equal',
@@ -506,6 +518,7 @@ export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true
         slug: 'e2',
         kind: 'expense',
         description: 'Vé tàu cao tốc',
+        categoryKey: 'transport-bus-train',
         amount: 1080000,
         payer: binh,
         splitMode: 'equal',
@@ -583,7 +596,8 @@ export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true
         return;
       }
       out.push(insert('transactions', {
-        ...base, type: 'expense', description: e.description, amount: e.amount, amount_confirmed: null,
+        ...base, type: 'expense', description: e.description, category_key: e.categoryKey ?? null,
+        amount: e.amount, amount_confirmed: null,
         payer_id: e.payer, to_id: null, split_mode: e.splitMode, status: 'approved',
         meta_json: e.meta ? JSON.stringify(e.meta) : null,
         created_by_participant_id: e.payer, confirmed_by_participant_id: null,
