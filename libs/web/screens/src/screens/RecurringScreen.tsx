@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import {
   formatMoney,
-  reviewCount,
   type AllocPlanView,
   type AssetView,
   type CategoryView,
@@ -32,15 +31,12 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { Screen } from '../components/Screen';
-import { groupAllocTransfers } from '../components/allocation/allocTransferGroups';
 import { LoansSection } from '../components/loans/LoansSection';
 import {
   draftCurrency,
   draftIcon,
   draftTitle,
-  isKnownPlannedKind,
   pausedReasonLabel,
-  PlannedItemCard,
   signedMoneyParts,
 } from '../components/PlannedItemCard';
 import {
@@ -149,24 +145,7 @@ export function RecurringScreen(): JSX.Element {
   }, [toast]);
 
   const rules = rulesQuery.data?.rules ?? [];
-  const plannedItems = plannedQuery.data?.items ?? [];
   const plans = plansQuery.data?.plans ?? [];
-  // Check-ins, rule suggestions, paused notices and payday batches need this page's own actions: /inbox can't do them.
-  const allocTransferGroups = useMemo(
-    () => groupAllocTransfers(plannedItems),
-    [plannedItems],
-  );
-  const otherWaitingItems = useMemo(
-    () =>
-      plannedItems.filter(
-        (item) => isKnownPlannedKind(item.kind) && item.kind !== 'alloc_transfer',
-      ),
-    [plannedItems],
-  );
-  // Same rule as the home's review row and /inbox's main list (not-a-payment captures don't count).
-  const captureWaitingCount = useMemo(() => reviewCount(plannedItems).captures, [plannedItems]);
-  const waitingDisplayCount =
-    otherWaitingItems.length + allocTransferGroups.length + captureWaitingCount;
 
   const rulesById = useMemo(() => {
     const map = new Map<string, RecurringRuleView>();
@@ -296,7 +275,7 @@ export function RecurringScreen(): JSX.Element {
       <div className="fsl-recurring flex flex-col gap-5">
         {isLoading ? (
           <SkeletonList rows={3} />
-        ) : loadError && rules.length === 0 && waitingDisplayCount === 0 ? (
+        ) : loadError && rules.length === 0 ? (
           <InlineError
             error={loadError}
             onRetry={() => {
@@ -306,108 +285,6 @@ export function RecurringScreen(): JSX.Element {
           />
         ) : (
           <>
-            {waitingDisplayCount > 0 && (
-              <section
-                data-testid="recurring-waiting"
-                className="fsl-recurring__waiting flex flex-col gap-2"
-              >
-                <div className="flex items-baseline justify-between gap-2 px-1">
-                  <h2 className="m-0 text-sm font-semibold text-muted-foreground">
-                    {t('recurring.waitingHeading', {
-                      // Counted like the home's review row (each payday transfer counts), not by rows shown here.
-                      count:
-                        otherWaitingItems.length +
-                        allocTransferGroups.reduce((sum, group) => sum + group.items.length, 0) +
-                        captureWaitingCount,
-                    })}
-                  </h2>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {t('recurring.notCountedNote')}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-                  {captureWaitingCount > 0 && (
-                    <Link
-                      to="/inbox"
-                      data-testid="recurring-open-inbox"
-                      className="fsl-recurring__inbox-link flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
-                      >
-                        <Icon name="receipt" size={18} />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-semibold text-foreground truncate">
-                          {t('inbox.openInbox')}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {t('inbox.captureWaitingCount', { count: captureWaitingCount })}
-                        </div>
-                      </div>
-                      <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
-                    </Link>
-                  )}
-                  {allocTransferGroups.map((group) =>
-                    group.items.length === 1 ? (
-                      <PlannedItemCard
-                        key={group.items[0]!.id}
-                        item={group.items[0]!}
-                        rule={
-                          group.items[0]!.ruleId
-                            ? rulesById.get(group.items[0]!.ruleId)
-                            : undefined
-                        }
-                        categoriesById={categoriesById}
-                        walletsById={walletsById}
-                        assetsById={assetsById}
-                        onFeedback={setToast}
-                      />
-                    ) : (
-                      <Link
-                        key={group.key}
-                        to={`/allocation/confirm/${encodeURIComponent(group.key)}`}
-                        data-testid="alloc-confirm-group"
-                        className="fsl-recurring__alloc-group flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="size-9 rounded-full bg-warning-soft text-warning-foreground grid place-items-center shrink-0"
-                        >
-                          <Icon name="swap" size={18} />
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-semibold text-foreground truncate">
-                            {t('alloc.confirmGroupTitle', {
-                              date: formatDayMonth(group.dueOn),
-                            })}
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate tabular-nums">
-                            {t('alloc.confirmGroupMeta', {
-                              count: group.items.length,
-                              total: formatMoney(group.total, 'VND'),
-                            })}
-                          </div>
-                        </div>
-                        <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
-                      </Link>
-                    ),
-                  )}
-                  {otherWaitingItems.map((item) => (
-                    <PlannedItemCard
-                      key={item.id}
-                      item={item}
-                      rule={item.ruleId ? rulesById.get(item.ruleId) : undefined}
-                      categoriesById={categoriesById}
-                      walletsById={walletsById}
-                      assetsById={assetsById}
-                      onFeedback={setToast}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
 
             <section
               data-testid="recurring-upcoming"

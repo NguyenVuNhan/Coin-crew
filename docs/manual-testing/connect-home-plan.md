@@ -18,7 +18,7 @@ The seed gives you balances in several groups and in your quick-expense ledger, 
 3. Tap a group's top row: the group opens. Back returns to Mọi người. Tapping **Khoản chi nhanh** opens your ledger.
 4. Tap a person: their page opens, as before.
 5. At the bottom: "Nhóm đã xong không hiện ở đây. Tất cả nhóm có ở tab Nhóm."
-6. Switch to **Theo người**: the old list (one row per person, net across groups).
+6. Switch to **Theo người**: the old list (one row per person, net across groups), now with visible **Nợ bạn** and **Bạn nợ** labels above its two lists.
 7. Leave the page and come back, or reload: it stays on **Theo người**. Switch back to **Theo nhóm** for the rest.
 8. With the Sổ chi tiêu off, the groups home has the same switch above its people list.
 
@@ -29,7 +29,7 @@ The seed gives you balances in several groups and in your quick-expense ledger, 
 
 ## 4. The Recurring page (Sổ chi tiêu home → **Định kỳ**)
 Top to bottom:
-1. **Chờ xác nhận · N** (only when something waits): check-ins, rule suggestions and paused rules keep their buttons here, and the payday batch is one row that opens the batch confirm screen. Card captures show as one **Mở hộp chờ** row, with the same count as the home.
+1. No "Chờ xác nhận" section: everything waiting is reviewed from the home's **Chờ xem lại** row.
 2. The next-30-days total, then the upcoming list (unchanged).
 3. **Quy tắc**: your rules, as before.
 4. **Kế hoạch ngày lương** with a small **Nâng cao** label: the seeded plan. Tap it: the plan screen opens as before.
@@ -50,5 +50,5 @@ Nothing here is platform-specific. If you test in the Mini App, the same screens
 - Recurring page sections, the + menu targets, no loans on the plan screen, and the settings menu without Định kỳ or Kế hoạch phân bổ.
 
 ## Known gaps
-- The review page (`/inbox`) can't act on check-ins, rule suggestions or the payday batch. They stay on the Recurring page, so those items appear in two places, as before.
+- With the Recurring page's waiting section gone (owner's call), check-ins (keep or pause a rule), rule suggestions and the payday batch confirm screen have no special buttons any more: the review page lists them as plain rows. Payday transfers can still be confirmed one by one there. Follow-up: teach `/inbox` those actions.
 - The next-30-days total doesn't include loan payments yet.

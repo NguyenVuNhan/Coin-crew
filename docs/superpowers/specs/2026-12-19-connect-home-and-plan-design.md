@@ -152,7 +152,8 @@ Vietnamese first. Every new string gets a `// REVIEW` marker in `libs/web/i18n/s
 
 ## Implementation notes (build, 2026-12-19)
 
-- **The Recurring page keeps its waiting section.** The review page (`/inbox`) can't act on check-ins (keep / pause a rule), rule suggestions, paused-rule notices or a payday batch (the batch confirm screen). So those stay on the Recurring page with their own buttons, and card captures stay one "Mở hộp chờ" row there. The section's count is worked out like the home's review row: each payday transfer counts, and not-a-payment captures don't.
+- **The Recurring page has no waiting section** (owner, on the test site: it duplicated the review row). Known gap: `/inbox` has no special buttons for check-ins (keep / pause a rule), rule suggestions, paused-rule notices or the payday batch confirm screen, so those are plain rows there until `/inbox` learns them (follow-up).
+- **People, By person:** the "Nợ bạn" / "Bạn nợ" labels above its two lists are now visible (owner asked why the gap was there).
 - **Back targets:** the loan screens go back to `/recurring`. The payday-plan screen goes back to `/recurring` when opened from there, otherwise to Reports as before.
 - **`alloc.plansTitle`** is now "Kế hoạch ngày lương" (`// REVIEW`), so the plan screen and its section on the Recurring page share one name.
 - **The Recurring row on the Book home** keeps its rule count and next-30-days line. With no rules, it reads "Quy tắc lặp lại, kế hoạch ngày lương và khoản vay" instead of a per-item count, which would have cost the home two more requests.

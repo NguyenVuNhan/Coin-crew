@@ -352,16 +352,14 @@ describe('AllocConfirmScreen', () => {
     expect(await screen.findByText('Đã xác nhận hết')).toBeInTheDocument();
   });
 
-  it('shows one group row on RecurringScreen for 3 transfers and counts each transfer, like the home review row', async () => {
+  it('shows no payday batch row on RecurringScreen: waiting transfers are reviewed on /inbox (B5)', async () => {
     mockApi(baseHandlers());
 
     renderVi('/recurring');
 
-    const groupRow = await screen.findByTestId('alloc-confirm-group');
-    expect(groupRow).toHaveAttribute('href', '/allocation/confirm/sug-jan');
-    expect(groupRow).toHaveTextContent('Phân bổ 5/1');
-    expect(groupRow).toHaveTextContent('3 chuyển khoản · 40.000.000₫');
-    expect(screen.getByText('Chờ xác nhận · 3')).toBeInTheDocument();
+    await screen.findByTestId('recurring-rules');
+    expect(screen.queryByTestId('alloc-confirm-group')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('recurring-waiting')).not.toBeInTheDocument();
   });
 
   it('counts each of the 3 transfers on the home review pill, as /inbox lists them', async () => {

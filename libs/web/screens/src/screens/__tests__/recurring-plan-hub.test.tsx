@@ -264,7 +264,7 @@ describe('Recurring plan hub (B5)', () => {
     expect(loanItem).toHaveTextContent('Theo dõi khoản vay và tiền lãi');
   });
 
-  it('keeps the waiting section for actions /inbox cannot do, and counts captures like the review row', async () => {
+  it('shows no waiting section: waiting items are reviewed on /inbox only (owner, B5)', async () => {
     const waitingItems: PlannedItemView[] = [
       {
         id: 'p-cap-1',
@@ -316,11 +316,10 @@ describe('Recurring plan hub (B5)', () => {
     });
     renderAppVi('/recurring');
 
-    // The payday batch keeps its confirm screen, and the captures link counts like the review row (not-a-payment excluded).
-    await screen.findByTestId('recurring-waiting');
-    expect(screen.getByTestId('alloc-confirm-group')).toHaveAttribute('href', '/allocation/confirm/none~2026-11-28');
-    expect(screen.getByTestId('recurring-open-inbox')).toHaveAttribute('href', '/inbox');
-    expect(screen.getByTestId('recurring-open-inbox')).toHaveTextContent('1');
+    await screen.findByTestId('recurring-rules');
+    expect(screen.queryByTestId('recurring-waiting')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('alloc-confirm-group')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('recurring-open-inbox')).not.toBeInTheDocument();
   });
 
   it('AllocPlansScreen no longer renders loans-section and keeps its Reports back link', async () => {

@@ -543,7 +543,7 @@ export function PeopleByPerson(): JSX.Element {
         <div className="fsl-home__people-sections flex flex-col gap-4">
           {owedToYou.length > 0 && (
             <section className="fsl-home__section flex flex-col gap-2">
-              <h3 className="sr-only">{t('home.owedToYou')}</h3>
+              <h3 className="fsl-home__section-label m-0 px-1 text-sm font-semibold text-muted-foreground">{t('home.owedToYou')}</h3>
               <div className="fsl-home__list bg-card rounded-xl overflow-hidden">
                 {owedToYou.map(renderPersonRow)}
               </div>
@@ -551,7 +551,7 @@ export function PeopleByPerson(): JSX.Element {
           )}
           {youOwe.length > 0 && (
             <section className="fsl-home__section flex flex-col gap-2">
-              <h3 className="sr-only">{t('home.youOwe')}</h3>
+              <h3 className="fsl-home__section-label m-0 px-1 text-sm font-semibold text-muted-foreground">{t('home.youOwe')}</h3>
               <div className="fsl-home__list bg-card rounded-xl overflow-hidden">
                 {youOwe.map(renderPersonRow)}
               </div>
