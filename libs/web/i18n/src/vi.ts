@@ -3155,6 +3155,9 @@ export const vi: Record<MessageKey, string> = {
   'loans.receiveFrom': 'Nhận từ: {loan}', // REVIEW
   'loans.pickerSection': 'Khoản vay', // REVIEW
   'loans.pickerNew': 'Khoản vay mới…', // REVIEW
+  'loans.leftToPayShort': 'còn nợ {amount}', // REVIEW
+  'loans.pickWalletOrLoan': 'Chọn ví hoặc khoản vay', // REVIEW
+  'loans.linkLoanHint': 'Tiền vay không dùng lặp lại, thẻ hay cài đặt báo cáo', // REVIEW
   'loans.linkLoan': 'Khoản vay', // REVIEW
   'loans.linkLoanNone': 'Không gắn khoản vay', // REVIEW
   'loans.disburseMore': 'Nhận thêm tiền vay', // REVIEW
