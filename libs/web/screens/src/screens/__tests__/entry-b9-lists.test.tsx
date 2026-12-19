@@ -146,7 +146,7 @@ function renderEntryPage(route = '/entries/new?type=expense') {
 }
 
 describe('EntryPage — B9 unfolded lists', () => {
-  it('renders essentials, extras and Cho ai in order with no fold rows', async () => {
+  it('renders essentials, Cho ai and extras in order with no fold rows', async () => {
     const user = userEvent.setup();
     setupApi();
 
@@ -161,11 +161,12 @@ describe('EntryPage — B9 unfolded lists', () => {
     const extras = screen.getByTestId('entry-extras');
     const choAi = screen.getByTestId('entry-cho-ai');
 
+    // Owner: Cho ai comes before the extras.
     expect(
-      essentials.compareDocumentPosition(extras) & Node.DOCUMENT_POSITION_FOLLOWING,
+      essentials.compareDocumentPosition(choAi) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      extras.compareDocumentPosition(choAi) & Node.DOCUMENT_POSITION_FOLLOWING,
+      choAi.compareDocumentPosition(extras) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     expect(screen.queryByTestId('entry-fold-details')).toBeNull();

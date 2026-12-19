@@ -65,7 +65,7 @@ describe('ExpenseForm — B9 critique fixes', () => {
     expect(saveBtn).not.toHaveAttribute('aria-describedby');
   });
 
-  it('shows word labels on SplitModePicker with 44px touch targets and keeps radio semantics', async () => {
+  it('names every split mode for screen readers with 44px touch targets and radio semantics', async () => {
     const user = userEvent.setup();
     mockMedia({ mouse: true });
     mockApi({
@@ -79,7 +79,6 @@ describe('ExpenseForm — B9 critique fixes', () => {
 
     for (const label of expectedLabels) {
       const radio = within(picker).getByRole('radio', { name: label });
-      expect(radio).toHaveTextContent(label);
       expect(radio.className).toContain('min-h-11');
     }
 

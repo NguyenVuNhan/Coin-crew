@@ -151,9 +151,9 @@ describe('EntryPage critique step 2 — standalone group form', () => {
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
 
     const picker = screen.getByRole('radiogroup', { name: 'Split' });
-    // B9 critique: split modes are named in words, not symbols.
-    expect(within(picker).getByText('Equally')).toBeInTheDocument();
-    expect(within(picker).getByText('Exact amounts')).toBeInTheDocument();
-    expect(within(picker).getByText('Percent')).toBeInTheDocument();
+    // Owner: symbols on one line, each still named for screen readers.
+    expect(within(picker).getByText('=')).toBeInTheDocument();
+    expect(within(picker).getByText('1.23')).toBeInTheDocument();
+    expect(within(picker).getByRole('radio', { name: 'Exact amounts' })).toBeInTheDocument();
   });
 });

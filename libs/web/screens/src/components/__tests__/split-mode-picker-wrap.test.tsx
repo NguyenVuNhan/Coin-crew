@@ -3,8 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import { setLang } from '@cc/web-i18n';
 import { SplitModePicker } from '../SplitModePicker';
 
-describe('SplitModePicker responsive wrapping', () => {
-  it('renders all split options as radios and wraps below sm while staying single-row from sm up', () => {
+describe('SplitModePicker on one line', () => {
+  it('renders all split options as named radios on one line (owner: symbols, no wrapping)', () => {
     setLang('en');
     render(
       <SplitModePicker
@@ -17,10 +17,8 @@ describe('SplitModePicker responsive wrapping', () => {
     );
 
     const group = screen.getByRole('radiogroup', { name: 'Split' });
-    expect(group.className).toContain('flex-wrap');
-    expect(group.className).toContain('sm:flex-nowrap');
-    expect(group.className).toContain('rounded-2xl');
-    expect(group.className).toContain('sm:rounded-full');
+    expect(group.className).toContain('flex-nowrap');
+    expect(group.className).not.toContain('flex-wrap ');
 
     const expectedLabels = ['Equally', 'Exact amounts', 'Percent', 'Shares', 'Adjust'];
     const radios = within(group).getAllByRole('radio');

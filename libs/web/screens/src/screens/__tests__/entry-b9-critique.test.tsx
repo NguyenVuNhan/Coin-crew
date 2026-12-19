@@ -433,8 +433,9 @@ describe('EntryPage — B9 critique fixes (W1)', () => {
     await user.click(screen.getByTestId('key-000'));
     await user.click(screen.getByTestId('entry-recent-category-cat-food'));
 
-    expect(screen.getByTestId('entry-held-date-tag')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-date-row').className).toContain('rounded-b-xl');
+    // Owner: a held date looks like any other date, with no tag.
+    expect(screen.queryByTestId('entry-held-date-tag')).toBeNull();
+    expect(screen.getByTestId('entry-date-row').className).not.toContain('bg-warning-soft');
 
     await user.click(await screen.findByTestId('entry-save-btn'));
 

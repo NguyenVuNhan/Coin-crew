@@ -94,7 +94,7 @@ describe('EntryPage critique step 3 — date row', () => {
     expect(screen.getByTestId('entry-date-row')).toHaveTextContent('Hôm nay · 08:20');
   });
 
-  it('saving after Hôm qua posts yesterday with the original time', async () => {
+  it('saving after picking yesterday posts yesterday with the original time', async () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'p-me' },
@@ -106,7 +106,8 @@ describe('EntryPage critique step 3 — date row', () => {
     await finishAmount(user, '50000');
     await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
-    await user.click(screen.getByRole('button', { name: 'Hôm qua' }));
+    // Owner: no quick chips while the date is today; the day is picked on the date value.
+    fireEvent.change(screen.getByTestId('entry-date-overlay-value'), { target: { value: '2026-11-16' } });
     expect(screen.getByTestId('entry-date-row')).toHaveTextContent('Hôm qua · 08:20');
     await user.click(screen.getByTestId('entry-save-btn'));
 
