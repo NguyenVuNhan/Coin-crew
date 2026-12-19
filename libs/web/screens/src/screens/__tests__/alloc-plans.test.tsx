@@ -959,8 +959,8 @@ describe('WalletAllocSection inside WalletForm', () => {
   });
 });
 
-describe('PersonalSettingsMenu link to /allocation/plans', () => {
-  it('renders "Kế hoạch phân bổ" row and navigates to /allocation/plans', async () => {
+describe('PersonalSettingsMenu and /allocation/plans', () => {
+  it('no longer lists "Kế hoạch phân bổ" (it moved to the Recurring page, B5)', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me': () => Response.json(meOn),
@@ -979,12 +979,8 @@ describe('PersonalSettingsMenu link to /allocation/plans', () => {
     );
 
     await user.click(screen.getByTestId('personal-settings-btn'));
-    const plansRow = await screen.findByTestId('personal-settings-alloc-plans');
-    expect(plansRow).toHaveTextContent('Kế hoạch phân bổ');
-
-    await user.click(plansRow);
-    await waitFor(() => {
-      expect(screen.getByTestId('location-full')).toHaveTextContent('/allocation/plans');
-    });
+    await screen.findByTestId('personal-settings-budgets');
+    expect(screen.queryByTestId('personal-settings-alloc-plans')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('personal-settings-recurring')).not.toBeInTheDocument();
   });
 });

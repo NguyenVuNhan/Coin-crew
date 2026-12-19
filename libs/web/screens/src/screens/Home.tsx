@@ -26,7 +26,7 @@ import { PaymentsList } from '../components/PaymentsList';
 import { TripLayout } from '../components/TripLayout';
 import type { Selection } from './TripRoute';
 import { DetailsPanel } from './DetailsPanel';
-import { PeopleByPerson, PeopleTotalCard } from '../components/PeopleSummary';
+import { PeopleBalances, PeopleTotalCard } from '../components/PeopleSummary';
 
 export interface HomeProps {
   title?: string;
@@ -41,7 +41,7 @@ export function Home({
   summary = (
     <>
       <PeopleTotalCard />
-      <PeopleByPerson />
+      <PeopleBalances />
     </>
   ),
   wideMain,

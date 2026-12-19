@@ -11,18 +11,18 @@ describe('AppNav - personal area switch', () => {
   it('switch off: the first item is unchanged', () => {
     renderAt(<AppNav section="home" addHref="/t/t-1/expenses/new" />);
     const bar = screen.getByTestId('app-nav-bar');
-    expect(within(bar).getByTestId('nav-home')).toHaveAccessibleName('Quick expenses');
-    expect(within(screen.getByTestId('app-nav-side')).getByTestId('nav-home')).toHaveTextContent('Quick expenses');
+    expect(within(bar).getByTestId('nav-home')).toHaveAccessibleName('Home');
+    expect(within(screen.getByTestId('app-nav-side')).getByTestId('nav-home')).toHaveTextContent('Home');
   });
 
-  it('switch on: the first item is the spending book, same address and test id', () => {
+  it('switch on: the first item stays Home (B1), same address and test id', () => {
     localStorage.setItem('personalArea', '1');
     renderAt(<AppNav section="home" addHref="/t/t-1/expenses/new" />);
     const bar = screen.getByTestId('app-nav-bar');
     const first = within(bar).getByTestId('nav-home');
-    expect(first).toHaveAccessibleName('Spending book');
+    expect(first).toHaveAccessibleName('Home');
     expect(first).toHaveAttribute('href', '/trips');
-    expect(within(screen.getByTestId('app-nav-side')).getByTestId('nav-home')).toHaveTextContent('Spending book');
+    expect(within(screen.getByTestId('app-nav-side')).getByTestId('nav-home')).toHaveTextContent('Home');
     expect(within(bar).getAllByRole('link')).toHaveLength(4); // three sections and "+"
   });
 });

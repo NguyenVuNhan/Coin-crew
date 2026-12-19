@@ -50,3 +50,4 @@ export * from './contractLoanMonthly';
 export * from './termDeposits';
 export * from './depositBills';
 export * from './clientDate';
+export * from './reviewCount';

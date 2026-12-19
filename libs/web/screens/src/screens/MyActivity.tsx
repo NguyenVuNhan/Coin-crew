@@ -81,7 +81,7 @@ export function MyActivity(): JSX.Element {
                           {activityLine(item, undefined, t, item.names)}
                         </div>
                         <div className={cn('fsl-activity__meta text-sm text-muted-foreground tabular-nums')}>
-                          {item.kind === 'direct' ? t('nav.home') : item.tripName} · {timeOf(item.createdAt)}
+                          {item.kind === 'direct' ? t('people.quickLedger') : item.tripName} · {timeOf(item.createdAt)}
                           {item.deviceShort ? (
                             <>
                               {' · '}

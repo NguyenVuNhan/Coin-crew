@@ -186,17 +186,19 @@ describe('Inbox home row and route gating', () => {
     renderAppVi('/trips');
 
     const row = await screen.findByTestId('book-recurring-row');
-    await within(row).findByTestId('book-recurring-count');
     expect(row).toHaveAttribute('href', '/recurring');
+    // The waiting pill moved to the one review row.
+    expect(within(row).queryByTestId('book-recurring-count')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('book-inbox-count')).toHaveTextContent('1 chờ');
   });
 
-  it('shows the "Mở hộp chờ" row on RecurringScreen when capture items wait', async () => {
+  it('leaves waiting captures to the home review row, not the Recurring page (B5)', async () => {
     stubAppApis({ planned: [freshCaptureItem] });
     renderAppVi('/recurring');
 
-    const openInbox = await screen.findByTestId('recurring-open-inbox');
-    expect(openInbox).toHaveAttribute('href', '/inbox');
-    expect(openInbox).toHaveTextContent('Mở hộp chờ');
+    await screen.findByTestId('recurring-rules');
+    expect(screen.queryByTestId('recurring-waiting')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('recurring-open-inbox')).not.toBeInTheDocument();
   });
 
   it('redirects away from /inbox and shows nothing new when personalArea is switched off', async () => {

@@ -19,7 +19,7 @@ export interface AppNavProps {
 
 interface NavItem {
   id: NavSection;
-  labelKey: 'nav.home' | 'nav.book' | 'nav.groups' | 'nav.activity';
+  labelKey: 'nav.home' | 'nav.groups' | 'nav.activity';
   href: string;
   icon: IconName;
 }
@@ -40,9 +40,10 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
   const navItems: readonly NavItem[] = [
     {
       id: 'home',
-      labelKey: personalArea ? 'nav.book' : 'nav.home',
+      // B1: one stable first tab. /trips opens the Book when it's on, the groups home when off.
+      labelKey: 'nav.home',
       href: '/trips',
-      icon: personalArea ? 'wallet' : 'home',
+      icon: 'home',
     },
     { id: 'groups', labelKey: 'nav.groups', href: '/groups', icon: 'users' },
     { id: 'activity', labelKey: 'nav.activity', href: '/activity', icon: 'clock' },

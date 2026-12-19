@@ -63,8 +63,10 @@ test('a quick expense, a request link and a confirmed "I\'ve paid"', async ({ br
 
   // Nhan confirms; Minh drops off the People tab.
   await nhan.goto('/trips');
-  const waitingRow = nhan.getByRole('link', { name: /Minh/ });
-  await expect(waitingRow).toContainText('Waiting for you to confirm');
+  // Settled but with a payment to confirm: Minh sits under the "Waiting for you to confirm" heading.
+  const waitingSection = nhan.getByTestId('people-group-waiting');
+  await expect(waitingSection).toContainText('Waiting for you to confirm');
+  const waitingRow = waitingSection.getByRole('link', { name: /Minh/ });
   await waitingRow.click();
   await nhan.getByRole('button', { name: 'Confirm' }).click();
   await nhan.goto('/trips');

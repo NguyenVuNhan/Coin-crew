@@ -513,7 +513,7 @@ function PersonAll(): JSX.Element {
             <div className="bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
               {person.linked.map((entry) => {
                 const location =
-                  entry.kind === 'direct' ? t('nav.home') : entry.tripName;
+                  entry.kind === 'direct' ? t('people.quickLedger') : entry.tripName;
                 return (
                   <div key={entry.participantId} className="flex flex-col gap-2 px-4 py-3">
                     <div className="flex items-center justify-between gap-3 min-h-11">

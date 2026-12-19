@@ -56,7 +56,7 @@ export function LoanFundScreen(): JSX.Element {
   );
 
   const title = wallet?.name ?? t('loans.houseFund');
-  const backHref = linkedLoan ? `/loans/${encodeURIComponent(linkedLoan.id)}` : '/allocation/plans';
+  const backHref = linkedLoan ? `/loans/${encodeURIComponent(linkedLoan.id)}` : '/recurring';
 
   if (fundQuery.isPending) {
     return (

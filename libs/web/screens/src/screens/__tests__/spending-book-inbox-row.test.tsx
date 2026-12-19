@@ -170,7 +170,7 @@ describe('SpendingBook inbox row and recurring link', () => {
     });
   });
 
-  it('includes /recurring in PersonalSettingsMenu with rule count', async () => {
+  it('no longer lists Recurring in PersonalSettingsMenu (it is the home row, B5)', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/personal/group-settings': {
@@ -216,8 +216,7 @@ describe('SpendingBook inbox row and recurring link', () => {
     });
 
     await user.click(screen.getByTestId('personal-settings-btn'));
-    const recurringItem = await screen.findByTestId('personal-settings-recurring');
-    expect(recurringItem).toHaveTextContent('Khoản định kỳ');
-    expect(await screen.findByTestId('personal-settings-recurring-count')).toHaveTextContent('2');
+    await screen.findByTestId('personal-settings-budgets');
+    expect(screen.queryByTestId('personal-settings-recurring')).not.toBeInTheDocument();
   });
 });

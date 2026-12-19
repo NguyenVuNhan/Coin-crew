@@ -20,7 +20,7 @@ test('the spending book: turn it on, create the first wallet, turn it off and on
   // Off: today's app, and the API refuses the personal routes.
   const bar = page.getByTestId('app-nav-bar');
   await expect(page.getByRole('heading', { name: 'Quick expenses' })).toBeVisible();
-  await expect(bar.getByTestId('nav-home')).toHaveAccessibleName('Quick expenses');
+  await expect(bar.getByTestId('nav-home')).toHaveAccessibleName('Home');
   await expect(page.getByTestId('book-empty')).toHaveCount(0);
   expect((await page.request.get('/api/me/personal')).status()).toBe(403);
   expect((await page.request.get('/api/me/personal/wallets')).status()).toBe(403);
@@ -42,7 +42,7 @@ test('the spending book: turn it on, create the first wallet, turn it off and on
   await page.keyboard.press('Escape');
   await expect(popup).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Spending book' })).toBeVisible();
-  await expect(bar.getByTestId('nav-home')).toHaveAccessibleName('Spending book');
+  await expect(bar.getByTestId('nav-home')).toHaveAccessibleName('Home');
   await expect(page.getByTestId('book-empty')).toContainText('Start with a wallet');
   await page.screenshot({ path: testInfo.outputPath('book-empty-phone.png'), fullPage: true });
   await page.getByRole('button', { name: 'Create your first wallet' }).click();
@@ -81,7 +81,7 @@ test('the spending book: turn it on, create the first wallet, turn it off and on
 
   // On a computer the side panel names it too.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.getByTestId('app-nav-side').getByTestId('nav-home')).toHaveText('Spending book');
+  await expect(page.getByTestId('app-nav-side').getByTestId('nav-home')).toHaveText('Home');
   await expect(total).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('book-computer.png') });
   await page.setViewportSize({ width: 375, height: 812 });

@@ -306,7 +306,7 @@ export function LoanPlannerScreen(): JSX.Element {
   const [savedBeforeWalletId, setSavedBeforeWalletId] = useState<string | null>(null);
 
   const firstLoan = planner?.loans[0] ?? null;
-  const backHref = firstLoan ? `/loans/${encodeURIComponent(firstLoan.id)}` : '/allocation/plans';
+  const backHref = firstLoan ? `/loans/${encodeURIComponent(firstLoan.id)}` : '/recurring';
 
   if (plannerQuery.isPending) {
     return (

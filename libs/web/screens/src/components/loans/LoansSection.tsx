@@ -36,7 +36,15 @@ export function formatLoanDayMonthSmart(
   return y === cur ? `${d}/${m}` : `${d}/${m}/${y}`;
 }
 
-export function LoansSection(): JSX.Element {
+export interface LoansSectionProps {
+  title?: string;
+  alwaysShowTitle?: boolean;
+}
+
+export function LoansSection({
+  title,
+  alwaysShowTitle = false,
+}: LoansSectionProps = {}): JSX.Element {
   const t = useT();
   const [lang] = useLang();
   const loansQuery = useLoans();
@@ -44,20 +52,22 @@ export function LoansSection(): JSX.Element {
 
   return (
     <section data-testid="loans-section" className="flex flex-col gap-2">
-      {(loans.length > 0 || loansQuery.isPending || loansQuery.error) && <div className="flex items-center justify-between gap-2 px-1">
-        <h2 className="m-0 text-sm font-semibold text-muted-foreground">
-          {t('loans.sectionTitle')}
-        </h2>
-        {loans.length > 0 && (
-          <Link
-            to="/loans/new"
-            data-testid="loans-add-short"
-            className="inline-flex items-center min-h-11 px-1 text-sm font-semibold text-primary no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
-          >
-            {t('loans.addShort')}
-          </Link>
-        )}
-      </div>}
+      {(alwaysShowTitle || loans.length > 0 || loansQuery.isPending || loansQuery.error) && (
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h2 className="m-0 text-sm font-semibold text-muted-foreground">
+            {title ?? t('loans.sectionTitle')}
+          </h2>
+          {loans.length > 0 && (
+            <Link
+              to="/loans/new"
+              data-testid="loans-add-short"
+              className="inline-flex items-center min-h-11 px-1 text-sm font-semibold text-primary no-underline hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            >
+              {t('loans.addShort')}
+            </Link>
+          )}
+        </div>
+      )}
 
       {loansQuery.isPending ? (
         <SkeletonList rows={2} />

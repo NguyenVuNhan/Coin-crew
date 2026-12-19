@@ -187,21 +187,21 @@ function renderHomeVi() {
 }
 
 describe('SpendingBook recurring home row', () => {
-  it('shows "4 quy tắc · 30 ngày tới chi 7.450.000₫" and count pill of 3 when three items wait', async () => {
+  it('shows "4 quy tắc · 30 ngày tới chi 7.450.000₫" and leaves the 3 waiting items to the review row', async () => {
     stubHomeApis({ rules: fourRules, planned: threeWaiting });
     renderHomeVi();
 
     const row = await screen.findByTestId('book-recurring-row');
     expect(row).toHaveClass('fsl-book__recurring');
     expect(row).toHaveAttribute('href', '/recurring');
-    expect(row).toHaveTextContent('Định kỳ & chờ xác nhận');
+    expect(row).toHaveTextContent('Định kỳ');
 
     await waitFor(() => {
       expect(row).toHaveTextContent('4 quy tắc · 30 ngày tới chi 7.450.000₫');
     });
 
-    const pill = within(row).getByTestId('book-recurring-count');
-    expect(pill).toHaveTextContent('3 chờ');
+    expect(within(row).queryByTestId('book-recurring-count')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('book-inbox-count')).toHaveTextContent('3 chờ');
   });
 
   it('omits the count pill when no items are waiting', async () => {
@@ -220,7 +220,7 @@ describe('SpendingBook recurring home row', () => {
     renderHomeVi();
 
     const row = await screen.findByTestId('book-recurring-row');
-    expect(row).toHaveTextContent('Tự ghi các khoản lặp lại');
+    expect(row).toHaveTextContent('Quy tắc lặp lại, kế hoạch ngày lương và khoản vay');
   });
 
   it('is absent when personalArea is switched off', async () => {

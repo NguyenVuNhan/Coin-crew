@@ -243,14 +243,14 @@ export function LoanFormScreen(): JSX.Element {
     if (!id || deleteLoan.isPending) return;
     deleteLoan.mutate(id, {
       onSuccess: () => {
-        navigate('/allocation/plans', { replace: true });
+        navigate('/recurring', { replace: true });
       },
     });
   };
 
   if (isEdit && loanQuery.isPending) {
     return (
-      <Screen title={t('loans.formEditTitle')} back="/allocation/plans">
+      <Screen title={t('loans.formEditTitle')} back="/recurring">
         <SkeletonList rows={5} />
       </Screen>
     );
@@ -261,7 +261,7 @@ export function LoanFormScreen(): JSX.Element {
   return (
     <Screen
       title={isEdit ? t('loans.formEditTitle') : t('loans.formAddTitle')}
-      back={isEdit && id ? `/loans/${encodeURIComponent(id)}` : '/allocation/plans'}
+      back={isEdit && id ? `/loans/${encodeURIComponent(id)}` : '/recurring'}
       bottomBar={
         <div className="flex flex-col gap-1.5 w-full">
           {saveDisabledReason && !saveLoan.isPending && (

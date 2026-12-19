@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import {
   formatMoney,
+  type AllocPlanView,
   type AssetView,
   type CategoryView,
   type RecurringRuleView,
@@ -9,6 +10,7 @@ import {
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
+import { useAllocPlans } from '@cc/web-data-access/allocation';
 import {
   useAssets,
   useCategories,
@@ -22,20 +24,19 @@ import {
   type UpcomingCurrencyTotal,
 } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';
-import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
+import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { Screen } from '../components/Screen';
-import { groupAllocTransfers } from '../components/allocation/allocTransferGroups';
+import { LoansSection } from '../components/loans/LoansSection';
 import {
   draftCurrency,
   draftIcon,
   draftTitle,
-  isKnownPlannedKind,
   pausedReasonLabel,
-  PlannedItemCard,
   signedMoneyParts,
 } from '../components/PlannedItemCard';
 import {
@@ -93,10 +94,35 @@ function groupByDate(items: UpcomingItem[]): Array<{ date: string; items: Upcomi
   return groups;
 }
 
+function planTriggerMeta(
+  plan: AllocPlanView,
+  categoriesById: Map<string, CategoryView>,
+  walletsById: Map<string, WalletDetailView>,
+  rulesById: Map<string, RecurringRuleView>,
+  t: TranslateFn,
+): string | null {
+  if (plan.trigger.dayOfMonth !== null) {
+    return t('alloc.triggerDayDesc', { day: String(plan.trigger.dayOfMonth) });
+  }
+  if (plan.trigger.categoryId && plan.trigger.walletId) {
+    const category = categoriesById.get(plan.trigger.categoryId)?.name ?? plan.trigger.categoryId;
+    const wallet = walletsById.get(plan.trigger.walletId)?.name ?? plan.trigger.walletId;
+    return t('alloc.triggerDesc', { category, wallet });
+  }
+  if (plan.trigger.ruleId) {
+    const rule = rulesById.get(plan.trigger.ruleId);
+    return rule?.draft.note || t('recurring.typeIncome');
+  }
+  return null;
+}
+
+const FROM_RECURRING = { from: '/recurring' } as const;
+
 export function RecurringScreen(): JSX.Element {
   const t = useT();
   const rulesQuery = useRecurringRules();
   const plannedQuery = usePlannedItems();
+  const plansQuery = useAllocPlans();
   const upcoming = useUpcoming(30);
   const walletsQuery = useWalletDetails();
   const hasInvestmentWallet =
@@ -119,24 +145,7 @@ export function RecurringScreen(): JSX.Element {
   }, [toast]);
 
   const rules = rulesQuery.data?.rules ?? [];
-  const plannedItems = plannedQuery.data?.items ?? [];
-  const allocTransferGroups = useMemo(
-    () => groupAllocTransfers(plannedItems),
-    [plannedItems],
-  );
-  const otherWaitingItems = useMemo(
-    () =>
-      plannedItems.filter(
-        (item) => isKnownPlannedKind(item.kind) && item.kind !== 'alloc_transfer',
-      ),
-    [plannedItems],
-  );
-  const captureWaitingCount = useMemo(
-    () => plannedItems.filter((item) => item.kind === 'capture').length,
-    [plannedItems],
-  );
-  const waitingDisplayCount =
-    otherWaitingItems.length + allocTransferGroups.length + captureWaitingCount;
+  const plans = plansQuery.data?.plans ?? [];
 
   const rulesById = useMemo(() => {
     const map = new Map<string, RecurringRuleView>();
@@ -170,11 +179,6 @@ export function RecurringScreen(): JSX.Element {
 
   const isLoading = rulesQuery.isPending && plannedQuery.isPending;
   const loadError = rulesQuery.error ?? plannedQuery.error;
-  const isEmpty =
-    !isLoading &&
-    !loadError &&
-    rules.length === 0 &&
-    waitingDisplayCount === 0;
 
   const handleResume = async (rule: RecurringRuleView) => {
     setResumingId(rule.id);
@@ -199,22 +203,79 @@ export function RecurringScreen(): JSX.Element {
       title={t('recurring.title')}
       back="/trips"
       right={
-        <Button
-          variant="ghost"
-          href="/entries/new?repeat=1"
-          data-testid="recurring-add"
-          aria-label={t('recurring.addRule')}
-          title={t('recurring.addRule')}
-          className="size-11 p-0 text-primary"
-        >
-          <Icon name="plus" size={22} />
-        </Button>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="recurring-add"
+              aria-label={t('recurring.addMenu')}
+              title={t('recurring.addMenu')}
+              className="size-11 inline-flex items-center justify-center rounded-full text-primary bg-transparent hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 transition-colors motion-reduce:transition-none cursor-pointer border-0 p-0"
+            >
+              <Icon name="plus" size={22} />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            aria-label={t('recurring.addMenu')}
+            align="end"
+            side="bottom"
+            sideOffset={8}
+            className="w-72 p-1.5 gap-1 rounded-2xl"
+          >
+            <Link
+              to="/entries/new?repeat=1"
+              data-testid="recurring-add-rule"
+              className="min-h-11 rounded-xl flex items-start gap-3 px-3 py-2.5 text-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Icon name="repeat" size={18} className="shrink-0 mt-0.5" />
+              <span className="flex flex-col min-w-0">
+                <span className="text-sm font-semibold leading-snug">
+                  {t('recurring.addNewRule')}
+                </span>
+                <span className="text-xs text-muted-foreground leading-snug">
+                  {t('recurring.addNewRuleHint')}
+                </span>
+              </span>
+            </Link>
+            <Link
+              to="/allocation/plans?plan=new"
+                    state={FROM_RECURRING}
+              data-testid="recurring-add-plan"
+              className="min-h-11 rounded-xl flex items-start gap-3 px-3 py-2.5 text-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Icon name="pie-chart" size={18} className="shrink-0 mt-0.5" />
+              <span className="flex flex-col min-w-0">
+                <span className="text-sm font-semibold leading-snug">
+                  {t('recurring.addNewPlan')}
+                </span>
+                <span className="text-xs text-muted-foreground leading-snug">
+                  {t('recurring.addNewPlanHint')}
+                </span>
+              </span>
+            </Link>
+            <Link
+              to="/loans/new"
+              data-testid="recurring-add-loan"
+              className="min-h-11 rounded-xl flex items-start gap-3 px-3 py-2.5 text-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Icon name="house" size={18} className="shrink-0 mt-0.5" />
+              <span className="flex flex-col min-w-0">
+                <span className="text-sm font-semibold leading-snug">
+                  {t('recurring.addNewLoan')}
+                </span>
+                <span className="text-xs text-muted-foreground leading-snug">
+                  {t('recurring.addNewLoanHint')}
+                </span>
+              </span>
+            </Link>
+          </PopoverContent>
+        </Popover>
       }
     >
       <div className="fsl-recurring flex flex-col gap-5">
         {isLoading ? (
           <SkeletonList rows={3} />
-        ) : loadError && rules.length === 0 && waitingDisplayCount === 0 ? (
+        ) : loadError && rules.length === 0 ? (
           <InlineError
             error={loadError}
             onRetry={() => {
@@ -222,122 +283,8 @@ export function RecurringScreen(): JSX.Element {
               void plannedQuery.refetch();
             }}
           />
-        ) : isEmpty ? (
-          <EmptyState
-            icon="repeat"
-            title={t('recurring.emptyTitle')}
-            body={t('recurring.emptyBody')}
-            action={
-              <Button
-                variant="primary"
-                block
-                href="/entries/new?repeat=1"
-                data-testid="recurring-empty-add"
-              >
-                {t('recurring.addRule')}
-              </Button>
-            }
-          />
         ) : (
           <>
-            {waitingDisplayCount > 0 && (
-              <section
-                data-testid="recurring-waiting"
-                className="fsl-recurring__waiting flex flex-col gap-2"
-              >
-                <div className="flex items-baseline justify-between gap-2 px-1">
-                  <h2 className="m-0 text-sm font-semibold text-muted-foreground">
-                    {t('recurring.waitingHeading', {
-                      count: waitingDisplayCount,
-                    })}
-                  </h2>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {t('recurring.notCountedNote')}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-                  {captureWaitingCount > 0 && (
-                    <Link
-                      to="/inbox"
-                      data-testid="recurring-open-inbox"
-                      className="fsl-recurring__inbox-link flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
-                      >
-                        <Icon name="receipt" size={18} />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-semibold text-foreground truncate">
-                          {t('inbox.openInbox')}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {t('inbox.captureWaitingCount', { count: captureWaitingCount })}
-                        </div>
-                      </div>
-                      <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
-                    </Link>
-                  )}
-                  {allocTransferGroups.map((group) =>
-                    group.items.length === 1 ? (
-                      <PlannedItemCard
-                        key={group.items[0]!.id}
-                        item={group.items[0]!}
-                        rule={
-                          group.items[0]!.ruleId
-                            ? rulesById.get(group.items[0]!.ruleId)
-                            : undefined
-                        }
-                        categoriesById={categoriesById}
-                        walletsById={walletsById}
-                        assetsById={assetsById}
-                        onFeedback={setToast}
-                      />
-                    ) : (
-                      <Link
-                        key={group.key}
-                        to={`/allocation/confirm/${encodeURIComponent(group.key)}`}
-                        data-testid="alloc-confirm-group"
-                        className="fsl-recurring__alloc-group flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="size-9 rounded-full bg-warning-soft text-warning-foreground grid place-items-center shrink-0"
-                        >
-                          <Icon name="swap" size={18} />
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-semibold text-foreground truncate">
-                            {t('alloc.confirmGroupTitle', {
-                              date: formatDayMonth(group.dueOn),
-                            })}
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate tabular-nums">
-                            {t('alloc.confirmGroupMeta', {
-                              count: group.items.length,
-                              total: formatMoney(group.total, 'VND'),
-                            })}
-                          </div>
-                        </div>
-                        <Icon name="chevronRight" className="text-muted-foreground shrink-0" />
-                      </Link>
-                    ),
-                  )}
-                  {otherWaitingItems.map((item) => (
-                    <PlannedItemCard
-                      key={item.id}
-                      item={item}
-                      rule={item.ruleId ? rulesById.get(item.ruleId) : undefined}
-                      categoriesById={categoriesById}
-                      walletsById={walletsById}
-                      assetsById={assetsById}
-                      onFeedback={setToast}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
 
             <section
               data-testid="recurring-upcoming"
@@ -430,103 +377,206 @@ export function RecurringScreen(): JSX.Element {
             >
               <div className="flex items-baseline justify-between gap-2 px-1">
                 <h2 className="m-0 text-sm font-semibold text-muted-foreground">
-                  {t('recurring.rulesHeading', { count: rules.length })}
+                  {t('recurring.rulesTitle')}
                 </h2>
               </div>
-              <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-                {rules.map((rule) => {
-                  const name = draftTitle(rule.draft, categoriesById, assetsById, t);
-                  const icon = draftIcon(rule.draft, categoriesById);
-                  const currency = draftCurrency(rule.draft, walletsById);
-                  const money = signedMoneyParts(rule.draft, currency, false);
-                  const isPaused = rule.status === 'paused';
-                  const scheduleText = scheduleInWords(rule.schedule, t);
-                  const activeMeta = rule.askMe
-                    ? `${scheduleText} · ${t('recurring.alwaysAsk')}`
-                    : rule.nextDueOn
-                      ? `${scheduleText} · ${t('recurring.nextDue', { date: formatDayMonth(rule.nextDueOn) })}`
-                      : rule.status === 'ended'
-                        ? `${scheduleText} · ${t('recurring.ended')}`
-                        : scheduleText;
-                  const ruleError = resumeErrors[rule.id];
+              {rules.length === 0 ? (
+                <div className="rounded-xl bg-card px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">{t('recurring.emptyBody')}</span>
+                  <Link
+                    to="/entries/new?repeat=1"
+                    data-testid="recurring-empty-add"
+                    className="inline-flex items-center min-h-11 px-1 text-sm font-semibold text-primary no-underline hover:underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                  >
+                    {t('recurring.addRule')}
+                  </Link>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                  {rules.map((rule) => {
+                    const name = draftTitle(rule.draft, categoriesById, assetsById, t);
+                    const icon = draftIcon(rule.draft, categoriesById);
+                    const currency = draftCurrency(rule.draft, walletsById);
+                    const money = signedMoneyParts(rule.draft, currency, false);
+                    const isPaused = rule.status === 'paused';
+                    const scheduleText = scheduleInWords(rule.schedule, t);
+                    const activeMeta = rule.askMe
+                      ? `${scheduleText} · ${t('recurring.alwaysAsk')}`
+                      : rule.nextDueOn
+                        ? `${scheduleText} · ${t('recurring.nextDue', { date: formatDayMonth(rule.nextDueOn) })}`
+                        : rule.status === 'ended'
+                          ? `${scheduleText} · ${t('recurring.ended')}`
+                          : scheduleText;
+                    const ruleError = resumeErrors[rule.id];
 
-                  return (
-                    <div
-                      key={rule.id}
-                      data-testid={`rule-row-${rule.id}`}
-                      className="fsl-recurring__rule flex flex-col"
-                    >
-                      <div className="flex items-center gap-2 pr-3">
-                        <Link
-                          to={`/recurring/${encodeURIComponent(rule.id)}`}
-                          className="flex-1 min-w-0 flex items-center gap-3 min-h-14 pl-4 pr-1 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`size-9 rounded-full grid place-items-center shrink-0 ${
-                              isPaused || rule.status === 'ended'
-                                ? 'bg-muted text-muted-foreground'
-                                : 'bg-secondary text-secondary-foreground'
-                            }`}
+                    return (
+                      <div
+                        key={rule.id}
+                        data-testid={`rule-row-${rule.id}`}
+                        className="fsl-recurring__rule flex flex-col"
+                      >
+                        <div className="flex items-center gap-2 pr-3">
+                          <Link
+                            to={`/recurring/${encodeURIComponent(rule.id)}`}
+                            className="flex-1 min-w-0 flex items-center gap-3 min-h-14 pl-4 pr-1 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
                           >
-                            <Icon name={icon} size={18} />
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-semibold text-foreground truncate">
-                              {name}
+                            <span
+                              aria-hidden="true"
+                              className={`size-9 rounded-full grid place-items-center shrink-0 ${
+                                isPaused || rule.status === 'ended'
+                                  ? 'bg-muted text-muted-foreground'
+                                  : 'bg-secondary text-secondary-foreground'
+                              }`}
+                            >
+                              <Icon name={icon} size={18} />
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-semibold text-foreground truncate">
+                                {name}
+                              </div>
+                              {isPaused ? (
+                                <div className="text-xs text-warning-foreground leading-snug line-clamp-2">
+                                  {t('recurring.rulePausedMeta', {
+                                    reason: pausedReasonLabel(rule.pausedReason, t),
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="text-xs text-muted-foreground leading-snug line-clamp-2">
+                                  {activeMeta}
+                                </div>
+                              )}
                             </div>
-                            {isPaused ? (
-                              <div className="text-xs text-warning-foreground leading-snug line-clamp-2">
-                                {t('recurring.rulePausedMeta', {
-                                  reason: pausedReasonLabel(rule.pausedReason, t),
-                                })}
-                              </div>
-                            ) : (
-                              <div className="text-xs text-muted-foreground leading-snug line-clamp-2">
-                                {activeMeta}
-                              </div>
+                            {!isPaused && (
+                              <span
+                                className={`text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 ${money.className}`}
+                              >
+                                {money.text}
+                              </span>
+                            )}
+                          </Link>
+                          {isPaused && (
+                            <Button
+                              variant="secondary"
+                              data-testid={`rule-resume-${rule.id}`}
+                              disabled={resumingId === rule.id}
+                              loading={resumingId === rule.id}
+                              onClick={() => {
+                                void handleResume(rule);
+                              }}
+                              className="min-h-11 px-3 shrink-0"
+                            >
+                              {t('recurring.resume')}
+                            </Button>
+                          )}
+                          <Link
+                            to={`/recurring/${encodeURIComponent(rule.id)}`}
+                            aria-label={name}
+                            className="text-muted-foreground shrink-0 grid place-items-center size-8 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Icon name="chevronRight" size={16} />
+                          </Link>
+                        </div>
+                        {ruleError !== undefined && (
+                          <div className="px-4 pb-3">
+                            <InlineError error={ruleError} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section
+              data-testid="recurring-plans"
+              className="fsl-recurring__plans flex flex-col gap-2"
+            >
+              <div className="flex items-center gap-2 px-1">
+                <h2 className="m-0 text-sm font-semibold text-muted-foreground">
+                  {t('recurring.plansTitle')}
+                </h2>
+                <Pill tone="neutral">{t('recurring.advanced')}</Pill>
+              </div>
+              {plansQuery.isPending ? (
+                <SkeletonList rows={2} />
+              ) : plansQuery.error ? (
+                <InlineError
+                  error={plansQuery.error}
+                  onRetry={() => {
+                    void plansQuery.refetch();
+                  }}
+                />
+              ) : plans.length === 0 ? (
+                <div className="rounded-xl bg-card px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">
+                    {t('recurring.plansEmpty')}
+                  </span>
+                  <Link
+                    to="/allocation/plans?plan=new"
+                    state={FROM_RECURRING}
+                    data-testid="recurring-plans-create"
+                    className="inline-flex items-center min-h-11 px-1 text-sm font-semibold text-primary no-underline hover:underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                  >
+                    {t('recurring.plansCreate')}
+                  </Link>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                  {plans.map((plan) => {
+                    const meta = planTriggerMeta(
+                      plan,
+                      categoriesById,
+                      walletsById,
+                      rulesById,
+                      t,
+                    );
+                    return (
+                      <Link
+                        key={plan.id}
+                        to={`/allocation/plans?plan=${encodeURIComponent(plan.id)}`}
+                        state={FROM_RECURRING}
+                        data-testid={`recurring-plan-row-${plan.id}`}
+                        className="fsl-recurring__plan-row flex items-center gap-3 min-h-14 px-4 py-3 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors motion-reduce:transition-none no-underline"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0"
+                        >
+                          <Icon name="pie-chart" size={18} />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm font-semibold text-foreground truncate">
+                              {plan.name}
+                            </span>
+                            {plan.isCurrent && (
+                              <Pill tone="accent" className="shrink-0">
+                                {t('alloc.inUse')}
+                              </Pill>
                             )}
                           </div>
-                          {!isPaused && (
-                            <span
-                              className={`text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 ${money.className}`}
-                            >
-                              {money.text}
-                            </span>
+                          {meta && (
+                            <div className="text-xs text-muted-foreground truncate">
+                              {meta}
+                            </div>
                           )}
-                        </Link>
-                        {isPaused && (
-                          <Button
-                            variant="secondary"
-                            data-testid={`rule-resume-${rule.id}`}
-                            disabled={resumingId === rule.id}
-                            loading={resumingId === rule.id}
-                            onClick={() => {
-                              void handleResume(rule);
-                            }}
-                            className="min-h-11 px-3 shrink-0"
-                          >
-                            {t('recurring.resume')}
-                          </Button>
-                        )}
-                        <Link
-                          to={`/recurring/${encodeURIComponent(rule.id)}`}
-                          aria-label={name}
-                          className="text-muted-foreground shrink-0 grid place-items-center size-8 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <Icon name="chevronRight" size={16} />
-                        </Link>
-                      </div>
-                      {ruleError !== undefined && (
-                        <div className="px-4 pb-3">
-                          <InlineError error={ruleError} />
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                        <Icon
+                          name="chevronRight"
+                          size={16}
+                          className="text-muted-foreground shrink-0"
+                        />
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
             </section>
+
+            <div data-testid="recurring-loans" className="fsl-recurring__loans">
+              <LoansSection title={t('recurring.loansTitle')} alwaysShowTitle />
+            </div>
           </>
         )}
       </div>

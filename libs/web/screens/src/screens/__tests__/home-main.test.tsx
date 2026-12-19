@@ -130,6 +130,7 @@ describe('Home main screen (Khoản chi nhanh)', () => {
   it('lists people by person across groups', async () => {
     mockDefaultApi();
     renderAt(<Home />, { route: '/trips' });
+    await userEvent.click(await screen.findByTestId('people-view-person'));
 
     const linhRow = await screen.findByTestId('person-row-u:u-linh');
     const tuanRow = screen.getByTestId('person-row-p:p-tuan');

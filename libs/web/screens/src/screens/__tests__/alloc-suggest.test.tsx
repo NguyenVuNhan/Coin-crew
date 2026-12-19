@@ -18,6 +18,21 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
 import { hideUndo } from '../../components/UndoSnackbarHost';
+import { PlannedItemCard } from '../../components/PlannedItemCard';
+
+// #194 took the waiting list off /recurring, so the card is rendered on its own.
+function renderCard(item: PlannedItemView, assets: Array<{ id: string } & Record<string, unknown>> = []) {
+  return renderVi(
+    '/',
+    <PlannedItemCard
+      item={item}
+      categoriesById={new Map(kindCategories.map((c) => [c.id, c]))}
+      walletsById={new Map(wallets.map((w) => [w.id, w]))}
+      assetsById={new Map(assets.map((a) => [a.id, a])) as never}
+      onFeedback={() => {}}
+    />,
+  );
+}
 
 function FullLocationProbe() {
   const location = useLocation();
@@ -808,7 +823,7 @@ describe('AllocSuggestScreen', () => {
       }),
     );
 
-    renderVi('/recurring');
+    renderCard(btcTransferItem, [btc]);
 
     const card = await screen.findByTestId('planned-item-pi-transfer-binance');
     await waitFor(() => expect(card).toHaveTextContent('BTC'));
@@ -822,12 +837,13 @@ describe('AllocSuggestScreen', () => {
       }),
     );
 
-    renderVi('/recurring');
+    renderCard(paydayPlannedItem);
 
     const suggestionCard = await screen.findByTestId('planned-item-pi-payday-1');
     const suggestLink = within(suggestionCard).getByRole('link', { name: /50\.000\.000₫/ });
     expect(suggestLink).toHaveAttribute('href', '/allocation/suggest?itemId=pi-payday-1');
 
+    renderCard(ssiTransferItem);
     const transferCard = await screen.findByTestId('planned-item-pi-transfer-ssi');
     expect(transferCard).toHaveTextContent('Chuyển 2.000.000₫ → SSI');
     await waitFor(() => {

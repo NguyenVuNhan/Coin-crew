@@ -578,14 +578,13 @@ describe('AllocSuggestScreen loanSummary', () => {
 });
 
 describe('AllocPlansScreen loan funding UI cleanup', () => {
-  it('keeps the loans section and fixed-day trigger while omitting loan funding mode and adopted-line controls', async () => {
+  it('keeps the fixed-day trigger, shows no loans section (moved to Recurring, B5) and omits loan funding mode and adopted-line controls', async () => {
     mockApi(baseHandlers());
 
     renderVi('/allocation/plans');
 
-    expect(await screen.findByTestId('loans-section')).toBeInTheDocument();
-    expect(await screen.findByTestId('loan-row')).toHaveTextContent('Techcombank – HĐ chính');
-    expect(screen.getByTestId('alloc-adv-trigger')).toHaveTextContent('Ngày 26 hằng tháng');
+    expect(await screen.findByTestId('alloc-adv-trigger')).toHaveTextContent('Ngày 26 hằng tháng');
+    expect(screen.queryByTestId('loans-section')).not.toBeInTheDocument();
 
     // No loan-specific off-the-top vs share or adopted-line sync controls
     expect(screen.queryByText(/Cập nhật dòng lương/i)).not.toBeInTheDocument();

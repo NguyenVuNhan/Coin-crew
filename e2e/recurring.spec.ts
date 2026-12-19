@@ -46,16 +46,18 @@ test('recurring: /recurring list, create a rule, open /recurring/:id, confirm oc
   await expect(page.getByTestId('rule-summary-amount')).toContainText('150.000₫');
   await expect(page.getByTestId('rule-recorded-empty')).toBeVisible();
 
-  // 4. Open /recurring list and confirm the waiting occurrence.
+  // 4. /recurring lists the rule; the waiting occurrence is confirmed in the inbox (#194 moved it there).
   await page.goto('/recurring');
   await expect(page.getByTestId('recurring-rules')).toBeVisible();
   await expect(page.getByTestId(`rule-row-${ruleId}`)).toBeVisible();
-  await expect(page.getByTestId('recurring-waiting')).toBeVisible();
 
-  const confirmBtn = page.getByTestId('recurring-waiting').getByTestId('planned-confirm').first();
-  await expect(confirmBtn).toBeVisible();
+  await page.goto('/inbox');
+  await expect(page.getByText('Gym Membership').first()).toBeVisible();
+  const confirmBtn = page.getByTestId('inbox-panel-confirm');
+  await expect(confirmBtn).toBeEnabled();
   await confirmBtn.click();
-  await expect(page.getByTestId('recurring-waiting')).toHaveCount(0);
+  await expect(page.getByTestId('inbox-card-done')).toBeVisible();
+  await page.goto('/recurring');
 
   // 5. Re-open /recurring/:id and verify the confirmed occurrence is recorded.
   await page.getByTestId(`rule-row-${ruleId}`).getByRole('link').first().click();

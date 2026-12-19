@@ -2,7 +2,6 @@ import { useId, useState, type JSX } from 'react';
 import { useNavigate } from 'react-router';
 import { useT } from '@cc/web-i18n';
 import { useBudgets } from '@cc/web-data-access/budgets';
-import { useRecurringRules } from '@cc/web-data-access/recurring';
 import {
   useCategories,
   useGroupSettings,
@@ -39,10 +38,8 @@ export function PersonalSettingsMenu(): JSX.Element {
   const groupSettingsQuery = useGroupSettings({ enabled: open });
   const categoriesQuery = useCategories({ enabled: open || catOpen });
   const budgetsQuery = useBudgets({ enabled: open });
-  const recurringQuery = useRecurringRules({ enabled: open });
   const updateGroupSettings = useUpdateGroupSettings();
   const budgetsCount = budgetsQuery.data?.budgets.length ?? 0;
-  const recurringCount = recurringQuery.data?.rules.length ?? 0;
 
   const categories = categoriesQuery.data?.categories ?? [];
   const savedCategoryId = groupSettingsQuery.data?.settings.defaultGroupCategoryId ?? null;
@@ -97,13 +94,6 @@ export function PersonalSettingsMenu(): JSX.Element {
       count: budgetsCount > 0 ? budgetsCount : undefined,
     },
     {
-      id: 'recurring',
-      label: t('personalSettings.recurring'),
-      icon: 'repeat',
-      to: '/recurring',
-      count: recurringCount > 0 ? recurringCount : undefined,
-    },
-    {
       id: 'capture',
       label: t('personalSettings.captureKeys'),
       icon: 'key-round',
@@ -114,12 +104,6 @@ export function PersonalSettingsMenu(): JSX.Element {
       label: t('import.entryAction'),
       icon: 'file-spreadsheet',
       to: '/inbox/import',
-    },
-    {
-      id: 'alloc-plans',
-      label: t('alloc.plansTitle'),
-      icon: 'pie-chart',
-      to: '/allocation/plans',
     },
   ];
 

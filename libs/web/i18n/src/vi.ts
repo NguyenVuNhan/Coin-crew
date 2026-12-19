@@ -168,6 +168,35 @@ export const vi: Record<MessageKey, string> = {
   'book.reportsDesc': 'Thu & chi theo danh mục, thẻ', // REVIEW
   'book.monthSpent': 'Tháng này chi', // REVIEW
   'book.monthIncome': 'Thu', // REVIEW
+  'people.viewByGroup': 'Theo nhóm', // REVIEW
+  'people.viewByPerson': 'Theo người', // REVIEW
+  'people.viewLabel': 'Xem số dư', // REVIEW
+  'people.groupPeopleCount': '{count} người còn số dư', // REVIEW
+  'people.settledHidden': 'Nhóm đã trả hết không hiện ở đây.', // REVIEW
+  'people.allGroups': 'Xem tất cả nhóm', // REVIEW
+  'people.quickLedger': 'Khoản chi nhanh', // REVIEW
+  'people.openGroup': 'Mở {name}', // REVIEW
+  'people.groupNet': '{label} {amount}', // REVIEW
+  'book.peopleOweIn': 'Bạn nợ {amount} ở {group}', // REVIEW
+  'book.peopleOweInMany': 'Bạn nợ {amount} ở {count} nhóm', // REVIEW
+  'book.reviewCaptures': '{count} giao dịch thẻ', // REVIEW
+  'book.reviewPlanned': '{count} khoản định kỳ', // REVIEW
+  'recurring.countRules': '{count} quy tắc', // REVIEW
+  'recurring.countPlans': '{count} kế hoạch lương', // REVIEW
+  'recurring.countLoans': '{count} khoản vay', // REVIEW
+  'recurring.rulesTitle': 'Quy tắc', // REVIEW
+  'recurring.plansTitle': 'Kế hoạch ngày lương', // REVIEW
+  'recurring.advanced': 'Nâng cao', // REVIEW
+  'recurring.plansEmpty': 'Chưa có kế hoạch ngày lương.', // REVIEW
+  'recurring.plansCreate': 'Tạo kế hoạch', // REVIEW
+  'recurring.loansTitle': 'Khoản vay', // REVIEW
+  'recurring.addMenu': 'Thêm', // REVIEW
+  'recurring.addNewRule': 'Quy tắc mới', // REVIEW
+  'recurring.addNewRuleHint': 'Khoản thu chi lặp lại theo lịch', // REVIEW
+  'recurring.addNewPlan': 'Kế hoạch ngày lương', // REVIEW
+  'recurring.addNewPlanHint': 'Chia lương vào các ví', // REVIEW
+  'recurring.addNewLoan': 'Khoản vay', // REVIEW
+  'recurring.addNewLoanHint': 'Theo dõi khoản vay và tiền lãi', // REVIEW
 
   'person.title': 'Chi tiết',
   'person.owesYou': 'Nợ bạn',
@@ -1112,7 +1141,7 @@ export const vi: Record<MessageKey, string> = {
   'ratings.expand': 'Mở rộng bảng xếp hạng',
   'ratings.leaderboardBar': 'Tóm tắt bảng xếp hạng',
 
-  'nav.home': 'Khoản chi nhanh',
+  'nav.home': 'Trang chủ', // REVIEW
   'nav.book': 'Sổ chi tiêu', // REVIEW
   'nav.groups': 'Nhóm',
   'nav.activity': 'Hoạt động',
@@ -2198,9 +2227,9 @@ export const vi: Record<MessageKey, string> = {
 
   'recurring.title': 'Định kỳ', // REVIEW
   'recurring.addRule': 'Thêm quy tắc', // REVIEW
-  'recurring.homeTitle': 'Định kỳ & chờ xác nhận', // REVIEW
+  'recurring.homeTitle': 'Định kỳ', // REVIEW
   'recurring.homeDesc': '{count} quy tắc · 30 ngày tới chi {amount}', // REVIEW
-  'recurring.homeEmptyDesc': 'Tự ghi các khoản lặp lại', // REVIEW
+  'recurring.homeEmptyDesc': 'Quy tắc lặp lại, kế hoạch ngày lương và khoản vay', // REVIEW
   'recurring.homeWaitingPill': '{count} chờ', // REVIEW
   'recurring.waitingHeading': 'Chờ xác nhận · {count}', // REVIEW
   'recurring.notCountedNote': 'Chưa tính vào số dư', // REVIEW
@@ -2210,7 +2239,6 @@ export const vi: Record<MessageKey, string> = {
   'recurring.upcomingTotalOut': 'chi {out}', // REVIEW
   'recurring.upcomingTotalIn': 'thu {in}', // REVIEW
   'recurring.rulesHeading': 'Quy tắc · {count}', // REVIEW
-  'recurring.emptyTitle': 'Chưa có khoản định kỳ', // REVIEW
   'recurring.emptyBody': 'Tiền nhà, lương, Netflix… ghi một lần, CoinCrew tự ghi các lần sau.', // REVIEW
   'recurring.confirm': 'Xác nhận', // REVIEW
   'recurring.edit': 'Sửa', // REVIEW
@@ -2795,7 +2823,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.reason.not_in_plan': 'Không có trong kế hoạch', // REVIEW
   'alloc.reason.short': 'Không đủ', // REVIEW
 
-  'alloc.plansTitle': 'Kế hoạch phân bổ', // REVIEW
+  'alloc.plansTitle': 'Kế hoạch ngày lương', // REVIEW
   'alloc.newPlan': 'Kế hoạch mới', // REVIEW
   'alloc.fixTarget': 'Kiểm tra tỷ lệ của {name}',
   'alloc.invalidPct': 'Nhập từ 0 đến 100%, tối đa hai chữ số thập phân',

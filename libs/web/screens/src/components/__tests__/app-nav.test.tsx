@@ -48,7 +48,7 @@ describe('AppNav', () => {
     renderAt(<AppNav section="groups" addHref="/t/t-1/expenses/new" />);
     const side = screen.getByTestId('app-nav-side');
 
-    expect(within(side).getByText('Quick expenses')).toBeInTheDocument();
+    expect(within(side).getByText('Home')).toBeInTheDocument();
     expect(within(side).getByText('Groups')).toBeInTheDocument();
     expect(within(side).getByText('Activity')).toBeInTheDocument();
     expect(within(side).getByText('+ Add transaction')).toBeInTheDocument();

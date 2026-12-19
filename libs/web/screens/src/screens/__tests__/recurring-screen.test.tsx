@@ -364,29 +364,19 @@ function renderRecurringVi(route = '/recurring') {
 }
 
 describe('RecurringScreen', () => {
-  it('renders sections in order (waiting, upcoming, rules), shows "Chưa tính vào số dư", groups upcoming by date, and excludes transfers from totals', async () => {
+  it('renders upcoming then rules with no waiting section (waiting items are reviewed on /inbox), groups upcoming by date, and excludes transfers from totals', async () => {
     stubRecurringApis({
       rules: [rentRule, elecRule, salaryRule, transferRule, pausedRule],
       planned: [occurrenceItem, checkInItem, unknownItem],
     });
     renderRecurringVi();
 
-    await screen.findByTestId('recurring-waiting');
-
-    const waiting = screen.getByTestId('recurring-waiting');
-    const upcoming = screen.getByTestId('recurring-upcoming');
+    const upcoming = await screen.findByTestId('recurring-upcoming');
     const rules = screen.getByTestId('recurring-rules');
 
-    // DOM order: waiting -> upcoming -> rules
-    expect(waiting.compareDocumentPosition(upcoming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // DOM order: upcoming -> rules; waiting items live on /inbox only (owner, B5)
     expect(upcoming.compareDocumentPosition(rules) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    // Waiting header and note
-    expect(within(waiting).getByText('Chờ xác nhận · 2')).toBeInTheDocument();
-    expect(within(waiting).getByText('Chưa tính vào số dư')).toBeInTheDocument();
-
-    // Unknown kind renders nothing
-    expect(screen.queryByTestId('planned-item-p-unknown')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('recurring-waiting')).not.toBeInTheDocument();
 
     // Upcoming totals: rent (6,000,000) + elec (850,000) = 6,850,000 out; salary = 25,000,000 in; transfer (3,000,000) NOT totalled
     const totalEl = screen.getByTestId('recurring-upcoming-total');
@@ -397,9 +387,9 @@ describe('RecurringScreen', () => {
     // Transfer row is still listed in upcoming
     expect(within(upcoming).getByText('Ví ngân hàng → Tiết kiệm')).toBeInTheDocument();
 
-    // Header "+" links to /entries/new?repeat=1
-    const addBtn = screen.getByTestId('recurring-add');
-    expect(addBtn).toHaveAttribute('href', '/entries/new?repeat=1');
+    // Header "+" opens a menu whose first choice is a new rule (/entries/new?repeat=1)
+    await userEvent.click(screen.getByTestId('recurring-add'));
+    expect(await screen.findByTestId('recurring-add-rule')).toHaveAttribute('href', '/entries/new?repeat=1');
   });
 
   it('hides the waiting section when there are no waiting items', async () => {
@@ -412,116 +402,6 @@ describe('RecurringScreen', () => {
     await screen.findByTestId('recurring-rules');
     expect(screen.queryByTestId('recurring-waiting')).not.toBeInTheDocument();
     expect(screen.getByTestId('recurring-upcoming')).toBeInTheDocument();
-  });
-
-  it('calls confirm on Xác nhận with snackbar and calls skip on Bỏ qua', async () => {
-    const user = userEvent.setup();
-    const confirmSpy = vi.fn(() => Response.json({ ok: true, transactionId: 'tx-1' }));
-    const skipSpy = vi.fn(() => Response.json({ ok: true }));
-
-    stubRecurringApis({
-      rules: [elecRule],
-      planned: [occurrenceItem],
-      extra: {
-        'POST /api/me/personal/planned/p-occ/confirm': confirmSpy,
-        'POST /api/me/personal/planned/p-occ/skip': skipSpy,
-      },
-    });
-    renderRecurringVi();
-
-    const card = await screen.findByTestId('planned-item-p-occ');
-    await user.click(within(card).getByTestId('planned-confirm'));
-
-    await waitFor(() => {
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
-    });
-    expect(await screen.findByText('Đã ghi Tiền điện', { exact: false })).toBeInTheDocument();
-
-    await user.click(within(card).getByTestId('planned-skip'));
-    await waitFor(() => {
-      expect(skipSpy).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('renders buy occurrence with only "Nhập & xác nhận" (linking to entry form) and "Bỏ qua"', async () => {
-    stubRecurringApis({
-      rules: [rentRule],
-      planned: [buyOccurrenceItem],
-    });
-    renderRecurringVi();
-
-    const card = await screen.findByTestId('planned-item-p-buy');
-    // Assets load only once an item needs them (PM-11), so the asset's name arrives a moment later.
-    await waitFor(() => expect(card).toHaveTextContent('Mua E1VFVN30'));
-    const editBtn = within(card).getByTestId('planned-edit');
-    expect(editBtn).toHaveTextContent('Nhập & xác nhận');
-    expect(editBtn).toHaveAttribute('href', '/entries/new?planned=p-buy');
-    expect(within(card).getByTestId('planned-skip')).toHaveTextContent('Bỏ qua');
-    expect(within(card).queryByTestId('planned-confirm')).not.toBeInTheDocument();
-  });
-
-  it('renders check-in with Vẫn dùng / Tạm dừng and paused notice with Tiếp tục / Bỏ qua', async () => {
-    const user = userEvent.setup();
-    const confirmCheckSpy = vi.fn(() => Response.json({ ok: true, transactionId: null }));
-    const skipCheckSpy = vi.fn(() => Response.json({ ok: true }));
-    const confirmPausedSpy = vi.fn(() => Response.json({ ok: true, transactionId: null }));
-
-    stubRecurringApis({
-      rules: [rentRule, pausedRule],
-      planned: [checkInItem, pausedNoticeItem],
-      extra: {
-        'POST /api/me/personal/planned/p-check/confirm': confirmCheckSpy,
-        'POST /api/me/personal/planned/p-check/skip': skipCheckSpy,
-        'POST /api/me/personal/planned/p-paused/confirm': confirmPausedSpy,
-      },
-    });
-    renderRecurringVi();
-
-    const checkCard = await screen.findByTestId('planned-item-p-check');
-    expect(checkCard).toHaveTextContent('Tiền nhà còn dùng không?');
-    expect(within(checkCard).getByTestId('planned-confirm')).toHaveTextContent('Vẫn dùng');
-    expect(within(checkCard).getByTestId('planned-skip')).toHaveTextContent('Tạm dừng');
-
-    await user.click(within(checkCard).getByTestId('planned-confirm'));
-    await waitFor(() => expect(confirmCheckSpy).toHaveBeenCalledTimes(1));
-
-    await user.click(within(checkCard).getByTestId('planned-skip'));
-    await waitFor(() => expect(skipCheckSpy).toHaveBeenCalledTimes(1));
-
-    const pausedCard = screen.getByTestId('planned-item-p-paused');
-    expect(pausedCard).toHaveTextContent('Đã tạm dừng Phòng gym');
-    expect(within(pausedCard).getByTestId('planned-confirm')).toHaveTextContent('Tiếp tục');
-    expect(within(pausedCard).getByTestId('planned-skip')).toHaveTextContent('Bỏ qua');
-
-    await user.click(within(pausedCard).getByTestId('planned-confirm'));
-    await waitFor(() => expect(confirmPausedSpy).toHaveBeenCalledTimes(1));
-  });
-
-  it('renders rule suggestion with Tạo quy tắc (creates rule + confirms) and Không', async () => {
-    const user = userEvent.setup();
-    const createRuleSpy = vi.fn(() => Response.json({ rule: rentRule }));
-    const confirmSugSpy = vi.fn(() => Response.json({ ok: true, transactionId: null }));
-
-    stubRecurringApis({
-      rules: [rentRule],
-      planned: [suggestionItem],
-      extra: {
-        'POST /api/me/personal/recurring/rules': createRuleSpy,
-        'POST /api/me/personal/planned/p-sug/confirm': confirmSugSpy,
-      },
-    });
-    renderRecurringVi();
-
-    const sugCard = await screen.findByTestId('planned-item-p-sug');
-    expect(sugCard).toHaveTextContent('Tự ghi Internet mỗi tháng?');
-    expect(within(sugCard).getByTestId('planned-confirm')).toHaveTextContent('Tạo quy tắc');
-    expect(within(sugCard).getByTestId('planned-skip')).toHaveTextContent('Không');
-
-    await user.click(within(sugCard).getByTestId('planned-confirm'));
-    await waitFor(() => {
-      expect(createRuleSpy).toHaveBeenCalledTimes(1);
-      expect(confirmSugSpy).toHaveBeenCalledTimes(1);
-    });
   });
 
   it('renders paused rule with Tiếp tục button that calls resume', async () => {
@@ -557,7 +437,8 @@ describe('RecurringScreen', () => {
     const cta = await screen.findByTestId('recurring-empty-add');
     expect(cta).toHaveTextContent('Thêm quy tắc');
     expect(cta).toHaveAttribute('href', '/entries/new?repeat=1');
-    expect(screen.getByText('Chưa có khoản định kỳ')).toBeInTheDocument();
+    // One quiet empty row per section (B5); the header + is the main way to add.
+    expect(screen.getByText(/Tiền nhà, lương, Netflix/)).toBeInTheDocument();
   });
 
   it('is unreachable when personalArea is switched off', async () => {
