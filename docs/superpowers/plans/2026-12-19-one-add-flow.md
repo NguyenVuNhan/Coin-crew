@@ -271,3 +271,14 @@ As in stage 3, the exact specs are written here before dispatch. The boundaries:
 - `docs/manual-testing/one-add-flow.md`: scenarios per stage plus the 12 add-entry journeys from the feature map. Extend the local seed so each scenario can be tried.
 - Check out `feat/one-add-flow` in `C:\repo\experience\coin-crew`, build, restart the tunnel, browser-check it, and report. No PR.
 
+## Stage 4: savings, investment and loan wallets
+
+**Findings.** Savings deposit mode and investment trade mode already live on the one page, and their ways in (`DepositList` "+ Gửi tiết kiệm", WalletScreen +, LoanScreen `?loan=`) already preset the wallet, so nothing to build there. The gaps are the loan journeys. No D1 migration: a new loan is `POST /me/personal/loans`, and its money arriving is an ordinary income entry in the fixed `borrow` ("Đi vay") category.
+
+- **T13 (Neon).** Loans appear in the wallet picker's "Khoản vay" section on the Chuyển "to" side. Picking one turns the page into the existing contract-loan payment mode, keeping the "from" wallet. The "Loại" chips are Trả góp kỳ này / Trả trước gốc / Trả lãi / Phí:
+  - an instalment splits into interest (up to the estimate) plus principal, saved as two payments;
+  - a line shows what's left to pay after this one.
+
+  The "from" side offers "Khoản vay mới…", which hands over to `/loans/new` with the amount, date and wallet.
+- **T14 (Hydrogen).** `LoanFormScreen` takes that handover and adds a "Ghi tiền vay vào ví" switch. After the loan saves, it records the principal as an "Đi vay" income into the repayment wallet on the start date.
+- **Follow-up (not in this work).** A second disbursement on an existing loan (the loan's principal is fixed at creation today).

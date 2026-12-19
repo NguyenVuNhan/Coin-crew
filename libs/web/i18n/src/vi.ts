@@ -3261,6 +3261,10 @@ export const vi: Record<MessageKey, string> = {
   'loans.formSaveReasonEndDate': 'Chọn ngày hết hạn sau ngày giải ngân.', // REVIEW
   'loans.formSaveReasonInterest': 'Nhập lịch trả lãi hợp lệ.', // REVIEW
   'loans.formSaveReasonRate': 'Nhập lãi suất hợp lệ (0–100%).', // REVIEW
+  'loans.disburseLabel': 'Ghi tiền vay vào ví', // REVIEW
+  'loans.disburseHint': 'Tạo một khoản thu “Đi vay” bằng số tiền gốc vào ví trả nợ, vào ngày giải ngân', // REVIEW
+  'loans.disburseNote': 'Giải ngân khoản vay', // REVIEW
+  'loans.disburseFailed': 'Đã lưu khoản vay nhưng chưa ghi được tiền vào ví. Hãy thêm từ nút +.', // REVIEW
   'loans.planner.title': 'Kế hoạch trả nợ', // REVIEW
   'loans.planner.saveInterest': 'Mỗi kỳ để dành lãi', // REVIEW
   'loans.planner.payPrincipal': 'Mỗi kỳ trả gốc', // REVIEW

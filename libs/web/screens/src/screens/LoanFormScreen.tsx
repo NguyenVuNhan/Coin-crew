@@ -1,6 +1,6 @@
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useEffect, useMemo, useState, type FormEvent, type JSX } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   daysInMonth,
   vnDate,
@@ -14,7 +14,7 @@ import {
   useLoan,
   useSaveLoan,
 } from '@cc/web-data-access/contractLoans';
-import { useWalletDetails } from '@cc/web-data-access/personalMoney';
+import { useCategories, useCreateEntry, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
@@ -23,8 +23,9 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
-import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
 import { Screen } from '../components/Screen';
+import { showUndo } from '../components/UndoSnackbarHost';
 import { WalletForm } from '../components/WalletForm';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { microToInput, parsePctToMicro } from '../components/loans/loanRates';
@@ -41,16 +42,29 @@ function isValidYearlyMmdd(mmdd: string): boolean {
   return day >= 1 && day <= daysInMonth(2024, month);
 }
 
+function isValidIsoDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) return false;
+  return day >= 1 && day <= daysInMonth(year, month);
+}
+
 export function LoanFormScreen(): JSX.Element {
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const t = useT();
   const [lang] = useLang();
 
   const loanQuery = useLoan(id, { enabled: isEdit });
   const walletsQuery = useWalletDetails();
+  const categoriesQuery = useCategories({ enabled: !isEdit });
   const saveLoan = useSaveLoan();
+  const createEntry = useCreateEntry();
   const deleteLoan = useDeleteLoan();
 
   const wallets = useMemo(
@@ -66,8 +80,20 @@ export function LoanFormScreen(): JSX.Element {
 
   const [name, setName] = useState('');
   const [lender, setLender] = useState('');
-  const [principalText, setPrincipalText] = useState('');
-  const [startDate, setStartDate] = useState(() => vnDate(new Date()));
+  const [principalText, setPrincipalText] = useState(() => {
+    if (isEdit) return '';
+    const raw = searchParams.get('amount')?.trim() ?? '';
+    if (!/^\d+$/.test(raw)) return '';
+    const parsed = evaluateAmountExpression(raw, 'VND');
+    return parsed !== null ? formatKeypadValue(parsed, 'VND') : '';
+  });
+  const [startDate, setStartDate] = useState(() => {
+    if (!isEdit) {
+      const rawDate = searchParams.get('date')?.trim() ?? '';
+      if (isValidIsoDate(rawDate)) return rawDate;
+    }
+    return vnDate(new Date());
+  });
   const [endDate, setEndDate] = useState('');
   const [intervalKind, setIntervalKind] = useState<IntervalKind>('monthly');
   const [intervalEvery, setIntervalEvery] = useState('1');
@@ -79,6 +105,8 @@ export function LoanFormScreen(): JSX.Element {
   const [partAText, setPartAText] = useState('');
   const [partBText, setPartBText] = useState('');
   const [fundWalletId, setFundWalletId] = useState<string | null>(null);
+  const [walletPrefilled, setWalletPrefilled] = useState(false);
+  const [disburse, setDisburse] = useState(() => !isEdit && searchParams.get('disburse') === '1');
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const [paidByOther, setPaidByOther] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -92,6 +120,17 @@ export function LoanFormScreen(): JSX.Element {
   const [minPrepayText, setMinPrepayText] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [hydratedId, setHydratedId] = useState<string | null>(null);
+
+  const walletParam = !isEdit ? searchParams.get('wallet')?.trim() ?? null : null;
+
+  useEffect(() => {
+    if (isEdit || walletPrefilled || !walletParam || !walletsQuery.data) return;
+    setWalletPrefilled(true);
+    const match = wallets.find((w) => w.id === walletParam && w.currency === 'VND');
+    if (match) {
+      setFundWalletId(match.id);
+    }
+  }, [isEdit, walletPrefilled, walletParam, walletsQuery.data, wallets]);
 
   useEffect(() => {
     const loan = loanQuery.data?.loan;
@@ -189,9 +228,18 @@ export function LoanFormScreen(): JSX.Element {
     return null;
   })();
 
+  const isSaving = saveLoan.isPending || createEntry.isPending;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSave || parsedPrincipal === null || !interestSchedule || partAMicro === null || partBMicro === null) {
+    if (
+      isSaving ||
+      !canSave ||
+      parsedPrincipal === null ||
+      !interestSchedule ||
+      partAMicro === null ||
+      partBMicro === null
+    ) {
       return;
     }
 
@@ -229,11 +277,39 @@ export function LoanFormScreen(): JSX.Element {
           }),
     };
 
+    const shouldDisburse = !isEdit && disburse && !paidByOther && Boolean(fundWalletId);
+    const targetFundWalletId = fundWalletId;
+
     saveLoan.mutate(
       { id: isEdit ? id : undefined, input },
       {
-        onSuccess: (res) => {
-          navigate(`/loans/${encodeURIComponent(res.loan.id)}`, { replace: true });
+        onSuccess: async (res) => {
+          const loanUrl = `/loans/${encodeURIComponent(res.loan.id)}`;
+          if (shouldDisburse && targetFundWalletId) {
+            const borrowCategory = categoriesQuery.data?.categories.find(
+              (c) => c.systemKey === 'borrow',
+            );
+            if (!borrowCategory) {
+              showUndo({ message: t('loans.disburseFailed') });
+              navigate(loanUrl, { replace: true });
+              return;
+            }
+            try {
+              await createEntry.mutateAsync({
+                type: 'income',
+                walletId: targetFundWalletId,
+                amount: parsedPrincipal,
+                categoryId: borrowCategory.id,
+                date: startDate,
+                note: name.trim() || t('loans.disburseNote'),
+                tags: [],
+                excludeFromReports: false,
+              });
+            } catch {
+              showUndo({ message: t('loans.disburseFailed') });
+            }
+          }
+          navigate(loanUrl, { replace: true });
         },
       },
     );
@@ -264,7 +340,7 @@ export function LoanFormScreen(): JSX.Element {
       back={isEdit && id ? `/loans/${encodeURIComponent(id)}` : '/recurring'}
       bottomBar={
         <div className="flex flex-col gap-1.5 w-full">
-          {saveDisabledReason && !saveLoan.isPending && (
+          {saveDisabledReason && !isSaving && (
             <p
               data-testid="loan-form-save-reason"
               className="m-0 text-center text-xs text-muted-foreground"
@@ -278,8 +354,8 @@ export function LoanFormScreen(): JSX.Element {
             variant="primary"
             block
             data-testid="loan-form-save"
-            loading={saveLoan.isPending}
-            disabled={!canSave || saveLoan.isPending}
+            loading={isSaving}
+            disabled={!canSave || isSaving}
           >
             {t('loans.formSave')}
           </Button>
@@ -587,8 +663,33 @@ export function LoanFormScreen(): JSX.Element {
           </div>
         )}
 
-        {/* Paid by someone else + Advanced */}
+        {/* Disbursement + Paid by someone else + Advanced */}
         <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          {!isEdit && !paidByOther && Boolean(fundWalletId) && (
+            <div className="flex items-center justify-between gap-3 min-h-11">
+              <Label
+                htmlFor="loan-disburse-switch"
+                className="flex-1 min-w-0 min-h-11 pl-4 py-3 flex flex-col items-start justify-center gap-0.5 cursor-pointer"
+              >
+                <span className="font-semibold text-sm text-foreground">
+                  {t('loans.disburseLabel')}
+                </span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {t('loans.disburseHint')}
+                </span>
+              </Label>
+              <div className="pr-4 flex items-center">
+                <Switch
+                  id="loan-disburse-switch"
+                  checked={disburse}
+                  onCheckedChange={setDisburse}
+                  aria-label={t('loans.disburseLabel')}
+                  data-testid="loan-disburse-switch"
+                />
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-3 min-h-14">
             <Label
               htmlFor="loan-form-paid-by-other"
