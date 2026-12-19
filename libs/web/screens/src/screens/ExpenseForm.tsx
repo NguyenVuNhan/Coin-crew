@@ -772,12 +772,6 @@ function ExpenseFormContent({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
-  // Auto-focus the first field when creating a new expense without scrolling the sticky header away.
-  useEffect(() => {
-    if (isEdit) return;
-    titleInputRef.current?.focus({ preventScroll: true });
-  }, [isEdit]);
-
   useEffect(() => {
     return () => clearDraftTimer();
   }, [clearDraftTimer]);
@@ -832,6 +826,14 @@ function ExpenseFormContent({
   const canUseKeypad = !isEdit && !sportShown && !fromFund;
   const useTouchKeypad = canUseKeypad && !isMousePointer;
   const effectiveKeypadOpen = keypadOpen && useTouchKeypad;
+
+  // Auto-focus the first field when creating a new expense without scrolling the sticky header away.
+  // Skip when the docked touch keypad is in use so the note dropdown and system keyboard don't open over it.
+  const initialUseTouchKeypadRef = useRef(useTouchKeypad);
+  useEffect(() => {
+    if (isEdit || initialUseTouchKeypadRef.current) return;
+    titleInputRef.current?.focus({ preventScroll: true });
+  }, [isEdit]);
 
   const defaultWalletId = useMemo<string | 'none'>(() => {
     if (activeWallets.length === 0) return 'none';
@@ -2241,6 +2243,8 @@ function ExpenseFormContent({
   );
 
   const saveAndAddHintId = 'expense-save-and-add-hint';
+  const saveReasonId = 'group-save-reason';
+  const showSaveTitleReason = !isDescriptionValid && !blockedByMessage && !isSubmitting;
   const handleKeypadDone = (minor: number) => {
     const formatted = formatKeypadValue(minor, amountCurrency);
     if (formatted !== amountText) {
@@ -2282,6 +2286,15 @@ function ExpenseFormContent({
                   {t('expenseForm.peopleLeft', { names: goneNames.join(', ') })}
                 </p>
               )}
+              {showSaveTitleReason && (
+                <p
+                  id={saveReasonId}
+                  data-testid="group-save-reason"
+                  className="m-0 mb-2 text-center text-sm leading-snug text-muted-foreground"
+                >
+                  {t('entry.groupNoteRequired')}
+                </p>
+              )}
               <div className="flex items-stretch gap-2">
                 <Button
                   type="submit"
@@ -2291,6 +2304,7 @@ function ExpenseFormContent({
                   className="min-w-0 flex-1"
                   loading={isSubmitting && !addAnotherRef.current}
                   disabled={isSubmitting || blockedByMessage}
+                  aria-describedby={showSaveTitleReason ? saveReasonId : undefined}
                   onClick={() => {
                     addAnotherRef.current = false;
                   }}
@@ -2438,7 +2452,7 @@ function ExpenseFormContent({
                 </>
               ) : (
               <>
-              {parsedAmount !== null && (
+              {!useTouchKeypad && parsedAmount !== null && (
                 <div className={cn('fsl-amount-preview px-1 text-sm font-semibold tabular-nums text-muted-foreground')}>
                   {formatVnd(parsedAmount)}
                 </div>
@@ -2447,11 +2461,11 @@ function ExpenseFormContent({
                 <div id="expense-amount-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
                   {t('expenseForm.amountInvalid')}
                 </div>
-              ) : (
+              ) : !useTouchKeypad ? (
                 <div id="expense-amount-hint" className={cn('fsl-field-hint px-1 text-sm text-muted-foreground')}>
                   {t('expenseForm.amountHint')}
                 </div>
-              )}
+              ) : null}
               {parsedAmount !== null && parsedAmount >= 1 && parsedAmount <= 999 && (
                 <AmountSuggestionChips
                   value={amountText}
@@ -2489,7 +2503,7 @@ function ExpenseFormContent({
                     setDescription(v);
                     if (titleError) setTitleError(null);
                   }}
-                  placeholder={t('sharedExpense.titlePlaceholder')}
+                  placeholder={t('entry.noteRequiredPlaceholder')}
                   suggestions={noteSuggestions}
                   heading={noteSuggestionsHeading}
                   categoryInfo={noteCategoryInfo}
@@ -2497,7 +2511,7 @@ function ExpenseFormContent({
                   required
                   describedBy={titleError ? 'expense-what-for-error' : undefined}
                   maxLength={80}
-                  className="fsl-input"
+                  className="fsl-input truncate"
                 />
               </div>
 
@@ -2584,38 +2598,41 @@ function ExpenseFormContent({
                   </span>
                 </div>
               )}
-              <div className="min-h-11 px-4 py-2 flex items-center justify-between gap-3">
+              <div className="min-h-11 px-4 flex items-center justify-between gap-3">
                 <Label htmlFor="expense-paid-by" className="fsl-field-label text-sm font-medium text-muted-foreground shrink-0">
                   {t('expenseForm.paidBy')}
                 </Label>
-                <NativeSelect
-                  id="expense-paid-by"
-                  data-testid="shared-payer-row"
-                  className="fsl-select w-auto min-w-0 [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:font-medium [&>select]:pl-0"
-                  value={payer}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    // The sport cost card turns into the plain Amount field: a total typed there carries over.
-                    if (next === FUND_PAYER && sportSelected && sportTotal > 0) {
-                      setAmountText(fromEntryValue('amounts', sportTotal));
-                    }
-                    setPayerId(next);
-                  }}
-                >
-                  {payer === '' && (
-                    <NativeSelectOption value="" disabled>
-                      {t('expenseForm.choosePayer')}
-                    </NativeSelectOption>
-                  )}
-                  {offerFund && (
-                    <NativeSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</NativeSelectOption>
-                  )}
-                  {formPeople.map((person) => (
-                    <NativeSelectOption key={person.id} value={person.id}>
-                      {person.id === me ? t('expenseForm.me', { name: person.name }) : person.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                <div className="relative flex items-center min-w-0">
+                  <NativeSelect
+                    id="expense-paid-by"
+                    data-testid="shared-payer-row"
+                    className="fsl-select w-auto min-w-0 [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:font-semibold [&>select]:pl-0 [&>select]:pr-6 [&>[data-slot=native-select-icon]]:hidden"
+                    value={payer}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      // The sport cost card turns into the plain Amount field: a total typed there carries over.
+                      if (next === FUND_PAYER && sportSelected && sportTotal > 0) {
+                        setAmountText(fromEntryValue('amounts', sportTotal));
+                      }
+                      setPayerId(next);
+                    }}
+                  >
+                    {payer === '' && (
+                      <NativeSelectOption value="" disabled>
+                        {t('expenseForm.choosePayer')}
+                      </NativeSelectOption>
+                    )}
+                    {offerFund && (
+                      <NativeSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</NativeSelectOption>
+                    )}
+                    {formPeople.map((person) => (
+                      <NativeSelectOption key={person.id} value={person.id}>
+                        {person.id === me ? t('expenseForm.me', { name: person.name }) : person.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <Icon name="chevronRight" size={18} className="pointer-events-none absolute right-0 text-muted-foreground shrink-0" />
+                </div>
               </div>
             </div>
             {hasAttemptedSubmit && !isPayerValid && (
@@ -3201,7 +3218,12 @@ function ExpenseFormContent({
 
           {sportCards}
 
-          <NoteField value={note} onChange={setNote} />
+          <NoteField
+            value={note}
+            onChange={setNote}
+            label={t('sharedExpense.notePlaceholder')}
+            placeholder={t('personalEntry.notePlaceholder')}
+          />
 
           {view.me.kind === 'guest' && (
             <p className={cn('fsl-expense-form__guest-note m-0 text-center text-xs text-muted-foreground leading-normal')}>

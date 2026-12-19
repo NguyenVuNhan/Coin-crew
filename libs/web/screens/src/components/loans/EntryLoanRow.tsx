@@ -237,7 +237,7 @@ export function EntryLoanRow({
             role="radiogroup"
             aria-labelledby="entry-loan-kind-label"
             data-testid="entry-loan-kind"
-            className="flex flex-wrap gap-2"
+            className="flex flex-nowrap gap-2 overflow-x-auto"
           >
             {kindOptions.map((opt, idx) => {
               const active = opt.value === kind;
@@ -255,7 +255,7 @@ export function EntryLoanRow({
                   onClick={() => onKindChange(opt.value)}
                   onKeyDown={(e) => handleKindKeyDown(e, idx)}
                   className={cn(
-                    'min-h-11 rounded-full px-3.5 text-sm font-semibold transition-colors motion-reduce:transition-none border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'shrink-0 whitespace-nowrap min-h-11 rounded-full px-3.5 text-sm font-semibold transition-colors motion-reduce:transition-none border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active
                       ? 'bg-secondary text-secondary-foreground'
                       : 'bg-muted text-muted-foreground hover:text-foreground',

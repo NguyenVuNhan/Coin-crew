@@ -6,16 +6,18 @@ import { Label } from '@cc/web-ui/components/ui/label';
 export interface NoteFieldProps {
   value: string;
   onChange(v: string): void;
+  label?: string;
+  placeholder?: string;
 }
 
-export function NoteField({ value, onChange }: NoteFieldProps): JSX.Element {
+export function NoteField({ value, onChange, label, placeholder }: NoteFieldProps): JSX.Element {
   const t = useT();
   const id = useId();
 
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id} className="text-sm font-semibold text-muted-foreground px-1">
-        {t('sharedExpense.note')}
+        {label ?? t('sharedExpense.note')}
       </Label>
       <Input
         id={id}
@@ -23,7 +25,7 @@ export function NoteField({ value, onChange }: NoteFieldProps): JSX.Element {
         data-testid="shared-note-input"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={t('sharedExpense.notePlaceholder')}
+        placeholder={placeholder ?? t('sharedExpense.notePlaceholder')}
         maxLength={500}
         className="text-base"
       />

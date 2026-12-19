@@ -281,6 +281,8 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     const user = userEvent.setup();
     baseRoutes();
     renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
+    // The recent row shows once there is an amount (B9).
+    await user.click(await screen.findByTestId('key-5'));
     expect(await screen.findByTestId('entry-recent-categories')).toBeInTheDocument();
 
     await user.click(screen.getByTestId('entry-wallet-row'));

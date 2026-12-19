@@ -110,6 +110,26 @@ export function formatEntryDayLabel(
   return date;
 }
 
+/**
+ * Formats a `YYYY-MM-DD` date for the held-date pill and save snackbar:
+ * yesterday -> lower-case relative word + `dd/MM` (e.g. "hôm qua 18/12"); older days -> `dd/MM`.
+ */
+export function formatHeldDayLabel(
+  date: string,
+  t: ReturnType<typeof useT>,
+  now?: Date,
+): string {
+  const current = now ?? new Date();
+  const parsed = parseDay(date);
+  if (!parsed) return date;
+  const ddMM = `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+  const today = todayLocal(current);
+  const yesterday = shiftDay(current, -1);
+  if (date === today) return `${t('entryDate.today').toLocaleLowerCase()} ${ddMM}`;
+  if (date === yesterday) return `${t('entryDate.yesterday').toLocaleLowerCase()} ${ddMM}`;
+  return ddMM;
+}
+
 /** One compact "Ngày" row: readable value, a yesterday chip, and native pickers kept out of sight. */
 export function EntryDateRow({
   date,
@@ -135,13 +155,15 @@ export function EntryDateRow({
 
   return (
     <div
-      className={cn('w-full px-4 py-2 flex flex-col gap-1', highlight && 'bg-warning-soft/40')}
+      className={cn(
+        'w-full px-4 py-2 flex flex-col gap-1',
+        highlight && 'bg-warning-soft/40 rounded-b-xl',
+      )}
       data-testid="entry-date-row"
     >
       <div className="min-h-11 flex items-center justify-between gap-3">
         <span className="text-sm font-medium text-muted-foreground shrink-0">{t('personalEntry.date')}</span>
-        <span className="flex items-center justify-end gap-2 min-w-0 text-base font-medium text-foreground">
-          {badge}
+        <span className="flex items-center justify-end gap-1 shrink-0 whitespace-nowrap text-base font-medium text-foreground">
           <span className="relative inline-flex">
             <button
               type="button"
@@ -187,6 +209,7 @@ export function EntryDateRow({
           )}
         </span>
       </div>
+      {badge && <div className="flex items-center">{badge}</div>}
 
       <div className="flex items-center justify-end gap-2">
         <button

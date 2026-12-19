@@ -132,7 +132,7 @@ const loanLink = (expenseId: string) => ({
 });
 
 describe('EntryPage critique step 2 — standalone group form', () => {
-  it('guard: standalone /t/:tripId/expenses/new on a PC still renders the typed amount input and symbols', async () => {
+  it('guard: standalone /t/:tripId/expenses/new on a PC still renders the typed amount input and named split modes', async () => {
     // B9: phones get the keypad on the group form (group-b9-keypad); a mouse keeps the typed field.
     mockMedia({ mouse: true });
     setLang('en');
@@ -151,8 +151,9 @@ describe('EntryPage critique step 2 — standalone group form', () => {
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
 
     const picker = screen.getByRole('radiogroup', { name: 'Split' });
-    expect(within(picker).getByText('=')).toBeInTheDocument();
-    expect(within(picker).getByText('1.23')).toBeInTheDocument();
-    expect(within(picker).getByText('%')).toBeInTheDocument();
+    // B9 critique: split modes are named in words, not symbols.
+    expect(within(picker).getByText('Equally')).toBeInTheDocument();
+    expect(within(picker).getByText('Exact amounts')).toBeInTheDocument();
+    expect(within(picker).getByText('Percent')).toBeInTheDocument();
   });
 });

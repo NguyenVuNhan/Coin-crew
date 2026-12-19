@@ -1876,9 +1876,12 @@ export const vi: Record<MessageKey, string> = {
   'entry.noteUses': '{n} lần · {category}', // REVIEW
   'entry.noteUsesOnly': '{n} lần', // REVIEW
   'entry.categoryFromNote': 'theo ghi chú', // REVIEW
+  'entry.groupNoteRequired': 'Thêm “Cho việc gì” để lưu vào nhóm', // REVIEW
+  'entry.categoryGuessTag': 'đoán', // REVIEW
   'entry.heldDatePill': 'Ghi cho {date}', // REVIEW
   'entry.heldDateClear': 'Về hôm nay', // REVIEW
   'entry.heldDateTag': 'giữ đến khi mở lại app', // REVIEW
+  'entry.savedOnDay': '{message} · {day}', // REVIEW
   'entry.groupRow': 'Nhóm', // REVIEW
   'outcome.myShare': 'Phần bạn {amount}', // REVIEW
   'outcome.owesMe': '{name} nợ bạn {amount}', // REVIEW
@@ -3148,6 +3151,7 @@ export const vi: Record<MessageKey, string> = {
     'Tham khảo: lãi kỳ này app ước tính khoảng {amount}. Nhập số trên thông báo ngân hàng.', // REVIEW
   'loans.entrySavedSnack': 'Đã ghi khoản trả', // REVIEW
   'loans.entryClearLoan': 'Bỏ chọn khoản vay', // REVIEW
+  'loans.payTo': 'Trả vào: {loan}', // REVIEW
   'loans.pickerSection': 'Khoản vay', // REVIEW
   'loans.pickerNew': 'Khoản vay mới…', // REVIEW
   'loans.kindLabel': 'Loại', // REVIEW

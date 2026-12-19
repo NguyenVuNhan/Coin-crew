@@ -590,18 +590,20 @@ describe('EntryPage — final critique & audit fixes', () => {
   // Item 14: Recent row on Income with no history fills from visible top-level categories
   it('fills the recent categories row on Income with top-level categories when there is no Income history', async () => {
     mockApi(baseRoutes());
+    const user = userEvent.setup();
     renderAt(<App />, { route: '/entries/new?type=income' });
 
+    // B9: the row shows once there is an amount, with at most 3 chips plus "All".
+    await user.click(await screen.findByTestId('key-5'));
     const recentRow = await screen.findByTestId('entry-recent-categories');
     // B9: the row ends with an "All" chip that opens the category sheet.
     const buttons = within(recentRow)
       .getAllByRole('button')
       .filter((b) => b.getAttribute('data-testid') !== 'entry-recent-all');
-    expect(buttons).toHaveLength(4);
+    expect(buttons).toHaveLength(3);
     expect(buttons[0]).toHaveTextContent('Lương');
     expect(buttons[1]).toHaveTextContent('Thưởng');
     expect(buttons[2]).toHaveTextContent('Hoàn tiền');
-    expect(buttons[3]).toHaveTextContent('Thu khác');
   });
 
   // Item 15: Draft banner stacks with preview, secondary Continue, ghost Start over, and stays visible while typing
