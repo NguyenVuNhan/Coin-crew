@@ -1363,6 +1363,7 @@ const RESET_SQL = [
   ['personal_saving_goals', "DELETE FROM personal_saving_goals WHERE wallet_id LIKE 'seed-%';"],
   ['personal_loan_fund_settings', "DELETE FROM personal_loan_fund_settings WHERE wallet_id LIKE 'seed-%';"],
   ['personal_contract_loan_part_defaults', "DELETE FROM personal_contract_loan_part_defaults WHERE loan_id LIKE 'seed-%';"],
+  ['personal_contract_loan_disbursements', "DELETE FROM personal_contract_loan_disbursements WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_figures', "DELETE FROM personal_contract_loan_figures WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_payments', "DELETE FROM personal_contract_loan_payments WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_fees', "DELETE FROM personal_contract_loan_fees WHERE loan_id LIKE 'seed-%';"],

@@ -43,6 +43,10 @@ export interface LoanPaymentPart {
   part: 'principal' | 'interest' | 'fee';
   amount: number;
 }
+export interface LoanDisbursement {
+  date: string;
+  amount: number;
+}
 export interface LoanBankFigure {
   date: string;
   principalLeft: number;
@@ -270,23 +274,35 @@ export function periodInterest(
 type BalanceChange = { date: string; principalLeft: number };
 
 /**
- * Principal timeline up to `today`: principal payments subtract, bank figures set the
- * balance (a figure overrides payments on or before its date). Also returns the app's
- * own balance at the latest figure's date, just before that figure is applied.
+ * Principal timeline up to `today`: disbursements add, principal payments subtract, bank
+ * figures set the balance (a figure overrides events on or before its date). Same-day order:
+ * disbursement, then payment, then figure. Also returns the app's own balance at the latest
+ * figure's date, just before that figure is applied.
  */
 function principalTimeline(
   t: ContractLoanTerms,
   payments: LoanPaymentPart[],
   figures: LoanBankFigure[],
   today: string,
+  disbursements: LoanDisbursement[] = [],
 ): { changes: BalanceChange[]; balance: number; appAtLatestFigure: number | null } {
-  type Ev = { date: string; order: number; kind: 'pay'; amount: number } | { date: string; order: number; kind: 'fig'; value: number };
+  type Ev =
+    | { date: string; order: number; kind: 'disb'; amount: number }
+    | { date: string; order: number; kind: 'pay'; amount: number }
+    | { date: string; order: number; kind: 'fig'; value: number };
   const events: Ev[] = [];
+  for (const d of disbursements) {
+    if (d.amount > 0 && d.date <= today) {
+      events.push({ date: d.date, order: 0, kind: 'disb', amount: d.amount });
+    }
+  }
   for (const p of payments) {
-    if (p.part === 'principal' && p.date <= today) events.push({ date: p.date, order: 0, kind: 'pay', amount: p.amount });
+    if (p.part === 'principal' && p.date <= today) {
+      events.push({ date: p.date, order: 1, kind: 'pay', amount: p.amount });
+    }
   }
   const figs = figures.filter((f) => f.date <= today);
-  for (const f of figs) events.push({ date: f.date, order: 1, kind: 'fig', value: f.principalLeft });
+  for (const f of figs) events.push({ date: f.date, order: 2, kind: 'fig', value: f.principalLeft });
   events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order));
 
   const latestFigDate = figs.reduce<string | null>((m, f) => (m === null || f.date > m ? f.date : m), null);
@@ -294,7 +310,9 @@ function principalTimeline(
   let appAtLatestFigure: number | null = null;
   const changes: BalanceChange[] = [];
   for (const e of events) {
-    if (e.kind === 'pay') {
+    if (e.kind === 'disb') {
+      balance += e.amount;
+    } else if (e.kind === 'pay') {
       balance = Math.max(0, balance - e.amount);
     } else {
       if (e.date === latestFigDate && appAtLatestFigure === null) appAtLatestFigure = balance;
@@ -311,8 +329,15 @@ export function loanState(
   payments: LoanPaymentPart[],
   figures: LoanBankFigure[],
   today: string,
+  disbursements: LoanDisbursement[] = [],
 ): LoanState {
-  const { changes, balance, appAtLatestFigure } = principalTimeline(t, payments, figures, today);
+  const { changes, balance, appAtLatestFigure } = principalTimeline(
+    t,
+    payments,
+    figures,
+    today,
+    disbursements,
+  );
 
   const latestFig = figures
     .filter((f) => f.date <= today)

@@ -1775,6 +1775,14 @@ export interface ContractLoanPaymentView {
   createdAt: string;
 }
 
+export interface ContractLoanDisbursementView {
+  id: string;
+  date: string;
+  amount: number;
+  transactionId: string | null;
+  createdAt: string;
+}
+
 export interface ContractLoanUpcomingItem {
   kind: 'interest';
   date: string;
@@ -1812,6 +1820,7 @@ export interface ContractLoanBase {
   name: string;
   lender: string;
   principal: number;
+  totalDisbursed: number;
   startDate: string;
   endDate: string;
   interest: LoanInterestSchedule;
@@ -1837,6 +1846,7 @@ export interface ContractLoanView extends ContractLoanBase {
   upcoming: ContractLoanUpcomingItem[];
   schedule: ScheduleRow[];
   payments: ContractLoanPaymentView[];
+  disbursements: ContractLoanDisbursementView[];
   endLump: LoanEndLump | null;
 }
 
@@ -2121,6 +2131,23 @@ export interface ContractLoanPaymentResponse {
 
 export interface ContractLoanPaymentDeleteResponse {
   ok: true;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanDisbursementInput {
+  date: string;
+  amount: number;
+  walletId: string;
+  note?: string | null;
+}
+
+export interface ContractLoanDisbursementResponse {
+  disbursement: ContractLoanDisbursementView;
+  entry: EntryView;
+  loan: ContractLoanView;
+}
+
+export interface ContractLoanDisbursementDeleteResponse {
   loan: ContractLoanView;
 }
 

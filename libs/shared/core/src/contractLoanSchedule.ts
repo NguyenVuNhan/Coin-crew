@@ -10,6 +10,7 @@ import {
   rateOn,
   toDayNum,
   type ContractLoanTerms,
+  type LoanDisbursement,
   type LoanFeeTier,
   type LoanState,
 } from './contractLoan';
@@ -146,8 +147,15 @@ export function buildSchedule(
   state: LoanState,
   today: string,
   opts?: { rateBumpMicro?: number; extra?: ExtraPrincipal[] },
+  disbursements: LoanDisbursement[] = [],
 ): ScheduleRow[] {
-  if (state.paidOff || state.principalLeft <= 0 || today >= t.endDate) return [];
+  const futureDisbs = disbursements
+    .filter((d) => d.amount > 0 && d.date > today && d.date <= t.endDate)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  if (((state.paidOff || state.principalLeft <= 0) && futureDisbs.length === 0) || today >= t.endDate) {
+    return [];
+  }
 
   const dates = interestDates(t, today, t.endDate);
   if (dates.at(-1) !== t.endDate && t.endDate > today) dates.push(t.endDate);
@@ -166,6 +174,7 @@ export function buildSchedule(
     .filter((e) => e.amount > 0 && e.date >= today)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   let extraIdx = 0;
+  let disbIdx = 0;
 
   const isInGrace = (idx: number): boolean => {
     const isLast = idx === dates.length - 1;
@@ -176,7 +185,7 @@ export function buildSchedule(
   for (let i = 0; i < dates.length; i++) {
     if (!isInGrace(i)) totalNonGrace++;
   }
-  const fixedEqualPrincipal =
+  let fixedEqualPrincipal =
     totalNonGrace > 0 ? Math.round(state.principalLeft / totalNonGrace) : state.principalLeft;
 
   const rows: ScheduleRow[] = [];
@@ -196,7 +205,7 @@ export function buildSchedule(
   let annuityRate: number | null = null;
 
   for (let i = 0; i < dates.length; i++) {
-    if (balance <= 0) break;
+    if (balance <= 0 && disbIdx >= futureDisbs.length) break;
     const date = dates[i]!;
     const isLast = i === dates.length - 1;
     const inGrace = isInGrace(i);
@@ -204,22 +213,42 @@ export function buildSchedule(
     const periodChanges: { date: string; principalLeft: number }[] = [
       { date: prevDate, principalLeft: balance },
     ];
+    let disbAdded = 0;
     let extraApplied = 0;
     let runningBal = balance;
-    while (extraIdx < extras.length && extras[extraIdx]!.date <= date) {
-      const e = extras[extraIdx]!;
-      extraIdx++;
-      const applied = Math.min(runningBal, e.amount);
-      if (applied > 0) {
-        runningBal -= applied;
-        extraApplied += applied;
-        periodChanges.push({ date: e.date, principalLeft: runningBal });
+
+    // Apply future disbursements and extra principal payments in date order
+    // (same date: disbursement before extra payment).
+    while (
+      (disbIdx < futureDisbs.length && futureDisbs[disbIdx]!.date <= date) ||
+      (extraIdx < extras.length && extras[extraIdx]!.date <= date)
+    ) {
+      const nextDisb = disbIdx < futureDisbs.length && futureDisbs[disbIdx]!.date <= date
+        ? futureDisbs[disbIdx]!
+        : null;
+      const nextExtra = extraIdx < extras.length && extras[extraIdx]!.date <= date
+        ? extras[extraIdx]!
+        : null;
+
+      if (nextDisb && (!nextExtra || nextDisb.date <= nextExtra.date)) {
+        disbIdx++;
+        runningBal += nextDisb.amount;
+        disbAdded += nextDisb.amount;
+        periodChanges.push({ date: nextDisb.date, principalLeft: runningBal });
+      } else if (nextExtra) {
+        extraIdx++;
+        const applied = Math.min(runningBal, nextExtra.amount);
+        if (applied > 0) {
+          runningBal -= applied;
+          extraApplied += applied;
+          periodChanges.push({ date: nextExtra.date, principalLeft: runningBal });
+        }
       }
     }
 
     let interest: number;
     if (i === 0 && rateBumpMicro === 0 && state.nextInterestDate === date) {
-      if (extraApplied === 0) {
+      if (extraApplied === 0 && disbAdded === 0) {
         interest = state.nextInterestEstimate;
       } else {
         const baseRem = periodInterest(
@@ -234,12 +263,16 @@ export function buildSchedule(
           today,
           date,
         );
-        interest = Math.max(0, state.nextInterestEstimate - (baseRem - newRem));
+        interest = Math.max(0, state.nextInterestEstimate + (newRem - baseRem));
       }
     } else {
       interest = periodInterest(tEff, periodChanges, prevDate, date);
     }
     const balAfterExtra = runningBal;
+
+    if (disbAdded > 0 && remainingNonGrace > 0) {
+      fixedEqualPrincipal = Math.round(balAfterExtra / remainingNonGrace);
+    }
 
     let schedPrincipal = 0;
     if (balAfterExtra > 0) {
@@ -262,6 +295,7 @@ export function buildSchedule(
           const needsSolve =
             annuityPayment === null ||
             annuityRate !== curRate ||
+            disbAdded > 0 ||
             (extraApplied > 0 && !t.shortenOnPrepay);
           if (needsSolve) {
             const remDays: number[] = [];

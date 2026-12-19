@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalContractLoanDisbursements,
   personalContractLoanPartDefaults,
   personalContractLoanPayments,
   personalContractLoans,
@@ -21,6 +22,9 @@ import { newId, nowIso } from '@cc/api-util/ids';
 import {
   isValidAmount,
   vnDate,
+  type ContractLoanDisbursementDeleteResponse,
+  type ContractLoanDisbursementResponse,
+  type ContractLoanDisbursementView,
   type ContractLoanPartDefault,
   type ContractLoanPartDefaultsResponse,
   type ContractLoanPaymentDeleteResponse,
@@ -38,6 +42,7 @@ import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
 import { parseNote, parseTags } from './entryInput';
 import { prepareEntryWrite, walletNeedsReplay } from './entryWrite';
+import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseJson, requireDate } from './validate';
 
 const PAYMENT_PARTS = new Set<ContractLoanPaymentPart>(['principal', 'interest', 'fee']);
@@ -110,6 +115,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 type PaymentRow = typeof personalContractLoanPayments.$inferSelect;
+type DisbursementRow = typeof personalContractLoanDisbursements.$inferSelect;
 
 function toPaymentView(p: PaymentRow): ContractLoanPaymentView {
   return {
@@ -120,6 +126,16 @@ function toPaymentView(p: PaymentRow): ContractLoanPaymentView {
     transactionId: p.transactionId,
     source: p.source,
     createdAt: p.createdAt,
+  };
+}
+
+function toDisbursementView(d: DisbursementRow): ContractLoanDisbursementView {
+  return {
+    id: d.id,
+    date: d.date,
+    amount: d.amount,
+    transactionId: d.transactionId,
+    createdAt: d.createdAt,
   };
 }
 
@@ -501,6 +517,192 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const loan = buildLoanView(nextBundle, today).view;
 
     const resBody: ContractLoanPaymentDeleteResponse = { ok: true, loan };
+    return c.json(resBody, 200);
+  });
+
+  // §13 cost: ~10-13 queries (6 bundle + ensureFixedCategories + entry validation + 1 atomic batch + view rebuild); writes 1-4 rows.
+  app.post('/me/personal/loans/:id/disbursements', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const loanId = c.req.param('id');
+    const rawBody = await parseJson(c);
+
+    if (!isPlainObject(rawBody)) {
+      throw new ApiError('VALIDATION', 422, 'Invalid request');
+    }
+
+    const date = requireDate(rawBody.date);
+    if (!isValidAmount(rawBody.amount, 'VND', { allowZero: false, allowNegative: false })) {
+      throw new ApiError('VALIDATION', 422, 'Invalid amount');
+    }
+    const amount = rawBody.amount;
+
+    if (typeof rawBody.walletId !== 'string' || rawBody.walletId.trim().length === 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid walletId');
+    }
+    const walletId = rawBody.walletId.trim();
+    const note = parseNote(rawBody.note);
+
+    const db = getDb(c.env);
+    const bundle = await loadLoanBundle(db, user.id, loanId);
+    if (!bundle) {
+      throw new ApiError('NOT_FOUND', 404, 'Loan not found');
+    }
+    if (bundle.loan.archivedAt !== null) {
+      throw new ApiError('VALIDATION', 422, 'Loan is archived');
+    }
+
+    await ensureFixedCategories(db, user.id);
+    const categoryId = fixedCategoryId(user.id, 'borrow');
+
+    const now = nowIso();
+    const today = vnDate(new Date());
+    const disbursementId = newId();
+
+    const entryInput: EntryInput = {
+      type: 'income',
+      walletId,
+      amount,
+      categoryId,
+      date,
+      time: null,
+      note: note ?? bundle.loan.name,
+      tags: [contractTagName(bundle.loan.name)],
+      excludeFromReports: false,
+    };
+
+    const prepared = await prepareEntryWrite(db, user.id, entryInput, {
+      source: 'manual',
+      externalRef: null,
+      now,
+    });
+    const entry = prepared.entries[0]!;
+
+    const disbursementRow: DisbursementRow = {
+      id: disbursementId,
+      loanId,
+      userId: user.id,
+      date,
+      amount,
+      transactionId: entry.id,
+      createdAt: now,
+    };
+
+    await commitPersonalWrite(db, user.id, (v) => [
+      ...prepared.items(v),
+      db
+        .insert(personalContractLoanDisbursements)
+        .values(disbursementRow) as unknown as BatchItem<'sqlite'>,
+    ]);
+
+    const nextDisbursements = [...bundle.disbursements, disbursementRow].sort((a, b) =>
+      a.date !== b.date
+        ? a.date > b.date
+          ? -1
+          : 1
+        : a.createdAt > b.createdAt
+          ? -1
+          : a.createdAt < b.createdAt
+            ? 1
+            : 0,
+    );
+    const nextBundle: LoadedLoanBundle = { ...bundle, disbursements: nextDisbursements };
+    const loan = buildLoanView(nextBundle, today).view;
+
+    const resBody: ContractLoanDisbursementResponse = {
+      disbursement: toDisbursementView(disbursementRow),
+      entry,
+      loan,
+    };
+    return c.json(resBody, 201);
+  });
+
+  // §13 cost: ~8-11 queries (6 bundle + optional tx lookup + 1 atomic batch delete + view rebuild); writes 1-4 rows.
+  app.delete('/me/personal/loans/:id/disbursements/:disbursementId', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const loanId = c.req.param('id');
+    const disbursementId = c.req.param('disbursementId');
+    const db = getDb(c.env);
+
+    const bundle = await loadLoanBundle(db, user.id, loanId);
+    if (!bundle) {
+      throw new ApiError('NOT_FOUND', 404, 'Loan not found');
+    }
+
+    const disbursement = bundle.disbursements.find((d) => d.id === disbursementId);
+    if (!disbursement) {
+      throw new ApiError('NOT_FOUND', 404, 'Disbursement not found');
+    }
+
+    const now = nowIso();
+    const today = vnDate(new Date());
+
+    const tx = disbursement.transactionId
+      ? await db
+          .select({
+            id: personalTransactions.id,
+            walletId: personalTransactions.walletId,
+            type: personalTransactions.type,
+            amount: personalTransactions.amount,
+            currency: personalWallets.currency,
+            kind: personalWalletSettings.kind,
+          })
+          .from(personalTransactions)
+          .innerJoin(personalWallets, eq(personalWallets.id, personalTransactions.walletId))
+          .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
+          .where(
+            and(
+              eq(personalTransactions.id, disbursement.transactionId),
+              eq(personalTransactions.userId, user.id),
+            ),
+          )
+          .get()
+      : undefined;
+
+    const deleteDisbursement = db
+      .delete(personalContractLoanDisbursements)
+      .where(
+        and(
+          eq(personalContractLoanDisbursements.id, disbursement.id),
+          eq(personalContractLoanDisbursements.userId, user.id),
+        ),
+      ) as unknown as BatchItem<'sqlite'>;
+
+    if (tx) {
+      await commitPersonalWrite(db, user.id, () => [
+        recordDeletions(db, user.id, eq(personalTransactions.id, tx.id)),
+        db.delete(personalTransactionTags).where(eq(personalTransactionTags.transactionId, tx.id)),
+        deleteDisbursement,
+        db
+          .delete(personalTransactions)
+          .where(and(eq(personalTransactions.id, tx.id), eq(personalTransactions.userId, user.id))),
+        ...walletBalanceDeltaStmts(
+          db,
+          user.id,
+          [
+            {
+              walletId: tx.walletId,
+              netDelta: -signedPersonalAmount(tx.type as PersonalEntryType, tx.amount),
+              countDelta: -1,
+              needsReplay: walletNeedsReplay({
+                currency: tx.currency as CurrencyCode,
+                kind: (tx.kind ?? 'everyday') as WalletKind,
+              }),
+            },
+          ],
+          now,
+        ),
+      ]);
+    } else {
+      await commitPersonalWrite(db, user.id, () => [deleteDisbursement]);
+    }
+
+    const nextBundle: LoadedLoanBundle = {
+      ...bundle,
+      disbursements: bundle.disbursements.filter((d) => d.id !== disbursement.id),
+    };
+    const loan = buildLoanView(nextBundle, today).view;
+
+    const resBody: ContractLoanDisbursementDeleteResponse = { loan };
     return c.json(resBody, 200);
   });
 
