@@ -17,7 +17,7 @@ export interface WalletPickerSheetProps {
   /** Sheet title; defaults to "Chọn ví". */
   title?: string;
   /** Contract loans shown in their own "Khoản vay" section under the wallets. */
-  loans?: Array<{ id: string; name: string; principalLeft: number }>;
+  loans?: Array<{ id: string; name: string; lender?: string | null; principalLeft: number }>;
   onPickLoan?(loanId: string): void;
   /** Shows a "Khoản vay mới…" row at the end of the loans section. */
   onNewLoan?(): void;
@@ -42,7 +42,11 @@ export function WalletPickerSheet({
   const hasLoansSection = Boolean((loans && loans.length > 0) || onNewLoan);
 
   return (
-    <Sheet open={open} onClose={onClose} title={title ?? t('personalEntry.pickWallet')}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title ?? (hasLoansSection ? t('loans.pickWalletOrLoan') : t('personalEntry.pickWallet'))}
+    >
       <div data-testid="wallet-picker-list" className="flex flex-col divide-y divide-border">
         {noneOption && (
           <button
@@ -51,7 +55,7 @@ export function WalletPickerSheet({
             aria-current={noneOption.selected ? 'true' : undefined}
             onClick={noneOption.onPick}
             className={cn(
-              'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               noneOption.selected ? 'bg-accent' : 'bg-transparent hover:bg-muted',
             )}
           >
@@ -84,7 +88,7 @@ export function WalletPickerSheet({
               aria-current={isSelected ? 'true' : undefined}
               onClick={() => onPick(w.id)}
               className={cn(
-                'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'min-h-11 px-2 py-3 flex items-center justify-between gap-3 border-0 text-left cursor-pointer rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isSelected ? 'bg-accent' : 'bg-transparent hover:bg-muted',
               )}
             >
@@ -116,7 +120,7 @@ export function WalletPickerSheet({
                 type="button"
                 data-testid={`loan-option-${loan.id}`}
                 onClick={() => onPickLoan?.(loan.id)}
-                className="min-h-12 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl bg-transparent hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-12 px-2 py-3 flex items-center justify-between gap-3 border-0 text-left cursor-pointer rounded-xl bg-transparent hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
@@ -125,12 +129,19 @@ export function WalletPickerSheet({
                   >
                     <Icon name="house" size={18} />
                   </div>
-                  <span className="text-base font-medium text-foreground truncate">
-                    {loan.name}
-                  </span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-base font-medium text-foreground truncate">
+                      {loan.name}
+                    </span>
+                    {loan.lender && (
+                      <span className="text-xs text-muted-foreground truncate">
+                        {loan.lender}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <span className="text-sm text-muted-foreground tabular-nums shrink-0">
-                  {formatMoney(loan.principalLeft, 'VND')}
+                  {t('loans.leftToPayShort', { amount: formatMoney(loan.principalLeft, 'VND') })}
                 </span>
               </button>
             ))}
@@ -139,7 +150,7 @@ export function WalletPickerSheet({
                 type="button"
                 data-testid="loan-option-new"
                 onClick={onNewLoan}
-                className="min-h-12 px-2 py-3 flex items-center justify-between gap-3 border-x-0 border-t-0 text-left cursor-pointer rounded-xl bg-transparent hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-12 px-2 py-3 flex items-center justify-between gap-3 border-0 text-left cursor-pointer rounded-xl bg-transparent hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div

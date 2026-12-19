@@ -239,7 +239,8 @@ describe('EntryPage — loan disbursements on Thu and Chuyển', () => {
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
     const loanRow = await screen.findByTestId('entry-borrow-loan-row');
-    expect(loanRow).toHaveTextContent('Không gắn khoản vay');
+    // A single active loan is preselected.
+    expect(loanRow).toHaveTextContent('Techcombank – HĐ chính');
     await user.click(loanRow);
 
     await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
@@ -274,7 +275,7 @@ describe('EntryPage — loan disbursements on Thu and Chuyển', () => {
     await user.click(await screen.findByTestId('loan-option-loan-main'));
 
     const fromLoanRow = await screen.findByTestId('entry-transfer-loan-from');
-    expect(fromLoanRow).toHaveTextContent('Nhận từ: Techcombank – HĐ chính');
+    expect(fromLoanRow).toHaveTextContent('Từ víTechcombank – HĐ chính');
 
     await user.click(await screen.findByTestId('entry-save-btn'));
 
