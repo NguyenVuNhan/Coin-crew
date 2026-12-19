@@ -1,9 +1,10 @@
 import { formatLoanDate } from '../components/loans/loanDate';
 import { useRef, useState, type JSX } from 'react';
 import { Link, useParams } from 'react-router';
-import { formatMoney, type LoanChange } from '@cc/core';
+import { formatMoney, type ContractLoanDisbursementView, type LoanChange } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import {
+  useDeleteLoanDisbursement,
   useLoan,
   useLoanFund,
   useLoanPartDefaults,
@@ -14,6 +15,7 @@ import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
@@ -27,6 +29,7 @@ import {
 import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates';
 import { LoanRateSheet } from '../components/loans/LoanRateSheet';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
+import { LoanDisbursementSheet } from '../components/loans/LoanDisbursementSheet';
 
 function formatFullDate(ymd: string): string {
   const [y, m, d] = ymd.split('-');
@@ -52,7 +55,12 @@ export function LoanScreen(): JSX.Element {
   const partDefaultsQuery = useLoanPartDefaults(loan?.id ?? null);
   const paidTagId = partDefaultsQuery.data?.contractTagId ?? null;
 
+  const deleteDisbursement = useDeleteLoanDisbursement(id ?? '');
+
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
+  const [disburseSheetOpen, setDisburseSheetOpen] = useState(false);
+  const [pendingDeleteDisbursement, setPendingDeleteDisbursement] =
+    useState<ContractLoanDisbursementView | null>(null);
   const [rateSheetOpen, setRateSheetOpen] = useState(false);
   const [bankSheetOpen, setBankSheetOpen] = useState(false);
   const lastPaymentRef = useRef<HTMLDivElement>(null);
@@ -243,6 +251,19 @@ export function LoanScreen(): JSX.Element {
             </>
           )}
         </div>
+
+        {!loan.archivedAt && (
+          <Button
+            type="button"
+            variant="secondary"
+            block
+            aria-haspopup="dialog"
+            data-testid="loan-disburse-more"
+            onClick={() => setDisburseSheetOpen(true)}
+          >
+            {t('loans.disburseMore')}
+          </Button>
+        )}
 
         {/* Jade Mist change note after a rate or bank-figure update (always-mounted live status region) */}
         <div role="status" aria-live="polite" className={lastChange ? undefined : 'sr-only'}>
@@ -464,6 +485,68 @@ export function LoanScreen(): JSX.Element {
           )}
         </div>
 
+        {/* Disbursement history (shown when there are additional disbursements) */}
+        {loan.disbursements.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
+              {t('loans.disbursementsTitle')}
+            </h2>
+            <div
+              data-testid="loan-disbursements"
+              className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+            >
+              <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-12">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-foreground">
+                    {t('loans.disbursementOriginal')}
+                  </div>
+                  <div className="text-xs text-muted-foreground tabular-nums">
+                    {formatFullDate(loan.startDate)}
+                  </div>
+                </div>
+                <span className="text-sm font-semibold text-foreground tabular-nums shrink-0">
+                  {formatMoney(loan.principal, 'VND')}
+                </span>
+              </div>
+
+              {loan.disbursements.map((item) => (
+                <div
+                  key={item.id}
+                  data-testid={`loan-disbursement-item-${item.id}`}
+                  className="flex items-center justify-between gap-2 px-4 py-2.5 min-h-12"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-foreground tabular-nums">
+                      {formatFullDate(item.date)}
+                    </div>
+                  </div>
+                  <span className="text-sm font-semibold text-foreground tabular-nums shrink-0">
+                    {`+${formatMoney(item.amount, 'VND')}`}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid={`loan-disbursement-delete-${item.id}`}
+                    aria-label={t('transactions.delete')}
+                    onClick={() => {
+                      deleteDisbursement.reset();
+                      setPendingDeleteDisbursement(item);
+                    }}
+                    className="size-11 -mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-danger hover:bg-danger-soft bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon name="x" size={16} />
+                  </button>
+                </div>
+              ))}
+
+              <div className="px-4 py-2.5 text-xs font-medium text-muted-foreground tabular-nums bg-muted/40">
+                {t('loans.disbursedTotal', {
+                  amount: formatMoney(loan.totalDisbursed, 'VND'),
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Paid list lives in Giao dịch, filtered by the loan's tag (spec §18.4) */}
         {paidTagId && (
           <Link
@@ -520,6 +603,52 @@ export function LoanScreen(): JSX.Element {
           </Button>
         </div>
       </Sheet>
+
+      <LoanDisbursementSheet
+        open={disburseSheetOpen}
+        onClose={() => setDisburseSheetOpen(false)}
+        loan={loan}
+      />
+
+      <Modal
+        open={pendingDeleteDisbursement !== null}
+        onClose={() => setPendingDeleteDisbursement(null)}
+        title={t('transactions.delete')}
+        describedBy="loan-disbursement-delete-desc"
+      >
+        <div data-testid="loan-disbursement-delete-modal" className="flex flex-col gap-4">
+          <p id="loan-disbursement-delete-desc" className="m-0 text-sm text-muted-foreground">
+            {t('loans.disbursementDeleteConfirm')}
+          </p>
+          {deleteDisbursement.error && <InlineError error={deleteDisbursement.error} />}
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="danger"
+              block
+              data-testid="loan-disbursement-delete-confirm"
+              loading={deleteDisbursement.isPending}
+              onClick={() => {
+                if (!pendingDeleteDisbursement || deleteDisbursement.isPending) return;
+                deleteDisbursement.mutate(pendingDeleteDisbursement.id, {
+                  onSuccess: () => setPendingDeleteDisbursement(null),
+                });
+              }}
+            >
+              {t('transactions.delete')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              block
+              data-testid="loan-disbursement-delete-cancel"
+              onClick={() => setPendingDeleteDisbursement(null)}
+            >
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <LoanRateSheet
         open={rateSheetOpen}

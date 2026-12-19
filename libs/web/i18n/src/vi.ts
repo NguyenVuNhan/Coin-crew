@@ -3152,8 +3152,19 @@ export const vi: Record<MessageKey, string> = {
   'loans.entrySavedSnack': 'Đã ghi khoản trả', // REVIEW
   'loans.entryClearLoan': 'Bỏ chọn khoản vay', // REVIEW
   'loans.payTo': 'Trả vào: {loan}', // REVIEW
+  'loans.receiveFrom': 'Nhận từ: {loan}', // REVIEW
   'loans.pickerSection': 'Khoản vay', // REVIEW
   'loans.pickerNew': 'Khoản vay mới…', // REVIEW
+  'loans.linkLoan': 'Khoản vay', // REVIEW
+  'loans.linkLoanNone': 'Không gắn khoản vay', // REVIEW
+  'loans.disburseMore': 'Nhận thêm tiền vay', // REVIEW
+  'loans.disburseMoreTitle': 'Nhận thêm tiền vay · {loan}', // REVIEW
+  'loans.disburseSave': 'Ghi vào ví', // REVIEW
+  'loans.disbursementSaved': 'Đã ghi tiền vay vào ví', // REVIEW
+  'loans.disbursementsTitle': 'Các lần giải ngân', // REVIEW
+  'loans.disbursementOriginal': 'Giải ngân ban đầu', // REVIEW
+  'loans.disbursedTotal': 'Tổng đã vay: {amount}', // REVIEW
+  'loans.disbursementDeleteConfirm': 'Xóa lần giải ngân này và khoản thu trong ví?', // REVIEW
   'loans.kindLabel': 'Loại', // REVIEW
   'loans.kindInstallment': 'Trả góp kỳ này', // REVIEW
   'loans.kindPrepay': 'Trả trước gốc', // REVIEW

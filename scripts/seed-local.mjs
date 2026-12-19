@@ -713,6 +713,12 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
       id: cat('lend'), user_id: uid, parent_id: null, type: 'expense', name: 'Cho vay', icon: 'hand-coins',
       hidden: 0, sort_order: 9, system_key: 'lend', created_at: setup, updated_at: setup,
     }));
+    // "Đi vay" (borrow), the fixed income category a loan's money comes in under (the loan seed's
+    // second disbursement needs it now; the server would create it lazily).
+    out.push(personalInsert('personal_categories', {
+      id: cat('borrow'), user_id: uid, parent_id: null, type: 'income', name: 'Đi vay', icon: 'handshake',
+      hidden: 0, sort_order: 4, system_key: 'borrow', created_at: setup, updated_at: setup,
+    }));
 
     // --- Wallets. The cash wallet becomes the default only when the owner has none.
     const startDate = dayStr(todayMs - 800 * DAY);
@@ -1070,6 +1076,21 @@ export function buildLoanSeedSql(owners, now) {
     }));
     out.push(personalInsert('personal_contract_loan_fees', {
       loan_id: carLoanId, user_id: uid, from_month: 1, fee_bps: 200,
+    }));
+
+    // --- A second disbursement on the car loan (B9 follow-up): 50.000.000₫ drawn two months back into
+    // the bank wallet, recorded as a "Đi vay" income linked to the disbursement.
+    const carDisbDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 2, 12));
+    const carDisbStamp = new Date(Date.parse(`${carDisbDate}T09:00:00.000Z`) - VN).toISOString();
+    out.push(personalInsert('personal_transactions', {
+      id: lid('tx-car-disb-1'), user_id: uid, wallet_id: bankWallet, type: 'income',
+      amount: 50000000, category_id: cat('borrow'), transfer_id: null, asset_id: null, quantity: null,
+      date: carDisbDate, time: null, note: 'VPBank – Vay mua xe', exclude_from_reports: 0,
+      source: 'manual', external_ref: null, created_at: carDisbStamp, updated_at: carDisbStamp, sync_version: 0,
+    }));
+    out.push(personalInsert('personal_contract_loan_disbursements', {
+      id: lid('car-disb-1'), loan_id: carLoanId, user_id: uid, date: carDisbDate, amount: 50000000,
+      transaction_id: lid('tx-car-disb-1'), created_at: carDisbStamp,
     }));
 
     // --- One irregular month (3 months back).

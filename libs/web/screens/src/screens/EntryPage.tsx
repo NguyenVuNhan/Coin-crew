@@ -51,6 +51,7 @@ import {
   useLoan,
   useLoanPartDefaults,
   useLoans,
+  useRecordLoanDisbursement,
   useRecordLoanPayment,
 } from '@cc/web-data-access/contractLoans';
 import { useEvents } from '@cc/web-data-access/events';
@@ -566,6 +567,9 @@ export function EntryPage(): JSX.Element {
   const groupSettingsQuery = useGroupSettings({ enabled: isLoanMode || isDirectEdit });
   const [isTransferMode, setIsTransferMode] = useState<boolean>(initial.transfer);
   const [isLoanTransfer, setIsLoanTransfer] = useState<boolean>(false);
+  const [transferFromLoanId, setTransferFromLoanId] = useState<string | null>(null);
+  const [borrowLoanId, setBorrowLoanId] = useState<string | null>(null);
+  const [borrowLoanSheetOpen, setBorrowLoanSheetOpen] = useState<boolean>(false);
   const [isTradeMode, setIsTradeMode] = useState<boolean>(initial.trade);
   const [walletId, setWalletId] = useState('');
   const [otherWalletId, setOtherWalletId] = useState('');
@@ -1113,6 +1117,7 @@ export function EntryPage(): JSX.Element {
   const isDiffCurrencyTransfer =
     isTransferMode &&
     !isLoanTransfer &&
+    !transferFromLoanId &&
     Boolean(fromWallet && toWallet && fromWallet.currency !== toWallet.currency);
 
   const canUseFx =
@@ -1506,12 +1511,48 @@ export function EntryPage(): JSX.Element {
       ) ?? null,
     [categoriesQuery.data?.categories],
   );
+  const supportsContractLoan =
+    !isEdit &&
+    !isPlannedConfirm &&
+    !isActiveSplit &&
+    !isTradeMode &&
+    !isDepositMode &&
+    ((!isTransferMode && activeTab === 'expense' && entryType === 'expense') ||
+      (isTransferMode && isLoanTransfer));
+  const isBorrowEligibleContext =
+    !isTransferMode &&
+    !isTradeMode &&
+    !isDepositMode &&
+    entryType === 'income' &&
+    !isActiveSplit &&
+    !isEdit &&
+    !isPlannedConfirm &&
+    !isRuleEdit;
+  const loansQuery = useLoans({
+    enabled:
+      supportsContractLoan ||
+      (isTransferMode && !isEdit && !isPlannedConfirm) ||
+      isBorrowEligibleContext,
+  });
+  const activeLoans = useMemo(
+    () => (loansQuery.data?.loans ?? []).filter((l) => !l.archivedAt),
+    [loansQuery.data?.loans],
+  );
+  const allowBorrowCategoryInPicker = isBorrowEligibleContext && activeLoans.length > 0;
   const pickerCategories = useMemo(
     () =>
-      (categoriesQuery.data?.categories ?? []).filter(
-        (c) => !isLoanLinkCategory(c) && !HIDDEN_PICKER_CATEGORY_KEYS.has(c.systemKey ?? ''),
-      ),
-    [categoriesQuery.data?.categories],
+      (categoriesQuery.data?.categories ?? []).filter((c) => {
+        if (HIDDEN_PICKER_CATEGORY_KEYS.has(c.systemKey ?? '')) return false;
+        if (isLoanLinkCategory(c)) {
+          return (
+            allowBorrowCategoryInPicker &&
+            c.type === 'income' &&
+            (c.systemKey === 'borrow' || c.id.endsWith(':borrow'))
+          );
+        }
+        return true;
+      }),
+    [categoriesQuery.data?.categories, allowBorrowCategoryInPicker],
   );
 
   // A category list loaded before group settings created the loan starters lacks them: load it again once.
@@ -1835,21 +1876,6 @@ export function EntryPage(): JSX.Element {
   const appliedLoanWalletRef = useRef<string | null>(null);
   const appliedLoanSourceRef = useRef<string | null>(null);
 
-  const supportsContractLoan =
-    !isEdit &&
-    !isPlannedConfirm &&
-    !isActiveSplit &&
-    !isTradeMode &&
-    !isDepositMode &&
-    ((!isTransferMode && activeTab === 'expense' && entryType === 'expense') ||
-      (isTransferMode && isLoanTransfer));
-  const loansQuery = useLoans({
-    enabled: supportsContractLoan || (isTransferMode && !isEdit && !isPlannedConfirm),
-  });
-  const activeLoans = useMemo(
-    () => (loansQuery.data?.loans ?? []).filter((l) => !l.archivedAt),
-    [loansQuery.data?.loans],
-  );
   const transferPickerLoans = useMemo(
     () =>
       activeLoans.map((l) => ({
@@ -1859,6 +1885,37 @@ export function EntryPage(): JSX.Element {
       })),
     [activeLoans],
   );
+  const transferFromLoan = useMemo(
+    () =>
+      isTransferMode && !isEdit && !isPlannedConfirm && transferFromLoanId
+        ? (activeLoans.find((l) => l.id === transferFromLoanId) ?? null)
+        : null,
+    [isTransferMode, isEdit, isPlannedConfirm, transferFromLoanId, activeLoans],
+  );
+  const isLoanDisburseTransfer = Boolean(transferFromLoan);
+  const selectedEffectiveCategory = useMemo(
+    () =>
+      effectiveCategoryId
+        ? (categoriesQuery.data?.categories ?? []).find((c) => c.id === effectiveCategoryId) ?? null
+        : null,
+    [effectiveCategoryId, categoriesQuery.data?.categories],
+  );
+  const isBorrowCategoryPicked = Boolean(
+    selectedEffectiveCategory &&
+      (selectedEffectiveCategory.systemKey === 'borrow' ||
+        selectedEffectiveCategory.id.endsWith(':borrow')),
+  );
+  const showBorrowLoanRow =
+    isBorrowEligibleContext && isBorrowCategoryPicked && activeLoans.length > 0;
+  const selectedBorrowLoan = useMemo(
+    () =>
+      showBorrowLoanRow && borrowLoanId
+        ? (activeLoans.find((l) => l.id === borrowLoanId) ?? null)
+        : null,
+    [showBorrowLoanRow, borrowLoanId, activeLoans],
+  );
+  const activeDisbursementLoan = isLoanDisburseTransfer ? transferFromLoan : selectedBorrowLoan;
+  const recordLoanDisbursement = useRecordLoanDisbursement(activeDisbursementLoan?.id ?? '');
   const selectedContractLoan = useMemo(
     () =>
       supportsContractLoan && contractLoanId
@@ -1950,11 +2007,15 @@ export function EntryPage(): JSX.Element {
   const otherWalletRowRef = useRef<HTMLButtonElement>(null);
   const focusOtherWalletRowRef = useRef(false);
   useEffect(() => {
-    if (focusOtherWalletRowRef.current && !(isLoanTransfer && selectedContractLoan)) {
+    if (
+      focusOtherWalletRowRef.current &&
+      !(isLoanTransfer && selectedContractLoan) &&
+      !isLoanDisburseTransfer
+    ) {
       focusOtherWalletRowRef.current = false;
       otherWalletRowRef.current?.focus();
     }
-  }, [isLoanTransfer, selectedContractLoan]);
+  }, [isLoanTransfer, selectedContractLoan, isLoanDisburseTransfer]);
   const eventsQuery = useEvents({ enabled: supportsEventTags });
   const eventMatches = useMemo(
     () => (supportsEventTags ? eventsForDate(eventsQuery.data?.events ?? [], entryDate) : []),
@@ -2282,6 +2343,12 @@ export function EntryPage(): JSX.Element {
         setIsLoanTransfer(false);
         setContractLoanId(null);
       }
+      if (transferFromLoanId) {
+        setTransferFromLoanId(null);
+      }
+      if (borrowLoanId) {
+        setBorrowLoanId(null);
+      }
       setIsTransferMode(false);
       setIsTradeMode(false);
       setActiveTransferField('primary');
@@ -2350,6 +2417,12 @@ export function EntryPage(): JSX.Element {
       if (isLoanTransfer) {
         setIsLoanTransfer(false);
         setContractLoanId(null);
+      }
+      if (transferFromLoanId) {
+        setTransferFromLoanId(null);
+      }
+      if (borrowLoanId) {
+        setBorrowLoanId(null);
       }
       setIsTransferMode(false);
       setIsTradeMode(false);
@@ -2464,6 +2537,7 @@ export function EntryPage(): JSX.Element {
     updateRule.isPending ||
     confirmPlanned.isPending ||
     recordLoanPayment.isPending ||
+    recordLoanDisbursement.isPending ||
     createDeposit.isPending;
 
   const handleRetryQuickShareLink = async () => {
@@ -2646,6 +2720,50 @@ export function EntryPage(): JSX.Element {
           shouldRemove: shouldRemoveEventTag,
         })
       : tags;
+
+    if ((isLoanDisburseTransfer && transferFromLoan) || selectedBorrowLoan) {
+      const targetLoan = isLoanDisburseTransfer ? transferFromLoan! : selectedBorrowLoan!;
+      const amountToSave =
+        confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
+      if (amountToSave <= 0 || !selectedWallet) return;
+      if (
+        !confirmedOverride &&
+        selectedWallet.currency === 'VND' &&
+        amountToSave >= 1 &&
+        amountToSave <= 999
+      ) {
+        setSmallAmountConfirm({ minor: amountToSave, target: 'primary' });
+        return;
+      }
+
+      savingRef.current = true;
+      try {
+        await recordLoanDisbursement.mutateAsync({
+          date,
+          amount: amountToSave,
+          walletId: selectedWallet.id,
+          ...(note.trim() ? { note: note.trim() } : {}),
+        });
+        if (isNewEntryForm) clearEntryDraft(currentDraftTab);
+        writeLastWallet(selectedWallet.id);
+        showUndo({
+          message: withSavedDay(t('loans.disbursementSaved')),
+          actionLabel: t('common.close'),
+          onAction: () => {},
+        });
+        if (isLoanDisburseTransfer) {
+          goBack();
+        } else {
+          finishSave();
+        }
+      } catch (err) {
+        setValidationError(err);
+      } finally {
+        savingRef.current = false;
+      }
+      void targetLoan;
+      return;
+    }
 
     if (isContractLoanActive && selectedContractLoan) {
       const amountToSave =
@@ -3521,6 +3639,9 @@ export function EntryPage(): JSX.Element {
         setOtherWalletId(selectedWallet?.id ?? '');
       }
       const pickedWallet = allWallets.find((w) => w.id === pickedId);
+      if (isLoanDisburseTransfer && pickedWallet && pickedWallet.currency !== 'VND') {
+        setTransferFromLoanId(null);
+      }
       if (pickedWallet && pickedWallet.kind !== 'investment') {
         setIsTradeMode(false);
       }
@@ -3567,6 +3688,7 @@ export function EntryPage(): JSX.Element {
 
   const handlePickLoanFromTransfer = (loanId: string) => {
     setWalletSheetTarget(null);
+    setTransferFromLoanId(null);
     const payingWalletId = fromWallet?.id ?? selectedWallet?.id ?? null;
     if (payingWalletId) {
       setWalletId(payingWalletId);
@@ -3586,6 +3708,28 @@ export function EntryPage(): JSX.Element {
     setContractLoanId(loanId);
     setContractLoanKind('installment');
     setContractLoanSource('wallet');
+  };
+
+  const handlePickFromLoanTransfer = (loanId: string) => {
+    setWalletSheetTarget(null);
+    handleSelectContractLoan(null);
+    const receivingWalletId = toWallet?.id ?? selectedWallet?.id ?? null;
+    if (receivingWalletId) {
+      if (
+        receivingWalletId === otherWallet?.id &&
+        fromWallet?.id &&
+        fromWallet.id !== receivingWalletId
+      ) {
+        setOtherWalletId(fromWallet.id);
+      }
+      setWalletId(receivingWalletId);
+    }
+    setEntryType('income');
+    setTransferFromLoanId(loanId);
+    setActiveTransferField('primary');
+    setServerOversellError(null);
+    setValidationError(null);
+    clearCategoryError();
   };
 
   const handleNewLoanFromTransfer = () => {
@@ -3654,7 +3798,7 @@ export function EntryPage(): JSX.Element {
   ]);
 
   const transferDisabledReason =
-    !isTransferMode || isLoanTransfer
+    !isTransferMode || isLoanTransfer || isLoanDisburseTransfer
       ? null
       : !fromWallet || !toWallet || fromWallet.id === toWallet.id
       ? t('personalEntry.chooseDifferentWallets')
@@ -3705,7 +3849,7 @@ export function EntryPage(): JSX.Element {
           : null;
   const saveDisabled = isDepositMode
     ? depositInvalid || isSaving || hasArchivedWallet
-    : isTransferMode && !isLoanTransfer
+    : isTransferMode && !isLoanTransfer && !isLoanDisburseTransfer
       ? transferDisabledReason !== null || isSaving || hasArchivedWallet
     : isTradeMode
       ? tradeDisabledReason !== null || isSaving || hasArchivedWallet
@@ -3730,11 +3874,13 @@ export function EntryPage(): JSX.Element {
       : isTransferMode
         ? isLoanTransfer
           ? (selectedContractLoan?.name ?? null)
-          : t(
-              entryType === 'expense'
-                ? 'personalEntry.transferToWallet'
-                : 'personalEntry.transferFromWallet',
-            )
+          : isLoanDisburseTransfer
+            ? (transferFromLoan?.name ?? null)
+            : t(
+                entryType === 'expense'
+                  ? 'personalEntry.transferToWallet'
+                  : 'personalEntry.transferFromWallet',
+              )
         : isTradeMode
           ? selectedAsset
             ? t(
@@ -3810,7 +3956,7 @@ export function EntryPage(): JSX.Element {
     );
     const showTradeReason = Boolean(tradeDisabledReason && !isSaving && !hasArchivedWallet);
     const showSaveAmountReason = Boolean(
-      (!isTransferMode || isLoanTransfer) &&
+      (!isTransferMode || isLoanTransfer || isLoanDisburseTransfer) &&
         !isTradeMode &&
         !splitDisabledReason &&
         activeMinor === null &&
@@ -4627,6 +4773,35 @@ export function EntryPage(): JSX.Element {
                       </span>
                     </button>
                   </div>
+                ) : isLoanDisburseTransfer && transferFromLoan ? (
+                  <div
+                    data-testid="entry-transfer-loan-from"
+                    className="w-full min-h-11 px-4 py-2 flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2 min-w-0 text-base font-medium text-foreground">
+                      <Icon name="house" size={18} className="text-primary shrink-0" />
+                      <span className="truncate">
+                        {t('loans.receiveFrom', { loan: transferFromLoan.name })}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t('loans.entryClearLoan')}
+                      data-testid="entry-transfer-loan-from-clear"
+                      onClick={() => {
+                        focusOtherWalletRowRef.current = true;
+                        setTransferFromLoanId(null);
+                      }}
+                      className="size-11 -mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 cursor-pointer border-0 bg-transparent"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-8 rounded-full bg-muted grid place-items-center"
+                      >
+                        <Icon name="x" size={16} />
+                      </span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -4925,6 +5100,33 @@ export function EntryPage(): JSX.Element {
                         );
                       })()
                     )
+                  )}
+
+                  {showBorrowLoanRow && (
+                    <button
+                      type="button"
+                      data-testid="entry-borrow-loan-row"
+                      aria-haspopup="dialog"
+                      aria-expanded={borrowLoanSheetOpen}
+                      onClick={() => setBorrowLoanSheetOpen(true)}
+                      className="min-h-11 px-4 py-2 w-full flex items-center justify-between gap-3 text-left bg-transparent border-x-0 border-t-0 cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="text-sm font-medium text-muted-foreground shrink-0">
+                        {t('loans.linkLoan')}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <span className="text-base font-medium text-foreground truncate">
+                          {selectedBorrowLoan
+                            ? selectedBorrowLoan.name
+                            : t('loans.linkLoanNone')}
+                        </span>
+                        <Icon
+                          name="chevronRight"
+                          size={18}
+                          className="text-muted-foreground shrink-0"
+                        />
+                      </span>
+                    </button>
                   )}
 
                   {!isDepositMode && (
@@ -5336,19 +5538,89 @@ export function EntryPage(): JSX.Element {
         </Sheet>
       )}
 
+      {/* Borrow-loan picker Sheet (Thu + Đi vay) */}
+      {showBorrowLoanRow && (
+        <Sheet
+          open={borrowLoanSheetOpen}
+          onClose={() => setBorrowLoanSheetOpen(false)}
+          title={t('loans.linkLoan')}
+        >
+          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+            <button
+              type="button"
+              data-testid="borrow-loan-option-none"
+              onClick={() => {
+                setBorrowLoanId(null);
+                setBorrowLoanSheetOpen(false);
+              }}
+              className="w-full min-h-12 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-0 text-left cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              <span className="text-base font-medium text-foreground">
+                {t('loans.linkLoanNone')}
+              </span>
+              {!borrowLoanId && <Icon name="check" size={18} className="text-primary shrink-0" />}
+            </button>
+            {activeLoans.map((loan) => {
+              const isSelected = borrowLoanId === loan.id;
+              return (
+                <button
+                  key={loan.id}
+                  type="button"
+                  data-testid={`borrow-loan-option-${loan.id}`}
+                  onClick={() => {
+                    setBorrowLoanId(loan.id);
+                    setBorrowLoanSheetOpen(false);
+                  }}
+                  className="w-full min-h-12 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-0 text-left cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <span className="min-w-0 flex-1 flex flex-col">
+                    <span className="text-base font-semibold text-foreground truncate">
+                      {loan.name}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {formatMoney(loan.state.principalLeft, 'VND')}
+                    </span>
+                  </span>
+                  {isSelected && <Icon name="check" size={18} className="text-primary shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </Sheet>
+      )}
+
       {/* Wallet picker Sheet */}
-      <WalletPickerSheet
-        open={walletSheetTarget !== null}
-        onClose={() => setWalletSheetTarget(null)}
-        wallets={activeWallets}
-        selectedId={
-          (walletSheetTarget === 'other' ? otherWallet?.id : selectedWallet?.id) ?? null
-        }
-        onPick={handleWalletPick}
-        loans={isTransferToPicker ? transferPickerLoans : undefined}
-        onPickLoan={isTransferToPicker ? handlePickLoanFromTransfer : undefined}
-        onNewLoan={isTransferFromPicker ? handleNewLoanFromTransfer : undefined}
-      />
+      {(() => {
+        const transferReceiveWallet = toWallet ?? selectedWallet;
+        const canOfferFromLoans =
+          isTransferFromPicker && transferReceiveWallet?.currency === 'VND';
+        return (
+          <WalletPickerSheet
+            open={walletSheetTarget !== null}
+            onClose={() => setWalletSheetTarget(null)}
+            wallets={activeWallets}
+            selectedId={
+              (walletSheetTarget === 'other' ? otherWallet?.id : selectedWallet?.id) ?? null
+            }
+            onPick={handleWalletPick}
+            loans={
+              isTransferToPicker
+                ? transferPickerLoans
+                : canOfferFromLoans
+                  ? transferPickerLoans
+                  : undefined
+            }
+            onPickLoan={
+              isTransferToPicker
+                ? handlePickLoanFromTransfer
+                : canOfferFromLoans
+                  ? handlePickFromLoanTransfer
+                  : undefined
+            }
+            onNewLoan={canOfferFromLoans ? handleNewLoanFromTransfer : undefined}
+          />
+        );
+      })()}
       {canUseFx && selectedWallet && (
         <CurrencyRateSheet
           open={fx.sheet !== null}

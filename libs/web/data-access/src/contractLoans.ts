@@ -6,6 +6,9 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type {
+  ContractLoanDisbursementDeleteResponse,
+  ContractLoanDisbursementInput,
+  ContractLoanDisbursementResponse,
   ContractLoanFigureDeleteResponse,
   ContractLoanFigureInput,
   ContractLoanFigureResponse,
@@ -160,6 +163,33 @@ export function useDeleteLoanPayment(id: string) {
     mutationFn: (paymentId) =>
       apiSend<ContractLoanPaymentDeleteResponse>(
         `/api/me/personal/loans/${encodeURIComponent(id)}/payments/${encodeURIComponent(paymentId)}`,
+        'DELETE',
+      ),
+    onSuccess: () => invalidatePaymentQueries(queryClient),
+  });
+}
+
+export function useRecordLoanDisbursement(id: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<ContractLoanDisbursementResponse, ApiClientError, ContractLoanDisbursementInput>({
+    mutationFn: (input) =>
+      apiSend<ContractLoanDisbursementResponse>(
+        `/api/me/personal/loans/${encodeURIComponent(id)}/disbursements`,
+        'POST',
+        input,
+      ),
+    onSuccess: () => invalidatePaymentQueries(queryClient),
+  });
+}
+
+export function useDeleteLoanDisbursement(id: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<ContractLoanDisbursementDeleteResponse, ApiClientError, string>({
+    mutationFn: (disbursementId) =>
+      apiSend<ContractLoanDisbursementDeleteResponse>(
+        `/api/me/personal/loans/${encodeURIComponent(id)}/disbursements/${encodeURIComponent(disbursementId)}`,
         'DELETE',
       ),
     onSuccess: () => invalidatePaymentQueries(queryClient),

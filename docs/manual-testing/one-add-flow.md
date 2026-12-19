@@ -6,33 +6,38 @@ Test on a phone in Vietnamese first, then once on a PC. Seed first with `npm run
 - months of Book entries with repeated notes ("Cà phê sữa đá", "Phở bò", "Bún chả Hà Nội"…);
 - the VND groups, plus the multi-currency trip **Thượng Hải**;
 - the ledger people (Minh, Lan, Dũng…);
-- three loans: **Techcombank – HĐ chính** (fund Quỹ nhà), **Techcombank – HĐ ưu đãi** (paid by someone else) and **VPBank – Vay mua xe** (fee tier 2%, so "Phí" shows).
+- three loans: **Techcombank – HĐ chính** (fund Quỹ nhà), **Techcombank – HĐ ưu đãi** (paid by someone else) and **VPBank – Vay mua xe** (fee tier 2%, so "Phí" shows; a second disbursement of 50.000.000₫ two months back);
+- group expenses with categories, so a suggested title fills the category on a group's form.
 
 ## Stage 1: the Book's add page
 
 ### 1.1 Keypad
 1. Tap **+** on Home. The page opens on Chi with the keypad up and no "Xong" key.
-2. Type **45000**. The row above the keypad, **Danh mục gần đây · chạm để chọn**, shows up to 5 chips, with the guess first and then **Tất cả**.
+2. Before any amount there is no category row. Type **45000**: the row right above the keypad, **Danh mục gần đây · chạm để chọn**, shows up to 3 chips (the guess first) and a pinned **Tất cả**. If the budget for that category is near or over, its warning sits right under the amount.
 3. Tap a chip. Expect:
    - the category is set;
    - the keypad closes;
    - the essentials list shows.
 4. Tap the amount. The keypad comes back.
 5. Tap **⌄**. It closes without changing anything.
-6. On a PC there is no keypad, just a typed amount field.
+6. On a PC there is no keypad, just a typed amount field; the same recent row shows under it once there's an amount.
+7. A guessed category that you didn't tap shows a small **đoán** tag on the category row.
 
 ### 1.2 Three lists, no folds
 - **Ghi chú** (note) is the first row of the first list, then **Danh mục**, then **Ngày**. Nothing folds or animates open.
 - **Danh mục** opens a sheet with the category grid. Picking closes it.
-- The second list holds Lặp lại, Thẻ, Sự kiện and Không tính vào báo cáo.
-- **Cho ai** is the last list. With a group or person chosen, the note row shows **bắt buộc**, and the second list keeps only the event rows.
+- **Cho ai** is the second list. With a group or person chosen, the note row shows **bắt buộc**, and the extras keep only the event rows.
+- The last list holds Lặp lại, Thẻ, Sự kiện and Không tính vào báo cáo.
+- **Ngày** is one line while the date is today. Tap the date to pick another day; once it isn't today, the quick chips (**Hôm qua/Hôm nay**, **Chọn ngày**) appear under it.
+- The note field shows no border when tapped.
 
 ### 1.3 Held date
 1. Change the date to yesterday and save.
 2. Open + again. Expect:
    - the date is still yesterday;
-   - the pill **Ghi cho … ✕** shows above;
-   - the date row has the tag **giữ đến khi mở lại app**.
+   - the pill **Ghi cho hôm qua dd/MM ✕** shows above the keypad;
+   - the date row looks like any other date (no tag, no highlight);
+   - the save snackbar names the day.
 3. Tap **✕**. The date goes back to today.
 4. Hold a date again, then reload the app. The date is today again.
 
@@ -81,16 +86,18 @@ Then check:
 
 ### 3.3 Book off and "+"
 1. Turn the Book off (Cài đặt).
-2. Tap + on Home. With no group used yet, **Cho ai?** lists your groups plus the quick-expense ledger, and the line to turn the Book on.
+2. Tap + on Home. With nothing remembered yet, **Cho ai?** lists your groups, the quick-expense ledger and up to 6 ledger people (the same people the Book page shows), and the line to turn the Book on. With neither groups nor people, + goes straight to the quick-expense form.
 3. Add an expense to a group.
 4. Tap + on Home again. It opens that group's form straight away.
+5. Pick a **person** instead (e.g. Minh): the quick-expense form opens with you and Minh in the split. Save; the next + opens the same form with Minh preset. If Minh leaves the ledger, + shows the sheet again.
+6. On a group's form, pick a suggested **Cho việc gì**: its category fills (tag **theo ghi chú**). The split modes are one line of symbols; on a phone the recent-category chips sit above the keypad.
 
 ## Stage 4: savings, investment and loans
 
 ### 4.1 Repay a loan from Chuyển
 1. Tap + → **Chuyển**, with the from wallet **Techcombank**.
 2. Open the "to" wallet. Under the wallets, the section **Khoản vay** lists the 3 loans with what's left to pay.
-3. Pick **VPBank – Vay mua xe**. The page switches to the loan payment, paid from Techcombank. Expect:
+3. Pick **VPBank – Vay mua xe**. The page stays on Chuyển, the "to" row reads **Trả vào: VPBank – Vay mua xe ✕**, paid from Techcombank. Expect:
    - the **Loại** chips **Trả góp kỳ này · Trả trước gốc · Trả lãi · Phí**, with Trả góp kỳ này selected;
    - the line **Lãi … · gốc …**;
    - the line **Còn nợ sau lần này: …**.
@@ -105,6 +112,16 @@ Then check:
    - the loan page opens;
    - the wallet shows a **Đi vay** income of 50.000.000₫ on the start date.
 4. From **Kế hoạch → Khoản vay → +**, the switch starts off and nothing goes into a wallet.
+
+### 4.4 Draw more on an existing loan (second disbursement)
+1. Open **Kế hoạch → VPBank – Vay mua xe**. **Các lần giải ngân** lists the first disbursement (300.000.000₫) and the seeded one (+50.000.000₫), with **Tổng đã vay: 350.000.000₫**.
+2. Tap **Nhận thêm tiền vay**: a sheet asks for the amount, date and wallet (the loan's repayment wallet first). Enter **20.000.000** and save. Expect:
+   - the snackbar **Đã ghi tiền vay vào ví**;
+   - a new row in **Các lần giải ngân**, a higher total, and a higher "còn nợ";
+   - a **Đi vay** income of 20.000.000₫ in that wallet.
+3. Tap ✕ on that row and confirm: the disbursement and its income both go.
+4. From the add page: + → **Thu**, amount, category **Đi vay** (shown when you have active loans), Từ ai = Chỉ mình tôi. A **Khoản vay** row appears; pick the car loan and save. The loan's history gains the disbursement (not a plain income).
+5. From Chuyển: open the **from** wallet; the **Khoản vay** section lists your loans above **Khoản vay mới…**. Pick one: the row reads **Nhận từ: … ✕**; saving records a disbursement into the receiving wallet.
 
 ### 4.3 Ways in that preset the wallet
 Each opens the one page with that wallet set:
