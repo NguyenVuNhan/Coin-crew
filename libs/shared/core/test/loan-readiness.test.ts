@@ -85,6 +85,11 @@ describe('loan readiness', () => {
     expect([result.maxMonths, result.maxDays]).toEqual([0, 20]);
   });
 
+  it('uses a selected November start for a future June cutoff', () => {
+    const result = planReadiness({ ...input, startDate: '2026-11-20' });
+    expect(result).toMatchObject({ latestMaturity: '2027-06-20', maxMonths: 7, maxDays: null });
+  });
+
   it('counts a clamped month-end as one whole month', () => {
     const result = planReadiness({
       ...input,
@@ -97,12 +102,61 @@ describe('loan readiness', () => {
   it('reports an overdue shortage now and stops before future cash arrives', () => {
     const result = planReadiness({
       ...input,
+      startDate: '2026-11-20',
       obligations: [{ ...input.obligations[0]!, date: '2026-12-19' }],
     });
     expect(result).toMatchObject({
       latestMaturity: '2026-12-19', maxMonths: 0, maxDays: 0,
       readyOn: null, reason: 'unfunded-annual-bill',
       projectionGap: { date: '2026-12-19', shortfall: 80 * M },
+    });
+    expect(result.annualGaps[0]).toMatchObject({
+      covered: 0, shortfall: 120 * M, cashNeededNow: 80 * M,
+    });
+  });
+
+  it('uses a late maturity for the overdue bill before the next deadline', () => {
+    const result = planReadiness({
+      ...input,
+      monthlyTarget: 0,
+      freshContributions: 0,
+      holdings: [
+        { amount: 20 * M, availableOn: '2026-12-18' },
+        { amount: 50 * M, availableOn: '2026-12-19' },
+      ],
+      obligations: [
+        { id: 'next', kind: 'annual', date: '2026-12-21', principalRemaining: 30 * M, interestRemaining: 0 },
+        { id: 'overdue', kind: 'annual', date: '2026-12-18', principalRemaining: 50 * M, interestRemaining: 0 },
+      ],
+    });
+    expect(result.annualGaps.map(({ id, covered, shortfall, cashNeededNow }) =>
+      [id, covered, shortfall, cashNeededNow])).toEqual([
+      ['overdue', 20 * M, 30 * M, 0],
+      ['next', 20 * M, 10 * M, 0],
+    ]);
+    expect(result).toMatchObject({
+      latestMaturity: '2026-12-21', maxMonths: 0, maxDays: 1,
+      projectionGap: { id: 'next', date: '2026-12-21', shortfall: 10 * M },
+    });
+  });
+
+  it('applies late cash to the earliest bill when two historical deadlines compete', () => {
+    const result = planReadiness({
+      ...input,
+      holdings: [{ amount: 60 * M, availableOn: '2026-12-19' }],
+      obligations: [
+        { id: 'first', kind: 'annual', date: '2026-12-18', principalRemaining: 50 * M, interestRemaining: 0 },
+        { id: 'second', kind: 'annual', date: '2026-12-19', principalRemaining: 20 * M, interestRemaining: 0 },
+      ],
+    });
+    expect(result.annualGaps.map(({ covered, shortfall, cashNeededNow }) =>
+      [covered, shortfall, cashNeededNow])).toEqual([
+      [0, 50 * M, 0],
+      [10 * M, 10 * M, 10 * M],
+    ]);
+    expect(result).toMatchObject({
+      latestMaturity: '2026-12-19', maxDays: 0,
+      projectionGap: { id: 'second', date: '2026-12-19', shortfall: 10 * M },
     });
   });
 

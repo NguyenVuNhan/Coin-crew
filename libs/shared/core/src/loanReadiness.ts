@@ -4,7 +4,7 @@ import { addMonthsClamped } from './termDeposits';
 export interface ReadinessHolding {
   /** Liquid reserved cash or locked principal, in whole VND. */
   amount: number;
-  /** Null for liquid cash. Locked principal uses its maturity date. */
+  /** Date the lot is accessible. Null means cash known to be available today. */
   availableOn: string | null;
 }
 
@@ -34,7 +34,10 @@ export interface AnnualCoverage {
   date: string;
   outstanding: number;
   covered: number;
+  /** Amount lacking funds on the original deadline. */
   shortfall: number;
+  /** Amount still needed today for a due or overdue bill. Zero for future bills. */
+  cashNeededNow: number;
 }
 
 export type ReadinessReason =
@@ -73,9 +76,9 @@ function monthEnd(index: number): string {
   return ymd(year, month, daysInMonth(year, month));
 }
 
-function termWindow(start: string, deadline: string | null) {
+function termWindow(today: string, start: string, deadline: string | null) {
   if (deadline === null) return { maxMonths: null, maxDays: null };
-  if (deadline <= start) return { maxMonths: 0, maxDays: 0 };
+  if (deadline <= today || deadline <= start) return { maxMonths: 0, maxDays: 0 };
 
   let maxMonths = monthIndex(deadline) - monthIndex(start);
   if (addMonthsClamped(start, maxMonths) > deadline) maxMonths--;
@@ -90,32 +93,49 @@ interface ReadinessDay {
 
 function readinessDays(input: ReadinessInput, annual: readonly ReadinessObligation[]): ReadinessDay[] {
   const days = new Map<string, ReadinessDay>();
-  function dayFor(date: string | null): ReadinessDay {
-    // An overdue bill needs funding today. Keep its original deadline in the result.
-    const effectiveDate = date !== null && date > input.today ? date : input.today;
-    const existing = days.get(effectiveDate);
+  function dayFor(date: string): ReadinessDay {
+    const existing = days.get(date);
     if (existing) return existing;
-    const day = { date: effectiveDate, available: 0, dues: [] };
-    days.set(effectiveDate, day);
+    const day = { date, available: 0, dues: [] };
+    days.set(date, day);
     return day;
   }
 
   dayFor(input.today);
-  for (const holding of input.holdings) dayFor(holding.availableOn).available += holding.amount;
+  for (const holding of input.holdings) dayFor(holding.availableOn ?? input.today).available += holding.amount;
   for (const due of annual) dayFor(due.date).dues.push(due);
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function coverAnnual(days: readonly ReadinessDay[]): AnnualCoverage[] {
+function coverAnnual(today: string, days: readonly ReadinessDay[]): AnnualCoverage[] {
   let cash = 0;
+  let firstUnfunded = 0;
   const coverage: AnnualCoverage[] = [];
   for (const day of days) {
     cash += day.available;
+    // Late funds reduce the amount still needed today in deadline order.
+    // Each row keeps the coverage it had on its original due date.
+    while (cash > 0 && day.date <= today) {
+      const overdue = coverage[firstUnfunded];
+      if (!overdue) break;
+      const catchUp = Math.min(cash, overdue.cashNeededNow);
+      cash -= catchUp;
+      overdue.cashNeededNow -= catchUp;
+      if (overdue.cashNeededNow === 0) firstUnfunded++;
+    }
     for (const due of day.dues) {
       const outstanding = due.principalRemaining + due.interestRemaining;
       const covered = Math.min(cash, outstanding);
       cash -= covered;
-      coverage.push({ id: due.id, date: due.date, outstanding, covered, shortfall: outstanding - covered });
+      const shortfall = outstanding - covered;
+      coverage.push({
+        id: due.id,
+        date: due.date,
+        outstanding,
+        covered,
+        shortfall,
+        cashNeededNow: day.date <= today ? shortfall : 0,
+      });
     }
   }
   return coverage;
@@ -137,6 +157,16 @@ function projectPayoff(
   let nextMonth = monthIndex(input.today);
   let nextContribution = monthlyRemaining;
 
+  // The payoff simulation starts today with all accessible funds and unpaid
+  // bills so it can use current reserves for past deadlines.
+  const todayIndex = days.findIndex((day) => day.date === input.today);
+  const elapsed = days.slice(0, todayIndex + 1);
+  const today: ReadinessDay = {
+    date: input.today,
+    available: elapsed.reduce((sum, day) => sum + day.available, 0),
+    dues: elapsed.flatMap((day) => day.dues),
+  };
+
   function payoffMonth(): number {
     const needed = principal - cash;
     if (needed <= nextContribution) return nextMonth;
@@ -144,7 +174,7 @@ function projectPayoff(
     return nextMonth + Math.ceil((needed - nextContribution) / input.monthlyTarget);
   }
 
-  for (const day of days) {
+  for (const day of [today, ...days.slice(todayIndex + 1)]) {
     const month = monthIndex(day.date);
     const atMonthEnd = day.date === monthEnd(month);
     const candidate = payoffMonth();
@@ -189,9 +219,9 @@ export function planReadiness(input: ReadinessInput): ReadinessResult {
     .filter((due) => due.kind === 'annual')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const days = readinessDays(input, annual);
-  const annualGaps = coverAnnual(days);
-  const latestMaturity = annualGaps.find((row) => row.shortfall > 0)?.date ?? null;
-  const start = input.startDate && input.startDate > input.today ? input.startDate : input.today;
+  const annualGaps = coverAnnual(input.today, days);
+  const latestMaturity = annualGaps.find((row) =>
+    (row.date <= input.today ? row.cashNeededNow : row.shortfall) > 0)?.date ?? null;
   const projection = projectPayoff(input, days, monthlyRemaining, annual.length > 0);
   const lastAnnual = annual.at(-1);
 
@@ -199,7 +229,7 @@ export function planReadiness(input: ReadinessInput): ReadinessResult {
     monthlyRemaining,
     annualGaps,
     latestMaturity,
-    ...termWindow(start, latestMaturity),
+    ...termWindow(input.today, input.startDate ?? input.today, latestMaturity),
     ...projection,
     scheduleIncomplete: !lastAnnual || (projection.readyOn !== null && projection.readyOn > lastAnnual.date),
   };
