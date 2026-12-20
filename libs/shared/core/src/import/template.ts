@@ -40,7 +40,10 @@ Rules:
 - wallet: the bank or app name plus the last 4 digits of the account or card if shown, e.g. "VCB 1234", "MoMo", "SSI", "Tikop". Use the same name every time for the same account.
 - to_wallet: only for transfers, otherwise empty.
 - category: a short English guess (Food, Transport, Shopping, Bills, Health, Entertainment, Salary, Interest, Investment, Other). Empty for transfers, buy and sell.
-- description: the merchant or counterparty and a short note, under 60 characters.
+- description: the merchant or counterparty and a short note, under 60 characters except for Shopee purchases and refunds.
+- For Shopee purchases and refunds, match payment or refund emails to Shopee order details in Gmail by exact order ID, even if the order email is outside the date range. Only include money movements within the requested dates.
+- In description, write "Shopee: " followed by the product names in the original language, variants (such as size or color) and item counts when shown. Example: "Shopee: Áo thun đen (M) x2, Bình nước 500ml x1". For partial refunds, name only confirmed refunded items. If item details are missing, use the shop name or "Shopee" and flag the missing details in the unsure tab.
+- Keep one row per actual payment or refund, even for multiple items. Use the final amount paid or refunded. Do not count the order email, ShopeePay receipt and bank alert for the same payment separately. Keep item counts in description and leave quantity empty for these rows.
 - asset, quantity: only for buy and sell, otherwise empty.
 - reference: the transaction ID, order number or reference code from the email, exactly as written. Empty if none.
 - Do not invent values. If something is unclear, leave the cell empty rather than guess, except category.

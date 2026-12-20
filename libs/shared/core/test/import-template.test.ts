@@ -6,6 +6,13 @@ import {
 } from '../src/import/template';
 
 describe('template', () => {
+  it('requests Shopee item details without splitting a payment into multiple rows', () => {
+    expect(GEMINI_INSTRUCTION).toContain('Shopee order details in Gmail by exact order ID');
+    expect(GEMINI_INSTRUCTION).toContain('product names in the original language');
+    expect(GEMINI_INSTRUCTION).toContain('one row per actual payment or refund');
+    expect(GEMINI_INSTRUCTION).toContain('Keep item counts in description');
+  });
+
   it('GEMINI_INSTRUCTION starts with expected text and includes exact header line', () => {
     expect(
       GEMINI_INSTRUCTION.startsWith(
