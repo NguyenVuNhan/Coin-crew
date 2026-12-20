@@ -51,6 +51,12 @@ describe('hydrateEntryView (PM-5)', () => {
   const walletById = new Map([[wallet.id, wallet]]);
   const tagNameById = new Map([['t-1', 'fixed']]);
 
+  it.each([0, 75_000])('preserves a report amount of %s', (reportAmount) => {
+    const hydrated = hydrateEntryView({ ...baseSyncRow, reportAmount }, walletById, tagNameById);
+    expect(hydrated.reportAmount).toBe(reportAmount);
+    expect(hydrated.amount).toBe(500_000);
+  });
+
   it('infers source: "recurring" and preserves ruleId when SyncEntryRow has ruleId', () => {
     const hydrated = hydrateEntryView(
       { ...baseSyncRow, ruleId: 'rule-rent-1' },

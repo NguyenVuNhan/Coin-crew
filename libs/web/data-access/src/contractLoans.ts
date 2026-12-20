@@ -24,9 +24,18 @@ import type {
   ContractLoanRateResponse,
   ContractLoanResponse,
   ContractLoansResponse,
+  LoanHistoryCommand,
+  LoanHistoryPayment,
+  LoanHistoryView,
+  LoanObligationsInput,
+  LoanObligationsResponse,
+  LoanOverview,
+  ManualLoanInput,
+  ManualLoanResponse,
 } from '@cc/core';
 import { ALLOC_PLANS_KEY, ALLOC_SUGGEST_KEY } from './allocation';
 import { apiFetch, apiSend, type ApiClientError } from './client';
+import { useFinancialCommand, useFinancialQuery, type WithOptionalRequestId } from './financialCommands';
 import { WALLETS_KEY } from './personal';
 import {
   PERSONAL_BUDGETS_KEY,
@@ -38,6 +47,145 @@ import {
 } from './personalMoney';
 
 export const LOANS_KEY = ['me', 'personal', 'loans'] as const;
+
+const LOANS_PATH = '/api/me/personal/loans';
+
+function loanPath(id: string | null | undefined): string {
+  return `${LOANS_PATH}/${encodeURIComponent(id ?? '')}`;
+}
+
+export function useCreateManualLoan() {
+  return useFinancialCommand<ManualLoanResponse, WithOptionalRequestId<ManualLoanInput>>(
+    'create-manual-loan',
+    (body) => ({ path: `${LOANS_PATH}/manual`, method: 'POST', body }),
+  );
+}
+
+export interface UpdateManualLoanInput {
+  revision: number;
+  name: string;
+  monthlyTarget: number;
+  scheduledEndDate: string | null;
+  confirmReview?: boolean;
+  requestId?: string;
+}
+
+export interface SettleManualLoanInput {
+  revision: number;
+  confirmSettlement: true;
+  cancelFutureDues: boolean;
+  surplus: 'keep' | 'release';
+  requestId?: string;
+}
+
+type ManualLoanChangeResponse = { loanId: string; revision: number };
+
+export function useUpdateManualLoan(id: string) {
+  const path = `${loanPath(id)}/manual`;
+  return useFinancialCommand<ManualLoanChangeResponse, UpdateManualLoanInput>(
+    path,
+    (body) => ({ path, method: 'PATCH', body }),
+  );
+}
+
+export function useSettleManualLoan(id: string) {
+  const path = `${loanPath(id)}/settle`;
+  return useFinancialCommand<ManualLoanChangeResponse, SettleManualLoanInput>(
+    path,
+    (body) => ({ path, method: 'POST', body }),
+  );
+}
+
+export function useLoanObligations(id: string | null | undefined, opts?: { enabled?: boolean }) {
+  return useFinancialQuery<LoanObligationsResponse>(
+    [...LOANS_KEY, 'obligations', id],
+    `${loanPath(id)}/obligations`,
+    Boolean(id) && (opts?.enabled ?? true),
+  );
+}
+
+export function useSaveLoanObligations(id: string) {
+  const path = `${loanPath(id)}/obligations`;
+  return useFinancialCommand<LoanObligationsResponse, WithOptionalRequestId<LoanObligationsInput>>(
+    path,
+    (body) => ({ path, method: 'PUT', body }),
+  );
+}
+
+export function useLoanReadiness(
+  id: string | null | undefined,
+  opts?: { enabled?: boolean; startDate?: string },
+) {
+  const query = opts?.startDate ? `?startDate=${encodeURIComponent(opts.startDate)}` : '';
+  return useFinancialQuery<LoanOverview>(
+    [...LOANS_KEY, 'readiness', id, opts?.startDate],
+    `${loanPath(id)}/readiness${query}`,
+    Boolean(id) && (opts?.enabled ?? true),
+  );
+}
+
+export function useLoanHistory(
+  id: string | null | undefined,
+  opts?: { enabled?: boolean; asOf?: string },
+) {
+  const query = opts?.asOf ? `?asOf=${encodeURIComponent(opts.asOf)}` : '';
+  return useFinancialQuery<LoanHistoryView>(
+    [...LOANS_KEY, 'history', id, opts?.asOf],
+    `${loanPath(id)}/history${query}`,
+    Boolean(id) && (opts?.enabled ?? true),
+  );
+}
+
+export type ConfirmedLoanAction = WithOptionalRequestId<LoanHistoryCommand>;
+
+export type LoanBalanceCorrectionInput = ConfirmedLoanAction & Pick<ContractLoanFigureInput, 'date' | 'principalLeft'>;
+export type ManualLoanDrawInput = ConfirmedLoanAction & ContractLoanDisbursementInput;
+export type ManualLoanPaymentInput = ConfirmedLoanAction &
+  Partial<Pick<LoanHistoryPayment, 'obligationId' | 'principal' | 'extraPrincipal' | 'interest' | 'fee'>> &
+  Omit<ContractLoanPaymentInput, 'part' | 'amount'> & { transactionId?: string | null; reservedAmount?: number };
+
+type LoanActionResult = { history: LoanHistoryView };
+
+export function useAddLoanBalanceCorrection(id: string) {
+  const path = `${loanPath(id)}/figures`;
+  return useFinancialCommand<LoanActionResult & Pick<ContractLoanFigureResponse, 'figure'>, LoanBalanceCorrectionInput>(
+    path,
+    (body) => ({ path, method: 'POST', body }),
+  );
+}
+
+export function useRecordManualLoanDraw(id: string) {
+  const path = `${loanPath(id)}/disbursements`;
+  return useFinancialCommand<
+    LoanActionResult & Pick<ContractLoanDisbursementResponse, 'disbursement' | 'entry'>,
+    ManualLoanDrawInput
+  >(path, (body) => ({ path, method: 'POST', body }));
+}
+
+export function useRecordManualLoanPayment(id: string) {
+  const path = `${loanPath(id)}/payments`;
+  return useFinancialCommand<
+    LoanActionResult & { payment: LoanHistoryPayment; entry: ContractLoanPaymentResponse['entry'] },
+    ManualLoanPaymentInput
+  >(path, (body) => ({ path, method: 'POST', body }));
+}
+
+export type ReverseLoanActionInput = ConfirmedLoanAction & {
+  kind: 'figures' | 'disbursements' | 'payments';
+  actionId: string;
+};
+
+export function useReverseLoanAction(id: string) {
+  const path = loanPath(id);
+  return useFinancialCommand<LoanActionResult & { ok: true }, ReverseLoanActionInput>(
+    `${path}/reverse`,
+    ({ kind, actionId, ...body }) => ({
+      path: `${path}/${kind}/${encodeURIComponent(actionId)}`,
+      method: 'DELETE',
+      body,
+    }),
+  );
+}
 
 export interface SaveContractLoanInput {
   id?: string;
@@ -68,22 +216,18 @@ function invalidateAllocationLinkQueries(queryClient: QueryClient): Promise<unkn
 export function useLoans(opts?: {
   enabled?: boolean;
 }): UseQueryResult<ContractLoansResponse, ApiClientError> {
-  return useQuery<ContractLoansResponse, ApiClientError>({
-    queryKey: LOANS_KEY,
-    queryFn: () => apiFetch<ContractLoansResponse>('/api/me/personal/loans'),
-    enabled: opts?.enabled ?? true,
-  });
+  return useFinancialQuery<ContractLoansResponse>(LOANS_KEY, LOANS_PATH, opts?.enabled);
 }
 
 export function useLoan(
   id: string | null | undefined,
   opts?: { enabled?: boolean },
 ): UseQueryResult<ContractLoanResponse, ApiClientError> {
-  return useQuery<ContractLoanResponse, ApiClientError>({
-    queryKey: [...LOANS_KEY, 'detail', id],
-    queryFn: () => apiFetch<ContractLoanResponse>(`/api/me/personal/loans/${encodeURIComponent(id!)}`),
-    enabled: Boolean(id) && (opts?.enabled ?? true),
-  });
+  return useFinancialQuery<ContractLoanResponse>(
+    [...LOANS_KEY, 'detail', id],
+    loanPath(id),
+    Boolean(id) && (opts?.enabled ?? true),
+  );
 }
 
 export function useSaveLoan() {

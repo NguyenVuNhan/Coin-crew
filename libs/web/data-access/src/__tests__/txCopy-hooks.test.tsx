@@ -353,6 +353,26 @@ describe('txCopy hooks', () => {
     unmount();
   });
 
+  it('refreshes reservation views on reconnect when the revision advances without transaction rows', async () => {
+    let syncCount = 0;
+    mockFetch(baseRoutes(() => Response.json(
+      ++syncCount === 1
+        ? makeResetResponse([])
+        : makeResetResponse([], { status: 'delta', version: 2, ledger: null }),
+    )));
+    const client = makeQueryClient();
+    const { result, unmount } = renderHook(() => useTxCopy(), { wrapper: makeWrapper(client) });
+    await waitFor(() => expect(result.current.snapshot?.state.version).toBe(1));
+
+    const key = ['me', 'personal', 'reservations', { owner: TEST_USER_ID }];
+    client.setQueryData(key, { reservations: [], wallets: [], lots: [] });
+    window.dispatchEvent(new Event('online'));
+
+    await waitFor(() => expect(result.current.snapshot?.state.version).toBe(2));
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    unmount();
+  });
+
   it('resetTxCopy downloads again', async () => {
     const e1 = makeEntry('e-1', { amount: 10_000 });
     const e2 = makeEntry('e-2', { amount: 20_000, syncVersion: 2 });

@@ -38,6 +38,8 @@ import {
   useRecordLoanPayment,
   useSaveLoan,
   useSaveLoanFund,
+  useSettleManualLoan,
+  useUpdateManualLoan,
 } from '../contractLoans';
 
 type Handler = (init: RequestInit | undefined, url: string) => Response | Promise<Response>;
@@ -67,12 +69,14 @@ function mockApi(routes: Record<string, Handler | unknown>) {
 }
 
 function makeQueryClient() {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
+  client.setQueryData(['me'], { user: { id: 'owner-a' } });
+  return client;
 }
 
 function makeWrapper(queryClient: QueryClient) {
@@ -155,6 +159,48 @@ afterEach(() => {
 });
 
 describe('contractLoans data hooks', () => {
+  it('updates manual loan metadata with the confirmed revision', async () => {
+    const path = '/api/me/personal/loans/loan%2F1/manual';
+    const response = { loanId: 'loan/1', revision: 4 };
+    const { calls } = mockApi({ [`PATCH ${path}`]: response });
+    const client = makeQueryClient();
+    const readinessKey = [...LOANS_KEY, 'readiness', 'loan/1'];
+    client.setQueryData(readinessKey, { monthlyTarget: 1_000 });
+    const { result } = renderHook(() => useUpdateManualLoan('loan/1'), { wrapper: makeWrapper(client) });
+    const input = {
+      revision: 3, name: 'Home', monthlyTarget: 2_000, scheduledEndDate: null, confirmReview: true,
+    };
+
+    await act(async () => {
+      await expect(result.current.mutateAsync(input)).resolves.toEqual(response);
+    });
+
+    expect(calls).toEqual([expect.objectContaining({
+      method: 'PATCH', path, body: { ...input, requestId: expect.any(String) },
+    })]);
+    expect(client.getQueryState(readinessKey)?.isInvalidated).toBe(true);
+  });
+
+  it('settles a manual loan with the chosen surplus disposition', async () => {
+    const path = '/api/me/personal/loans/loan%2F1/settle';
+    const response = { loanId: 'loan/1', revision: 5 };
+    const { calls } = mockApi({ [`POST ${path}`]: response });
+    const client = makeQueryClient();
+    const depositsKey = ['me', 'personal', 'deposits', 'wallet-a'];
+    client.setQueryData(depositsKey, { deposits: [] });
+    const { result } = renderHook(() => useSettleManualLoan('loan/1'), { wrapper: makeWrapper(client) });
+    const input = {
+      revision: 4, confirmSettlement: true, cancelFutureDues: true, surplus: 'release', requestId: 'settle-1',
+    } as const;
+
+    await act(async () => {
+      await expect(result.current.mutateAsync(input)).resolves.toEqual(response);
+    });
+
+    expect(calls).toEqual([expect.objectContaining({ method: 'POST', path, body: input })]);
+    expect(client.getQueryState(depositsKey)?.isInvalidated).toBe(true);
+  });
+
   it('fetches loans list and single loan detail (disabled when id is null)', async () => {
     const listRes: ContractLoansResponse = { loans: [sampleLoanBase] };
     const detailRes: ContractLoanResponse = { loan: sampleLoanView };

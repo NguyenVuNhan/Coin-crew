@@ -29,6 +29,7 @@ function setup() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  queryClient.setQueryData(['me'], { user: { id: 'owner-a' } });
   const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client: queryClient }, children);
@@ -65,7 +66,10 @@ describe('term deposit hooks', () => {
       await result.current.mutateAsync(input);
     });
 
-    expect(calls).toEqual([{ method: 'POST', path: '/api/me/personal/deposits', body: input }]);
+    expect(calls).toEqual([{
+      method: 'POST', path: '/api/me/personal/deposits',
+      body: { ...input, requestId: expect.any(String) },
+    }]);
     for (const queryKey of KEYS) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
@@ -98,7 +102,8 @@ describe('term deposit hooks', () => {
     });
 
     expect(calls).toEqual([
-      { method: 'POST', path: '/api/me/personal/deposits/dep-1/close', body: { date: '2026-12-01' } },
+      { method: 'POST', path: '/api/me/personal/deposits/dep-1/close',
+        body: { date: '2026-12-01', requestId: expect.any(String) } },
     ]);
   });
 });

@@ -8,6 +8,7 @@ import type {
   CurrencyCode,
   EntriesResponse,
   EntryInput,
+  EntryReservationInput,
   EntryView,
   FxLastRatesResponse,
   GroupLinkView,
@@ -15,6 +16,8 @@ import type {
   GroupSettingsView,
   HoldingsResponse,
   ListResponse,
+  LoanExpenseCommand,
+  LoanExpenseResult,
   PersonalSummary,
   TagView,
   UpdateWalletInput,
@@ -22,6 +25,8 @@ import type {
   WalletDetailsResponse,
 } from '@cc/core';
 import { apiFetch, apiSend, type ApiClientError } from './client';
+import { useFinancialCommand, type WithOptionalRequestId } from './financialCommands';
+import { invalidateFinancialQueries } from './financialQueries';
 import { WALLETS_KEY } from './personal';
 import { requestTxCopySync } from './txCopy/hooks';
 
@@ -127,15 +132,7 @@ export interface AnswerBalanceCheckResponse {
 }
 
 async function invalidateMoney(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_SUMMARY_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_LIST_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_ENTRY_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_REPORT_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_BUDGETS_KEY }),
-  ]);
+  await invalidateFinancialQueries(queryClient);
 }
 
 async function invalidateEntry(queryClient: QueryClient): Promise<void> {
@@ -407,7 +404,7 @@ export function usePersonalEntry(id: string | undefined, opts?: { enabled?: bool
 export function useCreateEntry() {
   const queryClient = useQueryClient();
 
-  return useMutation<EntriesResponse, ApiClientError, EntryInput>({
+  return useMutation<EntriesResponse, ApiClientError, EntryInput & EntryReservationInput>({
     mutationFn: (input: EntryInput) =>
       apiSend<EntriesResponse>('/api/me/personal/transactions', 'POST', input),
     onSuccess: async () => {
@@ -419,7 +416,7 @@ export function useCreateEntry() {
 export function useUpdateEntry() {
   const queryClient = useQueryClient();
 
-  return useMutation<EntriesResponse, ApiClientError, { id: string; input: EntryInput }>({
+  return useMutation<EntriesResponse, ApiClientError, { id: string; input: EntryInput & EntryReservationInput }>({
     mutationFn: ({ id, input }) =>
       apiSend<EntriesResponse>(
         `/api/me/personal/transactions/${encodeURIComponent(id)}`,
@@ -430,6 +427,43 @@ export function useUpdateEntry() {
       await Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
     },
   });
+}
+
+export interface SaveLoanExpenseInput {
+  id?: string;
+  input: WithOptionalRequestId<LoanExpenseCommand>;
+}
+
+export function useSaveLoanExpense() {
+  const path = '/api/me/personal/transactions';
+  return useFinancialCommand<LoanExpenseResult, SaveLoanExpenseInput>(
+    'save-loan-expense',
+    ({ id, input: body }) => ({
+      path: id ? `${path}/${encodeURIComponent(id)}` : path,
+      method: id ? 'PATCH' : 'POST',
+      body,
+    }),
+    invalidateEntry,
+  );
+}
+
+export interface DeleteLoanExpenseInput {
+  id: string;
+  requestId?: string;
+  previousLoanRevision: number;
+  previousBaselinePrincipal?: number;
+}
+
+export function useDeleteLoanExpense() {
+  return useFinancialCommand<EntriesResponse, DeleteLoanExpenseInput>(
+    'delete-loan-expense',
+    ({ id, ...body }) => ({
+      path: `/api/me/personal/transactions/${encodeURIComponent(id)}`,
+      method: 'DELETE',
+      body,
+    }),
+    invalidateEntry,
+  );
 }
 
 export function useDeleteEntry() {
