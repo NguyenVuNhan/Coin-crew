@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "./dialog"
 import { Drawer, DrawerContent, DrawerTitle } from "./drawer"
 import { useT } from "@cc/web-i18n"
 import { isTextEntry, useKeyboard } from "@cc/web-util/useKeyboard"
+import { fieldBoxTop } from "@cc/web-util/keepFocusedFieldVisible"
 import { XIcon } from "lucide-react"
 
 export interface ResponsiveSheetProps {
@@ -98,7 +99,7 @@ export function ResponsiveSheet({
       rafId = requestAnimationFrame(() => {
         const field = document.activeElement
         if (!(field instanceof HTMLElement) || !body.contains(field) || !isTextEntry(field)) return
-        const offset = field.getBoundingClientRect().top - body.getBoundingClientRect().top - 8
+        const offset = fieldBoxTop(field) - body.getBoundingClientRect().top - 8
         if (Math.abs(offset) > 1) body.scrollTop += offset
       })
     }

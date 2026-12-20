@@ -7,6 +7,24 @@ const GAP_PX = 8;
 /** How long after the keyboard opens its animation may still be resizing the viewport. */
 const SETTLE_MS = 700;
 
+/** How far above a field its label may sit and still count as part of it (a stacked amount box). */
+const LABEL_REACH_PX = 96;
+
+/**
+ * Where a field's box starts on screen: its own top, or its label's when the label sits just above it, so revealing
+ * the field never cuts its label off.
+ */
+export function fieldBoxTop(field: HTMLElement): number {
+  const top = field.getBoundingClientRect().top;
+  const labels = 'labels' in field ? (field as HTMLInputElement).labels : null;
+  let boxTop = top;
+  for (const label of Array.from(labels ?? [])) {
+    const labelTop = label.getBoundingClientRect().top;
+    if (labelTop < boxTop && labelTop >= top - LABEL_REACH_PX) boxTop = labelTop;
+  }
+  return boxTop;
+}
+
 /** The bottom of the page's sticky header, or 0 when the page has none. */
 function headerBottom(): number {
   const header = document.querySelector<HTMLElement>('.fsl-screen__header');
@@ -26,10 +44,12 @@ export function revealField(field: HTMLElement): boolean {
   const visibleTop = Math.max(headerBottom(), vv ? vv.offsetTop : 0);
   const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
   const rect = field.getBoundingClientRect();
+  const boxTop = fieldBoxTop(field);
   const below = field.getAttribute('role') === 'combobox' ? SUGGESTION_ROOM_PX : GAP_PX;
-  if (rect.top >= visibleTop + GAP_PX && rect.bottom + below <= visibleBottom) return false;
+  if (boxTop >= visibleTop + GAP_PX && rect.bottom + below <= visibleBottom) return false;
   const previous = field.style.scrollMarginTop;
-  field.style.scrollMarginTop = `${Math.round(visibleTop + GAP_PX)}px`;
+  // Leave room for the label above the field as well as the header.
+  field.style.scrollMarginTop = `${Math.round(visibleTop + GAP_PX + (rect.top - boxTop))}px`;
   field.scrollIntoView({ block: 'start', inline: 'nearest' });
   field.style.scrollMarginTop = previous;
   return true;
