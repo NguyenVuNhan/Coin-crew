@@ -166,6 +166,51 @@ describe('loan readiness', () => {
     expect(result.annualGaps[0]?.shortfall).toBe(0);
   });
 
+  it('uses a future maturity for arrears before covering a later bill', () => {
+    const result = planReadiness({
+      ...input,
+      monthlyTarget: 0,
+      freshContributions: 0,
+      holdings: [{ amount: 50, availableOn: '2026-12-21' }],
+      obligations: [
+        { id: 'overdue', kind: 'annual', date: '2026-12-19', principalRemaining: 50, interestRemaining: 0 },
+        { id: 'later', kind: 'annual', date: '2026-12-22', principalRemaining: 50, interestRemaining: 0 },
+      ],
+    });
+    expect(result.annualGaps).toMatchObject([
+      { id: 'overdue', covered: 0, shortfall: 50, cashNeededNow: 50 },
+      { id: 'later', covered: 0, shortfall: 50, cashNeededNow: 0 },
+    ]);
+    expect(result.projectionGap).toEqual({ id: 'overdue', date: '2026-12-19', shortfall: 50 });
+  });
+
+  it('consumes exactly MAX_SAFE_INTEGER plus two across coverage and projection', () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    const result = planReadiness({
+      ...input,
+      outstandingPrincipal: max,
+      monthlyTarget: 0,
+      freshContributions: 0,
+      holdings: [{ amount: max, availableOn: null }, { amount: 2, availableOn: null }],
+      obligations: [
+        { id: 'first', kind: 'annual', date: input.today, principalRemaining: max - 1, interestRemaining: 1 },
+        { id: 'second', kind: 'annual', date: input.today, principalRemaining: 0, interestRemaining: 2 },
+      ],
+    });
+    expect(result.annualGaps.map(({ covered, shortfall }) => [covered, shortfall]))
+      .toEqual([[max, 0], [2, 0]]);
+    expect(result).toMatchObject({ readyOn: null, reason: 'insufficient-funds', payoffShortfall: 1 });
+  });
+
+  it('rejects an annual amount that cannot be represented as a safe VND output', () => {
+    expect(() => planReadiness({
+      ...input,
+      obligations: [{
+        ...input.obligations[0]!, principalRemaining: Number.MAX_SAFE_INTEGER, interestRemaining: 2,
+      }],
+    })).toThrow(RangeError);
+  });
+
   it('reports an incomplete plan when the principal has no annual schedule', () => {
     const result = planReadiness({ ...input, obligations: [] });
     expect(result).toMatchObject({

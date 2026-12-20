@@ -16,7 +16,7 @@ export interface ReadinessObligation {
   interestRemaining: number;
 }
 
-/** Amounts and their totals fit safe integers in whole VND. Dates are local YYYY-MM-DD. */
+/** Individual amounts are safe integers in whole VND. Dates are local YYYY-MM-DD. */
 export interface ReadinessInput {
   today: string;
   /** Selected deposit start date, defaulting to today. */
@@ -87,8 +87,19 @@ function termWindow(today: string, start: string, deadline: string | null) {
 
 interface ReadinessDay {
   date: string;
-  available: number;
+  available: bigint;
   dues: ReadinessObligation[];
+}
+
+function exactVnd(amount: number): bigint {
+  if (!Number.isSafeInteger(amount)) throw new RangeError('Invalid whole VND amount');
+  return BigInt(amount);
+}
+
+function safeVnd(amount: bigint): number {
+  const value = Number(amount);
+  if (!Number.isSafeInteger(value)) throw new RangeError('VND result exceeds safe integer range');
+  return value;
 }
 
 function readinessDays(input: ReadinessInput, annual: readonly ReadinessObligation[]): ReadinessDay[] {
@@ -96,46 +107,52 @@ function readinessDays(input: ReadinessInput, annual: readonly ReadinessObligati
   function dayFor(date: string): ReadinessDay {
     const existing = days.get(date);
     if (existing) return existing;
-    const day = { date, available: 0, dues: [] };
+    const day = { date, available: 0n, dues: [] };
     days.set(date, day);
     return day;
   }
 
   dayFor(input.today);
-  for (const holding of input.holdings) dayFor(holding.availableOn ?? input.today).available += holding.amount;
+  for (const holding of input.holdings) {
+    dayFor(holding.availableOn ?? input.today).available += exactVnd(holding.amount);
+  }
   for (const due of annual) dayFor(due.date).dues.push(due);
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function coverAnnual(today: string, days: readonly ReadinessDay[]): AnnualCoverage[] {
-  let cash = 0;
+  let cash = 0n;
   let firstUnfunded = 0;
   const coverage: AnnualCoverage[] = [];
+  const arrears: { row: AnnualCoverage; remaining: bigint }[] = [];
   for (const day of days) {
     cash += day.available;
-    // Late funds reduce the amount still needed today in deadline order.
-    // Each row keeps the coverage it had on its original due date.
-    while (cash > 0 && day.date <= today) {
-      const overdue = coverage[firstUnfunded];
+    // Later receipts fund arrears before new bills. Freeze today's balance
+    // for each overdue bill while future events continue consuming arrears.
+    while (cash > 0n) {
+      const overdue = arrears[firstUnfunded];
       if (!overdue) break;
-      const catchUp = Math.min(cash, overdue.cashNeededNow);
+      const catchUp = cash < overdue.remaining ? cash : overdue.remaining;
       cash -= catchUp;
-      overdue.cashNeededNow -= catchUp;
-      if (overdue.cashNeededNow === 0) firstUnfunded++;
+      overdue.remaining -= catchUp;
+      if (day.date <= today) overdue.row.cashNeededNow = safeVnd(overdue.remaining);
+      if (overdue.remaining === 0n) firstUnfunded++;
     }
     for (const due of day.dues) {
-      const outstanding = due.principalRemaining + due.interestRemaining;
-      const covered = Math.min(cash, outstanding);
+      const outstanding = exactVnd(due.principalRemaining) + exactVnd(due.interestRemaining);
+      const covered = cash < outstanding ? cash : outstanding;
       cash -= covered;
       const shortfall = outstanding - covered;
-      coverage.push({
+      const row: AnnualCoverage = {
         id: due.id,
         date: due.date,
-        outstanding,
-        covered,
-        shortfall,
-        cashNeededNow: day.date <= today ? shortfall : 0,
-      });
+        outstanding: safeVnd(outstanding),
+        covered: safeVnd(covered),
+        shortfall: safeVnd(shortfall),
+        cashNeededNow: day.date <= today ? safeVnd(shortfall) : 0,
+      };
+      coverage.push(row);
+      if (shortfall > 0n) arrears.push({ row, remaining: shortfall });
     }
   }
   return coverage;
@@ -144,7 +161,7 @@ function coverAnnual(today: string, days: readonly ReadinessDay[]): AnnualCovera
 function projectPayoff(
   input: ReadinessInput,
   days: readonly ReadinessDay[],
-  monthlyRemaining: number,
+  monthlyRemaining: bigint,
   hasAnnualSchedule: boolean,
 ): PayoffProjection {
   const result: PayoffProjection = { readyOn: null, reason: null, projectionGap: null, payoffShortfall: null };
@@ -152,8 +169,9 @@ function projectPayoff(
     return { ...result, reason: 'missing-schedule' };
   }
 
-  let cash = 0;
-  let principal = input.outstandingPrincipal;
+  let cash = 0n;
+  let principal = exactVnd(input.outstandingPrincipal);
+  const monthlyTarget = exactVnd(input.monthlyTarget);
   let nextMonth = monthIndex(input.today);
   let nextContribution = monthlyRemaining;
 
@@ -163,15 +181,15 @@ function projectPayoff(
   const elapsed = days.slice(0, todayIndex + 1);
   const today: ReadinessDay = {
     date: input.today,
-    available: elapsed.reduce((sum, day) => sum + day.available, 0),
+    available: elapsed.reduce((sum, day) => sum + day.available, 0n),
     dues: elapsed.flatMap((day) => day.dues),
   };
 
-  function payoffMonth(): number {
-    const needed = principal - cash;
-    if (needed <= nextContribution) return nextMonth;
-    if (input.monthlyTarget === 0) return Number.POSITIVE_INFINITY;
-    return nextMonth + Math.ceil((needed - nextContribution) / input.monthlyTarget);
+  function payoffMonth(): bigint | null {
+    const needed = principal - cash - nextContribution;
+    if (needed <= 0n) return BigInt(nextMonth);
+    if (monthlyTarget === 0n) return null;
+    return BigInt(nextMonth) + (needed + monthlyTarget - 1n) / monthlyTarget;
   }
 
   for (const day of [today, ...days.slice(todayIndex + 1)]) {
@@ -180,41 +198,48 @@ function projectPayoff(
     const candidate = payoffMonth();
     // Jump over quiet months. On the event date itself, apply maturities and
     // contributions first, then required bills before checking readiness.
-    if (candidate < month) return { ...result, readyOn: monthEnd(candidate) };
+    if (candidate !== null && candidate < BigInt(month)) {
+      return { ...result, readyOn: monthEnd(Number(candidate)) };
+    }
     const lastContributionMonth = atMonthEnd ? month : month - 1;
     if (lastContributionMonth >= nextMonth) {
-      cash += nextContribution + (lastContributionMonth - nextMonth) * input.monthlyTarget;
+      cash += nextContribution + BigInt(lastContributionMonth - nextMonth) * monthlyTarget;
       nextMonth = lastContributionMonth + 1;
-      nextContribution = input.monthlyTarget;
+      nextContribution = monthlyTarget;
     }
 
     cash += day.available;
     for (const due of day.dues) {
-      if (due.principalRemaining > principal) return { ...result, reason: 'inconsistent-schedule' };
-      const payment = due.principalRemaining + due.interestRemaining;
+      const principalPayment = exactVnd(due.principalRemaining);
+      if (principalPayment > principal) return { ...result, reason: 'inconsistent-schedule' };
+      const payment = principalPayment + exactVnd(due.interestRemaining);
       if (payment > cash) {
         return {
           ...result,
           reason: 'unfunded-annual-bill',
-          projectionGap: { id: due.id, date: due.date, shortfall: payment - cash },
+          projectionGap: { id: due.id, date: due.date, shortfall: safeVnd(payment - cash) },
         };
       }
       cash -= payment;
-      principal -= due.principalRemaining;
+      principal -= principalPayment;
     }
     if (cash >= principal) return { ...result, readyOn: day.date };
   }
 
   const candidate = payoffMonth();
-  if (!Number.isFinite(candidate)) {
-    return { ...result, reason: 'insufficient-funds', payoffShortfall: principal - cash };
+  if (candidate === null) {
+    return { ...result, reason: 'insufficient-funds', payoffShortfall: safeVnd(principal - cash) };
   }
-  if (candidate > monthIndex('9999-12-31')) return { ...result, reason: 'projection-out-of-range' };
-  return { ...result, readyOn: monthEnd(candidate) };
+  if (candidate > BigInt(monthIndex('9999-12-31'))) {
+    return { ...result, reason: 'projection-out-of-range' };
+  }
+  return { ...result, readyOn: monthEnd(Number(candidate)) };
 }
 
+/** Throws RangeError when a VND input or result cannot be expressed as a safe integer. */
 export function planReadiness(input: ReadinessInput): ReadinessResult {
-  const monthlyRemaining = Math.max(0, input.monthlyTarget - input.freshContributions);
+  const remainder = exactVnd(input.monthlyTarget) - exactVnd(input.freshContributions);
+  const monthlyRemaining = remainder > 0n ? remainder : 0n;
   const annual = input.obligations
     .filter((due) => due.kind === 'annual')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -226,7 +251,7 @@ export function planReadiness(input: ReadinessInput): ReadinessResult {
   const lastAnnual = annual.at(-1);
 
   return {
-    monthlyRemaining,
+    monthlyRemaining: safeVnd(monthlyRemaining),
     annualGaps,
     latestMaturity,
     ...termWindow(input.today, input.startDate ?? input.today, latestMaturity),
