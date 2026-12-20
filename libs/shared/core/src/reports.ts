@@ -415,14 +415,24 @@ function calcPercent(diff: number, prev: number): number | null {
 
 // --- Counted Row Mapping ---
 
-function toCountedRow(e: CalcEntry, currency: CurrencyCode): CountedRow {
+export interface ReportEntry extends CalcEntry {
+  categoryId: string | null;
+  tagIds: string[];
+  source?: string;
+  /** VND spending from a linked loan expense. Zero excludes all its components. */
+  reportAmount?: number;
+}
+
+function toCountedRow(e: ReportEntry, currency: CurrencyCode): CountedRow {
   const isTrade = e.type === 'buy' || e.type === 'sell';
-  const isAdjustment = (e as { source?: string }).source === 'adjustment';
+  const isAdjustment = e.source === 'adjustment';
   const isOut = e.type === 'expense' || e.type === 'transfer_out';
+  const amount = e.reportAmount ?? e.amount;
+  const included = e.reportAmount === undefined ? !e.excludeFromReports : e.reportAmount > 0;
   return {
     currency,
-    signedAmount: isOut ? -e.amount : e.amount,
-    counted: !e.excludeFromReports && !isTrade && !isAdjustment,
+    signedAmount: isOut ? -amount : amount,
+    counted: included && !isTrade && !isAdjustment,
   };
 }
 
@@ -557,7 +567,7 @@ function normalizeInScopeTransactions(
 
     const side: 'expense' | 'income' = cRow.signedAmount < 0 ? 'expense' : 'income';
     const amount = Math.abs(cRow.signedAmount);
-    const vndVal = entryVnd.get(e.id) ?? (curr === 'VND' ? amount : null);
+    const vndVal = e.reportAmount ?? entryVnd.get(e.id) ?? (curr === 'VND' ? amount : null);
     const categoryId = resolveCategoryMeta(e.categoryId ?? UNCATEGORIZED_CATEGORY_ID, categoriesById).id;
 
     txs.push({
@@ -961,7 +971,7 @@ function buildTagLists(
 
 export function buildReport(input: {
   wallets: WalletDetailView[];
-  entries: Array<CalcEntry & { categoryId: string | null; tagIds: string[] }>;
+  entries: ReportEntry[];
   categories: CategoryView[];
   tags: TagView[];
   groupRows: GroupRow[];
