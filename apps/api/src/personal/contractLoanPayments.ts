@@ -9,6 +9,7 @@ import {
   personalContractLoanPayments,
   personalContractLoans,
   personalLoanPaymentAllocations,
+  personalTransactionFx,
   personalTags,
   personalTransactions,
   personalTransactionTags,
@@ -52,6 +53,7 @@ import {
   type LoanOperationInput, type LoanPaymentParts, type LoanPaymentRow,
 } from './loanHistory';
 import { parseEntryReservations, reservationWriteVersion } from './reservations';
+import { loanExpenseFunding, loanExpenseView } from './loanExpense';
 import { assertNotLinkedDepositTx } from './termDeposits';
 import { parseJson, requireDate } from './validate';
 
@@ -188,13 +190,20 @@ async function requireVndLoanWallet(db: Db, userId: string, walletId: string): P
 
 const ownedPaymentRef = (id: string) => `loan-payment:${id}`;
 
+function touchLoanExpense(db: Db, userId: string, id: string, now: string, version: SQL): BatchItem<'sqlite'> {
+  return db.update(personalTransactions).set({ syncVersion: version, updatedAt: now })
+    .where(and(eq(personalTransactions.userId, userId), eq(personalTransactions.id, id)));
+}
+
 async function saveManualPayment(db: Db, userId: string, loanId: string, body: Record<string, unknown>) {
   const command = loanOperationInput(body);
   const parts = paymentParts(body, requireDate(body.date));
   const source = body.source;
   if (source !== 'wallet' && source !== 'other') throw new ApiError('VALIDATION', 422, 'Invalid source');
   const transactionId = body.transactionId == null ? null : requiredId(body.transactionId, 'transactionId');
-  if (transactionId && (source !== 'wallet' || body.walletId != null)) {
+  const reservedAmount = body.reservedAmount === undefined ? undefined : loanAmount(body.reservedAmount);
+  if ((transactionId && (source !== 'wallet' || body.walletId != null || reservedAmount !== undefined)) ||
+    (source === 'other' && reservedAmount !== undefined)) {
     throw new ApiError('VALIDATION', 422, 'Invalid transaction link');
   }
   return runLoanOperation(db, userId, loanId, command, ['payment', body], async (state, now) => {
@@ -218,11 +227,13 @@ async function saveManualPayment(db: Db, userId: string, loanId: string, body: R
         type: personalTransactions.type,
         currency: personalWallets.currency,
         date: personalTransactions.date,
+        fx: personalTransactionFx.transactionId,
       }).from(personalTransactions).innerJoin(personalWallets, and(
         eq(personalWallets.id, personalTransactions.walletId), eq(personalWallets.userId, userId),
-      )).where(and(eq(personalTransactions.id, transactionId), eq(personalTransactions.userId, userId))).get();
+      )).leftJoin(personalTransactionFx, eq(personalTransactionFx.transactionId, personalTransactions.id))
+        .where(and(eq(personalTransactions.id, transactionId), eq(personalTransactions.userId, userId))).get();
       if (!transaction) throw new ApiError('NOT_FOUND', 404, 'Expense not found');
-      if (transaction.type !== 'expense' || transaction.currency !== 'VND' ||
+      if (transaction.type !== 'expense' || transaction.currency !== 'VND' || transaction.fx ||
         transaction.amount !== amount || transaction.date !== parts.date) {
         throw new ApiError('VALIDATION', 422, 'Loan payment must match an actual VND expense');
       }
@@ -236,7 +247,10 @@ async function saveManualPayment(db: Db, userId: string, loanId: string, body: R
         )),
       ]);
       if (allocated.length || legacy.length) throw new ApiError('CONFLICT', 409, 'Expense already has a loan payment');
-      entryItems = () => [prepareLoanExpenseSnapshot(db, userId, expectedVersion)];
+      entryItems = (version) => [
+        prepareLoanExpenseSnapshot(db, userId, expectedVersion),
+        touchLoanExpense(db, userId, transactionId, now, version),
+      ];
     } else if (source === 'wallet') {
       const walletId = requiredId(body.walletId, 'walletId');
       await requireVndLoanWallet(db, userId, walletId);
@@ -252,19 +266,26 @@ async function saveManualPayment(db: Db, userId: string, loanId: string, body: R
       const savedTags = parseSavedTags(defaults?.tagsJson);
       const tags = ensurePartTag(body.tags !== undefined
         ? parseTags(body.tags) : savedTags.length ? savedTags : [contractTagName(state.loan.name), PART_TAG[part]], part);
+      const loanReservationPayment = loanExpenseFunding(state, parts, reservedAmount);
       const prepared = await prepareEntryWrite(db, userId, {
         type: 'expense', walletId, amount, date: parts.date, categoryId, tags,
         note: parseNote(body.note), time: null,
         excludeFromReports: body.excludeFromReports as boolean | undefined ??
           (defaults ? Boolean(defaults.excludeFromReports) : defaultExcludeForPart(part)),
-      }, { source: 'manual', externalRef: ownedPaymentRef(id), now, reservations: parseEntryReservations(body, 'expense') });
+      }, {
+        source: 'manual', externalRef: ownedPaymentRef(id), now,
+        reservations: parseEntryReservations(body, 'expense'), loanReservationPayment,
+      });
       entry = prepared.entries[0]!;
       saved.transactionId = entry.id;
       entryItems = prepared.items;
     }
     const next = { ...state, anchors, payments: [...state.payments, saved], settings: { ...state.settings, revision: command.revision + 1 } };
     return {
-      result: { payment: saved, entry, history: loanHistoryView(next, vnDate(new Date(now))) },
+      result: {
+        payment: saved, entry: entry && { ...entry, loanAllocation: loanExpenseView(saved, command.revision + 1) },
+        history: loanHistoryView(next, vnDate(new Date(now))),
+      },
       items: (version) => [
         ...entryItems(version), ...(anchor ? insertLoanCorrection(db, state, anchor) : []),
         db.insert(personalLoanPaymentAllocations).values(saved),
@@ -344,17 +365,24 @@ async function reverseManualPaymentOrDraw(
     };
     if (affectsPrincipal) assertLoanPrincipalHistory(next);
     let transactionItems: BatchItem<'sqlite'>[] = [];
+    let touchTransaction = false;
     const transactionId = row.transactionId;
     if (transactionId) {
       const transaction = await db.select({ externalRef: personalTransactions.externalRef }).from(personalTransactions)
         .where(and(eq(personalTransactions.id, transactionId), eq(personalTransactions.userId, userId))).get();
       if (transaction && (draw || legacy || transaction.externalRef === ownedPaymentRef(id))) {
-        transactionItems = (await prepareTransactionDelete(db, userId, transactionId, { now })).stmts;
+        transactionItems = (await prepareTransactionDelete(db, userId, transactionId, { now, loanHistoryReversal: true })).stmts;
+      } else {
+        touchTransaction = Boolean(transaction);
       }
     }
     return {
       result: { ok: true, history: loanHistoryView(next, vnDate(new Date(now))) },
-      items: () => [...deleteRows, ...transactionItems, ...(anchor ? insertLoanCorrection(db, state, anchor) : [])],
+      items: (version) => [
+        ...deleteRows, ...transactionItems,
+        ...(transactionId && touchTransaction ? [touchLoanExpense(db, userId, transactionId, now, version)] : []),
+        ...(anchor ? insertLoanCorrection(db, state, anchor) : []),
+      ],
     };
   });
 }

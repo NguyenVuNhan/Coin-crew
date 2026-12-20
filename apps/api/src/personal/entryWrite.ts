@@ -26,6 +26,7 @@ import {
   type EntryReservationInput,
   type EntryView,
   type PersonalEntryType,
+  type ReservationFunding,
   type WalletKind,
 } from '@cc/core';
 import {
@@ -35,7 +36,9 @@ import {
   walletBalanceDeltaStmts,
 } from './balanceCache';
 import { assertEntryFx, fxInsertStmt } from './entryFx';
-import { commitReservationAwareWrite, hasReservationMovements, prepareEntryReservationWrite } from './reservations';
+import { commitEntryResult } from './entryReceipt';
+import { prepareLoanExpenseChange } from './loanExpense';
+import { hasReservationMovements, prepareEntryReservationWrite, reservationWriteVersion } from './reservations';
 
 export interface EntryWriteOptions {
   source: 'manual' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
@@ -44,6 +47,7 @@ export interface EntryWriteOptions {
   /** Entry-page writes: a saving wallet takes no ordinary expense (term deposits only). */
   rejectSavingExpense?: boolean;
   reservations?: EntryReservationInput;
+  loanReservationPayment?: ReservationFunding;
 }
 
 export interface WalletInfo {
@@ -220,7 +224,7 @@ export function assertNoOversell(
   }
 }
 
-async function planTags(
+export async function planTags(
   db: Db,
   userId: string,
   names: string[],
@@ -438,6 +442,10 @@ export async function prepareEntryWrite(
   opts: EntryWriteOptions,
 ): Promise<{ items: (v: SQL) => BatchItem<'sqlite'>[]; entries: EntryView[] }> {
   const { source, externalRef, now } = opts;
+  if ('loanAllocation' in input && input.loanAllocation !== undefined &&
+    (input.type !== 'expense' || source !== 'manual' || !input.loanAllocation || !input.requestId)) {
+    throw new ApiError('VALIDATION', 422, 'New loan allocations require an actual expense and requestId');
+  }
 
   if (input.type === 'buy' || input.type === 'sell') {
     if (typeof input.quantity !== 'number' || !isValidQuantity(input.quantity)) {
@@ -575,13 +583,22 @@ export async function prepareEntryWrite(
 
     const tagPlan = await planTags(db, userId, input.tags ?? [], now);
     const txId = newId();
+    const loan = input.loanAllocation ? await prepareLoanExpenseChange(db, userId, now, {
+      transactionId: txId,
+      expense: { type: input.type, currency: wallet.currency, amount: input.amount, date: input.date, hasFx: Boolean(fx) },
+      allocation: input.loanAllocation,
+      expectedVersion: await reservationWriteVersion(db, userId),
+      requestId: input.requestId,
+    }) : undefined;
+    const loanPayment = loan?.funding ?? opts.loanReservationPayment;
     const untrackedDebit = input.type === 'expense' && !wallet.hasReservationMovements &&
-      !opts.reservations?.reservationReleases?.length;
+      !opts.reservations?.reservationReleases?.length && !loanPayment;
     const cash = input.type === 'expense' && !untrackedDebit ? await prepareEntryReservationWrite(db, userId, now, {
       deltas: [{ walletId: wallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
       debit: input.type === 'expense' ? {
         walletId: wallet.id, amount: input.amount, transactionId: txId, date: input.date,
         funding: opts.reservations?.reservationReleases,
+        loanPayment,
       } : undefined,
     }) : null;
 
@@ -605,6 +622,7 @@ export async function prepareEntryWrite(
     });
 
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
+      ...(loan?.before ?? []),
       ...(cash?.before ?? []),
       ...tagPlan.insertStmts,
       db.insert(personalTransactions).values({
@@ -649,7 +667,10 @@ export async function prepareEntryWrite(
       ...(cash?.after ?? []),
     ];
 
-    return { items, entries: [entry] };
+    return {
+      items: (v) => [...items(v), ...(loan?.after ?? [])],
+      entries: [loan?.view ? { ...entry, loanAllocation: loan.view } : entry],
+    };
   }
 
   if (input.type !== 'transfer') {
@@ -815,7 +836,9 @@ export async function writeEntry(
   input: EntryInput,
   opts: EntryWriteOptions,
 ): Promise<EntryView[]> {
-  const { items, entries } = await prepareEntryWrite(db, userId, input, opts);
-  await commitReservationAwareWrite(db, userId, items);
-  return entries;
+  const requestId = 'requestId' in input ? input.requestId : undefined;
+  return commitEntryResult(db, userId, requestId, ['entry', 'create', input, opts.reservations], opts.now, async () => {
+    const { items, entries } = await prepareEntryWrite(db, userId, input, opts);
+    return { items, result: entries };
+  });
 }

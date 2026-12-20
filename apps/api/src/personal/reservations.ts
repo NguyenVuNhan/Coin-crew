@@ -21,6 +21,7 @@ import {
   adaptReservationMovement,
   replayReservations,
   type EntryReservationInput,
+  type EntryView,
   type Movement,
   type Reservation,
   type ReservationCommand,
@@ -132,7 +133,7 @@ export function parseEntryReservations(value: unknown, type: string): EntryReser
 
 export async function loadEntryReservationFunding(
   db: Db, userId: string, transactionId: string,
-): Promise<EntryReservationInput> {
+): Promise<EntryReservationInput & Pick<EntryView, 'reservationPayments'>> {
   const rows = await db.select({
     kind: personalReservationMovements.kind,
     amount: personalReservationMovements.amount,
@@ -148,9 +149,11 @@ export async function loadEntryReservationFunding(
   )).orderBy(asc(personalReservationMovements.sequence));
   const releases = new Map<string, ReservationFunding & { lots: ReservationLotSelection[] }>();
   const transfers = new Map<string, ReservationFunding & { lots: ReservationLotSelection[] }>();
+  const payments = new Map<string, ReservationFunding & { lots: ReservationLotSelection[] }>();
   for (const row of rows) {
-    if (!row.reservationId || !row.origin || (row.kind !== 'release' && row.kind !== 'move')) continue;
-    const target = row.kind === 'release' ? releases : transfers;
+    if (!row.reservationId || !row.origin) continue;
+    const target = row.kind === 'release' ? releases : row.kind === 'move' ? transfers : row.kind === 'payment' ? payments : null;
+    if (!target) continue;
     const funding = target.get(row.reservationId) ?? { reservationId: row.reservationId, amount: 0, lots: [] };
     funding.amount += row.amount;
     funding.lots.push({ lotId: row.origin, amount: row.amount });
@@ -159,6 +162,7 @@ export async function loadEntryReservationFunding(
   return {
     ...(releases.size && { reservationReleases: [...releases.values()] }),
     ...(transfers.size && { reservationTransfers: [...transfers.values()] }),
+    ...(payments.size && { reservationPayments: [...payments.values()] }),
   };
 }
 
@@ -450,6 +454,7 @@ interface EntryCashDebit {
   transactionId: string;
   date: string;
   funding?: ReservationFunding[];
+  loanPayment?: ReservationFunding;
 }
 
 interface EntryReservationWrite {
@@ -543,16 +548,18 @@ async function planEntryReservations(
   if (input.expectedVersion !== undefined && ledger.version !== input.expectedVersion) throw conflict();
   const { debit, reverseTransactionIds = [], deleteTransactions = false } = input;
   const funding = debit?.funding ?? [];
+  const loanPayment = debit?.loanPayment;
+  const confirmedFunding = funding.length > 0 || loanPayment !== undefined;
   const fromWallet = debit ? ledger.wallets.get(debit.walletId) : undefined;
   const toWallet = debit?.toWalletId ? ledger.wallets.get(debit.toWalletId) : undefined;
-  if (funding.length && (fromWallet?.currency !== 'VND' || (toWallet && toWallet.currency !== 'VND'))) {
+  if ((funding.length || loanPayment) && (fromWallet?.currency !== 'VND' || (toWallet && toWallet.currency !== 'VND'))) {
     throw new ApiError('VALIDATION', 422, 'Reservation funding requires VND wallets');
   }
   plan.reverse(new Set(reverseTransactionIds), deleteTransactions);
 
   if (debit && fromWallet?.currency === 'VND') {
     const { date, transactionId } = debit;
-    const confirmed = funding.reduce((sum, part) => sum + part.amount, 0);
+    const confirmed = funding.reduce((sum, part) => sum + part.amount, loanPayment?.amount ?? 0);
     if (confirmed > debit.amount) throw new ApiError('VALIDATION', 422, 'Reservation funding exceeds entry amount');
     const released = plan.cash(fromWallet.id, null);
     const free = plan.select(released, date, debit.amount - confirmed);
@@ -575,6 +582,13 @@ async function planEntryReservations(
         plan.move('spend', released, null, date, selected, transactionId);
       }
     }
+    if (loanPayment) {
+      await requireReservationPurpose(db, userId, loanPayment.reservationId);
+      const source = plan.cash(fromWallet.id, loanPayment.reservationId);
+      const { selected, remaining } = plan.select(source, date, loanPayment.amount, loanPayment.lots);
+      if (remaining) throw conflict('Insufficient selected reservation funds.');
+      plan.move('payment', source, null, date, selected, transactionId);
+    }
   }
 
   const state = plan.state();
@@ -583,7 +597,7 @@ async function planEntryReservations(
     if (wallet?.currency !== 'VND') continue;
     const totals = reservationTotalsForWallet(wallet, state);
     const shortfall = -(totals.availableMinor + delta);
-    if (shortfall > 0 && (totals.reservedMinor > 0 || (walletId === debit?.walletId && funding.length > 0))) {
+    if (shortfall > 0 && (totals.reservedMinor > 0 || (walletId === debit?.walletId && confirmedFunding))) {
       const byPurpose = new Map<string, number>();
       for (const { location, amount } of state.lots) {
         if (location.walletId !== walletId || location.depositId || location.detachedDepositHoldingId || location.purposeId === null) continue;

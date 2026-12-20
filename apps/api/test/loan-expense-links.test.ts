@@ -1,0 +1,241 @@
+import { env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import type { EntriesResponse, EventSavedResponse, ManualLoanResponse } from '@cc/core';
+import { call, json, memberSid } from './helpers';
+import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+
+const base = '/api/me/personal';
+const date = '2026-12-20';
+const M = 1_000_000;
+const due = { type: 'annual', date: '2027-01-20', principal: 20 * M, interest: 5 * M };
+
+async function setup(owner: string) {
+  const sid = await memberSid(owner);
+  await switchOn(owner);
+  await seedLegacyStarters(owner);
+  const wallet = async (name: string, startAmount: number) => (
+    await json<{ wallet: { id: string } }>(await addWallet(sid, { name, startAmount, startDate: date }))
+  ).wallet.id;
+  const walletId = await wallet('Cash', 60 * M);
+  const write = (path: string, body: unknown, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' = 'POST') =>
+    postJson(`${base}/${path}`, sid, body, method);
+  const read = (path: string) => call(`${base}/${path}`, { headers: { Cookie: `sid=${sid}` } });
+  const loan = async (name: string, rows = [due]) => {
+    const response = await write('loans/manual', {
+      requestId: name, name, openingDate: '2026-12-01', openingPrincipal: 100 * M, monthlyTarget: 0, rows,
+    });
+    expect(response.status).toBe(201);
+    return json<ManualLoanResponse>(response);
+  };
+  const expense = { type: 'expense', walletId, categoryId: `${owner}:food`, amount: 25 * M, date };
+  const reserve = async () => {
+    const response = await write('reservations', { name: 'Other purpose', requestId: 'purpose' });
+    expect(response.status).toBe(201);
+    const { reservation } = await json<{ reservation: { id: string } }>(response);
+    expect((await write(`reservations/${reservation.id}/movements`, {
+      kind: 'reserve', requestId: 'reserve', amount: 40 * M, walletId, date,
+    })).status).toBe(200);
+    return reservation.id;
+  };
+  return { wallet, walletId, write, read, loan, expense, reserve };
+}
+
+function allocation({ loan, schedule }: ManualLoanResponse, revision = 0) {
+  return { loanId: loan.id, dueId: schedule.rows[0]!.id, principal: 20 * M, interest: 5 * M, fee: 0, revision };
+}
+
+describe('loan expense links', () => {
+  it('links, reassigns, unlinks and deletes an expense funded elsewhere', async () => {
+    const { write, read, loan, expense, reserve } = await setup('expense-link');
+    const first = await loan('First');
+    const second = await loan('Second');
+    const purpose = await reserve();
+    const { event } = await json<EventSavedResponse>(await write('events', {
+      name: 'Trip', start: date, end: date, today: date, groupIds: [],
+    }));
+    const command = { ...expense, tags: [event.tagName!], reservationReleases: [{ reservationId: purpose, amount: 5 * M }] };
+    const created = await write('transactions', command);
+    expect(created.status).toBe(201);
+    const { entries: [entry] } = await json<EntriesResponse>(created);
+    const path = `transactions/${entry!.id}`;
+    expect((await write(path, { ...expense, requestId: 'link', loanAllocation: allocation(first) }, 'PATCH')).status).toBe(200);
+    expect((await write(path, { ...expense, requestId: 'reassign', loanAllocation: allocation(second), previousLoanRevision: 1 }, 'PATCH')).status).toBe(200);
+    expect(await json(await read(path))).toMatchObject({
+      entry: { tags: [event.tagName], loanAllocation: { loanId: second.loan.id, revision: 1 }, reservationReleases: command.reservationReleases },
+    });
+    expect(await json(await read(`loans/${first.loan.id}/obligations`))).toMatchObject({ revision: 2, rows: [{ paidPrincipal: 0 }] });
+    expect((await write(path, { ...expense, requestId: 'unlink', loanAllocation: null, previousLoanRevision: 1 }, 'PATCH')).status).toBe(200);
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M, reservedMinor: 35 * M }] });
+    expect((await write(path, { requestId: 'delete' }, 'DELETE')).status).toBe(200);
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M, reservedMinor: 40 * M }] });
+  });
+
+  it('replays concurrent funded expense and transfer commands and rejects changed commands', async () => {
+    const { wallet, walletId, write, read, expense, reserve } = await setup('funded-entry-retry');
+    const purpose = await reserve();
+    const toWalletId = await wallet('Destination', 0);
+    const commands = [
+      { ...expense, requestId: 'expense', reservationReleases: [{ reservationId: purpose, amount: 5 * M }] },
+      { type: 'transfer', fromWalletId: walletId, toWalletId, date, amountSent: 5 * M, requestId: 'transfer',
+        reservationTransfers: [{ reservationId: purpose, amount: 5 * M }] },
+    ];
+    for (const command of commands) {
+      const [first, again] = await Promise.all([write('transactions', command), write('transactions', command)]);
+      expect([first.status, again.status]).toEqual([201, 201]);
+      const saved = await json<EntriesResponse>(first);
+      expect(saved).toEqual(await json(again));
+      expect((await write('transactions', { ...command, note: 'different' })).status).toBe(409);
+      const path = `transactions/${saved.entries[0]!.id}`;
+      const edit = { ...command, note: 'updated', requestId: `edit-${command.requestId}` };
+      const edited = await write(path, edit, 'PATCH');
+      expect(edited.status).toBe(200);
+      expect(await json(await write(path, edit, 'PATCH'))).toEqual(await json(edited));
+      expect((await write(path, { ...edit, note: 'changed again' }, 'PATCH')).status).toBe(409);
+      const deleted = await write(path, {}, 'DELETE');
+      expect(deleted.status).toBe(200);
+      const restore = { ...await json<EntriesResponse>(deleted), requestId: `restore-${command.requestId}` };
+      const restored = await write('transactions/restore', restore);
+      expect(restored.status).toBe(200);
+      expect(await json(await write('transactions/restore', restore))).toEqual(await json(restored));
+      expect((await write('transactions/restore', {
+        ...restore, entries: restore.entries.map((row) => ({ ...row, note: 'different restore' })),
+      })).status).toBe(409);
+    }
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: expect.arrayContaining([
+      expect.objectContaining({ id: walletId, balance: 30 * M, reservedMinor: 30 * M }),
+      expect.objectContaining({ id: toWalletId, balance: 5 * M, reservedMinor: 5 * M }),
+    ]) });
+  });
+
+  it('pays monthly interest from free cash and keeps the loan principal and reservation intact', async () => {
+    const { walletId, write, read, loan, expense } = await setup('monthly-interest-expense');
+    const state = await loan('House', [{ type: 'monthly', date, principal: 0, interest: 5 * M }]);
+    expect((await write(`reservations/${state.loan.reservationId}/movements`, {
+      kind: 'reserve', requestId: 'reserve', amount: 40 * M, walletId, date,
+    })).status).toBe(200);
+    const command = {
+      ...expense, amount: 3 * M, requestId: 'monthly',
+      loanAllocation: { ...allocation(state), principal: 0, interest: 3 * M },
+    };
+    expect((await write('transactions', { ...command, loanAllocation: { ...command.loanAllocation, reservedAmount: M } })).status).toBe(422);
+    expect((await write('transactions', command)).status).toBe(201);
+    expect(await json(await read(`loans/${state.loan.id}/history`))).toMatchObject({ revision: 1, principal: 100 * M });
+    expect(await json(await read(`loans/${state.loan.id}/obligations`))).toMatchObject({ rows: [{ paidInterest: 3 * M }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 57 * M, reservedMinor: 40 * M }] });
+  });
+
+  it('marks an existing expense as changed in sync when the loan endpoint links and unlinks it', async () => {
+    const { write, read, loan, expense } = await setup('loan-expense-sync');
+    const state = await loan('House');
+    const created = await write('transactions', expense);
+    expect(created.status).toBe(201);
+    const { entries: [entry] } = await json<EntriesResponse>(created);
+    const transactionId = entry!.id;
+    const version = () => env.DB.prepare('SELECT sync_version FROM personal_transactions WHERE id = ?')
+      .bind(transactionId).first<number>('sync_version');
+    const originalVersion = (await version())!;
+    const payments = `loans/${state.loan.id}/payments`;
+    const linked = await write(payments, {
+      requestId: 'link', revision: 0, date, source: 'wallet', transactionId,
+      obligationId: state.schedule.rows[0]!.id, principal: 20 * M, interest: 5 * M,
+    });
+    expect(linked.status).toBe(201);
+    const linkedVersion = (await version())!;
+    expect(linkedVersion).toBeGreaterThan(originalVersion);
+    const { payment } = await json<{ payment: { id: string } }>(linked);
+    expect((await write(`${payments}/${payment.id}`, { requestId: 'unlink', revision: 1 }, 'DELETE')).status).toBe(200);
+    expect(await version()).toBeGreaterThan(linkedVersion);
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M }] });
+  });
+
+  it('serializes a new expense against a schedule edit using the same loan revision', async () => {
+    const { write, read, loan, expense } = await setup('linked-payment-race');
+    const state = await loan('House');
+    const path = `loans/${state.loan.id}/obligations`;
+    const command = { ...expense, amount: 10 * M, requestId: 'pay', loanAllocation: {
+      ...allocation(state), principal: 8 * M, interest: 2 * M,
+    } };
+    const [paid, edited] = await Promise.all([
+      write('transactions', command),
+      write(path, { requestId: 'schedule', revision: 0, rows: [{ ...due, principal: 6 * M }] }, 'PUT'),
+    ]);
+    expect([paid.status, edited.status]).toEqual(paid.status === 201 ? [201, 409] : [409, 200]);
+    expect(await json(await read(path))).toMatchObject({ revision: 1, rows: [{
+      paidPrincipal: paid.status === 201 ? 8 * M : 0, paidInterest: paid.status === 201 ? 2 * M : 0,
+    }] });
+    if (paid.status === 201) {
+      expect(await json(await write('transactions', command))).toEqual(await json(paid));
+    } else {
+      const stale = { ...command, loanAllocation: { ...command.loanAllocation, revision: 1 } };
+      expect((await write('transactions', stale)).status).toBe(422);
+    }
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{
+      balance: paid.status === 201 ? 50 * M : 60 * M,
+    }] });
+  });
+
+  it('rolls back a failed reserved payment and restores the matching reservation on linked deletion', async () => {
+    const { walletId, write, read, loan, expense } = await setup('loan-reserved-payment');
+    const state = await loan('House');
+    const historyPath = `loans/${state.loan.id}/history`;
+    const reservationId = state.loan.reservationId!;
+    expect((await write(`reservations/${reservationId}/movements`, {
+      kind: 'reserve', requestId: 'reserve', amount: 13 * M, walletId, date,
+    })).status).toBe(200);
+    const command = {
+      ...expense, requestId: 'pay', loanAllocation: { ...allocation(state), reservedAmount: 14 * M },
+    };
+    expect((await write('transactions', command)).status).toBe(409);
+    expect(await json(await read(historyPath))).toMatchObject({ revision: 0, principal: 100 * M, payments: [] });
+    const accepted = { ...command, loanAllocation: { ...command.loanAllocation, reservedAmount: 13 * M } };
+    const responses = await Promise.all([write('transactions', accepted), write('transactions', accepted)]);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const saved = await json<EntriesResponse>(responses[0]!);
+    expect(await json(responses[1]!)).toEqual(saved);
+    expect(await json(await read(historyPath))).toMatchObject({ revision: 1, principal: 80 * M });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M, reservedMinor: 0 }] });
+    expect(await json(await read(`transactions/${saved.entries[0]!.id}`))).toMatchObject({
+      entry: { reservationPayments: [{ reservationId, amount: 13 * M }] },
+    });
+    const movement = await env.DB.prepare("SELECT amount FROM personal_reservation_movements WHERE transaction_id = ? AND kind = 'payment'")
+      .bind(saved.entries[0]!.id).first<number>('amount');
+    expect(movement).toBe(13 * M);
+    const path = `transactions/${saved.entries[0]!.id}`;
+    const deletion = { requestId: 'delete', previousLoanRevision: 1 };
+    const deleted = await write(path, deletion, 'DELETE');
+    expect(deleted.status).toBe(200);
+    expect(await json(await write(path, deletion, 'DELETE'))).toEqual(await json(deleted));
+    expect(await json(await read(historyPath))).toMatchObject({ revision: 2, principal: 100 * M, payments: [] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M, reservedMinor: 13 * M }] });
+  });
+
+  it.each([false, true])('protects the draw from ordinary entry edits and deletion (migrated: %s)', async (migrated) => {
+    const owner = migrated ? 'protected-migrated-draw' : 'protected-manual-draw';
+    const { walletId, write, read, loan, expense } = await setup(owner);
+    const state = await loan('House');
+    const loanPath = `loans/${state.loan.id}`;
+    const drawn = await write(`${loanPath}/disbursements`, {
+      requestId: 'draw', revision: 0, date, walletId, amount: 10 * M,
+    });
+    expect(drawn.status).toBe(201);
+    const { disbursement, entry } = await json<{ disbursement: { id: string }; entry: { id: string } }>(drawn);
+    if (migrated) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE personal_loan_settings SET cutover_date = ?, cutover_version = 1 WHERE loan_id = ?").bind(date, state.loan.id),
+        env.DB.prepare("UPDATE personal_loan_principal_anchors SET kind = 'cutover', date = ?, principal = ? WHERE loan_id = ?")
+          .bind(date, 110 * M, state.loan.id),
+      ]);
+    }
+    const tx = `transactions/${entry.id}`;
+    expect((await write(tx, { ...expense, type: 'income', categoryId: `${owner}:borrow` }, 'PATCH')).status).toBe(409);
+    expect((await write(tx, {}, 'DELETE')).status).toBe(409);
+    expect(await json(await read(`${loanPath}/history`))).toMatchObject({ revision: 1, principal: 110 * M });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 70 * M }] });
+    const reversal = await write(`${loanPath}/disbursements/${disbursement.id}`, {
+      requestId: 'reverse', revision: 1, ...(migrated ? { baselinePrincipal: 100 * M } : {}),
+    }, 'DELETE');
+    expect(reversal.status).toBe(200);
+    expect(await json(await read(`${loanPath}/history`))).toMatchObject({ revision: 2, principal: 100 * M });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
+  });
+});

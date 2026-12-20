@@ -1006,6 +1006,8 @@ export interface EntryView {
   createdAt: string;
   fx?: EntryFx;
   loanAllocation?: import('./loanExpense').LoanExpenseAllocationView;
+  /** Cash originally paid directly from a reservation. It survives unlinking and reassignment. */
+  reservationPayments?: import('./reservationCommands').ReservationFunding[];
 }
 
 export interface EntriesResponse {

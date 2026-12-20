@@ -21,11 +21,16 @@ import {
   walletBalanceDeltaStmts,
 } from './balanceCache';
 import { assertNoOversell, loadWalletTrades, walletNeedsReplay } from './entryWrite';
+import { assertNotManualDraw, loadLegacyLoanExpense, loadLinkedLoanExpense, prepareLoanExpenseChange } from './loanExpense';
+import { prepareLoanExpenseSnapshot } from './loanHistory';
 import { prepareEntryReservationWrite } from './reservations';
 
 export interface DeleteTransactionOptions {
   now?: string;
   skipOversellCheck?: boolean;
+  loanExpense?: { requestId?: string; previousLoanRevision?: number; previousBaselinePrincipal?: number };
+  /** The loan reversal batch already owns the linked loan rows and their revision. */
+  loanHistoryReversal?: boolean;
 }
 
 export interface DeletedTransactionRow {
@@ -138,6 +143,26 @@ export async function prepareTransactionDelete(
   }
 
   const now = opts?.now ?? nowIso();
+  const target = rows.find((row) => row.id === id)!;
+  let loanStmts: BatchItem<'sqlite'>[] = [];
+  if (opts?.loanHistoryReversal) {
+    loanStmts = [prepareLoanExpenseSnapshot(db, userId, target.expectedVersion)];
+  } else if (target.type === 'expense' || target.type === 'income') {
+    await assertNotManualDraw(db, userId, id);
+    const [existing, legacy] = target.type === 'expense' ? await Promise.all([
+      loadLinkedLoanExpense(db, userId, id), loadLegacyLoanExpense(db, userId, id),
+    ]) : [];
+    if (existing || legacy?.manualLoanId) {
+      if (!opts?.loanExpense) throw new ApiError('CONFLICT', 409, 'Delete this payment through the transaction or loan history');
+      const loan = await prepareLoanExpenseChange(db, userId, now, {
+        ...opts.loanExpense, transactionId: id, allocation: null,
+        expectedVersion: target.expectedVersion, existing, legacy,
+      });
+      loanStmts = [...loan.before, ...loan.after];
+    } else {
+      loanStmts = [prepareLoanExpenseSnapshot(db, userId, target.expectedVersion)];
+    }
+  }
   const deleteTouchesNonVndTransfer =
     sortedRows.some((r) => r.type === 'transfer_out' || r.type === 'transfer_in') &&
     sortedRows.some((r) => r.currency !== 'VND');
@@ -151,6 +176,7 @@ export async function prepareTransactionDelete(
   }) : null;
 
   const stmts: BatchItem<'sqlite'>[] = [
+    ...loanStmts,
     ...(cash ? [...cash.before, ...cash.after, recordDeletions(db, userId, inArray(personalTransactions.id, txIds))]
       : [recordDeletionsWithoutReservations(db, userId, txIds, now)]),
     db

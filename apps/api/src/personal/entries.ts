@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -27,13 +27,21 @@ import {
   type CalcEntry,
   type CurrencyCode,
   type EntryFx,
+  type EntryInput,
+  type EntryReservationInput,
   type EntryView,
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
-import { prepareTransactionDelete } from './entryDelete';
+import { prepareTransactionDelete, type DeleteTransactionOptions } from './entryDelete';
 import { assertEntryFx, fxInsertStmt, loadEntryFxMap, parseEntryFx } from './entryFx';
-import { parseEntryInput, parseNote, parseTags } from './entryInput';
+import { parseEntryInput, parseEntryRequestId, parseNote, parseTags } from './entryInput';
+import { commitEntryResult } from './entryReceipt';
+import {
+  assertNotManualDraw, loadLegacyLoanExpense, loadLinkedLoanExpense,
+  loanExpenseView, prepareLoanExpenseChange, readLoanExpense,
+} from './loanExpense';
+import { loanAmount, prepareLoanExpenseSnapshot } from './loanHistory';
 import {
   assetCountDeltaStmts,
   markAllNonVndOrInvestmentReplayStmt,
@@ -45,9 +53,9 @@ import {
   buildEntryView,
   loadWalletsMap,
   loadWalletTrades,
+  planTags,
   requireAsset,
   requireCategory,
-  resolveTags,
   resolveTransferAmounts,
   walletNeedsReplay,
   writeEntry,
@@ -57,7 +65,7 @@ import { maybeSuggestRule } from './planned';
 import { maybeQueueAllocSuggestion } from './allocationRun';
 import { assertNotLinkedDepositTx } from './termDeposits';
 import {
-  commitReservationAwareWrite, loadEntryReservationFunding, parseEntryReservations, prepareEntryReservationWrite, reservationWriteVersion,
+  loadEntryReservationFunding, parseEntryReservations, prepareEntryReservationWrite, reservationWriteVersion,
 } from './reservations';
 
 async function loadWalletFlagsMap(
@@ -263,7 +271,7 @@ export function entryRoutes(): Hono<AppBindings> {
       throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
     }
 
-    const [wallet, tagRows, fxByTx, funding] = await Promise.all([
+    const [wallet, tagRows, fxByTx, funding, loanAllocation] = await Promise.all([
       db
         .select({
           id: personalWallets.id,
@@ -282,6 +290,7 @@ export function entryRoutes(): Hono<AppBindings> {
         .all(),
       loadEntryFxMap(db, [row.id]),
       loadEntryReservationFunding(db, user.id, row.fundingTransactionId),
+      row.type === 'expense' ? readLoanExpense(db, user.id, row.id) : undefined,
     ]);
 
     if (!wallet) {
@@ -319,13 +328,13 @@ export function entryRoutes(): Hono<AppBindings> {
       createdAt: row.createdAt,
     };
 
-    return c.json({ entry: { ...entry, ...funding } }, 200);
+    return c.json({ entry: { ...entry, ...funding, ...(loanAllocation ? { loanAllocation } : {}) } }, 200);
   });
 
   app.post('/me/personal/transactions', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const rawBody = await parseJson(c);
-    const input = parseEntryInput(rawBody);
+    const input = parseEntryInput(rawBody, true);
     const db = getDb(c.env);
     const now = nowIso();
     const entries = await writeEntry(db, user.id, input, {
@@ -358,11 +367,23 @@ export function entryRoutes(): Hono<AppBindings> {
     const id = c.req.param('id');
     const rawBody = await parseJson(c);
     const db = getDb(c.env);
-    const expectedVersion = await reservationWriteVersion(db, user.id);
-    await assertNotLinkedDepositTx(db, user.id, id);
-    const input = parseEntryInput(rawBody);
+    const input = parseEntryInput(rawBody, true);
     const reservations = parseEntryReservations(rawBody, input.type);
     const now = nowIso();
+    const requestId = 'requestId' in input ? input.requestId : undefined;
+    const result = await commitEntryResult(db, user.id, requestId, ['entry', 'edit', id, input, reservations], now,
+      () => prepareEdit(db, user, id, input, reservations, now, requestId),
+    );
+    return c.json(result, 200);
+  });
+
+  async function prepareEdit(
+    db: Db, user: { id: string }, id: string,
+    input: EntryInput, reservations: EntryReservationInput, now: string, requestId?: string,
+  ) {
+    const expectedVersion = await reservationWriteVersion(db, user.id);
+    await assertNotLinkedDepositTx(db, user.id, id);
+    await assertNotManualDraw(db, user.id, id);
 
     const target = await db
       .select({
@@ -471,7 +492,7 @@ export function entryRoutes(): Hono<AppBindings> {
         assertNoOversell(newWallet, [...newTrades, updatedEntry]);
       }
 
-      const resolvedTags = await resolveTags(db, user.id, input.tags ?? [], now);
+      const { tags: resolvedTags, insertStmts: tagStmts } = await planTags(db, user.id, input.tags ?? [], now);
 
       const cash = await prepareEntryReservationWrite(db, user.id, now, {
         expectedVersion,
@@ -482,8 +503,9 @@ export function entryRoutes(): Hono<AppBindings> {
         reverseTransactionIds: [target.id],
         debit: input.type === 'buy' ? { walletId: newWallet.id, amount: input.amount, transactionId: target.id, date: input.date } : undefined,
       });
-      await commitReservationAwareWrite(db, user.id, (v) => [
+      const items = (v: SQL): BatchItem<'sqlite'>[] => [
         ...cash.before,
+        ...tagStmts,
         db
           .update(personalTransactions)
           .set({
@@ -535,7 +557,7 @@ export function entryRoutes(): Hono<AppBindings> {
         ]),
         ...r14Stmts,
         ...cash.after,
-      ]);
+      ];
 
       const entry = buildEntryView({
         id: target.id,
@@ -555,7 +577,7 @@ export function entryRoutes(): Hono<AppBindings> {
         createdAt: target.createdAt,
       });
 
-      return c.json({ entries: [entry] }, 200);
+      return { items, result: { entries: [entry] } };
     }
 
     if (input.type === 'expense' || input.type === 'income') {
@@ -581,7 +603,14 @@ export function entryRoutes(): Hono<AppBindings> {
       const allowHidden = target.categoryId === input.categoryId;
       await requireCategory(db, user.id, input.categoryId, input.type, allowHidden);
 
-      const resolvedTags = await resolveTags(db, user.id, input.tags ?? [], now);
+      const existingTags = input.tags === undefined ? await db.select({ id: personalTags.id, name: personalTags.name })
+        .from(personalTransactionTags)
+        .innerJoin(personalTags, eq(personalTags.id, personalTransactionTags.tagId))
+        .where(eq(personalTransactionTags.transactionId, target.id))
+        .orderBy(sql`${personalTransactionTags}.rowid asc`) : undefined;
+      const { tags: resolvedTags, insertStmts: tagStmts } = existingTags
+        ? { tags: existingTags, insertStmts: [] }
+        : await planTags(db, user.id, input.tags ?? [], now);
       const oldFlagsMap =
         target.walletId !== wallet.id
           ? await loadWalletFlagsMap(db, user.id, [target.walletId])
@@ -590,22 +619,46 @@ export function entryRoutes(): Hono<AppBindings> {
         ? walletNeedsReplay(oldFlagsMap.get(target.walletId)!)
         : walletNeedsReplay(wallet);
 
+      const debitUnchanged = target.walletId === wallet.id && target.type === input.type &&
+        target.amount === input.amount && target.date === input.date;
+      const [existing, legacy] = target.type === 'expense' ? await Promise.all([
+        loadLinkedLoanExpense(db, user.id, id), loadLegacyLoanExpense(db, user.id, id),
+      ]) : [];
+      if ((existing || legacy?.manualLoanId) && input.loanAllocation === undefined && (!debitUnchanged || fx)) {
+        throw new ApiError('VALIDATION', 422, 'Include a loan allocation when changing a linked expense');
+      }
+      if (input.loanAllocation && target.type !== 'expense') {
+        throw new ApiError('VALIDATION', 422, 'Only existing expenses can be linked to a loan');
+      }
+      const loan = input.loanAllocation !== undefined ? await prepareLoanExpenseChange(db, user.id, now, {
+        transactionId: target.id,
+        expense: { type: input.type, currency: wallet.currency, amount: input.amount, date: input.date, hasFx: Boolean(fx) },
+        allocation: input.loanAllocation,
+        expectedVersion, requestId, existing, legacy,
+        previousLoanRevision: input.previousLoanRevision,
+        previousBaselinePrincipal: input.previousBaselinePrincipal,
+      }) : undefined;
       const keepFunding = reservations.reservationReleases === undefined &&
-        target.walletId === wallet.id && target.type === input.type && target.amount === input.amount && target.date === input.date;
-      const cash = await prepareEntryReservationWrite(db, user.id, now, {
+        input.loanAllocation?.reservedAmount === undefined && debitUnchanged;
+      const cash = keepFunding ? {
+        before: loan ? [] : [prepareLoanExpenseSnapshot(db, user.id, expectedVersion)], after: [],
+      } : await prepareEntryReservationWrite(db, user.id, now, {
         expectedVersion,
         deltas: [
           { walletId: target.walletId, netDelta: -signedPersonalAmount(target.type as PersonalEntryType, target.amount) },
           { walletId: wallet.id, netDelta: signedPersonalAmount(input.type, input.amount) },
         ],
-        reverseTransactionIds: keepFunding ? [] : [target.id],
-        debit: input.type === 'expense' && !keepFunding ? {
+        reverseTransactionIds: [target.id],
+        debit: input.type === 'expense' ? {
           walletId: wallet.id, amount: input.amount, transactionId: target.id, date: input.date,
           funding: reservations.reservationReleases,
+          loanPayment: loan?.funding,
         } : undefined,
       });
-      await commitReservationAwareWrite(db, user.id, (v) => [
+      const items = (v: SQL): BatchItem<'sqlite'>[] => [
+        ...(loan?.before ?? []),
         ...cash.before,
+        ...tagStmts,
         db
           .update(personalTransactions)
           .set({
@@ -625,15 +678,12 @@ export function entryRoutes(): Hono<AppBindings> {
           .delete(personalTransactionFx)
           .where(eq(personalTransactionFx.transactionId, target.id)),
         ...(fx ? [fxInsertStmt(db, user.id, target.id, fx, target.createdAt)] : []),
-        db
-          .delete(personalTransactionTags)
-          .where(eq(personalTransactionTags.transactionId, target.id)),
-        ...resolvedTags.map((t) =>
-          db.insert(personalTransactionTags).values({
-            transactionId: target.id,
-            tagId: t.id,
-          }),
-        ),
+        ...(existingTags ? [] : [
+          db.delete(personalTransactionTags).where(eq(personalTransactionTags.transactionId, target.id)),
+          ...resolvedTags.map((tag) => db.insert(personalTransactionTags).values({
+            transactionId: target.id, tagId: tag.id,
+          })),
+        ]),
         ...walletBalanceDeltaStmts(
           db,
           user.id,
@@ -655,7 +705,8 @@ export function entryRoutes(): Hono<AppBindings> {
         ),
         ...r14Stmts,
         ...cash.after,
-      ]);
+        ...(loan?.after ?? []),
+      ];
 
       const entry = buildEntryView({
         id: target.id,
@@ -674,7 +725,8 @@ export function entryRoutes(): Hono<AppBindings> {
         ...(fx ? { fx } : {}),
       });
 
-      return c.json({ entries: [entry] }, 200);
+      const loanAllocation = loan ? loan.view : existing && loanExpenseView(existing.row, existing.revision);
+      return { items, result: { entries: [loanAllocation ? { ...entry, loanAllocation } : entry] } };
     }
     if (input.type !== 'transfer') {
       throw new ApiError('NOT_IMPLEMENTED', 501, 'Not implemented');
@@ -718,7 +770,7 @@ export function entryRoutes(): Hono<AppBindings> {
       toWallet.currency,
     );
 
-    const resolvedTags = await resolveTags(db, user.id, input.tags ?? [], now);
+    const { tags: resolvedTags, insertStmts: tagStmts } = await planTags(db, user.id, input.tags ?? [], now);
     const excludeInt = input.excludeFromReports ? 1 : 0;
     const oldTransferWalletIds = [outRow.walletId, inRow.walletId].filter(
       (wid) => wid !== fromWallet.id && wid !== toWallet.id,
@@ -755,8 +807,9 @@ export function entryRoutes(): Hono<AppBindings> {
         date: input.date, funding: reservations.reservationTransfers,
       },
     });
-    await commitReservationAwareWrite(db, user.id, (v) => [
+    const items = (v: SQL): BatchItem<'sqlite'>[] => [
       ...cash.before,
+      ...tagStmts,
       db
         .update(personalTransactions)
         .set({
@@ -832,7 +885,7 @@ export function entryRoutes(): Hono<AppBindings> {
       ...(touchesNonVnd ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)] : []),
       ...r14Stmts,
       ...cash.after,
-    ]);
+    ];
 
     const tagNames = resolvedTags.map((t) => t.name);
     const outEntry = buildEntryView({
@@ -866,19 +919,42 @@ export function entryRoutes(): Hono<AppBindings> {
       createdAt: inRow.createdAt,
     });
 
-    return c.json({ entries: [outEntry, inEntry] }, 200);
-  });
+    return { items, result: { entries: [outEntry, inEntry] } };
+  }
 
   app.delete('/me/personal/transactions/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const id = c.req.param('id');
     const db = getDb(c.env);
+    const raw = await c.req.text();
+    let command: Record<string, unknown> = {};
+    if (raw) {
+      command = await parseJson(c);
+      if (!command || typeof command !== 'object' || Array.isArray(command)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid request');
+      }
+    }
+    const requestId = parseEntryRequestId(command.requestId);
+    const previousLoanRevision = command.previousLoanRevision === undefined ? undefined : loanAmount(command.previousLoanRevision);
+    const previousBaselinePrincipal = command.previousBaselinePrincipal === undefined ? undefined : loanAmount(command.previousBaselinePrincipal);
+    const now = nowIso();
+    const result = await commitEntryResult(db, user.id, requestId, ['entry', 'delete', id, previousLoanRevision, previousBaselinePrincipal], now,
+      () => prepareDelete(db, user, id, now, { requestId, previousLoanRevision, previousBaselinePrincipal }),
+    );
+    return c.json(result, 200);
+  });
+
+  async function prepareDelete(
+    db: Db, user: { id: string }, id: string,
+    now: string, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
+  ) {
     await assertNotLinkedDepositTx(db, user.id, id);
 
     const { stmts, deletedIds: txIds, rows: sortedRows } = await prepareTransactionDelete(
       db,
       user.id,
       id,
+      { now, loanExpense },
     );
 
     const tagRows = await db
@@ -903,8 +979,6 @@ export function entryRoutes(): Hono<AppBindings> {
       loadEntryFxMap(db, txIds),
       loadEntryReservationFunding(db, user.id, sortedRows[0]!.id),
     ]);
-
-    await commitReservationAwareWrite(db, user.id, () => stmts);
 
     const entries: EntryView[] = sortedRows.map((r) => {
       const other =
@@ -939,8 +1013,8 @@ export function entryRoutes(): Hono<AppBindings> {
       return r.id === sortedRows[0]!.id ? { ...entry, ...funding } : entry;
     });
 
-    return c.json({ entries }, 200);
-  });
+    return { items: () => stmts, result: { entries } };
+  }
 
   app.post('/me/personal/transactions/restore', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
@@ -957,7 +1031,6 @@ export function entryRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid entries');
     }
 
-    const now = nowIso();
     const items = rawBody.entries.map((item) => parseRestoreItem(item));
 
     if (items.length === 1) {
@@ -992,6 +1065,25 @@ export function entryRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
+    const now = nowIso();
+    const requestId = parseEntryRequestId(rawBody.requestId);
+    const funding = parseEntryReservations(rawBody.entries[0], items.length === 2 ? 'transfer' : items[0]!.type);
+    try {
+      const result = await commitEntryResult(db, user.id, requestId, ['entry', 'restore', items, funding], now,
+        () => prepareRestore(db, user, items, funding, now),
+      );
+      return c.json(result, 200);
+    } catch (err) {
+      if (isDbError(err, 'UNIQUE constraint failed') || isDbError(err, 'UNIQUE')) {
+        throw new ApiError('ALREADY_HANDLED', 409, 'Transaction already exists.');
+      }
+      throw err;
+    }
+  });
+
+  async function prepareRestore(
+    db: Db, user: { id: string }, items: ParsedRestoreItem[], funding: EntryReservationInput, now: string,
+  ) {
     const itemIds = items.map((i) => i.id);
     const transferId = items.length === 2 ? items[0]!.transferId : null;
 
@@ -1086,7 +1178,7 @@ export function entryRoutes(): Hono<AppBindings> {
       }
     }
 
-    const resolvedAll = await resolveTags(db, user.id, allTagNames, now);
+    const { tags: resolvedAll, insertStmts: tagStmts } = await planTags(db, user.id, allTagNames, now);
     const resolvedByLower = new Map(resolvedAll.map((t) => [t.name.toLowerCase(), t]));
 
     const restoredIds = items.map((i) => i.id);
@@ -1094,7 +1186,6 @@ export function entryRoutes(): Hono<AppBindings> {
       items.length === 2 &&
       items.some((item) => wallets.get(item.walletId)!.currency !== 'VND');
     const first = items[0]!;
-    const funding = parseEntryReservations(rawBody.entries[0], items.length === 2 ? 'transfer' : first.type);
     const cash = await prepareEntryReservationWrite(db, user.id, now, {
       deltas: items.map((item) => ({
         walletId: item.walletId, netDelta: signedPersonalAmount(item.type, item.amount),
@@ -1106,72 +1197,66 @@ export function entryRoutes(): Hono<AppBindings> {
       } : undefined,
     });
 
-    try {
-      await commitReservationAwareWrite(db, user.id, (v) => [
-        ...cash.before,
-        clearDeletions(db, user.id, restoredIds),
-        ...items.flatMap((item) => [
-          db.insert(personalTransactions).values({
-            id: item.id,
-            userId: user.id,
+    const writeItems = (v: SQL): BatchItem<'sqlite'>[] => [
+      ...cash.before,
+      ...tagStmts,
+      clearDeletions(db, user.id, restoredIds),
+      ...items.flatMap((item) => [
+        db.insert(personalTransactions).values({
+          id: item.id,
+          userId: user.id,
+          walletId: item.walletId,
+          type: item.type,
+          amount: item.amount,
+          categoryId: item.categoryId,
+          assetId: item.assetId,
+          quantity: item.quantity,
+          transferId: item.transferId,
+          date: item.date,
+          time: item.time,
+          note: item.note,
+          excludeFromReports: item.excludeFromReports ? 1 : 0,
+          source: 'manual',
+          createdAt: item.createdAt,
+          updatedAt: now,
+          syncVersion: v,
+        }),
+        ...(item.fx ? [fxInsertStmt(db, user.id, item.id, item.fx, item.createdAt)] : []),
+        ...item.tags.map((rawTag) => {
+          const tag = resolvedByLower.get(rawTag.toLowerCase())!;
+          return db.insert(personalTransactionTags).values({
+            transactionId: item.id,
+            tagId: tag.id,
+          });
+        }),
+      ]),
+      ...walletBalanceDeltaStmts(
+        db,
+        user.id,
+        items.map((item) => {
+          const w = wallets.get(item.walletId)!;
+          return {
             walletId: item.walletId,
-            type: item.type,
-            amount: item.amount,
-            categoryId: item.categoryId,
-            assetId: item.assetId,
-            quantity: item.quantity,
-            transferId: item.transferId,
-            date: item.date,
-            time: item.time,
-            note: item.note,
-            excludeFromReports: item.excludeFromReports ? 1 : 0,
-            source: 'manual',
-            createdAt: item.createdAt,
-            updatedAt: now,
-            syncVersion: v,
-          }),
-          ...(item.fx ? [fxInsertStmt(db, user.id, item.id, item.fx, item.createdAt)] : []),
-          ...item.tags.map((rawTag) => {
-            const tag = resolvedByLower.get(rawTag.toLowerCase())!;
-            return db.insert(personalTransactionTags).values({
-              transactionId: item.id,
-              tagId: tag.id,
-            });
-          }),
-        ]),
-        ...walletBalanceDeltaStmts(
-          db,
-          user.id,
-          items.map((item) => {
-            const w = wallets.get(item.walletId)!;
-            return {
-              walletId: item.walletId,
-              netDelta: signedPersonalAmount(item.type, item.amount),
-              countDelta: 1,
-              needsReplay:
-                item.type === 'buy' || item.type === 'sell' || walletNeedsReplay(w),
-            };
-          }),
-          now,
-        ),
-        ...assetCountDeltaStmts(
-          db,
-          user.id,
-          items
-            .filter((item) => item.assetId)
-            .map((item) => ({ assetId: item.assetId!, delta: 1 })),
-        ),
-        ...(restoreTouchesNonVndTransfer
-          ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)]
-          : []),
-        ...cash.after,
-      ]);
-    } catch (err) {
-      if (isDbError(err, 'UNIQUE constraint failed') || isDbError(err, 'UNIQUE')) {
-        throw new ApiError('ALREADY_HANDLED', 409, 'Transaction already exists.');
-      }
-      throw err;
-    }
+            netDelta: signedPersonalAmount(item.type, item.amount),
+            countDelta: 1,
+            needsReplay:
+              item.type === 'buy' || item.type === 'sell' || walletNeedsReplay(w),
+          };
+        }),
+        now,
+      ),
+      ...assetCountDeltaStmts(
+        db,
+        user.id,
+        items
+          .filter((item) => item.assetId)
+          .map((item) => ({ assetId: item.assetId!, delta: 1 })),
+      ),
+      ...(restoreTouchesNonVndTransfer
+        ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)]
+        : []),
+      ...cash.after,
+    ];
 
     const entries: EntryView[] = items.map((item) => {
       const other = items.length === 2 ? items.find((o) => o.id !== item.id) ?? null : null;
@@ -1197,8 +1282,8 @@ export function entryRoutes(): Hono<AppBindings> {
       });
     });
 
-    return c.json({ entries }, 200);
-  });
+    return { items: writeItems, result: { entries } };
+  }
 
   return app;
 }
