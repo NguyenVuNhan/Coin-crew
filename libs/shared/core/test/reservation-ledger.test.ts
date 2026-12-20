@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { contributionForMonth, replayReservations } from '../src/reservations';
+import { adaptReservationMovement, contributionForMonth, replayReservations } from '../src/reservations';
 import type { ReservationMovement } from '../src/reservations';
+import type { Movement, ReservationHolding } from '../src/reservationTypes';
 
 const house = { walletId: 'one', purposeId: 'house' };
 const other = { walletId: 'one', purposeId: 'other' };
@@ -62,6 +63,21 @@ describe('reservation ledger', () => {
     expect(contributionForMonth(state, 'other', month)).toBe(5_000_000);
     expect(state.lots).toContainEqual({ id: 'fresh', originDate: day, kind: 'principal', location: free, amount: 5_000_000 });
     expect(state.lots).toContainEqual({ id: 'interest', originDate: day, kind: 'earnings', location: other, amount: 600_000 });
+  });
+
+  it.each([
+    { label: 'empty', lots: [] },
+    { label: 'partial', lots: [{ lotId: 'fresh', amount: 3_000_000 }] },
+  ])('uses all available released cash after a $label selection', ({ lots }) => {
+    const november = '2026-11-20';
+    const state = replayReservations([
+      { ...fresh, date: november },
+      { id: 'release', date: november, sequence: 2, kind: 'move', from: house, to: free, amount: 10_000_000 },
+      { id: 'reserve', date: day, sequence: 1, kind: 'reserve', to: other, amount: 10_000_000, lots },
+    ], day);
+
+    expect(contributionForMonth(state, 'other', month)).toBe(0);
+    expect(state.lots).toEqual([{ id: 'fresh', originDate: november, kind: 'principal', location: other, amount: 10_000_000 }]);
   });
 
   it('keeps prior-month credit in place through released-cash transfers and payments', () => {
@@ -165,5 +181,68 @@ describe('reservation ledger', () => {
   it('rejects invalid calendar dates', () => {
     expect(() => replayReservations([{ ...fresh, date: '2026-02-30' }], day)).toThrow(/date/i);
     expect(() => replayReservations([], '2026-2-01')).toThrow(/date/i);
+  });
+});
+
+describe('persisted reservation movements', () => {
+  const holding = (id: string, reservationId: string | null): ReservationHolding => ({
+    id, reservationId, userId: 'owner', walletId: 'one', kind: 'cash',
+    depositId: null, releasedAt: null, createdAt: day,
+  });
+  const holdings = new Map<string, ReservationHolding>([
+    ['house', holding('house', 'house')],
+    ['other', holding('other', 'other')],
+    ['free', holding('free', null)],
+    ['foreign', { ...holding('foreign', 'foreign'), userId: 'another-owner' }],
+    ['old-deposit', { ...holding('old-deposit', 'house'), kind: 'deposit', releasedAt: day }],
+  ]);
+  const movement = (
+    id: string,
+    sequence: number,
+    kind: Movement['kind'],
+    amount: number,
+    fields: Partial<Movement>,
+  ): Movement => ({
+    id, sequence, kind, amount, date: day, createdAt: day, userId: 'owner',
+    reservationId: null, fromHoldingId: null, toHoldingId: null,
+    originMovementId: null, reversesMovementId: null, transactionId: null, ...fields,
+  });
+
+  it('replays persisted fresh amounts, earnings, exact origin movements, spending and reversals', () => {
+    const rows = [
+      movement('fresh', 1, 'contribution', 10_000_000, { toHoldingId: 'house' }),
+      movement('earn', 2, 'earnings', 600_000, { toHoldingId: 'house' }),
+      movement('release', 3, 'release', 10_600_000, { fromHoldingId: 'house', toHoldingId: 'free' }),
+      movement('spend', 4, 'spend', 600_000, { fromHoldingId: 'free', originMovementId: 'earn' }),
+      movement('contribute', 5, 'contribution', 2_000_000, { toHoldingId: 'other' }),
+      movement('move', 6, 'move', 10_000_000, { fromHoldingId: 'free', toHoldingId: 'other', originMovementId: 'fresh' }),
+      movement('payment', 7, 'payment', 5_000_000, { fromHoldingId: 'other', originMovementId: 'fresh' }),
+      movement('undo', 8, 'reversal', 600_000, { reversesMovementId: 'spend' }),
+    ];
+
+    const state = replayReservations(rows.map(row => adaptReservationMovement(row, holdings)), day);
+    expect(contributionForMonth(state, 'other', month)).toBe(12_000_000);
+    expect(contributionForMonth(state, 'house', month)).toBe(0);
+    expect(state.lots.map(({ id, kind, amount, location }) => [id, kind, amount, location.purposeId])).toEqual([
+      ['fresh', 'principal', 5_000_000, 'other'],
+      ['earn', 'earnings', 600_000, null],
+      ['contribute', 'principal', 2_000_000, 'other'],
+    ]);
+  });
+
+  it('keeps archived deposit origins distinct from cash when the deposit reference is removed', () => {
+    const rows = [
+      movement('cash', 1, 'contribution', 10_000_000, { toHoldingId: 'house' }),
+      movement('deposit', 2, 'contribution', 5_000_000, { toHoldingId: 'old-deposit' }),
+      movement('maturity', 3, 'move', 5_000_000, { fromHoldingId: 'old-deposit', toHoldingId: 'house' }),
+    ];
+
+    const state = replayReservations(rows.map(row => adaptReservationMovement(row, holdings)), day);
+    expect(state.lots.map(({ id, amount }) => [id, amount])).toEqual([['cash', 10_000_000], ['deposit', 5_000_000]]);
+    expect(state.lots.every(lot => lot.location.detachedDepositHoldingId === undefined)).toBe(true);
+  });
+
+  it.each(['missing', 'foreign'])('rejects a %s holding reference', (toHoldingId) => {
+    expect(() => adaptReservationMovement(movement('fresh', 1, 'contribution', 1, { toHoldingId }), holdings)).toThrow(/holding/i);
   });
 });

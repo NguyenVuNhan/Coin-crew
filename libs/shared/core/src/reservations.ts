@@ -1,7 +1,11 @@
+import type { Movement, ReservationHolding } from './reservationTypes';
+
 export interface ReservationLocation {
   readonly walletId: string;
-  /** A missing deposit ID identifies liquid cash in the wallet. */
+  /** Liquid cash has neither deposit identifier. */
   readonly depositId?: string | null;
+  /** Keeps the history of a closed deposit distinct after its deposit row is removed. */
+  readonly detachedDepositHoldingId?: string;
   /** A null purpose identifies previously released funds. */
   readonly purposeId: string | null;
 }
@@ -41,6 +45,8 @@ export type ReservationMovement = MovementOrder & (
       readonly to: ReservedLocation;
       readonly from?: ReleasedLocation;
     })
+  // A stored contribution already has its fresh amount resolved at write time.
+  | { readonly kind: 'contribute'; readonly to: ReservedLocation; readonly amount: number }
   | { readonly kind: 'earn'; readonly to: ReservedLocation; readonly amount: number }
   | (SelectedAmount & {
       readonly kind: 'move';
@@ -78,7 +84,70 @@ interface MovementEffect {
 }
 
 function locationKey(location: ReservationLocation): string {
-  return JSON.stringify([location.walletId, location.depositId ?? null, location.purposeId]);
+  return JSON.stringify([
+    location.walletId,
+    location.depositId ?? null,
+    location.detachedDepositHoldingId ?? null,
+    location.purposeId,
+  ]);
+}
+
+/** Resolve a stored movement against its historical holdings, including closed holdings. */
+export function adaptReservationMovement(
+  row: Movement,
+  holdings: ReadonlyMap<string, ReservationHolding>,
+): ReservationMovement {
+  const resolve = (id: string | null): ReservationLocation | null => {
+    if (id === null) return null;
+    const holding = holdings.get(id);
+    if (!holding || holding.id !== id || holding.userId !== row.userId) {
+      throw new Error(`Unknown reservation holding: ${id}`);
+    }
+    const location = { walletId: holding.walletId, purposeId: holding.reservationId };
+    if (holding.kind === 'cash') return location;
+    return holding.depositId === null
+      ? { ...location, detachedDepositHoldingId: holding.id }
+      : { ...location, depositId: holding.depositId };
+  };
+
+  const from = resolve(row.fromHoldingId);
+  const to = resolve(row.toHoldingId);
+  const order = { id: row.id, date: row.date, sequence: row.sequence };
+  const amount = row.amount;
+  const lots = row.originMovementId === null ? undefined : [{ lotId: row.originMovementId, amount }];
+
+  switch (row.kind) {
+    case 'contribution':
+    case 'earnings':
+      if (!from && to && to.purposeId !== null && !lots) {
+        return {
+          ...order,
+          amount,
+          kind: row.kind === 'contribution' ? 'contribute' : 'earn',
+          to: { ...to, purposeId: to.purposeId },
+        };
+      }
+      break;
+    case 'release':
+      if (from && from.purposeId !== null && to && to.purposeId === null) {
+        return { ...order, amount, lots, kind: 'move', from, to };
+      }
+      break;
+    case 'move':
+      if (from && to) return { ...order, amount, lots, kind: 'move', from, to };
+      break;
+    case 'payment':
+    case 'spend':
+      // A payment uses its purpose directly. An unrelated spend follows a release.
+      if (from && !to && (from.purposeId !== null) === (row.kind === 'payment')) {
+        return { ...order, amount, lots, kind: 'spend', from };
+      }
+      break;
+    case 'reversal':
+      if (row.reversesMovementId !== null) return { ...order, kind: 'reverse', reversesId: row.reversesMovementId };
+      break;
+  }
+  throw new Error(`Invalid ${row.kind} reservation movement: ${row.id}`);
 }
 
 function validateDate(date: string): void {
@@ -139,36 +208,34 @@ function applyEffect(
 function fundingLots(
   inventory: Inventory,
   from: ReservationLocation,
-  movement: SelectedAmount,
+  movement: Extract<ReservationMovement, { kind: 'reserve' | 'move' | 'spend' }>,
   compareOrigins: (a: ReservationLot, b: ReservationLot) => number,
 ): { lots: ReservationLot[]; remainder: number } {
   const available = inventory.get(locationKey(from))?.lots;
-  const lots: ReservationLot[] = [];
+  const selected = new Map<string, ReservationLot>();
   let remainder = movement.amount;
 
-  if (movement.lots) {
-    const selectedAmounts = new Map<string, number>();
-    for (const choice of movement.lots) {
-      validateAmount(choice.amount);
-      if (choice.amount > remainder) throw new Error('Selected lots exceed reservation amount');
-      selectedAmounts.set(choice.lotId, (selectedAmounts.get(choice.lotId) ?? 0) + choice.amount);
-      remainder -= choice.amount;
-    }
-    for (const [id, amount] of selectedAmounts) {
-      const lot = available?.get(id);
-      if (!lot || lot.amount < amount) throw new Error(`Insufficient funds in reservation lot: ${id}`);
-      lots.push({ ...lot, amount });
-    }
-    return { lots, remainder };
+  for (const choice of movement.lots ?? []) {
+    validateAmount(choice.amount);
+    if (choice.amount > remainder) throw new Error('Selected lots exceed reservation amount');
+    const lot = available?.get(choice.lotId);
+    const amount = (selected.get(choice.lotId)?.amount ?? 0) + choice.amount;
+    if (!lot || lot.amount < amount) throw new Error(`Insufficient funds in reservation lot: ${choice.lotId}`);
+    selected.set(choice.lotId, { ...lot, amount });
+    remainder -= choice.amount;
   }
 
-  for (const lot of [...(available?.values() ?? [])].sort(compareOrigins)) {
-    if (remainder === 0) break;
-    const amount = Math.min(lot.amount, remainder);
-    remainder -= amount;
-    lots.push({ ...lot, amount });
+  if (remainder > 0 && (movement.kind === 'reserve' || !movement.lots)) {
+    for (const lot of [...(available?.values() ?? [])].sort(compareOrigins)) {
+      const taken = selected.get(lot.id)?.amount ?? 0;
+      const amount = Math.min(lot.amount - taken, remainder);
+      if (amount === 0) continue;
+      selected.set(lot.id, { ...lot, amount: taken + amount });
+      remainder -= amount;
+      if (remainder === 0) break;
+    }
   }
-  return { lots, remainder };
+  return { lots: [...selected.values()], remainder };
 }
 
 function effectForMovement(
@@ -180,14 +247,18 @@ function effectForMovement(
   const month = movement.date.slice(0, 7);
   const effect: MovementEffect = { lots: [], credits: [] };
 
-  if (movement.kind === 'earn') {
+  if (movement.kind === 'earn' || movement.kind === 'contribute') {
+    const kind = movement.kind === 'earn' ? 'earnings' : 'principal';
     effect.lots.push({
       id: movement.id,
       originDate: movement.date,
-      kind: 'earnings',
+      kind,
       location: { ...movement.to },
       amount: movement.amount,
     });
+    if (kind === 'principal') {
+      effect.credits.push({ month, purposeId: movement.to.purposeId, amount: movement.amount });
+    }
     return effect;
   }
 
