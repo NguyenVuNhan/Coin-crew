@@ -2767,6 +2767,7 @@ export function EntryPage(): JSX.Element {
           ...(note.trim() ? { note: note.trim() } : {}),
         });
         const createdDisbursementId = created?.disbursement?.id;
+        const disbursedLoanId = activeDisbursementLoan.id;
         if (isNewEntryForm) clearEntryDraft(currentDraftTab);
         writeLastWallet(selectedWallet.id);
         showUndo({
@@ -2775,7 +2776,10 @@ export function EntryPage(): JSX.Element {
             ? {
                 actionLabel: t('common.undo'),
                 onAction: () => {
-                  deleteLoanDisbursement.mutate(createdDisbursementId);
+                  deleteLoanDisbursement.mutate({
+                    loanId: disbursedLoanId,
+                    disbursementId: createdDisbursementId,
+                  });
                 },
               }
             : {}),

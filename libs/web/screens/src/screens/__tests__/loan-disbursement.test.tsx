@@ -208,7 +208,8 @@ describe('LoanScreen disbursements', () => {
     renderVi('/loans/loan-main');
 
     const openBtn = await screen.findByTestId('loan-disburse-more');
-    expect(screen.queryByTestId('loan-disbursements')).toBeNull();
+    // The history always shows the first disbursement; no extra draws yet.
+    expect(screen.queryByTestId('loan-disbursement-item-disb-1')).toBeNull();
 
     await user.click(openBtn);
     const sheet = await screen.findByTestId('loan-disburse-sheet');
@@ -233,20 +234,20 @@ describe('LoanScreen disbursements', () => {
     });
 
     const history = await screen.findByTestId('loan-disbursements');
-    expect(history).toHaveTextContent('Giải ngân ban đầu');
+    expect(history).toHaveTextContent('Lần đầu');
     expect(history).toHaveTextContent('2.800.000.000₫');
     expect(history).toHaveTextContent('+200.000.000₫');
     expect(history).toHaveTextContent('Tổng đã vay: 3.000.000.000₫');
 
     await user.click(within(history).getByTestId('loan-disbursement-delete-disb-1'));
     const confirmModal = await screen.findByTestId('loan-disbursement-delete-modal');
-    expect(confirmModal).toHaveTextContent('Xóa lần giải ngân này và khoản thu trong ví?');
+    expect(confirmModal).toHaveTextContent('khoản thu trong ví Quỹ nhà sẽ bị xóa');
     expect(deleteCount).toBe(0);
 
     await user.click(within(confirmModal).getByTestId('loan-disbursement-delete-confirm'));
     await waitFor(() => {
       expect(deleteCount).toBe(1);
-      expect(screen.queryByTestId('loan-disbursements')).toBeNull();
+      expect(screen.queryByTestId('loan-disbursement-item-disb-1')).toBeNull();
     });
   });
 });

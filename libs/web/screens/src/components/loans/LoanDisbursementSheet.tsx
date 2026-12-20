@@ -1,8 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type JSX } from 'react';
-import type { ContractLoanBase, ContractLoanDisbursementResponse } from '@cc/core';
+import {
+  formatMoney,
+  parseVnd,
+  type ContractLoanBase,
+  type ContractLoanDisbursementResponse,
+} from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useRecordLoanDisbursement } from '@cc/web-data-access/contractLoans';
-import { useWalletDetails } from '@cc/web-data-access/personalMoney';
+import {
+  useDeleteLoanDisbursement,
+  useRecordLoanDisbursement,
+} from '@cc/web-data-access/contractLoans';
+import { readLastWallet, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -15,6 +23,22 @@ import { EntryDateRow } from '../EntryDateRow';
 import { showUndo } from '../UndoSnackbarHost';
 import { WalletIcon } from '../WalletIcon';
 import { WalletPickerSheet } from '../WalletPickerSheet';
+
+const MIN_DISBURSEMENT_AMOUNT = 1_000;
+
+function parseDisbursementAmount(text: string): number | null {
+  return parseVnd(text) ?? evaluateAmountExpression(text, 'VND');
+}
+
+function sanitizeDisbursementAmount(raw: string): string {
+  return raw.replace(/[^0-9.,+\-\u2212 kKtTrR]/g, '');
+}
+
+function formatFullDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-');
+  if (!y || !m || !d) return ymd;
+  return `${d}/${m}/${y}`;
+}
 
 export interface LoanDisbursementSheetProps {
   open: boolean;
@@ -43,6 +67,7 @@ export function LoanDisbursementSheet({
 
   const walletsQuery = useWalletDetails({ enabled: open });
   const recordDisbursement = useRecordLoanDisbursement(loan.id);
+  const deleteDisbursement = useDeleteLoanDisbursement(loan.id);
 
   const activeVndWallets = useMemo(
     () => (walletsQuery.data?.wallets ?? []).filter((w) => !w.archived && w.currency === 'VND'),
@@ -61,30 +86,50 @@ export function LoanDisbursementSheet({
         initial?.amount && initial.amount > 0 ? String(Math.trunc(initial.amount)) : '',
       );
       setDate(initial?.date ?? todayLocal());
-      setWalletId(initial?.walletId ?? loan.fundWalletId ?? null);
+      setWalletId(initial?.walletId ?? null);
       setNote('');
       setWalletPickerOpen(false);
       recordDisbursement.reset();
     }
     wasOpenRef.current = open;
-  }, [open, initial?.amount, initial?.date, initial?.walletId, loan.fundWalletId, recordDisbursement]);
+  }, [open, initial?.amount, initial?.date, initial?.walletId, recordDisbursement]);
 
-  const selectedWallet = useMemo(
-    () =>
-      (walletId ? activeVndWallets.find((w) => w.id === walletId) : undefined) ??
-      (loan.fundWalletId ? activeVndWallets.find((w) => w.id === loan.fundWalletId) : undefined) ??
-      activeVndWallets[0] ??
-      null,
-    [activeVndWallets, walletId, loan.fundWalletId],
-  );
+  const selectedWallet = useMemo(() => {
+    if (walletId) {
+      const explicit = activeVndWallets.find((w) => w.id === walletId);
+      if (explicit) return explicit;
+    }
+    const nonSavingVnd = activeVndWallets.filter((w) => w.kind !== 'saving');
+    const lastId = readLastWallet();
+    if (lastId) {
+      const last = nonSavingVnd.find((w) => w.id === lastId);
+      if (last) return last;
+    }
+    if (nonSavingVnd[0]) return nonSavingVnd[0];
+    if (loan.fundWalletId) {
+      const fund = activeVndWallets.find((w) => w.id === loan.fundWalletId);
+      if (fund) return fund;
+    }
+    return activeVndWallets[0] ?? null;
+  }, [activeVndWallets, walletId, loan.fundWalletId]);
 
-  const parsedAmount = evaluateAmountExpression(amountText, 'VND');
+  const parsedAmount = parseDisbursementAmount(amountText);
+  const isInvalidAmount = amountText.trim().length > 0 && parsedAmount === null;
+  const isTooSmall = parsedAmount !== null && parsedAmount < MIN_DISBURSEMENT_AMOUNT;
+  const hasValidAmount = parsedAmount !== null && parsedAmount >= MIN_DISBURSEMENT_AMOUNT;
+
+  const isBeforeStart = Boolean(date && loan.startDate && date < loan.startDate);
+  const isAfterEnd = Boolean(date && loan.endDate && date > loan.endDate);
+
   const canSave =
-    parsedAmount !== null &&
-    parsedAmount > 0 &&
+    hasValidAmount &&
     Boolean(date) &&
+    !isBeforeStart &&
     Boolean(selectedWallet) &&
     !recordDisbursement.isPending;
+
+  const principalBefore = loan.state.principalLeft;
+  const principalAfter = hasValidAmount ? principalBefore + parsedAmount : principalBefore;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -98,9 +143,21 @@ export function LoanDisbursementSheet({
       },
       {
         onSuccess: (res) => {
+          const savedId = res.disbursement.id;
+          const savedAmount = res.disbursement.amount;
+          const savedAfter = res.loan.state.principalLeft;
           onSaved?.(res);
           onClose();
-          showUndo({ message: t('loans.disbursementSaved') });
+          showUndo({
+            message: t('loans.disbursementSavedDetail', {
+              amount: formatMoney(savedAmount, 'VND'),
+              after: formatMoney(savedAfter, 'VND'),
+            }),
+            actionLabel: t('common.undo'),
+            onAction: () => {
+              deleteDisbursement.mutate({ loanId: loan.id, disbursementId: savedId });
+            },
+          });
         },
       },
     );
@@ -111,20 +168,40 @@ export function LoanDisbursementSheet({
       <Sheet
         open={open}
         onClose={onClose}
-        title={t('loans.disburseMoreTitle', { loan: loan.name })}
+        title={t('loans.disburseMore')}
         initialFocusRef={amountInputRef}
         footer={
-          <Button
-            type="submit"
-            form={formId}
-            variant="primary"
-            block
-            data-testid="loan-disburse-save"
-            loading={recordDisbursement.isPending}
-            disabled={!canSave}
-          >
-            {t('loans.disburseSave')}
-          </Button>
+          <div className="flex flex-col gap-2">
+            {hasValidAmount && selectedWallet && (
+              <p
+                data-testid="loan-disburse-preview"
+                className="m-0 text-xs text-muted-foreground tabular-nums text-center"
+              >
+                {t('loans.disbursePreview', {
+                  before: formatMoney(principalBefore, 'VND'),
+                  after: formatMoney(principalAfter, 'VND'),
+                  wallet: selectedWallet.name,
+                  amount: formatMoney(parsedAmount, 'VND'),
+                })}
+              </p>
+            )}
+            <Button
+              type="submit"
+              form={formId}
+              variant="primary"
+              block
+              data-testid="loan-disburse-save"
+              loading={recordDisbursement.isPending}
+              disabled={!canSave}
+            >
+              {hasValidAmount && selectedWallet
+                ? t('loans.disburseSaveTo', {
+                    amount: formatMoney(parsedAmount, 'VND'),
+                    wallet: selectedWallet.name,
+                  })
+                : t('loans.disburseSave')}
+            </Button>
+          </div>
         }
       >
         <form
@@ -133,42 +210,91 @@ export function LoanDisbursementSheet({
           onSubmit={handleSubmit}
           className="flex flex-col gap-4"
         >
-          <AmountField
-            stacked
-            required
-            label={t('personalEntry.amountBoxLabel')}
-            currency="VND"
-            value={amountText}
-            onChange={setAmountText}
-            inputRef={amountInputRef}
-            testId="loan-disburse-amount"
-          />
+          <p
+            data-testid="loan-disburse-subtitle"
+            className="m-0 -mt-2 text-sm text-muted-foreground truncate"
+          >
+            {loan.name}
+          </p>
 
-          <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-            <EntryDateRow
-              date={date}
-              time={null}
-              showTime={false}
-              onChange={(next) => setDate(next.date)}
+          <div className="flex flex-col gap-1">
+            <AmountField
+              stacked
+              required
+              label={t('personalEntry.amountBoxLabel')}
+              currency="VND"
+              value={amountText}
+              onChange={setAmountText}
+              parseValue={parseDisbursementAmount}
+              sanitizeValue={sanitizeDisbursementAmount}
+              inputRef={amountInputRef}
+              testId="loan-disburse-amount"
             />
+            {isInvalidAmount && (
+              <p role="alert" className="m-0 px-1 text-sm text-danger">
+                {t('personalEntry.amountInvalid')}
+              </p>
+            )}
+            {isTooSmall && (
+              <p
+                data-testid="loan-disburse-amount-min"
+                className="m-0 px-1 text-xs text-muted-foreground tabular-nums"
+              >
+                {t('loans.disburseAmountMin', {
+                  min: formatMoney(MIN_DISBURSEMENT_AMOUNT, 'VND'),
+                })}
+              </p>
+            )}
+          </div>
 
-            <button
-              type="button"
-              data-testid="loan-disburse-wallet"
-              onClick={() => setWalletPickerOpen(true)}
-              className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-0 text-left cursor-pointer hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              <span className="text-sm font-medium text-muted-foreground shrink-0">
-                {t('personalEntry.wallet')}
-              </span>
-              <span className="flex items-center gap-2 min-w-0 text-base font-medium text-foreground">
-                {selectedWallet && <WalletIcon icon={selectedWallet.icon} size="xs" />}
-                <span className="truncate">
-                  {selectedWallet ? selectedWallet.name : '—'}
+          <div className="flex flex-col gap-1">
+            <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
+              <EntryDateRow
+                date={date}
+                time={null}
+                showTime={false}
+                onChange={(next) => setDate(next.date)}
+              />
+
+              <button
+                type="button"
+                data-testid="loan-disburse-wallet"
+                onClick={() => setWalletPickerOpen(true)}
+                className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-transparent border-0 text-left cursor-pointer hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >
+                <span className="text-sm font-medium text-muted-foreground shrink-0">
+                  {t('personalEntry.wallet')}
                 </span>
-                <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
-              </span>
-            </button>
+                <span className="flex items-center gap-2 min-w-0 text-base font-medium text-foreground">
+                  {selectedWallet && <WalletIcon icon={selectedWallet.icon} size="xs" />}
+                  <span className="truncate">
+                    {selectedWallet ? selectedWallet.name : '—'}
+                  </span>
+                  <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                </span>
+              </button>
+            </div>
+            {isBeforeStart && (
+              <p
+                role="alert"
+                data-testid="loan-disburse-date-error"
+                className="m-0 px-1 text-sm text-danger tabular-nums"
+              >
+                {t('loans.disburseDateBeforeStart', {
+                  date: formatFullDate(loan.startDate),
+                })}
+              </p>
+            )}
+            {!isBeforeStart && isAfterEnd && (
+              <p
+                data-testid="loan-disburse-date-warning"
+                className="m-0 px-1 text-xs text-muted-foreground tabular-nums"
+              >
+                {t('loans.disburseDateAfterEnd', {
+                  date: formatFullDate(loan.endDate),
+                })}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">

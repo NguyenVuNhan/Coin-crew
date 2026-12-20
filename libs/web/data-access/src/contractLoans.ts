@@ -28,7 +28,14 @@ import type {
 import { ALLOC_PLANS_KEY, ALLOC_SUGGEST_KEY } from './allocation';
 import { apiFetch, apiSend, type ApiClientError } from './client';
 import { WALLETS_KEY } from './personal';
-import { PERSONAL_REPORT_KEY, PERSONAL_SUMMARY_KEY } from './personalMoney';
+import {
+  PERSONAL_BUDGETS_KEY,
+  PERSONAL_ENTRY_KEY,
+  PERSONAL_HOLDINGS_KEY,
+  PERSONAL_LIST_KEY,
+  PERSONAL_REPORT_KEY,
+  PERSONAL_SUMMARY_KEY,
+} from './personalMoney';
 
 export const LOANS_KEY = ['me', 'personal', 'loans'] as const;
 
@@ -42,7 +49,11 @@ function invalidatePaymentQueries(queryClient: QueryClient): Promise<unknown> {
     queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
     queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_SUMMARY_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_LIST_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_ENTRY_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_REPORT_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_BUDGETS_KEY }),
   ]);
 }
 
@@ -183,15 +194,27 @@ export function useRecordLoanDisbursement(id: string) {
   });
 }
 
+/**
+ * Deletes a disbursement. Pass `{ loanId, disbursementId }` when the call can
+ * outlive the render that made it (an Undo after the form reset): the loan id
+ * bound to the hook may be blank by then.
+ */
 export function useDeleteLoanDisbursement(id: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<ContractLoanDisbursementDeleteResponse, ApiClientError, string>({
-    mutationFn: (disbursementId) =>
-      apiSend<ContractLoanDisbursementDeleteResponse>(
-        `/api/me/personal/loans/${encodeURIComponent(id)}/disbursements/${encodeURIComponent(disbursementId)}`,
+  return useMutation<
+    ContractLoanDisbursementDeleteResponse,
+    ApiClientError,
+    string | { loanId: string; disbursementId: string }
+  >({
+    mutationFn: (vars) => {
+      const loanId = typeof vars === 'string' ? id : vars.loanId;
+      const disbursementId = typeof vars === 'string' ? vars : vars.disbursementId;
+      return apiSend<ContractLoanDisbursementDeleteResponse>(
+        `/api/me/personal/loans/${encodeURIComponent(loanId)}/disbursements/${encodeURIComponent(disbursementId)}`,
         'DELETE',
-      ),
+      );
+    },
     onSuccess: () => invalidatePaymentQueries(queryClient),
   });
 }

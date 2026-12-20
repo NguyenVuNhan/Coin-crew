@@ -3163,11 +3163,23 @@ export const vi: Record<MessageKey, string> = {
   'loans.disburseMore': 'Nhận thêm tiền vay', // REVIEW
   'loans.disburseMoreTitle': 'Nhận thêm tiền vay · {loan}', // REVIEW
   'loans.disburseSave': 'Ghi vào ví', // REVIEW
+  'loans.disburseSaveTo': 'Ghi {amount} vào {wallet}', // REVIEW
+  'loans.disbursePreview': 'Còn nợ gốc: {before} → {after} · {wallet} +{amount}', // REVIEW
+  'loans.disburseAmountMin': 'Nhập tối thiểu {min}', // REVIEW
+  'loans.disburseDateBeforeStart': 'Ngày không thể trước ngày bắt đầu vay ({date})', // REVIEW
+  'loans.disburseDateAfterEnd': 'Ngày này sau ngày đáo hạn khoản vay ({date})', // REVIEW
   'loans.disbursementSaved': 'Đã ghi tiền vay vào ví', // REVIEW
-  'loans.disbursementsTitle': 'Các lần giải ngân', // REVIEW
-  'loans.disbursementOriginal': 'Giải ngân ban đầu', // REVIEW
+  'loans.disbursementSavedDetail': 'Đã ghi {amount}, còn nợ gốc {after}', // REVIEW
+  'loans.disbursementsTitle': 'Các lần nhận tiền vay', // REVIEW
+  'loans.disbursementOriginal': 'Lần đầu', // REVIEW
+  'loans.disbursementOriginalMeta': 'giải ngân {date}', // REVIEW
+  'loans.disbursementOrdinal': 'Lần {n}', // REVIEW
   'loans.disbursedTotal': 'Tổng đã vay: {amount}', // REVIEW
+  'loans.disbursementDeleteLabel': 'Xóa lần nhận {amount} ngày {date}', // REVIEW
+  'loans.disbursementDeleteTitle': 'Xóa lần nhận {amount} ngày {date}?', // REVIEW
   'loans.disbursementDeleteConfirm': 'Xóa lần giải ngân này và khoản thu trong ví?', // REVIEW
+  'loans.disbursementDeleteConfirmDetail': 'Nợ gốc sẽ giảm còn {after} và khoản thu trong ví {wallet} sẽ bị xóa.', // REVIEW
+  'loans.disbursementDeleteConfirmNoWallet': 'Nợ gốc sẽ giảm còn {after} và khoản thu trong ví sẽ bị xóa.', // REVIEW
   'loans.kindLabel': 'Loại', // REVIEW
   'loans.kindInstallment': 'Trả góp kỳ này', // REVIEW
   'loans.kindPrepay': 'Trả trước gốc', // REVIEW
