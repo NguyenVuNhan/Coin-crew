@@ -144,6 +144,108 @@ describe('term deposit reservations', () => {
     expect((await reservations(sid)).lots).toEqual([]);
   });
 
+  it('corrects local fresh principal repeatedly after reassignment while preserving the carried lot', async () => {
+    const userId = 'reserved-deposit-correct-after-move';
+    const { sid, walletId, purpose } = await setup(userId);
+    const first = await purpose('First');
+    const second = await purpose('Second');
+    const opened = await deposit(await postJson(`${base}/deposits`, sid, {
+      walletId, amount: 10 * M, rateBps: 600, startDate: addDays(today, -30), endDate: later,
+    }));
+    const path = `${base}/deposits/${opened.id}`;
+    await deposit(await postJson(path, sid, { reservationId: first }, 'PATCH'), 200);
+    const carried = (await reservations(sid)).lots[0];
+    const reassignedOn = addDays(today, 31);
+    vi.setSystemTime(new Date(`${reassignedOn}T00:00:00Z`));
+    await deposit(await postJson(path, sid, { reservationId: second }, 'PATCH'), 200);
+
+    for (const amount of [11 * M, 10 * M, 12 * M]) {
+      await deposit(await postJson(path, sid, { amount }, 'PATCH'), 200);
+      const { lots } = await reservations(sid);
+      expect(lots.find((lot) => lot.id === carried?.id)).toMatchObject({
+        amount: 10 * M, originDate: today, location: { purposeId: second, depositId: opened.id },
+      });
+      expect(await credit(userId, first)).toBe(10 * M);
+      expect(await credit(userId, second, reassignedOn)).toBe(amount - 10 * M);
+    }
+    const invalid = await postJson(path, sid, { amount: 9 * M }, 'PATCH');
+    expect(invalid.status).toBe(409);
+    expect(await json(invalid)).toMatchObject({ error: { message: expect.stringContaining('lots carried') } });
+    expect(await credit(userId, second, reassignedOn)).toBe(2 * M);
+  });
+
+  it.each(['early close', 'maturity'])('records a retroactive %s before the first assignment', async (event) => {
+    const userId = `reserved-deposit-retro-${event}`;
+    const { sid, walletId, purpose } = await setup(userId);
+    const reservationId = await purpose('House');
+    const returnedOn = addDays(today, -1);
+    const opened = await deposit(await postJson(`${base}/deposits`, sid, {
+      walletId, amount: 10 * M, rateBps: 600, startDate: addDays(returnedOn, -365), endDate: later,
+    }));
+    const path = `${base}/deposits/${opened.id}`;
+    await deposit(await postJson(path, sid, { reservationId }, 'PATCH'), 200);
+    const closing = event === 'early close'
+      ? await postJson(`${path}/close`, sid, { date: returnedOn, interest: 20_000 })
+      : await postJson(path, sid, { endDate: returnedOn }, 'PATCH');
+    const returned = await deposit(closing, 200);
+    const interest = event === 'early close' ? 20_000 : 600_000;
+    expect(returned).toMatchObject({ reservationId, returnAmount: 10 * M + interest });
+    const principal = await env.DB.prepare('SELECT date FROM personal_transactions WHERE id = ?')
+      .bind(returned.principalTxId).first();
+    const income = await env.DB.prepare('SELECT date, amount FROM personal_transactions WHERE id = ?')
+      .bind(returned.interestTxId).first();
+    expect(principal).toEqual({ date: returnedOn });
+    expect(income).toEqual({ date: returnedOn, amount: interest });
+    const ledger = new ReservationWritePlan(await loadReservationLedger(getDb(env), userId), userId, openingTime.toISOString());
+    expect(ledger.state(returnedOn).lots).toEqual([]);
+    const { lots } = await reservations(sid);
+    expect(lots).toEqual([
+      expect.objectContaining({ kind: 'principal', amount: 10 * M, originDate: today, location: { walletId, purposeId: reservationId } }),
+      expect.objectContaining({ kind: 'earnings', amount: interest, location: { walletId, purposeId: reservationId } }),
+    ]);
+    expect(await credit(userId, reservationId)).toBe(10 * M);
+    expect((await call(path, { method: 'DELETE', headers: { Cookie: `sid=${sid}` } })).status).toBe(204);
+    expect((await reservations(sid)).lots).toEqual([]);
+  });
+
+  it('returns funds to the purpose in effect on the bank date and carries them across a later reassignment', async () => {
+    const userId = 'reserved-deposit-retro-move';
+    const { sid, walletId, purpose } = await setup(userId);
+    const first = await purpose('First');
+    const second = await purpose('Second');
+    const returnedOn = addDays(today, -1);
+    const reservedOn = addDays(today, -2);
+    const original = await deposit(await postJson(`${base}/deposits`, sid, {
+      walletId, amount: 10 * M, rateBps: 600, startDate: reservedOn, endDate: later, reservationId: first,
+    }));
+    const originalLot = (await reservations(sid)).lots[0];
+    const path = `${base}/deposits/${original.id}`;
+    await deposit(await postJson(path, sid, { reservationId: second }, 'PATCH'), 200);
+    await deposit(await postJson(`${path}/close`, sid, { date: returnedOn, interest: 20_000 }), 200);
+
+    const db = getDb(env);
+    const ledger = new ReservationWritePlan(await loadReservationLedger(db, userId), userId, openingTime.toISOString());
+    const [principal, earned] = ledger.state(returnedOn).lots;
+    expect(principal).toMatchObject({ id: originalLot?.id, originDate: reservedOn, location: { walletId, purposeId: first } });
+    expect(earned).toMatchObject({ originDate: returnedOn, amount: 20_000, location: { walletId, purposeId: first } });
+    const { lots } = await reservations(sid);
+    expect(lots).toEqual([
+      expect.objectContaining({ id: principal?.id, location: { walletId, purposeId: second } }),
+      expect.objectContaining({ id: earned?.id, location: { walletId, purposeId: second } }),
+    ]);
+    expect(await credit(userId, first)).toBe(0);
+    expect(await credit(userId, second)).toBe(10 * M);
+
+    const destination = await purpose('Third');
+    expect((await postJson(`${base}/reservations/${second}/movements`, sid, {
+      kind: 'move', requestId: 'move-returned', date: today, walletId, toReservationId: destination, amount: M,
+    })).status).toBe(200);
+    const removed = await call(path, { method: 'DELETE', headers: { Cookie: `sid=${sid}` } });
+    expect(removed.status).toBe(409);
+    expect(await json(removed)).toMatchObject({ error: { message: expect.stringContaining('already used') } });
+    expect(await credit(userId, destination)).toBe(M);
+  });
+
   it.each([false, true])('protects reserved cash when deleting interest (interest moved = %s)', async (moved) => {
     const userId = `reserved-deposit-delete-${moved}`;
     const { sid, walletId, wallet, purpose } = await setup(userId);

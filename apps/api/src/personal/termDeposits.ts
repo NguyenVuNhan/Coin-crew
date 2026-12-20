@@ -504,6 +504,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       }
       await ensureFixedCategories(db, user.id);
       const closing = depositReturnStmts(db, user.id, current, now, reservations, { date, interest, status: 'closed_early' });
+      reservations.checkCash(current.amount + interest);
       const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
       return {
         items: [reservations.guard(db, true), ...closing.stmts, ...reservations.statements(db)],

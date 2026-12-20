@@ -1,8 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@cc/api-db/client';
-import { personalReservationHoldings } from '@cc/api-db/schema';
+import { personalReservationHoldings, personalReservationMovements } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
-import type { ReservationHolding, ReservationLotSelection, TermDepositInput } from '@cc/core';
+import type { Movement, ReservationHolding, ReservationLotSelection, TermDepositInput } from '@cc/core';
 import { loadReservationLedger, ReservationWritePlan, reservationTotalsForWallet } from './reservations';
 import type { DepositRow } from './termDeposits';
 
@@ -17,6 +17,7 @@ function conflict(message: string): never {
 
 export class DepositReservations extends ReservationWritePlan {
   private readonly retireIds = new Set<string>();
+  private readonly cashRebindings = new Map<string, Pick<Movement, 'fromHoldingId' | 'toHoldingId'>>();
   private readonly wallets;
 
   constructor(
@@ -100,9 +101,7 @@ export class DepositReservations extends ReservationWritePlan {
       if (input.fundingLots?.length) this.open(updated, input.reservationId ?? null, input.fundingLots, assignmentDate);
       return;
     }
-    const reversed = new Set(this.movements.map((row) => row.reversesMovementId));
-    const rows = this.movements.filter((row) => row.transactionId === current.depositTxId &&
-      row.kind !== 'reversal' && !reversed.has(row.id));
+    const rows = this.unreversedMovements(new Set([current.depositTxId]));
     const opening = rows.every((row) => row.date === current.startDate && row.toHoldingId === holding.id);
     if (!opening && (input.fundingLots !== undefined || updated.startDate !== current.startDate)) {
       // A legacy deposit was untracked until assignment. Its start can still move up to that day.
@@ -115,11 +114,15 @@ export class DepositReservations extends ReservationWritePlan {
     if (!opening) {
       // After a later assignment, correct the current assignment without undoing a prior purpose change.
       const assignment = rows.filter((row) => row.toHoldingId === holding.id);
-      const fresh = assignment.find((row) => row.kind === 'contribution');
+      const fresh = assignment.filter((row) => row.kind === 'contribution');
       const delta = updated.amount - current.amount;
-      if (!fresh || fresh.amount + delta < 0) conflict('The new principal would change cash already carried between purposes.');
-      this.reverseRows([fresh], fresh.date);
-      this.addOrigin(holding, 'contribution', fresh.amount + delta, fresh.date, current.depositTxId);
+      const amount = fresh.reduce((total, row) => total + row.amount, delta);
+      if (amount < 0) {
+        conflict('The corrected principal is smaller than the lots carried into this reservation.');
+      }
+      const date = (fresh[0] ?? assignment[0])?.date ?? assignmentDate;
+      this.reverseRows(fresh, date);
+      this.addOrigin(holding, 'contribution', amount, date, current.depositTxId);
       return;
     }
 
@@ -143,34 +146,105 @@ export class DepositReservations extends ReservationWritePlan {
   }
 
   close(d: DepositRow, date: string, principalTxId: string, interestTxId: string | null, interest: number) {
-    const holding = this.activeHolding(d.id);
-    if (!holding) return;
-    const locked = this.select(holding, date, d.amount);
-    if (holding.reservationId !== null && locked.remaining) {
-      conflict('The return date is before the deposit was assigned to its current reservation.');
+    const depositHoldings = this.holdings.filter((row) => row.depositId === d.id);
+    if (depositHoldings.length === 0) return;
+    const principalByPurpose = new Map<string | null, number>();
+    for (const lot of this.state(date).lots) {
+      if (lot.location.depositId !== d.id) continue;
+      const purpose = lot.location.purposeId;
+      principalByPurpose.set(purpose, (principalByPurpose.get(purpose) ?? 0) + lot.amount);
     }
-    const cash = this.cash(d.walletId, holding.reservationId);
-    const trackedPrincipal = d.amount - locked.remaining;
-    if (trackedPrincipal > 0) {
+    const principal = [...principalByPurpose.values()].reduce((total, amount) => total + amount, 0);
+    if (principal > d.amount || principalByPurpose.size > 1) {
+      conflict('The return would conflict with the deposit’s reservation history.');
+    }
+    const currentPurpose = principalByPurpose.keys().next().value;
+    const historicalHolding = depositHoldings.find((row) => row.reservationId === currentPurpose);
+    if (historicalHolding) {
       // The whole locked holding returns. Replay carries its individual origins in a single move.
       this.append({
-        kind: 'move', amount: trackedPrincipal, date, transactionId: principalTxId,
-        fromHoldingId: holding.id, toHoldingId: cash.id, reservationId: holding.reservationId,
+        kind: 'move', amount: principal, date, transactionId: principalTxId,
+        fromHoldingId: historicalHolding.id, toHoldingId: this.cash(d.walletId, historicalHolding.reservationId).id,
+        reservationId: historicalHolding.reservationId,
         originMovementId: null, reversesMovementId: null,
       });
     }
-    if (interestTxId) this.addOrigin(cash, 'earnings', interest, date, interestTxId);
-    if (this.state().lots.some((lot) => lot.location.depositId === d.id)) {
+
+    const later = this.unreversedMovements(new Set([d.depositTxId])).filter((row) => row.date > date);
+    const assignments = this.rebindLaterAssignments(d, date, depositHoldings, later);
+    if (interestTxId) {
+      if (currentPurpose) assignments.unshift({ cash: this.cash(d.walletId, currentPurpose), date });
+      const first = assignments.findIndex(({ cash }) => cash.reservationId !== null);
+      if (first !== -1) {
+        const initial = assignments[first]!;
+        this.addOrigin(initial.cash, 'earnings', interest, initial.date, interestTxId);
+        const lotId = this.nextMovements.at(-1)!.id;
+        let holding = initial.cash;
+        for (const next of assignments.slice(first + 1)) {
+          if (next.cash.id === holding.id) continue;
+          this.move('move', holding, next.cash, next.date, [{ lotId, amount: interest }], interestTxId);
+          holding = next.cash;
+        }
+      }
+    }
+    let state;
+    try {
+      state = this.state();
+    } catch (err) {
+      if (assignments.length === 0) throw err;
+      conflict('The return date would change reservation funds that were already used.');
+    }
+    if (state.lots.some((lot) => lot.location.depositId === d.id)) {
       conflict('The return date would leave later reservation movements locked.');
     }
   }
 
+  private rebindLaterAssignments(d: DepositRow, date: string, holdings: ReservationHolding[], active: Movement[]) {
+    const byId = new Map(holdings.map((holding) => [holding.id, holding]));
+    const activeIds = new Set(active.map((row) => row.id));
+    const assignments: { cash: ReservationHolding; date: string }[] = [];
+    // Preserve movement IDs, dates and selected lots. The later assignments now apply to cash
+    // because the bank had already returned the principal on their effective dates.
+    this.movements.forEach((row, index) => {
+      if (row.date <= date) return;
+      const from = row.fromHoldingId ? byId.get(row.fromHoldingId) : undefined;
+      const to = row.toHoldingId ? byId.get(row.toHoldingId) : undefined;
+      if (!from && !to) return;
+      if (row.transactionId !== d.depositTxId || !to || (!from && row.kind !== 'contribution')) {
+        conflict('The return date would change cash funding or spending that depends on the deposit.');
+      }
+      const cash = this.cash(d.walletId, to.reservationId);
+      const binding = {
+        fromHoldingId: from ? this.cash(d.walletId, from.reservationId).id : null,
+        toHoldingId: cash.id,
+      };
+      const rebound = { ...row, ...binding };
+      this.movements[index] = rebound;
+      const pending = this.nextMovements.findIndex((next) => next.id === row.id);
+      if (pending < 0) this.cashRebindings.set(row.id, binding);
+      else this.nextMovements[pending] = rebound;
+      if (activeIds.has(row.id)) assignments.push({ cash, date: row.date });
+    });
+    return assignments.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   remove(d: DepositRow, txIds: string[]) {
-    const reversed = new Set(this.movements.map((row) => row.reversesMovementId));
-    const rows = this.movements.filter((row) => row.transactionId && txIds.includes(row.transactionId) &&
-      row.kind !== 'reversal' && !reversed.has(row.id));
+    const rows = this.unreversedMovements(new Set(txIds));
+    if (rows.length === 0) return;
     const lastDate = rows.reduce((latest, row) => row.date > latest ? row.date : latest, d.startDate);
     this.reverseRows(rows, lastDate, true);
+    try {
+      this.state();
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 409) throw err;
+      conflict('The deposit cannot be deleted because its reservation funds were already used.');
+    }
+  }
+
+  private unreversedMovements(txIds: ReadonlySet<string>) {
+    const reversed = new Set(this.movements.map((row) => row.reversesMovementId));
+    return this.movements.filter((row) => row.transactionId && txIds.has(row.transactionId) &&
+      row.kind !== 'reversal' && !reversed.has(row.id));
   }
 
   private reverseRows(rows: typeof this.movements, date: string, detach = false) {
@@ -194,6 +268,10 @@ export class DepositReservations extends ReservationWritePlan {
 
   statements(db: Db, deleted?: { id: string; txIds: string[] }) {
     const items = this.items(db, deleted?.txIds);
+    for (const [id, binding] of this.cashRebindings) {
+      items.push(db.update(personalReservationMovements).set(binding)
+        .where(and(eq(personalReservationMovements.userId, this.ownerId), eq(personalReservationMovements.id, id))));
+    }
     if (deleted) {
       if (this.holdings.some((holding) => holding.depositId === deleted.id)) {
         items.push(db.update(personalReservationHoldings).set({ depositId: null, releasedAt: this.writtenAt })
