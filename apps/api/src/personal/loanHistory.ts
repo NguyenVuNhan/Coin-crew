@@ -23,7 +23,7 @@ import {
   type LoanHistoryCommand,
   type LoanHistoryPaymentParts,
   type LoanHistoryView,
-} from '../../../../libs/shared/core/src/loanHistory';
+} from '@cc/core';
 import { commitReservationAwareWrite } from './reservations';
 
 export type LoanPaymentRow = typeof personalLoanPaymentAllocations.$inferSelect;
