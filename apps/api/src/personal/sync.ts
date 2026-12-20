@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import {
+  personalLoanPaymentAllocations,
   personalSyncDeletions,
   personalSyncState,
   personalTransactions,
@@ -12,6 +13,7 @@ import {
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
+import { reportableAmount } from '@cc/core';
 import type {
   EntryFx,
   GroupRow,
@@ -153,8 +155,13 @@ export function syncRoutes(): Hono<AppBindings> {
         syncVersion: personalTransactions.syncVersion,
         source: personalTransactions.source,
         externalRef: personalTransactions.externalRef,
+        allocation: personalLoanPaymentAllocations,
       })
       .from(personalTransactions)
+      .leftJoin(personalLoanPaymentAllocations, and(
+        eq(personalLoanPaymentAllocations.userId, personalTransactions.userId),
+        eq(personalLoanPaymentAllocations.transactionId, personalTransactions.id),
+      ))
       .where(and(...conditions))
       .orderBy(asc(personalTransactions.syncVersion), asc(personalTransactions.id))
       .limit(PAGE_SIZE + 1)
@@ -206,6 +213,12 @@ export function syncRoutes(): Hono<AppBindings> {
         walletId: r.walletId,
         type: r.type as PersonalEntryType,
         amount: r.amount,
+        ...(r.allocation ? {
+          reportAmount: reportableAmount({
+            amount: r.amount,
+            excludeFromReports: Boolean(r.excludeFromReports),
+          }, [r.allocation]),
+        } : {}),
         categoryId: r.categoryId ?? null,
         assetId: r.assetId ?? null,
         quantity: r.quantity ?? null,

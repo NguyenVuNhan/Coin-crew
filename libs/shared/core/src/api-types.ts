@@ -989,6 +989,8 @@ export interface EntryView {
   walletId: string;
   type: PersonalEntryType;
   amount: number;
+  /** Reportable portion of a linked loan expense in VND, including zero. */
+  reportAmount?: number;
   currency: CurrencyCode;
   categoryId: string | null;
   assetId?: string | null;
@@ -1089,6 +1091,8 @@ export interface SyncEntryRow {
   walletId: string;
   type: PersonalEntryType;
   amount: number;
+  /** Reportable portion of a linked loan expense in VND, including zero. */
+  reportAmount?: number;
   categoryId: string | null;
   assetId: string | null;
   quantity: number | null;
