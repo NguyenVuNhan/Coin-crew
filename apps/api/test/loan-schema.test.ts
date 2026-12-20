@@ -1,4 +1,8 @@
+import { getDb } from '@cc/api-db/client';
+import { personalReservationHoldings, personalReservationMovements, personalTransactions } from '@cc/api-db/schema';
+import { adaptReservationMovement, contributionForMonth, replayReservations, type Movement } from '@cc/core';
 import { env } from 'cloudflare:test';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { seedUser } from './helpers';
 
@@ -9,13 +13,27 @@ function write(sql: string, ...values: (string | number | null)[]) {
   return env.DB.prepare(sql).bind(...values).run();
 }
 
-function holding(id: string, purpose: string, wallet: string, deposit: string | null) {
+function holding(id: string, purpose: string | null, wallet: string, deposit: string | null) {
   return write(
     `INSERT INTO personal_reservation_holdings
      (id, user_id, reservation_id, wallet_id, kind, deposit_id, created_at)
      VALUES (?, 'a', ?, ?, ?, ?, ?)`,
     id, purpose, wallet, deposit ? 'deposit' : 'cash', deposit, now,
   );
+}
+
+function movement(id: string, kind: Movement['kind'], fields: Partial<Movement> = {}) {
+  return getDb(env).insert(personalReservationMovements).values({
+    id, userId: 'a', kind, amount: 1000000, date, createdAt: now, ...fields,
+  });
+}
+
+async function replayStoredMovements(asOf = date) {
+  const db = getDb(env);
+  const holdings = await db.select().from(personalReservationHoldings);
+  const movements = await db.select().from(personalReservationMovements);
+  const byId = new Map(holdings.map((row) => [row.id, row]));
+  return replayReservations(movements.map((row) => adaptReservationMovement(row, byId)), asOf);
 }
 
 describe('loan and reservation schema (0053)', () => {
@@ -72,6 +90,38 @@ describe('loan and reservation schema (0053)', () => {
     await holding('second', 'car', 'wallet-a', 'deposit-a');
   });
 
+  it('releases a locked deposit and reassigns the same lot without counting a fresh contribution', async () => {
+    await seedPurposes();
+    await holding('locked-house', 'house', 'wallet-a', 'deposit-a');
+    await movement('fresh', 'contribution', { toHoldingId: 'locked-house', reservationId: 'house' });
+    expect(contributionForMonth(await replayStoredMovements(), 'house', '2026-12')).toBe(1000000);
+
+    await write("UPDATE personal_reservation_holdings SET released_at = ? WHERE id = 'locked-house'", now);
+    await holding('locked-unassigned', null, 'wallet-a', 'deposit-a');
+    await movement('release', 'release', {
+      fromHoldingId: 'locked-house', toHoldingId: 'locked-unassigned', originMovementId: 'fresh', reservationId: 'house',
+    });
+    await expect(holding('duplicate', 'car', 'wallet-a', 'deposit-a')).rejects.toThrow(/UNIQUE constraint failed/);
+    const released = await replayStoredMovements();
+    expect(contributionForMonth(released, 'house', '2026-12')).toBe(0);
+    expect(released.lots).toEqual([expect.objectContaining({
+      id: 'fresh', amount: 1000000, location: { walletId: 'wallet-a', depositId: 'deposit-a', purposeId: null },
+    })]);
+
+    await write("UPDATE personal_reservation_holdings SET released_at = ? WHERE id = 'locked-unassigned'", now);
+    await holding('locked-car', 'car', 'wallet-a', 'deposit-a');
+    await movement('reassign', 'move', {
+      fromHoldingId: 'locked-unassigned', toHoldingId: 'locked-car', originMovementId: 'fresh',
+      reservationId: 'car', date: '2027-01-01',
+    });
+    const reassigned = await replayStoredMovements('2027-01-01');
+    expect(contributionForMonth(reassigned, 'car', '2027-01')).toBe(0);
+    expect(reassigned.lots).toEqual([expect.objectContaining({
+      id: 'fresh', originDate: date, amount: 1000000,
+      location: { walletId: 'wallet-a', depositId: 'deposit-a', purposeId: 'car' },
+    })]);
+  });
+
   it('permits two due types on a date and confines a payment to its loan and owner', async () => {
     const due = (id: string, loanId: string, userId: string, type: string, principal = 0) =>
       write(
@@ -114,20 +164,65 @@ describe('loan and reservation schema (0053)', () => {
   it('retains a movement’s origin and accepts at most one reversal', async () => {
     await seedPurposes();
     await holding('cash', 'house', 'wallet-a', null);
-    const movement = (id: string, kind: string, originId: string | null, reversalOfId: string | null = null) =>
-      write(
-        `INSERT INTO personal_reservation_movements
-         (id, user_id, reservation_id, to_holding_id, kind, amount, date, origin_movement_id, reverses_movement_id, created_at)
-         VALUES (?, 'a', 'house', 'cash', ?, 1000000, ?, ?, ?, ?)`,
-        id, kind, date, originId, reversalOfId, now,
-      );
-    await movement('origin', 'contribution', null);
-    await expect(movement('missing-lot', 'move', 'missing-origin')).rejects.toThrow(/FOREIGN KEY constraint failed/);
-    await movement('carried', 'move', 'origin');
+    await holding('cash-car', 'car', 'wallet-a', null);
+    const endpoints = { fromHoldingId: 'cash', toHoldingId: 'cash-car' };
+    await movement('origin', 'contribution', { toHoldingId: 'cash' });
+    await expect(movement('missing-lot', 'move', { ...endpoints, originMovementId: 'missing-origin' }))
+      .rejects.toHaveProperty('cause.message', expect.stringMatching(/FOREIGN KEY constraint failed/));
+    await movement('carried', 'move', { ...endpoints, originMovementId: 'origin' });
     await expect(write("DELETE FROM personal_reservation_movements WHERE id = 'origin'")).rejects.toThrow(/FOREIGN KEY constraint failed/);
-    await movement('reverse', 'reversal', null, 'carried');
-    await expect(movement('reverse-again', 'reversal', null, 'carried')).rejects.toThrow(/UNIQUE constraint failed/);
-    await expect(movement('missing', 'reversal', null, 'missing-origin')).rejects.toThrow(/FOREIGN KEY constraint failed/);
+    await movement('reverse', 'reversal', { reversesMovementId: 'carried' });
+    await expect(movement('reverse-again', 'reversal', { reversesMovementId: 'carried' }))
+      .rejects.toHaveProperty('cause.message', expect.stringMatching(/UNIQUE constraint failed/));
+    await expect(movement('missing', 'reversal', { reversesMovementId: 'missing-origin' }))
+      .rejects.toHaveProperty('cause.message', expect.stringMatching(/FOREIGN KEY constraint failed/));
+    expect((await replayStoredMovements()).lots).toEqual([expect.objectContaining({
+      id: 'origin', location: expect.objectContaining({ purposeId: 'house' }),
+    })]);
+  });
+
+  it('rejects movement shapes that cannot be replayed', async () => {
+    await seedPurposes();
+    await holding('cash', 'house', 'wallet-a', null);
+    await movement('fresh', 'contribution', { toHoldingId: 'cash' });
+    const shapeError = expect.stringMatching(/personal_reservation_movements_holding_check/);
+    await expect(movement('no-source', 'move', { toHoldingId: 'cash' }))
+      .rejects.toHaveProperty('cause.message', shapeError);
+    await expect(movement('no-destination', 'release', { fromHoldingId: 'cash' }))
+      .rejects.toHaveProperty('cause.message', shapeError);
+    await expect(movement('earning-with-origin', 'earnings', { toHoldingId: 'cash', originMovementId: 'fresh' }))
+      .rejects.toHaveProperty('cause.message', shapeError);
+    await expect(movement('spend-with-destination', 'spend', { fromHoldingId: 'cash', toHoldingId: 'cash' }))
+      .rejects.toHaveProperty('cause.message', shapeError);
+  });
+
+  it('detaches a deleted expense from its reservation history after reversal', async () => {
+    await seedPurposes();
+    await holding('cash', 'house', 'wallet-a', null);
+    await movement('fresh', 'contribution', { toHoldingId: 'cash', amount: 5000 });
+    await movement('paid', 'payment', {
+      fromHoldingId: 'cash', originMovementId: 'fresh', amount: 5000, transactionId: 'tx-a',
+    });
+    expect((await replayStoredMovements()).lots).toHaveLength(0);
+    await expect(write("DELETE FROM personal_transactions WHERE id = 'tx-a'")).rejects.toThrow(/FOREIGN KEY constraint failed/);
+
+    const db = getDb(env);
+    await db.batch([
+      movement('undone', 'reversal', { reversesMovementId: 'paid', amount: 5000 }),
+      db.update(personalReservationMovements).set({ transactionId: null })
+        .where(eq(personalReservationMovements.transactionId, 'tx-a')),
+      db.delete(personalTransactions).where(eq(personalTransactions.id, 'tx-a')),
+    ]);
+    expect(await db.select().from(personalTransactions).where(eq(personalTransactions.id, 'tx-a'))).toEqual([]);
+    const history = await db.select().from(personalReservationMovements).orderBy(personalReservationMovements.sequence);
+    expect(history.map(({ id, transactionId, reversesMovementId, originMovementId }) => ({
+      id, transactionId, reversesMovementId, originMovementId,
+    }))).toEqual([
+      { id: 'fresh', transactionId: null, reversesMovementId: null, originMovementId: null },
+      { id: 'paid', transactionId: null, reversesMovementId: null, originMovementId: 'fresh' },
+      { id: 'undone', transactionId: null, reversesMovementId: 'paid', originMovementId: null },
+    ]);
+    expect((await replayStoredMovements()).lots).toEqual([expect.objectContaining({ id: 'fresh', amount: 5000 })]);
   });
 
   it('allows one current baseline per loan and retains the figure a correction supersedes', async () => {

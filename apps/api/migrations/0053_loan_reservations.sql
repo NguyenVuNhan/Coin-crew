@@ -35,8 +35,7 @@ CREATE TABLE IF NOT EXISTS `personal_reservation_holdings` (
   FOREIGN KEY (`user_id`,`wallet_id`,`deposit_id`) REFERENCES `personal_term_deposits`(`user_id`,`wallet_id`,`id`) ON DELETE RESTRICT,
   CONSTRAINT "personal_reservation_holdings_kind_check" CHECK(
       ("kind" = 'cash' AND "deposit_id" IS NULL) OR
-      ("kind" = 'deposit' AND "reservation_id" IS NOT NULL AND
-       ("deposit_id" IS NOT NULL OR "released_at" IS NOT NULL))
+      ("kind" = 'deposit' AND ("deposit_id" IS NOT NULL OR "released_at" IS NOT NULL))
     )
 );
 --> statement-breakpoint
@@ -75,7 +74,13 @@ CREATE TABLE IF NOT EXISTS `personal_reservation_movements` (
   FOREIGN KEY (`user_id`,`reverses_movement_id`) REFERENCES `personal_reservation_movements`(`user_id`,`id`) ON DELETE no action,
   CONSTRAINT "personal_reservation_movements_amount_check" CHECK(typeof("amount") = 'integer' AND "amount" BETWEEN 0 AND 9007199254740991 AND "amount" > 0),
   CONSTRAINT "personal_reservation_movements_kind_check" CHECK("kind" IN ('contribution', 'earnings', 'move', 'release', 'payment', 'spend', 'reversal')),
-  CONSTRAINT "personal_reservation_movements_holding_check" CHECK("from_holding_id" IS NOT NULL OR "to_holding_id" IS NOT NULL OR "kind" = 'reversal'),
+  CONSTRAINT "personal_reservation_movements_holding_check" CHECK(
+      ("kind" IN ('contribution', 'earnings') AND "from_holding_id" IS NULL AND
+       "to_holding_id" IS NOT NULL AND "origin_movement_id" IS NULL) OR
+      ("kind" IN ('move', 'release') AND "from_holding_id" IS NOT NULL AND "to_holding_id" IS NOT NULL) OR
+      ("kind" IN ('payment', 'spend') AND "from_holding_id" IS NOT NULL AND "to_holding_id" IS NULL) OR
+      ("kind" = 'reversal' AND "from_holding_id" IS NULL AND "to_holding_id" IS NULL AND "origin_movement_id" IS NULL)
+    ),
   CONSTRAINT "personal_reservation_movements_origin_check" CHECK("origin_movement_id" IS NULL OR "origin_movement_id" <> "id"),
   CONSTRAINT "personal_reservation_movements_reversal_check" CHECK(
       ("kind" = 'reversal' AND "reverses_movement_id" IS NOT NULL AND "reverses_movement_id" <> "id") OR

@@ -12,7 +12,7 @@ export interface Reservation {
 export interface ReservationHolding {
   id: string;
   userId: string;
-  /** Null for cash lots released from a purpose and still available for reuse. */
+  /** Null for released lots that retain their cash or locked deposit location. */
   reservationId: string | null;
   walletId: string;
   kind: 'cash' | 'deposit';

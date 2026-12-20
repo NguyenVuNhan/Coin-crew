@@ -2070,8 +2070,7 @@ export const personalReservationHoldings = sqliteTable(
       .where(sql`${t.kind} = 'cash' AND ${t.reservationId} IS NULL AND ${t.releasedAt} IS NULL`),
     check('personal_reservation_holdings_kind_check', sql`
       (${t.kind} = 'cash' AND ${t.depositId} IS NULL) OR
-      (${t.kind} = 'deposit' AND ${t.reservationId} IS NOT NULL AND
-       (${t.depositId} IS NOT NULL OR ${t.releasedAt} IS NOT NULL))
+      (${t.kind} = 'deposit' AND (${t.depositId} IS NOT NULL OR ${t.releasedAt} IS NOT NULL))
     `),
   ],
 );
@@ -2111,7 +2110,13 @@ export const personalReservationMovements = sqliteTable(
     index('personal_reservation_movements_tx_idx').on(t.userId, t.transactionId),
     check('personal_reservation_movements_amount_check', sql`${wholeVnd(t.amount)} AND ${t.amount} > 0`),
     check('personal_reservation_movements_kind_check', sql`${t.kind} IN ('contribution', 'earnings', 'move', 'release', 'payment', 'spend', 'reversal')`),
-    check('personal_reservation_movements_holding_check', sql`${t.fromHoldingId} IS NOT NULL OR ${t.toHoldingId} IS NOT NULL OR ${t.kind} = 'reversal'`),
+    check('personal_reservation_movements_holding_check', sql`
+      (${t.kind} IN ('contribution', 'earnings') AND ${t.fromHoldingId} IS NULL AND
+       ${t.toHoldingId} IS NOT NULL AND ${t.originMovementId} IS NULL) OR
+      (${t.kind} IN ('move', 'release') AND ${t.fromHoldingId} IS NOT NULL AND ${t.toHoldingId} IS NOT NULL) OR
+      (${t.kind} IN ('payment', 'spend') AND ${t.fromHoldingId} IS NOT NULL AND ${t.toHoldingId} IS NULL) OR
+      (${t.kind} = 'reversal' AND ${t.fromHoldingId} IS NULL AND ${t.toHoldingId} IS NULL AND ${t.originMovementId} IS NULL)
+    `),
     check('personal_reservation_movements_origin_check', sql`${t.originMovementId} IS NULL OR ${t.originMovementId} <> ${t.id}`),
     check('personal_reservation_movements_reversal_check', sql`
       (${t.kind} = 'reversal' AND ${t.reversesMovementId} IS NOT NULL AND ${t.reversesMovementId} <> ${t.id}) OR
