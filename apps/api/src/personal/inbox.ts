@@ -95,6 +95,7 @@ import {
 import { loadGroupRows } from './groupShares';
 import { chunk } from './importWrite';
 import { plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
+import { commitReservationAwareWrite, prepareEntryReservationWrite } from './reservations';
 import { parseJson } from './validate';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -2258,9 +2259,24 @@ export function inboxRoutes(): Hono<AppBindings> {
               ),
             ) as unknown as BatchItem<'sqlite'>;
 
-          await commitPersonalWrite(db, user.id, () => [
+          const debit = entryInput.type === 'transfer' ? {
+            walletId: primaryWalletId, toWalletId: entryInput.toWalletId, amount: entryInput.amountSent,
+            transactionId: primaryTxId, date: entryInput.date,
+          } : entryInput.type === 'expense' || entryInput.type === 'buy' ? {
+            walletId: primaryWalletId, amount: entryInput.amount, transactionId: primaryTxId, date: entryInput.date,
+          } : undefined;
+          const cash = debit && primaryWalletCurrency === 'VND' ? await prepareEntryReservationWrite(db, user.id, now, {
+            deltas: [
+              { walletId: debit.walletId, netDelta: -debit.amount },
+              ...(debit.toWalletId ? [{ walletId: debit.toWalletId, netDelta: debit.amount }] : []),
+            ],
+            debit,
+          }) : undefined;
+          await commitReservationAwareWrite(db, user.id, () => [
+            ...(cash?.before ?? []),
             updateItemStmt,
             ...writeStmts,
+            ...(cash?.after ?? []),
             ...learningStmts,
           ]);
 

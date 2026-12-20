@@ -12,7 +12,7 @@ import {
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
-import { commitPersonalWrite } from '@cc/api-db/personalSync';
+import { commitPersonalWrite, personalVersionExpr } from '@cc/api-db/personalSync';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import {
@@ -27,6 +27,7 @@ import {
 } from '@cc/core';
 import { prepareEntryWrite } from './entryWrite';
 import { maybeQueueAllocSuggestion } from './allocationRun';
+import { commitReservationAwareWrite, EntryReservationBatch } from './reservations';
 
 const MAX_OCCURRENCES_PER_RUN = 31;
 
@@ -331,10 +332,11 @@ export async function applyRule(
   }
 
   // Prepare occurrence writes (read-only; no writes until commitPersonalWrite)
+  const reservations = new EntryReservationBatch(db, userId, now, walletIds);
   const entryBuilders: Array<(v: SQL) => BatchItem<'sqlite'>[]> = [];
   const recordedIncomeEntries: EntryView[] = [];
   for (const date of plan.record) {
-    const prepared = await prepareEntryWrite(db, userId, draftToEntryInput(draft, date), {
+    const prepared = await prepareEntryWrite(reservations.entriesDb, userId, draftToEntryInput(draft, date), {
       source: 'recurring',
       externalRef: `${ruleId}:${date}`,
       now,
@@ -449,16 +451,12 @@ export async function applyRule(
       ) as unknown as BatchItem<'sqlite'>,
   );
 
-  let used = 0;
-  await commitPersonalWrite(db, userId, (v) => {
-    const all: BatchItem<'sqlite'>[] = [];
-    for (const build of entryBuilders) {
-      all.push(...build(v));
-    }
-    all.push(...extraStmts);
-    used = readsSoFar + plan.record.length * readsPerRecord(draft) + 1 + all.length;
-    return all;
-  });
+  const cash = reservations.statements();
+  const version = personalVersionExpr(userId);
+  const stmts = [...cash.before, ...entryBuilders.flatMap((build) => build(version)), ...cash.after, ...extraStmts];
+  const used = readsSoFar + cash.reads + plan.record.length * readsPerRecord(draft) + 1 + stmts.length;
+  if (used > statementBudget) return 'over_budget';
+  await commitReservationAwareWrite(db, userId, () => stmts);
 
   if (recordedIncomeEntries.length > 0) {
     for (const entry of recordedIncomeEntries) {

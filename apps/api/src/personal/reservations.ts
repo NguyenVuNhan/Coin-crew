@@ -452,21 +452,94 @@ interface EntryCashDebit {
   funding?: ReservationFunding[];
 }
 
+interface EntryReservationWrite {
+  deltas: CashDelta[];
+  debit?: EntryCashDebit;
+  reverseTransactionIds?: string[];
+  deleteTransactions?: boolean;
+  expectedVersion?: number;
+}
+
+const entryReservationBatch = Symbol('entryReservationBatch');
+type BatchDb = Db & { [entryReservationBatch]?: EntryReservationBatch };
+
+/**
+ * Gives ordinary entry preparation a shared cash projection for one D1 batch.
+ * The scoped DB inherits the same connection and keeps the plan local to this caller.
+ */
+export class EntryReservationBatch {
+  readonly entriesDb: Db;
+  private projected?: Ledger;
+  private plan?: ReservationWritePlan;
+
+  constructor(
+    private readonly db: Db, private readonly userId: string, private readonly now: string,
+    private readonly walletIds: string[],
+  ) {
+    this.entriesDb = Object.create(db, { [entryReservationBatch]: { value: this } }) as Db;
+  }
+
+  async prepare(input: EntryReservationWrite, deltas: ReadonlyMap<string, number>): Promise<void> {
+    if (!this.projected || !this.plan) {
+      const snapshot = await loadReservationLedger(this.db, this.userId, this.walletIds);
+      this.projected = {
+        ...snapshot,
+        wallets: new Map([...snapshot.wallets].map(([id, wallet]) => [id, { ...wallet }])),
+      };
+      this.plan = new ReservationWritePlan(snapshot, this.userId, this.now);
+    }
+    await planEntryReservations(this.db, this.userId, this.projected, this.plan, input, deltas);
+    for (const [id, delta] of deltas) {
+      const wallet = this.projected.wallets.get(id);
+      if (!wallet) throw conflict();
+      wallet.liquid += delta;
+    }
+  }
+
+  statements() {
+    if (!this.plan) return { before: [], after: [], reads: 0 };
+    return {
+      before: [this.plan.guard(this.db, true)],
+      after: this.plan.nextMovements.length ? this.plan.items(this.db) : [],
+      reads: 4, // loadReservationLedger reads the version, holdings, movements and wallets.
+    };
+  }
+}
+
 export async function prepareEntryReservationWrite(
-  db: Db, userId: string, now: string, input: {
-    deltas: CashDelta[];
-    debit?: EntryCashDebit;
-    reverseTransactionIds?: string[];
-    deleteTransactions?: boolean;
-    expectedVersion?: number;
-  },
+  db: Db, userId: string, now: string, input: EntryReservationWrite,
 ): Promise<{ before: WriteItem[]; after: WriteItem[] }> {
   const deltas = new Map<string, number>();
   for (const { walletId, netDelta } of input.deltas) {
     deltas.set(walletId, (deltas.get(walletId) ?? 0) + netDelta);
   }
   if (!deltas.size) return { before: [], after: [] };
+  const batch = (db as BatchDb)[entryReservationBatch];
+  if (batch) {
+    await batch.prepare(input, deltas);
+    return { before: [], after: [] };
+  }
   const ledger = await loadReservationLedger(db, userId, [...deltas.keys()]);
+  const plan = new ReservationWritePlan(ledger, userId, now);
+  await planEntryReservations(db, userId, ledger, plan, input, deltas);
+  const { reverseTransactionIds = [], deleteTransactions = false } = input;
+  // Avoid creating empty tracking holdings for ordinary entries.
+  if (plan.nextMovements.length === 0 && !deleteTransactions) {
+    return { before: [...ledger.wallets.values()].some((wallet) => wallet.currency === 'VND') ? [plan.guard(db)] : [], after: [] };
+  }
+  const detach = deleteTransactions && ledger.movements.some((row) =>
+    row.transactionId && reverseTransactionIds.includes(row.transactionId)
+  ) ? reverseTransactionIds : [];
+  return {
+    before: [plan.guard(db)],
+    after: plan.items(db, detach),
+  };
+}
+
+async function planEntryReservations(
+  db: Db, userId: string, ledger: Ledger, plan: ReservationWritePlan,
+  input: EntryReservationWrite, deltas: ReadonlyMap<string, number>,
+): Promise<void> {
   if (input.expectedVersion !== undefined && ledger.version !== input.expectedVersion) throw conflict();
   const { debit, reverseTransactionIds = [], deleteTransactions = false } = input;
   const funding = debit?.funding ?? [];
@@ -475,7 +548,6 @@ export async function prepareEntryReservationWrite(
   if (funding.length && (fromWallet?.currency !== 'VND' || (toWallet && toWallet.currency !== 'VND'))) {
     throw new ApiError('VALIDATION', 422, 'Reservation funding requires VND wallets');
   }
-  const plan = new ReservationWritePlan(ledger, userId, now);
   plan.reverse(new Set(reverseTransactionIds), deleteTransactions);
 
   if (debit && fromWallet?.currency === 'VND') {
@@ -522,18 +594,6 @@ export async function prepareEntryReservationWrite(
       });
     }
   }
-
-  // Avoid creating empty tracking holdings for ordinary entries.
-  if (plan.nextMovements.length === 0 && !deleteTransactions) {
-    return { before: [...ledger.wallets.values()].some((wallet) => wallet.currency === 'VND') ? [plan.guard(db)] : [], after: [] };
-  }
-  const detach = deleteTransactions && ledger.movements.some((row) =>
-    row.transactionId && reverseTransactionIds.includes(row.transactionId)
-  ) ? reverseTransactionIds : [];
-  return {
-    before: [plan.guard(db)],
-    after: plan.items(db, detach),
-  };
 }
 
 export interface ReservationWriteContext {
