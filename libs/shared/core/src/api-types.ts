@@ -1014,6 +1014,8 @@ export interface EntryView {
 
 export interface EntriesResponse {
   entries: EntryView[];
+  /** Deletion can return a token to restore the original loan allocation and funding. */
+  restoreToken?: string;
 }
 
 export interface PersonRow {

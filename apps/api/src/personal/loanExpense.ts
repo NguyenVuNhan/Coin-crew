@@ -3,17 +3,40 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
   personalContractLoanDisbursements, personalContractLoanPayments, personalLoanPaymentAllocations, personalLoanSettings,
+  personalWriteReceipts,
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
 import type { LoanExpenseAllocation, LoanExpenseAllocationView, ReservationFunding } from '@cc/core';
 import {
-  assertLoanPrincipalHistory, insertLoanCorrection, loadLoanHistory, prepareBaselineConfirmation,
+  assertLoanPrincipalHistory, baselineAnchor, insertLoanCorrection, loadLoanHistory, loanPrincipalAt, prepareBaselineConfirmation,
   prepareLoanExpenseSnapshot, prepareLoanRevisionWrite, requireLoanHistory, validateLoanPayment,
   type LoadedLoanHistory, type LoanPaymentRow,
 } from './loanHistory';
 
 type WriteItem = BatchItem<'sqlite'>;
+
+// This namespace exceeds the 128-character limit for client request IDs.
+const undoKey = (id: string) => `entry-undo:${'/'.repeat(128)}${id}`;
+
+export function saveExpenseUndo<T>(db: Db, userId: string, id: string, token: string, now: string, snapshot: T) {
+  return db.insert(personalWriteReceipts).values({
+    userId, requestId: undoKey(id), fingerprint: token, createdAt: now, resultJson: JSON.stringify(snapshot),
+  });
+}
+
+export async function loadExpenseUndo<T>(db: Db, userId: string, id: string) {
+  const row = await db.select().from(personalWriteReceipts).where(and(
+    eq(personalWriteReceipts.userId, userId), eq(personalWriteReceipts.requestId, undoKey(id)),
+  )).get();
+  return row && { token: row.fingerprint, snapshot: JSON.parse(row.resultJson) as T };
+}
+
+export function clearExpenseUndo(db: Db, userId: string, id: string) {
+  return db.delete(personalWriteReceipts).where(and(
+    eq(personalWriteReceipts.userId, userId), eq(personalWriteReceipts.requestId, undoKey(id)),
+  ));
+}
 
 export async function assertNotManualDraw(db: Db, userId: string, transactionId: string): Promise<void> {
   const draw = await db.select({ id: personalContractLoanDisbursements.id }).from(personalContractLoanDisbursements)
@@ -76,6 +99,7 @@ export async function prepareLoanExpenseChange(
     previousBaselinePrincipal?: number;
     existing?: Awaited<ReturnType<typeof loadLinkedLoanExpense>>;
     legacy?: Awaited<ReturnType<typeof loadLegacyLoanExpense>>;
+    restorePayment?: Pick<LoanPaymentRow, 'id' | 'createdAt'>;
   },
 ) {
   const { transactionId, allocation, expense, existing, legacy } = options;
@@ -87,6 +111,7 @@ export async function prepareLoanExpenseChange(
   const after: WriteItem[] = [];
   let view: LoanExpenseAllocationView | undefined;
   let funding: ReservationFunding | undefined;
+  let removed: { row: LoanPaymentRow; revision: number; baselinePrincipal?: number } | undefined;
   const previous = existing?.row;
   const sameLoan = previous !== undefined && previous.loanId === allocation?.loanId;
   const requestId = options.requestId ?? '';
@@ -101,6 +126,10 @@ export async function prepareLoanExpenseChange(
     const anchor = previous.principal || previous.extraPrincipal
       ? prepareBaselineConfirmation(state, previous.date, { requestId, revision, baselinePrincipal: options.previousBaselinePrincipal }, now)
       : undefined;
+    removed = {
+      row: previous, revision: revision + 1,
+      ...(anchor ? { baselinePrincipal: loanPrincipalAt(state, baselineAnchor(state).date) } : {}),
+    };
     assertLoanPrincipalHistory({
       ...state,
       anchors: anchor ? [...state.anchors, anchor] : state.anchors,
@@ -125,9 +154,10 @@ export async function prepareLoanExpenseChange(
     const obligationId = dueId ?? null;
     const extraPrincipal = (allocation.extraPrincipal ?? 0) + (obligationId ? 0 : principal);
     const saved: LoanPaymentRow = {
-      id: sameLoan ? previous.id : newId(),
+      id: sameLoan ? previous.id : options.restorePayment?.id ?? newId(),
       userId, loanId, transactionId, obligationId, date: expense.date, principal: obligationId ? principal : 0,
-      extraPrincipal, interest, fee, source: 'wallet', createdAt: sameLoan ? previous.createdAt : now, updatedAt: now,
+      extraPrincipal, interest, fee, source: 'wallet',
+      createdAt: sameLoan ? previous.createdAt : options.restorePayment?.createdAt ?? now, updatedAt: now,
     };
     if (saved.principal + extraPrincipal + interest + fee !== expense.amount) {
       throw new ApiError('VALIDATION', 422, 'Loan payment parts must sum to the expense amount');
@@ -155,7 +185,7 @@ export async function prepareLoanExpenseChange(
       : db.insert(personalLoanPaymentAllocations).values(saved));
     view = loanExpenseView(saved, revision + 1);
   }
-  return { before, after, view, funding };
+  return { before, after, view, funding, removed };
 }
 
 export function loanExpenseFunding(

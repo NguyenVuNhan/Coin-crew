@@ -50,6 +50,8 @@ export interface DeletedTransactionRow {
   currency: string;
   startDate: string;
   kind: string | null;
+  externalRef: string | null;
+  source: string;
 }
 
 function recordDeletionsWithoutReservations(db: Db, userId: string, txIds: string[], now: string): BatchItem<'sqlite'> {
@@ -74,6 +76,7 @@ export async function prepareTransactionDelete(
   stmts: BatchItem<'sqlite'>[];
   deletedIds: string[];
   rows: DeletedTransactionRow[];
+  removedLoan?: Awaited<ReturnType<typeof prepareLoanExpenseChange>>['removed'];
 }> {
   const rows = await db
     .select({
@@ -93,6 +96,8 @@ export async function prepareTransactionDelete(
       currency: personalWallets.currency,
       startDate: personalWallets.startDate,
       kind: personalWalletSettings.kind,
+      externalRef: personalTransactions.externalRef,
+      source: personalTransactions.source,
       expectedVersion: sql<number>`coalesce(${personalVersionExpr(userId)}, 0)`,
       hasReservations: sql<number>`EXISTS (SELECT 1 FROM personal_reservation_movements WHERE user_id = ${userId})`,
     })
@@ -145,6 +150,7 @@ export async function prepareTransactionDelete(
   const now = opts?.now ?? nowIso();
   const target = rows.find((row) => row.id === id)!;
   let loanStmts: BatchItem<'sqlite'>[] = [];
+  let removedLoan: Awaited<ReturnType<typeof prepareLoanExpenseChange>>['removed'];
   if (opts?.loanHistoryReversal) {
     loanStmts = [prepareLoanExpenseSnapshot(db, userId, target.expectedVersion)];
   } else if (target.type === 'expense' || target.type === 'income') {
@@ -159,6 +165,7 @@ export async function prepareTransactionDelete(
         expectedVersion: target.expectedVersion, existing, legacy,
       });
       loanStmts = [...loan.before, ...loan.after];
+      removedLoan = loan.removed;
     } else {
       loanStmts = [prepareLoanExpenseSnapshot(db, userId, target.expectedVersion)];
     }
@@ -222,7 +229,7 @@ export async function prepareTransactionDelete(
       : []),
   ];
 
-  return { stmts, deletedIds: txIds, rows: sortedRows };
+  return { stmts, deletedIds: txIds, rows: sortedRows, removedLoan };
 }
 
 export async function deleteTransactionStmts(

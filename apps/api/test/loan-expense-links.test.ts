@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import type { EntriesResponse, EventSavedResponse, ManualLoanResponse } from '@cc/core';
+import type { EntriesResponse, EventSavedResponse, ManualLoanResponse, ReportData } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
@@ -207,6 +207,101 @@ describe('loan expense links', () => {
     expect(await json(await write(path, deletion, 'DELETE'))).toEqual(await json(deleted));
     expect(await json(await read(historyPath))).toMatchObject({ revision: 2, principal: 100 * M, payments: [] });
     expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M, reservedMinor: 13 * M }] });
+    const undo = await json<EntriesResponse>(await write(path, deletion, 'DELETE'));
+    const consumed = await write('transactions', {
+      ...expense, amount: 13 * M, reservationReleases: [{ reservationId, amount: 13 * M }],
+    });
+    expect(consumed.status).toBe(201);
+    const competingEntry = (await json<EntriesResponse>(consumed)).entries[0]!;
+    expect((await write('transactions/restore', undo)).status).toBe(409);
+    expect(await json(await read(historyPath))).toMatchObject({ revision: 2, principal: 100 * M, payments: [] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 47 * M, reservedMinor: 0 }] });
+    expect((await write(`transactions/${competingEntry.id}`, {}, 'DELETE')).status).toBe(200);
+    const [restored, retried] = await Promise.all([
+      write('transactions/restore', undo),
+      write('transactions/restore', undo),
+    ]);
+    expect([restored.status, retried.status]).toEqual([200, 200]);
+    const result = await json<EntriesResponse>(restored);
+    expect(await json(retried)).toEqual(result);
+    expect(await json(await write('transactions/restore', undo))).toEqual(result);
+    expect(await json(await read(historyPath))).toMatchObject({ revision: 3, principal: 80 * M });
+    expect(await json(await read(`loans/${state.loan.id}/obligations`))).toMatchObject({
+      rows: [{ paidPrincipal: 20 * M, paidInterest: 5 * M }],
+    });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M, reservedMinor: 0 }] });
+    expect((await json<ReportData>(await read('report?month=2026-12&today=2026-12-31'))).totals.spent).toBe(5 * M);
+  });
+
+  it('requires the owner and original expense for a linked undo', async () => {
+    const owner = 'loan-undo-owner';
+    const { write, read, loan, expense } = await setup(owner);
+    const other = await setup('loan-undo-other');
+    const state = await loan('House');
+    const saved = await json<EntriesResponse>(await write('transactions', {
+      ...expense, requestId: 'pay', loanAllocation: allocation(state),
+    }));
+    const undo = await json<EntriesResponse>(await write(`transactions/${saved.entries[0]!.id}`, {}, 'DELETE'));
+    expect(undo.restoreToken).toEqual(expect.any(String));
+    expect((await other.write('transactions/restore', undo)).status).toBe(404);
+    expect((await write('transactions/restore', {
+      entries: [{ ...undo.entries[0]!, type: 'income', categoryId: `${owner}:salary` }],
+    })).status).toBe(409);
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
+    expect((await write('transactions/restore', undo)).status).toBe(200);
+  });
+
+  it('rejects a stale linked undo and keeps the deleted wallet debit and reservation reversed', async () => {
+    const { write, read, loan, expense } = await setup('stale-loan-restore');
+    const state = await loan('House');
+    const saved = await json<EntriesResponse>(await write('transactions', {
+      ...expense, requestId: 'pay', loanAllocation: allocation(state),
+    }));
+    const deleted = await write(`transactions/${saved.entries[0]!.id}`, {}, 'DELETE');
+    expect(deleted.status).toBe(200);
+    const undo = await json<EntriesResponse>(deleted);
+    expect((await write(`loans/${state.loan.id}/obligations`, {
+      requestId: 'adjust', revision: 2, rows: [{ ...due, principal: 19 * M }],
+    }, 'PUT')).status).toBe(200);
+    expect((await write('transactions/restore', undo)).status).toBe(409);
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
+    expect(await json(await read(`loans/${state.loan.id}/history`))).toMatchObject({ principal: 100 * M, payments: [] });
+  });
+
+  it('keeps an unrelated release when a linked expense date changes after cash arrives', async () => {
+    const owner = 'dated-loan-funding';
+    const { write, read, loan, expense, reserve } = await setup(owner);
+    const state = await loan('House');
+    const reservationId = await reserve();
+    const created = await write('transactions', {
+      ...expense, requestId: 'pay', loanAllocation: allocation(state),
+      reservationReleases: [{ reservationId, amount: 5 * M }],
+    });
+    expect(created.status).toBe(201);
+    const { entries: [entry] } = await json<EntriesResponse>(created);
+    const path = `transactions/${entry!.id}`;
+    expect((await write('transactions', {
+      ...expense, type: 'income', amount: 10 * M, categoryId: `${owner}:salary`,
+    })).status).toBe(201);
+    expect((await write(path, {
+      ...expense, date: '2026-12-21', requestId: 'change-date', loanAllocation: allocation(state, 1),
+    }, 'PATCH')).status).toBe(200);
+    expect(await json(await read(path))).toMatchObject({
+      entry: { reservationReleases: [{ reservationId, amount: 5 * M }] },
+    });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 45 * M, reservedMinor: 35 * M }] });
+  });
+
+  it('includes the fee of a direct extra principal and fee payment by default', async () => {
+    const { walletId, write, read, loan, expense } = await setup('mixed-direct-fee');
+    const state = await loan('House');
+    const paid = await write(`loans/${state.loan.id}/payments`, {
+      requestId: 'pay', revision: 0, source: 'wallet', date, walletId, categoryId: expense.categoryId,
+      extraPrincipal: 10 * M, fee: M,
+    });
+    expect(paid.status).toBe(201);
+    expect((await json<ReportData>(await read('report?month=2026-12&today=2026-12-31'))).totals.spent).toBe(M);
+    expect(await json(await read(`loans/${state.loan.id}/history`))).toMatchObject({ principal: 90 * M });
   });
 
   it.each([false, true])('protects the draw from ordinary entry edits and deletion (migrated: %s)', async (migrated) => {

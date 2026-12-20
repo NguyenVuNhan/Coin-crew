@@ -17,7 +17,7 @@ import { clearDeletions } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
-import { nowIso } from '@cc/api-util/ids';
+import { newId, nowIso } from '@cc/api-util/ids';
 import {
   isBeforeStart,
   isValidAmount,
@@ -30,6 +30,7 @@ import {
   type EntryInput,
   type EntryReservationInput,
   type EntryView,
+  type EntriesResponse,
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
@@ -38,8 +39,8 @@ import { assertEntryFx, fxInsertStmt, loadEntryFxMap, parseEntryFx } from './ent
 import { parseEntryInput, parseEntryRequestId, parseNote, parseTags } from './entryInput';
 import { commitEntryResult } from './entryReceipt';
 import {
-  assertNotManualDraw, loadLegacyLoanExpense, loadLinkedLoanExpense,
-  loanExpenseView, prepareLoanExpenseChange, readLoanExpense,
+  assertNotManualDraw, clearExpenseUndo, loadExpenseUndo, loadLegacyLoanExpense, loadLinkedLoanExpense,
+  loanExpenseView, prepareLoanExpenseChange, readLoanExpense, saveExpenseUndo,
 } from './loanExpense';
 import { loanAmount, prepareLoanExpenseSnapshot } from './loanHistory';
 import {
@@ -110,6 +111,14 @@ interface ParsedRestoreItem {
   excludeFromReports: boolean;
   createdAt: string;
   fx: EntryFx | null;
+}
+
+interface ExpenseUndoSnapshot {
+  entry: ParsedRestoreItem;
+  funding: Awaited<ReturnType<typeof loadEntryReservationFunding>>;
+  loan: Awaited<ReturnType<typeof prepareLoanExpenseChange>>['removed'];
+  source: string;
+  externalRef: string | null;
 }
 
 function sameTagSet(a: string[], b: string[]): boolean {
@@ -630,16 +639,24 @@ export function entryRoutes(): Hono<AppBindings> {
       if (input.loanAllocation && target.type !== 'expense') {
         throw new ApiError('VALIDATION', 422, 'Only existing expenses can be linked to a loan');
       }
-      const loan = input.loanAllocation !== undefined ? await prepareLoanExpenseChange(db, user.id, now, {
+      const allocation = input.loanAllocation;
+      const originalFunding = target.type === 'expense' && input.type === 'expense' && (existing || allocation)
+        ? await loadEntryReservationFunding(db, user.id, target.id) : undefined;
+      const originalPayment = originalFunding?.reservationPayments?.[0];
+      const carriedPayment = allocation === undefined || allocation?.loanId === existing?.row.loanId
+        ? originalPayment : undefined;
+      const loan = allocation !== undefined ? await prepareLoanExpenseChange(db, user.id, now, {
         transactionId: target.id,
         expense: { type: input.type, currency: wallet.currency, amount: input.amount, date: input.date, hasFx: Boolean(fx) },
-        allocation: input.loanAllocation,
+        allocation: allocation && { ...allocation, reservedAmount: allocation.reservedAmount ?? carriedPayment?.amount },
         expectedVersion, requestId, existing, legacy,
         previousLoanRevision: input.previousLoanRevision,
         previousBaselinePrincipal: input.previousBaselinePrincipal,
       }) : undefined;
       const keepFunding = reservations.reservationReleases === undefined &&
-        input.loanAllocation?.reservedAmount === undefined && debitUnchanged;
+        allocation?.reservedAmount === undefined && debitUnchanged && carriedPayment === originalPayment;
+      const reservationReleases = reservations.reservationReleases ?? originalFunding?.reservationReleases;
+      const loanPayment = allocation?.reservedAmount === undefined ? carriedPayment : loan?.funding;
       const cash = keepFunding ? {
         before: loan ? [] : [prepareLoanExpenseSnapshot(db, user.id, expectedVersion)], after: [],
       } : await prepareEntryReservationWrite(db, user.id, now, {
@@ -651,8 +668,8 @@ export function entryRoutes(): Hono<AppBindings> {
         reverseTransactionIds: [target.id],
         debit: input.type === 'expense' ? {
           walletId: wallet.id, amount: input.amount, transactionId: target.id, date: input.date,
-          funding: reservations.reservationReleases,
-          loanPayment: loan?.funding,
+          funding: reservationReleases,
+          loanPayment,
         } : undefined,
       });
       const items = (v: SQL): BatchItem<'sqlite'>[] => [
@@ -947,10 +964,10 @@ export function entryRoutes(): Hono<AppBindings> {
   async function prepareDelete(
     db: Db, user: { id: string }, id: string,
     now: string, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
-  ) {
+  ): Promise<{ items: (version: SQL) => BatchItem<'sqlite'>[]; result: EntriesResponse }> {
     await assertNotLinkedDepositTx(db, user.id, id);
 
-    const { stmts, deletedIds: txIds, rows: sortedRows } = await prepareTransactionDelete(
+    const { stmts, deletedIds: txIds, rows: sortedRows, removedLoan } = await prepareTransactionDelete(
       db,
       user.id,
       id,
@@ -1013,7 +1030,18 @@ export function entryRoutes(): Hono<AppBindings> {
       return r.id === sortedRows[0]!.id ? { ...entry, ...funding } : entry;
     });
 
-    return { items: () => stmts, result: { entries } };
+    if (!removedLoan && !funding.reservationPayments?.length) return { items: () => stmts, result: { entries } };
+
+    const restoreToken = newId();
+    const [row] = sortedRows;
+    const snapshot: ExpenseUndoSnapshot = {
+      entry: parseRestoreItem(entries[0]), funding, loan: removedLoan,
+      source: row!.source, externalRef: row!.externalRef,
+    };
+    return {
+      items: () => [...stmts, saveExpenseUndo(db, user.id, id, restoreToken, now, snapshot)],
+      result: { entries, restoreToken },
+    };
   }
 
   app.post('/me/personal/transactions/restore', requirePersonal, async (c) => {
@@ -1066,11 +1094,13 @@ export function entryRoutes(): Hono<AppBindings> {
 
     const db = getDb(c.env);
     const now = nowIso();
-    const requestId = parseEntryRequestId(rawBody.requestId);
+    const restoreToken = parseEntryRequestId(rawBody.restoreToken);
+    const requestId = parseEntryRequestId(rawBody.requestId) ??
+      (restoreToken && `entry-restore:${'/'.repeat(128)}${restoreToken}`);
     const funding = parseEntryReservations(rawBody.entries[0], items.length === 2 ? 'transfer' : items[0]!.type);
     try {
-      const result = await commitEntryResult(db, user.id, requestId, ['entry', 'restore', items, funding], now,
-        () => prepareRestore(db, user, items, funding, now),
+      const result = await commitEntryResult(db, user.id, requestId, ['entry', 'restore', items, funding, restoreToken], now,
+        () => prepareRestore(db, user, items, funding, now, restoreToken),
       );
       return c.json(result, 200);
     } catch (err) {
@@ -1083,9 +1113,20 @@ export function entryRoutes(): Hono<AppBindings> {
 
   async function prepareRestore(
     db: Db, user: { id: string }, items: ParsedRestoreItem[], funding: EntryReservationInput, now: string,
+    restoreToken?: string,
   ) {
     const itemIds = items.map((i) => i.id);
     const transferId = items.length === 2 ? items[0]!.transferId : null;
+    const first = items[0]!;
+    const expectedVersion = await reservationWriteVersion(db, user.id);
+    const undo = (await Promise.all(itemIds.map((id) => loadExpenseUndo<ExpenseUndoSnapshot>(db, user.id, id))))
+      .find((snapshot) => snapshot !== undefined);
+    if (restoreToken && (!undo || undo.token !== restoreToken)) {
+      throw new ApiError('NOT_FOUND', 404, 'Expense undo not found');
+    }
+    if (undo && (!restoreToken || transferId || JSON.stringify(undo.snapshot.entry) !== JSON.stringify(first))) {
+      throw new ApiError('CONFLICT', 409, 'Restore the original deleted expense');
+    }
 
     const existingRows = await db
       .select({
@@ -1185,19 +1226,31 @@ export function entryRoutes(): Hono<AppBindings> {
     const restoreTouchesNonVndTransfer =
       items.length === 2 &&
       items.some((item) => wallets.get(item.walletId)!.currency !== 'VND');
-    const first = items[0]!;
+    const snapshot = undo?.snapshot;
+    const originalLoan = snapshot?.loan;
+    const loan = originalLoan ? await prepareLoanExpenseChange(db, user.id, now, {
+      transactionId: first.id,
+      expense: { type: first.type, currency: wallets.get(first.walletId)!.currency, amount: first.amount, date: first.date, hasFx: Boolean(first.fx) },
+      expectedVersion,
+      allocation: { ...loanExpenseView(originalLoan.row, originalLoan.revision), baselinePrincipal: originalLoan.baselinePrincipal },
+      restorePayment: originalLoan.row,
+    }) : undefined;
+    const originalFunding = snapshot?.funding ?? funding;
     const cash = await prepareEntryReservationWrite(db, user.id, now, {
+      expectedVersion,
       deltas: items.map((item) => ({
         walletId: item.walletId, netDelta: signedPersonalAmount(item.type, item.amount),
       })),
       debit: signedPersonalAmount(first.type, first.amount) < 0 ? {
         walletId: first.walletId, toWalletId: items[1]?.walletId, amount: first.amount,
         transactionId: first.id, date: first.date,
-        funding: items.length === 2 ? funding.reservationTransfers : funding.reservationReleases,
+        funding: items.length === 2 ? originalFunding.reservationTransfers : originalFunding.reservationReleases,
+        loanPayment: snapshot?.funding.reservationPayments?.[0],
       } : undefined,
     });
 
     const writeItems = (v: SQL): BatchItem<'sqlite'>[] => [
+      ...(loan?.before ?? []),
       ...cash.before,
       ...tagStmts,
       clearDeletions(db, user.id, restoredIds),
@@ -1216,7 +1269,8 @@ export function entryRoutes(): Hono<AppBindings> {
           time: item.time,
           note: item.note,
           excludeFromReports: item.excludeFromReports ? 1 : 0,
-          source: 'manual',
+          source: snapshot?.source ?? 'manual',
+          externalRef: snapshot?.externalRef ?? null,
           createdAt: item.createdAt,
           updatedAt: now,
           syncVersion: v,
@@ -1256,6 +1310,8 @@ export function entryRoutes(): Hono<AppBindings> {
         ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)]
         : []),
       ...cash.after,
+      ...(loan?.after ?? []),
+      ...(snapshot ? [clearExpenseUndo(db, user.id, first.id)] : []),
     ];
 
     const entries: EntryView[] = items.map((item) => {
@@ -1282,6 +1338,7 @@ export function entryRoutes(): Hono<AppBindings> {
       });
     });
 
+    if (snapshot) entries[0] = { ...entries[0]!, ...snapshot.funding, ...(loan?.view ? { loanAllocation: loan.view } : {}) };
     return { items: writeItems, result: { entries } };
   }
 

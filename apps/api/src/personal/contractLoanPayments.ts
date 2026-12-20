@@ -254,7 +254,7 @@ async function saveManualPayment(db: Db, userId: string, loanId: string, body: R
     } else if (source === 'wallet') {
       const walletId = requiredId(body.walletId, 'walletId');
       await requireVndLoanWallet(db, userId, walletId);
-      const part = parts.fee === amount ? 'fee' : parts.interest ? 'interest' : 'principal';
+      const part = parts.interest ? 'interest' : parts.fee ? 'fee' : 'principal';
       const defaults = await db.select().from(personalContractLoanPartDefaults).where(and(
         eq(personalContractLoanPartDefaults.userId, userId), eq(personalContractLoanPartDefaults.loanId, loanId),
         eq(personalContractLoanPartDefaults.part, part),
