@@ -114,14 +114,14 @@ Then check:
 4. From **Kế hoạch → Khoản vay → +**, the switch starts off and nothing goes into a wallet.
 
 ### 4.4 Draw more on an existing loan (second disbursement)
-1. Open **Kế hoạch → VPBank – Vay mua xe**. **Các lần giải ngân** lists the first disbursement (300.000.000₫) and the seeded one (+50.000.000₫), with **Tổng đã vay: 350.000.000₫**.
-2. Tap **Nhận thêm tiền vay**: a sheet asks for the amount, date and wallet (the loan's repayment wallet first). Enter **20.000.000** and save. Expect:
-   - the snackbar **Đã ghi tiền vay vào ví**;
-   - a new row in **Các lần giải ngân**, a higher total, and a higher "còn nợ";
-   - a **Đi vay** income of 20.000.000₫ in that wallet.
-3. Tap ✕ on that row and confirm: the disbursement and its income both go.
-4. From the add page: + → **Thu**, amount, category **Đi vay** (shown when you have active loans), Từ ai = Chỉ mình tôi. A **Khoản vay** row appears; pick the car loan and save. The loan's history gains the disbursement (not a plain income).
-5. From Chuyển: open the **from** wallet; the **Khoản vay** section lists your loans above **Khoản vay mới…**. Pick one: the row reads **Nhận từ: … ✕**; saving records a disbursement into the receiving wallet.
+1. Open **Kế hoạch → VPBank – Vay mua xe**. **Các lần nhận tiền vay** lists **Lần đầu** (300.000.000₫, with its date) and **Lần 2** (+50.000.000₫, the seeded one), with **Tổng đã vay: 350.000.000₫**. Tapping **Lần 2** opens its Đi vay income.
+2. Tap **+ Nhận thêm tiền vay** in that section's header. The sheet's title is short, with the loan's name under it; the wallet starts at your everyday wallet (not the savings fund). Type **20tr**: a line shows **Còn nợ gốc: … → …** and the button reads **Ghi 20.000.000₫ vào …**. A date before the loan's start is refused. Save. Expect:
+   - the snackbar **Đã ghi 20.000.000₫, còn nợ gốc …** with **Hoàn tác** (Undo removes the disbursement and its income);
+   - a new **Lần 3** row, a higher total, and a higher "còn nợ";
+   - a **Đi vay** income of 20.000.000₫ in that wallet, shown in Giao dịch straight away.
+3. Tap the trash icon on that row: the confirmation names the amount and date, says what "còn nợ gốc" drops to and which wallet loses the income. Confirm: both go.
+4. From the add page: + → **Thu**, a VND wallet, amount, category **Đi vay** (shown when you have active loans). A **Khoản vay** row appears; with one loan it is already picked, and each loan reads "còn nợ …". While a loan is linked, repeat, tags, events and Từ ai are hidden, with a one-line hint why. Save: the loan's history gains the disbursement (not a plain income), and the snackbar offers **Hoàn tác**. With a USD wallet the Khoản vay row doesn't show.
+5. From Chuyển: open the **from** wallet; the sheet is titled **Chọn ví hoặc khoản vay** and lists your loans above **Khoản vay mới…**. Pick one: the from row stays in its place, reads **Từ ví** with the loan's name and ✕, and tapping it reopens the picker. Saving records a disbursement into the receiving wallet.
 
 ### 4.3 Ways in that preset the wallet
 Each opens the one page with that wallet set:
