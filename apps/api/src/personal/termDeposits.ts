@@ -1,19 +1,20 @@
 import { Hono } from 'hono';
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalTermDeposits,
+  personalReservationHoldings,
   personalTransactions,
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
-import { commitPersonalWrite, personalVersionExpr, recordDeletions } from '@cc/api-db/personalSync';
+import { personalVersionExpr, recordDeletions } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, validationError } from '@cc/api-util/errors';
-import { newId, nowIso } from '@cc/api-util/ids';
+import { newId, nowIso, sha256Hex } from '@cc/api-util/ids';
 import {
   TERM_DEPOSIT_CATEGORY_KEY,
   TERM_DEPOSIT_RETURN_CATEGORY_KEY,
@@ -21,6 +22,7 @@ import {
   validateDepositInput,
   vnDate,
   type TermDepositInput,
+  type TermDepositCloseInput,
   type TermDepositView,
   type TermDepositsResponse,
 } from '@cc/core';
@@ -28,6 +30,11 @@ import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseNote } from './entryInput';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
+import { DepositReservations, loadDepositReservations } from './depositReservations';
+import {
+  commitReservationAwareWrite, commitWithReservationReceipt, loadReservationLedger,
+  requireReservationPurpose, reservationWriteVersion,
+} from './reservations';
 
 export type DepositRow = typeof personalTermDeposits.$inferSelect;
 
@@ -42,11 +49,12 @@ function asItem(q: unknown): BatchItem<'sqlite'> {
   return q as BatchItem<'sqlite'>;
 }
 
-export function toDepositView(d: DepositRow): TermDepositView {
+export function toDepositView(d: DepositRow & { reservationId?: string | null; actualInterest?: number | null }): TermDepositView {
   const interest =
-    d.status === 'closed_early' ? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
+    d.status === 'closed_early' ? d.actualInterest ?? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
   return {
     id: d.id,
+    reservationId: d.reservationId ?? null,
     walletId: d.walletId,
     amount: d.amount,
     rateBps: d.rateBps,
@@ -73,11 +81,21 @@ export function maturityStmts(
   userId: string,
   d: DepositRow,
   now: string,
-): { stmts: BatchItem<'sqlite'>[]; principalTxId: string; interestTxId: string } {
+  reservations: DepositReservations,
+) {
+  return depositReturnStmts(db, userId, d, now, reservations, {
+    date: d.endDate, interest: depositInterest(d.amount, d.rateBps, d.startDate, d.endDate), status: 'matured',
+  });
+}
+
+function depositReturnStmts(
+  db: Db, userId: string, d: DepositRow, now: string, reservations: DepositReservations,
+  { date, interest, status }: { date: string; interest: number; status: 'matured' | 'closed_early' },
+) {
   const v = personalVersionExpr(userId);
   const principalTxId = newId();
-  const interestTxId = newId();
-  const interest = depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
+  const interestTxId = interest > 0 ? newId() : null;
+  reservations.close(d, date, principalTxId, interestTxId, interest);
 
   const stmts: BatchItem<'sqlite'>[] = [
     asItem(
@@ -89,9 +107,9 @@ export function maturityStmts(
         amount: d.amount,
         categoryId: fixedCategoryId(userId, TERM_DEPOSIT_RETURN_CATEGORY_KEY),
         transferId: null,
-        date: d.endDate,
+        date,
         time: null,
-        note: PRINCIPAL_NOTE,
+        note: status === 'matured' ? PRINCIPAL_NOTE : CLOSE_EARLY_NOTE,
         excludeFromReports: 1,
         source: 'manual',
         externalRef: `deposit:${d.id}:principal`,
@@ -101,7 +119,7 @@ export function maturityStmts(
       }),
     ),
   ];
-  if (interest > 0) {
+  if (interestTxId) {
     stmts.push(
       asItem(
         db.insert(personalTransactions).values({
@@ -112,7 +130,7 @@ export function maturityStmts(
           amount: interest,
           categoryId: fixedCategoryId(userId, 'interest'),
           transferId: null,
-          date: d.endDate,
+          date,
           time: null,
           note: INTEREST_NOTE,
           excludeFromReports: 0,
@@ -130,9 +148,10 @@ export function maturityStmts(
       db
         .update(personalTermDeposits)
         .set({
-          status: 'matured',
+          status,
           principalTxId,
-          interestTxId: interest > 0 ? interestTxId : null,
+          interestTxId,
+          closedAt: status === 'closed_early' ? now : null,
           updatedAt: now,
         })
         .where(
@@ -144,7 +163,12 @@ export function maturityStmts(
         ),
     ),
   );
-  return { stmts, principalTxId, interestTxId };
+  return {
+    stmts,
+    row: { ...d, status, principalTxId, interestTxId, updatedAt: now, actualInterest: interest,
+      closedAt: status === 'closed_early' ? now : null },
+    interest,
+  };
 }
 
 /** Throws 409 when `txId` is a deposit's outgoing row or returned principal (they change only through the deposit). */
@@ -155,7 +179,11 @@ export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: str
     .where(
       and(
         eq(personalTermDeposits.userId, userId),
-        or(eq(personalTermDeposits.depositTxId, txId), eq(personalTermDeposits.principalTxId, txId)),
+        or(eq(personalTermDeposits.depositTxId, txId), eq(personalTermDeposits.principalTxId, txId),
+          and(eq(personalTermDeposits.interestTxId, txId), sql`EXISTS (
+            SELECT 1 FROM personal_reservation_movements m WHERE m.user_id = ${userId}
+              AND m.transaction_id = ${txId} AND m.kind = 'earnings'
+          )`)),
       ),
     )
     .get();
@@ -187,12 +215,13 @@ async function walletBalanceToday(db: Db, userId: string, walletId: string): Pro
   return summary.walletBalances.get(walletId) ?? 0;
 }
 
+export async function findDeposit(db: Db, userId: string, id: string): Promise<DepositRow | undefined> {
+  return db.select().from(personalTermDeposits)
+    .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, userId))).get();
+}
+
 async function loadDeposit(db: Db, userId: string, id: string): Promise<DepositRow> {
-  const row = await db
-    .select()
-    .from(personalTermDeposits)
-    .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, userId)))
-    .get();
+  const row = await findDeposit(db, userId, id);
   if (!row) {
     throw new ApiError('NOT_FOUND', 404, 'Deposit not found');
   }
@@ -219,6 +248,32 @@ function requireInt(v: unknown, message: string): number {
   return v;
 }
 
+function optionalId(value: unknown, field: string): string | undefined {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || !value.trim() || value.length > 128) {
+    throw new ApiError('VALIDATION', 422, `Invalid ${field}`);
+  }
+  return value;
+}
+
+function parseReservationInput(b: Record<string, unknown>) {
+  const reservationId = b.reservationId === null ? null : optionalId(b.reservationId, 'reservationId');
+  let fundingLots: TermDepositInput['fundingLots'];
+  if (b.fundingLots !== undefined) {
+    if (!Array.isArray(b.fundingLots) || b.fundingLots.length > 50) {
+      throw new ApiError('VALIDATION', 422, 'Invalid deposit funding lots');
+    }
+    fundingLots = b.fundingLots.map((part) => {
+      const lot = requireObject(part);
+      const lotId = optionalId(lot.lotId, 'lotId');
+      const amount = requireInt(lot.amount, 'Invalid funding lot amount');
+      if (!lotId || amount <= 0) throw new ApiError('VALIDATION', 422, 'Invalid funding lot');
+      return { lotId, amount };
+    });
+  }
+  return { reservationId, fundingLots, requestId: optionalId(b.requestId, 'requestId') };
+}
+
 function parseDepositInput(raw: unknown): TermDepositInput {
   const b = requireObject(raw);
   if (typeof b.walletId !== 'string' || b.walletId.length === 0) {
@@ -231,7 +286,21 @@ function parseDepositInput(raw: unknown): TermDepositInput {
     startDate: requireDate(b.startDate),
     endDate: requireDate(b.endDate),
     note: parseNote(b.note),
+    ...parseReservationInput(b),
   };
+}
+
+async function writeDeposit<T>(
+  db: Db, userId: string, now: string, requestId: string | undefined, payload: unknown,
+  prepare: () => Promise<{ items: BatchItem<'sqlite'>[]; result: T }>,
+): Promise<T> {
+  if (requestId) {
+    const fingerprint = await sha256Hex(JSON.stringify(payload));
+    return commitWithReservationReceipt(db, userId, requestId, fingerprint, now, prepare);
+  }
+  const { items, result } = await prepare();
+  await commitReservationAwareWrite(db, userId, () => items);
+  return result;
 }
 
 function assertValid(input: TermDepositInput, today: string): void {
@@ -254,8 +323,21 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const db = getDb(c.env);
 
     const rows = await db
-      .select()
+      .select({
+        deposit: personalTermDeposits,
+        reservationId: personalReservationHoldings.reservationId,
+        actualInterest: personalTransactions.amount,
+      })
       .from(personalTermDeposits)
+      .leftJoin(personalReservationHoldings, and(
+        eq(personalReservationHoldings.userId, personalTermDeposits.userId),
+        eq(personalReservationHoldings.depositId, personalTermDeposits.id),
+        isNull(personalReservationHoldings.releasedAt),
+      ))
+      .leftJoin(personalTransactions, and(
+        eq(personalTransactions.userId, personalTermDeposits.userId),
+        eq(personalTransactions.id, personalTermDeposits.interestTxId),
+      ))
       .where(
         and(
           eq(personalTermDeposits.userId, user.id),
@@ -266,7 +348,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
       .orderBy(asc(personalTermDeposits.endDate), asc(personalTermDeposits.createdAt))
       .all();
 
-    const body: TermDepositsResponse = { deposits: rows.map(toDepositView) };
+    const body: TermDepositsResponse = {
+      deposits: rows.map(({ deposit, reservationId, actualInterest }) =>
+        toDepositView({ ...deposit, reservationId, actualInterest })),
+    };
     return c.json(body, 200);
   });
 
@@ -277,69 +362,46 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const now = nowIso();
     const today = vnDate(new Date());
 
-    assertValid(input, today);
-    await requireDepositWallet(db, user.id, input.walletId);
-    // A deposit that has already ended (catching up on an old one) nets only its interest into the wallet,
-    // so today's balance does not limit it.
-    if (input.endDate > today) {
-      const balance = await walletBalanceToday(db, user.id, input.walletId);
-      if (input.amount > balance) {
+    const result = await writeDeposit(db, user.id, now, input.requestId, ['open-deposit', input], async () => {
+      assertValid(input, today);
+      const reservations = await loadDepositReservations(db, user.id, input.walletId, now);
+      await requireDepositWallet(db, user.id, input.walletId);
+      const reservationId = input.reservationId ?? null;
+      if (reservationId) await requireReservationPurpose(db, user.id, reservationId);
+      const endedAlready = input.endDate <= today;
+      // A historical, already returned deposit nets only the interest into today's balance.
+      if (!endedAlready && input.amount > await walletBalanceToday(db, user.id, input.walletId)) {
         throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
       }
-    }
-    await ensureFixedCategories(db, user.id);
+      await ensureFixedCategories(db, user.id);
 
-    const id = newId();
-    const depositTxId = newId();
-    const endedAlready = input.endDate <= today;
-    const row: DepositRow = {
-      id,
-      userId: user.id,
-      walletId: input.walletId,
-      amount: input.amount,
-      rateBps: input.rateBps,
-      startDate: input.startDate,
-      endDate: input.endDate,
-      status: 'active',
-      depositTxId,
-      principalTxId: null,
-      interestTxId: null,
-      remindedBeforeFor: endedAlready ? input.endDate : null,
-      remindedDayFor: endedAlready ? input.endDate : null,
-      note: input.note ?? null,
-      closedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const maturity = endedAlready ? maturityStmts(db, user.id, row, now) : null;
-
-    await commitPersonalWrite(db, user.id, (v) => [
-      asItem(
-        db.insert(personalTransactions).values({
-          id: depositTxId,
-          userId: user.id,
-          walletId: input.walletId,
-          type: 'expense',
-          amount: input.amount,
-          categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_CATEGORY_KEY),
-          transferId: null,
-          date: input.startDate,
-          time: null,
-          note: DEPOSIT_NOTE,
-          excludeFromReports: 1,
-          source: 'manual',
-          externalRef: null,
-          createdAt: now,
-          updatedAt: now,
-          syncVersion: v,
-        }),
-      ),
-      asItem(db.insert(personalTermDeposits).values(row)),
-      ...(maturity ? maturity.stmts : []),
-    ]);
-
-    const saved = await loadDeposit(db, user.id, id);
-    return c.json({ deposit: toDepositView(saved) }, 201);
+      const row: DepositRow = {
+        id: newId(), userId: user.id, walletId: input.walletId, amount: input.amount, rateBps: input.rateBps,
+        startDate: input.startDate, endDate: input.endDate, status: 'active', depositTxId: newId(),
+        principalTxId: null, interestTxId: null, remindedBeforeFor: endedAlready ? input.endDate : null,
+        remindedDayFor: endedAlready ? input.endDate : null, note: input.note ?? null, closedAt: null,
+        createdAt: now, updatedAt: now,
+      };
+      reservations.open(row, reservationId, input.fundingLots);
+      const maturity = endedAlready ? maturityStmts(db, user.id, row, now, reservations) : null;
+      reservations.checkCash(maturity ? maturity.interest : -row.amount);
+      return {
+        items: [
+          reservations.guard(db, true),
+          db.insert(personalTransactions).values({
+            id: row.depositTxId, userId: user.id, walletId: row.walletId, type: 'expense', amount: row.amount,
+            categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_CATEGORY_KEY), transferId: null,
+            date: row.startDate, time: null, note: DEPOSIT_NOTE, excludeFromReports: 1, source: 'manual',
+            externalRef: null, createdAt: now, updatedAt: now, syncVersion: personalVersionExpr(user.id),
+          }),
+          db.insert(personalTermDeposits).values(row),
+          ...(maturity?.stmts ?? []),
+          ...reservations.statements(db),
+        ],
+        result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId }) },
+      };
+    });
+    return c.json(result, 201);
   });
 
   app.patch('/me/personal/deposits/:id', requirePersonal, async (c) => {
@@ -350,72 +412,68 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const now = nowIso();
     const today = vnDate(new Date());
 
-    const current = await loadDeposit(db, user.id, id);
-    requireActive(current);
-
-    if (b.walletId !== undefined && b.walletId !== current.walletId) {
-      throw new ApiError('VALIDATION', 422, 'walletId cannot change');
-    }
-    const next: TermDepositInput = {
-      walletId: current.walletId,
-      amount: b.amount !== undefined ? requireInt(b.amount, 'Invalid amount') : current.amount,
-      rateBps: b.rateBps !== undefined ? requireInt(b.rateBps, 'Invalid rate') : current.rateBps,
-      startDate: b.startDate !== undefined ? requireDate(b.startDate) : current.startDate,
-      endDate: b.endDate !== undefined ? requireDate(b.endDate) : current.endDate,
-      note: b.note !== undefined ? parseNote(b.note) : (current.note ?? null),
+    const patch = {
+      walletId: b.walletId,
+      amount: b.amount === undefined ? undefined : requireInt(b.amount, 'Invalid amount'),
+      rateBps: b.rateBps === undefined ? undefined : requireInt(b.rateBps, 'Invalid rate'),
+      startDate: b.startDate === undefined ? undefined : requireDate(b.startDate),
+      endDate: b.endDate === undefined ? undefined : requireDate(b.endDate),
+      note: b.note === undefined ? undefined : parseNote(b.note),
+      ...parseReservationInput(b),
     };
-    assertValid(next, today);
-
-    if (next.amount !== current.amount) {
-      const balance = await walletBalanceToday(db, user.id, current.walletId);
-      if (next.amount > balance + current.amount) {
+    const result = await writeDeposit(db, user.id, now, patch.requestId, ['edit-deposit', id, patch], async () => {
+      const { walletId } = await loadDeposit(db, user.id, id);
+      const reservations = await loadDepositReservations(db, user.id, walletId, now);
+      const current = await loadDeposit(db, user.id, id);
+      requireActive(current);
+      if (patch.walletId !== undefined && patch.walletId !== walletId) {
+        throw new ApiError('VALIDATION', 422, 'walletId cannot change');
+      }
+      const next: TermDepositInput = {
+        ...patch, walletId, amount: patch.amount ?? current.amount, rateBps: patch.rateBps ?? current.rateBps,
+        startDate: patch.startDate ?? current.startDate, endDate: patch.endDate ?? current.endDate,
+        note: patch.note === undefined ? current.note : patch.note,
+      };
+      assertValid(next, today);
+      if (next.reservationId) await requireReservationPurpose(db, user.id, next.reservationId);
+      if (next.amount !== current.amount
+        && next.amount > (await walletBalanceToday(db, user.id, walletId)) + current.amount) {
         throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
       }
-    }
 
-    const updated: DepositRow = {
-      ...current,
-      amount: next.amount,
-      rateBps: next.rateBps,
-      startDate: next.startDate,
-      endDate: next.endDate,
-      note: next.note ?? null,
-      updatedAt: now,
-    };
-    const endedAlready = updated.endDate <= today;
-    if (endedAlready) {
-      await ensureFixedCategories(db, user.id);
-    }
-    const maturity = endedAlready ? maturityStmts(db, user.id, updated, now) : null;
-
-    await commitPersonalWrite(db, user.id, (v) => [
-      asItem(
-        db
-          .update(personalTransactions)
-          .set({ amount: updated.amount, date: updated.startDate, syncVersion: v, updatedAt: now })
-          .where(
-            and(eq(personalTransactions.id, current.depositTxId), eq(personalTransactions.userId, user.id)),
-          ),
-      ),
-      asItem(
-        db
-          .update(personalTermDeposits)
-          .set({
-            amount: updated.amount,
-            rateBps: updated.rateBps,
-            startDate: updated.startDate,
-            endDate: updated.endDate,
-            note: updated.note,
-            ...(endedAlready ? { remindedBeforeFor: updated.endDate, remindedDayFor: updated.endDate } : {}),
-            updatedAt: now,
-          })
-          .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
-      ),
-      ...(maturity ? maturity.stmts : []),
-    ]);
-
-    const saved = await loadDeposit(db, user.id, id);
-    return c.json({ deposit: toDepositView(saved) }, 200);
+      const updated: DepositRow = {
+        ...current, amount: next.amount, rateBps: next.rateBps, startDate: next.startDate, endDate: next.endDate,
+        note: next.note ?? null, updatedAt: now,
+      };
+      if (updated.amount !== current.amount || updated.startDate !== current.startDate || next.fundingLots !== undefined) {
+        reservations.correct(current, updated, next, today);
+      }
+      if (next.reservationId !== undefined) reservations.assign(updated, next.reservationId, today);
+      const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
+      const endedAlready = updated.endDate <= today;
+      if (endedAlready) await ensureFixedCategories(db, user.id);
+      const maturity = endedAlready ? maturityStmts(db, user.id, updated, now, reservations) : null;
+      reservations.checkCash(maturity ? current.amount + maturity.interest : current.amount - updated.amount);
+      return {
+        items: [
+          reservations.guard(db, true),
+          db.update(personalTransactions)
+            .set({ amount: updated.amount, date: updated.startDate, syncVersion: personalVersionExpr(user.id), updatedAt: now })
+            .where(and(eq(personalTransactions.id, current.depositTxId), eq(personalTransactions.userId, user.id))),
+          db.update(personalTermDeposits)
+            .set({
+              amount: updated.amount, rateBps: updated.rateBps, startDate: updated.startDate, endDate: updated.endDate,
+              note: updated.note, updatedAt: now,
+              ...(endedAlready ? { remindedBeforeFor: updated.endDate, remindedDayFor: updated.endDate } : {}),
+            })
+            .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
+          ...(maturity?.stmts ?? []),
+          ...reservations.statements(db),
+        ],
+        result: { deposit: toDepositView({ ...(maturity?.row ?? updated), reservationId }) },
+      };
+    });
+    return c.json(result, 200);
   });
 
   app.post('/me/personal/deposits/:id/close', requirePersonal, async (c) => {
@@ -425,58 +483,34 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const now = nowIso();
     const today = vnDate(new Date());
 
-    const current = await loadDeposit(db, user.id, id);
-    requireActive(current);
-    // The day the bank paid the principal back (default today): on or after the start date, before the end date,
-    // never in the future.
-    const raw = await c.req.json().catch(() => ({}));
-    const closeDate =
-      raw && typeof raw === 'object' && 'date' in raw && (raw as { date?: unknown }).date !== undefined
-        ? requireDate((raw as { date: unknown }).date)
-        : today;
-    if (closeDate < current.startDate || closeDate >= current.endDate || closeDate > today) {
-      throw new ApiError('VALIDATION', 422, 'Close date must be on or after the start date, before the end date and not in the future');
-    }
-    await ensureFixedCategories(db, user.id);
-
-    const principalTxId = newId();
-    await commitPersonalWrite(db, user.id, (v) => [
-      asItem(
-        db.insert(personalTransactions).values({
-          id: principalTxId,
-          userId: user.id,
-          walletId: current.walletId,
-          type: 'income',
-          amount: current.amount,
-          categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_RETURN_CATEGORY_KEY),
-          transferId: null,
-          date: closeDate,
-          time: null,
-          note: CLOSE_EARLY_NOTE,
-          excludeFromReports: 1,
-          source: 'manual',
-          externalRef: `deposit:${id}:principal`,
-          createdAt: now,
-          updatedAt: now,
-          syncVersion: v,
-        }),
-      ),
-      asItem(
-        db
-          .update(personalTermDeposits)
-          .set({ status: 'closed_early', principalTxId, interestTxId: null, closedAt: now, updatedAt: now })
-          .where(
-            and(
-              eq(personalTermDeposits.id, id),
-              eq(personalTermDeposits.userId, user.id),
-              eq(personalTermDeposits.status, 'active'),
-            ),
-          ),
-      ),
-    ]);
-
-    const saved = await loadDeposit(db, user.id, id);
-    return c.json({ deposit: toDepositView(saved) }, 200);
+    const raw = requireObject(await c.req.json().catch(() => ({})));
+    const input: TermDepositCloseInput = {
+      date: raw.date === undefined ? undefined : requireDate(raw.date),
+      interest: raw.interest === undefined ? 0 : requireInt(raw.interest, 'Invalid interest'),
+      requestId: optionalId(raw.requestId, 'requestId'),
+    };
+    const result = await writeDeposit(db, user.id, now, input.requestId, ['close-deposit', id, input], async () => {
+      const { walletId } = await loadDeposit(db, user.id, id);
+      const reservations = await loadDepositReservations(db, user.id, walletId, now);
+      const current = await loadDeposit(db, user.id, id);
+      requireActive(current);
+      const date = input.date ?? today;
+      const interest = input.interest ?? 0;
+      if (interest < 0 || !Number.isSafeInteger(current.amount + interest)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid interest');
+      }
+      if (date < current.startDate || date >= current.endDate || date > today) {
+        throw new ApiError('VALIDATION', 422, 'Close date must be on or after the start date, before the end date and not in the future');
+      }
+      await ensureFixedCategories(db, user.id);
+      const closing = depositReturnStmts(db, user.id, current, now, reservations, { date, interest, status: 'closed_early' });
+      const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
+      return {
+        items: [reservations.guard(db, true), ...closing.stmts, ...reservations.statements(db)],
+        result: { deposit: toDepositView({ ...closing.row, reservationId }) },
+      };
+    });
+    return c.json(result, 200);
   });
 
   app.delete('/me/personal/deposits/:id', requirePersonal, async (c) => {
@@ -484,26 +518,43 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const id = c.req.param('id');
     const db = getDb(c.env);
 
-    const current = await loadDeposit(db, user.id, id);
-    // Any deposit can be deleted, returned or closed ones too (a back-dated entry with a wrong date must be
-    // fixable): its own rows go with it, the deposit row and any principal and interest rows.
-    const txIds = [current.depositTxId, current.principalTxId, current.interestTxId].filter(
-      (v): v is string => v !== null,
-    );
-
-    await commitPersonalWrite(db, user.id, () => [
-      asItem(
-        db
-          .delete(personalTermDeposits)
-          .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
-      ),
-      recordDeletions(db, user.id, sql`id IN (${sql.join(txIds.map((t) => sql`${t}`), sql`, `)})`),
-      asItem(
-        db
-          .delete(personalTransactions)
-          .where(and(inArray(personalTransactions.id, txIds), eq(personalTransactions.userId, user.id))),
-      ),
-    ]);
+    const now = nowIso();
+    await writeDeposit(db, user.id, now, optionalId(c.req.query('requestId'), 'requestId'),
+      ['delete-deposit', id], async () => {
+        const expectedVersion = await reservationWriteVersion(db, user.id);
+        const current = await loadDeposit(db, user.id, id);
+        const txIds = [current.depositTxId, current.principalTxId, current.interestTxId].filter(
+          (v): v is string => v !== null,
+        );
+        const postings = await db.select({
+          walletId: personalTransactions.walletId, amount: personalTransactions.amount, type: personalTransactions.type,
+        })
+          .from(personalTransactions)
+          .where(and(eq(personalTransactions.userId, user.id), inArray(personalTransactions.id, txIds)));
+        const cashDeltas = new Map<string, number>();
+        for (const { walletId, amount, type } of postings) {
+          cashDeltas.set(walletId, (cashDeltas.get(walletId) ?? 0) + (type === 'expense' ? amount : -amount));
+        }
+        const ledger = await loadReservationLedger(db, user.id, [...cashDeltas.keys()]);
+        if (ledger.version !== expectedVersion) {
+          throw new ApiError('CONFLICT', 409, 'Deposit postings changed. Refresh and try again.');
+        }
+        const reservations = new DepositReservations(ledger, user.id, current.walletId, now);
+        reservations.remove(current, txIds);
+        for (const [walletId, delta] of cashDeltas) reservations.checkCash(delta, walletId);
+        return {
+          items: [
+            reservations.guard(db, true),
+            ...reservations.statements(db, { id, txIds }),
+            recordDeletions(db, user.id, sql`id IN (${sql.join(txIds.map((t) => sql`${t}`), sql`, `)})`),
+            db.delete(personalTermDeposits)
+              .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
+            db.delete(personalTransactions)
+              .where(and(inArray(personalTransactions.id, txIds), eq(personalTransactions.userId, user.id))),
+          ],
+          result: true,
+        };
+      });
 
     return c.body(null, 204);
   });

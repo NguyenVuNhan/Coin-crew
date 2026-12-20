@@ -1,5 +1,4 @@
 import { and, asc, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
 import type { Env } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
@@ -8,13 +7,15 @@ import {
   userNotificationSettings,
   userPersonalSettings,
 } from '@cc/api-db/schema';
-import { personalBumpStatement } from '@cc/api-db/personalSync';
+import { ApiError } from '@cc/api-util/errors';
 import { addDays, depositDays, depositInterest, vnDate } from '@cc/core';
 import { sendToSubscriptions } from '../notifications/push/dispatch';
 import { allSubscriptionsForUser } from '../notifications/push/store';
 import { depositBeforeMessage, depositDayMessage } from '../notifications/push/depositMessages';
 import { ensureFixedCategories } from './fixedCategories';
-import { maturityStmts } from './termDeposits';
+import { findDeposit, maturityStmts } from './termDeposits';
+import { loadDepositReservations } from './depositReservations';
+import { commitReservationAwareWrite } from './reservations';
 
 export const TERM_DEPOSIT_STATEMENT_BUDGET = 45;
 
@@ -26,6 +27,8 @@ const DEFAULT_LEAD_DAYS = 5;
 const REMINDER_TTL_SECONDS = 86400;
 /** ensureFixedCategories: one read, and at most one write batch. */
 const ENSURE_COST = 2;
+/** Snapshot reads (version, holdings, movements, wallet) plus deposit reload. */
+const MATURITY_READ_COST = 5;
 /** Devices read + `reminded_*_for` update. */
 const REMINDER_COST = 2;
 
@@ -73,23 +76,30 @@ export async function runTermDeposits(
 
   let matured = 0;
   for (let i = 0; i < due.length; i++) {
-    const d = due[i]!.deposit;
-    const { stmts } = maturityStmts(db, d.userId, d, nowStr);
-    const cost = ENSURE_COST + 1 + stmts.length;
-    if (statements + cost > TERM_DEPOSIT_STATEMENT_BUDGET) {
+    const { id, userId, walletId } = due[i]!.deposit;
+    if (statements + MATURITY_READ_COST + ENSURE_COST + 4 > TERM_DEPOSIT_STATEMENT_BUDGET) {
       console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
       break;
     }
-    statements += cost;
+    statements += MATURITY_READ_COST;
     try {
-      await ensureFixedCategories(db, d.userId);
-      await db.batch([personalBumpStatement(db, d.userId), ...stmts] as unknown as [
-        BatchItem<'sqlite'>,
-        ...BatchItem<'sqlite'>[],
-      ]);
+      const reservations = await loadDepositReservations(db, userId, walletId, nowStr);
+      const d = await findDeposit(db, userId, id);
+      if (!d || d.status !== 'active' || d.endDate > today) continue;
+      const { stmts } = maturityStmts(db, userId, d, nowStr, reservations);
+      const items = [reservations.guard(db), ...stmts, ...reservations.statements(db)];
+      const cost = ENSURE_COST + 1 + items.length;
+      if (statements + cost > TERM_DEPOSIT_STATEMENT_BUDGET) {
+        console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
+        break;
+      }
+      statements += cost;
+      await ensureFixedCategories(db, userId);
+      await commitReservationAwareWrite(db, userId, () => items);
       matured += 1;
     } catch (err) {
-      console.error(`term deposits: deposit ${d.id} failed to mature:`, err);
+      if (err instanceof ApiError && err.status === 409) continue;
+      console.error(`term deposits: deposit ${id} failed to mature:`, err);
     }
   }
 

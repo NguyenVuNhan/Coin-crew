@@ -49,5 +49,14 @@ export function validateDepositInput(i: TermDepositInput, today: string): string
   if (!Number.isSafeInteger(i.rateBps) || i.rateBps < 0 || i.rateBps > 10_000) return 'Invalid rate';
   if (i.endDate <= i.startDate) return 'End date must be after start date';
   if (i.startDate > today) return 'Start date cannot be in the future';
+  if (i.fundingLots?.some((lot) => !lot.lotId || !Number.isSafeInteger(lot.amount) || lot.amount <= 0)) {
+    return 'Invalid funding lot';
+  }
+  if ((i.fundingLots?.reduce((total, lot) => total + lot.amount, 0) ?? 0) > i.amount) {
+    return 'Funding lots exceed deposit principal';
+  }
+  if (!Number.isSafeInteger(i.amount + depositInterest(i.amount, i.rateBps, i.startDate, i.endDate))) {
+    return 'Invalid return amount';
+  }
   return null;
 }

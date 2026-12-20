@@ -954,6 +954,10 @@ export type EntryInput =
       tags?: string[];
       excludeFromReports?: boolean;
       fx?: EntryFx | null;
+      requestId?: string;
+      loanAllocation?: import('./loanExpense').LoanExpenseAllocation | null;
+      previousLoanRevision?: number;
+      previousBaselinePrincipal?: number;
     }
   | {
       type: 'transfer';
@@ -961,6 +965,7 @@ export type EntryInput =
       toWalletId: string;
       amountSent: number;
       amountReceived?: number;
+      requestId?: string;
       date: string;
       time?: string | null;
       note?: string | null;
@@ -1000,6 +1005,7 @@ export interface EntryView {
   beforeStart: boolean;
   createdAt: string;
   fx?: EntryFx;
+  loanAllocation?: import('./loanExpense').LoanExpenseAllocationView;
 }
 
 export interface EntriesResponse {
@@ -2205,10 +2211,24 @@ export interface TermDepositInput {
   startDate: string;
   endDate: string;
   note?: string | null;
+  /** The whole deposit's purpose. In a patch, null releases it and omission preserves it. */
+  reservationId?: string | null;
+  /** Previously tracked cash to roll into the deposit. Unfunded principal is fresh cash. */
+  fundingLots?: readonly import('./reservations').ReservationLotSelection[];
+  requestId?: string;
 }
 
-export interface TermDepositView extends TermDepositInput {
+export interface TermDepositCloseInput {
+  date?: string;
+  /** Actual interest paid by the bank, defaulting to zero. */
+  interest?: number;
+  requestId?: string;
+}
+
+export interface TermDepositView extends Omit<TermDepositInput, 'reservationId' | 'fundingLots' | 'requestId'> {
   id: string;
+  /** The API returns this field. Older cached deposits can omit it. */
+  reservationId?: string | null;
   status: TermDepositStatus;
   interest: number;
   returnAmount: number;
