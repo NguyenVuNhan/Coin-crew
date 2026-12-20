@@ -53,6 +53,7 @@ import {
   type LoanState,
   type LoanWithState,
 } from '@cc/core';
+import { loanObligationRoutes } from './loanObligations';
 import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
 
@@ -364,20 +365,25 @@ function parseLoanInput(body: unknown, opts: { requireRates: boolean }): ParsedL
 }
 
 function toTerms(loan: LoanRow, rates: RateRow[], fees: FeeRow[]): ContractLoanTerms {
+  const interest = JSON.parse(loan.interestJson) as LoanInterestSchedule;
+  const manual = loan.startDate === loan.endDate && interest.kind === 'dates' && interest.dates.length === 0;
   return {
     principal: loan.principal,
     startDate: loan.startDate,
     endDate: loan.endDate,
-    interest: JSON.parse(loan.interestJson) as LoanInterestSchedule,
+    interest,
     principalMode: loan.principalMode,
     graceEnd: loan.graceEnd,
     shortenOnPrepay: Boolean(loan.shortenOnPrepay),
     dayCount: loan.dayCount,
-    rates: rates.map((r) => ({
-      fromDate: r.fromDate,
-      partAMicro: r.partAMicro,
-      partBMicro: r.partBMicro,
-    })),
+    // Legacy calculations require an accrual rate even with no scheduled interest.
+    rates: manual && rates.length === 0
+      ? [{ fromDate: loan.startDate, partAMicro: 0, partBMicro: 0 }]
+      : rates.map((r) => ({
+          fromDate: r.fromDate,
+          partAMicro: r.partAMicro,
+          partBMicro: r.partBMicro,
+        })),
     fees: fees.map((f) => ({
       fromMonth: f.fromMonth,
       feeBps: f.feeBps,
@@ -956,6 +962,7 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
 
 export function contractLoanRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
+  app.route('/', loanObligationRoutes());
 
   // §13 cost: 6 queries (loans, rates, fees, payments, figures, disbursements); reads tens-hundreds rows; writes 0.
   app.get('/me/personal/loans', requirePersonal, async (c) => {
