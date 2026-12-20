@@ -1,4 +1,4 @@
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
@@ -11,6 +11,7 @@ import {
   personalLoanPrincipalAnchors,
   personalLoanSettings,
   personalSyncState,
+  personalTransactions,
   personalWriteReceipts,
 } from '@cc/api-db/schema';
 import { ApiError, isDbError } from '@cc/api-util/errors';
@@ -44,10 +45,47 @@ export interface LoadedLoanHistory {
   dues: (typeof personalLoanObligations.$inferSelect)[];
 }
 
+type LoanPrincipalSource = Omit<LoadedLoanHistory, 'dues'>;
+
 export async function findLoanSettings(db: Db, userId: string, loanId: string) {
   return db.select().from(personalLoanSettings).where(and(
     eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId),
   )).get();
+}
+
+type MovementTable = typeof personalContractLoanDisbursements | typeof personalContractLoanPayments;
+
+function linkedMovementAmounts(table: MovementTable) {
+  return {
+    date: sql<string>`coalesce(${personalTransactions.date}, ${table.date})`.as('date'),
+    amount: sql<number>`coalesce(${personalTransactions.amount}, ${table.amount})`.as('amount'),
+  };
+}
+
+function loanPaymentQuery(db: Db, userId: string, loanIds?: string[]) {
+  const table = personalContractLoanPayments;
+  return db.select({ ...getTableColumns(table), ...linkedMovementAmounts(table) }).from(table)
+    .leftJoin(personalTransactions, and(eq(personalTransactions.userId, userId), eq(personalTransactions.id, table.transactionId)))
+    .where(and(eq(table.userId, userId), loanIds && inArray(table.loanId, loanIds)))
+    .orderBy(desc(sql.identifier('date')), desc(table.createdAt));
+}
+
+function loanDisbursementQuery(db: Db, userId: string, loanIds?: string[]) {
+  const table = personalContractLoanDisbursements;
+  return db.select({ ...getTableColumns(table), ...linkedMovementAmounts(table) }).from(table)
+    .leftJoin(personalTransactions, and(eq(personalTransactions.userId, userId), eq(personalTransactions.id, table.transactionId)))
+    .where(and(eq(table.userId, userId), loanIds && inArray(table.loanId, loanIds)))
+    .orderBy(desc(sql.identifier('date')), desc(table.createdAt));
+}
+
+export async function loadLoanPayments(db: Db, userId: string, loanIds?: string[]): Promise<LegacyPaymentRow[]> {
+  if (loanIds?.length === 0) return [];
+  return loanPaymentQuery(db, userId, loanIds).all();
+}
+
+export async function loadLoanDisbursements(db: Db, userId: string, loanIds?: string[]): Promise<DrawRow[]> {
+  if (loanIds?.length === 0) return [];
+  return loanDisbursementQuery(db, userId, loanIds).all();
 }
 
 export async function loadLoanHistory(db: Db, userId: string, loanId: string): Promise<LoadedLoanHistory | null> {
@@ -58,12 +96,10 @@ export async function loadLoanHistory(db: Db, userId: string, loanId: string): P
       eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId))),
     db.select().from(personalLoanPrincipalAnchors).where(and(
       eq(personalLoanPrincipalAnchors.userId, userId), eq(personalLoanPrincipalAnchors.loanId, loanId))),
-    db.select().from(personalContractLoanDisbursements).where(and(
-      eq(personalContractLoanDisbursements.userId, userId), eq(personalContractLoanDisbursements.loanId, loanId))),
+    loanDisbursementQuery(db, userId, [loanId]),
     db.select().from(personalLoanPaymentAllocations).where(and(
       eq(personalLoanPaymentAllocations.userId, userId), eq(personalLoanPaymentAllocations.loanId, loanId))),
-    db.select().from(personalContractLoanPayments).where(and(
-      eq(personalContractLoanPayments.userId, userId), eq(personalContractLoanPayments.loanId, loanId))),
+    loanPaymentQuery(db, userId, [loanId]),
     db.select().from(personalContractLoanFigures).where(and(
       eq(personalContractLoanFigures.userId, userId), eq(personalContractLoanFigures.loanId, loanId))),
     db.select().from(personalLoanObligations).where(and(
@@ -87,7 +123,7 @@ function legacyPaymentView(row: LegacyPaymentRow): LoanPaymentRow {
   };
 }
 
-function historyPayments(state: LoadedLoanHistory): LoanPaymentRow[] {
+function historyPayments(state: LoanPrincipalSource): LoanPaymentRow[] {
   const ids = new Set(state.payments.map((payment) => payment.id));
   const transactions = new Set(state.payments.flatMap((payment) => payment.transactionId ? [payment.transactionId] : []));
   const legacy = state.legacyPayments.filter((payment) =>
@@ -95,7 +131,7 @@ function historyPayments(state: LoadedLoanHistory): LoanPaymentRow[] {
   return [...state.payments, ...legacy.map(legacyPaymentView)];
 }
 
-function historyAnchors(state: LoadedLoanHistory): AnchorRow[] {
+function historyAnchors(state: LoanPrincipalSource): AnchorRow[] {
   if (!state.settings.cutoverDate || !state.legacyFigures.length) return state.anchors;
   const coveredIds = new Set(state.anchors.map((anchor) => anchor.id));
   const legacy = state.legacyFigures.filter((figure) => !coveredIds.has(figure.id)).map((figure): AnchorRow => ({
@@ -109,21 +145,26 @@ export function findLoanHistoryAnchor(state: LoadedLoanHistory, id: string): Anc
   return historyAnchors(state).find((anchor) => anchor.id === id);
 }
 
-export function loanPrincipalHistory(state: LoadedLoanHistory): LoanHistory {
+export function loanPrincipalHistory(state: LoanPrincipalSource): LoanHistory {
   return {
     anchors: historyAnchors(state),
     draws: state.draws,
     payments: historyPayments(state).map((payment) => ({
       date: payment.date, amount: payment.principal + payment.extraPrincipal,
     })),
+    legacyOpeningPrincipal: state.settings.cutoverDate ? state.loan.principal : undefined,
   };
+}
+
+export function loanPrincipalAt(state: LoanPrincipalSource, date: string): number {
+  return principalAt(loanPrincipalHistory(state), date);
 }
 
 export function loanHistoryView(state: LoadedLoanHistory, today: string): LoanHistoryView {
   const byDate = (a: { date: string; createdAt: string; id: string }, b: typeof a) =>
     b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
   return {
-    principal: principalAt(loanPrincipalHistory(state), today),
+    principal: loanPrincipalAt(state, today),
     revision: state.settings.revision,
     needsReview: state.settings.needsReview,
     anchors: historyAnchors(state).sort(byDate).map(({ id, date, principal, kind, createdAt, reversedAt, supersedesAnchorId }) => ({

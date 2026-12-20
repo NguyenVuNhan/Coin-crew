@@ -12,7 +12,9 @@ import {
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
+  personalLoanPaymentAllocations,
   personalLoanPrincipalAnchors,
+  personalLoanSettings,
   personalSavingGoals,
   personalTransactions,
   personalWalletSettings,
@@ -57,11 +59,13 @@ import {
 import { loanObligationRoutes } from './loanObligations';
 import {
   assertLoanPrincipalHistory, baselineAnchor, findLoanHistoryAnchor, findLoanSettings, insertLoanAnchor, insertLoanCorrection,
-  loadLoanHistory, loanAmount, loanHistoryView, loanOperationInput, makeLoanCorrection,
-  prepareBaselineConfirmation, requireLoanHistory, runLoanOperation,
+  loadLoanDisbursements, loadLoanHistory, loadLoanPayments, loanAmount, loanHistoryView, loanOperationInput,
+  loanPrincipalAt, makeLoanCorrection, prepareBaselineConfirmation, requireLoanHistory, runLoanOperation,
 } from './loanHistory';
 import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
+
+export { loadLoanDisbursements, loadLoanPayments } from './loanHistory';
 
 const PRINCIPAL_MODES = new Set<LoanPrincipalMode>(['free', 'equal', 'annuity']);
 const DAY_COUNTS = new Set<'skip_first' | 'skip_last'>(['skip_first', 'skip_last']);
@@ -448,24 +452,33 @@ export function toLoanBase(
     today,
     toDisbursements(disbursements),
   );
+  const base = loanBase({ loan, rates: sortedRates, fees: sortedFees, figures: sortedFigures, disbursements }, terms.interest, state);
+  return { base, terms, state };
+}
+
+function loanBase(
+  { loan, rates, fees, figures, disbursements }: Omit<LoadedLoanBundle, 'payments'>,
+  interest: LoanInterestSchedule,
+  state: LoanState,
+): ContractLoanBase {
   const totalDisbursed =
     loan.principal + disbursements.reduce((sum, d) => sum + d.amount, 0);
 
-  const rateViews: ContractLoanRateView[] = sortedRates.map((r) => ({
+  const rateViews: ContractLoanRateView[] = rates.map((r) => ({
     id: r.id,
     fromDate: r.fromDate,
     partAMicro: r.partAMicro,
     partBMicro: r.partBMicro,
   }));
 
-  const figureViews: ContractLoanFigureView[] = sortedFigures.map((f) => ({
+  const figureViews: ContractLoanFigureView[] = figures.map((f) => ({
     id: f.id,
     date: f.date,
     principalLeft: f.principalLeft,
     interestDue: f.interestDue,
   }));
 
-  const base: ContractLoanBase = {
+  return {
     id: loan.id,
     name: loan.name,
     lender: loan.lender,
@@ -473,7 +486,7 @@ export function toLoanBase(
     totalDisbursed,
     startDate: loan.startDate,
     endDate: loan.endDate,
-    interest: terms.interest,
+    interest,
     principalMode: loan.principalMode,
     graceEnd: loan.graceEnd,
     shortenOnPrepay: Boolean(loan.shortenOnPrepay),
@@ -485,14 +498,31 @@ export function toLoanBase(
     fundWalletId: loan.fundWalletId,
     archivedAt: loan.archivedAt,
     rates: rateViews,
-    fees: terms.fees,
+    fees: fees.map(({ fromMonth, feeBps }) => ({ fromMonth, feeBps })),
     figures: figureViews,
     state,
     createdAt: loan.createdAt,
     updatedAt: loan.updatedAt,
   };
 
-  return { base, terms, state };
+}
+
+function historyLoanBase(bundle: LoadedLoanBundle, principal: number): ContractLoanBase {
+  let interest: LoanInterestSchedule = { kind: 'dates', dates: [] };
+  try {
+    interest = JSON.parse(bundle.loan.interestJson) ?? interest;
+  } catch {
+    // Migrated loans can have incomplete or unreadable legacy interest settings.
+  }
+  return loanBase({
+    ...bundle,
+    rates: [...bundle.rates].sort((a, b) => a.fromDate.localeCompare(b.fromDate)),
+    fees: [...bundle.fees].sort((a, b) => a.fromMonth - b.fromMonth),
+    figures: [...bundle.figures].sort((a, b) => a.date.localeCompare(b.date)),
+  }, interest, {
+    principalLeft: principal, paidOff: principal === 0, figureDiff: null,
+    interestAccrued: 0, interestOverdue: 0, lastInterestDate: null, nextInterestDate: null, nextInterestEstimate: 0,
+  });
 }
 
 function buildUpcoming(state: LoanState): ContractLoanUpcomingItem[] {
@@ -515,144 +545,6 @@ export interface LoadedLoanBundle {
   payments: PaymentRow[];
   figures: FigureRow[];
   disbursements: DisbursementRow[];
-}
-
-export async function loadLoanPayments(
-  db: Db,
-  userId: string,
-  loanIds?: string[],
-): Promise<PaymentRow[]> {
-  if (loanIds !== undefined && loanIds.length === 0) return [];
-  const cond =
-    loanIds !== undefined
-      ? loanIds.length === 1
-        ? and(
-            eq(personalContractLoanPayments.loanId, loanIds[0]!),
-            eq(personalContractLoanPayments.userId, userId),
-          )
-        : and(
-            eq(personalContractLoanPayments.userId, userId),
-            inArray(personalContractLoanPayments.loanId, loanIds),
-          )
-      : eq(personalContractLoanPayments.userId, userId);
-
-  const rows = await db
-    .select({
-      id: personalContractLoanPayments.id,
-      loanId: personalContractLoanPayments.loanId,
-      userId: personalContractLoanPayments.userId,
-      date: personalContractLoanPayments.date,
-      part: personalContractLoanPayments.part,
-      amount: personalContractLoanPayments.amount,
-      transactionId: personalContractLoanPayments.transactionId,
-      source: personalContractLoanPayments.source,
-      createdAt: personalContractLoanPayments.createdAt,
-      txAmount: personalTransactions.amount,
-      txDate: personalTransactions.date,
-    })
-    .from(personalContractLoanPayments)
-    .leftJoin(
-      personalTransactions,
-      and(
-        eq(personalTransactions.id, personalContractLoanPayments.transactionId),
-        eq(personalTransactions.userId, personalContractLoanPayments.userId),
-      ),
-    )
-    .where(cond)
-    .all();
-
-  const resolved: PaymentRow[] = rows.map((r) => ({
-    id: r.id,
-    loanId: r.loanId,
-    userId: r.userId,
-    date: r.transactionId && r.txDate !== null ? r.txDate : r.date,
-    part: r.part,
-    amount: r.transactionId && r.txAmount !== null ? r.txAmount : r.amount,
-    transactionId: r.transactionId,
-    source: r.source,
-    createdAt: r.createdAt,
-  }));
-
-  resolved.sort((a, b) =>
-    a.date !== b.date
-      ? a.date > b.date
-        ? -1
-        : 1
-      : a.createdAt > b.createdAt
-        ? -1
-        : a.createdAt < b.createdAt
-          ? 1
-          : 0,
-  );
-
-  return resolved;
-}
-
-export async function loadLoanDisbursements(
-  db: Db,
-  userId: string,
-  loanIds?: string[],
-): Promise<DisbursementRow[]> {
-  if (loanIds !== undefined && loanIds.length === 0) return [];
-  const cond =
-    loanIds !== undefined
-      ? loanIds.length === 1
-        ? and(
-            eq(personalContractLoanDisbursements.loanId, loanIds[0]!),
-            eq(personalContractLoanDisbursements.userId, userId),
-          )
-        : and(
-            eq(personalContractLoanDisbursements.userId, userId),
-            inArray(personalContractLoanDisbursements.loanId, loanIds),
-          )
-      : eq(personalContractLoanDisbursements.userId, userId);
-
-  const rows = await db
-    .select({
-      id: personalContractLoanDisbursements.id,
-      loanId: personalContractLoanDisbursements.loanId,
-      userId: personalContractLoanDisbursements.userId,
-      date: personalContractLoanDisbursements.date,
-      amount: personalContractLoanDisbursements.amount,
-      transactionId: personalContractLoanDisbursements.transactionId,
-      createdAt: personalContractLoanDisbursements.createdAt,
-      txAmount: personalTransactions.amount,
-      txDate: personalTransactions.date,
-    })
-    .from(personalContractLoanDisbursements)
-    .leftJoin(
-      personalTransactions,
-      and(
-        eq(personalTransactions.id, personalContractLoanDisbursements.transactionId),
-        eq(personalTransactions.userId, personalContractLoanDisbursements.userId),
-      ),
-    )
-    .where(cond)
-    .all();
-
-  const resolved: DisbursementRow[] = rows.map((r) => ({
-    id: r.id,
-    loanId: r.loanId,
-    userId: r.userId,
-    date: r.transactionId && r.txDate !== null ? r.txDate : r.date,
-    amount: r.transactionId && r.txAmount !== null ? r.txAmount : r.amount,
-    transactionId: r.transactionId,
-    createdAt: r.createdAt,
-  }));
-
-  resolved.sort((a, b) =>
-    a.date !== b.date
-      ? a.date > b.date
-        ? -1
-        : 1
-      : a.createdAt > b.createdAt
-        ? -1
-        : a.createdAt < b.createdAt
-          ? 1
-          : 0,
-  );
-
-  return resolved;
 }
 
 export async function loadLoanBundle(
@@ -729,6 +621,14 @@ export function buildLoanView(
   );
   const endLump = scheduleEndLump(terms, schedule);
   const upcoming = buildUpcoming(state);
+  return {
+    view: { ...base, upcoming, schedule, ...loanViewMovements(bundle), endLump },
+    terms,
+    state,
+  };
+}
+
+function loanViewMovements(bundle: Pick<LoadedLoanBundle, 'payments' | 'disbursements'>) {
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
     id: p.id,
     date: p.date,
@@ -746,18 +646,7 @@ export function buildLoanView(
     createdAt: d.createdAt,
   }));
 
-  return {
-    view: {
-      ...base,
-      upcoming,
-      schedule,
-      payments,
-      disbursements,
-      endLump,
-    },
-    terms,
-    state,
-  };
+  return { payments, disbursements };
 }
 
 interface FundCoverContext {
@@ -970,13 +859,13 @@ export function contractLoanRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
   app.route('/', loanObligationRoutes());
 
-  // §13 cost: 6 queries (loans, rates, fees, payments, figures, disbursements); reads tens-hundreds rows; writes 0.
+  // Load loan histories in owner-scoped groups so the list needs no per-loan reads.
   app.get('/me/personal/loans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const [loans, rates, fees, payments, figures, disbursements] = await Promise.all([
+    const [loans, rates, fees, payments, figures, disbursements, settings, anchors, allocations] = await Promise.all([
       db
         .select()
         .from(personalContractLoans)
@@ -1000,6 +889,9 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         .where(eq(personalContractLoanFigures.userId, user.id))
         .all(),
       loadLoanDisbursements(db, user.id),
+      db.select().from(personalLoanSettings).where(eq(personalLoanSettings.userId, user.id)).all(),
+      db.select().from(personalLoanPrincipalAnchors).where(eq(personalLoanPrincipalAnchors.userId, user.id)).all(),
+      db.select().from(personalLoanPaymentAllocations).where(eq(personalLoanPaymentAllocations.userId, user.id)).all(),
     ]);
 
     const ratesByLoan = groupBy(rates, (r) => r.loanId);
@@ -1007,19 +899,26 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const paymentsByLoan = groupBy(payments, (p) => p.loanId);
     const figuresByLoan = groupBy(figures, (f) => f.loanId);
     const disbursementsByLoan = groupBy(disbursements, (d) => d.loanId);
+    const settingsByLoan = new Map(settings.map((settings) => [settings.loanId, settings]));
+    const anchorsByLoan = groupBy(anchors, (anchor) => anchor.loanId);
+    const allocationsByLoan = groupBy(allocations, (allocation) => allocation.loanId);
 
-    const views: ContractLoanBase[] = loans.map(
-      (loan) =>
-        toLoanBase(
-          loan,
-          ratesByLoan.get(loan.id) ?? [],
-          feesByLoan.get(loan.id) ?? [],
-          paymentsByLoan.get(loan.id) ?? [],
-          figuresByLoan.get(loan.id) ?? [],
-          today,
-          disbursementsByLoan.get(loan.id) ?? [],
-        ).base,
-    );
+    const views: ContractLoanBase[] = loans.map((loan) => {
+      const bundle = {
+        loan, rates: ratesByLoan.get(loan.id) ?? [], fees: feesByLoan.get(loan.id) ?? [],
+        payments: paymentsByLoan.get(loan.id) ?? [], figures: figuresByLoan.get(loan.id) ?? [],
+        disbursements: disbursementsByLoan.get(loan.id) ?? [],
+      };
+      const settings = settingsByLoan.get(loan.id);
+      if (settings) {
+        const principal = loanPrincipalAt({
+          loan, settings, anchors: anchorsByLoan.get(loan.id) ?? [], draws: bundle.disbursements,
+          payments: allocationsByLoan.get(loan.id) ?? [], legacyPayments: bundle.payments, legacyFigures: bundle.figures,
+        }, today);
+        return historyLoanBase(bundle, principal);
+      }
+      return toLoanBase(loan, bundle.rates, bundle.fees, bundle.payments, bundle.figures, today, bundle.disbursements).base;
+    });
 
     const resBody: ContractLoansResponse = { loans: views };
     return c.json(resBody, 200);
@@ -1097,23 +996,24 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     return c.json(resBody, 201);
   });
 
-  // §13 cost: 5 queries (loan + 4 child tables); reads tens-hundreds; writes 0.
   app.get('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const bundle = await loadLoanBundle(db, user.id, loanId);
+    const [bundle, history] = await Promise.all([
+      loadLoanBundle(db, user.id, loanId),
+      loadLoanHistory(db, user.id, loanId),
+    ]);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
     }
 
-    const { view } = buildLoanView(bundle, today);
-    if (await findLoanSettings(db, user.id, loanId)) {
-      const history = loanHistoryView(requireLoanHistory(await loadLoanHistory(db, user.id, loanId)), today);
-      view.state.principalLeft = history.principal;
-    }
+    const view: ContractLoanView = history ? {
+      ...historyLoanBase(bundle, loanPrincipalAt(history, today)),
+      ...loanViewMovements(bundle), upcoming: [], schedule: [], endLump: null,
+    } : buildLoanView(bundle, today).view;
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
   });

@@ -1,11 +1,20 @@
 import { getDb } from '@cc/api-db/client';
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadLoanHistory, loanHistoryView } from '../src/personal/loanHistory';
 import { migrateLoan } from '../src/personal/loanMigration';
 import { AS_OF, legacySnapshot, seedLegacyLoans } from './fixtures/loanMigration';
+import { call, json, memberSid } from './helpers';
+import { postJson, switchOn } from './personal-helpers';
 
 const db = getDb(env);
+const loansPath = '/api/me/personal/loans';
+
+async function ownerSession() {
+  const sid = await memberSid('owner');
+  await switchOn('owner');
+  return { sid, headers: { Cookie: `sid=${sid}` } };
+}
 
 async function cutoverRows() {
   const [anchors, settings] = await env.DB.batch([
@@ -17,6 +26,7 @@ async function cutoverRows() {
 
 describe('loan cutover on isolated D1', () => {
   beforeEach(() => seedLegacyLoans(env.DB));
+  afterEach(() => vi.useRealTimers());
 
   it('repeats cutover without replaying historical payments', async () => {
     const before = await legacySnapshot(env.DB);
@@ -70,6 +80,91 @@ describe('loan cutover on isolated D1', () => {
     expect(loanHistoryView(archived, AS_OF).payments).toMatchObject([
       { id: 'third-party-payment', source: 'other', transactionId: null, extraPrincipal: 50_000_000 },
     ]);
+  });
+
+  it('replays the original principal and legacy movements before the first bank figure', async () => {
+    await migrateLoan(db, 'house', AS_OF, false);
+    const history = (await loadLoanHistory(db, 'owner', 'house'))!;
+    expect(['2026-01-01', '2026-11-20', '2026-12-19'].map((date) => loanHistoryView(history, date).principal))
+      .toEqual([600_000_000, 570_000_000, 590_000_000]);
+  });
+
+  it('preserves a draw after a legacy principal payment that exhausted the balance', async () => {
+    await env.DB.prepare("UPDATE personal_transactions SET amount = 650000000 WHERE id = 'first-partial'").run();
+    await migrateLoan(db, 'house', AS_OF, false);
+    const history = (await loadLoanHistory(db, 'owner', 'house'))!;
+    expect(loanHistoryView(history, '2026-12-19').principal).toBe(20_000_000);
+  });
+
+  it('uses the same post-cutover principal in history and schedule warnings', async () => {
+    await migrateLoan(db, 'house', AS_OF, false);
+    const { sid, headers } = await ownerSession();
+    const path = `${loansPath}/house/obligations`;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (const [revision, date, principal, due] of [
+      [0, '2026-12-22', 589_000_000, 590_000_000],
+      [1, '2026-12-24', 587_000_000, 588_000_000],
+    ] as const) {
+      vi.setSystemTime(new Date(`${date}T08:00:00Z`));
+      const history = await call(`${loansPath}/house/history`, { headers });
+      expect(history.status).toBe(200);
+      expect(await json(history)).toMatchObject({ principal });
+      const edited = await postJson(path, sid, {
+        requestId: `schedule-${revision}`, revision,
+        rows: [{ type: 'annual', date: '2027-01-20', principal: due, interest: 0 }],
+      }, 'PUT');
+      expect(edited.status).toBe(200);
+      expect(await json(edited)).toMatchObject({ futurePrincipalExceedsOutstanding: true });
+      const schedule = await call(path, { headers });
+      expect(schedule.status).toBe(200);
+      expect(await json(schedule)).toMatchObject({ futurePrincipalExceedsOutstanding: true });
+    }
+  });
+
+  it('rejects drift in a completed baseline in dry runs and writes', async () => {
+    await migrateLoan(db, 'house', AS_OF, false);
+    await env.DB.prepare("UPDATE personal_loan_principal_anchors SET principal = 1 WHERE loan_id = 'house'").run();
+    const before = await cutoverRows();
+    for (const dryRun of [true, false]) {
+      await expect(migrateLoan(db, 'house', '2026-12-24', dryRun))
+        .rejects.toThrow('Completed cutover baseline differs from legacy principal');
+    }
+    expect(await cutoverRows()).toEqual(before);
+  });
+
+  it('respects an owner-confirmed correction when historical records change after cutover', async () => {
+    await migrateLoan(db, 'house', AS_OF, false);
+    const { sid } = await ownerSession();
+    const corrected = await postJson(`${loansPath}/house/figures`, sid, {
+      requestId: 'correct-cutover', revision: 0, date: AS_OF, principalLeft: 586_000_000,
+    });
+    expect(corrected.status).toBe(201);
+    await env.DB.prepare("DELETE FROM personal_contract_loan_figures WHERE id = 'bank-figure'").run();
+    const before = await cutoverRows();
+    for (const dryRun of [true, false]) {
+      expect(await migrateLoan(db, 'house', '2026-12-24', dryRun))
+        .toMatchObject({ cutoverDate: AS_OF, principal: 586_000_000 });
+    }
+    expect(await cutoverRows()).toEqual(before);
+  });
+
+  it('returns history-backed principal and no estimated schedule for migrated loans without rates', async () => {
+    await migrateLoan(db, 'house', AS_OF, false);
+    await migrateLoan(db, 'unconfigured', AS_OF, false);
+    const { headers } = await ownerSession();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-24T08:00:00Z'));
+    const list = await call(loansPath, { headers });
+    expect(list.status).toBe(200);
+    expect(await json(list)).toMatchObject({ loans: expect.arrayContaining([
+      expect.objectContaining({ id: 'unconfigured', state: expect.objectContaining({ principalLeft: 12_000_000 }) }),
+      expect.objectContaining({ id: 'house', state: expect.objectContaining({ principalLeft: 587_000_000 }) }),
+    ]) });
+    const detail = await call(`${loansPath}/unconfigured`, { headers });
+    expect(detail.status).toBe(200);
+    expect(await json(detail)).toMatchObject({ loan: {
+      id: 'unconfigured', state: { principalLeft: 12_000_000 }, upcoming: [], schedule: [], endLump: null,
+    } });
   });
 
   it('resumes from either half of a partial cutover at the original date', async () => {

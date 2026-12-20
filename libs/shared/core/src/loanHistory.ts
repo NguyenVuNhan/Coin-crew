@@ -18,6 +18,8 @@ export interface LoanHistory {
   draws: readonly LoanPrincipalMovement[];
   /** Amounts here are paid principal, including extra principal. */
   payments: readonly LoanPrincipalMovement[];
+  /** Original contract principal before the first dated balance on a migrated loan. */
+  legacyOpeningPrincipal?: number;
 }
 
 export interface LoanHistoryCommand {
@@ -82,30 +84,32 @@ export function latestPrincipalAnchor(history: LoanHistory, date: string): LoanP
 /** Each bank figure is an end-of-day balance. Its own day's movements are already reflected. */
 export function principalAt(history: LoanHistory, date: string): number {
   const anchor = latestPrincipalAnchor(history, date);
-  if (!anchor) return 0;
-  let principal = BigInt(anchor.principal);
+  const opening = anchor?.principal ?? history.legacyOpeningPrincipal;
+  if (opening === undefined) return 0;
+  let principal = BigInt(opening);
+  const movements = principalMovements(history, anchor?.date, date);
+  for (const day of [...movements.keys()].sort()) {
+    principal += movements.get(day)!;
+    if (principal < 0n) principal = 0n;
+  }
+  return Number(principal);
+}
+
+function principalMovements(history: LoanHistory, after?: string, through?: string): Map<string, bigint> {
+  const within = (date: string) => (!after || date > after) && (!through || date <= through);
+  const movements = new Map<string, bigint>();
   for (const draw of history.draws) {
-    if (draw.date > anchor.date && draw.date <= date) principal += BigInt(draw.amount);
+    if (within(draw.date)) movements.set(draw.date, (movements.get(draw.date) ?? 0n) + BigInt(draw.amount));
   }
   for (const payment of history.payments) {
-    if (payment.date > anchor.date && payment.date <= date) principal -= BigInt(payment.amount);
+    if (within(payment.date)) movements.set(payment.date, (movements.get(payment.date) ?? 0n) - BigInt(payment.amount));
   }
-  return Number(principal < 0n ? 0n : principal);
+  return movements;
 }
 
 /** Check the balance after each day's movements and after its bank figure. */
 export function hasValidPrincipalHistory(history: LoanHistory, startingAfter: string): boolean {
-  const movements = new Map<string, bigint>();
-  for (const draw of history.draws) {
-    if (draw.date > startingAfter) {
-      movements.set(draw.date, (movements.get(draw.date) ?? 0n) + BigInt(draw.amount));
-    }
-  }
-  for (const payment of history.payments) {
-    if (payment.date > startingAfter) {
-      movements.set(payment.date, (movements.get(payment.date) ?? 0n) - BigInt(payment.amount));
-    }
-  }
+  const movements = principalMovements(history, startingAfter);
   const anchors = new Map<string, LoanPrincipalAnchor>();
   const ordered = activeAnchors(history).sort((a, b) =>
     a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

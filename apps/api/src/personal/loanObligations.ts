@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -7,10 +7,8 @@ import { getDb, type Db } from '@cc/api-db/client';
 import type { AppBindings } from '@cc/api-db/env';
 import { commitPersonalWrite } from '@cc/api-db/personalSync';
 import {
-  personalContractLoanDisbursements,
   personalContractLoans,
   personalLoanObligations,
-  personalLoanPaymentAllocations,
   personalLoanPrincipalAnchors,
   personalLoanSettings,
   personalReservations,
@@ -18,7 +16,7 @@ import {
 } from '@cc/api-db/schema';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso, sha256Hex } from '@cc/api-util/ids';
-import { vnDate } from '@cc/core';
+import { principalAt, vnDate } from '@cc/core';
 import type {
   LoanObligationsInput,
   LoanObligationsResponse,
@@ -27,6 +25,7 @@ import type {
   ManualLoanResponse,
   ObligationInput,
 } from '@cc/core';
+import { loadLoanHistory, loanPrincipalAt, requireLoanHistory } from './loanHistory';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type DueRow = typeof personalLoanObligations.$inferSelect;
@@ -111,7 +110,7 @@ function scheduleResponse(
   revision: number,
   rows: LoanObligationView[],
   today: string,
-  outstanding: bigint,
+  outstanding: number,
 ): LoanObligationsResponse {
   let futurePrincipal = 0n;
   for (const row of rows) {
@@ -121,42 +120,9 @@ function scheduleResponse(
 }
 
 async function loadSchedule(db: Db, userId: string, loanId: string, today: string) {
-  const [settings, rows, payments, anchors, disbursements] = await db.batch([
-    db.select({ revision: personalLoanSettings.revision }).from(personalLoanSettings)
-      .where(and(eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId))),
-    db.select().from(personalLoanObligations)
-      .where(and(eq(personalLoanObligations.userId, userId), eq(personalLoanObligations.loanId, loanId)))
-      .orderBy(asc(personalLoanObligations.date), asc(personalLoanObligations.type)),
-    db.select({
-      obligationId: personalLoanPaymentAllocations.obligationId,
-      principal: personalLoanPaymentAllocations.principal,
-      extraPrincipal: personalLoanPaymentAllocations.extraPrincipal,
-      interest: personalLoanPaymentAllocations.interest,
-      date: personalLoanPaymentAllocations.date,
-    }).from(personalLoanPaymentAllocations)
-      .where(and(eq(personalLoanPaymentAllocations.userId, userId), eq(personalLoanPaymentAllocations.loanId, loanId))),
-    db.select().from(personalLoanPrincipalAnchors)
-      .where(and(
-        eq(personalLoanPrincipalAnchors.userId, userId), eq(personalLoanPrincipalAnchors.loanId, loanId),
-        isNull(personalLoanPrincipalAnchors.reversedAt), lte(personalLoanPrincipalAnchors.date, today),
-      ))
-      .orderBy(desc(personalLoanPrincipalAnchors.date), desc(personalLoanPrincipalAnchors.createdAt), desc(personalLoanPrincipalAnchors.id))
-      .limit(1),
-    db.select({ date: personalContractLoanDisbursements.date, amount: personalContractLoanDisbursements.amount })
-      .from(personalContractLoanDisbursements)
-      .where(and(eq(personalContractLoanDisbursements.userId, userId), eq(personalContractLoanDisbursements.loanId, loanId),
-        lte(personalContractLoanDisbursements.date, today))),
-  ]);
-  const settingsRow = settings[0];
-  if (!settingsRow) throw new ApiError('NOT_FOUND', 404, 'Manual loan not found');
-
-  const anchor = anchors[0];
-  let outstanding = BigInt(anchor?.principal ?? 0);
+  const history = requireLoanHistory(await loadLoanHistory(db, userId, loanId));
   const paid = new Map<string, { principal: number; interest: number }>();
-  for (const payment of payments) {
-    if (anchor && payment.date > anchor.date && payment.date <= today) {
-      outstanding -= BigInt(payment.principal) + BigInt(payment.extraPrincipal);
-    }
+  for (const payment of history.payments) {
     if (payment.obligationId) {
       const total = paid.get(payment.obligationId) ?? { principal: 0, interest: 0 };
       total.principal += payment.principal;
@@ -164,14 +130,11 @@ async function loadSchedule(db: Db, userId: string, loanId: string, today: strin
       paid.set(payment.obligationId, total);
     }
   }
-  for (const disbursement of disbursements) {
-    if (anchor && disbursement.date > anchor.date) outstanding += BigInt(disbursement.amount);
-  }
   return {
-    revision: settingsRow.revision,
-    rows,
+    revision: history.settings.revision,
+    rows: history.dues.sort((a, b) => dueKey(a).localeCompare(dueKey(b))),
     paid,
-    outstanding: outstanding < 0n ? 0n : outstanding,
+    outstanding: loanPrincipalAt(history, today),
   };
 }
 
@@ -253,10 +216,14 @@ export function loanObligationRoutes(): Hono<AppBindings> {
     const loanId = newId();
     const reservationId = newId();
     const dues = rows.map((row) => ({ ...row, id: newId(), userId, loanId, createdAt: now, updatedAt: now }));
+    const opening = {
+      id: newId(), loanId, userId, date: details.openingDate, principal: details.openingPrincipal,
+      kind: 'opening' as const, createdAt: now,
+    };
     const result: ManualLoanResponse = {
       loan: { id: loanId, reservationId, ...details },
       schedule: scheduleResponse(0, dues.map((row) => dueView(row)), today,
-        details.openingDate <= today ? BigInt(details.openingPrincipal) : 0n),
+        principalAt({ anchors: [opening], draws: [], payments: [] }, today)),
     };
     const statements: BatchItem<'sqlite'>[] = [
       // Keep the required legacy columns inert so the old planner does not invent a timetable.
@@ -270,10 +237,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
         loanId, userId, reservationId, monthlyTarget: details.monthlyTarget, scheduledEndDate: details.scheduledEndDate,
         createdAt: now, updatedAt: now,
       }),
-      db.insert(personalLoanPrincipalAnchors).values({
-        id: newId(), loanId, userId, date: details.openingDate, principal: details.openingPrincipal,
-        kind: 'opening', createdAt: now,
-      }),
+      db.insert(personalLoanPrincipalAnchors).values(opening),
     ];
     if (dues.length) statements.push(dueInsert(db, userId, loanId, now, dues));
     return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result, statements), 201);

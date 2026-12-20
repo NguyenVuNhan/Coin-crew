@@ -3,12 +3,13 @@ import {
   personalAllocPlanLoans, personalContractLoans, personalLoanPrincipalAnchors, personalLoanSettings,
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
-import type { LoanState } from '@cc/core';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { latestPrincipalAnchor, type LoanState } from '@cc/core';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { loadLoanBundle, toLoanBase, type LoadedLoanBundle } from './contractLoans';
 import { requireDate } from './validate';
 
 const CUTOVER_VERSION = 1;
+type AnchorRow = typeof personalLoanPrincipalAnchors.$inferSelect;
 
 type ReviewReason =
   | 'confirm-schedule' | 'confirm-monthly-target' | 'confirm-reservations'
@@ -50,16 +51,39 @@ function legacyState(bundle: LoadedLoanBundle, date: string) {
   return { state: toLoanBase(principalOnly, [], fees, payments, figures, date, disbursements).state, missingEstimate };
 }
 
-function readCutover(db: Db, userId: string, loanId: string) {
-  return db.batch([
+async function readCutover(db: Db, userId: string, loanId: string) {
+  const [anchors, [settings]] = await db.batch([
     db.select().from(personalLoanPrincipalAnchors).where(and(
       eq(personalLoanPrincipalAnchors.userId, userId), eq(personalLoanPrincipalAnchors.loanId, loanId),
-      inArray(personalLoanPrincipalAnchors.kind, ['opening', 'cutover']), isNull(personalLoanPrincipalAnchors.reversedAt),
     )),
     db.select().from(personalLoanSettings).where(and(
       eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId),
     )),
   ]);
+  return { anchors, settings, baseline: anchors.find((anchor) => anchor.kind !== 'correction' && !anchor.reversedAt) };
+}
+
+function confirmedPrincipal(baseline: AnchorRow, anchors: AnchorRow[]): number | undefined {
+  const active = latestPrincipalAnchor({ anchors, draws: [], payments: [] }, baseline.date);
+  if (active?.kind !== 'correction' || active.date !== baseline.date) return undefined;
+
+  const byId = new Map(anchors.map((anchor) => [anchor.id, anchor]));
+  let previous = active.supersedesAnchorId;
+  while (previous) {
+    if (previous === baseline.id) return active.principal;
+    const anchor = byId.get(previous);
+    byId.delete(previous);
+    previous = anchor?.supersedesAnchorId;
+  }
+}
+
+function reconcileCompleted(result: Reconciliation, baseline: AnchorRow, anchors: AnchorRow[]): Reconciliation {
+  const confirmed = confirmedPrincipal(baseline, anchors);
+  if (confirmed !== undefined) return { ...result, principal: confirmed };
+  if (baseline.principal !== result.principal) {
+    throw new ApiError('CONFLICT', 409, 'Completed cutover baseline differs from legacy principal');
+  }
+  return result;
 }
 
 /** Internal cutover for an isolated database with legacy writers paused. */
@@ -69,7 +93,7 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
     .from(personalContractLoans).where(eq(personalContractLoans.id, loanId)).get();
   if (!owner) throw new ApiError('NOT_FOUND', 404, 'Loan not found');
   const { userId } = owner;
-  const [[[anchor], [settings]], bundle, planLinks] = await Promise.all([
+  const [{ anchors, baseline: anchor, settings }, bundle, planLinks] = await Promise.all([
     readCutover(db, userId, loanId),
     loadLoanBundle(db, userId, loanId),
     db.select({ planId: personalAllocPlanLoans.planId }).from(personalAllocPlanLoans).where(and(
@@ -84,9 +108,9 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
   }
 
   const cutoverDate = anchor?.date ?? settings?.cutoverDate ?? asOf;
-  const reconcile = (date: string, savedPrincipal?: number): Reconciliation => {
+  const reconcile = (date: string): Reconciliation => {
     const { state, missingEstimate } = legacyState(bundle, date);
-    const principal = savedPrincipal ?? state.principalLeft;
+    const principal = state.principalLeft;
     if (!Number.isSafeInteger(principal) || principal < 0) {
       throw new ApiError('CONFLICT', 409, 'Legacy outstanding principal needs review');
     }
@@ -103,8 +127,8 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
     };
   };
 
-  if (anchor && settings?.cutoverDate) return reconcile(cutoverDate, anchor.principal);
   const result = reconcile(cutoverDate);
+  if (anchor && settings?.cutoverDate) return reconcileCompleted(result, anchor, anchors);
   if (anchor && anchor.principal !== result.principal) {
     throw new ApiError('CONFLICT', 409, 'Partial cutover baseline differs from legacy principal');
   }
@@ -140,10 +164,10 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
       setWhere: and(eq(personalLoanSettings.userId, userId), isNull(personalLoanSettings.cutoverDate)),
     }),
   ]);
-  const [[saved], [savedSettings]] = await readCutover(db, userId, loanId);
+  const { anchors: savedAnchors, baseline: saved, settings: savedSettings } = await readCutover(db, userId, loanId);
   if (saved?.kind !== 'cutover' || savedSettings?.cutoverDate !== saved.date ||
     savedSettings.cutoverVersion !== CUTOVER_VERSION) {
     throw new ApiError('CONFLICT', 409, 'Loan cutover baseline could not be reconciled');
   }
-  return reconcile(saved.date, saved.principal);
+  return reconcileCompleted(saved.date === cutoverDate ? result : reconcile(saved.date), saved, savedAnchors);
 }
