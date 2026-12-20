@@ -172,9 +172,13 @@ export function ResponsiveSheet({
     )
   }
 
-  // Keyboard up: the footer scrolls with the body instead of holding a slot, which left the body a sliver on phones
-  // (the old "short screen" test missed it on Firefox Android).
-  const compact = keyboard.open
+  // Keyboard up on a short screen: the footer scrolls with the body instead of holding a slot, so the body isn't a
+  // sliver. With room to spare it stays pinned, so Save is in reach while typing.
+  const available =
+    keyboard.open && typeof window !== "undefined"
+      ? window.innerHeight - keyboard.inset - keyboard.viewportTop
+      : Infinity
+  const compact = keyboard.open && available < 360
 
   const expandedStyle: CSSProperties | undefined = keyboard.open
     ? {
