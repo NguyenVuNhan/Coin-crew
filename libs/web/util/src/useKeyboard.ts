@@ -44,7 +44,17 @@ export function resetKeyboardBaselineForTests(): void {
   delete baselines.landscape;
 }
 
+/**
+ * The device's orientation, not the page's shape: when the keyboard shrinks the page (Firefox, and Chrome with
+ * interactive-widget=resizes-content) a portrait phone's page becomes wider than tall, and reading that as landscape
+ * swapped in a fresh baseline, so the keyboard never counted as open.
+ */
 function getOrientation(): Orientation {
+  const type = typeof screen !== 'undefined' ? screen.orientation?.type : undefined;
+  if (type) return type.startsWith('landscape') ? 'landscape' : 'portrait';
+  if (typeof screen !== 'undefined' && screen.width > 0 && screen.height > 0) {
+    return screen.width > screen.height ? 'landscape' : 'portrait';
+  }
   return window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
 }
 

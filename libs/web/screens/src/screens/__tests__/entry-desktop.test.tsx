@@ -8,7 +8,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile, openCategorySheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -135,9 +135,10 @@ describe('EntryPage desktop layout (lg+, 1024px)', () => {
     const left = screen.getByTestId('entry-form-left');
     const right = screen.getByTestId('entry-form-right');
     expect(within(left).getByTestId('amount-display')).toBeInTheDocument();
-    expect(within(left).getByTestId('category-tile-cat-food')).toBeInTheDocument();
-    expect(within(right).getByTestId('entry-note-input')).toBeInTheDocument();
-    expect(within(right).getByTestId('entry-date-row')).toBeInTheDocument();
+    // B9: the essentials list (note, category row, date) sits in the left column; Cho ai and Save on the right.
+    expect(within(left).getByTestId('entry-category-row')).toBeInTheDocument();
+    expect(within(left).getByTestId('entry-note-input')).toBeInTheDocument();
+    expect(within(left).getByTestId('entry-date-row')).toBeInTheDocument();
 
     expect(document.querySelector('.fsl-bottom-bar')).toBeNull();
     expect(screen.getAllByTestId('entry-save-btn')).toHaveLength(1);
@@ -148,7 +149,7 @@ describe('EntryPage desktop layout (lg+, 1024px)', () => {
     const amountInput = screen.getByTestId('amount-input');
     await user.clear(amountInput);
     await user.type(amountInput, '85000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     expect(saveBtn).toBeEnabled();
     await user.click(saveBtn);
 
@@ -179,7 +180,7 @@ describe('EntryPage desktop layout (lg+, 1024px)', () => {
     const amountInput = await screen.findByTestId('amount-input');
     await user.clear(amountInput);
     await user.type(amountInput, '85000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.keyboard('{Control>}{Enter}{/Control}');
 
     await waitFor(() => expect(savedBody).not.toBeNull());

@@ -4,6 +4,7 @@ import {
   createTrip,
   getCategories,
   openEntry,
+  pickCategory,
   PHONE_VI,
   saveShot,
   setupNhanBook,
@@ -42,7 +43,7 @@ test('snackbar stays clear of the number pad after "Lưu & thêm"', async ({ bro
 
     await openEntry(page, 'expense');
     await typeAmount(page, PHONE_VI, '45000');
-    await page.getByTestId(`category-tile-${food!.id}`).click();
+    await pickCategory(page, food!.id);
     await page.getByTestId('entry-save-add-btn').click();
 
     // A fresh form opens with its number pad docked at the bottom, while the confirmation is still up:

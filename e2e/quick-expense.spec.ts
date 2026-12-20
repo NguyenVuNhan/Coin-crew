@@ -1,5 +1,16 @@
 import { test, expect, type Browser } from '@playwright/test';
 
+/** B9: with the Book off, "+" opens /add; with nothing remembered yet it asks where, so pick the quick-expense ledger (listed last). */
+async function openQuickAdd(page: import('@playwright/test').Page) {
+  await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
+  const heading = page.getByRole('heading', { name: 'New expense' });
+  const ledgerOption = page.getByTestId(/^choai-group-/).last();
+  await expect(heading.or(ledgerOption)).toBeVisible();
+  if (await ledgerOption.isVisible()) await ledgerOption.click();
+  await expect(heading).toBeVisible();
+}
+
+
 // Quick expense at 375px: Nhan adds a taxi without a group, split with a new name "Minh", sends Minh the request
 // link; Minh opens it without an account, sees 120.000₫ and taps "I've paid"; Nhan confirms from the People tab.
 
@@ -32,8 +43,7 @@ test('a quick expense, a request link and a confirmed "I\'ve paid"', async ({ br
   await nhan.getByRole('button', { name: 'Continue' }).click();
 
   // New expense, no group: only Nhan to start with; "Minh" is typed once and added as someone new.
-  await nhan.getByTestId('app-nav-bar').getByTestId('nav-add').click();
-  await expect(nhan.getByRole('heading', { name: 'New expense' })).toBeVisible();
+  await openQuickAdd(nhan);
   await nhan.getByLabel('What for').fill('Taxi');
   await nhan.getByLabel('Amount', { exact: true }).fill('240.000');
   await nhan.getByRole('button', { name: /^Split between/ }).click();
@@ -78,7 +88,11 @@ test('a quick expense, a request link and a confirmed "I\'ve paid"', async ({ br
 
 /** New quick expense from the footer "+", split equally between me and one new name. */
 async function addQuickExpense(page: import('@playwright/test').Page, what: string, amount: string, name: string) {
-  await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
+  // B9: "+" remembers the last person and presets them; each expense here starts fresh with a new name.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('cc.add.lastDest.')) localStorage.removeItem(key);
+  });
+  await openQuickAdd(page);
   await page.getByLabel('What for').fill(what);
   await page.getByLabel('Amount', { exact: true }).fill(amount);
   await page.getByRole('button', { name: /^Split between/ }).click();

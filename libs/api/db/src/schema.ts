@@ -1808,6 +1808,32 @@ export const personalContractLoanPayments = sqliteTable(
   ],
 );
 
+/** Extra money drawn on an existing personal contract loan (0052). */
+export const personalContractLoanDisbursements = sqliteTable(
+  'personal_contract_loan_disbursements',
+  {
+    id: text('id').primaryKey(),
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => personalContractLoans.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    amount: integer('amount').notNull(),
+    transactionId: text('transaction_id').references(() => personalTransactions.id, {
+      onDelete: 'cascade',
+    }),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('personal_contract_loan_disbursements_user_idx').on(t.userId),
+    index('personal_contract_loan_disbursements_loan_idx').on(t.loanId),
+    index('personal_contract_loan_disbursements_tx_idx').on(t.transactionId),
+    check('personal_contract_loan_disbursements_amount_check', sql`${t.amount} > 0`),
+  ],
+);
+
 /** Bank-reported balance / interest-due figures overriding replay (0046, #123). */
 export const personalContractLoanFigures = sqliteTable(
   'personal_contract_loan_figures',

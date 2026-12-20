@@ -10,7 +10,7 @@ import { mockApi } from '../../test/render';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
-import { pickPeople } from '../../test/entry';
+import { pickPeople, clickCategoryTile, openCategorySheet } from '../../test/entry';
 
 function mockMousePointerMatchMedia() {
   vi.stubGlobal(
@@ -169,7 +169,7 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
 
     // Switch to Thu: a loan you received is a Thu with "Ai cho bạn vay?", on the page's own amount field
     await user.click(screen.getByTestId('entry-tab-income'));
-    expect(await screen.findByTestId('entry-people')).toBeInTheDocument();
+    expect(await screen.findByTestId('entry-cho-ai-row')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Số tiền' })).toBeInTheDocument();
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
     expect(screen.queryByTestId('amount-suggestions')).toBeNull();
@@ -193,8 +193,8 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
 
     await user.type(amountInput, '85{Enter}');
 
-    // Transfer is a tab now, so Enter lands on the first category tile.
-    expect(screen.getByTestId('category-grid').querySelector('button')).toHaveFocus();
+    // B9: Enter with no category lands on the "Danh mục" row, which opens the category sheet.
+    expect(screen.getByTestId('entry-category-row')).toHaveFocus();
     expect(postCount).toBe(0);
     expect(screen.queryByTestId('amount-suggestions')).toBeNull();
   });
@@ -216,7 +216,7 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
     const amountInput = await screen.findByRole('textbox', { name: 'Số tiền' });
 
     await user.type(amountInput, '35000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(posted).toHaveLength(1));

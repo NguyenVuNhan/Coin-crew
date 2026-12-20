@@ -1,23 +1,27 @@
 import { formatLoanDate } from '../components/loans/loanDate';
 import { useRef, useState, type JSX } from 'react';
 import { Link, useParams } from 'react-router';
-import { formatMoney, type LoanChange } from '@cc/core';
+import { formatMoney, type ContractLoanDisbursementView, type LoanChange } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import {
+  useDeleteLoanDisbursement,
   useLoan,
   useLoanFund,
   useLoanPartDefaults,
   useLoanPlanner,
   useLoans,
 } from '@cc/web-data-access/contractLoans';
-import { useWalletDetails } from '@cc/web-data-access/personalMoney';
+import { usePersonalEntry, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { buttonVariants } from '@cc/web-ui/components/ui/button';
+import { cn } from '@cc/web-ui/lib/utils';
 import { GoalProgress, percent } from '../components/SavingGoalCard';
 import { Screen } from '../components/Screen';
 import {
@@ -27,6 +31,7 @@ import {
 import { formatLoanRatePct, latestLoanRate } from '../components/loans/loanRates';
 import { LoanRateSheet } from '../components/loans/LoanRateSheet';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
+import { LoanDisbursementSheet } from '../components/loans/LoanDisbursementSheet';
 
 function formatFullDate(ymd: string): string {
   const [y, m, d] = ymd.split('-');
@@ -43,21 +48,33 @@ export function LoanScreen(): JSX.Element {
   const loan = loanQuery.data?.loan;
   const isOwnerActive = Boolean(loan && loan.paidBy === 'owner' && !loan.state.paidOff);
 
+  const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
+  const [disburseSheetOpen, setDisburseSheetOpen] = useState(false);
+  const [pendingDeleteDisbursement, setPendingDeleteDisbursement] =
+    useState<ContractLoanDisbursementView | null>(null);
+  const [rateSheetOpen, setRateSheetOpen] = useState(false);
+  const [bankSheetOpen, setBankSheetOpen] = useState(false);
+  const lastPaymentRef = useRef<HTMLDivElement>(null);
+  const cancelDeleteDisbursementRef = useRef<HTMLButtonElement | null>(null);
+  const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
+  const [lastChange, setLastChange] = useState<LoanChange | null>(null);
+
   const fundQuery = useLoanFund(loan?.fundWalletId, {
     enabled: Boolean(isOwnerActive && loan?.fundWalletId),
   });
   const plannerQuery = useLoanPlanner({ enabled: isOwnerActive });
   const loansQuery = useLoans({ enabled: Boolean(isOwnerActive && loan?.fundWalletId) });
-  const walletsQuery = useWalletDetails({ enabled: Boolean(isOwnerActive && loan?.fundWalletId) });
+  const walletsQuery = useWalletDetails({
+    enabled: Boolean(isOwnerActive && loan?.fundWalletId) || pendingDeleteDisbursement !== null,
+  });
+  const pendingDeleteEntryQuery = usePersonalEntry(
+    pendingDeleteDisbursement?.transactionId ?? undefined,
+    { enabled: Boolean(pendingDeleteDisbursement?.transactionId) },
+  );
   const partDefaultsQuery = useLoanPartDefaults(loan?.id ?? null);
   const paidTagId = partDefaultsQuery.data?.contractTagId ?? null;
 
-  const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
-  const [rateSheetOpen, setRateSheetOpen] = useState(false);
-  const [bankSheetOpen, setBankSheetOpen] = useState(false);
-  const lastPaymentRef = useRef<HTMLDivElement>(null);
-  const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
-  const [lastChange, setLastChange] = useState<LoanChange | null>(null);
+  const deleteDisbursement = useDeleteLoanDisbursement(id ?? '');
 
   if (loanQuery.isPending) {
     return (
@@ -464,6 +481,110 @@ export function LoanScreen(): JSX.Element {
           )}
         </div>
 
+        {/* Disbursement history */}
+        <section className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="m-0 text-sm font-semibold text-muted-foreground">
+              {t('loans.disbursementsTitle')}
+            </h2>
+            {!loan.archivedAt && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                data-testid="loan-disburse-more"
+                onClick={() => setDisburseSheetOpen(true)}
+                className="inline-flex items-center gap-1 min-h-11 px-2 -mr-2 rounded-full bg-transparent border-0 text-sm font-semibold text-primary hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Icon name="plus" size={16} />
+                <span>{t('loans.disburseMore')}</span>
+              </button>
+            )}
+          </div>
+          <div
+            data-testid="loan-disbursements"
+            className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-14">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-foreground">
+                  {t('loans.disbursementOriginal')}
+                </div>
+                <div className="text-xs text-muted-foreground tabular-nums">
+                  {t('loans.disbursementOriginalMeta', { date: formatFullDate(loan.startDate) })}
+                </div>
+              </div>
+              <span className="text-sm font-semibold text-foreground tabular-nums shrink-0">
+                {formatMoney(loan.principal, 'VND')}
+              </span>
+            </div>
+
+            {loan.disbursements.map((item, idx) => {
+              const formattedDate = formatFullDate(item.date);
+              const formattedAmount = formatMoney(item.amount, 'VND');
+              const deleteLabel = t('loans.disbursementDeleteLabel', {
+                amount: formattedAmount,
+                date: formattedDate,
+              });
+              const rowBody = (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-foreground">
+                      {t('loans.disbursementOrdinal', { n: idx + 2 })}
+                    </div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {formattedDate}
+                    </div>
+                  </div>
+                  <span className="text-sm font-semibold text-foreground tabular-nums shrink-0">
+                    {`+${formattedAmount}`}
+                  </span>
+                </>
+              );
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`loan-disbursement-item-${item.id}`}
+                  className="flex items-center gap-1 min-h-14"
+                >
+                  {item.transactionId ? (
+                    <Link
+                      to={`/entries/${encodeURIComponent(item.transactionId)}`}
+                      className="flex-1 min-w-0 flex items-center justify-between gap-3 pl-4 pr-2 py-3 min-h-14 text-foreground no-underline hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    >
+                      {rowBody}
+                    </Link>
+                  ) : (
+                    <div className="flex-1 min-w-0 flex items-center justify-between gap-3 pl-4 pr-2 py-3 min-h-14">
+                      {rowBody}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    data-testid={`loan-disbursement-delete-${item.id}`}
+                    aria-label={deleteLabel}
+                    title={deleteLabel}
+                    onClick={() => {
+                      deleteDisbursement.reset();
+                      setPendingDeleteDisbursement(item);
+                    }}
+                    className="size-11 mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-danger hover:bg-danger-soft bg-transparent border-0 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+              );
+            })}
+
+            {loan.disbursements.length > 0 && (
+              <div className="px-4 py-3 text-xs font-medium text-muted-foreground tabular-nums bg-muted">
+                {t('loans.disbursedTotal', {
+                  amount: formatMoney(loan.totalDisbursed, 'VND'),
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* Paid list lives in Giao dịch, filtered by the loan's tag (spec §18.4) */}
         {paidTagId && (
           <Link
@@ -520,6 +641,84 @@ export function LoanScreen(): JSX.Element {
           </Button>
         </div>
       </Sheet>
+
+      <LoanDisbursementSheet
+        open={disburseSheetOpen}
+        onClose={() => setDisburseSheetOpen(false)}
+        loan={loan}
+      />
+
+      <Modal
+        open={pendingDeleteDisbursement !== null}
+        onClose={() => setPendingDeleteDisbursement(null)}
+        title={
+          pendingDeleteDisbursement
+            ? t('loans.disbursementDeleteTitle', {
+                amount: formatMoney(pendingDeleteDisbursement.amount, 'VND'),
+                date: formatFullDate(pendingDeleteDisbursement.date),
+              })
+            : t('transactions.delete')
+        }
+        describedBy="loan-disbursement-delete-desc"
+        initialFocusRef={cancelDeleteDisbursementRef}
+      >
+        <div data-testid="loan-disbursement-delete-modal" className="flex flex-col gap-4">
+          <p
+            id="loan-disbursement-delete-desc"
+            className="m-0 text-sm text-muted-foreground tabular-nums"
+          >
+            {(() => {
+              const after = formatMoney(
+                Math.max(
+                  0,
+                  loan.state.principalLeft - (pendingDeleteDisbursement?.amount ?? 0),
+                ),
+                'VND',
+              );
+              const entryWalletId = pendingDeleteEntryQuery.data?.entry.walletId ?? null;
+              const walletName =
+                (entryWalletId
+                  ? (walletsQuery.data?.wallets ?? []).find((w) => w.id === entryWalletId)?.name
+                  : null) ??
+                fundWallet?.name ??
+                null;
+              return walletName
+                ? t('loans.disbursementDeleteConfirmDetail', { after, wallet: walletName })
+                : t('loans.disbursementDeleteConfirmNoWallet', { after });
+            })()}
+          </p>
+          {deleteDisbursement.error && <InlineError error={deleteDisbursement.error} />}
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="danger"
+              block
+              data-testid="loan-disbursement-delete-confirm"
+              loading={deleteDisbursement.isPending}
+              onClick={() => {
+                if (!pendingDeleteDisbursement || deleteDisbursement.isPending) return;
+                deleteDisbursement.mutate(pendingDeleteDisbursement.id, {
+                  onSuccess: () => setPendingDeleteDisbursement(null),
+                });
+              }}
+            >
+              {t('transactions.delete')}
+            </Button>
+            <button
+              ref={cancelDeleteDisbursementRef}
+              type="button"
+              data-testid="loan-disbursement-delete-cancel"
+              onClick={() => setPendingDeleteDisbursement(null)}
+              className={cn(
+                buttonVariants({ variant: 'ghost' }),
+                'fsl-button fsl-button--ghost fsl-button--block w-full h-auto min-h-11 whitespace-normal py-2 text-center',
+              )}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <LoanRateSheet
         open={rateSheetOpen}

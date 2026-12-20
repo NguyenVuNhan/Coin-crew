@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, openCategorySheet } from '../../test/entry';
 import { mockMedia } from '../../test/media';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
@@ -227,6 +227,7 @@ describe('EntryPage layout redesign', () => {
     await user.click(expenseTab);
     expect(expenseTab).toHaveAttribute('aria-selected', 'true');
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-grid')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-transfer')).not.toBeInTheDocument();
@@ -284,27 +285,25 @@ describe('EntryPage layout redesign', () => {
     expect(screen.getByTestId('category-tile-cat-eat-out')).not.toHaveTextContent('Ăn uống');
   });
 
-  it('shows recent categories above the open keypad and pre-selects the category on tap', async () => {
+  it('shows recent categories above the open keypad once there is an amount; a tap picks and closes', async () => {
     const user = userEvent.setup();
     setupDefaultApi();
     renderEntryPage('/entries/new?type=expense');
 
+    // B9: the row shows once there is an amount.
+    expect(screen.queryByTestId('entry-recent-categories')).not.toBeInTheDocument();
+    await user.click(await screen.findByTestId('key-4'));
     const recentBox = await screen.findByTestId('entry-recent-categories');
-    expect(recentBox).toHaveTextContent('Gần đây');
+    expect(recentBox).toHaveTextContent('Danh mục gần đây');
+    // Three recent categories, then the "Tất cả" chip that opens the category sheet.
     expect(within(recentBox).getAllByRole('button')).toHaveLength(4);
+    expect(within(recentBox).getByTestId('entry-recent-all')).toHaveTextContent('Tất cả');
 
     await user.click(screen.getByTestId('entry-recent-category-cat-eat-out'));
-    expect(screen.getByTestId('entry-recent-category-cat-eat-out')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    // Keypad remains open so user can type the amount
-    expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();
-
-    await finishAmount(user, '45000');
-    // Category step counts as done, showing the folded category line
-    const foldCat = await screen.findByTestId('entry-fold-category');
-    expect(foldCat).toHaveTextContent('Ăn ngoài');
+    // B9: a recent chip picks the category and closes the keypad.
+    await waitFor(() => expect(screen.queryByTestId('amount-keypad')).not.toBeInTheDocument());
+    const categoryRow = await screen.findByTestId('entry-category-row');
+    expect(categoryRow).toHaveTextContent('Ăn ngoài');
     expect(screen.queryByTestId('entry-recent-categories')).not.toBeInTheDocument();
   });
 

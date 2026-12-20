@@ -10,7 +10,7 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile, closeKeypad, openChoAi, openPeopleSheet, pickGroup } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -207,12 +207,6 @@ function baseRoutes(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openPeopleSheet(user: ReturnType<typeof userEvent.setup>) {
-  const peopleSection = await screen.findByTestId('entry-people');
-  const openBtn = within(peopleSection).getByRole('button');
-  await user.click(openBtn);
-}
-
 describe('EntryPage — Split with one of my groups', () => {
   beforeEach(() => {
     setLang('en');
@@ -226,28 +220,20 @@ describe('EntryPage — Split with one of my groups', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows active groups in the people sheet and filters them by the sheet search box', async () => {
+  it('B9: lists my active groups in Cho ai, none picked yet', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '200000');
-    await openPeopleSheet(user);
+    await openChoAi(user);
 
-    const pills = await screen.findAllByTestId('split-group-pill');
-    expect(pills).toHaveLength(2);
-    expect(pills[0]).toHaveTextContent('Đà Lạt 2026');
-    expect(pills[0]).toHaveAttribute('aria-pressed', 'false');
-    expect(pills[1]).toHaveTextContent('Cầu lông T5');
-
-    // Search filters groups using word-start matching
-    const searchInput = screen.getByLabelText('Add people');
-    await user.type(searchInput, 'cầu');
-
-    const filtered = screen.getAllByTestId('split-group-pill');
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0]).toHaveTextContent('Cầu lông T5');
-  });
+    const dalat = await screen.findByTestId('choai-group-g-dalat');
+    expect(dalat).toHaveTextContent('Đà Lạt 2026');
+    expect(dalat).not.toHaveAttribute('aria-current');
+    expect(screen.getByTestId('choai-group-g-badminton')).toHaveTextContent('Cầu lông T5');
+    expect(screen.getByTestId('choai-me')).toHaveAttribute('aria-current', 'true');
+  }, 15_000); // first test in the file: cold App load
 
   it('picking a group ticks all active members (excluding me and left), hides add-new, and unticking one updates the summary', async () => {
     const user = userEvent.setup();
@@ -255,11 +241,10 @@ describe('EntryPage — Split with one of my groups', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '300000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
-    await openPeopleSheet(user);
+    await clickCategoryTile(user, 'category-tile-cat-food');
+    await pickGroup(user, 'g-dalat');
 
-    const pills = await screen.findAllByTestId('split-group-pill');
-    await user.click(pills[0]!);
+    await openPeopleSheet(user);
 
     const membersSection = await screen.findByTestId('split-group-members');
     expect(within(membersSection).getByText("Who's in · 4 of 4 incl. you")).toBeInTheDocument();
@@ -336,11 +321,10 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '400000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
+    await pickGroup(user, 'g-dalat');
     await openPeopleSheet(user);
-    const pills = await screen.findAllByTestId('split-group-pill');
-    await user.click(pills[0]!);
     await screen.findByTestId('split-group-members');
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
@@ -403,9 +387,8 @@ describe('EntryPage — Split with one of my groups', () => {
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '300000');
 
+    await pickGroup(user, 'g-dalat');
     await openPeopleSheet(user);
-    const pills = await screen.findAllByTestId('split-group-pill');
-    await user.click(pills[0]!);
     const membersSection = await screen.findByTestId('split-group-members');
 
     // Turn OFF "I'm part of this" -> heading drops "incl. you"
@@ -464,9 +447,9 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '500000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
+    await pickGroup(user, 'g-dalat');
     await openPeopleSheet(user);
-    await user.click((await screen.findAllByTestId('split-group-pill'))[0]!);
     await screen.findByTestId('split-group-members');
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
@@ -512,9 +495,9 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '400000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
+    await pickGroup(user, 'g-dalat');
     await openPeopleSheet(user);
-    await user.click((await screen.findAllByTestId('split-group-pill'))[0]!);
     await screen.findByTestId('split-group-members');
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
@@ -544,12 +527,11 @@ describe('EntryPage — Split with one of my groups', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '200000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.type(screen.getByTestId('entry-note-input'), 'Coffee');
 
+    await pickGroup(user, 'g-dalat');
     await openPeopleSheet(user);
-    const pills = await screen.findAllByTestId('split-group-pill');
-    await user.click(pills[0]!);
     await screen.findByTestId('split-group-members');
 
     await user.click(screen.getByTestId('split-group-toggle-all'));
@@ -560,11 +542,13 @@ describe('EntryPage — Split with one of my groups', () => {
     );
     expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
 
-    // Tap the picked group pill again -> back to ledger people
+    // B9: Cho ai shows the group as picked; "Chỉ mình tôi" goes back to a plain entry, and the people sheet
+    // offers the ledger's people again.
+    await openChoAi(user);
+    expect(await screen.findByTestId('choai-group-g-dalat')).toHaveAttribute('aria-current', 'true');
+    await user.click(screen.getByTestId('choai-me'));
+    expect(screen.queryByTestId('entry-people')).not.toBeInTheDocument();
     await openPeopleSheet(user);
-    const activePill = screen.getAllByTestId('split-group-pill')[0]!;
-    expect(activePill).toHaveAttribute('aria-pressed', 'true');
-    await user.click(activePill);
     expect(screen.queryByTestId('split-group-members')).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Add Minh' })).toBeInTheDocument();
   });
@@ -576,19 +560,20 @@ describe('EntryPage — Split with one of my groups', () => {
 
     await finishAmount(user, '100000');
 
-    // Switch to Income tab -> SplitWithPeople is shown, but no group pills inside the sheet
+    // Switch to Income tab -> Cho ai offers people, but no groups
     await user.click(screen.getByTestId('entry-tab-income'));
-    await openPeopleSheet(user);
-    expect(screen.queryByTestId('split-group-pill')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await openChoAi(user);
+    expect(await screen.findByTestId('choai-other-person')).toBeInTheDocument();
+    expect(screen.queryByTestId('choai-group-g-dalat')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
 
-    // Switch back to Expense and switch wallet to USD -> entire split section is hidden
+    // Switch back to Expense and switch wallet to USD -> the whole Cho ai section is hidden
     await user.click(screen.getByTestId('entry-tab-expense'));
-    // The wallet is a chip in the amount card; once the amount folds it lives in the folded details.
-    if (!screen.queryByTestId('entry-wallet-row')) await user.click(screen.getByTestId('entry-fold-details'));
+    await closeKeypad(user);
     await user.click(screen.getAllByTestId('entry-wallet-row')[0]!);
     await user.click(await screen.findByText('USD Card'));
 
+    await waitFor(() => expect(screen.queryByTestId('entry-cho-ai')).not.toBeInTheDocument());
     expect(screen.queryByTestId('entry-people')).not.toBeInTheDocument();
   });
 
@@ -613,11 +598,10 @@ describe('EntryPage — Split with one of my groups', () => {
 
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '200000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
+    await pickGroup(user, 'g-dalat');
     await openPeopleSheet(user);
-    const pills = await screen.findAllByTestId('split-group-pill');
-    await user.click(pills[0]!);
     await screen.findByTestId('split-group-members');
     await user.click(screen.getByRole('button', { name: 'Done' }));
 

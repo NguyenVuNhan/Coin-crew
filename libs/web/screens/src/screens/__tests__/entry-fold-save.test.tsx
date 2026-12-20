@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { clickCategoryTile } from '../../test/entry';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -186,7 +187,7 @@ async function enterAmountAndFold(user: ReturnType<typeof userEvent.setup>, digi
     await user.click(screen.getByTestId(`key-${ch}`));
   }
   await user.click(screen.getByTestId('key-done'));
-  await screen.findByTestId('entry-fold-amount');
+  await screen.findByTestId('amount-display');
 }
 
 describe('EntryPage — save button names what it saves (Task 5)', () => {
@@ -207,7 +208,7 @@ describe('EntryPage — save button names what it saves (Task 5)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '120000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     expect(await screen.findByTestId('entry-save-btn')).toHaveTextContent('Lưu 120.000₫ · Ăn uống');
   });
@@ -231,7 +232,7 @@ describe('EntryPage — save button names what it saves (Task 5)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '1000');
-    await user.click(screen.getByTestId('category-tile-buy'));
+    await clickCategoryTile(user, 'category-tile-buy');
 
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu');
 
@@ -249,7 +250,7 @@ describe('EntryPage — save button names what it saves (Task 5)', () => {
     renderEntryPage('/entries/new?type=expense');
     const amountInput = await screen.findByRole('textbox', { name: 'Số tiền' });
     await user.type(amountInput, '120000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
 
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu');
   });

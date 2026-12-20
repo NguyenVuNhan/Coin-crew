@@ -161,8 +161,8 @@ describe('EntryPage hides "Chia với ai" for foreign-currency entries', () => {
 
     renderEntryPage(['/entries/new']);
 
-    // Visible initially on plain VND expense
-    expect(await screen.findByText(/Chia với ai/)).toBeInTheDocument();
+    // Visible initially on plain VND expense (B9: the "Cho ai" section)
+    expect(await screen.findByTestId('entry-cho-ai')).toBeInTheDocument();
 
     // Pick CNY via currency picker
     await userEvent.click(screen.getByTestId('amount-currency-trigger'));
@@ -170,7 +170,7 @@ describe('EntryPage hides "Chia với ai" for foreign-currency entries', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Dùng tỷ giá này' }));
 
     await waitFor(() => {
-      expect(screen.queryByText(/Chia với ai/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('entry-cho-ai')).not.toBeInTheDocument();
     });
   });
 

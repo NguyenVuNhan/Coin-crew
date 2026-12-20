@@ -1477,6 +1477,8 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.transfer': 'Chuyển tiền', // REVIEW
   'personalEntry.transferTab': 'Chuyển',
   'personalEntry.recentCategories': 'Gần đây',
+  'personalEntry.recentCategoriesTap': 'Danh mục gần đây · chạm để chọn', // REVIEW
+  'personalEntry.allCategories': 'Tất cả', // REVIEW
   'personalEntry.transferToWallet': 'Chuyển sang ví', // REVIEW
   'personalEntry.transferFromWallet': 'Nhận từ ví', // REVIEW
   'personalEntry.wallet': 'Ví', // REVIEW
@@ -1488,8 +1490,6 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.date': 'Ngày', // REVIEW
   'personalEntry.note': 'Ghi chú', // REVIEW
   'personalEntry.notePlaceholder': 'Thêm ghi chú', // REVIEW
-  'personalEntry.noNote': 'Không ghi chú', // REVIEW
-  'personalEntry.addDetails': 'Thêm chi tiết', // REVIEW
   'personalEntry.time': 'Giờ', // REVIEW
   'personalEntry.tags': 'Thẻ', // REVIEW
   'personalEntry.tagsPlaceholder': 'Thêm thẻ...', // REVIEW
@@ -1499,8 +1499,6 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.moreCategories': 'Tất cả',
   'personalEntry.pickCategory': 'Tất cả danh mục', // REVIEW
   'personalEntry.pickCategoryError': 'Hãy chọn một danh mục.', // REVIEW
-  'personalEntry.categoryPromptExpense': 'Chi cho việc gì?', // REVIEW
-  'personalEntry.categoryPromptIncome': 'Thu từ đâu?', // REVIEW
   'personalEntry.categoryLine': 'Danh mục', // REVIEW
   'personalEntry.amountReceivedError': 'Hãy nhập số tiền nhận được.', // REVIEW
   'personalEntry.differentWalletsError': 'Hãy chọn hai ví khác nhau.', // REVIEW
@@ -1510,7 +1508,7 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.save': 'Lưu', // REVIEW
   'personalEntry.saveSummary': 'Lưu {amount} · {what}', // REVIEW
   'personalEntry.deleteDigit': 'Xóa', // REVIEW
-  'personalEntry.done': 'Xong', // REVIEW
+  'personalEntry.hideKeypad': 'Ẩn bàn phím', // REVIEW
   'personalEntry.amountLabel': 'Số tiền: {amount}', // REVIEW
   'personalEntry.amountNotEntered': 'chưa nhập', // REVIEW
   'personalEntry.amountBoxLabel': 'Số tiền', // REVIEW
@@ -1828,6 +1826,9 @@ export const vi: Record<MessageKey, string> = {
   'wallet.totalInclAssets': 'Tổng gồm tài sản', // REVIEW
   'entry.shareWith': 'Chia với ai? (không bắt buộc)', // REVIEW
   'entry.lentToYouBy': 'Ai cho bạn vay? (không bắt buộc)',
+  'entry.choAi': 'Cho ai', // REVIEW
+  'entry.fromWho': 'Từ ai', // REVIEW
+  'entry.required': 'bắt buộc', // REVIEW
   'entry.partOfThis': 'Tôi cũng chia phần',
   'entry.partOfThisHintOn': 'Bạn trả phần của mình',
   'entry.partOfThisHintOff': 'Tắt: họ nợ bạn toàn bộ (cho vay)',
@@ -1863,8 +1864,25 @@ export const vi: Record<MessageKey, string> = {
   'entry.partOfThisHintPaidBy': 'Bật: {name} trả nên bạn có phần',
   'entry.saveOwe': 'Lưu · Bạn nợ {name} {amount}',
   'entry.notFromWallet': 'Không trừ ví',
+  'entry.notInWallet': 'Không ghi vào ví', // REVIEW
+  'entry.notInWalletHint': 'Cho khoản bạn ghi cách khác, như giao dịch thẻ', // REVIEW
+  'entry.walletLinkFailed': 'Đã lưu vào nhóm nhưng chưa ghi vào ví. Mở từ Sổ chi tiêu để thử lại.', // REVIEW
   'entry.groupSummaryOwe': '{name} trả · phần bạn {mine}',
   'entry.flip': 'Đổi người trả', // REVIEW
+  'entry.noteSuggestUsual': 'Hay dùng', // REVIEW
+  'entry.noteSuggestUsualCategory': 'Hay dùng với {name}', // REVIEW
+  'entry.noteSuggestUsualGroup': 'Hay dùng trong {name}', // REVIEW
+  'entry.noteSuggestMatch': 'Khớp với “{q}”', // REVIEW
+  'entry.noteUses': '{n} lần · {category}', // REVIEW
+  'entry.noteUsesOnly': '{n} lần', // REVIEW
+  'entry.categoryFromNote': 'theo ghi chú', // REVIEW
+  'entry.groupNoteRequired': 'Thêm “Cho việc gì” để lưu vào nhóm', // REVIEW
+  'entry.categoryGuessTag': 'đoán', // REVIEW
+  'entry.heldDatePill': 'Ghi cho {date}', // REVIEW
+  'entry.heldDateClear': 'Về hôm nay', // REVIEW
+  'entry.heldDateTag': 'giữ đến khi mở lại app', // REVIEW
+  'entry.savedOnDay': '{message} · {day}', // REVIEW
+  'entry.groupRow': 'Nhóm', // REVIEW
   'outcome.myShare': 'Phần bạn {amount}', // REVIEW
   'outcome.owesMe': '{name} nợ bạn {amount}', // REVIEW
   'outcome.eachOwesMe': '{names} mỗi người nợ bạn {amount}', // REVIEW
@@ -3127,15 +3145,46 @@ export const vi: Record<MessageKey, string> = {
   'loans.recordPayment': 'Ghi khoản trả', // REVIEW
 
   'loans.entrySection': 'Khoản vay ngân hàng', // REVIEW
-  'loans.entryPartPrincipal': 'Trả gốc', // REVIEW
   'loans.entryPartInterest': 'Trả lãi', // REVIEW
   'loans.entryPartFee': 'Phí trả trước', // REVIEW
   'loans.entryHintInterest':
     'Tham khảo: lãi kỳ này app ước tính khoảng {amount}. Nhập số trên thông báo ngân hàng.', // REVIEW
-  'loans.entryHintPrincipal':
-    'Gốc còn lại sẽ giảm ngay sau khi lưu; lãi từ hôm nay tính trên số gốc mới.', // REVIEW
   'loans.entrySavedSnack': 'Đã ghi khoản trả', // REVIEW
   'loans.entryClearLoan': 'Bỏ chọn khoản vay', // REVIEW
+  'loans.payTo': 'Trả vào: {loan}', // REVIEW
+  'loans.receiveFrom': 'Nhận từ: {loan}', // REVIEW
+  'loans.pickerSection': 'Khoản vay', // REVIEW
+  'loans.pickerNew': 'Khoản vay mới…', // REVIEW
+  'loans.leftToPayShort': 'còn nợ {amount}', // REVIEW
+  'loans.pickWalletOrLoan': 'Chọn ví hoặc khoản vay', // REVIEW
+  'loans.linkLoanHint': 'Tiền vay không dùng lặp lại, thẻ hay cài đặt báo cáo', // REVIEW
+  'loans.linkLoan': 'Khoản vay', // REVIEW
+  'loans.linkLoanNone': 'Không gắn khoản vay', // REVIEW
+  'loans.disburseMore': 'Nhận thêm tiền vay', // REVIEW
+  'loans.disburseMoreTitle': 'Nhận thêm tiền vay · {loan}', // REVIEW
+  'loans.disburseSave': 'Ghi vào ví', // REVIEW
+  'loans.disburseSaveTo': 'Ghi {amount} vào {wallet}', // REVIEW
+  'loans.disbursePreview': 'Còn nợ gốc: {before} → {after} · {wallet} +{amount}', // REVIEW
+  'loans.disburseAmountMin': 'Nhập tối thiểu {min}', // REVIEW
+  'loans.disburseDateBeforeStart': 'Ngày không thể trước ngày bắt đầu vay ({date})', // REVIEW
+  'loans.disburseDateAfterEnd': 'Ngày này sau ngày đáo hạn khoản vay ({date})', // REVIEW
+  'loans.disbursementSaved': 'Đã ghi tiền vay vào ví', // REVIEW
+  'loans.disbursementSavedDetail': 'Đã ghi {amount}, còn nợ gốc {after}', // REVIEW
+  'loans.disbursementsTitle': 'Các lần nhận tiền vay', // REVIEW
+  'loans.disbursementOriginal': 'Lần đầu', // REVIEW
+  'loans.disbursementOriginalMeta': 'giải ngân {date}', // REVIEW
+  'loans.disbursementOrdinal': 'Lần {n}', // REVIEW
+  'loans.disbursedTotal': 'Tổng đã vay: {amount}', // REVIEW
+  'loans.disbursementDeleteLabel': 'Xóa lần nhận {amount} ngày {date}', // REVIEW
+  'loans.disbursementDeleteTitle': 'Xóa lần nhận {amount} ngày {date}?', // REVIEW
+  'loans.disbursementDeleteConfirm': 'Xóa lần giải ngân này và khoản thu trong ví?', // REVIEW
+  'loans.disbursementDeleteConfirmDetail': 'Nợ gốc sẽ giảm còn {after} và khoản thu trong ví {wallet} sẽ bị xóa.', // REVIEW
+  'loans.disbursementDeleteConfirmNoWallet': 'Nợ gốc sẽ giảm còn {after} và khoản thu trong ví sẽ bị xóa.', // REVIEW
+  'loans.kindLabel': 'Loại', // REVIEW
+  'loans.kindInstallment': 'Trả góp kỳ này', // REVIEW
+  'loans.kindPrepay': 'Trả trước gốc', // REVIEW
+  'loans.remainingAfter': 'Còn nợ sau lần này: {amount}', // REVIEW
+  'loans.installmentSplit': 'Lãi {interest} · gốc {principal}', // REVIEW
 
   'loans.planRowDetail': 'lãi {interest} · gốc {principal}', // REVIEW
 
@@ -3240,12 +3289,15 @@ export const vi: Record<MessageKey, string> = {
   'loans.fundVerdictOk': 'Đủ, dư {amount}', // REVIEW
   'loans.fundVerdictExact': 'Vừa đủ mục tiêu', // REVIEW
   'loans.fundVerdictShort': 'Còn thiếu {amount}', // REVIEW
-  'loans.entryPartLabel': 'Phần trả', // REVIEW
   'loans.formSaveReasonName': 'Nhập tên khoản vay để lưu.', // REVIEW
   'loans.formSaveReasonPrincipal': 'Nhập số tiền vay lớn hơn 0.', // REVIEW
   'loans.formSaveReasonEndDate': 'Chọn ngày hết hạn sau ngày giải ngân.', // REVIEW
   'loans.formSaveReasonInterest': 'Nhập lịch trả lãi hợp lệ.', // REVIEW
   'loans.formSaveReasonRate': 'Nhập lãi suất hợp lệ (0–100%).', // REVIEW
+  'loans.disburseLabel': 'Ghi tiền vay vào ví', // REVIEW
+  'loans.disburseHint': 'Tạo một khoản thu “Đi vay” bằng số tiền gốc vào ví trả nợ, vào ngày giải ngân', // REVIEW
+  'loans.disburseNote': 'Giải ngân khoản vay', // REVIEW
+  'loans.disburseFailed': 'Đã lưu khoản vay nhưng chưa ghi được tiền vào ví. Hãy thêm từ nút +.', // REVIEW
   'loans.planner.title': 'Kế hoạch trả nợ', // REVIEW
   'loans.planner.saveInterest': 'Mỗi kỳ để dành lãi', // REVIEW
   'loans.planner.payPrincipal': 'Mỗi kỳ trả gốc', // REVIEW
@@ -3496,4 +3548,15 @@ export const vi: Record<MessageKey, string> = {
   'home.startGroupBody': 'Tạo nhóm, ghi ai đã trả gì và xem ai nợ ai.', // REVIEW
   'home.startGroupCta': 'Tạo nhóm', // REVIEW
   'book.monthNet': 'Chênh lệch', // REVIEW
+  'choAi.title': 'Cho ai?', // REVIEW
+  'choAi.me': 'Chỉ mình tôi', // REVIEW
+  'choAi.meHint': 'Sổ chi tiêu', // REVIEW
+  'choAi.groups': 'Nhóm', // REVIEW
+  'choAi.people': '{n} người', // REVIEW
+  'choAi.multiCurrency': 'nhiều tiền tệ', // REVIEW
+  'choAi.onePerson': 'Một người', // REVIEW
+  'choAi.quickLedger': 'Khoản chi nhanh', // REVIEW
+  'choAi.otherPerson': 'Người khác…', // REVIEW
+  'choAi.turnOnBook': 'Muốn ghi chi tiêu riêng? Bật Sổ chi tiêu trong tài khoản.', // REVIEW
+  'choAi.empty': 'Chưa có nhóm hay người nào', // REVIEW
 };

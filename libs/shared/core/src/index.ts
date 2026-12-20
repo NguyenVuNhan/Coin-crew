@@ -51,3 +51,4 @@ export * from './termDeposits';
 export * from './depositBills';
 export * from './clientDate';
 export * from './reviewCount';
+export * from './noteSuggest';

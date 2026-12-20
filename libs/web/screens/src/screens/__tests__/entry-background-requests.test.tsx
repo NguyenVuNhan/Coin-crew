@@ -11,7 +11,7 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile, openChoAi } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { App } from '../../App';
 
@@ -156,7 +156,7 @@ describe('EntryPage — background requests (PM-1, GR-12)', () => {
 
     renderAt(<App />, { route: '/entries/new?type=expense' });
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -183,12 +183,11 @@ describe('EntryPage — background requests (PM-1, GR-12)', () => {
       false,
     );
 
-    const peopleSection = await screen.findByTestId('entry-people');
-    await user.click(within(peopleSection).getAllByRole('button')[0]!);
-
-    // Direct ledger person and group pill both appear after the lazy fetches resolve
+    // B9: Cho ai lists my groups; "Người khác" opens the people sheet with the ledger's people.
+    await openChoAi(user);
+    expect(await screen.findByTestId('choai-group-g-dalat')).toBeInTheDocument();
+    await user.click(screen.getByTestId('choai-other-person'));
     expect(await screen.findByRole('button', { name: /^(Thêm|Add) Minh$/ })).toBeInTheDocument();
-    expect(await screen.findByTestId('split-group-pill')).toBeInTheDocument();
 
     expect(calls.some((c) => c.path === '/api/trips/t-led')).toBe(true);
     expect(calls.some((c) => c.path === '/api/trips')).toBe(true);

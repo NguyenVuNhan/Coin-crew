@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { mockMedia } from '../../test/media';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TripView } from '@cc/core';
@@ -7,6 +8,11 @@ import { tripView, PIDS } from '../../test/fixtures';
 import { refetchOnWindowFocus } from '@cc/web-data-access/focus';
 import { People } from '../People';
 import { ExpenseForm } from '../ExpenseForm';
+
+/** The group form shows its typed Amount field on a PC; phones get the keypad (tests in group-b9-keypad). */
+beforeEach(() => {
+  mockMedia({ mouse: true });
+});
 
 afterEach(() => {
   vi.useRealTimers();

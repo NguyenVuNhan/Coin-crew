@@ -5,6 +5,7 @@ import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalAllocPlanLoans,
+  personalContractLoanDisbursements,
   personalContractLoanFees,
   personalContractLoanFigures,
   personalContractLoanPayments,
@@ -28,6 +29,7 @@ import {
   scheduleEndLump,
   vnDate,
   type ContractLoanBase,
+  type ContractLoanDisbursementView,
   type ContractLoanFigureDeleteResponse,
   type ContractLoanFigureResponse,
   type ContractLoanFigureView,
@@ -41,6 +43,7 @@ import {
   type ContractLoanView,
   type LoanBankFigure,
   type LoanChange,
+  type LoanDisbursement,
   type LoanFeeTier,
   type LoanInterestSchedule,
   type LoanPaidBy,
@@ -64,6 +67,7 @@ type LoanRow = typeof personalContractLoans.$inferSelect;
 type RateRow = typeof personalContractLoanRates.$inferSelect;
 type FeeRow = typeof personalContractLoanFees.$inferSelect;
 type PaymentRow = typeof personalContractLoanPayments.$inferSelect;
+type DisbursementRow = typeof personalContractLoanDisbursements.$inferSelect;
 type FigureRow = typeof personalContractLoanFigures.$inferSelect;
 
 function groupBy<T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
@@ -400,6 +404,13 @@ function toBankFigures(figures: FigureRow[]): LoanBankFigure[] {
   }));
 }
 
+function toDisbursements(disbursements: DisbursementRow[]): LoanDisbursement[] {
+  return disbursements.map((d) => ({
+    date: d.date,
+    amount: d.amount,
+  }));
+}
+
 export function toLoanBase(
   loan: LoanRow,
   rates: RateRow[],
@@ -407,6 +418,7 @@ export function toLoanBase(
   payments: PaymentRow[],
   figures: FigureRow[],
   today: string,
+  disbursements: DisbursementRow[] = [],
 ): { base: ContractLoanBase; terms: ContractLoanTerms; state: LoanState } {
   const sortedRates = [...rates].sort((a, b) =>
     a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : 0,
@@ -417,7 +429,15 @@ export function toLoanBase(
   );
 
   const terms = toTerms(loan, sortedRates, sortedFees);
-  const state = loanState(terms, toPaymentParts(payments), toBankFigures(sortedFigures), today);
+  const state = loanState(
+    terms,
+    toPaymentParts(payments),
+    toBankFigures(sortedFigures),
+    today,
+    toDisbursements(disbursements),
+  );
+  const totalDisbursed =
+    loan.principal + disbursements.reduce((sum, d) => sum + d.amount, 0);
 
   const rateViews: ContractLoanRateView[] = sortedRates.map((r) => ({
     id: r.id,
@@ -438,6 +458,7 @@ export function toLoanBase(
     name: loan.name,
     lender: loan.lender,
     principal: loan.principal,
+    totalDisbursed,
     startDate: loan.startDate,
     endDate: loan.endDate,
     interest: terms.interest,
@@ -481,6 +502,7 @@ export interface LoadedLoanBundle {
   fees: FeeRow[];
   payments: PaymentRow[];
   figures: FigureRow[];
+  disbursements: DisbursementRow[];
 }
 
 export async function loadLoanPayments(
@@ -554,12 +576,79 @@ export async function loadLoanPayments(
   return resolved;
 }
 
+export async function loadLoanDisbursements(
+  db: Db,
+  userId: string,
+  loanIds?: string[],
+): Promise<DisbursementRow[]> {
+  if (loanIds !== undefined && loanIds.length === 0) return [];
+  const cond =
+    loanIds !== undefined
+      ? loanIds.length === 1
+        ? and(
+            eq(personalContractLoanDisbursements.loanId, loanIds[0]!),
+            eq(personalContractLoanDisbursements.userId, userId),
+          )
+        : and(
+            eq(personalContractLoanDisbursements.userId, userId),
+            inArray(personalContractLoanDisbursements.loanId, loanIds),
+          )
+      : eq(personalContractLoanDisbursements.userId, userId);
+
+  const rows = await db
+    .select({
+      id: personalContractLoanDisbursements.id,
+      loanId: personalContractLoanDisbursements.loanId,
+      userId: personalContractLoanDisbursements.userId,
+      date: personalContractLoanDisbursements.date,
+      amount: personalContractLoanDisbursements.amount,
+      transactionId: personalContractLoanDisbursements.transactionId,
+      createdAt: personalContractLoanDisbursements.createdAt,
+      txAmount: personalTransactions.amount,
+      txDate: personalTransactions.date,
+    })
+    .from(personalContractLoanDisbursements)
+    .leftJoin(
+      personalTransactions,
+      and(
+        eq(personalTransactions.id, personalContractLoanDisbursements.transactionId),
+        eq(personalTransactions.userId, personalContractLoanDisbursements.userId),
+      ),
+    )
+    .where(cond)
+    .all();
+
+  const resolved: DisbursementRow[] = rows.map((r) => ({
+    id: r.id,
+    loanId: r.loanId,
+    userId: r.userId,
+    date: r.transactionId && r.txDate !== null ? r.txDate : r.date,
+    amount: r.transactionId && r.txAmount !== null ? r.txAmount : r.amount,
+    transactionId: r.transactionId,
+    createdAt: r.createdAt,
+  }));
+
+  resolved.sort((a, b) =>
+    a.date !== b.date
+      ? a.date > b.date
+        ? -1
+        : 1
+      : a.createdAt > b.createdAt
+        ? -1
+        : a.createdAt < b.createdAt
+          ? 1
+          : 0,
+  );
+
+  return resolved;
+}
+
 export async function loadLoanBundle(
   db: Db,
   userId: string,
   loanId: string,
 ): Promise<LoadedLoanBundle | null> {
-  const [loan, rates, fees, payments, figures] = await Promise.all([
+  const [loan, rates, fees, payments, figures, disbursements] = await Promise.all([
     db
       .select()
       .from(personalContractLoans)
@@ -599,10 +688,11 @@ export async function loadLoanBundle(
       )
       .orderBy(asc(personalContractLoanFigures.date))
       .all(),
+    loadLoanDisbursements(db, userId, [loanId]),
   ]);
 
   if (!loan) return null;
-  return { loan, rates, fees, payments, figures };
+  return { loan, rates, fees, payments, figures, disbursements };
 }
 
 export function buildLoanView(
@@ -616,8 +706,15 @@ export function buildLoanView(
     bundle.payments,
     bundle.figures,
     today,
+    bundle.disbursements,
   );
-  const schedule = buildSchedule(terms, state, today);
+  const schedule = buildSchedule(
+    terms,
+    state,
+    today,
+    undefined,
+    toDisbursements(bundle.disbursements),
+  );
   const endLump = scheduleEndLump(terms, schedule);
   const upcoming = buildUpcoming(state);
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
@@ -629,6 +726,13 @@ export function buildLoanView(
     source: p.source,
     createdAt: p.createdAt,
   }));
+  const disbursements: ContractLoanDisbursementView[] = bundle.disbursements.map((d) => ({
+    id: d.id,
+    date: d.date,
+    amount: d.amount,
+    transactionId: d.transactionId,
+    createdAt: d.createdAt,
+  }));
 
   return {
     view: {
@@ -636,6 +740,7 @@ export function buildLoanView(
       upcoming,
       schedule,
       payments,
+      disbursements,
       endLump,
     },
     terms,
@@ -697,7 +802,7 @@ async function loadFundCoverContext(
   }
 
   const peerIds = peers.map((l) => l.id);
-  const [rates, fees, payments, figures] = await Promise.all([
+  const [rates, fees, payments, figures, disbursements] = await Promise.all([
     db
       .select()
       .from(personalContractLoanRates)
@@ -729,12 +834,14 @@ async function loadFundCoverContext(
         ),
       )
       .all(),
+    loadLoanDisbursements(db, userId, peerIds),
   ]);
 
   const ratesByLoan = groupBy(rates, (r) => r.loanId);
   const feesByLoan = groupBy(fees, (f) => f.loanId);
   const paymentsByLoan = groupBy(payments, (p) => p.loanId);
   const figuresByLoan = groupBy(figures, (f) => f.loanId);
+  const disbursementsByLoan = groupBy(disbursements, (d) => d.loanId);
 
   const otherLoans: LoanWithState[] = peers.map((l) => {
     const { terms, state } = toLoanBase(
@@ -744,6 +851,7 @@ async function loadFundCoverContext(
       paymentsByLoan.get(l.id) ?? [],
       figuresByLoan.get(l.id) ?? [],
       today,
+      disbursementsByLoan.get(l.id) ?? [],
     );
     return { id: l.id, terms, state };
   });
@@ -849,13 +957,13 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
 export function contractLoanRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
-  // §13 cost: 5 queries (loans, rates, fees, payments, figures); reads tens-hundreds rows; writes 0.
+  // §13 cost: 6 queries (loans, rates, fees, payments, figures, disbursements); reads tens-hundreds rows; writes 0.
   app.get('/me/personal/loans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const [loans, rates, fees, payments, figures] = await Promise.all([
+    const [loans, rates, fees, payments, figures, disbursements] = await Promise.all([
       db
         .select()
         .from(personalContractLoans)
@@ -878,12 +986,14 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         .from(personalContractLoanFigures)
         .where(eq(personalContractLoanFigures.userId, user.id))
         .all(),
+      loadLoanDisbursements(db, user.id),
     ]);
 
     const ratesByLoan = groupBy(rates, (r) => r.loanId);
     const feesByLoan = groupBy(fees, (f) => f.loanId);
     const paymentsByLoan = groupBy(payments, (p) => p.loanId);
     const figuresByLoan = groupBy(figures, (f) => f.loanId);
+    const disbursementsByLoan = groupBy(disbursements, (d) => d.loanId);
 
     const views: ContractLoanBase[] = loans.map(
       (loan) =>
@@ -894,6 +1004,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
           paymentsByLoan.get(loan.id) ?? [],
           figuresByLoan.get(loan.id) ?? [],
           today,
+          disbursementsByLoan.get(loan.id) ?? [],
         ).base,
     );
 
@@ -966,6 +1077,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       fees: feeRows,
       payments: [],
       figures: [],
+      disbursements: [],
     };
     const { view } = buildLoanView(bundle, today);
     const resBody: ContractLoanResponse = { loan: view };
@@ -1165,6 +1277,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       fees: nextFees,
       payments: bundle.payments,
       figures: bundle.figures,
+      disbursements: bundle.disbursements,
     };
     const { view } = buildLoanView(nextBundle, today);
     const resBody: ContractLoanResponse = { loan: view };

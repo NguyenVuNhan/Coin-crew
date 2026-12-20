@@ -81,8 +81,17 @@ describe('AppNav direct expense add (PM-7)', () => {
       'GET /api/me': { ...mePersonal, personalArea: false },
     });
 
-    const { unmount } = renderAt(<AppNav section="home" addHref="/t/t-1/expenses/new" />, {
+    // B9: Book off on home → /add (the last place used, or a picker).
+    const { unmount: unmountHome } = renderAt(<AppNav section="home" addHref="/t/t-1/expenses/new" />, {
       route: '/trips',
+    });
+    expect(within(screen.getByTestId('app-nav-bar')).getByTestId('nav-add')).toHaveAttribute('href', '/add');
+    expect(within(screen.getByTestId('app-nav-side')).getByTestId('nav-add')).toHaveAttribute('href', '/add');
+    unmountHome();
+
+    // Book off elsewhere keeps the page's own addHref.
+    const { unmount } = renderAt(<AppNav section="activity" addHref="/t/t-1/expenses/new" />, {
+      route: '/activity',
     });
 
     expect(within(screen.getByTestId('app-nav-bar')).getByTestId('nav-add')).toHaveAttribute(

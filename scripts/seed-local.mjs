@@ -245,6 +245,16 @@ export function buildSeedSql(owners, now) {
     // checks how an existing loan edits now that loans live under "Chia với ai?".
     expense(ledger, 'Cho Dũng mượn', 500000, me, [[dung, 500000]], { fixedId: 'loan-dung' });
 
+    // B9: group expenses carry a category, so picking a suggested title on a group's form fills it.
+    const GROUP_CATEGORY = {
+      Lunch: 'food-dining', Dinner: 'food-dining', Coffee: 'food-dining', Snack: 'food', Taxi: 'transport-taxi',
+      Fuel: 'transport-fuel', Bus: 'transport-bus-train', Room: 'transport-hotel', Villa: 'transport-hotel',
+      'Ice cream': 'food', Kayak: 'entertainment', Bar: 'food-liquor', Lantern: 'entertainment',
+      'Lantern tour': 'entertainment', Tea: 'food-dining', Boat: 'entertainment', Court: 'entertainment-sports',
+    };
+    const groupCategory = (description) =>
+      GROUP_CATEGORY[description] ?? (description.startsWith('Ăn vặt') ? 'food' : null);
+
     const step = (end - start) / events.length;
     events.forEach((e, i) => {
       const txId = e.fixedId ? id(e.fixedId) : id(`t${String(i + 1).padStart(2, '0')}`);
@@ -264,7 +274,8 @@ export function buildSeedSql(owners, now) {
       }
       const status = e.status ?? 'approved';
       out.push(insert('transactions', {
-        ...base, type: 'expense', description: e.description, amount: e.amount, amount_confirmed: null,
+        ...base, type: 'expense', description: e.description, category_key: groupCategory(e.description),
+        amount: e.amount, amount_confirmed: null,
         payer_id: e.payer, to_id: null, split_mode: 'amounts', status,
         disabled_by_user_id: status === 'disabled' ? owner.id : null,
         created_by_participant_id: e.createdBy ?? e.payer, confirmed_by_participant_id: null,
@@ -483,6 +494,7 @@ export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true
         slug: 'e1',
         kind: 'expense',
         description: 'Lẩu Trùng Khánh',
+        categoryKey: 'food-dining',
         amount: 668450,
         payer: me,
         splitMode: 'equal',
@@ -506,6 +518,7 @@ export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true
         slug: 'e2',
         kind: 'expense',
         description: 'Vé tàu cao tốc',
+        categoryKey: 'transport-bus-train',
         amount: 1080000,
         payer: binh,
         splitMode: 'equal',
@@ -583,7 +596,8 @@ export function buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency = true
         return;
       }
       out.push(insert('transactions', {
-        ...base, type: 'expense', description: e.description, amount: e.amount, amount_confirmed: null,
+        ...base, type: 'expense', description: e.description, category_key: e.categoryKey ?? null,
+        amount: e.amount, amount_confirmed: null,
         payer_id: e.payer, to_id: null, split_mode: e.splitMode, status: 'approved',
         meta_json: e.meta ? JSON.stringify(e.meta) : null,
         created_by_participant_id: e.payer, confirmed_by_participant_id: null,
@@ -698,6 +712,12 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
     out.push(personalInsert('personal_categories', {
       id: cat('lend'), user_id: uid, parent_id: null, type: 'expense', name: 'Cho vay', icon: 'hand-coins',
       hidden: 0, sort_order: 9, system_key: 'lend', created_at: setup, updated_at: setup,
+    }));
+    // "Đi vay" (borrow), the fixed income category a loan's money comes in under (the loan seed's
+    // second disbursement needs it now; the server would create it lazily).
+    out.push(personalInsert('personal_categories', {
+      id: cat('borrow'), user_id: uid, parent_id: null, type: 'income', name: 'Đi vay', icon: 'handshake',
+      hidden: 0, sort_order: 4, system_key: 'borrow', created_at: setup, updated_at: setup,
     }));
 
     // --- Wallets. The cash wallet becomes the default only when the owner has none.
@@ -1039,6 +1059,40 @@ export function buildLoanSeedSql(owners, now) {
       from_date: '2024-03-15', part_a_micro: 65000, part_b_micro: 0,
     }));
 
+    // --- Loan 3: VPBank – Vay mua xe (300M, monthly day 10, annuity, early-repayment fee 2%): B9's
+    // Chuyển → loan repayment shows the "Phí" Loại chip only for a loan with fee tiers.
+    const carLoanId = lid('car');
+    out.push(personalInsert('personal_contract_loans', {
+      id: carLoanId, user_id: uid, name: 'VPBank – Vay mua xe', lender: 'VPBank',
+      principal: 300000000, start_date: '2025-06-10', end_date: '2030-06-10',
+      interest_json: '{"kind":"monthly","day":10}', principal_mode: 'annuity',
+      grace_end: null, shorten_on_prepay: 0, day_count: 'skip_first',
+      fee_free_per_year: 0, min_prepay: 0, paid_by: 'owner',
+      fund_wallet_id: bankWallet, archived_at: null, created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_contract_loan_rates', {
+      id: lid('car-rate-1'), loan_id: carLoanId, user_id: uid,
+      from_date: '2025-06-10', part_a_micro: 95000, part_b_micro: 0,
+    }));
+    out.push(personalInsert('personal_contract_loan_fees', {
+      loan_id: carLoanId, user_id: uid, from_month: 1, fee_bps: 200,
+    }));
+
+    // --- A second disbursement on the car loan (B9 follow-up): 50.000.000₫ drawn two months back into
+    // the bank wallet, recorded as a "Đi vay" income linked to the disbursement.
+    const carDisbDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 2, 12));
+    const carDisbStamp = new Date(Date.parse(`${carDisbDate}T09:00:00.000Z`) - VN).toISOString();
+    out.push(personalInsert('personal_transactions', {
+      id: lid('tx-car-disb-1'), user_id: uid, wallet_id: bankWallet, type: 'income',
+      amount: 50000000, category_id: cat('borrow'), transfer_id: null, asset_id: null, quantity: null,
+      date: carDisbDate, time: null, note: 'VPBank – Vay mua xe', exclude_from_reports: 0,
+      source: 'manual', external_ref: null, created_at: carDisbStamp, updated_at: carDisbStamp, sync_version: 0,
+    }));
+    out.push(personalInsert('personal_contract_loan_disbursements', {
+      id: lid('car-disb-1'), loan_id: carLoanId, user_id: uid, date: carDisbDate, amount: 50000000,
+      transaction_id: lid('tx-car-disb-1'), created_at: carDisbStamp,
+    }));
+
     // --- One irregular month (3 months back).
     const irregularDate = dayStr(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - 3, 15));
     const irregularStamp = new Date(Date.parse(`${irregularDate}T10:00:00.000Z`) - VN).toISOString();
@@ -1330,6 +1384,7 @@ const RESET_SQL = [
   ['personal_saving_goals', "DELETE FROM personal_saving_goals WHERE wallet_id LIKE 'seed-%';"],
   ['personal_loan_fund_settings', "DELETE FROM personal_loan_fund_settings WHERE wallet_id LIKE 'seed-%';"],
   ['personal_contract_loan_part_defaults', "DELETE FROM personal_contract_loan_part_defaults WHERE loan_id LIKE 'seed-%';"],
+  ['personal_contract_loan_disbursements', "DELETE FROM personal_contract_loan_disbursements WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_figures', "DELETE FROM personal_contract_loan_figures WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_payments', "DELETE FROM personal_contract_loan_payments WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_fees', "DELETE FROM personal_contract_loan_fees WHERE loan_id LIKE 'seed-%';"],

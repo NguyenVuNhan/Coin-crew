@@ -87,6 +87,8 @@ export function TagInput({ value, onChange }: TagInputProps): JSX.Element {
               <button
                 type="button"
                 aria-label={t('personalEntry.removeTag', { name: tag })}
+                // Keep focus in the tag field: on a phone, losing it closes the keyboard mid-edit.
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => removeTag(tag)}
                 className="inline-flex items-center justify-center size-5 rounded-full hover:bg-muted cursor-pointer bg-transparent border-0 p-0 text-muted-foreground hover:text-foreground"
               >

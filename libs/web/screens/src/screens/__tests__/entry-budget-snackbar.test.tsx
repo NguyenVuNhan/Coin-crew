@@ -20,7 +20,7 @@ import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import type { GroupCopySnapshot } from '@cc/web-data-access/txCopy/groupCopy';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
@@ -340,7 +340,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
     await screen.findByTestId('entry-budget-warning');
 
     await user.click(screen.getByTestId('entry-save-btn'));
@@ -394,7 +394,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
     renderEntry();
     // 60₫ is fine (160.060₫ / (4/7) < 330k), so no warning before save
     await finishAmount(user, '60');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
     expect(screen.queryByTestId('entry-budget-warning')).not.toBeInTheDocument();
 
     // Tapping Lưu opens SmallAmountModal offering 60.000₫
@@ -443,7 +443,7 @@ describe('EntryPage — budget snackbar ruling, small-amount multiply, tags, and
 
     renderEntry();
     await finishAmount(user, '60000');
-    await user.click(await screen.findByTestId('category-tile-cat-coffee'));
+    await clickCategoryTile(user, 'category-tile-cat-coffee');
     expect(await screen.findByTestId('entry-budget-warning')).toBeInTheDocument();
 
     // Open details and switch wallet to w-excluded (excluded by coffeeBudget)

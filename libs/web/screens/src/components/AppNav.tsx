@@ -33,7 +33,15 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
   const shouldReplace = TAB_ROOTS.includes(location.pathname);
   const inGroup = location.pathname.startsWith('/t/') || location.pathname.startsWith('/j/');
   // The entry page has Chi / Thu tabs, so + opens a new expense directly (no menu in between).
-  const resolvedAddHref = personalArea && !planHref && !inGroup ? '/entries/new?type=expense' : addHref;
+  // With the Book off on Home, + opens /add to jump to the last place used (or pick one).
+  const resolvedAddHref =
+    !planHref && !inGroup
+      ? personalArea
+        ? '/entries/new?type=expense'
+        : section === 'home'
+          ? '/add'
+          : addHref
+      : addHref;
   // While typing on a phone the floating bar would ride up onto the keyboard and cover the field; step aside until it closes.
   const keyboardOpen = useKeyboard().open;
 

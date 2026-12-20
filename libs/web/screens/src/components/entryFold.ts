@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 
-export type FoldPart = 'amount' | 'category' | 'details';
+/** Only the phone keypad stage folds now (B9); the rest of the form is always visible. */
+export type FoldPart = 'amount';
 
 export interface UseEntryFoldOptions {
   enabled: boolean;
@@ -13,34 +14,16 @@ export interface EntryFoldState {
   finish(part: FoldPart): void;
 }
 
-function initialFoldState(isEdit: boolean): Record<FoldPart, boolean> {
-  return isEdit
-    ? { amount: false, category: false, details: true }
-    : { amount: true, category: false, details: false };
-}
-
 /**
- * Tracks which sections of the phone entry flow are expanded.
- * When `enabled` is false (wide layouts), every part stays open.
+ * Tracks whether the phone amount-keypad stage is open.
+ * When `enabled` is false (mouse/desktop) it always reports open.
  */
 export function useEntryFold({ enabled, isEdit }: UseEntryFoldOptions): EntryFoldState {
-  const [parts, setParts] = useState<Record<FoldPart, boolean>>(() => initialFoldState(isEdit));
+  const [amountOpen, setAmountOpen] = useState(() => !isEdit);
 
-  const isOpen = useCallback((part: FoldPart) => !enabled || parts[part], [enabled, parts]);
-
-  const open = useCallback((part: FoldPart) => {
-    setParts((prev) => (prev[part] ? prev : { ...prev, [part]: true }));
-  }, []);
-
-  const finish = useCallback((part: FoldPart) => {
-    setParts((prev) => {
-      if (part === 'amount') {
-        return { ...prev, amount: false, category: true };
-      }
-      if (!prev[part]) return prev;
-      return { ...prev, [part]: false };
-    });
-  }, []);
+  const isOpen = useCallback((_part: FoldPart) => !enabled || amountOpen, [enabled, amountOpen]);
+  const open = useCallback((_part: FoldPart) => setAmountOpen(true), []);
+  const finish = useCallback((_part: FoldPart) => setAmountOpen(false), []);
 
   return { isOpen, open, finish };
 }

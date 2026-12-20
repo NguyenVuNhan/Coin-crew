@@ -9,6 +9,7 @@ import {
   getPersonalList,
   MINUS,
   openEntry,
+  pickCategory,
   PHONE_VI,
   saveShot,
   setupNhanBook,
@@ -17,16 +18,6 @@ import {
   typeAmount,
   updateGroupLink,
 } from './group-shares-helpers';
-
-async function pickCategoryInPicker(page: Page, categoryId: string): Promise<void> {
-  const tile = page.getByTestId(`category-tile-${categoryId}`);
-  if (await tile.isVisible()) {
-    await tile.click();
-    return;
-  }
-  await page.getByTestId('category-more').click();
-  await page.getByTestId(`category-option-${categoryId}`).click();
-}
 
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -148,7 +139,7 @@ test('budgets: monthly food budget, personal + group spending, report parity, an
     // Enter an expense that pushes it over: 2.000.000₫ -> 3.200.000₫ spent (over by 200.000₫).
     await openEntry(page);
     await typeAmount(page, PHONE_VI, '2000000');
-    await pickCategoryInPicker(page, foodCat!.id);
+    await pickCategory(page, foodCat!.id);
 
     const warning = page.getByTestId('entry-budget-warning');
     await expect(warning).toBeVisible();

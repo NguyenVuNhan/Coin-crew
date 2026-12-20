@@ -8,7 +8,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { readLastWallet, writeLastWallet } from '@cc/web-data-access/personalMoney';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -109,7 +109,7 @@ function setup(posts: unknown[], failFirst = false) {
 
 async function openKeypad() {
   if (!screen.queryByTestId('amount-keypad')) {
-    const fold = screen.queryByTestId('entry-fold-amount');
+    const fold = screen.queryByTestId('amount-display');
     fireEvent.click(fold ?? screen.getByTestId('amount-display'));
   }
   await screen.findByTestId('amount-keypad');
@@ -119,6 +119,8 @@ function typeAmountAndCategory() {
   fireEvent.click(screen.getByTestId('key-3'));
   fireEvent.click(screen.getByTestId('key-5'));
   fireEvent.click(screen.getByTestId('key-done'));
+  // B9: the category grid lives in a sheet opened from the "Danh mục" row.
+  fireEvent.click(screen.getByTestId('entry-category-row'));
   fireEvent.click(screen.getByTestId('category-tile-cat-food'));
 }
 
@@ -142,7 +144,7 @@ describe('EntryPage critique 2 step A — never the wrong wallet or currency', (
     posts.length = 0;
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '5000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     fireEvent.click(screen.getByTestId('entry-wallet-row'));
     fireEvent.click(await screen.findByTestId('wallet-option-w-vnd'));
@@ -189,9 +191,9 @@ describe('EntryPage critique 2 step A — never the wrong wallet or currency', (
 
     // Folding amount keeps the top wallet row visible and avoids repeating the wallet on the folded line
     await finishAmount(user, '35000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
-    const folded = await screen.findByTestId('entry-fold-amount');
-    expect(folded).toHaveTextContent('35.000₫');
+    await clickCategoryTile(user, 'category-tile-cat-food');
+    const folded = await screen.findByTestId('amount-display');
+    expect(folded).toHaveTextContent('35.000');
     expect(folded).not.toHaveTextContent('Ngân hàng');
     expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('Ngân hàng');
 

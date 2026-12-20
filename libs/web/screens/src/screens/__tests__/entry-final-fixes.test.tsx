@@ -12,7 +12,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile, openCategorySheet, openPeopleSheet, pickGroup } from '../../test/entry';
 import { hideUndo } from '../../components/UndoSnackbarHost';
 import { SplitBetween } from '../../components/SplitBetween';
 import { CategoryPicker } from '../../components/CategoryPicker';
@@ -260,12 +260,6 @@ function baseRoutes(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openPeopleSheet(user: ReturnType<typeof userEvent.setup>) {
-  const peopleSection = await screen.findByTestId('entry-people');
-  const openBtn = within(peopleSection).getByRole('button');
-  await user.click(openBtn);
-}
-
 describe('EntryPage — final critique & audit fixes', () => {
   beforeEach(() => {
     setLang('en');
@@ -324,8 +318,8 @@ describe('EntryPage — final critique & audit fixes', () => {
     renderAt(<App />, { route: '/entries/new' });
     await finishAmount(user, '45000');
     // Pick Food first
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
-    expect(screen.getByTestId('entry-fold-category')).toBeInTheDocument();
+    await clickCategoryTile(user, 'category-tile-cat-food');
+    expect(screen.getByTestId('entry-category-row')).toBeInTheDocument();
 
     // Open people sheet, pick Minh, and turn OFF "I'm part of this"
     await openPeopleSheet(user);
@@ -335,7 +329,7 @@ describe('EntryPage — final critique & audit fixes', () => {
 
     // Category grid & fold line are hidden; read-only loan category row is shown
     expect(screen.queryByTestId('category-grid')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('entry-fold-category')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('entry-category-row')).not.toBeInTheDocument();
     const loanRow = screen.getByTestId('entry-loan-category-row');
     expect(loanRow).toHaveTextContent('Category');
     expect(loanRow).toHaveTextContent('Lending');
@@ -351,11 +345,13 @@ describe('EntryPage — final critique & audit fixes', () => {
     await user.click(screen.getByTestId('split-part-of-this-switch'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('entry-loan-category-row')).not.toBeInTheDocument();
-    const grid = screen.getByTestId('category-grid');
+    // B9: the category row asks again ("Pick a category"); its sheet shows nothing pressed.
+    await openCategorySheet(user);
+    const grid = await screen.findByTestId('category-grid');
     expect(within(grid).getByTestId('category-tile-cat-food')).toHaveAttribute('aria-pressed', 'false');
 
     // Pick Food again, then turn switch OFF again and save -> saves with u-1:lend, not cat-food
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openPeopleSheet(user);
     await user.click(screen.getByTestId('split-part-of-this-switch'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -413,40 +409,34 @@ describe('EntryPage — final critique & audit fixes', () => {
     renderAt(<App />, { route: '/entries/new' });
 
     await finishAmount(user, '50000');
-    await user.click(within(await screen.findByTestId('entry-people')).getByRole('button'));
-    const doneBtn = await screen.findByRole('button', { name: 'Done' });
-    await user.click(doneBtn);
+    await openPeopleSheet(user);
+    await user.click(await screen.findByRole('button', { name: 'Add Minh' }));
+    await user.click(await screen.findByRole('button', { name: 'Done' }));
 
-    const splitBtn = within(screen.getByTestId('entry-people')).getByRole('button');
+    const splitBtn = within(screen.getByTestId('entry-people')).getAllByRole('button')[0]!;
     await waitFor(() => {
       expect(document.activeElement).toBe(splitBtn);
     });
   });
 
-  // Item 6: Folded amount never clipped (class & structure)
-  it('keeps folded amount non-truncating with flex-[1_0_auto] and allows wallet chip to shrink and wrap', async () => {
+  it('B9: closing the people sheet with nobody picked gives focus back to the Cho ai row', async () => {
     const user = userEvent.setup();
     mockApi(baseRoutes());
     renderAt(<App />, { route: '/entries/new' });
 
-    await finishAmount(user, '15000000');
-    const foldAmount = await screen.findByTestId('entry-fold-amount');
-    const foldWrapper = foldAmount.parentElement!;
-    const row = foldWrapper.parentElement!;
-    const walletChip = screen.getByTestId('entry-wallet-row');
+    await finishAmount(user, '50000');
+    await openPeopleSheet(user);
+    await user.click(await screen.findByRole('button', { name: 'Done' }));
 
-    expect(row.className).toContain('flex-wrap');
-    expect(foldWrapper.className).toContain('flex-[1_0_auto]');
-    expect(foldAmount).toHaveTextContent('15.000.000₫');
-    const valueSpan = foldAmount.querySelectorAll('span')[1]!;
-    expect(valueSpan.className).toContain('whitespace-nowrap');
-    expect(valueSpan.className).not.toContain('truncate');
-    expect(walletChip.className).toContain('min-w-0');
-    expect(walletChip.className).toContain('shrink');
+    expect(screen.queryByTestId('entry-people')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByTestId('entry-cho-ai-row'));
+    });
   });
 
-  // Item 7, 8, 9: Switch at top of sheet, agreeing group counts, long pill truncation, failed group retry
-  it('places the loan switch above Your groups with aria-describedby, aligns group counts, truncates long pills, and shows danger retry on failed group', async () => {
+  // Item 7, 8, 9: Switch at top of sheet, agreeing group counts, long group names truncate, failed group retry.
+  // B9: groups are picked in Cho ai now, not as pills inside the people sheet.
+  it('places the loan switch at the top of the sheet with aria-describedby, aligns group counts, truncates long group names, and shows danger retry on failed group', async () => {
     const user = userEvent.setup();
     mockApi(
       baseRoutes({
@@ -459,7 +449,7 @@ describe('EntryPage — final critique & audit fixes', () => {
     await finishAmount(user, '300000');
     await openPeopleSheet(user);
 
-    // Item 7: Switch is above Your groups, styled with rounded-xl bg-muted px-3, no aria-label, linked via aria-describedby
+    // Item 7: Switch is at the top, styled with rounded-xl bg-muted px-3, no aria-label, linked via aria-describedby
     const switchEl = screen.getByTestId('split-part-of-this-switch');
     expect(switchEl).not.toHaveAttribute('aria-label');
     expect(switchEl).toHaveAttribute('aria-describedby', 'split-part-of-this-hint');
@@ -470,40 +460,37 @@ describe('EntryPage — final critique & audit fixes', () => {
     expect(partRow.className).toContain('bg-muted');
     expect(partRow.className).toContain('px-3');
     expect(partRow.className).not.toContain('border-t');
+    // The group pills are gone from the sheet: Cho ai chooses the group.
+    expect(screen.queryByTestId('split-group-pill')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
 
-    const groupsSection = document.querySelector('.fsl-split-sheet__my-groups')!;
-    expect(
-      partRow.compareDocumentPosition(groupsSection) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-
-    // Item 9 (pill): Long group pill has title and truncated label
-    const pills = screen.getAllByTestId('split-group-pill');
-    const longPill = pills[1]!;
-    expect(longPill).toHaveAttribute('title', longGroupName);
-    const pillSpan = longPill.querySelector('span')!;
-    expect(pillSpan.className).toContain('max-w-full');
-    expect(pillSpan.className).toContain('truncate');
+    // Item 9 (long name): the Cho ai group row truncates it
+    await user.click(screen.getByTestId('entry-cho-ai-row'));
+    const longRow = await screen.findByTestId('choai-group-g-long');
+    expect(within(longRow).getByText(longGroupName).className).toContain('truncate');
 
     // Item 8: Group counts agree (4 of 4 incl. you when switch on, 3 of 3 when switch off)
-    await user.click(pills[0]!);
+    await user.click(screen.getByTestId('choai-group-g-dalat'));
+    await openPeopleSheet(user);
     const membersSection = await screen.findByTestId('split-group-members');
     expect(within(membersSection).getByText("Who's in · 4 of 4 incl. you")).toBeInTheDocument();
 
-    await user.click(switchEl);
+    const groupSwitch = screen.getByTestId('split-part-of-this-switch');
+    await user.click(groupSwitch);
     expect(within(membersSection).getByText("Who's in · 3 of 3")).toBeInTheDocument();
-    await user.click(switchEl);
+    await user.click(groupSwitch);
     expect(within(membersSection).getByText("Who's in · 4 of 4 incl. you")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
 
     // Item 9 (failed group): Picking g-long whose view fails shows danger retry message instead of 0/0
-    await user.click(longPill);
-    await user.click(screen.getByRole('button', { name: 'Done' }));
-    const peopleSection = screen.getByTestId('entry-people');
+    await pickGroup(user, 'g-long');
+    const peopleSection = await screen.findByTestId('entry-people');
     await waitFor(() => {
       expect(
         within(peopleSection).getByText("Couldn't load this group · tap to retry"),
       ).toBeInTheDocument();
     });
-    expect(within(peopleSection).getByTestId('entry-outcome')).toHaveTextContent(longGroupName);
+    expect(screen.getByTestId('entry-cho-ai-row')).toHaveTextContent(longGroupName);
     expect(within(peopleSection).queryByText(/0\/0|0 of 0/)).not.toBeInTheDocument();
   });
 
@@ -603,15 +590,20 @@ describe('EntryPage — final critique & audit fixes', () => {
   // Item 14: Recent row on Income with no history fills from visible top-level categories
   it('fills the recent categories row on Income with top-level categories when there is no Income history', async () => {
     mockApi(baseRoutes());
+    const user = userEvent.setup();
     renderAt(<App />, { route: '/entries/new?type=income' });
 
+    // B9: the row shows once there is an amount, with at most 3 chips plus "All".
+    await user.click(await screen.findByTestId('key-5'));
     const recentRow = await screen.findByTestId('entry-recent-categories');
-    const buttons = within(recentRow).getAllByRole('button');
-    expect(buttons).toHaveLength(4);
+    // B9: the row ends with an "All" chip that opens the category sheet.
+    const buttons = within(recentRow)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('data-testid') !== 'entry-recent-all');
+    expect(buttons).toHaveLength(3);
     expect(buttons[0]).toHaveTextContent('Lương');
     expect(buttons[1]).toHaveTextContent('Thưởng');
     expect(buttons[2]).toHaveTextContent('Hoàn tiền');
-    expect(buttons[3]).toHaveTextContent('Thu khác');
   });
 
   // Item 15: Draft banner stacks with preview, secondary Continue, ghost Start over, and stays visible while typing

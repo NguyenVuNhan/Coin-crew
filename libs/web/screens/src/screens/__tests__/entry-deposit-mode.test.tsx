@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, TripView, WalletDetailView } fro
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, openCategorySheet, closeSheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -185,7 +185,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
       screen.getByText('Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.'),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('category-picker')).toBeNull();
-    expect(screen.queryByTestId('entry-fold-category')).toBeNull();
+    expect(screen.queryByTestId('entry-category-row')).toBeNull();
     expect(screen.getByTestId('deposit-rate')).toHaveAttribute('inputmode', 'decimal');
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu khoản tiết kiệm');
   });
@@ -270,9 +270,9 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
 
     await waitFor(() => expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Chi'));
     expect(screen.queryByTestId('deposit-rate')).toBeNull();
-    expect(screen.getByTestId('entry-fold-amount')).toHaveTextContent('50.000.000');
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('50.000.000');
     // The category step is open again (or one tap away behind its fold line).
-    const foldLine = screen.queryByTestId('entry-fold-category');
+    const foldLine = screen.queryByTestId('entry-category-row');
     if (foldLine) await user.click(foldLine);
     expect(await screen.findByTestId('category-picker')).toBeInTheDocument();
   });
@@ -281,6 +281,8 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     const user = userEvent.setup();
     baseRoutes();
     renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
+    // The recent row shows once there is an amount (B9).
+    await user.click(await screen.findByTestId('key-5'));
     expect(await screen.findByTestId('entry-recent-categories')).toBeInTheDocument();
 
     await user.click(screen.getByTestId('entry-wallet-row'));
@@ -297,11 +299,14 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     baseRoutes();
     renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
     await finishAmount(user, '100000');
+    await openCategorySheet(user);
     await screen.findByTestId('category-picker');
     expect(screen.getByTestId('category-tile-cat-food')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-cat-term-deposit')).toBeNull();
+    await closeSheet(user);
 
     await user.click(screen.getByTestId('entry-tab-income'));
+    await openCategorySheet(user);
     await screen.findByTestId('category-picker');
     expect(screen.queryByTestId('category-tile-cat-term-deposit-return')).toBeNull();
   });

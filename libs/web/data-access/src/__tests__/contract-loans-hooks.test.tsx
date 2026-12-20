@@ -85,6 +85,7 @@ const sampleLoanBase: ContractLoanBase = {
   name: 'HĐ chính',
   lender: 'Techcombank',
   principal: 2_800_000_000,
+  totalDisbursed: 2_800_000_000,
   startDate: '2024-03-15',
   endDate: '2046-03-15',
   interest: { kind: 'yearly', mmdd: '12-25' },
@@ -117,6 +118,7 @@ const sampleLoanBase: ContractLoanBase = {
 
 const sampleLoanView: ContractLoanView = {
   ...sampleLoanBase,
+  disbursements: [],
   upcoming: [{ kind: 'interest', date: '2026-12-25', amount: 21_000_000 }],
   schedule: [],
   payments: [],

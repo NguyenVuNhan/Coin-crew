@@ -3,79 +3,25 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { useEntryFold } from '../entryFold';
 import { FoldLine } from '../FoldLine';
 
-describe('useEntryFold', () => {
-  it('keeps all parts open when enabled is false', () => {
+describe('useEntryFold (B9: amount keypad stage only)', () => {
+  it('always reports open when enabled is false', () => {
     const { result } = renderHook(() => useEntryFold({ enabled: false, isEdit: false }));
+    act(() => result.current.finish('amount'));
     expect(result.current.isOpen('amount')).toBe(true);
-    expect(result.current.isOpen('category')).toBe(true);
-    expect(result.current.isOpen('details')).toBe(true);
-
-    act(() => {
-      result.current.finish('amount');
-      result.current.finish('category');
-    });
-    expect(result.current.isOpen('amount')).toBe(true);
-    expect(result.current.isOpen('category')).toBe(true);
-    expect(result.current.isOpen('details')).toBe(true);
   });
 
-  it('starts a new entry with only amount open when enabled is true', () => {
+  it('starts a new entry on the keypad stage and closes it on finish', () => {
     const { result } = renderHook(() => useEntryFold({ enabled: true, isEdit: false }));
     expect(result.current.isOpen('amount')).toBe(true);
-    expect(result.current.isOpen('category')).toBe(false);
-    expect(result.current.isOpen('details')).toBe(false);
-  });
-
-  it('folds amount and opens category on finish("amount")', () => {
-    const { result } = renderHook(() => useEntryFold({ enabled: true, isEdit: false }));
-    act(() => {
-      result.current.finish('amount');
-    });
+    act(() => result.current.finish('amount'));
     expect(result.current.isOpen('amount')).toBe(false);
-    expect(result.current.isOpen('category')).toBe(true);
-    expect(result.current.isOpen('details')).toBe(false);
   });
 
-  it('folds category on finish("category") without opening details', () => {
-    const { result } = renderHook(() => useEntryFold({ enabled: true, isEdit: false }));
-    act(() => {
-      result.current.finish('amount');
-    });
-    act(() => {
-      result.current.finish('category');
-    });
-    expect(result.current.isOpen('category')).toBe(false);
-    expect(result.current.isOpen('details')).toBe(false);
-  });
-
-  it('starts an edit with only details open when enabled is true', () => {
+  it('starts an edit with the keypad stage closed and reopens it via open', () => {
     const { result } = renderHook(() => useEntryFold({ enabled: true, isEdit: true }));
     expect(result.current.isOpen('amount')).toBe(false);
-    expect(result.current.isOpen('category')).toBe(false);
-    expect(result.current.isOpen('details')).toBe(true);
-  });
-
-  it('reopens amount via open("amount") and leaves category state alone', () => {
-    const { result } = renderHook(() => useEntryFold({ enabled: true, isEdit: false }));
-    act(() => {
-      result.current.finish('amount');
-    });
-    expect(result.current.isOpen('amount')).toBe(false);
-    expect(result.current.isOpen('category')).toBe(true);
-
-    act(() => {
-      result.current.open('amount');
-    });
+    act(() => result.current.open('amount'));
     expect(result.current.isOpen('amount')).toBe(true);
-    expect(result.current.isOpen('category')).toBe(true);
-  });
-
-  it('opens details only via open("details")', () => {
-    const { result } = renderHook(() => useEntryFold({ enabled: true, isEdit: false }));
-    act(() => {
-      result.current.open('details');
-    });
-    expect(result.current.isOpen('details')).toBe(true);
   });
 });
 

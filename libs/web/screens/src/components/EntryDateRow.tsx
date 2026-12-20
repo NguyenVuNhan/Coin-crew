@@ -107,8 +107,34 @@ export function formatEntryDayLabel(
   return date;
 }
 
+/**
+ * Formats a `YYYY-MM-DD` date for the held-date pill and save snackbar:
+ * yesterday -> lower-case relative word + `dd/MM` (e.g. "hôm qua 18/12"); older days -> `dd/MM`.
+ */
+export function formatHeldDayLabel(
+  date: string,
+  t: ReturnType<typeof useT>,
+  now?: Date,
+): string {
+  const current = now ?? new Date();
+  const parsed = parseDay(date);
+  if (!parsed) return date;
+  const ddMM = `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+  const today = todayLocal(current);
+  const yesterday = shiftDay(current, -1);
+  if (date === today) return `${t('entryDate.today').toLocaleLowerCase()} ${ddMM}`;
+  if (date === yesterday) return `${t('entryDate.yesterday').toLocaleLowerCase()} ${ddMM}`;
+  return ddMM;
+}
+
 /** One compact "Ngày" row: readable value, a yesterday chip, and native pickers kept out of sight. */
-export function EntryDateRow({ date, time, onChange, showTime = true, now }: EntryDateRowProps): JSX.Element {
+export function EntryDateRow({
+  date,
+  time,
+  onChange,
+  showTime = true,
+  now,
+}: EntryDateRowProps): JSX.Element {
   const t = useT();
   const dateRef = useRef<HTMLInputElement>(null);
   const timeRef = useRef<HTMLInputElement>(null);
@@ -120,13 +146,17 @@ export function EntryDateRow({ date, time, onChange, showTime = true, now }: Ent
   const dayText = formatEntryDayLabel(date, t, current);
 
   const shownTime = showTime && time ? time : null;
+  const isToday = date === today;
   const isYesterday = date === yesterday;
 
   return (
-    <div className="w-full px-4 py-2 flex flex-col gap-1" data-testid="entry-date-row">
+    <div
+      className="w-full px-4 py-2 flex flex-col gap-1"
+      data-testid="entry-date-row"
+    >
       <div className="min-h-11 flex items-center justify-between gap-3">
         <span className="text-sm font-medium text-muted-foreground shrink-0">{t('personalEntry.date')}</span>
-        <span className="flex items-center justify-end min-w-0 text-base font-medium text-foreground">
+        <span className="flex items-center justify-end gap-1 shrink-0 whitespace-nowrap text-base font-medium text-foreground">
           <span className="relative inline-flex">
             <button
               type="button"
@@ -172,33 +202,34 @@ export function EntryDateRow({ date, time, onChange, showTime = true, now }: Ent
           )}
         </span>
       </div>
-
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          data-testid="entry-date-chip-quick"
-          onClick={() => onChange({ date: isYesterday ? today : yesterday, time })}
-          className={chipClass}
-        >
-          {isYesterday ? t('entryDate.today') : t('entryDate.yesterday')}
-        </button>
-        <span className="relative inline-flex">
+      {!isToday && (
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            data-testid="entry-date-chip-pick"
-            onClick={() => openPicker(dateRef.current)}
+            data-testid="entry-date-chip-quick"
+            onClick={() => onChange({ date: isYesterday ? today : yesterday, time })}
             className={chipClass}
           >
-            {t('entryDate.chipPick')}
+            {isYesterday ? t('entryDate.today') : t('entryDate.yesterday')}
           </button>
-          <PickerOverlay
-            type="date"
-            testId="entry-date-overlay-chip"
-            value={date}
-            onValue={(v) => onChange({ date: v, time })}
-          />
-        </span>
-      </div>
+          <span className="relative inline-flex">
+            <button
+              type="button"
+              data-testid="entry-date-chip-pick"
+              onClick={() => openPicker(dateRef.current)}
+              className={chipClass}
+            >
+              {t('entryDate.chipPick')}
+            </button>
+            <PickerOverlay
+              type="date"
+              testId="entry-date-overlay-chip"
+              value={date}
+              onValue={(v) => onChange({ date: v, time })}
+            />
+          </span>
+        </div>
+      )}
 
       <Input
         ref={dateRef}

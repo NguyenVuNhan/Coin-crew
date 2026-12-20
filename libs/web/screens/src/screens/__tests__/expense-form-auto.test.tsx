@@ -1,10 +1,16 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { mockMedia } from '../../test/media';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ExpenseView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { ExpenseForm } from '../ExpenseForm';
+
+/** The group form shows its typed Amount field on a PC; phones get the keypad (tests in group-b9-keypad). */
+beforeEach(() => {
+  mockMedia({ mouse: true });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

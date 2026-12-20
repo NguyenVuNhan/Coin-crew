@@ -28,6 +28,8 @@ test('recurring: /recurring list, create a rule, open /recurring/:id, confirm oc
 
   // 2. Fill amount, category, note, and enable "Ask me" so today's occurrence waits for confirmation.
   await page.getByTestId('amount-input').fill('150000');
+  // B9: categories live in a sheet behind the "Danh mục" row.
+  await page.getByTestId('entry-category-row').click();
   await page.locator('[data-testid^="category-tile-"]').first().click();
   await page.getByTestId('entry-note-input').fill('Gym Membership');
 

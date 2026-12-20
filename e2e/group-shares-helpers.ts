@@ -571,14 +571,58 @@ export async function directView(page: Page): Promise<DirectLedgerView> {
   return (await res.json()) as DirectLedgerView;
 }
 
-/** Picks people on the entry page the way a group expense does: open the "Chia cho" line, add each, Xong. */
-/** Picks people under "Chia với ai?"; `lend` turns "Tôi cũng chia phần" off so it saves as a loan. */
+/** B9: hides the phone keypad (its ⌄ key) so the lists under the amount show; no-op on desktop. */
+export async function closeKeypad(page: Page): Promise<void> {
+  const keypad = page.getByTestId('amount-keypad');
+  if (await keypad.isVisible()) await keypad.getByTestId('key-done').click();
+}
+
+/** B9: opens the "Cho ai" picker on the entry page. */
+export async function openChoAi(page: Page): Promise<void> {
+  await closeKeypad(page);
+  await page.getByTestId('entry-cho-ai-row').click();
+}
+
+/**
+ * B9: picks a category: its chip in the recent row over the keypad when shown, else from the category
+ * sheet behind the "Danh mục" row (through "Xem thêm" when it isn't among the first tiles).
+ */
+export async function pickCategory(page: Page, categoryId: string): Promise<void> {
+  const chip = page.getByTestId(`entry-recent-category-${categoryId}`);
+  if (await chip.isVisible()) {
+    await chip.click();
+    return;
+  }
+  await closeKeypad(page);
+  await page.getByTestId('entry-category-row').click();
+  const tile = page.getByTestId(`category-tile-${categoryId}`);
+  await expect(tile.or(page.getByTestId('category-more')).first()).toBeVisible();
+  if (await tile.isVisible()) {
+    await tile.click();
+  } else {
+    await page.getByTestId('category-more').click();
+    await page.getByTestId(`category-option-${categoryId}`).click();
+  }
+  await expect(page.getByTestId('entry-category-row')).toHaveAttribute('aria-expanded', 'false');
+}
+
+/**
+ * Picks people on the entry page: the first time through Cho ai → "Người khác", afterwards through the
+ * "Chia cho" line; adds each name, then Xong. `lend` turns "Tôi cũng chia phần" off so it saves as a loan.
+ */
 export async function pickPeople(
   page: Page,
   names: readonly string[],
   { lend = false }: { lend?: boolean } = {},
 ): Promise<void> {
-  await page.getByTestId('entry-people').getByRole('button').first().click();
+  await closeKeypad(page);
+  const people = page.getByTestId('entry-people');
+  if (await people.isVisible()) {
+    await people.getByRole('button').first().click();
+  } else {
+    await openChoAi(page);
+    await page.getByTestId('choai-other-person').click();
+  }
   for (const name of names) {
     await page.getByRole('button', { name: new RegExp(`^(Thêm|Add) ${name}$`) }).click();
   }

@@ -8,16 +8,15 @@ import type { MessageKey } from '@cc/web-i18n/en';
 interface SplitModeOption {
   readonly mode: SplitMode;
   readonly labelKey: MessageKey;
-  readonly wordKey: MessageKey;
   readonly content: ReactNode;
 }
 
 const MODES: readonly SplitModeOption[] = [
-  { mode: 'equal', labelKey: 'split.mode.equal', wordKey: 'split.word.equal', content: '=' },
-  { mode: 'amounts', labelKey: 'split.mode.exact', wordKey: 'split.word.amounts', content: '1.23' },
-  { mode: 'percent', labelKey: 'split.mode.percent', wordKey: 'split.word.percent', content: '%' },
-  { mode: 'shares', labelKey: 'split.mode.shares', wordKey: 'split.word.shares', content: <PieChart className="size-5" /> },
-  { mode: 'adjust', labelKey: 'split.mode.adjust', wordKey: 'split.word.adjust', content: '+/\u2212' },
+  { mode: 'equal', labelKey: 'split.mode.equal', content: '=' },
+  { mode: 'amounts', labelKey: 'split.mode.exact', content: '1.23' },
+  { mode: 'percent', labelKey: 'split.mode.percent', content: '%' },
+  { mode: 'shares', labelKey: 'split.mode.shares', content: <PieChart className="size-5" /> },
+  { mode: 'adjust', labelKey: 'split.mode.adjust', content: '+/\u2212' },
 ];
 
 export interface SplitModePickerProps {
@@ -66,7 +65,11 @@ export function SplitModePicker({
   };
 
   return (
-    <div role="radiogroup" aria-label={t('expenseForm.split')} className={cn('fsl-split-picker flex bg-muted rounded-full p-1 gap-1')}>
+    <div
+      role="radiogroup"
+      aria-label={t('expenseForm.split')}
+      className="fsl-split-picker flex flex-nowrap bg-muted rounded-full p-1 gap-1 max-w-full"
+    >
       {showSport && (
         <button
           key="sport"
@@ -76,7 +79,8 @@ export function SplitModePicker({
           type="button"
           role="radio"
           className={cn(
-            'fsl-split-picker__option flex-1 min-w-0 min-h-11 flex items-center justify-center rounded-full px-2 text-base tabular-nums cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'fsl-split-picker__option flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-full cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            variant === 'words' ? 'shrink-0 px-3 text-sm whitespace-nowrap' : 'min-w-0 px-2 text-base tabular-nums',
             sportSelected
               ? 'fsl-split-picker__option--active bg-card text-foreground font-semibold shadow-sm'
               : 'text-muted-foreground hover:text-foreground font-medium',
@@ -88,16 +92,14 @@ export function SplitModePicker({
           onClick={() => onSelectSport?.()}
           onKeyDown={(e) => handleKeyDown(0, e)}
         >
-          <span aria-hidden="true">
-            <Trophy className="size-5" />
-          </span>
+          <Trophy className={variant === 'words' ? 'size-4 shrink-0' : 'size-5'} aria-hidden="true" />
+          {variant === 'words' && <span>{t('split.mode.sport')}</span>}
         </button>
       )}
       {MODES.map((item, index) => {
         const refIndex = showSport ? index + 1 : index;
         const selected = !sportSelected && value === item.mode;
         const label = t(item.labelKey);
-        const word = t(item.wordKey);
 
         return (
           <button
@@ -108,8 +110,8 @@ export function SplitModePicker({
             type="button"
             role="radio"
             className={cn(
-              'fsl-split-picker__option flex-1 min-w-0 min-h-11 flex items-center justify-center rounded-full px-2 cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              variant === 'words' ? 'text-xs whitespace-nowrap' : 'text-base tabular-nums',
+              'fsl-split-picker__option flex-1 min-h-11 inline-flex items-center justify-center rounded-full cursor-pointer select-none transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              variant === 'words' ? 'shrink-0 px-3 text-sm whitespace-nowrap' : 'min-w-0 px-2 text-base tabular-nums',
               selected
                 ? 'fsl-split-picker__option--active bg-card text-foreground font-semibold shadow-sm'
                 : 'text-muted-foreground hover:text-foreground font-medium',
@@ -121,7 +123,7 @@ export function SplitModePicker({
             onClick={() => onChange(item.mode)}
             onKeyDown={(e) => handleKeyDown(refIndex, e)}
           >
-            {variant === 'words' ? <span>{word}</span> : <span aria-hidden="true">{item.content}</span>}
+            {variant === 'words' ? <span>{label}</span> : <span aria-hidden="true">{item.content}</span>}
           </button>
         );
       })}

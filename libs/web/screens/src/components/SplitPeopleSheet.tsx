@@ -147,8 +147,11 @@ export function SplitPeopleSheet({
       e.preventDefault();
       // Only a typed name picks someone: Enter on an empty field is the phone keyboard closing, and Enter while a
       // Vietnamese input method is still composing a word is not a choice yet.
-      if (typed && !e.nativeEvent.isComposing && suggestions[0]) {
-        add(suggestions[0].id);
+      if (typed && !e.nativeEvent.isComposing) {
+        // The first row on screen: a match, else someone from a group, else "Add … as a new person".
+        if (suggestions[0]) add(suggestions[0].id);
+        else if (matchingCandidates[0]) void handlePickCandidate(matchingCandidates[0].id);
+        else if (showAddName) void handleAddName();
       }
     } else if (e.key === 'Backspace' && query === '' && n > 0) {
       toggle(chips[n - 1]!.id, false);

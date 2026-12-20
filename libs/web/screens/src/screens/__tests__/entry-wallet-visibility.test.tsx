@@ -14,7 +14,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -155,6 +155,7 @@ describe('EntryPage — per-wallet visibility', () => {
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense&wallet=w-inv');
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-tile-cat-tax')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-cat-food')).toBeNull();
@@ -172,6 +173,7 @@ describe('EntryPage — per-wallet visibility', () => {
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-tile-cat-food')).toBeInTheDocument();
     expect(screen.getByTestId('category-tile-cat-invest')).toBeInTheDocument();
@@ -191,6 +193,7 @@ describe('EntryPage — per-wallet visibility', () => {
     });
     renderEntryPage('/entries/new?type=expense&wallet=w-inv');
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-tile-cat-food-cafe')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-cat-food')).toBeNull();
@@ -207,12 +210,12 @@ describe('EntryPage — per-wallet visibility', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
     await finishAmount(user, '50000');
 
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-inv'));
 
-    await user.click(screen.getByTestId('entry-fold-category'));
+    await user.click(screen.getByTestId('entry-category-row'));
     const foodTile = await screen.findByTestId('category-tile-cat-food');
     expect(foodTile).toBeInTheDocument();
     expect(foodTile).toHaveAttribute('aria-pressed', 'true');
@@ -253,12 +256,13 @@ describe('EntryPage — per-wallet visibility', () => {
 
     renderEntryPage('/entries/e-old-food/edit');
 
-    const foldCat = await screen.findByTestId('entry-fold-category');
+    const foldCat = await screen.findByTestId('entry-category-row');
     expect(foldCat).toHaveTextContent('Ăn uống');
 
     await user.click(foldCat);
     const foodTile = await screen.findByTestId('category-tile-cat-food');
     expect(foodTile).toHaveAttribute('aria-pressed', 'true');
+    await closeSheet(user);
 
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => {

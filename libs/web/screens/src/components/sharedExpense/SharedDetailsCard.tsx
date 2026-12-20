@@ -10,6 +10,7 @@ export interface SharedDetailsCardProps {
   payerControl?: ReactNode;
   date: string;
   onDateChange(d: string): void;
+  hideDate?: boolean;
   walletRow?: ReactNode;
 }
 
@@ -19,6 +20,7 @@ export function SharedDetailsCard({
   payerControl,
   date,
   onDateChange,
+  hideDate = false,
   walletRow,
 }: SharedDetailsCardProps): JSX.Element {
   const t = useT();
@@ -44,12 +46,14 @@ export function SharedDetailsCard({
         </span>
       </button>
       )}
-      <EntryDateRow
-        date={date}
-        time={null}
-        onChange={(next) => onDateChange(next.date)}
-        showTime={false}
-      />
+      {!hideDate && (
+        <EntryDateRow
+          date={date}
+          time={null}
+          onChange={(next) => onDateChange(next.date)}
+          showTime={false}
+        />
+      )}
       {walletRow}
     </div>
   );

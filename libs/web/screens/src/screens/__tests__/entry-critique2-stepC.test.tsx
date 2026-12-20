@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -126,7 +126,7 @@ describe('EntryPage critique round 2 step C (polish)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     const dateRow = await screen.findByTestId('entry-date-row');
     expect(dateRow.textContent).toContain('Hôm nay · ');
@@ -187,7 +187,7 @@ describe('EntryPage critique round 2 step C (polish)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
 
     const sw = await screen.findByTestId('entry-exclude-switch');
@@ -208,7 +208,7 @@ describe('EntryPage critique round 2 step C (polish)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '85');
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     const secondaryBtn = await screen.findByTestId('small-amount-keep');

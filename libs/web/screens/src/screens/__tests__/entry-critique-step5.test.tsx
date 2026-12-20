@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, openCategorySheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -113,7 +113,7 @@ describe('EntryPage critique step 5 — polish', () => {
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     const row = await screen.findByTestId('entry-wallet-row');
     expect(row).toHaveTextContent('Tiền mặt');
@@ -123,7 +123,7 @@ describe('EntryPage critique step 5 — polish', () => {
     expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent('Từ ví');
     expect(screen.getByTestId('entry-to-wallet-row')).toHaveTextContent('Đến ví');
     await user.click(screen.getByTestId('entry-tab-expense'));
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     expect(screen.getByTestId('entry-wallet-row')).not.toHaveTextContent('Từ ví');
   });
 
@@ -146,25 +146,26 @@ describe('EntryPage critique step 5 — polish', () => {
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '50000');
+    await openCategorySheet(user);
     await screen.findByTestId('category-tile-cat-food');
     expect(screen.getByTestId('category-tile-cat-stock')).toBeInTheDocument();
     expect(screen.getByTestId('category-tile-cat-invest')).toBeInTheDocument();
 
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-inv'));
-    await user.click(screen.getByTestId('entry-fold-category'));
+    await user.click(screen.getByTestId('entry-category-row'));
     // Investment wallet default hides every expense category outside Phí & lệ phí,
     // but the category already picked stays as a tile.
     expect(await screen.findByTestId('category-tile-cat-food')).toBeInTheDocument();
     expect(screen.queryByTestId('category-tile-cat-stock')).toBeNull();
     expect(screen.queryByTestId('category-tile-cat-invest')).toBeNull();
 
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-vnd'));
-    await user.click(screen.getByTestId('entry-fold-category'));
+    await user.click(screen.getByTestId('entry-category-row'));
     expect(await screen.findByTestId('category-tile-cat-stock')).toBeInTheDocument();
   });
 
@@ -180,7 +181,7 @@ describe('EntryPage critique step 5 — polish', () => {
     expect(screen.queryByText('Thêm chi tiết')).toBeNull();
 
     await user.click(screen.getByTestId('entry-tab-expense'));
-    await user.click(await screen.findByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     expect(screen.queryByTestId('entry-more-details-toggle')).toBeNull();
     expect(screen.getByTestId('entry-exclude-switch')).not.toBeChecked();
   });

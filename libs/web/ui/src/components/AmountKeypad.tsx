@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react';
-import { Delete } from 'lucide-react';
+import { ChevronDown, Delete } from 'lucide-react';
 import { CURRENCIES, formatMoney, type CurrencyCode } from '@cc/core';
 import { cn } from '../lib/utils';
 import {
@@ -56,6 +56,8 @@ export interface AmountKeypadProps {
   onChange(next: string): void;
   onDone(minor: number): void;
   doneLabel: string;
+  doneVariant?: 'label' | 'hide';
+  onHide?(): void;
   deleteLabel?: string;
   className?: string;
 }
@@ -70,6 +72,8 @@ export function AmountKeypad({
   onChange,
   onDone,
   doneLabel,
+  doneVariant = 'label',
+  onHide,
   deleteLabel = 'Xóa',
   className,
 }: AmountKeypadProps) {
@@ -99,6 +103,15 @@ export function AmountKeypad({
     if (evaluated !== null) onDone(evaluated);
   };
 
+  const handleDoneClick = () => {
+    if (doneVariant === 'hide') {
+      if (evaluated !== null) onDone(evaluated);
+      else onHide?.();
+      return;
+    }
+    handleDone();
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
@@ -111,7 +124,7 @@ export function AmountKeypad({
       handleComma();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      handleDone();
+      handleDoneClick();
     }
   };
 
@@ -196,11 +209,19 @@ export function AmountKeypad({
           data-testid="key-done"
           aria-label={doneLabel}
           title={doneLabel}
-          disabled={evaluated === null}
-          className={cn(KEY_BASE, 'bg-primary text-primary-foreground px-2 text-base')}
-          onClick={handleDone}
+          disabled={doneVariant === 'hide' ? false : evaluated === null}
+          className={
+            doneVariant === 'hide'
+              ? KEY_CARD
+              : cn(KEY_BASE, 'bg-primary text-primary-foreground px-2 text-base')
+          }
+          onClick={handleDoneClick}
         >
-          {doneLabel}
+          {doneVariant === 'hide' ? (
+            <ChevronDown size={20} strokeWidth={2} aria-hidden="true" />
+          ) : (
+            doneLabel
+          )}
         </button>
       </div>
     </div>

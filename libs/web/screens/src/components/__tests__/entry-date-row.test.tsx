@@ -70,8 +70,14 @@ describe('EntryDateRow formatting', () => {
 });
 
 describe('EntryDateRow behaviour', () => {
-  it('Hôm qua chip sets yesterday and keeps the time', () => {
-    const onChange = setup('2026-11-17', '08:20');
+  it('shows no quick chips while the date is today (owner: chips only after the date changes)', () => {
+    setup('2026-11-17', '08:20');
+    expect(screen.queryByTestId('entry-date-chip-quick')).toBeNull();
+    expect(screen.queryByTestId('entry-date-chip-pick')).toBeNull();
+  });
+
+  it('Hôm qua chip, once the date has changed, sets yesterday and keeps the time', () => {
+    const onChange = setup('2026-11-12', '08:20');
     fireEvent.click(screen.getByRole('button', { name: 'Hôm qua' }));
     expect(onChange).toHaveBeenCalledWith({ date: '2026-11-16', time: '08:20' });
   });
@@ -96,7 +102,7 @@ describe('EntryDateRow behaviour', () => {
   });
 
   it('Chọn ngày and Đổi giờ open the hidden pickers (focus + click fallback)', () => {
-    setup('2026-11-17', '08:20');
+    setup('2026-11-12', '08:20');
     const dateInput = screen.getByTestId('entry-date-picker') as HTMLInputElement;
     const timeInput = screen.getByTestId('entry-time-picker') as HTMLInputElement;
     const dateClick = vi.spyOn(dateInput, 'click');
@@ -108,8 +114,8 @@ describe('EntryDateRow behaviour', () => {
   });
 
   it('exposes accessible names and hides the native inputs', () => {
-    setup('2026-11-17', '08:20');
-    expect(screen.getByRole('button', { name: 'Ngày: Hôm nay, 08:20' })).toBeInTheDocument();
+    setup('2026-11-12', '08:20');
+    expect(screen.getByRole('button', { name: /^Ngày: .*, 08:20$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hôm qua' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chọn ngày' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Đổi giờ' })).toBeInTheDocument();
@@ -123,7 +129,7 @@ describe('EntryDateRow behaviour', () => {
 
 describe('EntryDateRow tap-through pickers (iOS Safari only opens a picker from a real tapped input)', () => {
   it('lays a transparent native input over the date value, the time and Chọn ngày', () => {
-    setup('2026-11-17', '08:20');
+    setup('2026-11-12', '08:20');
     const ids = ['entry-date-overlay-value', 'entry-time-overlay-value', 'entry-date-overlay-chip'];
     for (const id of ids) {
       const el = screen.getByTestId(id);
@@ -140,13 +146,13 @@ describe('EntryDateRow tap-through pickers (iOS Safari only opens a picker from 
   });
 
   it('a value picked on an overlay reaches onChange', () => {
-    const onChange = setup('2026-11-17', '08:20');
+    const onChange = setup('2026-11-12', '08:20');
     fireEvent.change(screen.getByTestId('entry-date-overlay-chip'), { target: { value: '2026-11-03' } });
     expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-03', time: '08:20' });
     fireEvent.change(screen.getByTestId('entry-date-overlay-value'), { target: { value: '2026-11-04' } });
     expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-04', time: '08:20' });
     fireEvent.change(screen.getByTestId('entry-time-overlay-value'), { target: { value: '21:05' } });
-    expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-17', time: '21:05' });
+    expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-12', time: '21:05' });
   });
 
   it('has no time overlay when time is hidden', () => {

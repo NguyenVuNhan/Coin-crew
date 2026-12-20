@@ -15,7 +15,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -242,28 +242,31 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '100000');
+    await openCategorySheet(user);
     await screen.findByTestId('category-picker');
 
     // Everyday wallet is default -> no trade tile
     expect(screen.queryByTestId('category-tile-buy')).toBeNull();
 
     // Switch to investment wallet
-    await user.click(screen.getByTestId('category-tile-cat-food'));
+    await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-inv'));
 
-    await user.click(screen.getByTestId('entry-fold-category'));
+    await user.click(screen.getByTestId('entry-category-row'));
     expect(await screen.findByTestId('category-tile-buy')).toBeInTheDocument();
     expect(screen.getByTestId('category-tile-buy')).toHaveTextContent('Mua tài sản');
+    await closeSheet(user);
 
     // Switching to income shows "Bán tài sản"
     await user.click(screen.getByTestId('entry-tab-income'));
+    await openCategorySheet(user);
     expect(await screen.findByTestId('category-tile-sell')).toBeInTheDocument();
     expect(screen.getByTestId('category-tile-sell')).toHaveTextContent('Bán tài sản');
 
     // Switching back to everyday wallet clears trade mode
-    await user.click(screen.getByTestId('category-tile-sell'));
+    await clickCategoryTile(user, 'category-tile-sell');
     expect(await screen.findByTestId('entry-asset-row')).toBeInTheDocument();
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-vnd'));
@@ -285,7 +288,7 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '100000');
-    await user.click(await screen.findByTestId('category-tile-buy'));
+    await clickCategoryTile(user, 'category-tile-buy');
 
     expect(screen.getByTestId('entry-asset-row')).toBeInTheDocument();
     const qtyInput = screen.getByTestId('entry-quantity');
@@ -521,7 +524,7 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
       expect(screen.getByTestId('entry-asset-row')).toHaveTextContent('BTC');
     });
     expect(screen.getByTestId('entry-quantity')).toHaveValue('0,5');
-    await user.click(screen.getByTestId('entry-fold-category'));
+    await user.click(screen.getByTestId('entry-category-row'));
     expect(screen.getByTestId('category-tile-buy')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('entry-tab-income')).toBeDisabled();
     expect(screen.queryByTestId('entry-tab-loan-debt')).toBeNull();
@@ -609,13 +612,13 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
     // 2. Asset chosen, quantity empty -> Xong focuses quantity
     await user.click(screen.getByTestId('entry-asset-row'));
     await user.click(await screen.findByTestId('asset-option-asset-btc'));
-    await user.click(screen.getByTestId('entry-fold-amount'));
+    await user.click(screen.getByTestId('amount-display'));
     await user.click(screen.getByTestId('key-done'));
     expect(screen.getByTestId('entry-quantity')).toHaveFocus();
 
     // 3. Quantity filled -> Xong focuses Lưu
     await user.type(screen.getByTestId('entry-quantity'), '0,1');
-    await user.click(screen.getByTestId('entry-fold-amount'));
+    await user.click(screen.getByTestId('amount-display'));
     await user.click(screen.getByTestId('key-done'));
     expect(screen.getByTestId('entry-save-btn')).toHaveFocus();
   });

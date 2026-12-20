@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from 'react';
-import { useParams, useNavigate, useSearchParams, Link } from 'react-router';
+import { useParams, useNavigate, useSearchParams, useLocation, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   TripView,
@@ -18,6 +18,8 @@ import type {
   CurrencyCode,
   FxRateMode,
   FxRateSource,
+  NoteSuggestion,
+  NoteUse,
 } from '@cc/core';
 import {
   can,
@@ -26,6 +28,7 @@ import {
   computeSportShares,
   CURRENCIES,
   convertForeignToVnd,
+  FIXED_CATEGORIES,
   fixedCategory,
   formatMoneyCode,
   formatVnd,
@@ -39,15 +42,19 @@ import {
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
-import { useTripView } from '@cc/web-data-access/hooks';
+import { useTripView, usePersonalArea, useMe } from '@cc/web-data-access/hooks';
 import { useTrip } from '../lib/tripBase';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { useGroupPeople, importPerson } from '@cc/web-data-access/people';
+import { useMyGroups } from '@cc/web-data-access/groups';
+import { readLastWallet, useWalletDetails, writeLastWallet } from '@cc/web-data-access/personalMoney';
+import { invalidateAfterQuickShare } from '@cc/web-data-access/quickShare';
 import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
 import { useAttendance } from '@cc/web-data-access/attendance';
 import { readSplitInput, fromEntryValue } from '@cc/web-util/splitInput';
 import { compressBookingImage } from '@cc/web-util/qr';
 import { recentGroups } from '@cc/web-util/recentGroups';
+import { useIsMousePointer } from '@cc/web-util/media';
 import { SplitBetween } from '../components/SplitBetween';
 import { TurnoutCard } from '../components/TurnoutCard';
 import { SplitPeopleSheet } from '../components/SplitPeopleSheet';
@@ -59,7 +66,8 @@ import { IncomeForm } from '../components/IncomeForm';
 import { FundPaidPanel } from '../components/FundPaidPanel';
 import { SplitModePicker } from '../components/SplitModePicker';
 import { Screen } from '../components/Screen';
-import { AmountField, evaluateAmountExpression } from '../components/AmountField';
+import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
+import { DockedAmountKeypad } from '../components/AmountKeypadDock';
 import { SmallAmountModal } from '../components/SmallAmountModal';
 import { showUndo } from '../components/UndoSnackbarHost';
 import {
@@ -73,13 +81,22 @@ import {
 import { CurrencyRateSheet, type CurrencyRateResult } from '../components/CurrencyRateSheet';
 import { FxRateStrip } from '../components/FxRateStrip';
 import {
-  TitleWithCategory,
   DanhMucSheet,
-  SharedDetailsCard,
   NoteField,
   type DanhMucValue,
 } from '../components/sharedExpense';
+import { EntryDateRow } from '../components/EntryDateRow';
+import { categoryIconName } from '../components/categoryIcon';
+import { NoteCombobox } from '../components/entry/NoteCombobox';
+import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
+import { ChoAiPicker, type ChoAiDestination, type ChoAiGroupOption } from '../components/entry/ChoAiPicker';
+import { WalletIcon } from '../components/WalletIcon';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
+import { useNoteSuggestions } from './entry/useNoteSuggestions';
+import { addCarryState, readAddCarry, type AddCarry } from './entry/addCarry';
+import { writeLastDestination } from './entry/lastDestination';
 import { AmountSuggestionChips } from '@cc/web-ui/components/AmountKeypad';
+import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Pill } from '@cc/web-ui/components/Pill';
@@ -373,6 +390,11 @@ function ExpenseFormContent({
   const t = useT();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const bookOn = usePersonalArea();
+  const meQuery = useMe({ enabled: view.me.kind === 'member' });
+  const myUserId = meQuery.data?.user?.id ?? null;
+  const isMousePointer = useIsMousePointer();
   const isDirect = view.trip.preset === 'direct';
   const { data: groupPeople } = useGroupPeople({ enabled: isDirect });
   const { href } = useTrip(view.trip.id);
@@ -428,6 +450,15 @@ function ExpenseFormContent({
   // Restore an unsaved draft when reopening a new expense in this group.
   const canUseDraft = !isEdit && !isPlanningMode;
   const [initialDraft] = useState<ExpenseDraft | null>(() => (canUseDraft ? readExpenseDraft(tripId) : null));
+  const [initialCarry] = useState<AddCarry | null>(() => (!isEdit ? readAddCarry(location.state) : null));
+  const [initialAddPerson] = useState<string | null>(() => {
+    if (isEdit || !isDirect) return null;
+    if (typeof location.state !== 'object' || location.state === null || !('addPerson' in location.state)) {
+      return null;
+    }
+    const raw = (location.state as { addPerson?: unknown }).addPerson;
+    return typeof raw === 'string' && raw.trim() !== '' ? raw : null;
+  });
   const [draftRestored, setDraftRestored] = useState<boolean>(() => initialDraft !== null);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearDraftTimer = useCallback(() => {
@@ -437,14 +468,34 @@ function ExpenseFormContent({
     }
   }, []);
 
+  // Book wallet linking & Cho ai destination switching (new expenses by members only).
+  const walletEnabled = !isEdit && bookOn && view.me.kind === 'member';
+  const { data: walletDetails } = useWalletDetails({ enabled: walletEnabled });
+  const activeWallets = useMemo(
+    () => (walletDetails?.wallets ?? []).filter((w) => !w.archived),
+    [walletDetails?.wallets],
+  );
+  const [walletChoice, setWalletChoice] = useState<string | 'none' | null>(null);
+  const [walletSheetOpen, setWalletSheetOpen] = useState(false);
+
+  const canSwitchGroup = !isEdit && view.me.kind === 'member';
+  const [choAiOpen, setChoAiOpen] = useState(false);
+  const { data: myGroupsData } = useMyGroups({ enabled: canSwitchGroup && choAiOpen });
+
   // Form field states
-  const [description, setDescription] = useState(() => expense?.description ?? initialDraft?.description ?? '');
+  const [description, setDescription] = useState(
+    () => expense?.description ?? initialDraft?.description ?? (initialCarry?.note || ''),
+  );
   const [titleError, setTitleError] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [smallAmountConfirm, setSmallAmountConfirm] = useState<number | null>(null);
   const addAnotherRef = useRef(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const amountAreaRef = useRef<HTMLDivElement>(null);
+  const amountButtonRef = useRef<HTMLButtonElement>(null);
+  const [keypadOpen, setKeypadOpen] = useState<boolean>(() => !isEdit);
+  const [keypadFocusToken, setKeypadFocusToken] = useState(0);
   const splitSectionRef = useRef<HTMLDivElement | null>(null);
   const sportCourtInputRef = useRef<HTMLInputElement | null>(null);
   const sportLocNameRef = useRef<HTMLInputElement | null>(null);
@@ -453,6 +504,7 @@ function ExpenseFormContent({
     expense?.categoryKey ? { kind: 'fixed', key: expense.categoryKey } : null,
   );
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
+  const [categoryFromNote, setCategoryFromNote] = useState(false);
   const [note, setNote] = useState(() => expense?.note ?? initialDraft?.note ?? '');
   // Foreign currency (travel groups with multi-currency on, or an expense already paid in one). A new expense starts
   // in the group's last currency at its last rate; an edited one in what it was paid in.
@@ -461,7 +513,16 @@ function ExpenseFormContent({
   const [currency, setCurrency] = useState<CurrencyCode>(() => {
     if (expense) return existingFx?.currency ?? 'VND';
     const startsSport = isPlanningMode || isCompleteMode || view.trip.preset === 'sport';
-    return groupMultiCurrency && !startsSport ? (view.fxContext?.lastCurrency ?? 'VND') : 'VND';
+    if (groupMultiCurrency && !startsSport) {
+      if (initialCarry?.currency && isForeignCurrencyCode(initialCarry.currency)) {
+        return initialCarry.currency;
+      }
+      if (initialCarry && (initialCarry.amountText !== '' || initialCarry.currency === 'VND')) {
+        return 'VND';
+      }
+      return view.fxContext?.lastCurrency ?? 'VND';
+    }
+    return 'VND';
   });
   const [fxRate, setFxRate] = useState<number | null>(() => {
     if (existingFx) return existingFx.rate;
@@ -479,13 +540,15 @@ function ExpenseFormContent({
   /** True after typing a new amount released a locked bank total, until the next rate change. */
   const [fxLockReleased, setFxLockReleased] = useState(false);
   const [amountText, setAmountText] = useState(() => {
-    if (!expense) return initialDraft?.amountText ?? '';
+    if (!expense) return initialDraft?.amountText ?? (initialCarry?.amountText || '');
     if (existingFx) return fromEntryValue('amounts', existingFx.amount, existingFx.currency);
     return fromEntryValue('amounts', expense.amount);
   });
   const [spentOn, setSpentOn] = useState(() => {
     if (expense?.spentOn) return expense.spentOn;
     if (initialDraft?.spentOn && /^\d{4}-\d{2}-\d{2}$/.test(initialDraft.spentOn)) return initialDraft.spentOn;
+    const carryDate = initialCarry?.date?.slice(0, 10);
+    if (carryDate && /^\d{4}-\d{2}-\d{2}$/.test(carryDate)) return carryDate;
     return getTodayLocalDate();
   });
   const [payerId, setPayerId] = useState(() => {
@@ -658,7 +721,15 @@ function ExpenseFormContent({
       if (validIds.length > 0) return new Set(validIds);
     }
     if (isDirect) {
-      return new Set(me ? [me] : []);
+      const ids = me ? [me] : [];
+      if (
+        initialAddPerson &&
+        initialAddPerson !== me &&
+        formPeople.some((p) => p.id === initialAddPerson && p.status === 'active')
+      ) {
+        ids.push(initialAddPerson);
+      }
+      return new Set(ids);
     }
     return new Set(formPeople.map((p) => p.id));
   });
@@ -719,12 +790,6 @@ function ExpenseFormContent({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
-  // Auto-focus the first field when creating a new expense without scrolling the sticky header away.
-  useEffect(() => {
-    if (isEdit) return;
-    titleInputRef.current?.focus({ preventScroll: true });
-  }, [isEdit]);
-
   useEffect(() => {
     return () => clearDraftTimer();
   }, [clearDraftTimer]);
@@ -776,6 +841,56 @@ function ExpenseFormContent({
   const fromFund = payer === FUND_PAYER;
   // Paid from the fund there is nothing to split: the sport cost card gives way to the plain Amount field.
   const sportShown = sportSelected && !fromFund;
+  const canUseKeypad = !isEdit && !sportShown && !fromFund;
+  const useTouchKeypad = canUseKeypad && !isMousePointer;
+  const effectiveKeypadOpen = keypadOpen && useTouchKeypad;
+
+  // Auto-focus the first field when creating a new expense without scrolling the sticky header away.
+  // Skip when the docked touch keypad is in use so the note dropdown and system keyboard don't open over it.
+  const initialUseTouchKeypadRef = useRef(useTouchKeypad);
+  useEffect(() => {
+    if (isEdit || initialUseTouchKeypadRef.current) return;
+    titleInputRef.current?.focus({ preventScroll: true });
+  }, [isEdit]);
+
+  const defaultWalletId = useMemo<string | 'none'>(() => {
+    if (activeWallets.length === 0) return 'none';
+    const lastId = readLastWallet();
+    if (lastId && activeWallets.some((w) => w.id === lastId)) return lastId;
+    return activeWallets[0]!.id;
+  }, [activeWallets]);
+
+  const effectiveWalletChoice: string | 'none' =
+    walletChoice === null
+      ? defaultWalletId
+      : walletChoice === 'none' || activeWallets.some((w) => w.id === walletChoice)
+        ? walletChoice
+        : defaultWalletId;
+
+  const showWalletChip = walletEnabled && !sportShown && !fromFund;
+  const payerIsMe = me !== null && payer === me;
+  const selectedWallet =
+    effectiveWalletChoice !== 'none'
+      ? (activeWallets.find((w) => w.id === effectiveWalletChoice) ?? null)
+      : null;
+  const walletChipText = !payerIsMe
+    ? t('entry.notFromWallet')
+    : selectedWallet
+      ? selectedWallet.name
+      : t('entry.notInWallet');
+
+  const choAiGroups = useMemo<ChoAiGroupOption[]>(() => {
+    const items = myGroupsData?.items ?? [];
+    return items
+      .filter((g) => !g.archived && g.preset !== 'direct')
+      .map((g) => ({
+        tripId: g.id,
+        name: g.name,
+        kindLabel: g.preset === 'sport' ? t('create.presetSport') : t('create.presetTrip'),
+        peopleCount: 0,
+        multiCurrency: false,
+      }));
+  }, [myGroupsData?.items, t]);
 
   // Fund-paid and sport expenses stay in VND. The currency trigger shows on multi-currency travel groups; an expense
   // already paid in a foreign currency stays editable in it after the group's switch is turned off.
@@ -1081,6 +1196,91 @@ function ExpenseFormContent({
   const categoryIcon = pickedFixed?.icon ?? fixedCategory(GENERAL_CATEGORY_KEY)?.icon ?? 'tag';
   const categoryLabel = pickedFixed ? pickedFixed.name : t('sharedExpense.pickCategory');
 
+  const recentCategoryChips = useMemo<RecentCategoryChip[]>(() => {
+    const picked: RecentCategoryChip[] = [];
+    const seen = new Set<string>();
+    const sorted = [...view.expenses].sort((a, b) => {
+      const dateA = a.spentOn || a.createdAt || '';
+      const dateB = b.spentOn || b.createdAt || '';
+      return dateB.localeCompare(dateA);
+    });
+    for (const exp of sorted) {
+      if (picked.length >= 3) break;
+      if (exp.status === 'disabled' || exp.status === 'rejected') continue;
+      if (!exp.categoryKey || seen.has(exp.categoryKey)) continue;
+      const fc = fixedCategory(exp.categoryKey);
+      if (!fc || fc.type !== 'expense') continue;
+      seen.add(exp.categoryKey);
+      picked.push({
+        id: fc.key,
+        label: fc.name,
+        icon: categoryIconName(fc.icon, 'expense'),
+      });
+    }
+    if (picked.length < 3) {
+      for (const fc of FIXED_CATEGORIES) {
+        if (picked.length >= 3) break;
+        if (fc.type !== 'expense' || seen.has(fc.key)) continue;
+        seen.add(fc.key);
+        picked.push({
+          id: fc.key,
+          label: fc.name,
+          icon: categoryIconName(fc.icon, 'expense'),
+        });
+      }
+    }
+    return picked;
+  }, [view.expenses]);
+
+  const activeKeypadMinor = fxCurrency ? parsedForeign : parsedAmount;
+
+  const groupExpensePool = useMemo<NoteUse[]>(() => {
+    const uses: NoteUse[] = [];
+    for (const e of view.expenses) {
+      if (e.status === 'disabled' || e.status === 'rejected') continue;
+      if (!e.description || !e.description.trim()) continue;
+      uses.push({
+        note: e.description,
+        categoryId: e.categoryKey ?? null,
+        destinationId: tripId,
+        date: e.spentOn || e.createdAt?.slice(0, 10) || getTodayLocalDate(),
+      });
+    }
+    return uses;
+  }, [view.expenses, tripId]);
+
+  const { suggestions: noteSuggestions, heading: noteSuggestionsHeading } = useNoteSuggestions({
+    query: description,
+    categoryId: category?.kind === 'fixed' ? category.key : null,
+    categoryName: pickedFixed ? categoryLabel : null,
+    destinationId: tripId,
+    destinationName: view.trip.name,
+    enabled: true,
+    personalEnabled: bookOn && view.me.kind === 'member',
+    extraPool: groupExpensePool,
+  });
+
+  const noteCategoryInfo = useCallback((id: string | null) => {
+    const key = toFixedCategoryKey(id);
+    if (!key) return null;
+    const fc = fixedCategory(key);
+    if (!fc) return null;
+    return { icon: categoryIconName(fc.icon, 'expense'), label: fc.name };
+  }, []);
+
+  const handlePickNoteSuggestion = useCallback(
+    (suggestion: NoteSuggestion) => {
+      setDescription(suggestion.note);
+      if (titleError) setTitleError(null);
+      const key = toFixedCategoryKey(suggestion.categoryId);
+      if (!category && key) {
+        setCategory({ kind: 'fixed', key });
+        setCategoryFromNote(true);
+      }
+    },
+    [category, titleError],
+  );
+
 
   async function handleBookingImageSelect(ev: React.ChangeEvent<HTMLInputElement>) {
     const file = ev.target.files?.[0];
@@ -1176,6 +1376,7 @@ function ExpenseFormContent({
     setTitleError(null);
     setHasAttemptedSubmit(false);
     setCategory(null);
+    setCategoryFromNote(false);
     setAmountText('');
     setSpentOn(getTodayLocalDate());
     setNote('');
@@ -1199,7 +1400,12 @@ function ExpenseFormContent({
       setTotalDuration('');
     }
     setSubmitError(null);
-    titleInputRef.current?.focus({ preventScroll: true });
+    if (useTouchKeypad) {
+      setKeypadOpen(true);
+      setKeypadFocusToken((n) => n + 1);
+    } else {
+      titleInputRef.current?.focus({ preventScroll: true });
+    }
   }
 
   function handleDiscardDraft() {
@@ -1351,6 +1557,10 @@ function ExpenseFormContent({
           await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
         } else {
           await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
+          if (view.me.kind === 'member' && myUserId) {
+            const otherIncluded = isDirect ? [...included].filter((id) => id !== me) : [];
+            writeLastDestination(myUserId, tripId, otherIncluded.length === 1 ? otherIncluded[0]! : null);
+          }
         }
         await invalidateTripMutation(queryClient, tripId);
         finishSuccessfulSave();
@@ -1486,11 +1696,53 @@ function ExpenseFormContent({
 
         if (isEdit && expenseId) {
           await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
+          await invalidateTripMutation(queryClient, tripId);
+          finishSuccessfulSave();
         } else {
-          await apiSend(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
+          const res = await apiSend<{ expenseId: string; rootId?: string }>(
+            `/api/trips/${tripId}/expenses`,
+            'POST',
+            body,
+            tripId,
+          );
+          if (view.me.kind === 'member' && myUserId) {
+            const otherIncluded = isDirect ? [...included].filter((id) => id !== me) : [];
+            writeLastDestination(myUserId, tripId, otherIncluded.length === 1 ? otherIncluded[0]! : null);
+          }
+          const shouldLinkWallet =
+            bookOn &&
+            view.me.kind === 'member' &&
+            payerId === view.me.participantId &&
+            effectiveWalletChoice !== 'none';
+          let linkFailed = false;
+          if (shouldLinkWallet) {
+            try {
+              await apiSend(
+                `/api/me/personal/group-links/${encodeURIComponent(res.rootId ?? res.expenseId)}`,
+                'PUT',
+                {
+                  intent: 'shared',
+                  walletId: effectiveWalletChoice,
+                  tagIds: [],
+                  excludeFromReports: false,
+                },
+              );
+              writeLastWallet(effectiveWalletChoice);
+              await Promise.all([
+                invalidateTripMutation(queryClient, tripId),
+                invalidateAfterQuickShare(queryClient, tripId),
+              ]);
+            } catch {
+              linkFailed = true;
+              await invalidateTripMutation(queryClient, tripId);
+            }
+          } else {
+            await invalidateTripMutation(queryClient, tripId);
+          }
+          finishSuccessfulSave();
+          // The group expense is saved and the form leaves; say on the snackbar that the wallet row is missing.
+          if (linkFailed) showUndo({ message: t('entry.walletLinkFailed') });
         }
-        await invalidateTripMutation(queryClient, tripId);
-        finishSuccessfulSave();
       }
     } catch (err) {
       addAnotherRef.current = false;
@@ -1539,6 +1791,25 @@ function ExpenseFormContent({
     e.preventDefault();
     addAnotherRef.current = false;
     void submitExpense();
+  }
+
+  function handlePickChoAi(next: ChoAiDestination) {
+    const carry: AddCarry = {
+      amountText,
+      currency: fxCurrency ?? null,
+      note: description,
+      date: spentOn,
+    };
+    if (next.kind === 'me') {
+      navigate('/entries/new?type=expense', { replace: true, state: addCarryState(carry) });
+      return;
+    }
+    if (next.kind === 'group' && next.tripId !== tripId) {
+      navigate(`/t/${encodeURIComponent(next.tripId)}/expenses/new`, {
+        replace: true,
+        state: addCarryState(carry),
+      });
+    }
   }
 
   const submitText = isPlanningMode
@@ -2038,6 +2309,32 @@ function ExpenseFormContent({
   );
 
   const saveAndAddHintId = 'expense-save-and-add-hint';
+  const saveReasonId = 'group-save-reason';
+  const showSaveTitleReason = !isDescriptionValid && !blockedByMessage && !isSubmitting;
+  const handleKeypadDone = (minor: number) => {
+    const formatted = formatKeypadValue(minor, amountCurrency);
+    if (formatted !== amountText) {
+      changeAmountText(formatted);
+    }
+    setKeypadOpen(false);
+  };
+
+  const handleKeypadClose = () => {
+    setKeypadOpen(false);
+  };
+
+  const handleKeypadEscape = () => {
+    setKeypadOpen(false);
+    amountButtonRef.current?.focus();
+  };
+
+  const spokenAmount =
+    fxCurrency && parsedForeign !== null
+      ? formatMoneyCode(parsedForeign, fxCurrency)
+      : parsedAmount !== null
+        ? formatVnd(parsedAmount)
+        : amountText || '0';
+
   const showFxAmountError = (hasAttemptedSubmit || amountText.trim() !== '') && parsedForeign === null;
   const showVndAmountError = (hasAttemptedSubmit || amountText.trim() !== '') && parsedAmount === null;
 
@@ -2047,12 +2344,21 @@ function ExpenseFormContent({
         title={isDirect && !isEdit ? t('home.newExpense') : title}
         onBack={leave}
         bottomBar={
-          (
+          effectiveKeypadOpen ? undefined : (
             <>
               {submitError ? <InlineError error={formatSubmitError(submitError)} /> : null}
               {goneNames.length > 0 && (
                 <p className={cn('fsl-expense-form__gone m-0 mb-2 text-center text-sm leading-snug text-muted-foreground')} role="status">
                   {t('expenseForm.peopleLeft', { names: goneNames.join(', ') })}
+                </p>
+              )}
+              {showSaveTitleReason && (
+                <p
+                  id={saveReasonId}
+                  data-testid="group-save-reason"
+                  className="m-0 mb-2 text-center text-sm leading-snug text-muted-foreground"
+                >
+                  {t('entry.groupNoteRequired')}
                 </p>
               )}
               <div className="flex items-stretch gap-2">
@@ -2064,6 +2370,7 @@ function ExpenseFormContent({
                   className="min-w-0 flex-1"
                   loading={isSubmitting && !addAnotherRef.current}
                   disabled={isSubmitting || blockedByMessage}
+                  aria-describedby={showSaveTitleReason ? saveReasonId : undefined}
                   onClick={() => {
                     addAnotherRef.current = false;
                   }}
@@ -2128,22 +2435,8 @@ function ExpenseFormContent({
             </div>
           )}
 
-          <TitleWithCategory
-            title={description}
-            onTitleChange={(v) => {
-              setDescription(v);
-              if (titleError) setTitleError(null);
-            }}
-            titleError={titleError}
-            categoryIcon={categoryIcon}
-            categoryLabel={categoryLabel}
-            onOpenCategory={() => setCategorySheetOpen(true)}
-            inputRef={titleInputRef}
-            inputId="expense-what-for"
-          />
-
           {!sportShown && (
-            <div className="flex flex-col gap-1.5">
+            <div ref={amountAreaRef} className="flex flex-col gap-1.5">
               <AmountField
                 label={t('expenseForm.amount')}
                 value={amountText}
@@ -2160,6 +2453,39 @@ function ExpenseFormContent({
                 onCurrencyClick={isMultiCurrencyTrip ? () => setFxSheet('currency') : undefined}
                 currencyDisabled={isSubmitting}
                 currencyLabel={t('fx.form.currencyButton', { currency: `${amountCurrency} ${CURRENCIES[amountCurrency].symbol}` })}
+                tap={
+                  useTouchKeypad
+                    ? {
+                        onOpen: () => {
+                          setKeypadOpen(true);
+                          setKeypadFocusToken((n) => n + 1);
+                        },
+                        expanded: effectiveKeypadOpen,
+                        ariaLabel: t('personalEntry.amountLabel', { amount: spokenAmount }),
+                        buttonRef: amountButtonRef,
+                      }
+                    : undefined
+                }
+                topSlot={
+                  showWalletChip ? (
+                    <button
+                      type="button"
+                      data-testid="group-wallet-chip"
+                      aria-label={`${t('personalEntry.wallet')}: ${walletChipText}`}
+                      disabled={!payerIsMe || isSubmitting}
+                      onClick={() => setWalletSheetOpen(true)}
+                      className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full bg-muted text-sm font-semibold border-0 text-foreground cursor-pointer transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {payerIsMe && selectedWallet ? (
+                        <WalletIcon icon={selectedWallet.icon} size="xs" />
+                      ) : (
+                        <Icon name="wallet" size={16} className="text-muted-foreground shrink-0" />
+                      )}
+                      <span className="truncate max-w-[160px]">{walletChipText}</span>
+                      {payerIsMe && <Icon name="chevronDown" size={14} className="text-muted-foreground shrink-0" />}
+                    </button>
+                  ) : undefined
+                }
               />
               {fxCurrency ? (
                 <>
@@ -2187,7 +2513,7 @@ function ExpenseFormContent({
                 </>
               ) : (
               <>
-              {parsedAmount !== null && (
+              {!useTouchKeypad && parsedAmount !== null && (
                 <div className={cn('fsl-amount-preview px-1 text-sm font-semibold tabular-nums text-muted-foreground')}>
                   {formatVnd(parsedAmount)}
                 </div>
@@ -2196,11 +2522,11 @@ function ExpenseFormContent({
                 <div id="expense-amount-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
                   {t('expenseForm.amountInvalid')}
                 </div>
-              ) : (
+              ) : !useTouchKeypad ? (
                 <div id="expense-amount-hint" className={cn('fsl-field-hint px-1 text-sm text-muted-foreground')}>
                   {t('expenseForm.amountHint')}
                 </div>
-              )}
+              ) : null}
               {parsedAmount !== null && parsedAmount >= 1 && parsedAmount <= 999 && (
                 <AmountSuggestionChips
                   value={amountText}
@@ -2214,53 +2540,175 @@ function ExpenseFormContent({
             </div>
           )}
 
-          <SharedDetailsCard
-            payerControl={
-              <div className="min-h-11 px-4 py-2 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-1.5">
+            <div
+              data-testid="group-essentials"
+              className="rounded-xl bg-card divide-y divide-border"
+            >
+              <div className="min-h-11 px-4 flex items-center gap-2">
+                <Label
+                  htmlFor="expense-what-for"
+                  className="text-sm font-medium text-muted-foreground shrink-0"
+                >
+                  {t('entry.whatFor')}
+                </Label>
+                {description.trim() === '' && (
+                  <span aria-hidden="true" className="shrink-0">
+                    <Pill tone="warning">{t('entry.required')}</Pill>
+                  </span>
+                )}
+                <NoteCombobox
+                  id="expense-what-for"
+                  inputRef={titleInputRef}
+                  testId="shared-title-input"
+                  value={description}
+                  onChange={(v) => {
+                    setDescription(v);
+                    if (titleError) setTitleError(null);
+                  }}
+                  placeholder={t('entry.noteRequiredPlaceholder')}
+                  suggestions={noteSuggestions}
+                  heading={noteSuggestionsHeading}
+                  categoryInfo={noteCategoryInfo}
+                  onPick={handlePickNoteSuggestion}
+                  required
+                  describedBy={titleError ? 'expense-what-for-error' : undefined}
+                  invalid={Boolean(titleError)}
+                  maxLength={80}
+                  className="fsl-input truncate"
+                />
+              </div>
+
+              <button
+                type="button"
+                data-testid="group-category-row"
+                onClick={() => setCategorySheetOpen(true)}
+                className="w-full min-h-11 px-4 flex items-center gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >
+                <span className="text-sm font-medium text-muted-foreground flex-1">
+                  {t('personalEntry.categoryLine')}
+                </span>
+                {categoryFromNote && (
+                  <span
+                    data-testid="group-category-from-note"
+                    className="text-xs rounded-full px-2 py-0.5 bg-muted text-muted-foreground shrink-0"
+                  >
+                    {t('entry.categoryFromNote')}
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Icon
+                    name={categoryIconName(categoryIcon, 'expense')}
+                    size={18}
+                    className="text-muted-foreground shrink-0"
+                  />
+                  <span className="text-base font-medium text-foreground truncate">
+                    {categoryLabel}
+                  </span>
+                  <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                </span>
+              </button>
+
+              <EntryDateRow
+                date={spentOn}
+                time={null}
+                onChange={(next) => setSpentOn(next.date)}
+                showTime={false}
+              />
+            </div>
+            {titleError && (
+              <p id="expense-what-for-error" role="alert" className="fsl-field-error text-sm text-danger m-0 px-1">
+                {titleError}
+              </p>
+            )}
+          </div>
+
+          <section
+            data-testid="group-cho-ai"
+            aria-label={t('entry.choAi')}
+            className="flex flex-col gap-2"
+          >
+            <div
+              data-testid="shared-details-card"
+              className="rounded-xl bg-card divide-y divide-border overflow-hidden"
+            >
+              {canSwitchGroup ? (
+                <button
+                  type="button"
+                  data-testid="group-cho-ai-group"
+                  aria-haspopup="dialog"
+                  aria-expanded={choAiOpen}
+                  onClick={() => setChoAiOpen(true)}
+                  className="w-full min-h-11 px-4 flex items-center justify-between gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <span className="text-sm font-medium text-muted-foreground shrink-0">
+                    {t('entry.groupRow')}
+                  </span>
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-base font-semibold text-foreground truncate">
+                      {view.trip.name}
+                    </span>
+                    <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                  </span>
+                </button>
+              ) : (
+                <div
+                  data-testid="group-cho-ai-group"
+                  className="min-h-11 px-4 flex items-center justify-between gap-3"
+                >
+                  <span className="text-sm font-medium text-muted-foreground shrink-0">
+                    {t('entry.groupRow')}
+                  </span>
+                  <span className="text-base font-semibold text-foreground truncate">
+                    {view.trip.name}
+                  </span>
+                </div>
+              )}
+              <div className="min-h-11 px-4 flex items-center justify-between gap-3">
                 <Label htmlFor="expense-paid-by" className="fsl-field-label text-sm font-medium text-muted-foreground shrink-0">
                   {t('expenseForm.paidBy')}
                 </Label>
-                <NativeSelect
-                  id="expense-paid-by"
-                  data-testid="shared-payer-row"
-                  className="fsl-select w-auto min-w-0 [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:font-medium [&>select]:pl-0"
-                  value={payer}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    // The sport cost card turns into the plain Amount field: a total typed there carries over.
-                    if (next === FUND_PAYER && sportSelected && sportTotal > 0) {
-                      setAmountText(fromEntryValue('amounts', sportTotal));
-                    }
-                    setPayerId(next);
-                  }}
-                >
-                  {payer === '' && (
-                    <NativeSelectOption value="" disabled>
-                      {t('expenseForm.choosePayer')}
-                    </NativeSelectOption>
-                  )}
-                  {offerFund && (
-                    <NativeSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</NativeSelectOption>
-                  )}
-                  {formPeople.map((person) => (
-                    <NativeSelectOption key={person.id} value={person.id}>
-                      {person.id === me ? t('expenseForm.me', { name: person.name }) : person.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                <div className="relative flex items-center min-w-0">
+                  <NativeSelect
+                    id="expense-paid-by"
+                    data-testid="shared-payer-row"
+                    className="fsl-select w-auto min-w-0 [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:font-semibold [&>select]:pl-0 [&>select]:pr-6 [&>[data-slot=native-select-icon]]:hidden"
+                    value={payer}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      // The sport cost card turns into the plain Amount field: a total typed there carries over.
+                      if (next === FUND_PAYER && sportSelected && sportTotal > 0) {
+                        setAmountText(fromEntryValue('amounts', sportTotal));
+                      }
+                      setPayerId(next);
+                    }}
+                  >
+                    {payer === '' && (
+                      <NativeSelectOption value="" disabled>
+                        {t('expenseForm.choosePayer')}
+                      </NativeSelectOption>
+                    )}
+                    {offerFund && (
+                      <NativeSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</NativeSelectOption>
+                    )}
+                    {formPeople.map((person) => (
+                      <NativeSelectOption key={person.id} value={person.id}>
+                        {person.id === me ? t('expenseForm.me', { name: person.name }) : person.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <Icon name="chevronRight" size={18} className="pointer-events-none absolute right-0 text-muted-foreground shrink-0" />
+                </div>
               </div>
-            }
-            date={spentOn}
-            onDateChange={setSpentOn}
-          />
-          {hasAttemptedSubmit && !isPayerValid && (
-            <div id="expense-payer-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
-              {t('expenseForm.choosePayer')}
             </div>
-          )}
+            {hasAttemptedSubmit && !isPayerValid && (
+              <div id="expense-payer-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
+                {t('expenseForm.choosePayer')}
+              </div>
+            )}
 
-          <div ref={splitSectionRef} className={cn('fsl-expense-form__split-section flex flex-col gap-2')}>
-            <h2 className={cn('fsl-section-heading text-sm font-semibold text-muted-foreground m-0')}>{t('expenseForm.split')}</h2>
+            <div ref={splitSectionRef} className={cn('fsl-expense-form__split-section flex flex-col gap-2')}>
+              <h2 className={cn('fsl-section-heading text-sm font-semibold text-muted-foreground m-0')}>{t('splitSheet.title')}</h2>
             {fromFund ? (
               <FundPaidPanel available={available} after={parsedAmount === null ? null : fundCheck.after} over={fundCheck.over} />
             ) : (
@@ -2832,10 +3280,16 @@ function ExpenseFormContent({
             </>
           )}
           </div>
+          </section>
 
           {sportCards}
 
-          <NoteField value={note} onChange={setNote} />
+          <NoteField
+            value={note}
+            onChange={setNote}
+            label={t('sharedExpense.notePlaceholder')}
+            placeholder={t('personalEntry.notePlaceholder')}
+          />
 
           {view.me.kind === 'guest' && (
             <p className={cn('fsl-expense-form__guest-note m-0 text-center text-xs text-muted-foreground leading-normal')}>
@@ -2867,8 +3321,47 @@ function ExpenseFormContent({
           open={categorySheetOpen}
           onClose={() => setCategorySheetOpen(false)}
           value={category}
-          onChange={setCategory}
+          onChange={(next) => {
+            setCategory(next);
+            setCategoryFromNote(false);
+          }}
         />
+
+        {showWalletChip && (
+          <WalletPickerSheet
+            open={walletSheetOpen}
+            onClose={() => setWalletSheetOpen(false)}
+            wallets={activeWallets}
+            selectedId={effectiveWalletChoice === 'none' ? null : effectiveWalletChoice}
+            onPick={(walletId) => {
+              setWalletChoice(walletId);
+              setWalletSheetOpen(false);
+            }}
+            noneOption={{
+              label: t('entry.notInWallet'),
+              hint: t('entry.notInWalletHint'),
+              selected: effectiveWalletChoice === 'none',
+              onPick: () => {
+                setWalletChoice('none');
+                setWalletSheetOpen(false);
+              },
+              testId: 'group-wallet-none',
+            }}
+          />
+        )}
+
+        {canSwitchGroup && (
+          <ChoAiPicker
+            open={choAiOpen}
+            onOpenChange={setChoAiOpen}
+            value={{ kind: 'group', tripId }}
+            onPick={handlePickChoAi}
+            allowMe={bookOn}
+            showTurnOnBook={!bookOn}
+            groups={choAiGroups}
+            people={[]}
+          />
+        )}
 
         <SmallAmountModal
           minor={smallAmountConfirm}
@@ -2897,8 +3390,63 @@ function ExpenseFormContent({
 
       </Screen>
 
+      {canUseKeypad && (
+        <div className={effectiveKeypadOpen ? 'sticky bottom-0 z-10 flex flex-col' : undefined}>
+          {effectiveKeypadOpen &&
+            activeKeypadMinor !== null &&
+            activeKeypadMinor > 0 &&
+            recentCategoryChips.length > 0 && (
+              <div
+                data-keypad-keep-open="true"
+                className="bg-background border-t border-border px-4 py-2"
+              >
+                <RecentCategoryStrip
+                  categories={recentCategoryChips}
+                  selectedId={category?.kind === 'fixed' ? category.key : null}
+                  onPick={(key) => {
+                    setCategory({ kind: 'fixed', key });
+                    setCategoryFromNote(false);
+                    setKeypadOpen(false);
+                  }}
+                  onAll={() => {
+                    handleKeypadEscape();
+                    setCategorySheetOpen(true);
+                  }}
+                  testIdPrefix="group"
+                  className="mx-auto w-full max-w-[480px]"
+                />
+              </div>
+            )}
+          <DockedAmountKeypad
+            open={keypadOpen}
+            onClose={handleKeypadClose}
+            onEscape={handleKeypadEscape}
+            onHide={handleKeypadEscape}
+            focusToken={keypadFocusToken}
+            amountAreaRef={amountAreaRef}
+            value={amountText}
+            currency={amountCurrency}
+            onChange={changeAmountText}
+            onDone={handleKeypadDone}
+            doneVariant="hide"
+            doneLabel={t('personalEntry.hideKeypad')}
+            deleteLabel={t('personalEntry.deleteDigit')}
+            disabled={isSubmitting}
+          />
+        </div>
+      )}
     </>
   );
+}
+
+/**
+ * A note suggestion's category as a fixed group category key. Suggestions from the Book carry
+ * per-user ids (`<userId>:<key>`); the group form uses the bare fixed key.
+ */
+function toFixedCategoryKey(id: string | null): string | null {
+  if (!id) return null;
+  const key = id.slice(id.lastIndexOf(':') + 1);
+  return fixedCategory(key) ? key : null;
 }
 
 export function ExpenseForm() {

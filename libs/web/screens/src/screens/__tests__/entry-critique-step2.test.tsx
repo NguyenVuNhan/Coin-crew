@@ -12,6 +12,7 @@ import { EntryPage } from '../EntryPage';
 import { ExpenseForm } from '../ExpenseForm';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { finishAmount, openDetails, pickPeople } from '../../test/entry';
+import { mockMedia } from '../../test/media';
 
 beforeEach(() => {
   localStorage.clear();
@@ -131,7 +132,9 @@ const loanLink = (expenseId: string) => ({
 });
 
 describe('EntryPage critique step 2 — standalone group form', () => {
-  it('guard: standalone /t/:tripId/expenses/new still renders old amount input and symbols', async () => {
+  it('guard: standalone /t/:tripId/expenses/new on a PC still renders the typed amount input and named split modes', async () => {
+    // B9: phones get the keypad on the group form (group-b9-keypad); a mouse keeps the typed field.
+    mockMedia({ mouse: true });
     setLang('en');
     mockApi({
       'GET /api/trips/t-led': directTripView(),
@@ -148,8 +151,9 @@ describe('EntryPage critique step 2 — standalone group form', () => {
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
 
     const picker = screen.getByRole('radiogroup', { name: 'Split' });
+    // Owner: symbols on one line, each still named for screen readers.
     expect(within(picker).getByText('=')).toBeInTheDocument();
     expect(within(picker).getByText('1.23')).toBeInTheDocument();
-    expect(within(picker).getByText('%')).toBeInTheDocument();
+    expect(within(picker).getByRole('radio', { name: 'Exact amounts' })).toBeInTheDocument();
   });
 });

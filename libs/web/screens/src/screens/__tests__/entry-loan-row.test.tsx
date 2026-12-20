@@ -86,6 +86,7 @@ const sampleLoan: ContractLoanBase = {
   name: 'Techcombank – HĐ chính',
   lender: 'Techcombank',
   principal: 3_000_000_000,
+  totalDisbursed: 3_000_000_000,
   startDate: '2025-01-15',
   endDate: '2040-01-15',
   interest: { kind: 'monthly', day: 15 },
@@ -126,6 +127,7 @@ const sampleLoan: ContractLoanBase = {
 const sampleLoanView: ContractLoanView = {
   ...sampleLoan,
   upcoming: [],
+  disbursements: [],
   schedule: [],
   payments: [],
   endLump: null,
@@ -239,7 +241,7 @@ afterEach(() => {
 });
 
 describe('EntryPage — bank loan row (Task 9)', () => {
-  it('?loan=&part=principal preselects the loan and Trả gốc', async () => {
+  it('?loan=&part=principal preselects the loan and Trả trước gốc', async () => {
     setupApi();
     renderEntry('/entries/new?loan=loan-main&part=principal');
 
@@ -247,10 +249,12 @@ describe('EntryPage — bank loan row (Task 9)', () => {
     expect(row).toHaveTextContent('Khoản vay ngân hàng');
     expect(row).toHaveTextContent('Techcombank – HĐ chính');
 
-    const partGroup = screen.getByTestId('entry-loan-part');
-    expect(partGroup).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Trả gốc' })).toHaveAttribute('aria-checked', 'true');
+    const kindGroup = screen.getByTestId('entry-loan-kind');
+    expect(kindGroup).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Trả trước gốc' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Trả góp kỳ này' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('radio', { name: 'Trả lãi' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('entry-loan-remaining')).toBeInTheDocument();
   });
 
   it('choosing Trả lãi shows the estimate as text and leaves the amount empty', async () => {
@@ -354,13 +358,13 @@ describe('EntryPage — bank loan row (Task 9)', () => {
     });
   });
 
-  it('part radiogroup exposes aria-label "Phần trả" and arrow keys move selection', async () => {
+  it('Loại radiogroup is labelled "Loại" and arrow keys move selection', async () => {
     const user = userEvent.setup();
     setupApi();
     renderEntry('/entries/new?loan=loan-main&part=principal');
 
-    const group = await screen.findByRole('radiogroup', { name: 'Phần trả' });
-    const principalRadio = screen.getByRole('radio', { name: 'Trả gốc' });
+    const group = await screen.findByRole('radiogroup', { name: 'Loại' });
+    const principalRadio = screen.getByRole('radio', { name: 'Trả trước gốc' });
     const interestRadio = screen.getByRole('radio', { name: 'Trả lãi' });
     expect(group).toContainElement(principalRadio);
     expect(principalRadio).toHaveAttribute('tabindex', '0');
