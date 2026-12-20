@@ -12,6 +12,7 @@ import {
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
+  personalLoanPrincipalAnchors,
   personalSavingGoals,
   personalTransactions,
   personalWalletSettings,
@@ -54,6 +55,11 @@ import {
   type LoanWithState,
 } from '@cc/core';
 import { loanObligationRoutes } from './loanObligations';
+import {
+  assertLoanPrincipalHistory, baselineAnchor, findLoanHistoryAnchor, findLoanSettings, insertLoanAnchor, insertLoanCorrection,
+  loadLoanHistory, loanAmount, loanHistoryView, loanOperationInput, makeLoanCorrection,
+  prepareBaselineConfirmation, requireLoanHistory, runLoanOperation,
+} from './loanHistory';
 import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
 
@@ -1104,8 +1110,19 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     }
 
     const { view } = buildLoanView(bundle, today);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const history = loanHistoryView(requireLoanHistory(await loadLoanHistory(db, user.id, loanId)), today);
+      view.state.principalLeft = history.principal;
+    }
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
+  });
+
+  app.get('/me/personal/loans/:id/history', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const history = requireLoanHistory(await loadLoanHistory(getDb(c.env), user.id, c.req.param('id')));
+    const asOf = c.req.query('asOf');
+    return c.json(loanHistoryView(history, asOf === undefined ? vnDate(new Date()) : requireDate(asOf)));
   });
 
   // §13 cost: 7-12 queries (5 bundle + optional wallet check + 1 batch update + planner/extra check); reads small; writes 1 + replaced rates/fees.
@@ -1386,13 +1403,38 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
     const date = requireDate(rawBody.date);
+    const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const command = loanOperationInput(rawBody);
+      const principal = loanAmount(rawBody.principalLeft);
+      const result = await runLoanOperation(db, user.id, loanId, command, ['figure', date, principal], async (state, now) => {
+        if (state.loan.archivedAt) throw new ApiError('VALIDATION', 422, 'Loan is archived');
+        const baseline = date < baselineAnchor(state).date ? prepareBaselineConfirmation(state, date, command, now) : undefined;
+        const figure = makeLoanCorrection(state, date, principal, now);
+        const next = {
+          ...state, anchors: [...state.anchors, figure, ...(baseline ? [baseline] : [])],
+          settings: { ...state.settings, revision: command.revision + 1 },
+        };
+        assertLoanPrincipalHistory(next);
+        return {
+          result: {
+            figure: { id: figure.id, date, principalLeft: principal, interestDue: null },
+            history: loanHistoryView(next, vnDate(new Date(now))),
+          },
+          items: () => [
+            ...insertLoanCorrection(db, state, figure),
+            ...(baseline ? insertLoanCorrection(db, state, baseline) : []),
+          ],
+        };
+      });
+      return c.json(result, 201);
+    }
     const principalLeft = parseNonNegInt(rawBody.principalLeft, 'principalLeft');
     let interestDue: number | null = null;
     if (rawBody.interestDue !== undefined && rawBody.interestDue !== null) {
       interestDue = parseNonNegInt(rawBody.interestDue, 'interestDue');
     }
 
-    const db = getDb(c.env);
     const today = vnDate(new Date());
 
     const { result: savedFigure, loan, change } = await withChange(
@@ -1449,6 +1491,38 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const figureId = c.req.param('figureId');
     const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const body = await parseJson(c);
+      if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
+      const command = loanOperationInput(body);
+      const result = await runLoanOperation(db, user.id, loanId, command, ['reverse-figure', figureId], async (state, now) => {
+        const figure = findLoanHistoryAnchor(state, figureId);
+        if (!figure || figure.kind !== 'correction' || figure.reversedAt) {
+          throw new ApiError('NOT_FOUND', 404, 'Balance correction not found');
+        }
+        const baseline = figure.date < baselineAnchor(state).date
+          ? prepareBaselineConfirmation(state, figure.date, command, now) : undefined;
+        const saved = { ...figure, reversedAt: now };
+        const next = {
+          ...state, anchors: [...state.anchors.filter((anchor) => anchor.id !== figureId), saved, ...(baseline ? [baseline] : [])],
+          settings: { ...state.settings, revision: command.revision + 1 },
+        };
+        assertLoanPrincipalHistory(next);
+        return {
+          result: { ok: true, history: loanHistoryView(next, vnDate(new Date(now))) },
+          items: () => [
+            state.anchors.some((anchor) => anchor.id === figureId)
+              ? db.update(personalLoanPrincipalAnchors).set({ reversedAt: now }).where(and(
+                eq(personalLoanPrincipalAnchors.userId, user.id), eq(personalLoanPrincipalAnchors.loanId, loanId),
+                eq(personalLoanPrincipalAnchors.id, figureId),
+              ))
+              : insertLoanAnchor(db, saved),
+            ...(baseline ? insertLoanCorrection(db, state, baseline) : []),
+          ],
+        };
+      });
+      return c.json(result, 200);
+    }
     const today = vnDate(new Date());
 
     const { loan, change } = await withChange(
