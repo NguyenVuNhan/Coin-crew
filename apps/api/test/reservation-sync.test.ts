@@ -96,7 +96,7 @@ it('purges the due owner’s restricted ledger dependencies and preserves the ot
   await book('purge-ledger');
   await book('keep-ledger');
   const keep = await ledgerCounts('keep-ledger');
-  expect(Object.values(keep).every((count) => count !== null && count > 0)).toBe(true);
+  expect(Object.values(keep).every((count) => typeof count === 'number' && count > 0)).toBe(true);
   await env.DB.prepare('UPDATE users SET delete_after = ? WHERE id = ?').bind(date, 'purge-ledger').run();
 
   await purgeDeletedUsers(env as unknown as Parameters<typeof purgeDeletedUsers>[0], new Date(date));
