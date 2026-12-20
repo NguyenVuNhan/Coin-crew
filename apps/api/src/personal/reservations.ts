@@ -474,12 +474,15 @@ type BatchDb = Db & { [entryReservationBatch]?: EntryReservationBatch };
  */
 export class EntryReservationBatch {
   readonly entriesDb: Db;
+  private snapshot?: Ledger;
   private projected?: Ledger;
   private plan?: ReservationWritePlan;
+  private readonly changedWalletIds = new Set<string>();
+  private readonly detachTransactionIds = new Set<string>();
 
   constructor(
     private readonly db: Db, private readonly userId: string, private readonly now: string,
-    private readonly walletIds: string[],
+    private readonly walletIds?: string[],
   ) {
     this.entriesDb = Object.create(db, { [entryReservationBatch]: { value: this } }) as Db;
   }
@@ -487,6 +490,7 @@ export class EntryReservationBatch {
   async prepare(input: EntryReservationWrite, deltas: ReadonlyMap<string, number>): Promise<void> {
     if (!this.projected || !this.plan) {
       const snapshot = await loadReservationLedger(this.db, this.userId, this.walletIds);
+      this.snapshot = snapshot;
       this.projected = {
         ...snapshot,
         wallets: new Map([...snapshot.wallets].map(([id, wallet]) => [id, { ...wallet }])),
@@ -494,18 +498,26 @@ export class EntryReservationBatch {
       this.plan = new ReservationWritePlan(snapshot, this.userId, this.now);
     }
     await planEntryReservations(this.db, this.userId, this.projected, this.plan, input, deltas);
+    if (input.deleteTransactions) {
+      for (const id of input.reverseTransactionIds ?? []) {
+        if (this.projected.movements.some((row) => row.transactionId === id)) this.detachTransactionIds.add(id);
+      }
+    }
     for (const [id, delta] of deltas) {
       const wallet = this.projected.wallets.get(id);
       if (!wallet) throw conflict();
+      this.changedWalletIds.add(id);
       wallet.liquid += delta;
     }
   }
 
   statements() {
-    if (!this.plan) return { before: [], after: [], reads: 0 };
+    if (!this.plan || !this.snapshot) return { before: [], after: [], reads: 0 };
+    const detach = [...this.detachTransactionIds];
+    const wallets = new Map([...this.snapshot.wallets].filter(([id]) => this.changedWalletIds.has(id)));
     return {
-      before: [this.plan.guard(this.db, true)],
-      after: this.plan.nextMovements.length ? this.plan.items(this.db) : [],
+      before: [requireSnapshot(this.db, this.userId, { ...this.snapshot, wallets }, true)],
+      after: this.plan.nextMovements.length || detach.length ? this.plan.items(this.db, detach) : [],
       reads: 4, // loadReservationLedger reads the version, holdings, movements and wallets.
     };
   }

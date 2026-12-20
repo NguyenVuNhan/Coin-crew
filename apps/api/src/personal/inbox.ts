@@ -95,7 +95,7 @@ import {
 import { loadGroupRows } from './groupShares';
 import { chunk } from './importWrite';
 import { plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
-import { commitReservationAwareWrite, prepareEntryReservationWrite } from './reservations';
+import { commitReservationAwareWrite, loadEntryReservationFunding, prepareEntryReservationWrite } from './reservations';
 import { parseJson } from './validate';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -3357,6 +3357,8 @@ export function inboxRoutes(): Hono<AppBindings> {
           walletId: personalTransactions.walletId,
           type: personalTransactions.type,
           amount: personalTransactions.amount,
+          date: personalTransactions.date,
+          version: sql<number>`coalesce(${personalVersionExpr(user.id)}, 0)`,
           time: personalTransactions.time,
           note: personalTransactions.note,
         })
@@ -3462,6 +3464,23 @@ export function inboxRoutes(): Hono<AppBindings> {
         );
 
         if (moveWallet && oldWallet && targetWallet) {
+          const netDelta = signedPersonalAmount(tx.type as PersonalEntryType, tx.amount);
+          const funding = await loadEntryReservationFunding(db, user.id, tx.id);
+          if (funding.reservationReleases || funding.reservationPayments || funding.reservationTransfers) {
+            throw new ApiError('CONFLICT', 409, 'Reallocate reservation funding before moving this transaction.');
+          }
+          const cash = await prepareEntryReservationWrite(db, user.id, now, {
+            expectedVersion: tx.version,
+            deltas: [
+              { walletId: oldWallet.id, netDelta: -netDelta },
+              { walletId: targetWallet.id, netDelta },
+            ],
+            reverseTransactionIds: [tx.id],
+            debit: netDelta < 0 ? {
+              walletId: targetWallet.id, amount: tx.amount, transactionId: tx.id, date: tx.date,
+            } : undefined,
+          });
+          stmts.unshift(...cash.before);
           stmts.push(
             ...walletBalanceDeltaStmts(
               db,
@@ -3494,6 +3513,7 @@ export function inboxRoutes(): Hono<AppBindings> {
               ],
               now,
             ),
+            ...cash.after,
           );
         }
       }
@@ -3529,7 +3549,7 @@ export function inboxRoutes(): Hono<AppBindings> {
           .where(eq(personalCaptureFlags.itemId, item.id)) as unknown as BatchItem<'sqlite'>,
       );
 
-      await commitPersonalWrite(db, user.id, () => stmts);
+      await commitReservationAwareWrite(db, user.id, () => stmts);
       return c.json({ ok: true }, 200);
     }
 

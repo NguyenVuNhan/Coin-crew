@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, like, ne, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, like, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
@@ -302,7 +302,7 @@ export async function applyRule(
     return 'over_budget';
   }
 
-  const plan = planRuleRun({
+  const planInput = {
     rule: {
       schedule,
       askMe,
@@ -314,7 +314,8 @@ export async function applyRule(
     waitingOccurrences,
     openCheckIn,
     maxOccurrences,
-  });
+  };
+  let plan = planRuleRun(planInput);
 
   if (
     plan.record.length === 0 &&
@@ -333,18 +334,41 @@ export async function applyRule(
 
   // Prepare occurrence writes (read-only; no writes until commitPersonalWrite)
   const reservations = new EntryReservationBatch(db, userId, now, walletIds);
-  const entryBuilders: Array<(v: SQL) => BatchItem<'sqlite'>[]> = [];
+  const version = personalVersionExpr(userId);
+  const entryStmts: BatchItem<'sqlite'>[] = [];
   const recordedIncomeEntries: EntryView[] = [];
+  const readsForEntry = readsPerRecord(draft);
+  let entryReads = 0;
+  let recorded = 0;
+  let cash = reservations.statements();
   for (const date of plan.record) {
+    const acceptedCost = readsSoFar + entryReads + cash.reads + cash.before.length +
+      cash.after.length + entryStmts.length + fixedWrites;
+    if (cash.reads && acceptedCost + readsForEntry > statementBudget) break;
+
     const prepared = await prepareEntryWrite(reservations.entriesDb, userId, draftToEntryInput(draft, date), {
       source: 'recurring',
       externalRef: `${ruleId}:${date}`,
       now,
     });
-    entryBuilders.push(prepared.items);
+    entryReads += readsForEntry;
+    const items = prepared.items(version);
+    const candidateCash = reservations.statements();
+    const candidateCost = readsSoFar + entryReads + candidateCash.reads + candidateCash.before.length +
+      candidateCash.after.length + entryStmts.length + items.length + fixedWrites;
+    if (candidateCash.reads && candidateCost > statementBudget) break;
+
+    // Save the accepted prefix's SQL before planning the next occurrence.
+    cash = candidateCash;
+    entryStmts.push(...items);
+    recorded += 1;
     if (draft.type === 'income') {
       recordedIncomeEntries.push(...prepared.entries);
     }
+  }
+  if (recorded < plan.record.length) {
+    if (recorded === 0) return 'over_budget';
+    plan = { ...planRuleRun({ ...planInput, maxOccurrences: recorded }), pause: null };
   }
 
   const extraStmts: BatchItem<'sqlite'>[] = [];
@@ -451,10 +475,8 @@ export async function applyRule(
       ) as unknown as BatchItem<'sqlite'>,
   );
 
-  const cash = reservations.statements();
-  const version = personalVersionExpr(userId);
-  const stmts = [...cash.before, ...entryBuilders.flatMap((build) => build(version)), ...cash.after, ...extraStmts];
-  const used = readsSoFar + cash.reads + plan.record.length * readsPerRecord(draft) + 1 + stmts.length;
+  const stmts = [...cash.before, ...entryStmts, ...cash.after, ...extraStmts];
+  const used = readsSoFar + cash.reads + entryReads + 1 + stmts.length;
   if (used > statementBudget) return 'over_budget';
   await commitReservationAwareWrite(db, userId, () => stmts);
 
