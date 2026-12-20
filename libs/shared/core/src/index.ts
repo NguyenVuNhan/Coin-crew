@@ -51,6 +51,7 @@ export * from './loanRecordTypes';
 export * from './reservationTypes';
 export * from './writeReceiptTypes';
 export * from './loanReadiness';
+export * from './loanOverview';
 export * from './loanHistory';
 export * from './loanExpense';
 export * from './loanObligations';
