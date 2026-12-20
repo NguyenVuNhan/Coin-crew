@@ -348,7 +348,7 @@ expect(unrelatedPlanAfter).toEqual(unrelatedPlanBefore)
 | Carry forward real balances and historical payments without guessing future obligations | T10, T13, T16 |
 | Reminders, removal of fund assumptions, obsolete routes and allocation suggestions | T15–16 |
 
-For T6, resolve a tie by crediting available holdings and modeled contributions first, then meeting due payments, then checking readiness. Add a second test with exactly 100M available and two 70M bills on the same date. Assert 30M covers the second and 40M remains due. For T10, key migration by owner, loan and version. Include an interrupted retry between owners. For T15, keep the group reminder job independent and use the existing recurring screen as the fallback destination.
+For T6, resolve a tie by crediting available holdings and modeled contributions first, then meeting due payments, then checking readiness. Add a second test with exactly 100M available and two annual 70M bills a year apart with no intervening inflows. Assert 30M covers the second and 40M remains due. For T10, key migration by owner, loan and version. Include an interrupted retry between owners. For T15, keep the group reminder job independent and use the existing recurring screen as the fallback destination.
 
 ## Release boundary
 
