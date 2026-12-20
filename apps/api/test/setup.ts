@@ -9,10 +9,25 @@ beforeEach(async () => {
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'",
   ).all<{ name: string }>();
   // Delete referencing tables first to respect SQLite foreign key constraints
-  const deleteFirst = new Set(['notification_logs', 'user_notification_settings', 'push_reminders', 'push_subscriptions']);
-  const ordered = [
-    ...tables.results.filter((t) => deleteFirst.has(t.name)),
-    ...tables.results.filter((t) => !deleteFirst.has(t.name)),
+  const deleteFirst = [
+    'personal_write_receipts',
+    'personal_loan_payment_allocations',
+    'personal_loan_obligations',
+    'personal_loan_principal_anchors',
+    'personal_loan_settings',
+    'personal_reservation_movements',
+    'personal_reservation_holdings',
+    'personal_reservations',
+    'notification_logs',
+    'user_notification_settings',
+    'push_reminders',
+    'push_subscriptions',
   ];
-  await env.DB.batch(ordered.map(({ name }) => env.DB.prepare(`DELETE FROM "${name}"`)));
+  const tableNames = new Set(tables.results.map(({ name }) => name));
+  const dependents = new Set(deleteFirst);
+  const ordered = [
+    ...deleteFirst.filter((name) => tableNames.has(name)),
+    ...tables.results.map(({ name }) => name).filter((name) => !dependents.has(name)),
+  ];
+  await env.DB.batch(ordered.map((name) => env.DB.prepare(`DELETE FROM "${name}"`)));
 });
