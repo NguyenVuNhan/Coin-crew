@@ -115,7 +115,7 @@ Then check:
 
 ### 4.4 Draw more on an existing loan (second disbursement)
 1. Open **Kế hoạch → VPBank – Vay mua xe**. **Các lần nhận tiền vay** lists **Lần đầu** (300.000.000₫, with its date) and **Lần 2** (+50.000.000₫, the seeded one), with **Tổng đã vay: 350.000.000₫**. Tapping **Lần 2** opens its Đi vay income.
-2. Tap **+ Nhận thêm tiền vay** in that section's header. The sheet's title is short, with the loan's name under it; the wallet starts at your everyday wallet (not the savings fund). Type **20tr**: a line shows **Còn nợ gốc: … → …** and the button reads **Ghi 20.000.000₫ vào …**. A date before the loan's start is refused. Save. Expect:
+2. Tap **+ Nhận thêm tiền vay** in that section's header. The sheet's title is short, with the loan's name under it; the wallet starts at your everyday wallet (not the savings fund). Type **20000000** (on a phone the keyboard is digits only; a hardware keyboard also takes **20tr**): a line shows **Còn nợ gốc: … → …** and the button reads **Ghi 20.000.000₫ vào …**. A date before the loan's start is refused. Save. Expect:
    - the snackbar **Đã ghi 20.000.000₫, còn nợ gốc …** with **Hoàn tác** (Undo removes the disbursement and its income);
    - a new **Lần 3** row, a higher total, and a higher "còn nợ";
    - a **Đi vay** income of 20.000.000₫ in that wallet, shown in Giao dịch straight away.
@@ -128,6 +128,16 @@ Each opens the one page with that wallet set:
 - **Quỹ nhà → Gửi tiết kiệm có kỳ hạn**: deposit mode.
 - The investment wallet's **+**: buy/sell.
 - **Loan page → Ghi khoản trả**: the loan payment with that loan.
+
+## Stage 5: the phone keyboard (test on a real phone, Firefox and Chrome)
+Reload the page twice after a new build: the app's service worker can serve the previous one once.
+1. **Note on the add page.** Enter an amount, close the number pad, tap **Ghi chú**. The note row moves up under the Chi / Thu / Chuyển header, the **Lưu** bar hides while the keyboard is up, and the rows under the note stay in view. Type **Ca**: the "Khớp với…" list shows its rows above the keyboard.
+2. **From the number pad.** With the number pad open, tap **Ghi chú**: same as 1 (the field is never behind the keyboard or the save bar).
+3. **Done and picking.** The keyboard's ↵ reads **Done** and closes it; the **Lưu** bar comes back. Picking a suggestion also closes it (and fills the category unless you picked one yourself).
+4. **Tags.** Thẻ → type a tag → ↵ adds it and the field stays ready; tapping a tag's ✕ keeps the keyboard up.
+5. **Popups.** Cho ai → **Người khác…** → tap **Thêm người…**: the sheet fills the space above the keyboard, the people list shows under the field, and after typing a new name **+ Thêm "…" là người mới** and **Xong** are on screen (Xong scrolls with the list while you type, and is pinned again once the keyboard closes). ↵ picks the first row: a match, someone from a group, else the new name.
+6. **Loan popup.** A loan → **+ Nhận thêm tiền vay** → the amount box keeps its **Số tiền** label in view, with Ngày, Ví and Ghi chú under it; scroll down to the preview line and **Ghi … vào …**.
+7. Back (or the keyboard's ⌄) closes the keyboard without leaving the page.
 
 ## The 12 add-entry journeys (feature map)
 Each runs in `e2e/entry-with-person.spec.ts` (vi phone and en PC). By hand, check each on a phone:
