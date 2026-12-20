@@ -38,6 +38,17 @@ Link an existing expense without posting a second debit. Debit the paying wallet
 
 Only paid principal reduces debt. Reaching zero principal with interest still due does not close the loan. Confirm settlement explicitly, resolve any obsolete future schedule and ask where remaining reservations go. Never automatically pay or release surplus funds.
 
+## Secondary loan actions
+
+Keep all four operations available for new and migrated loans under More on the loan detail. Record each in the dated loan history. None counts as a savings contribution.
+
+- **Additional disbursement.** Increase outstanding principal and credit the receiving wallet once. Keep borrowed funds out of earned income. Prompt the owner to review the bank schedule.
+- **Balance correction.** Show the calculated balance and let the owner confirm the bank’s outstanding principal as of a date. Apply that figure after that day’s movements and replay later changes. Retain the old figure for audit. No wallet transaction or installment credit is created.
+- **Bank fee.** Link or record a fee expense using the existing reporting defaults. A fee paid from a wallet debits it once. It does not reduce principal or satisfy an interest obligation.
+- **Paid by someone else.** Record the actual principal, interest or fee paid by the third party. Apply the same schedule and principal rules as an owner payment. Identify the payer source in history without posting a personal expense or consuming the owner’s reserves.
+
+Recalculate affected balances, readiness and reminders after a change or reversal. Preserve manually entered future dues until the owner edits them.
+
 ### Corrections and transfers
 
 Keep a record of any reservation release caused by a debit. Linking that expense later leaves its original funding unchanged. Show which purpose funded it. Require a separate explicit reallocation to change that. Unlinking alone keeps the debit and its funding intact. Deleting the expense restores the original funding. Never release or restore twice.
@@ -69,4 +80,5 @@ Use an idempotent migration, reconcile balances and linked payment counts before
 2. For a 120M June 20 bill with 100M available by then, show 20M needed. Starting December 20, six months fits. A 12-month deposit still advances the personal target but misses June. Another obligation cannot reuse June’s 100M.
 3. A 3M salary interest expense leaves principal unchanged. A 120M annual payment split 110M principal and 10M interest reduces debt by 110M with one debit. Deleting it restores the prior state. Linking a historical expense never debits again.
 4. Verify fresh and migrated accounts, simultaneous due dates, early closure, partial transfers, warning overrides, duplicate submissions, offline retries, report totals, reminder cancellation, cross-owner isolation and Vietnamese and English mobile layouts.
+5. Starting at 580M principal, draw another 20M into a wallet, correct principal to 598M the next day, pay a 1M fee from that wallet and record a third party paying 8M principal. Expect 590M outstanding, a net wallet increase of 19M and no savings credit. Reverse each action in reverse order and verify the original balances return.
 
