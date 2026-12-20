@@ -1829,6 +1829,7 @@ export interface ContractLoanInput {
 
 export interface ContractLoanBase {
   id: string;
+  reservationId?: string | null;
   name: string;
   lender: string;
   principal: number;

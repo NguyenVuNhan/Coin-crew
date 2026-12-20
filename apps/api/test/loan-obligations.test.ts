@@ -99,9 +99,10 @@ describe('manual loan obligations', () => {
     const headers = { Cookie: `sid=${sid}` };
     const list = await call(loansPath, { headers });
     expect(list.status).toBe(200);
+    expect(await json(list)).toMatchObject({ loans: [{ id: loan.id, reservationId: loan.reservationId }] });
     const detail = await call(`${loansPath}/${loan.id}`, { headers });
     expect(detail.status).toBe(200);
-    expect(await json(detail)).toMatchObject({ loan: { id: loan.id, schedule: [] } });
+    expect(await json(detail)).toMatchObject({ loan: { id: loan.id, reservationId: loan.reservationId, schedule: [] } });
   });
 
   it('rolls back the manual loan and its receipt if writing the schedule fails', async () => {
