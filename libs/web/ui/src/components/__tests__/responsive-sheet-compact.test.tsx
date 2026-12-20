@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe('ResponsiveSheet compact mode, expanded styling, and layout lock', () => {
-  it('enters compact mode at 300px available height (footer inside scroll body) and exits at 476px (footer after body)', async () => {
+  it('keeps the footer inside the scroll body while the keyboard is up, at any height, and pins it again once it closes', async () => {
     createMatchMediaStub(false);
     const vv = stubVisualViewport(800);
 
@@ -120,11 +120,23 @@ describe('ResponsiveSheet compact mode, expanded styling, and layout lock', () =
     expect(compactFooter).not.toBeNull();
     expect(scrollBody).toContainElement(compactFooter as HTMLElement);
 
-    // Increase available height to 476px (still keyboard-open since 800 - 476 = 324 > 150).
+    // Increase available height to 476px (still keyboard-open since 800 - 476 = 324 > 150): still compact, so the
+    // body keeps the whole space above the keyboard.
     setInnerHeight(476);
     vv.setHeight(476);
 
     expect(drawer).toHaveAttribute('data-keyboard-open');
+    expect(drawer).toHaveAttribute('data-compact');
+    expect(scrollBody).toContainElement(drawer.querySelector('.fsl-sheet__footer') as HTMLElement);
+
+    // Keyboard closed: the footer is pinned after the body again.
+    act(() => {
+      input.blur();
+    });
+    setInnerHeight(800);
+    vv.setHeight(800);
+
+    expect(drawer).not.toHaveAttribute('data-keyboard-open');
     expect(drawer).not.toHaveAttribute('data-compact');
 
     const pinnedFooter = drawer.querySelector('.fsl-sheet__footer');

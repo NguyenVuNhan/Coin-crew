@@ -1,11 +1,11 @@
 import type { CSSProperties, JSX, ReactNode, RefObject } from "react"
-import { useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "./button"
 import { Dialog, DialogContent, DialogTitle } from "./dialog"
 import { Drawer, DrawerContent, DrawerTitle } from "./drawer"
 import { useT } from "@cc/web-i18n"
-import { useKeyboard } from "@cc/web-util/useKeyboard"
+import { isTextEntry, useKeyboard } from "@cc/web-util/useKeyboard"
 import { XIcon } from "lucide-react"
 
 export interface ResponsiveSheetProps {
@@ -83,7 +83,32 @@ export function ResponsiveSheet({
   const isWide = lockedIsWideRef.current ?? liveIsWide
   const t = useT()
   const contentRef = useRef<HTMLDivElement | null>(null)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
   const keyboard = useKeyboard(open && !isWide)
+
+  // With the keyboard up, the space above it is short: bring the field being typed into to the top of the body, so
+  // what it brings up (matches, an "add" row, a preview) shows under it instead of below the fold.
+  useEffect(() => {
+    if (!keyboard.open) return
+    const body = bodyRef.current
+    if (!body) return
+    let rafId = 0
+    const reveal = () => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        const field = document.activeElement
+        if (!(field instanceof HTMLElement) || !body.contains(field) || !isTextEntry(field)) return
+        const offset = field.getBoundingClientRect().top - body.getBoundingClientRect().top - 8
+        if (Math.abs(offset) > 1) body.scrollTop += offset
+      })
+    }
+    reveal()
+    body.addEventListener("focusin", reveal)
+    return () => {
+      body.removeEventListener("focusin", reveal)
+      cancelAnimationFrame(rafId)
+    }
+  }, [keyboard.open, keyboard.inset, keyboard.viewportTop])
   // Radix returns focus only to its own Trigger; these sheets open from app buttons, so remember the opener ourselves.
   const openerRef = useRef<HTMLElement | null>(null)
   if (open && openerRef.current === null && typeof document !== "undefined") {
@@ -146,11 +171,9 @@ export function ResponsiveSheet({
     )
   }
 
-  const available =
-    keyboard.open && typeof window !== "undefined"
-      ? window.innerHeight - keyboard.inset - keyboard.viewportTop
-      : Infinity
-  const compact = keyboard.open && available < 360
+  // Keyboard up: the footer scrolls with the body instead of holding a slot, which left the body a sliver on phones
+  // (the old "short screen" test missed it on Firefox Android).
+  const compact = keyboard.open
 
   const expandedStyle: CSSProperties | undefined = keyboard.open
     ? {
@@ -204,6 +227,7 @@ export function ResponsiveSheet({
           )}
         </div>
         <div
+          ref={bodyRef}
           className={cn(
             "min-h-0 flex-1 overflow-y-auto px-4 scroll-pb-4 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]",
             footer && !compact ? "pb-2" : "pb-6",

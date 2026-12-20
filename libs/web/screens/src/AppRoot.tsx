@@ -14,6 +14,7 @@ import { sessionStore } from '@cc/web-platform/session';
 import { startInstallCapture } from '@cc/web-platform/install';
 import { zaloHandshake } from '@cc/web-data-access/zaloSession';
 import { SIGNED_OUT_KEY } from '@cc/web-data-access/signOut';
+import { startKeepFocusedFieldVisible } from '@cc/web-util/keepFocusedFieldVisible';
 
 /** One-time start-up shared by every shell (web, Zalo): the cached theme, language and focus refetch. */
 export async function bootApp(platform: PlatformBridge = browserPlatform): Promise<void> {
@@ -27,6 +28,8 @@ export async function bootApp(platform: PlatformBridge = browserPlatform): Promi
   }
   setLang(detectLang());
   refetchOnWindowFocus();
+  // On phones: keep the field being typed into above the keyboard (Firefox Android leaves it hidden).
+  startKeepFocusedFieldVisible();
 }
 
 /**

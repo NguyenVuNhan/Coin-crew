@@ -104,6 +104,21 @@ function renderHighlightedNote(note: string, query: string): ReactNode {
   );
 }
 
+function isTouchPhone(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+/** On a touch phone, close the keyboard once the note is settled, so the form (and its Save) comes back into view. */
+function closeTouchKeyboard(): void {
+  if (!isTouchPhone()) return;
+  const el = document.activeElement;
+  if (el instanceof HTMLElement) el.blur();
+}
+
 export function NoteCombobox({
   id,
   value,
@@ -136,6 +151,7 @@ export function NoteCombobox({
     onPick(suggestion);
     setOpen(false);
     setActiveIndex(-1);
+    closeTouchKeyboard();
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -172,6 +188,16 @@ export function NoteCombobox({
       return;
     }
 
+    // A phone keyboard's "done" key: the note is finished, close the keyboard (a word still being composed is not).
+    // With a hardware keyboard Enter keeps its usual meaning (it submits the group form).
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && isTouchPhone()) {
+      e.preventDefault();
+      setOpen(false);
+      setActiveIndex(-1);
+      closeTouchKeyboard();
+      return;
+    }
+
     if (e.key === 'Escape' && isOpen) {
       e.preventDefault();
       setOpen(false);
@@ -190,6 +216,7 @@ export function NoteCombobox({
         placeholder={placeholder}
         maxLength={maxLength}
         autoComplete="off"
+        enterKeyHint="done"
         role="combobox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listId : undefined}
