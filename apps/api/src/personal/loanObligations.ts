@@ -26,7 +26,7 @@ import type {
   ManualLoanInput,
   ManualLoanResponse,
   ObligationInput,
-} from '../../../../libs/shared/core/src/loanObligations';
+} from '@cc/core';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type DueRow = typeof personalLoanObligations.$inferSelect;

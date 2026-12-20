@@ -5,7 +5,7 @@ import {
   type LoanObligationsResponse,
   type ManualLoanInput,
   type ManualLoanResponse,
-} from '../../../libs/shared/core/src/loanObligations';
+} from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { postJson, switchOn } from './personal-helpers';
 
