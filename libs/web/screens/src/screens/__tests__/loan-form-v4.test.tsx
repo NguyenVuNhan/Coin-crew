@@ -50,7 +50,7 @@ it('hydrates manual metadata and updates it without resubmitting the migrated ba
   });
   renderLoanForm('/loans/house/edit', '/loans/:id/edit');
   expect(await screen.findByLabelText('Loan name')).toHaveValue('House loan');
-  expect(screen.getByLabelText('Monthly savings target')).toHaveValue('40000000');
+  expect(screen.getByLabelText('Monthly savings target')).toHaveValue('40.000.000');
   expect(screen.getByLabelText('Start date')).toHaveValue('2026-01-01');
   expect(screen.getByText('01/01/2026')).toHaveAttribute('dateTime', '2026-01-01');
   change('Monthly savings target', '0');

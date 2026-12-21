@@ -6,6 +6,7 @@ import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { formatVndGroups } from '../AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 import { parseLoanAmount } from './ManualLoanFields';
 
@@ -121,8 +122,8 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
                 inputMode="numeric"
                 className="tabular-nums"
                 placeholder="0"
-                value={principal}
-                onChange={(event) => { setPrincipal(event.target.value); clearPreview(); }}
+                value={formatVndGroups(principal)}
+                onChange={(event) => { setPrincipal(event.target.value.replace(/\./g, '')); clearPreview(); }}
               />
             </Label>
           )}
@@ -132,8 +133,8 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
               inputMode="numeric"
               className="tabular-nums"
               placeholder="0"
-              value={interest}
-              onChange={(event) => { setInterest(event.target.value); clearPreview(); }}
+              value={formatVndGroups(interest)}
+              onChange={(event) => { setInterest(event.target.value.replace(/\./g, '')); clearPreview(); }}
             />
           </Label>
           <Label className="grid min-w-0 gap-1 text-sm font-semibold">
@@ -201,14 +202,14 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
                   {row.type === 'annual' && (
                     <Label className="grid min-w-0 gap-1 text-sm font-normal">
                       {t('loanManual.principal')}
-                      <Input inputMode="numeric" pattern="[0-9]*" className="tabular-nums" placeholder="0" value={row.principal || ''}
-                        onChange={(event) => updateRow(index, { principal: parseLoanAmount(event.target.value || '0') ?? 0 })} />
+                      <Input inputMode="numeric" className="tabular-nums" placeholder="0" value={row.principal ? formatVndGroups(String(row.principal)) : ''}
+                        onChange={(event) => updateRow(index, { principal: parseLoanAmount(event.target.value.replace(/\./g, '') || '0') ?? 0 })} />
                     </Label>
                   )}
                   <Label className="grid min-w-0 gap-1 text-sm font-normal">
                     {t('loanManual.interest')}
-                    <Input inputMode="numeric" pattern="[0-9]*" className="tabular-nums" placeholder="0" value={row.interest || ''}
-                      onChange={(event) => updateRow(index, { interest: parseLoanAmount(event.target.value || '0') ?? 0 })} />
+                    <Input inputMode="numeric" className="tabular-nums" placeholder="0" value={row.interest ? formatVndGroups(String(row.interest)) : ''}
+                      onChange={(event) => updateRow(index, { interest: parseLoanAmount(event.target.value.replace(/\./g, '') || '0') ?? 0 })} />
                   </Label>
                 </div>
                 {locked && <p className="text-xs text-muted-foreground">{t('loanManual.paidProtected')}</p>}

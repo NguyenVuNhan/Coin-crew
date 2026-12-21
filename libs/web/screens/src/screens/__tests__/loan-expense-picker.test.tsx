@@ -132,7 +132,7 @@ it('preselects an annual due and prevents overpayment before accepting a partial
   open('/entries/new?loanId=home&dueId=annual&part=principal');
   expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent('Annual payment');
   const principal = await screen.findByLabelText('Principal');
-  expect(principal).toHaveValue('110000000');
+  expect(principal).toHaveValue('110.000.000');
   await user.clear(principal);
   await user.type(principal, '120000000');
   expect(screen.getByTestId('entry-save-btn')).toBeDisabled();

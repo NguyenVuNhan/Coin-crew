@@ -12,7 +12,7 @@ it.each(['/loans/new', '/loans/new?walletId=cash&amount=20000000&date=2026-12-19
     expect(await screen.findByLabelText('Opening principal')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Create loan' })).toBeDisabled();
     change('Loan name', 'House loan');
-    change('Opening date', '2026-01-01');
+    change('Start date', '2026-01-01');
     change('Opening principal', '580000000');
     change('Monthly savings target', '40000000');
     fireEvent.click(screen.getByRole('button', { name: 'Create loan' }));
@@ -41,7 +41,7 @@ it('preserves the opening-balance draft after a failed create and retries with t
   fireEvent.click(save);
   expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.getByTestId('location')).toHaveTextContent('/loans/new');
-  expect(screen.getByLabelText('Opening principal')).toHaveValue('580000000');
+  expect(screen.getByLabelText('Opening principal')).toHaveValue('580.000.000');
   fireEvent.click(save);
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/loans/house'));
   const posts = api.calls.filter(({ method }) => method === 'POST');

@@ -55,6 +55,11 @@ export function formatKeypadValue(minor: number, code: CurrencyCode): string {
   return `${Math.floor(abs / 100)},${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** Inserts '.' thousands separators into digit runs for VND text inputs (e.g. '15000000' -> '15.000.000'). */
+export function formatVndGroups(value: string): string {
+  return value.replace(/\d+/g, (digits) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+}
+
 /** Strips characters not accepted by the keypad for the given currency (including '.' thousands separators for VND). */
 export function sanitizeAmountInput(raw: string, code: CurrencyCode): string {
   const allowsDecimal = CURRENCIES[code].decimals > 0;
@@ -248,6 +253,8 @@ export function AmountField({
     </button>
   ) : null;
 
+  const displayValue = currency === 'VND' && !sanitizeValue ? formatVndGroups(value) : value;
+
   const inputNode = !tap ? (
     <Input
       id={inputId}
@@ -261,7 +268,7 @@ export function AmountField({
       aria-describedby={describedBy}
       data-testid={inputTestId}
       disabled={disabled}
-      value={value}
+      value={displayValue}
       placeholder="0"
       onFocus={onFocus}
       onBlur={handleBlur}

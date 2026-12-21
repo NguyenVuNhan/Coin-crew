@@ -290,7 +290,7 @@ it('reconfirms a correction against the refreshed balance and revision', async (
   fireEvent.click(screen.getByLabelText('Confirm the bank balance for this date'));
   fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
   const reconfirm = await screen.findByLabelText('I reviewed the refreshed loan details');
-  expect(screen.getByLabelText('Bank principal outstanding')).toHaveValue('58000');
+  expect(screen.getByLabelText('Bank principal outstanding')).toHaveValue('58.000');
   fireEvent.click(reconfirm);
   fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
   await waitFor(() => expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toMatchObject({
