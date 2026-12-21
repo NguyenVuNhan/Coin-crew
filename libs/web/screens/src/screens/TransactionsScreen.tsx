@@ -390,8 +390,14 @@ export function TransactionsScreen(): JSX.Element {
 
   const onOpenEntry = (entry: EntryView) => setSelectedEntry(entry);
 
+  /** Narrowed to one day: "+" adds on that day, so a past day can be checked and filled in without leaving. */
+  const singleDay = filters.from && filters.from === filters.to ? filters.from : null;
+  const addHref = singleDay
+    ? `/entries/new?type=expense&date=${encodeURIComponent(singleDay)}`
+    : '/entries/new?type=expense';
+
   return (
-    <Screen title={t('transactions.title')} back="/trips">
+    <Screen title={t('transactions.title')} back="/trips" nav={{ section: 'home', addHref }}>
       <div className="fsl-transactions flex flex-col gap-4 py-4">
         <div className="flex flex-col gap-1.5">
           <TransactionSearchBar
