@@ -12,7 +12,6 @@ import type {
   ContractLoanFigureDeleteResponse,
   ContractLoanFigureInput,
   ContractLoanFigureResponse,
-  ContractLoanFundView,
   ContractLoanInput,
   ContractLoanPartDefaultsResponse,
   ContractLoanPaymentDeleteResponse,
@@ -367,19 +366,5 @@ export function useLoanPartDefaults(
         `/api/me/personal/loans/${encodeURIComponent(id!)}/part-defaults`,
       ),
     enabled: Boolean(id) && (opts?.enabled ?? true),
-  });
-}
-
-export function useLoanFund(
-  walletId: string | null | undefined,
-  opts?: { enabled?: boolean },
-): UseQueryResult<ContractLoanFundView, ApiClientError> {
-  return useQuery<ContractLoanFundView, ApiClientError>({
-    queryKey: [...LOANS_KEY, 'funds', walletId],
-    queryFn: () =>
-      apiFetch<ContractLoanFundView>(
-        `/api/me/personal/loans/funds/${encodeURIComponent(walletId!)}`,
-      ),
-    enabled: Boolean(walletId) && (opts?.enabled ?? true),
   });
 }

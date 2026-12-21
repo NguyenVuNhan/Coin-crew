@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ContractLoanBase, ContractLoanFundView, WalletDetailView } from '@cc/core';
+import type { WalletDetailView } from '@cc/core';
 import { mockApi as mockUnauthenticatedApi, renderAt } from '../../test/render';
 import { WalletForm } from '../../components/WalletForm';
 import { WalletScreen } from '../WalletScreen';
@@ -16,47 +16,6 @@ function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-function loan(over: Partial<ContractLoanBase>): ContractLoanBase {
-  return {
-    id: 'loan-a',
-    name: 'Techcombank – HĐ chính',
-    lender: 'Techcombank',
-    principal: 3_000_000_000,
-    totalDisbursed: 3_000_000_000,
-    startDate: '2025-01-15',
-    endDate: '2040-01-15',
-    interest: { kind: 'monthly', day: 15 },
-    principalMode: 'free',
-    graceEnd: null,
-    shortenOnPrepay: true,
-    dayCount: 'skip_first',
-    feeFreePerYear: 0,
-    minPrepay: 0,
-    minPrincipalPerYear: 0,
-    paidBy: 'owner',
-    fundWalletId: null,
-    archivedAt: null,
-    rates: [{ id: 'rate-1', fromDate: '2025-01-15', partAMicro: 7_000_000, partBMicro: 2_500_000 }],
-    fees: [],
-    figures: [],
-    state: {
-      principalLeft: 2_800_000_000,
-      interestAccrued: 11_500_000,
-    } as ContractLoanBase['state'],
-    createdAt: '2025-01-15T00:00:00Z',
-    updatedAt: '2025-01-15T00:00:00Z',
-    ...over,
-  };
-}
-
-const loansResp = {
-  loans: [
-    loan({ id: 'loan-a', name: 'HĐ chính' }),
-    loan({ id: 'loan-wife', name: 'HĐ vợ', paidBy: 'other' }),
-    loan({ id: 'loan-old', name: 'HĐ cũ', archivedAt: '2026-01-01T00:00:00Z' }),
-  ],
-};
 
 function savingWallet(over: Partial<WalletDetailView> = {}): WalletDetailView {
   return {
@@ -83,7 +42,6 @@ describe('WalletForm — saving wallet', () => {
   it('saving kind with an amount goal posts kind saving and the savingGoal', async () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
-      'GET /api/me/personal/loans': loansResp,
       'POST /api/me/personal/wallets/add': () =>
         Response.json({ wallet: { id: 'w-new' } }, { status: 201 }),
     });
@@ -96,10 +54,9 @@ describe('WalletForm — saving wallet', () => {
     expect(screen.getByTestId('wallet-form-kind-saving')).toHaveTextContent('Saving');
 
     const goal = screen.getByTestId('wallet-form-goal');
-    expect(within(goal).getByTestId('wallet-form-goal-target')).toHaveTextContent('Amount goal');
-    expect(within(goal).getByTestId('wallet-form-goal-loan')).toHaveTextContent('Link a loan');
-
-    await user.click(screen.getByTestId('wallet-form-goal-target'));
+    const goalToggle = within(goal).getByRole('switch', { name: 'Amount goal' });
+    expect(goalToggle).not.toBeChecked();
+    await user.click(goalToggle);
     expect(screen.getByTestId('wallet-form-submit')).toBeDisabled();
 
     await user.type(screen.getByTestId('wallet-form-goal-amount-input'), '50000000');
@@ -119,114 +76,69 @@ describe('WalletForm — saving wallet', () => {
     });
   });
 
-  it('saving kind linked to a loan lists only own unarchived loans and sets their fund wallet', async () => {
+  it('creates a saving wallet without a goal or a loan request', async () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
-      'GET /api/me/personal/loans': loansResp,
       'POST /api/me/personal/wallets/add': () =>
         Response.json({ wallet: { id: 'w-new' } }, { status: 201 }),
-      'PUT /api/me/personal/loans/loan-a': () =>
-        Response.json({ loan: { ...loan({ id: 'loan-a' }), fundWalletId: 'w-new' } }),
-    });
-
-    renderAt(<WalletForm open onClose={() => {}} />);
-
-    await user.type(screen.getByTestId('wallet-form-name'), 'Quỹ nhà');
-    await user.click(screen.getByTestId('wallet-form-kind-saving'));
-    await user.click(screen.getByTestId('wallet-form-goal-loan'));
-
-    expect(await screen.findByTestId('wallet-form-goal-loan-loan-a')).toBeInTheDocument();
-    expect(screen.queryByTestId('wallet-form-goal-loan-loan-wife')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('wallet-form-goal-loan-loan-old')).not.toBeInTheDocument();
-    expect(screen.getByTestId('wallet-form-submit')).toBeDisabled();
-
-    await user.click(screen.getByTestId('wallet-form-goal-loan-loan-a'));
-    expect(screen.getByTestId('wallet-form-submit')).toBeEnabled();
-    await user.click(screen.getByTestId('wallet-form-submit'));
-
-    await waitFor(() => {
-      const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/me/personal/loans/loan-a');
-      expect(put?.body).toMatchObject({ fundWalletId: 'w-new', name: 'HĐ chính', paidBy: 'owner' });
-    });
-    const post = calls.find((c) => c.method === 'POST' && c.path === '/api/me/personal/wallets/add');
-    expect(post?.body).toMatchObject({ kind: 'saving', savingGoal: null });
-  });
-
-  it('a failed loan link after create retries only the link, not the wallet', async () => {
-    const user = userEvent.setup();
-    let putCount = 0;
-    const { calls } = mockApi({
-      'GET /api/me/personal/loans': loansResp,
-      'POST /api/me/personal/wallets/add': () =>
-        Response.json({ wallet: { id: 'w-new' } }, { status: 201 }),
-      'PUT /api/me/personal/loans/loan-a': () => {
-        putCount += 1;
-        if (putCount === 1) {
-          return Response.json(
-            { error: { code: 'INTERNAL', message: 'Boom' } },
-            { status: 500 },
-          );
-        }
-        return Response.json({ loan: { ...loan({ id: 'loan-a' }), fundWalletId: 'w-new' } });
-      },
     });
     const onClose = vi.fn();
 
     renderAt(<WalletForm open onClose={onClose} />);
-
-    await user.type(screen.getByTestId('wallet-form-name'), 'Quỹ nhà');
+    await user.type(screen.getByTestId('wallet-form-name'), 'Savings');
     await user.click(screen.getByTestId('wallet-form-kind-saving'));
-    await user.click(screen.getByTestId('wallet-form-goal-loan'));
-    await user.click(await screen.findByTestId('wallet-form-goal-loan-loan-a'));
+    expect(screen.queryByText('Link a loan')).not.toBeInTheDocument();
+    expect(screen.getByTestId('wallet-form-submit')).toBeEnabled();
     await user.click(screen.getByTestId('wallet-form-submit'));
 
-    await waitFor(() => expect(putCount).toBe(1));
-    await waitFor(() => expect(screen.getByTestId('wallet-form-submit')).toBeEnabled());
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-
-    await user.click(screen.getByTestId('wallet-form-submit'));
-
-    await waitFor(() => expect(putCount).toBe(2));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    const posts = calls.filter(
-      (c) => c.method === 'POST' && c.path === '/api/me/personal/wallets/add',
-    );
-    expect(posts).toHaveLength(1);
-    const lastPut = calls.filter((c) => c.method === 'PUT').at(-1);
-    expect(lastPut?.body).toMatchObject({ fundWalletId: 'w-new' });
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([
+      expect.objectContaining({ body: expect.objectContaining({ kind: 'saving', savingGoal: null }) }),
+    ]);
+    expect(calls.filter((call) => call.path.includes('/loans'))).toEqual([]);
   });
 
-  it('switching an edited saving wallet from loan goal to amount goal unlinks its loans', async () => {
+  it('adds an ordinary amount goal to an existing goal-free wallet without writing a loan', async () => {
     const user = userEvent.setup();
     const wallet = savingWallet();
     const { calls } = mockApi({
       'GET /api/me/personal/loans': {
-        loans: [loan({ id: 'loan-a', name: 'HĐ chính', fundWalletId: 'w-save' })],
+        loans: [{ id: 'legacy-loan', name: 'Legacy loan', fundWalletId: wallet.id, paidBy: 'owner' }],
       },
-      'PATCH /api/me/personal/wallets/w-save': () => Response.json({ wallet }),
-      'PUT /api/me/personal/loans/loan-a': () =>
-        Response.json({ loan: { ...loan({ id: 'loan-a' }), fundWalletId: null } }),
+      'PATCH /api/me/personal/wallets/w-save': { wallet },
     });
+    const onClose = vi.fn();
 
-    renderAt(<WalletForm open onClose={() => {}} wallet={wallet} />);
-
-    expect(screen.getByTestId('wallet-form-goal-loan')).toHaveAttribute('aria-pressed', 'true');
-    await screen.findByTestId('wallet-form-goal-loan-loan-a');
-
+    renderAt(<WalletForm open onClose={onClose} wallet={wallet} />);
+    expect(screen.getByTestId('wallet-form-goal-target')).toHaveAttribute('aria-checked', 'false');
     await user.click(screen.getByTestId('wallet-form-goal-target'));
     await user.type(screen.getByTestId('wallet-form-goal-amount-input'), '50000000');
     await user.type(screen.getByTestId('wallet-form-goal-date'), '2027-12-31');
     await user.click(screen.getByTestId('wallet-form-submit'));
 
-    await waitFor(() => {
-      const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/me/personal/loans/loan-a');
-      expect(put?.body).toMatchObject({ fundWalletId: null, name: 'HĐ chính' });
-    });
-    const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/api/me/personal/wallets/w-save');
-    expect(patch?.body).toMatchObject({
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
       savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
     });
+    expect(calls.filter((call) => call.path.includes('/loans'))).toEqual([]);
+  });
+
+  it('clears an existing amount goal when switched off', async () => {
+    const user = userEvent.setup();
+    const wallet = savingWallet({
+      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
+    });
+    const { calls } = mockApi({
+      'PATCH /api/me/personal/wallets/w-save': { wallet },
+    });
+
+    renderAt(<WalletForm open onClose={() => {}} wallet={wallet} />);
+    await user.click(screen.getByTestId('wallet-form-goal-target'));
+    expect(screen.queryByTestId('wallet-form-goal-amount-input')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('wallet-form-submit'));
+
+    await waitFor(() => expect(calls.find((call) => call.method === 'PATCH')?.body)
+      .toMatchObject({ kind: 'saving', savingGoal: null }));
   });
 
   it('editing a saving wallet keeps its amount goal', async () => {
@@ -235,13 +147,12 @@ describe('WalletForm — saving wallet', () => {
       savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
     });
     const { calls } = mockApi({
-      'GET /api/me/personal/loans': loansResp,
       'PATCH /api/me/personal/wallets/w-save': () => Response.json({ wallet }),
     });
 
     renderAt(<WalletForm open onClose={() => {}} wallet={wallet} />);
 
-    expect(screen.getByTestId('wallet-form-goal-target')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('wallet-form-goal-target')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('wallet-form-goal-date')).toHaveValue('2027-12-31');
     await user.click(screen.getByTestId('wallet-form-submit'));
 
@@ -258,7 +169,6 @@ function renderWallet(wallet: WalletDetailView, extra: Record<string, unknown> =
   mockApi({
     'GET /api/me/personal/wallets': { wallets: [wallet] },
     'GET /api/me/personal/transactions': { rows: [], totals: [] },
-    'GET /api/me/personal/loans': loansResp,
     ...extra,
   });
   return renderAt(<WalletScreen />, { route: `/wallets/${wallet.id}`, path: '/wallets/:id' });
@@ -291,83 +201,15 @@ describe('WalletScreen — saving goal card', () => {
     expect(within(card).queryByTestId('wallet-goal-monthly')).not.toBeInTheDocument();
   });
 
-  it('loan goal shows the next interest bill, the deposit hint and the 12-month cover', async () => {
-    const fund: ContractLoanFundView = {
-      coverMonths: 12,
-      stressMicro: 20_000,
-      cover: 300_000_000,
-      target: 300_000_000,
-      have: 20_000_000,
-      nextBill: { date: '2027-03-15', amount: 72_000_000, depositBefore: '2027-03-10' },
-    };
-    renderWallet(savingWallet(), {
-      'GET /api/me/personal/loans': {
-        loans: [loan({ id: 'loan-a', fundWalletId: 'w-save' })],
-      },
-      'GET /api/me/personal/loans/funds/w-save': fund,
-    });
+  it('shows no goal card and fetches no loans for a former fund wallet without a goal', async () => {
+    const fetchLoans = vi.fn(() => Response.json({
+      loans: [{ id: 'legacy-loan', name: 'Legacy loan', fundWalletId: 'w-save', paidBy: 'owner' }],
+    }));
+    renderWallet(savingWallet(), { 'GET /api/me/personal/loans': fetchLoans });
 
-    const card = await screen.findByTestId('wallet-goal-card');
-    await waitFor(() =>
-      expect(card).toHaveTextContent('Interest due 15/03/2027: 72.000.000₫'),
-    );
-    const bar = within(card).getByRole('progressbar');
-    expect(bar).toHaveAttribute('aria-valuenow', '27');
-    expect(bar).toHaveAttribute('aria-label', 'Interest due 15/03/2027: 72.000.000₫');
-    expect(bar).toHaveAttribute('aria-valuetext', 'Saved 20.000.000₫ of 72.000.000₫');
-    expect(within(card).getByTestId('wallet-goal-deposit')).toHaveTextContent('15/03/2027');
-    expect(within(card).getByTestId('wallet-goal-cover')).toHaveTextContent('Buffer short 280.000.000₫');
-  });
-
-  it('loan goal over the bill shows Goal reached, covered note without deposit hint, and Buffer OK', async () => {
-    const fund: ContractLoanFundView = {
-      coverMonths: 12,
-      stressMicro: 20_000,
-      cover: 300_000_000,
-      target: 300_000_000,
-      have: 400_000_000,
-      nextBill: { date: '2027-03-15', amount: 72_000_000, depositBefore: '2027-03-10' },
-    };
-    renderWallet(savingWallet({ balance: 400_000_000, vndValue: 400_000_000 }), {
-      'GET /api/me/personal/loans': {
-        loans: [loan({ id: 'loan-a', fundWalletId: 'w-save' })],
-      },
-      'GET /api/me/personal/loans/funds/w-save': fund,
-    });
-
-    const card = await screen.findByTestId('wallet-goal-card');
-    await waitFor(() =>
-      expect(within(card).getByTestId('wallet-goal-reached')).toHaveTextContent('Goal reached'),
-    );
-    expect(within(card).getByTestId('wallet-goal-covered')).toHaveTextContent(
-      'Covered. Keep it in this wallet until 15/03/2027.',
-    );
-    expect(within(card).queryByTestId('wallet-goal-deposit')).not.toBeInTheDocument();
-    expect(within(card).getByTestId('wallet-goal-cover')).toHaveTextContent('Buffer OK');
-  });
-
-  it('loan goal hides deposit hint when fewer than 30 days remain to the bill', async () => {
-    const soon = new Date();
-    soon.setDate(soon.getDate() + 10);
-    const soonYmd = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
-    const fund: ContractLoanFundView = {
-      coverMonths: 12,
-      stressMicro: 20_000,
-      cover: 300_000_000,
-      target: 300_000_000,
-      have: 20_000_000,
-      nextBill: { date: soonYmd, amount: 72_000_000, depositBefore: soonYmd },
-    };
-    renderWallet(savingWallet(), {
-      'GET /api/me/personal/loans': {
-        loans: [loan({ id: 'loan-a', fundWalletId: 'w-save' })],
-      },
-      'GET /api/me/personal/loans/funds/w-save': fund,
-    });
-
-    const card = await screen.findByTestId('wallet-goal-card');
-    await waitFor(() => expect(within(card).getByTestId('wallet-goal-cover')).toBeInTheDocument());
-    expect(within(card).queryByTestId('wallet-goal-deposit')).not.toBeInTheDocument();
+    await screen.findByTestId('wallet-quick-add');
+    expect(screen.queryByTestId('wallet-goal-card')).not.toBeInTheDocument();
+    expect(fetchLoans).not.toHaveBeenCalled();
   });
 
   it('everyday wallets show no goal card', async () => {
@@ -378,24 +220,46 @@ describe('WalletScreen — saving goal card', () => {
 });
 
 describe('WalletForm — kind switch on a wallet with entries (#123 §18)', () => {
-  it('lets an everyday wallet with entries become saving, but never investment', () => {
-    mockApi({ 'GET /api/me/personal/loans': loansResp });
+  it('switches an everyday wallet with entries to saving without creating a goal', async () => {
+    const user = userEvent.setup();
+    const wallet = savingWallet({ id: 'w-day', name: 'Vietcombank', kind: 'everyday', entryCount: 3 });
+    const { calls } = mockApi({
+      'PATCH /api/me/personal/wallets/w-day': { wallet: { ...wallet, kind: 'saving' } },
+    });
+    const onClose = vi.fn();
     renderAt(
-      <WalletForm
-        open
-        onClose={() => {}}
-        wallet={savingWallet({ id: 'w-day', name: 'Vietcombank', kind: 'everyday', entryCount: 3 })}
-      />,
+      <WalletForm open onClose={onClose} wallet={wallet} />,
     );
     expect(screen.getByTestId('wallet-form-kind-everyday')).toBeDisabled();
     expect(screen.getByTestId('wallet-form-kind-investment')).toBeDisabled();
-    expect(screen.getByTestId('wallet-form-kind-saving')).toBeEnabled();
+    await user.click(screen.getByTestId('wallet-form-kind-saving'));
+    await user.click(screen.getByTestId('wallet-form-submit'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const patch = calls.find((call) => call.method === 'PATCH')?.body;
+    expect(patch).toMatchObject({ kind: 'saving', savingGoal: null });
+    expect(patch).not.toHaveProperty('currency');
   });
 
-  it('lets a saving wallet with entries go back to everyday', () => {
-    mockApi({ 'GET /api/me/personal/loans': loansResp });
-    renderAt(<WalletForm open onClose={() => {}} wallet={savingWallet({ entryCount: 2 })} />);
-    expect(screen.getByTestId('wallet-form-kind-everyday')).toBeEnabled();
+  it('switches a saving wallet with entries to everyday without submitting a saving goal', async () => {
+    const user = userEvent.setup();
+    const wallet = savingWallet({
+      entryCount: 2,
+      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
+    });
+    const { calls } = mockApi({
+      'PATCH /api/me/personal/wallets/w-save': { wallet: { ...wallet, kind: 'everyday', savingGoal: null } },
+    });
+    const onClose = vi.fn();
+    renderAt(<WalletForm open onClose={onClose} wallet={wallet} />);
     expect(screen.getByTestId('wallet-form-kind-investment')).toBeDisabled();
+    await user.click(screen.getByTestId('wallet-form-kind-everyday'));
+    expect(screen.queryByTestId('wallet-form-goal')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('wallet-form-submit'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const patch = calls.find((call) => call.method === 'PATCH')?.body;
+    expect(patch).toMatchObject({ kind: 'everyday' });
+    expect(patch).not.toHaveProperty('savingGoal');
   });
 });

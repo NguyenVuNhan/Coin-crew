@@ -7,8 +7,6 @@ import {
   formatVnd,
   parseMoney,
   parseVnd,
-  type ContractLoanBase,
-  type ContractLoanInput,
   type CurrencyCode,
   type WalletDetailView,
   type WalletKind,
@@ -16,9 +14,6 @@ import {
 import { useLang, useT } from '@cc/web-i18n';
 import { useSetWalletCredit } from '@cc/web-data-access/captureKeys';
 import { useAddWallet, useUpdateWallet } from '@cc/web-data-access/personalMoney';
-import { useLoans, useSaveLoan } from '@cc/web-data-access/contractLoans';
-import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
-import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -61,50 +56,18 @@ function formatMinorInput(minor: number, currency: CurrencyCode): string {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-type GoalMode = 'target' | 'loan';
-
 const KIND_LABEL_KEY = {
   everyday: 'wallets.everyday',
   investment: 'wallets.investment',
   saving: 'wallets.saving',
 } as const;
 
-function initialGoalMode(wallet?: WalletDetailView, linkToNewLoan?: boolean): GoalMode | null {
-  if (linkToNewLoan && !wallet) return 'loan';
-  if (wallet?.savingGoal) return 'target';
-  return wallet?.kind === 'saving' ? 'loan' : null;
-}
-
-/** The full loan input with only the fund wallet changed: the loan PUT replaces every field. */
-function loanInputWithFund(loan: ContractLoanBase, fundWalletId: string | null): ContractLoanInput {
-  return {
-    name: loan.name,
-    lender: loan.lender,
-    principal: loan.principal,
-    startDate: loan.startDate,
-    endDate: loan.endDate,
-    interest: loan.interest,
-    principalMode: loan.principalMode,
-    graceEnd: loan.graceEnd,
-    shortenOnPrepay: loan.shortenOnPrepay,
-    dayCount: loan.dayCount,
-    feeFreePerYear: loan.feeFreePerYear,
-    minPrepay: loan.minPrepay,
-    minPrincipalPerYear: loan.minPrincipalPerYear,
-    paidBy: loan.paidBy,
-    fundWalletId,
-    fees: loan.fees,
-  };
-}
-
 export interface WalletFormProps {
   open: boolean;
   onClose: () => void;
   wallet?: WalletDetailView;
-  /** Kind preselected when creating (e.g. 'saving' from the loan form's fund picker). */
+  /** Kind preselected when creating a wallet. */
   initialKind?: WalletKind;
-  /** Opened from the loan form: locks the saving goal to "loan", treats it as complete, and skips syncLoanLinks. */
-  linkToNewLoan?: boolean;
   /** Called with the new wallet's id once a create finished. */
   onCreated?: (walletId: string) => void;
 }
@@ -120,7 +83,6 @@ export function WalletForm({
   onClose,
   wallet,
   initialKind,
-  linkToNewLoan = false,
   onCreated,
 }: WalletFormProps): JSX.Element {
   const t = useT();
@@ -128,7 +90,6 @@ export function WalletForm({
   const addWallet = useAddWallet();
   const updateWallet = useUpdateWallet();
   const setWalletCredit = useSetWalletCredit();
-  const saveLoan = useSaveLoan();
 
   const isEdit = Boolean(wallet);
   const locked = Boolean(wallet && wallet.entryCount > 0);
@@ -142,6 +103,7 @@ export function WalletForm({
   const creditLimitSectionId = useId();
   const creditLimitErrorId = useId();
   const excludeId = useId();
+  const goalToggleId = useId();
   const goalDateId = useId();
 
   const [name, setName] = useState(wallet?.name ?? '');
@@ -164,16 +126,12 @@ export function WalletForm({
   const [excludeFromReports, setExcludeFromReports] = useState<boolean>(
     Boolean(wallet?.excludeFromReports),
   );
-  const [goalMode, setGoalMode] = useState<GoalMode | null>(() =>
-    initialGoalMode(wallet, linkToNewLoan),
-  );
+  const [hasGoal, setHasGoal] = useState(Boolean(wallet?.savingGoal));
   const [goalAmountText, setGoalAmountText] = useState(() =>
     wallet?.savingGoal ? formatKeypadValue(wallet.savingGoal.targetAmount, wallet.currency) : '',
   );
   const [goalDate, setGoalDate] = useState(wallet?.savingGoal?.targetDate ?? '');
-  const [pickedLoanIds, setPickedLoanIds] = useState<string[] | null>(null);
-  const [linking, setLinking] = useState(false);
-  /** Set once a create succeeded, so a retry after a failed loan link does not add the wallet again. */
+  /** Set once a create succeeded, so a retry after a failed credit limit update does not add the wallet again. */
   const [createdWalletId, setCreatedWalletId] = useState<string | null>(null);
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
@@ -193,15 +151,12 @@ export function WalletForm({
       setIcon(wallet?.icon ?? 'bg-avatar-5');
       setLinkedBankCode(wallet?.linkedBankCode ?? null);
       setExcludeFromReports(Boolean(wallet?.excludeFromReports));
-      setGoalMode(initialGoalMode(wallet, linkToNewLoan));
+      setHasGoal(Boolean(wallet?.savingGoal));
       setGoalAmountText(
         wallet?.savingGoal ? formatKeypadValue(wallet.savingGoal.targetAmount, wallet.currency) : '',
       );
       setGoalDate(wallet?.savingGoal?.targetDate ?? '');
-      setPickedLoanIds(null);
-      setLinking(false);
       setCreatedWalletId(null);
-      saveLoan.reset();
       setCurrencyPickerOpen(false);
       setIconPickerOpen(false);
       setBankPickerOpen(false);
@@ -210,35 +165,13 @@ export function WalletForm({
       setWalletCredit.reset();
     }
     prevOpenRef.current = open;
-  }, [open, wallet, initialKind, linkToNewLoan, addWallet, updateWallet, setWalletCredit, saveLoan]);
+  }, [open, wallet, initialKind, addWallet, updateWallet, setWalletCredit]);
 
   const isSaving = kind === 'saving';
-  const loansQuery = useLoans({ enabled: open && isSaving && !linkToNewLoan });
-  const ownLoans = (loansQuery.data?.loans ?? []).filter(
-    (l) => l.paidBy === 'owner' && !l.archivedAt,
-  );
-  const linkedLoanIds = wallet
-    ? ownLoans.filter((l) => l.fundWalletId === wallet.id).map((l) => l.id)
-    : [];
-  const pickedIds = pickedLoanIds ?? linkedLoanIds;
-  const effectiveGoalMode: GoalMode | null = linkToNewLoan && isSaving ? 'loan' : goalMode;
-  const goalAmount = goalAmountText.trim()
+  const goalAmount = hasGoal && goalAmountText.trim()
     ? evaluateAmountExpression(goalAmountText.trim(), currency)
     : null;
-  const goalComplete = !isSaving
-    ? true
-    : linkToNewLoan
-      ? true
-      : effectiveGoalMode === 'target'
-        ? goalAmount !== null && DATE_RE.test(goalDate)
-        : effectiveGoalMode === 'loan'
-          ? pickedIds.length > 0
-          : false;
-
-  const togglePickedLoan = (loanId: string, checked: boolean) => {
-    const base = pickedIds.filter((id) => id !== loanId);
-    setPickedLoanIds(checked ? [...base, loanId] : base);
-  };
+  const goalComplete = !isSaving || !hasGoal || (goalAmount !== null && DATE_RE.test(goalDate));
 
   const trimmedAmount = amountText.trim();
   const hasMinus = trimmedAmount.startsWith('-') || trimmedAmount.startsWith('−');
@@ -309,9 +242,9 @@ export function WalletForm({
     goalComplete;
 
   const isPending =
-    addWallet.isPending || updateWallet.isPending || setWalletCredit.isPending || linking;
+    addWallet.isPending || updateWallet.isPending || setWalletCredit.isPending;
   const activeError =
-    (isEdit ? updateWallet.error : addWallet.error) ?? saveLoan.error ?? setWalletCredit.error;
+    (isEdit ? updateWallet.error : addWallet.error) ?? setWalletCredit.error;
   const currencyInfo = CURRENCIES[currency];
   const currencyName = lang === 'vi' ? currencyInfo.nameVi : currencyInfo.nameEn;
 
@@ -326,39 +259,11 @@ export function WalletForm({
     : null;
 
   const savingGoalInput =
-    isSaving && effectiveGoalMode === 'target' && goalAmount !== null
+    isSaving && hasGoal && goalAmount !== null
       ? { targetAmount: goalAmount, targetDate: goalDate }
       : null;
 
-  /** Points the picked loans at this wallet and releases the ones no longer picked (spec §18.1). */
-  const syncLoanLinks = async (walletId: string): Promise<boolean> => {
-    if (linkToNewLoan) return true;
-    const keep = isSaving && effectiveGoalMode === 'loan' ? pickedIds : [];
-    const changes = ownLoans.flatMap((l): { loan: ContractLoanBase; fund: string | null }[] => {
-      const wantLinked = keep.includes(l.id);
-      const isLinked = l.fundWalletId === walletId;
-      if (wantLinked && !isLinked) return [{ loan: l, fund: walletId }];
-      if (!wantLinked && isLinked) return [{ loan: l, fund: null }];
-      return [];
-    });
-    if (changes.length === 0) return true;
-    setLinking(true);
-    try {
-      for (const c of changes) {
-        await saveLoan.mutateAsync({ id: c.loan.id, input: loanInputWithFund(c.loan, c.fund) });
-      }
-      return true;
-    } catch {
-      return false;
-    } finally {
-      setLinking(false);
-    }
-  };
-
-  /** Links loans, then the credit limit, then closes; re-run as is when a loan link failed after a create. */
-  const finishCreate = async (walletId: string) => {
-    if (!(await syncLoanLinks(walletId))) return;
-    onCreated?.(walletId);
+  const finishCreate = (walletId: string) => {
     if (showCreditLimit && resolvedCreditLimit !== null) {
       setWalletCredit.mutate({ walletId, creditLimit: resolvedCreditLimit }, { onSuccess: onClose });
       return;
@@ -371,7 +276,7 @@ export function WalletForm({
     if (!canSubmit || isPending || resolvedAmount === null) return;
 
     if (!wallet && createdWalletId) {
-      void finishCreate(createdWalletId);
+      finishCreate(createdWalletId);
       return;
     }
 
@@ -395,8 +300,7 @@ export function WalletForm({
           },
         },
         {
-          onSuccess: async () => {
-            if (!(await syncLoanLinks(wallet.id))) return;
+          onSuccess: () => {
             if (showCreditLimit && (creditLimitDirty || resolvedCreditLimit !== null)) {
               setWalletCredit.mutate(
                 { walletId: wallet.id, creditLimit: resolvedCreditLimit },
@@ -432,7 +336,8 @@ export function WalletForm({
             return;
           }
           setCreatedWalletId(newId);
-          void finishCreate(newId);
+          onCreated?.(newId);
+          finishCreate(newId);
         },
       },
     );
@@ -532,40 +437,16 @@ export function WalletForm({
 
           {isSaving && (
             <div className="fsl-field flex flex-col gap-1.5" data-testid="wallet-form-goal">
-              <Label>{t('walletForm.goal')}</Label>
-              {!linkToNewLoan && (
-                <p className="m-0 text-xs text-muted-foreground">
-                  {t('walletForm.goalRequiredHint')}
-                </p>
-              )}
-              <div
-                className="grid grid-cols-2 gap-2"
-                role="group"
-                aria-label={t('walletForm.goal')}
-              >
-                {(['target', 'loan'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    disabled={linkToNewLoan && m !== 'loan'}
-                    data-testid={`wallet-form-goal-${m}`}
-                    aria-pressed={effectiveGoalMode === m}
-                    onClick={() => {
-                      if (!linkToNewLoan) setGoalMode(m);
-                    }}
-                    className={cn(
-                      'min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                      effectiveGoalMode === m
-                        ? 'border-primary bg-secondary text-secondary-foreground'
-                        : 'border-border bg-card text-foreground hover:bg-muted',
-                    )}
-                  >
-                    {m === 'target' ? t('walletForm.goalTarget') : t('walletForm.goalLoan')}
-                  </button>
-                ))}
+              <div className="flex min-h-11 items-center justify-between gap-3">
+                <Label htmlFor={goalToggleId}>{t('walletForm.goalTarget')}</Label>
+                <Switch
+                  id={goalToggleId}
+                  data-testid="wallet-form-goal-target"
+                  checked={hasGoal}
+                  onCheckedChange={setHasGoal}
+                />
               </div>
-
-              {effectiveGoalMode === 'target' && (
+              {hasGoal && (
                 <div className="flex flex-col gap-3 pt-1">
                   <AmountField
                     label={t('walletForm.goalAmount')}
@@ -589,54 +470,6 @@ export function WalletForm({
                 </div>
               )}
 
-              {effectiveGoalMode === 'loan' && (
-                <div className="pt-1">
-                  {linkToNewLoan ? (
-                    <p
-                      data-testid="wallet-form-goal-link-note"
-                      className="m-0 text-sm text-muted-foreground"
-                    >
-                      {t('walletForm.goalLinkNewLoanNote')}
-                    </p>
-                  ) : loansQuery.isPending ? (
-                    <Skeleton height={44} radius="xl" />
-                  ) : loansQuery.error ? (
-                    <InlineError error={loansQuery.error} onRetry={() => loansQuery.refetch()} />
-                  ) : ownLoans.length === 0 ? (
-                    <p className="m-0 text-sm text-muted-foreground">
-                      {t('walletForm.goalLoansEmpty')}
-                    </p>
-                  ) : (
-                    <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
-                      {ownLoans.map((l) => {
-                        const checked = pickedIds.includes(l.id);
-                        return (
-                          <Label
-                            key={l.id}
-                            data-testid={`wallet-form-goal-loan-${l.id}`}
-                            className="flex min-h-11 items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-muted font-normal"
-                          >
-                            <Checkbox
-                              checked={checked}
-                              onCheckedChange={(v) => togglePickedLoan(l.id, v === true)}
-                            />
-                            <span className="flex flex-col min-w-0">
-                              <span className="text-sm font-medium text-foreground truncate">
-                                {l.name}
-                              </span>
-                              {l.lender && (
-                                <span className="text-xs text-muted-foreground truncate">
-                                  {l.lender}
-                                </span>
-                              )}
-                            </span>
-                          </Label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           )}
 

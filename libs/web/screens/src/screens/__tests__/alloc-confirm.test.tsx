@@ -339,10 +339,11 @@ describe('AllocConfirmScreen', () => {
     const rowButton = within(row).getByTestId('tx-row-pi-tr-2');
     await user.click(rowButton);
 
+    // The router commits the transition after the lazy EntryPage module loads.
     await waitFor(() => {
       expect(screen.getByTestId('location-full')).toHaveTextContent('/entries/new?planned=pi-tr-2');
-    });
-  });
+    }, { timeout: 5_000 });
+  }, 10_000);
 
   it('shows EmptyState when group is not found or empty', async () => {
     mockApi(baseHandlers({ 'GET /api/me/personal/planned': { items: [] } }));
