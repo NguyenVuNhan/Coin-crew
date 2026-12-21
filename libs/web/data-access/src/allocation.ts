@@ -21,6 +21,7 @@ import type {
   WalletRateResponse,
 } from '@cc/core';
 import { apiFetch, apiSend, type ApiClientError } from './client';
+import { useFinancialQuery } from './financialCommands';
 import { WALLETS_KEY } from './personal';
 import {
   PERSONAL_HOLDINGS_KEY,
@@ -63,7 +64,6 @@ async function invalidateAllocationCore(queryClient: QueryClient): Promise<void>
     queryClient.invalidateQueries({ queryKey: ALLOC_PLANS_KEY }),
     queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_PLANNED_KEY }),
-    queryClient.invalidateQueries({ queryKey: ['me', 'personal', 'loans', 'planner'] }),
   ]);
 }
 
@@ -113,6 +113,14 @@ export function useSetWalletRate() {
         queryClient.invalidateQueries({ queryKey: PERSONAL_REPORT_KEY }),
       ]),
   });
+}
+
+export function useAllocationIncomeEstimate(opts?: { enabled?: boolean }) {
+  return useFinancialQuery<{ amount: number; months: string[] }>(
+    ['me', 'personal', 'allocation', 'income-estimate'],
+    '/api/me/personal/allocation/income-estimate',
+    opts?.enabled,
+  );
 }
 
 export function useAllocPlans(opts?: {

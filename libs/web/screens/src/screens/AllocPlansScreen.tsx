@@ -5,13 +5,12 @@ import {
   formatMoney,
   isCategoryVisibleIn,
   parseAllocTargetKey,
+  parseVnd,
   type AllocPlanInput,
-  type AllocPlanLoanMode,
   type AllocPlanView,
   type AllocTargetType,
   type AssetView,
   type CategoryView,
-  type ContractLoanBase,
   type LeanPreset,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -21,7 +20,6 @@ import {
   useSaveAllocPlan,
   useSetCurrentPlan,
 } from '@cc/web-data-access/allocation';
-import { useLoanPlanner, useLoans } from '@cc/web-data-access/contractLoans';
 import {
   useAssets,
   useCategories,
@@ -45,11 +43,7 @@ import {
   allocTargetName,
   type AllocTargetLookup,
 } from '../components/allocation/AllocTarget';
-import {
-  AllocPlanLoanRow,
-  formatVndGroupedInput,
-  parseLoanFixedAmount,
-} from '../components/allocation/AllocPlanLoanRow';
+import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { AmountField, evaluateAmountExpression } from '../components/AmountField';
 import { AssetIcon } from '../components/AssetIcon';
 import { AssetPicker } from '../components/AssetPicker';
@@ -60,7 +54,6 @@ import { WalletIcon } from '../components/WalletIcon';
 import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { CategoryFormSheet } from './CategoriesScreen';
 import { showUndo } from '../components/UndoSnackbarHost';
-import { formatLoanMonthYear } from '../components/loans/LoansSection';
 
 interface ServiceDraft {
   walletId: string;
@@ -82,13 +75,6 @@ interface FixedDraft {
   amountText: string;
 }
 
-interface LoanLineDraft {
-  loanId: string;
-  mode: AllocPlanLoanMode;
-  amountText: string;
-  pctText: string;
-}
-
 interface TriggerDraft {
   ruleId: string | null;
   categoryId: string | null;
@@ -98,6 +84,19 @@ interface TriggerDraft {
 
 const LEAN_PRESETS: LeanPreset[] = ['none', 'gentle', 'normal', 'strong', 'fastest'];
 const ROUND_STEPS = [1, 1_000, 10_000, 100_000] as const;
+
+function formatVndGroupedInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  const normalized = digits.replace(/^0+(?=\d)/, '');
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function parseFixedAmount(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === '0') return 0;
+  return parseVnd(trimmed);
+}
 
 function parsePctToBps(text: string): number {
   const trimmed = text.trim().replace(',', '.');
@@ -270,8 +269,8 @@ function FixedLinesRow({
 }
 
 type WalletPickTarget = 'trigger' | 'fixed' | 'service' | 'addLine';
-type AddTab = AllocTargetType | 'loan';
-const ADD_TABS: AddTab[] = ['category', 'asset', 'wallet', 'loan'];
+type AddTab = AllocTargetType;
+const ADD_TABS: AddTab[] = ['category', 'asset', 'wallet'];
 
 export function AllocPlansScreen(): JSX.Element {
   const t = useT();
@@ -282,7 +281,6 @@ export function AllocPlansScreen(): JSX.Element {
   const assetsQuery = useAssets();
   const holdingsQuery = useHoldings();
   const rulesQuery = useRecurringRules();
-  const loansQuery = useLoans();
 
   const savePlan = useSaveAllocPlan();
   const setCurrentPlan = useSetCurrentPlan();
@@ -336,15 +334,6 @@ export function AllocPlansScreen(): JSX.Element {
   });
   const [fixedLines, setFixedLines] = useState<FixedDraft[]>([]);
   const [kindsDraft, setKindsDraft] = useState<KindDraft[]>([]);
-  const [loanLines, setLoanLines] = useState<LoanLineDraft[]>([]);
-
-  const plannerQuery = useLoanPlanner({ enabled: loanLines.length > 0 });
-  const loans = useMemo(() => loansQuery.data?.loans ?? [], [loansQuery.data?.loans]);
-  const loanById = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
-  const plannerLoanById = useMemo(
-    () => new Map((plannerQuery.data?.loans ?? []).map((l) => [l.id, l])),
-    [plannerQuery.data?.loans],
-  );
 
   // Sub-sheets
   const [metaSheetOpen, setMetaSheetOpen] = useState(false);
@@ -354,14 +343,11 @@ export function AllocPlansScreen(): JSX.Element {
   const [pickedCategoryId, setPickedCategoryId] = useState<string | null>(null);
   const [pickedAssetId, setPickedAssetId] = useState<string | null>(null);
   const [pickedWalletId, setPickedWalletId] = useState<string | null>(null);
-  const [pickedLoanId, setPickedLoanId] = useState<string | null>(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [newKindFormOpen, setNewKindFormOpen] = useState(false);
   const [createdKindId, setCreatedKindId] = useState<string | null>(null);
   const [focusKindId, setFocusKindId] = useState<string | null>(null);
-  const [focusLoanId, setFocusLoanId] = useState<string | null>(() => params.get('loan'));
   const pctInputRefs = useRef(new Map<string, HTMLInputElement>());
-  const loanInputRefs = useRef(new Map<string, HTMLInputElement>());
   /** The add-kind sheet hands focus to the new line's % field when it closes. */
   const newKindPctRef = useRef<HTMLElement | null>(null);
   const [serviceKindId, setServiceKindId] = useState<string | null>(null);
@@ -377,10 +363,6 @@ export function AllocPlansScreen(): JSX.Element {
   const [roundingSheetOpen, setRoundingSheetOpen] = useState(false);
 
   const hydratedKeyRef = useRef<string | null>(null);
-
-  const loansLoaded = loansQuery.data !== undefined;
-  const isPlanLoanEligible = (loan: ContractLoanBase | undefined): boolean =>
-    Boolean(loan && loan.paidBy === 'owner' && !loan.archivedAt);
 
   const draftFromPlan = (plan?: AllocPlanView) => ({
     name: plan?.name ?? t('alloc.newPlan'),
@@ -410,14 +392,6 @@ export function AllocPlansScreen(): JSX.Element {
           pctText: bpsToPctText(s.bps),
         })),
       })),
-    loanLines: (plan?.loans ?? [])
-        .filter((l) => !loansLoaded || isPlanLoanEligible(loanById.get(l.loanId)))
-        .map((l) => ({
-          loanId: l.loanId,
-          mode: l.mode,
-          amountText: l.mode === 'fixed' && l.amount !== null ? formatVndGroupedInput(String(l.amount)) : '',
-          pctText: l.mode === 'percent' && l.bps !== null ? bpsToPctText(l.bps) : '',
-        })),
   });
 
   const baseline = useRef<ReturnType<typeof draftFromPlan> | null>(null);
@@ -431,20 +405,8 @@ export function AllocPlansScreen(): JSX.Element {
     setTrigger(draft.trigger);
     setFixedLines(draft.fixedLines);
     setKindsDraft(draft.kindsDraft);
-    setLoanLines(draft.loanLines);
     savePlan.reset();
   };
-
-  useEffect(() => {
-    if (!loansLoaded) return;
-    if (baseline.current) {
-      baseline.current.loanLines = baseline.current.loanLines.filter((l) => isPlanLoanEligible(loanById.get(l.loanId)));
-    }
-    setLoanLines((prev) => {
-      const next = prev.filter((l) => isPlanLoanEligible(loanById.get(l.loanId)));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [loansLoaded, loanById]);
 
   const startNewPlanDraft = () => {
     setSelectedId('new');
@@ -531,28 +493,16 @@ export function AllocPlansScreen(): JSX.Element {
   };
 
   const lineKeys = useMemo(() => new Set(kindsDraft.map((k) => k.key)), [kindsDraft]);
-  const fixedLoanLines = useMemo(
-    () => loanLines.filter((l) => l.mode === 'fixed'),
-    [loanLines],
-  );
-  const percentLoanLines = useMemo(
-    () => loanLines.filter((l) => l.mode === 'percent'),
-    [loanLines],
-  );
-  const hasAnyFixed = fixedLoanLines.length > 0 || fixedLines.length > 0;
-
+  const hasAnyFixed = fixedLines.length > 0;
   const totalTargetBps = useMemo(
-    () =>
-      kindsDraft.reduce((sum, k) => sum + parsePctToBps(k.pctText), 0) +
-      percentLoanLines.reduce((sum, l) => sum + parsePctToBps(l.pctText), 0),
-    [kindsDraft, percentLoanLines],
+    () => kindsDraft.reduce((sum, kind) => sum + parsePctToBps(kind.pctText), 0),
+    [kindsDraft],
   );
 
   const invalidTarget = kindsDraft.find((kind) => !validPercent(kind.pctText));
-  const hasInvalidPercentLoanText = percentLoanLines.some((line) => !validPercent(line.pctText));
-  const hasPercentLines = kindsDraft.length > 0 || percentLoanLines.length > 0;
+  const hasPercentLines = kindsDraft.length > 0;
   const isTotalExact =
-    !invalidTarget && !hasInvalidPercentLoanText && hasPercentLines && totalTargetBps === 10_000;
+    !invalidTarget && hasPercentLines && totalTargetBps === 10_000;
 
   const invalidSplit = useMemo(
     () =>
@@ -561,17 +511,11 @@ export function AllocPlansScreen(): JSX.Element {
     [kindsDraft],
   );
 
-  const invalidLoanIds = new Set(loanLines.filter((line) => {
-    if (line.mode === 'percent') return !validPercent(line.pctText) || parsePctToBps(line.pctText) < 1;
-    const amount = parseLoanFixedAmount(line.amountText);
-    return amount === null || amount < 0 || !Number.isSafeInteger(amount);
-  }).map((line) => line.loanId));
-  const invalidLoan = loanLines.find((line) => invalidLoanIds.has(line.loanId));
   const invalidFixed = fixedLines.find((line) =>
-    !line.ruleId && !Number.isSafeInteger(parseLoanFixedAmount(line.amountText)),
+    !line.ruleId && !Number.isSafeInteger(parseFixedAmount(line.amountText)),
   );
 
-  const canSave = name.trim().length > 0 && isTotalExact && !invalidSplit && !invalidLoan && !invalidFixed;
+  const canSave = name.trim().length > 0 && isTotalExact && !invalidSplit && !invalidFixed;
 
   /** Held assets the plan leaves out (not a line, and not inside a wallet line). */
   const excludedAssets = useMemo(() => {
@@ -603,24 +547,6 @@ export function AllocPlansScreen(): JSX.Element {
     () => wallets.filter((w) => !lineKeys.has(allocTargetKey({ type: 'wallet', id: w.id }))),
     [wallets, lineKeys],
   );
-  const eligibleLoans = useMemo(
-    () => loans.filter((l) => l.paidBy === 'owner' && !l.archivedAt && !l.state.paidOff),
-    [loans],
-  );
-  const loanModeById = useMemo(
-    () => new Map(loanLines.map((l) => [l.loanId, l.mode])),
-    [loanLines],
-  );
-  /** Loans the percent list can add: not yet percent; a fixed one is offered as a move (spec §18.6). */
-  const percentPickableLoans = useMemo(
-    () => eligibleLoans.filter((l) => loanModeById.get(l.id) !== 'percent'),
-    [eligibleLoans, loanModeById],
-  );
-  /** Loans the fixed-line sheet can add: not yet fixed; a percent one is offered as a move. */
-  const fixedPickableLoans = useMemo(
-    () => eligibleLoans.filter((l) => loanModeById.get(l.id) !== 'fixed'),
-    [eligibleLoans, loanModeById],
-  );
 
   const pickedNotOnAnywhere =
     pickedCategoryId !== null &&
@@ -628,16 +554,8 @@ export function AllocPlansScreen(): JSX.Element {
     (walletsByCategoryId.get(pickedCategoryId) ?? []).length === 0;
   const pickedAsset = pickedAssetId ? targetLookup.assetsById.get(pickedAssetId) : undefined;
   const pickedWallet = pickedWalletId ? walletById.get(pickedWalletId) : undefined;
-  const pickedId =
-    addTab === 'category'
-      ? pickedCategoryId
-      : addTab === 'asset'
-        ? pickedAssetId
-        : addTab === 'wallet'
-          ? pickedWalletId
-          : null;
-  const pickedKey =
-    pickedId && addTab !== 'loan' ? allocTargetKey({ type: addTab, id: pickedId }) : null;
+  const pickedId = { category: pickedCategoryId, asset: pickedAssetId, wallet: pickedWalletId }[addTab];
+  const pickedKey = pickedId ? allocTargetKey({ type: addTab, id: pickedId }) : null;
 
   useEffect(() => {
     if (!focusKindId) return;
@@ -648,16 +566,7 @@ export function AllocPlansScreen(): JSX.Element {
     }
   }, [focusKindId, kindsDraft]);
 
-  useEffect(() => {
-    if (!focusLoanId) return;
-    const el = loanInputRefs.current.get(focusLoanId);
-    if (el) {
-      el.focus();
-      setFocusLoanId(null);
-    }
-  }, [focusLoanId, loanLines]);
-
-  const draft = { name, leanPreset, roundStep, priorityCapPct, trigger, fixedLines, kindsDraft, loanLines };
+  const draft = { name, leanPreset, roundStep, priorityCapPct, trigger, fixedLines, kindsDraft };
   const draftSnapshot = JSON.stringify(draft);
   const latestDraftSnapshot = useRef(draftSnapshot);
   useLayoutEffect(() => {
@@ -729,28 +638,6 @@ export function AllocPlansScreen(): JSX.Element {
     setKindsDraft((prev) => prev.filter((k) => k.key !== key));
   };
 
-  const handleLoanAmountChange = (loanId: string, value: string) => {
-    setLoanLines((prev) =>
-      prev.map((l) => (l.loanId === loanId ? { ...l, amountText: value } : l)),
-    );
-  };
-
-  const handleLoanPctChange = (loanId: string, value: string) => {
-    setLoanLines((prev) =>
-      prev.map((l) => (l.loanId === loanId ? { ...l, pctText: value } : l)),
-    );
-  };
-
-  const handleRemoveLoan = (loanId: string) => {
-    setLoanLines((prev) => prev.filter((l) => l.loanId !== loanId));
-  };
-
-  const bindLoanInputRef = (loanId: string) => (el: HTMLInputElement | null) => {
-    if (el) loanInputRefs.current.set(loanId, el);
-    else loanInputRefs.current.delete(loanId);
-    if (el && loanId === focusLoanId) newKindPctRef.current = el;
-  };
-
   const openNewKindCategory = () => {
     setNewKindFormOpen(true);
   };
@@ -760,7 +647,6 @@ export function AllocPlansScreen(): JSX.Element {
     setPickedCategoryId(null);
     setPickedAssetId(null);
     setPickedWalletId(null);
-    setPickedLoanId(null);
     setAddKindSheetOpen(true);
   };
 
@@ -774,29 +660,6 @@ export function AllocPlansScreen(): JSX.Element {
     setPickedAssetId(null);
     setPickedWalletId(null);
     setFocusKindId(key);
-  };
-
-  /**
-   * Puts a loan in the given section with an empty, focused amount or percentage. A loan sits in one
-   * section only (spec §17.1), so a loan already in the other section moves (spec §18.6).
-   */
-  const placeLoan = (loanId: string, mode: AllocPlanLoanMode) => {
-    setLoanLines((prev) =>
-      prev.some((l) => l.loanId === loanId)
-        ? prev.map((l) =>
-            l.loanId === loanId ? { loanId, mode, amountText: '', pctText: '' } : l,
-          )
-        : [...prev, { loanId, mode, amountText: '', pctText: '' }],
-    );
-    setFocusLoanId(loanId);
-  };
-
-  /** The add sheet's loan tab adds as a percent line, with no mode toggle (spec §18.6). */
-  const handleAddPickedLoan = () => {
-    if (!pickedLoanId || loanModeById.get(pickedLoanId) === 'percent') return;
-    placeLoan(pickedLoanId, 'percent');
-    setAddKindSheetOpen(false);
-    setPickedLoanId(null);
   };
 
   const openServiceSheet = (kind: KindDraft) => {
@@ -932,7 +795,7 @@ export function AllocPlansScreen(): JSX.Element {
         kindId: f.kindId,
         walletId: f.walletId,
         ruleId: f.ruleId,
-        amount: parseLoanFixedAmount(f.amountText),
+        amount: parseFixedAmount(f.amountText),
       })),
       kinds: kindsDraft.flatMap((k) => {
         const target = parseAllocTargetKey(k.key);
@@ -949,23 +812,6 @@ export function AllocPlansScreen(): JSX.Element {
           },
         ];
       }),
-      loans: loanLines
-        .filter((l) => !loansLoaded || isPlanLoanEligible(loanById.get(l.loanId)))
-        .map((l) =>
-          l.mode === 'fixed'
-            ? {
-                loanId: l.loanId,
-                mode: 'fixed' as const,
-                amount: parseLoanFixedAmount(l.amountText) ?? 0,
-                bps: null,
-              }
-            : {
-                loanId: l.loanId,
-                mode: 'percent' as const,
-                amount: null,
-                bps: parsePctToBps(l.pctText),
-              },
-        ),
     };
 
     savePlan.mutate(
@@ -1035,7 +881,7 @@ export function AllocPlansScreen(): JSX.Element {
         const amt =
           f.ruleId && ruleById.get(f.ruleId)
             ? ruleById.get(f.ruleId)!.draft.amount
-            : (parseLoanFixedAmount(f.amountText) ?? 0);
+            : (parseFixedAmount(f.amountText) ?? 0);
         return {
           key: f.key,
           walletName: wallet?.name ?? f.walletId,
@@ -1046,14 +892,7 @@ export function AllocPlansScreen(): JSX.Element {
     [fixedLines, walletById, ruleById],
   );
 
-  const fixedSectionTotal = useMemo(() => {
-    const loansSum = fixedLoanLines.reduce(
-      (sum, l) => sum + (parseLoanFixedAmount(l.amountText) ?? 0),
-      0,
-    );
-    const walletsSum = fixedDisplayItems.reduce((sum, item) => sum + item.amount, 0);
-    return loansSum + walletsSum;
-  }, [fixedLoanLines, fixedDisplayItems]);
+  const fixedSectionTotal = fixedDisplayItems.reduce((sum, item) => sum + item.amount, 0);
 
   const leanSummary = useMemo(() => {
     const normalDesc = t('alloc.leanNormalDesc');
@@ -1096,13 +935,6 @@ export function AllocPlansScreen(): JSX.Element {
       label: t('alloc.fixTarget', { name: allocTargetName(invalidTarget.key, targetLookup) }),
       fix: () => pctInputRefs.current.get(invalidTarget.key)?.focus(),
     };
-    if (invalidLoan) {
-      const label = loanById.get(invalidLoan.loanId)?.name || t('alloc.loanSummary.unknownLoan');
-      return {
-        label: t(invalidLoan.mode === 'fixed' ? 'alloc.fixLoanAmount' : 'alloc.fixLoanPercent', { name: label }),
-        fix: () => loanInputRefs.current.get(invalidLoan.loanId)?.focus(),
-      };
-    }
     if (invalidSplit) return {
       label: t('alloc.fixSplit', { name: allocTargetName(invalidSplit.key, targetLookup) }),
       fix: () => openServiceSheet(invalidSplit),
@@ -1112,9 +944,7 @@ export function AllocPlansScreen(): JSX.Element {
       fix: () =>
         kindsDraft.length
           ? pctInputRefs.current.get(kindsDraft[0]!.key)?.focus()
-          : percentLoanLines.length
-            ? loanInputRefs.current.get(percentLoanLines[0]!.loanId)?.focus()
-            : openAddKindSheet(),
+          : openAddKindSheet(),
     };
     return null;
   })();
@@ -1243,6 +1073,8 @@ export function AllocPlansScreen(): JSX.Element {
           </div>
         </div>
 
+        <AllocPlanLoanReview plan={activePlan} variant="plan" />
+
         {/* Target fixed amounts section (renders above percentages when there is any fixed line) */}
         {hasAnyFixed && (
           <div className="flex flex-col gap-2">
@@ -1263,26 +1095,6 @@ export function AllocPlansScreen(): JSX.Element {
               data-testid="alloc-fixed-section"
               className="rounded-xl bg-card divide-y divide-border overflow-hidden"
             >
-              {fixedLoanLines.map((line) => {
-                const loan = loanById.get(line.loanId);
-                const projectedEnd = plannerLoanById.get(line.loanId)?.result?.endDate ?? null;
-                return (
-                  <AllocPlanLoanRow
-                    key={line.loanId}
-                    loanId={line.loanId}
-                    invalid={invalidLoanIds.has(line.loanId)}
-                    name={loan?.name ?? t('alloc.loanSummary.unknownLoan')}
-                    mode="fixed"
-                    value={line.amountText}
-                    projectedEnd={projectedEnd}
-                    minPrincipalPerYear={loan?.minPrincipalPerYear ?? 0}
-                    onChange={(val) => handleLoanAmountChange(line.loanId, val)}
-                    onRemove={() => handleRemoveLoan(line.loanId)}
-                    inputRef={bindLoanInputRef(line.loanId)}
-                  />
-                );
-              })}
-
               <FixedLinesRow
                 items={fixedDisplayItems}
                 addLabel={t('alloc.addFixedRow')}
@@ -1306,7 +1118,7 @@ export function AllocPlansScreen(): JSX.Element {
                 isTotalExact ? 'text-success font-semibold' : 'text-muted-foreground font-medium',
               )}
             >
-              {invalidTarget || hasInvalidPercentLoanText ? t('alloc.invalidPct') : isTotalExact
+              {invalidTarget ? t('alloc.invalidPct') : isTotalExact
                 ? t('alloc.pctExact')
                 : totalTargetBps < 10_000
                   ? t('alloc.pctRemaining', { pct: formatPctDiff(10_000 - totalTargetBps) })
@@ -1372,24 +1184,6 @@ export function AllocPlansScreen(): JSX.Element {
               );
             })}
 
-            {percentLoanLines.map((line) => {
-              const loan = loanById.get(line.loanId);
-              return (
-                <AllocPlanLoanRow
-                  key={line.loanId}
-                  loanId={line.loanId}
-                  invalid={invalidLoanIds.has(line.loanId)}
-                  name={loan?.name ?? t('alloc.loanSummary.unknownLoan')}
-                  mode="percent"
-                  value={line.pctText}
-                  projectedEnd={null}
-                  minPrincipalPerYear={loan?.minPrincipalPerYear ?? 0}
-                  onChange={(val) => handleLoanPctChange(line.loanId, val)}
-                  onRemove={() => handleRemoveLoan(line.loanId)}
-                  inputRef={bindLoanInputRef(line.loanId)}
-                />
-              );
-            })}
 
             <button
               type="button"
@@ -1585,9 +1379,7 @@ export function AllocPlansScreen(): JSX.Element {
                     ? t('alloc.addTabCategory')
                     : tab === 'asset'
                       ? t('alloc.addTabAsset')
-                      : tab === 'wallet'
-                        ? t('alloc.addTabWallet')
-                        : t('alloc.addTabLoan')}
+                      : t('alloc.addTabWallet')}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -1669,58 +1461,13 @@ export function AllocPlansScreen(): JSX.Element {
             </div>
           )}
 
-          {addTab === 'loan' && (
-            <div className="flex flex-col gap-3">
-              {percentPickableLoans.length === 0 ? (
-                <p className="m-0 text-sm text-muted-foreground px-1">
-                  {eligibleLoans.length > 0 ? t('alloc.addLoanNoneLeft') : t('loans.emptyBody')}
-                </p>
-              ) : (
-                <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-                  {percentPickableLoans.map((loan) => {
-                    const selected = pickedLoanId === loan.id;
-                    const isFixed = loanModeById.get(loan.id) === 'fixed';
-                    return (
-                      <button
-                        key={loan.id}
-                        type="button"
-                        data-testid={`alloc-add-loan-${loan.id}`}
-                        aria-pressed={selected}
-                        onClick={() => setPickedLoanId(loan.id)}
-                        className="flex items-center gap-3 w-full min-h-14 px-4 py-2.5 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
-                          <Icon name="house" size={18} />
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-sm text-foreground truncate">
-                            {loan.name}
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate tabular-nums">
-                            {isFixed
-                              ? t('alloc.loanMoveToPercent')
-                              : formatLoanMonthYear(loan.endDate)}
-                          </div>
-                        </div>
-                        {selected && (
-                          <Icon name="check" size={18} className="text-primary shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-            </div>
-          )}
-
           <Button
             type="button"
             variant="primary"
             block
             data-testid="alloc-add-kind-confirm"
-            disabled={addTab === 'loan' ? !pickedLoanId : !pickedKey}
-            onClick={addTab === 'loan' ? handleAddPickedLoan : handleAddPickedKind}
+            disabled={!pickedKey}
+            onClick={handleAddPickedKind}
           >
             {t('alloc.addKindToPlan')}
           </Button>
@@ -1878,46 +1625,6 @@ export function AllocPlansScreen(): JSX.Element {
         title={t('alloc.fixedLinesTitle')}
       >
         <div data-testid="alloc-fixed-sheet" className="flex flex-col gap-4">
-          {fixedPickableLoans.length > 0 && (
-            <div data-testid="alloc-fixed-loans" className="flex flex-col gap-2">
-              <h3 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
-                {t('alloc.addTabLoan')}
-              </h3>
-              <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
-                {fixedPickableLoans.map((loan) => {
-                  const isPercent = loanModeById.get(loan.id) === 'percent';
-                  return (
-                    <button
-                      key={loan.id}
-                      type="button"
-                      data-testid={`alloc-fixed-loan-${loan.id}`}
-                      onClick={() => {
-                        placeLoan(loan.id, 'fixed');
-                        setFixedSheetOpen(false);
-                      }}
-                      className="flex items-center gap-3 w-full min-h-14 px-4 py-2.5 text-left bg-transparent border-0 hover:bg-muted cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
-                        <Icon name="house" size={18} />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-semibold text-sm text-foreground truncate">
-                          {loan.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate tabular-nums">
-                          {isPercent
-                            ? t('alloc.loanMoveToFixed')
-                            : formatLoanMonthYear(loan.endDate)}
-                        </div>
-                      </div>
-                      <Icon name="plus" size={16} className="text-primary shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {fixedLines.length > 0 && (
             <div className="rounded-xl bg-background divide-y divide-border overflow-hidden">
               {fixedLines.map((f) => {
@@ -1925,7 +1632,7 @@ export function AllocPlansScreen(): JSX.Element {
                 const amt =
                   f.ruleId && ruleById.get(f.ruleId)
                     ? ruleById.get(f.ruleId)!.draft.amount
-                    : (parseLoanFixedAmount(f.amountText) ?? 0);
+                    : (parseFixedAmount(f.amountText) ?? 0);
                 return (
                   <div key={f.key} className="flex items-center gap-3 px-4 py-2.5 min-h-12">
                     <div className="flex-1 min-w-0">
@@ -1939,7 +1646,7 @@ export function AllocPlansScreen(): JSX.Element {
                         <div className="inline-flex items-center gap-2">
                           <Input type="text" inputMode="numeric" value={f.amountText}
                             aria-label={t('alloc.fixedAmountFor', { name: wName })}
-                            aria-invalid={!Number.isSafeInteger(parseLoanFixedAmount(f.amountText))}
+                            aria-invalid={!Number.isSafeInteger(parseFixedAmount(f.amountText))}
                             onChange={(event) => {
                               const amountText = formatVndGroupedInput(event.target.value);
                               setFixedLines((lines) => lines.map((line) => line.key === f.key ? { ...line, amountText } : line));

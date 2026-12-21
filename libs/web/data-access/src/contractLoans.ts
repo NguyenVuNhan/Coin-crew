@@ -12,14 +12,12 @@ import type {
   ContractLoanFigureDeleteResponse,
   ContractLoanFigureInput,
   ContractLoanFigureResponse,
-  ContractLoanFundInput,
   ContractLoanFundView,
   ContractLoanInput,
   ContractLoanPartDefaultsResponse,
   ContractLoanPaymentDeleteResponse,
   ContractLoanPaymentInput,
   ContractLoanPaymentResponse,
-  ContractLoanPlannerResponse,
   ContractLoanRateInput,
   ContractLoanRateResponse,
   ContractLoanResponse,
@@ -33,7 +31,6 @@ import type {
   ManualLoanInput,
   ManualLoanResponse,
 } from '@cc/core';
-import { ALLOC_PLANS_KEY, ALLOC_SUGGEST_KEY } from './allocation';
 import { apiFetch, apiSend, type ApiClientError } from './client';
 import { useFinancialCommand, useFinancialQuery, type WithOptionalRequestId } from './financialCommands';
 import { WALLETS_KEY } from './personal';
@@ -205,14 +202,6 @@ function invalidatePaymentQueries(queryClient: QueryClient): Promise<unknown> {
   ]);
 }
 
-function invalidateAllocationLinkQueries(queryClient: QueryClient): Promise<unknown> {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
-    queryClient.invalidateQueries({ queryKey: ALLOC_PLANS_KEY }),
-    queryClient.invalidateQueries({ queryKey: ALLOC_SUGGEST_KEY }),
-  ]);
-}
-
 export function useLoans(opts?: {
   enabled?: boolean;
 }): UseQueryResult<ContractLoansResponse, ApiClientError> {
@@ -377,16 +366,6 @@ export function useLoanPartDefaults(
   });
 }
 
-export function useLoanPlanner(opts?: {
-  enabled?: boolean;
-}): UseQueryResult<ContractLoanPlannerResponse, ApiClientError> {
-  return useQuery<ContractLoanPlannerResponse, ApiClientError>({
-    queryKey: [...LOANS_KEY, 'planner'],
-    queryFn: () => apiFetch<ContractLoanPlannerResponse>('/api/me/personal/loans/planner'),
-    enabled: opts?.enabled ?? true,
-  });
-}
-
 export function useLoanFund(
   walletId: string | null | undefined,
   opts?: { enabled?: boolean },
@@ -398,19 +377,5 @@ export function useLoanFund(
         `/api/me/personal/loans/funds/${encodeURIComponent(walletId!)}`,
       ),
     enabled: Boolean(walletId) && (opts?.enabled ?? true),
-  });
-}
-
-export function useSaveLoanFund(walletId: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation<ContractLoanFundView, ApiClientError, ContractLoanFundInput>({
-    mutationFn: (input) =>
-      apiSend<ContractLoanFundView>(
-        `/api/me/personal/loans/funds/${encodeURIComponent(walletId)}`,
-        'PUT',
-        input,
-      ),
-    onSuccess: () => invalidateAllocationLinkQueries(queryClient),
   });
 }

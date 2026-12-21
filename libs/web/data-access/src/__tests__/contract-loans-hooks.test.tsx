@@ -7,21 +7,17 @@ import type {
   ContractLoanBase,
   ContractLoanFigureInput,
   ContractLoanFigureResponse,
-  ContractLoanFundInput,
-  ContractLoanFundView,
   ContractLoanInput,
   ContractLoanPartDefaultsResponse,
   ContractLoanPaymentDeleteResponse,
   ContractLoanPaymentInput,
   ContractLoanPaymentResponse,
-  ContractLoanPlannerResponse,
   ContractLoanRateInput,
   ContractLoanRateResponse,
   ContractLoanResponse,
   ContractLoansResponse,
   ContractLoanView,
 } from '@cc/core';
-import { ALLOC_PLANS_KEY, ALLOC_SUGGEST_KEY } from '../allocation';
 import { WALLETS_KEY } from '../personal';
 import { PERSONAL_REPORT_KEY, PERSONAL_SUMMARY_KEY } from '../personalMoney';
 import {
@@ -31,13 +27,10 @@ import {
   useDeleteLoan,
   useDeleteLoanPayment,
   useLoan,
-  useLoanFund,
   useLoanPartDefaults,
-  useLoanPlanner,
   useLoans,
   useRecordLoanPayment,
   useSaveLoan,
-  useSaveLoanFund,
   useSettleManualLoan,
   useUpdateManualLoan,
 } from '../contractLoans';
@@ -129,30 +122,6 @@ const sampleLoanView: ContractLoanView = {
   endLump: null,
 };
 
-const samplePlannerRes: ContractLoanPlannerResponse = {
-  incomeEstimate: { amount: 50_000_000, months: ['2026-09', '2026-10', '2026-11'] },
-  paydayDay: 1,
-  loans: [
-    {
-      id: 'loan-1',
-      name: 'HĐ chính',
-      rateMicro: 9_500_000,
-      principalLeft: 2_600_000_000,
-      minPrincipalPerYear: 0,
-      fundWalletId: 'w-house',
-      saved: 0,
-      planLine: {
-        planId: 'plan-1',
-        planName: 'Kế hoạch chính',
-        mode: 'fixed',
-        amount: 35_000_000,
-        bps: null,
-        perPayday: 35_000_000,
-      },
-      result: null,
-    },
-  ],
-};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -398,50 +367,6 @@ describe('contractLoans data hooks', () => {
     expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
       'POST /api/me/personal/loans/loan-1/payments',
       'DELETE /api/me/personal/loans/loan-1/payments/pay-1',
-    ]);
-  });
-
-  it('GET planner returns the response; saving fund invalidates allocation plans and suggest', async () => {
-    const fundView: ContractLoanFundView = {
-      coverMonths: 12,
-      stressMicro: 2_000_000,
-      cover: 300_000_000,
-      target: 300_000_000,
-      have: 310_000_000,
-      nextBill: null,
-    };
-    const fundInput: ContractLoanFundInput = { coverMonths: 12, stressMicro: 3_000_000 };
-
-    const { calls } = mockApi({
-      'GET /api/me/personal/loans/planner': samplePlannerRes,
-      'GET /api/me/personal/loans/funds/w-house': fundView,
-      'PUT /api/me/personal/loans/funds/w-house': { ...fundView, stressMicro: 3_000_000 },
-    });
-
-    const qc = makeQueryClient();
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const wrapper = makeWrapper(qc);
-
-    const { result: plannerHook } = renderHook(() => useLoanPlanner(), { wrapper });
-    await waitFor(() => expect(plannerHook.current.isSuccess).toBe(true));
-    expect(plannerHook.current.data).toEqual(samplePlannerRes);
-
-    invalidateSpy.mockClear();
-
-    const { result: fundHook } = renderHook(() => useLoanFund('w-house'), { wrapper });
-    await waitFor(() => expect(fundHook.current.isSuccess).toBe(true));
-    expect(fundHook.current.data).toEqual(fundView);
-
-    const { result: saveFundHook } = renderHook(() => useSaveLoanFund('w-house'), { wrapper });
-    await act(async () => {
-      await saveFundHook.current.mutateAsync(fundInput);
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: LOANS_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_PLANS_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_SUGGEST_KEY });
-
-    expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
-      'PUT /api/me/personal/loans/funds/w-house',
     ]);
   });
 });

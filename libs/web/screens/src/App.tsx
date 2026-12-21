@@ -39,7 +39,6 @@ const EventsScreen = lazy(() => import('./screens/EventsScreen').then((module) =
 const RecurringScreen = lazy(() => import('./screens/RecurringScreen').then((module) => ({ default: module.RecurringScreen })));
 const CaptureKeysScreen = lazy(() => import('./screens/CaptureKeysScreen').then((module) => ({ default: module.CaptureKeysScreen })));
 const LoanScreen = lazy(() => import('./screens/LoanScreen').then((module) => ({ default: module.LoanScreen })));
-const LoanFundScreen = lazy(() => import('./screens/LoanFundScreen').then((module) => ({ default: module.LoanFundScreen })));
 const CrewAwards = lazy(() => import('./screens/CrewAwards').then((module) => ({ default: module.CrewAwards })));
 
 const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
@@ -50,7 +49,6 @@ const AndroidSetupScreen = lazy(() => import('./screens/AndroidSetupScreen').the
 const IphoneSetupScreen = lazy(() => import('./screens/IphoneSetupScreen').then((module) => ({ default: module.IphoneSetupScreen })));
 const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
 const LoanFormScreen = lazy(() => import('./screens/LoanFormScreen').then((module) => ({ default: module.LoanFormScreen })));
-const LoanPlannerScreen = lazy(() => import('./screens/LoanPlannerScreen').then((module) => ({ default: module.LoanPlannerScreen })));
 const AllocConfirmScreen = lazy(() => import('./screens/AllocConfirmScreen').then((module) => ({ default: module.AllocConfirmScreen })));
 const AllocPlansScreen = lazy(() => import('./screens/AllocPlansScreen').then((module) => ({ default: module.AllocPlansScreen })));
 const AllocSuggestScreen = lazy(() => import('./screens/AllocSuggestScreen').then((module) => ({ default: module.AllocSuggestScreen })));
@@ -157,8 +155,8 @@ export function App() {
       <Route path="/allocation/plans" element={<PersonalRoute><AllocPlansScreen /></PersonalRoute>} />
       <Route path="/allocation/confirm/:groupKey" element={<PersonalRoute><AllocConfirmScreen /></PersonalRoute>} />
       <Route path="/loans/new" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
-      <Route path="/loans/plans" element={<PersonalRoute><LoanPlannerScreen /></PersonalRoute>} />
-      <Route path="/loans/funds/:walletId" element={<PersonalRoute><LoanFundScreen /></PersonalRoute>} />
+      <Route path="/loans/plans" element={<PersonalRoute><Navigate to="/recurring" replace /></PersonalRoute>} />
+      <Route path="/loans/funds/:walletId" element={<PersonalRoute><Navigate to="/recurring" replace /></PersonalRoute>} />
       <Route path="/loans/:id" element={<PersonalRoute><LoanScreen /></PersonalRoute>} />
       <Route path="/loans/:id/edit" element={<PersonalRoute><LoanFormScreen /></PersonalRoute>} />
       <Route path="/people/:key" element={<PersonScreen />} />
