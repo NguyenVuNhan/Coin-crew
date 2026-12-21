@@ -162,6 +162,7 @@ function setupApi({
   overrides?: Record<string, unknown>;
 } = {}) {
   return mockApi({
+    'GET /api/me': { user: { id: 'owner', name: 'Owner', consentAt: MOCK_TODAY }, personalArea: true },
     'GET /api/me/personal/wallets': { wallets: [bankWallet, houseFundWallet] },
     'GET /api/me/personal/categories': categoriesResp,
     'GET /api/me/personal/tags': { tags: [] },
@@ -205,7 +206,6 @@ function renderEntry(route = '/entries/new?type=transfer') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
   });
-  qc.setQueryData(['me'], { user: { id: 'owner' } });
   const [pathname, search] = route.split('?');
   return render(
     <PlatformProvider platform={browserPlatform}>

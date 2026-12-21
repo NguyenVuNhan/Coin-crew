@@ -221,6 +221,7 @@ function directTripView(): TripView {
 
 function setupApi(overrides: Record<string, unknown> = {}) {
   return mockApi({
+    'GET /api/me': { user: { id: 'u-1', name: 'Owner', consentAt: MOCK_TODAY }, personalArea: true },
     'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
     'GET /api/trips/t-led': directTripView(),
     'GET /api/me/people/candidates': [],
@@ -236,24 +237,11 @@ function setupApi(overrides: Record<string, unknown> = {}) {
     'GET /api/me/personal/loans': { loans: [sampleLoan] },
     'GET /api/me/personal/loans/loan-main': { loan: sampleLoanView },
     'GET /api/me/personal/loans/loan-main/part-defaults': samplePartDefaults,
-    'POST /api/me/personal/loans/loan-main/payments': () =>
-      Response.json(
-        {
-          payment: {
-            id: 'pay-1',
-            loanId: 'loan-main',
-            date: MOCK_TODAY,
-            part: 'principal',
-            amount: 3_800_000,
-            transactionId: 'tx-1',
-            source: 'wallet',
-            createdAt: `${MOCK_TODAY}T00:00:00Z`,
-          },
-          entry: null,
-          loan: sampleLoanView,
-        },
-        { status: 201 },
-      ),
+    'GET /api/me/personal/loans/loan-main/readiness': { obligations: [], holdingsByWallet: [] },
+    'GET /api/me/personal/loans/loan-main/history': {
+      revision: 4, principal: 80_000_000, draws: [], payments: [],
+      anchors: [{ id: 'opening', date: '2025-01-15', principal: 80_000_000, kind: 'opening', reversedAt: null }],
+    },
     'POST /api/me/personal/transactions': () =>
       Response.json({ entries: [{ id: 'tx-new' }] }, { status: 201 }),
     ...overrides,
@@ -375,7 +363,7 @@ describe('EntryPage — B9 critique fixes (W1)', () => {
     expect(screen.getByTestId('entry-recent-all')).toBeInTheDocument();
   });
 
-  it('item 3 (F3): picking a loan on Chuyển stays on Chuyển, shows payTo row, clears back to plain transfer, and saves via loan path', async () => {
+  it('converts a transfer destination loan into one expense in the paying wallet', async () => {
     const user = userEvent.setup();
     const api = setupApi();
     renderEntryPage('/entries/new?type=transfer');
@@ -384,40 +372,20 @@ describe('EntryPage — B9 critique fixes (W1)', () => {
     await user.click(await screen.findByTestId('entry-to-wallet-row'));
     await user.click(await screen.findByTestId('loan-option-loan-main'));
 
-    // Stays on Chuyển tab visually, keeps Từ ví, replaces Đến ví with entry-transfer-loan.
-    expect(screen.getByTestId('entry-tab-transfer')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('entry-wallet-row')).toBeInTheDocument();
+    expect(screen.getByTestId('entry-tab-expense')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent(bankWallet.name);
     expect(screen.queryByTestId('entry-to-wallet-row')).toBeNull();
-    expect(screen.getByTestId('entry-transfer-loan')).toHaveTextContent(
-      'Trả vào: Techcombank – HĐ chính',
-    );
-    // Amount keeps neutral transfer tone (not expense danger red).
-    expect(screen.getByTestId('amount-display').innerHTML).not.toContain('text-danger');
+    await user.selectOptions(await screen.findByLabelText('Mục đích thanh toán'), 'extra-principal');
+    await user.click(screen.getByTestId('entry-category-row'));
+    await user.click(await screen.findByRole('button', { name: houseCat.name }));
+    await user.click(screen.getByTestId('entry-save-btn'));
 
-    await waitFor(() => {
-      expect(
-        api.calls.some(
-          (c) => c.method === 'GET' && c.path === '/api/me/personal/loans/loan-main/part-defaults',
-        ),
-      ).toBe(true);
-    });
-
-    // Clearing with ✕ returns to a plain transfer.
-    await user.click(screen.getByTestId('entry-transfer-loan-clear'));
-    expect(screen.queryByTestId('entry-transfer-loan')).toBeNull();
-    expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
-
-    // Pick loan again and save via contract-loan path.
-    await user.click(screen.getByTestId('entry-to-wallet-row'));
-    await user.click(await screen.findByTestId('loan-option-loan-main'));
-    await user.click(await screen.findByTestId('entry-save-btn'));
-
-    await waitFor(() => {
-      const paymentPosts = api.calls.filter(
-        (c) => c.method === 'POST' && c.path === '/api/me/personal/loans/loan-main/payments',
-      );
-      expect(paymentPosts).toHaveLength(2);
-    });
+    await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
+      { path: '/api/me/personal/transactions', body: {
+        type: 'expense', amount: 5_000_000, walletId: bankWallet.id,
+        loanAllocation: { loanId: 'loan-main', extraPrincipal: 5_000_000, revision: 4 },
+      } },
+    ]));
   });
 
   it('item 5 (F14): held date pill shows relative day + dd/MM for yesterday, dd/MM for older days, and snackbar adds the day', async () => {

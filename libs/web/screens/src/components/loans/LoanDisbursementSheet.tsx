@@ -7,6 +7,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../AmountField';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
@@ -54,19 +55,19 @@ export function LoanDisbursementSheet({ onClose, loanId, history, finalFocusRef,
       footer={<Button type="submit" form={form} block loading={draw.isPending} disabled={!valid || draw.isPending}>{t('loanManual.saveDraw')}</Button>}>
       <form id={form} onSubmit={submit} className="grid gap-4">
         <p className="text-sm text-muted-foreground">{t('loanManual.reviewDraw')}</p>
-        <AmountField stacked required currency="VND" label={t('loanManual.drawAmount')} value={amountText} onChange={setAmount} />
+        <AmountField stacked required currency="VND" label={t('loanManual.drawAmount')} value={amountText} onChange={setAmount} parseValue={parseLoanAmount} sanitizeValue={(raw) => raw} />
         <LoanActionDate value={date} onChange={setDate} />
-        <label className="grid min-w-0 gap-1 text-sm font-semibold">
+        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
           {t('loanManual.receivingWallet')}
           <NativeSelect className="w-full min-h-11" value={walletId} onChange={(event) => setWallet(event.target.value)} required>
             <NativeSelectOption value="">{t('loanManual.chooseWallet')}</NativeSelectOption>
             {available.map((candidate) => <NativeSelectOption key={candidate.id} value={candidate.id}>{candidate.name}</NativeSelectOption>)}
           </NativeSelect>
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">
+        </Label>
+        <Label className="grid gap-1 text-sm font-semibold">
           {t('loanManual.note')}
           <Input value={note} onChange={(event) => setNote(event.target.value)} />
-        </label>
+        </Label>
         {reconfirm && <BaselineField date={baseline.date} value={baselineText} onChange={setBaseline} />}
         {amount !== null && wallet && !reconfirm && (
           <p className="text-sm text-muted-foreground">{t('loans.disbursePreview', {

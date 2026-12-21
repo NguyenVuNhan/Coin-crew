@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { addMonthsClamped, expandDues, formatMoney, vnDate, type LoanObligationView, type ObligationInput } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { formatLoanDayMonthSmart } from './LoansSection';
 
@@ -33,6 +35,7 @@ export interface ScheduleEditorProps {
 
 export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange }: ScheduleEditorProps) {
   const t = useT();
+  const replaceId = useId();
   const [type, setType] = useState<ObligationInput['type']>('monthly');
   const [first, setFirst] = useState(() => vnDate(new Date()));
   const [principal, setPrincipal] = useState('');
@@ -81,7 +84,7 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
   return (
     <div className="space-y-4">
       <div className="grid min-w-0 gap-3">
-        <label className="grid gap-1 text-sm font-semibold">
+        <Label className="grid gap-1 text-sm font-semibold">
           {t('loanManual.dueType')}
           <NativeSelect className="w-full min-h-11" value={type} onChange={(event) => {
             setType(event.target.value === 'annual' ? 'annual' : 'monthly');
@@ -90,26 +93,26 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
             <NativeSelectOption value="monthly">{t('loanManual.monthly')}</NativeSelectOption>
             <NativeSelectOption value="annual">{t('loanManual.annual')}</NativeSelectOption>
           </NativeSelect>
-        </label>
-        <label className="grid min-w-0 gap-1 text-sm font-semibold">
+        </Label>
+        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
           {t('loanManual.firstDue')}
           <Input type="date" value={first} onChange={(event) => { setFirst(event.target.value); clearPreview(); }} />
-        </label>
+        </Label>
         <div className="grid grid-cols-2 gap-3">
           {type === 'annual' && (
-            <label className="grid min-w-0 gap-1 text-sm font-semibold">
+            <Label className="grid min-w-0 gap-1 text-sm font-semibold">
               {t('loanManual.principal')}
               <Input inputMode="numeric" pattern="[0-9]*" value={principal} onChange={(event) => { setPrincipal(event.target.value); clearPreview(); }} />
-            </label>
+            </Label>
           )}
-          <label className="grid min-w-0 gap-1 text-sm font-semibold">
+          <Label className="grid min-w-0 gap-1 text-sm font-semibold">
             {t('loanManual.interest')}
             <Input inputMode="numeric" pattern="[0-9]*" value={interest} onChange={(event) => { setInterest(event.target.value); clearPreview(); }} />
-          </label>
-          <label className="grid min-w-0 gap-1 text-sm font-semibold">
+          </Label>
+          <Label className="grid min-w-0 gap-1 text-sm font-semibold">
             {t('loanManual.occurrences')}
             <Input inputMode="numeric" pattern="[0-9]*" value={count} onChange={(event) => { setCount(event.target.value); clearPreview(); }} />
-          </label>
+          </Label>
         </div>
         <Button type="button" variant="secondary" onClick={makePreview}>{t('loanManual.preview')}</Button>
         {repeatError && <p role="alert" className="text-sm text-danger">{t('loanManual.invalidRepeat')}</p>}
@@ -128,10 +131,10 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
             ))}
           </ul>
           {overlap > 0 && (
-            <label className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
+            <Label htmlFor={replaceId} className="flex min-h-11 items-center gap-2 text-sm font-normal">
+              <Checkbox id={replaceId} checked={replace} onCheckedChange={(checked) => setReplace(checked === true)} />
               {t('loanManual.replaceMatching')}
-            </label>
+            </Label>
           )}
           <Button type="button" block disabled={!canApply} onClick={() => { onChange(applied); clearPreview(); }}>
             {t('loanManual.apply')}
@@ -156,22 +159,22 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
                     </Button>
                   )}
                 </div>
-                <label className="grid min-w-0 gap-1 text-sm">
+                <Label className="grid min-w-0 gap-1 text-sm font-normal">
                   {t('loanManual.date')}
                   <Input type="date" value={row.date} readOnly={locked}
                     onChange={(event) => updateRow(index, { date: event.target.value })} />
-                </label>
+                </Label>
                 <div className="grid grid-cols-2 gap-3">
                   {row.type === 'annual' && (
-                    <label className="grid min-w-0 gap-1 text-sm">
+                    <Label className="grid min-w-0 gap-1 text-sm font-normal">
                       {t('loanManual.principal')}
                       <Input inputMode="numeric" pattern="[0-9]*" value={row.principal || ''} onChange={(event) => updateRow(index, { principal: Number(event.target.value) })} />
-                    </label>
+                    </Label>
                   )}
-                  <label className="grid min-w-0 gap-1 text-sm">
+                  <Label className="grid min-w-0 gap-1 text-sm font-normal">
                     {t('loanManual.interest')}
                     <Input inputMode="numeric" pattern="[0-9]*" value={row.interest || ''} onChange={(event) => updateRow(index, { interest: Number(event.target.value) })} />
-                  </label>
+                  </Label>
                 </div>
                 {locked && <p className="text-xs text-muted-foreground">{t('loanManual.paidProtected')}</p>}
               </li>

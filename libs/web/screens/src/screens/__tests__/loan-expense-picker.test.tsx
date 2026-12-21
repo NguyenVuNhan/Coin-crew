@@ -28,6 +28,7 @@ const linked = { ...expense, loanAllocation: allocation };
 
 function setup(entry = expense) {
   return mockApi({
+    'GET /api/me': { user: { id: 'owner', name: 'Owner', consentAt: date }, personalArea: true },
     'GET /api/me/personal/wallets': { wallets: [{ id: 'bank', name: 'Bank', currency: 'VND', balance: 400_000_000, isDefault: true, kind: 'everyday', startDate: '2026-01-01' }] },
     'GET /api/me/personal/categories': { categories: [{ id: 'cat', type: 'expense', name: 'Banking', icon: 'house', parentId: null, sortOrder: 0, hidden: false }], recentIds: ['cat'] },
     'GET /api/me/personal/tags': { tags: [{ id: 'holiday-tag', name: 'Holiday', useCount: 1 }] },
@@ -55,7 +56,6 @@ function setup(entry = expense) {
 
 function open(route: string, entry?: EntryView) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(['me'], { user: { id: 'owner' } });
   const [pathname, search] = route.split('?');
   render(
     <PlatformProvider platform={browserPlatform}>

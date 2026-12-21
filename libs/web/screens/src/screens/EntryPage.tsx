@@ -40,6 +40,7 @@ import { usePlatform } from '@cc/web-platform';
 import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { useIsMousePointer, useIsWide } from '@cc/web-util/media';
 import { Button } from '@cc/web-ui/components/Button';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { fetchPairRate } from '@cc/web-data-access/exchangeRate';
 import { useMyGroups } from '@cc/web-data-access/groups';
@@ -48,10 +49,10 @@ import { useLedger } from '@cc/web-data-access/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
 import { useBudgetImpacts } from '@cc/web-data-access/budgets';
 import {
-  useDeleteLoanDisbursement,
+  useLoanHistory,
   useLoanPartDefaults,
   useLoans,
-  useRecordLoanDisbursement,
+  useRecordManualLoanDraw,
   useRecordManualLoanPayment,
   useReverseLoanAction,
 } from '@cc/web-data-access/contractLoans';
@@ -1910,8 +1911,11 @@ export function EntryPage(): JSX.Element {
   );
   const activeDisbursementLoan = isLoanDisburseTransfer ? transferFromLoan : selectedBorrowLoan;
   const isLoanDisbursementLinked = Boolean(activeDisbursementLoan);
-  const recordLoanDisbursement = useRecordLoanDisbursement(activeDisbursementLoan?.id ?? '');
-  const deleteLoanDisbursement = useDeleteLoanDisbursement(activeDisbursementLoan?.id ?? '');
+  const disbursementLoanHistory = useLoanHistory(activeDisbursementLoan?.id, {
+    enabled: Boolean(activeDisbursementLoan),
+  });
+  const recordLoanDisbursement = useRecordManualLoanDraw(activeDisbursementLoan?.id ?? '');
+  const reverseLoanDisbursement = useReverseLoanAction(activeDisbursementLoan?.id ?? '');
   const borrowLoanAutoSelectedRef = useRef(false);
 
   useEffect(() => {
@@ -2732,7 +2736,8 @@ export function EntryPage(): JSX.Element {
     if (activeDisbursementLoan) {
       const amountToSave =
         confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
-      if (amountToSave <= 0 || !selectedWallet) return;
+      const revision = disbursementLoanHistory.data?.revision;
+      if (amountToSave <= 0 || !selectedWallet || revision === undefined) return;
       if (
         !confirmedOverride &&
         selectedWallet.currency === 'VND' &&
@@ -2746,24 +2751,26 @@ export function EntryPage(): JSX.Element {
       savingRef.current = true;
       try {
         const created = await recordLoanDisbursement.mutateAsync({
+          revision,
           date,
           amount: amountToSave,
           walletId: selectedWallet.id,
           ...(note.trim() ? { note: note.trim() } : {}),
         });
         const createdDisbursementId = created?.disbursement?.id;
-        const disbursedLoanId = activeDisbursementLoan.id;
+        const undoRevision = created?.history?.revision;
         if (isNewEntryForm) clearEntryDraft(currentDraftTab);
         writeLastWallet(selectedWallet.id);
         showUndo({
           message: withSavedDay(t('loans.disbursementSaved')),
-          ...(createdDisbursementId
+          ...(createdDisbursementId && undoRevision !== undefined
             ? {
                 actionLabel: t('common.undo'),
                 onAction: () => {
-                  deleteLoanDisbursement.mutate({
-                    loanId: disbursedLoanId,
-                    disbursementId: createdDisbursementId,
+                  reverseLoanDisbursement.mutate({
+                    kind: 'disbursements',
+                    actionId: createdDisbursementId,
+                    revision: undoRevision,
                   });
                 },
               }
@@ -4637,15 +4644,14 @@ export function EntryPage(): JSX.Element {
             {showFormLists && isTransferMode && !isRecurringSave && !transferFromLoanId &&
               fromWallet?.currency === 'VND' && toWallet?.currency === 'VND' &&
               (reservationQuery.data?.wallets.find(({ walletId }) => walletId === fromWallet.id)?.reservedMinor ?? 0) > 0 && (
-                <label className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-4 py-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-primary"
+                <Label htmlFor={`${transferReasonId}-carry`} className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-4 py-2 text-sm font-medium">
+                  <Checkbox
+                    id={`${transferReasonId}-carry`}
                     checked={carryReservation}
-                    onChange={(event) => setCarryReservation(event.target.checked)}
+                    onCheckedChange={(checked) => setCarryReservation(checked === true)}
                   />
                   {t('reservation.carryFunding')}
-                </label>
+                </Label>
               )}
 
             {dateHeld && effectiveKeypadOpen && (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { LoanHistoryView } from '@cc/core';
+import { formatMoney, type LoanHistoryView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useReverseLoanAction } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -104,7 +104,15 @@ export function LoanHistoryCard({ loanId, history, archived, refreshing }: {
               {(row.transactionId || (!archived && row.canReverse)) && (
                 <div className="flex flex-wrap">
                   {row.transactionId && <Button variant="ghost" href={`/entries/${encodeURIComponent(row.transactionId)}`}>{t('loanManual.entry')}</Button>}
-                  {!archived && row.canReverse && <Button variant="ghost" onClick={() => select(row)}>{t('loanManual.reverse')}</Button>}
+                  {!archived && row.canReverse && (
+                    <Button
+                      variant="ghost"
+                      aria-label={`${t('loanManual.reverse')} ${row.title} ${row.amounts.map(({ amount }) => formatMoney(amount, 'VND')).join(' ')} ${loanDateLabel(row.date)}`}
+                      onClick={() => select(row)}
+                    >
+                      {t('loanManual.reverse')}
+                    </Button>
+                  )}
                 </div>
               )}
             </li>

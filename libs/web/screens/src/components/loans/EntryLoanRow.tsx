@@ -19,6 +19,8 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { BaselineField, loanBaseline, parseLoanAmount } from './ManualLoanFields';
 import { loanDateLabel } from './LoanReadinessCards';
@@ -315,30 +317,30 @@ export function EntryLoanRow({
           )}
           {payment.ready && (
             <>
-              <label className="grid gap-1 text-sm font-semibold">
+              <Label className="grid gap-1 text-sm font-semibold">
                 {t('loanExpense.purpose')}
-                <select ref={purposeRef} value={payment.purpose} onChange={(event) => choosePurpose(event.target.value)}
-                  className="min-h-11 min-w-0 rounded-lg border border-input bg-background px-3 text-base">
-                  <option value="">{t('loanExpense.choosePurpose')}</option>
+                <NativeSelect ref={purposeRef} value={payment.purpose} onChange={(event) => choosePurpose(event.target.value)}
+                  className="w-full min-h-11">
+                  <NativeSelectOption value="">{t('loanExpense.choosePurpose')}</NativeSelectOption>
                   {dues.filter((due) => {
                     const limits = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
                     return due.id === payment.purpose || limits.principal > 0 || limits.interest > 0;
                   }).map((due) => (
-                    <option key={due.id} value={due.id}>
+                    <NativeSelectOption key={due.id} value={due.id}>
                       {t(due.type === 'annual' ? 'loanManual.annual' : 'loanManual.monthly')} · {loanDateLabel(due.date)}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                  <option value={EXTRA}>{t('loanManual.extraPrincipal')}</option>
-                  <option value={FEE}>{t('loanManual.fee')}</option>
-                  <option value={INTEREST}>{t('loanManual.interest')}</option>
-                </select>
-              </label>
+                  <NativeSelectOption value={EXTRA}>{t('loanManual.extraPrincipal')}</NativeSelectOption>
+                  <NativeSelectOption value={FEE}>{t('loanManual.fee')}</NativeSelectOption>
+                  <NativeSelectOption value={INTEREST}>{t('loanManual.interest')}</NativeSelectOption>
+                </NativeSelect>
+              </Label>
               <div className="grid gap-3 sm:grid-cols-2">
                 {(Object.keys(values) as Part[]).map((part) => (
-                  <label key={part} className="grid min-w-0 gap-1 text-sm font-semibold">
+                  <Label key={part} className="grid min-w-0 gap-1 text-sm font-semibold">
                     {t(partLabels[part])}
                     <Input inputMode="numeric" value={values[part]} onChange={(event) => payment.setPart(part, event.target.value)} />
-                  </label>
+                  </Label>
                 ))}
               </div>
               {payment.limits && (
@@ -361,10 +363,10 @@ export function EntryLoanRow({
               {baseline && <BaselineField date={baseline.date} value={payment.baselineText} onChange={payment.setBaselineText} />}
               {payment.canUseReserve && (payment.maxReserve > 0 || payment.reservedAmount > 0 || payment.matchingElsewhere) && (
                 <div className="grid gap-1 border-t border-border pt-2">
-                  <label className="grid gap-1 text-sm font-semibold">
+                  <Label className="grid gap-1 text-sm font-semibold">
                     {t('loanExpense.useReserved')}
                     <Input inputMode="numeric" value={payment.reserveText} onChange={(event) => payment.setReserve(event.target.value)} />
-                  </label>
+                  </Label>
                   <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.fundingLimit', { amount: vnd(payment.maxReserve) })}</p>
                   {editing && <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.fundingPreserved')}</p>}
                   {payment.matchingElsewhere && <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.otherWallet')}</p>}
@@ -378,11 +380,11 @@ export function EntryLoanRow({
                 </p>
               )}
               {!editing && (
-                <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+                <Label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
                   {t('loanExpense.payOther')}
                   <Switch aria-label={t('loanExpense.payOther')} checked={payment.isOther}
                     onCheckedChange={(checked) => payment.setSource(checked ? 'other' : 'wallet')} />
-                </label>
+                </Label>
               )}
             </>
           )}

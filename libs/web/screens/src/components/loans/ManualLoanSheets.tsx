@@ -10,6 +10,8 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
@@ -152,7 +154,7 @@ export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFoc
       footer={<Button type="submit" form={form} block loading={save.isPending} disabled={!valid || save.isPending}>{t('loanManual.savePayment')}</Button>}>
       <form id={form} onSubmit={submit} className="grid gap-4">
         <LoanActionDate value={date} onChange={setDate} />
-        <label className="grid min-w-0 gap-1 text-sm font-semibold">
+        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
           {t('loanManual.selectDue')}
           <NativeSelect className="w-full min-h-11" value={dueId} onChange={(event) => selectDue(event.target.value)}>
             <NativeSelectOption value="">{t('loanManual.noDue')}</NativeSelectOption>
@@ -160,7 +162,7 @@ export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFoc
               {t(row.type === 'monthly' ? 'loanManual.monthly' : 'loanManual.annual')} · {formatLoanDayMonthSmart(row.date, '')}
             </NativeSelectOption>)}
           </NativeSelect>
-        </label>
+        </Label>
         {due?.type !== 'monthly' && <AmountField stacked currency="VND"
           label={t(due ? 'loanManual.principal' : 'loanManual.extraPrincipal')}
           value={principalText} onChange={setPrincipal} parseValue={parseLoanAmount} />}
@@ -185,6 +187,7 @@ export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futur
   refreshing: boolean;
 }) {
   const t = useT();
+  const baseId = useId();
   const save = useSettleManualLoan(loanId);
   const snapshot = `${revision}:${reserved}:${surplusSnapshotVersion}`;
   const review = useLoanReconfirmation(snapshot, save.error);
@@ -207,26 +210,44 @@ export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futur
         {t('loanManual.confirmSettlement')}
       </Button>
     }>
-      <fieldset className="space-y-2 text-sm">
+      <fieldset className="space-y-2 text-sm" role="radiogroup">
         <legend className="font-semibold">{t('loanManual.surplus')}</legend>
         <Amount value={reserved} size="md" tone="neutral" />
-        <label className="flex min-h-11 items-center gap-2">
-          <input name="loan-surplus" type="radio" checked={surplus === 'keep'} onChange={() => setSurplus('keep')} />
+        <Label htmlFor={`${baseId}-keep`} className="flex min-h-11 items-center gap-2 font-normal cursor-pointer">
+          <button
+            id={`${baseId}-keep`}
+            type="button"
+            role="radio"
+            aria-checked={surplus === 'keep'}
+            onClick={() => setSurplus('keep')}
+            className="flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {surplus === 'keep' && <span className="size-2.5 rounded-full bg-primary" />}
+          </button>
           {t('loanManual.keepSurplus')}
-        </label>
-        <label className="flex min-h-11 items-center gap-2">
-          <input name="loan-surplus" type="radio" checked={surplus === 'release'} onChange={() => setSurplus('release')} />
+        </Label>
+        <Label htmlFor={`${baseId}-release`} className="flex min-h-11 items-center gap-2 font-normal cursor-pointer">
+          <button
+            id={`${baseId}-release`}
+            type="button"
+            role="radio"
+            aria-checked={surplus === 'release'}
+            onClick={() => setSurplus('release')}
+            className="flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {surplus === 'release' && <span className="size-2.5 rounded-full bg-primary" />}
+          </button>
           {t('loanManual.releaseSurplus')}
-        </label>
+        </Label>
       </fieldset>
-      {futureDues && <label className="flex min-h-11 items-center gap-2 text-sm">
-        <input type="checkbox" checked={cancel} onChange={(event) => setCancel(event.target.checked)} />
+      {futureDues && <Label htmlFor={`${baseId}-cancel`} className="flex min-h-11 items-center gap-2 text-sm font-normal">
+        <Checkbox id={`${baseId}-cancel`} checked={cancel} onCheckedChange={(checked) => setCancel(checked === true)} />
         {t('loanManual.cancelFuture')}
-      </label>}
-      <label className="flex min-h-11 items-center gap-2 text-sm">
-        <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+      </Label>}
+      <Label htmlFor={`${baseId}-confirm`} className="flex min-h-11 items-center gap-2 text-sm font-normal">
+        <Checkbox id={`${baseId}-confirm`} checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked === true)} />
         {t('loanManual.confirmSettled')}
-      </label>
+      </Label>
       {save.error && <InlineError error={save.error} />}
       {!eligible && <p className="text-sm text-danger">{t('loanManual.settlementUnavailable')}</p>}
       <LoanReconfirmation review={review} disabled={save.isPending || refreshing || !eligible} />

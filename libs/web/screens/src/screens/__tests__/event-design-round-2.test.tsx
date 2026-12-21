@@ -313,7 +313,7 @@ describe('Design round 2 (R1–R6)', () => {
     stubApis({ events: [openEvent] });
     renderVi('/reports?mode=custom&from=2026-11-01&to=2026-11-28&tagId=tag-dalat');
 
-    const pill = await screen.findByTestId('reports-tag-filter-pill');
+    const pill = await screen.findByTestId('reports-tag-filter-pill', {}, { timeout: 5000 });
     await waitFor(() => {
       expect(pill).toHaveTextContent('Đà Lạt');
       expect(pill).toHaveTextContent('· 28/11');

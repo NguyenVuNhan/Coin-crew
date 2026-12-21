@@ -7,6 +7,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 
 export interface ReservationPickerProps {
   value: string | null;
@@ -95,7 +96,7 @@ export function ReservationPicker({ value, onChange }: ReservationPickerProps): 
           </Button>
         ) : (
           <div className="flex flex-col gap-2 p-2">
-            <label htmlFor={`${id}-name`} className="text-sm font-semibold">{t('reservation.purposeName')}</label>
+            <Label htmlFor={`${id}-name`} className="text-sm font-semibold">{t('reservation.purposeName')}</Label>
             <Input
               id={`${id}-name`}
               autoFocus

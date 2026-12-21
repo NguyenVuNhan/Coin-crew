@@ -157,6 +157,7 @@ function setupApi(opts?: { wallets?: WalletDetailView[]; loans?: ContractLoanBas
   const wallets = opts?.wallets ?? [bankWallet, houseFundWallet, usdWallet];
   const loans = opts?.loans ?? [sampleLoan];
   return mockApi({
+    'GET /api/me': { user: { id: 'u-1', name: 'Owner', consentAt: MOCK_TODAY }, personalArea: true },
     'GET /api/me/personal/wallets': { wallets },
     'GET /api/me/personal/categories': categoriesResp,
     'GET /api/me/personal/tags': { tags: [] },
@@ -166,7 +167,10 @@ function setupApi(opts?: { wallets?: WalletDetailView[]; loans?: ContractLoanBas
     'GET /api/me/personal/budgets': { budgets: [] },
     'GET /api/me/personal/events': { events: [] },
     'GET /api/me/personal/loans': { loans },
-    'GET /api/me/personal/loans/loan-main': { loan: sampleLoanView },
+    'GET /api/me/personal/loans/loan-main/history': {
+      revision: 4, principal: 80_000_000, draws: [], payments: [],
+      anchors: [{ id: 'opening', date: '2025-01-15', principal: 80_000_000, kind: 'opening', reversedAt: null }],
+    },
     'POST /api/me/personal/loans/loan-main/disbursements': (init?: RequestInit) => {
       const body = (init?.body ? JSON.parse(String(init.body)) : {}) as ContractLoanDisbursementInput;
       return Response.json(
@@ -188,7 +192,7 @@ function setupApi(opts?: { wallets?: WalletDetailView[]; loans?: ContractLoanBas
             date: body.date,
             time: null,
             note: body.note ?? null,
-            excludeFromReports: false,
+            excludeFromReports: true,
             tags: [],
             transferId: null,
             counterpartWalletId: null,
@@ -196,13 +200,13 @@ function setupApi(opts?: { wallets?: WalletDetailView[]; loans?: ContractLoanBas
             beforeStart: false,
             createdAt: `${MOCK_TODAY}T00:00:00Z`,
           },
-          loan: sampleLoanView,
+          history: { revision: 5 },
         },
         { status: 201 },
       );
     },
     'DELETE /api/me/personal/loans/loan-main/disbursements/disb-1': () =>
-      Response.json({ ok: true, loan: sampleLoanView }, { status: 200 }),
+      Response.json({ ok: true, history: { revision: 6 } }, { status: 200 }),
     'POST /api/me/personal/transactions': () => Response.json({ entries: [] }, { status: 201 }),
   });
 }
@@ -395,6 +399,7 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
           c.path === '/api/me/personal/loans/loan-main/disbursements/disb-1',
       );
       expect(deletes).toHaveLength(1);
+      expect(deletes[0]?.body).toMatchObject({ revision: 5, requestId: expect.any(String) });
     });
   });
 });

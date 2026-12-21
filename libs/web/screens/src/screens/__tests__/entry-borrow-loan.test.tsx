@@ -136,6 +136,7 @@ const sampleLoanView: ContractLoanView = {
 
 function setupApi() {
   return mockApi({
+    'GET /api/me': { user: { id: 'u-1', name: 'Owner', consentAt: MOCK_TODAY }, personalArea: true },
     'GET /api/me/personal/wallets': { wallets: [bankWallet, houseFundWallet] },
     'GET /api/me/personal/categories': categoriesResp,
     'GET /api/me/personal/tags': { tags: [] },
@@ -145,7 +146,10 @@ function setupApi() {
     'GET /api/me/personal/budgets': { budgets: [] },
     'GET /api/me/personal/events': { events: [] },
     'GET /api/me/personal/loans': { loans: [sampleLoan] },
-    'GET /api/me/personal/loans/loan-main': { loan: sampleLoanView },
+    'GET /api/me/personal/loans/loan-main/history': {
+      revision: 4, principal: 80_000_000, draws: [], payments: [],
+      anchors: [{ id: 'opening', date: '2025-01-15', principal: 80_000_000, kind: 'opening', reversedAt: null }],
+    },
     'POST /api/me/personal/loans/loan-main/disbursements': (init?: RequestInit) => {
       const body = (init?.body ? JSON.parse(String(init.body)) : {}) as ContractLoanDisbursementInput;
       return Response.json(
@@ -167,7 +171,7 @@ function setupApi() {
             date: body.date,
             time: null,
             note: body.note ?? null,
-            excludeFromReports: false,
+            excludeFromReports: true,
             tags: [],
             transferId: null,
             counterpartWalletId: null,
@@ -175,7 +179,7 @@ function setupApi() {
             beforeStart: false,
             createdAt: `${MOCK_TODAY}T00:00:00Z`,
           },
-          loan: sampleLoanView,
+          history: { revision: 5 },
         },
         { status: 201 },
       );
@@ -257,6 +261,8 @@ describe('EntryPage — loan disbursements on Thu and Chuyển', () => {
         date: MOCK_TODAY,
         amount: 10_000_000,
         walletId: 'w-bank',
+        revision: 4,
+        requestId: expect.any(String),
       });
       const txPosts = api.calls.filter(
         (c) => c.method === 'POST' && c.path === '/api/me/personal/transactions',
@@ -288,6 +294,8 @@ describe('EntryPage — loan disbursements on Thu and Chuyển', () => {
         date: MOCK_TODAY,
         amount: 5_000_000,
         walletId: 'w-house',
+        revision: 4,
+        requestId: expect.any(String),
       });
       const txPosts = api.calls.filter(
         (c) => c.method === 'POST' && c.path === '/api/me/personal/transactions',

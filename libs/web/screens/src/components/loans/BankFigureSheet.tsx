@@ -5,6 +5,8 @@ import { useAddLoanBalanceCorrection, useLoanHistory } from '@cc/web-data-access
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { AmountField } from '../AmountField';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 
@@ -55,10 +57,10 @@ export function BankFigureSheet({ onClose, loanId, history, finalFocusRef, refre
         <AmountField stacked required currency="VND" label={t('loanManual.bankPrincipal')} value={amount} parseValue={parseLoanAmount}
           onChange={(value) => { setAmount(value); setConfirmed(false); }} />
         {reconfirm && <BaselineField date={baseline.date} value={baselineText} onChange={(value) => { setBaseline(value); setConfirmed(false); }} />}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+        <Label htmlFor={`${form}-confirm`} className="flex min-h-11 items-center gap-2 text-sm font-normal">
+          <Checkbox id={`${form}-confirm`} checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked === true)} />
           {t('loanManual.confirmBank')}
-        </label>
+        </Label>
         {add.error && <InlineError error={add.error} />}
         {dated.error && <InlineError error={dated.error} onRetry={dated.refetch} />}
         <LoanReconfirmation review={review} disabled={refreshing || dated.isFetching || add.isPending} />

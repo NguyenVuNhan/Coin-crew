@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { vnDate, type LoanHistoryView, type ObligationInput } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -7,7 +7,9 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { AmountField } from '../components/AmountField';
 import { Screen } from '../components/Screen';
 import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
@@ -57,6 +59,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   title: string; back: string; loan?: EditableLoan; refreshError?: Error | null; refreshing?: boolean; refresh?: () => void;
 }) {
   const t = useT();
+  const reviewId = useId();
   const navigate = useNavigate();
   const create = useCreateManualLoan();
   const update = useUpdateManualLoan(loan?.id ?? '');
@@ -104,25 +107,27 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
     }>
       <form id="manual-loan-form" onSubmit={submit} className="flex min-w-0 flex-col gap-4">
         <div className="grid gap-4 rounded-xl bg-card p-4">
-          <label className="grid gap-1 text-sm font-semibold">
+          <Label className="grid gap-1 text-sm font-semibold">
             {t('loanManual.name')}
             <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required />
-          </label>
+          </Label>
           {!loan && (
             <>
-              <label className="grid min-w-0 gap-1 text-sm font-semibold">
+              <Label className="grid min-w-0 gap-1 text-sm font-semibold">
                 {t('loanManual.openingDate')}
                 <Input type="date" value={openingDate} max={vnDate(new Date())} onChange={(event) => setOpeningDate(event.target.value)} required />
-              </label>
+              </Label>
               <AmountField stacked currency="VND" label={t('loanManual.openingPrincipal')} value={principal} onChange={setPrincipal} parseValue={parseLoanAmount} required />
             </>
           )}
           <AmountField stacked currency="VND" label={t('loanManual.target')} value={target} onChange={setTarget} parseValue={parseLoanAmount} required />
-          <label className="grid min-w-0 gap-1 text-sm font-semibold">
-            {t('loanManual.bankEnd')}
-            <Input type="date" value={endDate} min={opening?.date ?? openingDate} onChange={(event) => setEndDate(event.target.value)} />
+          <div className="grid min-w-0 gap-1">
+            <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+              {t('loanManual.bankEnd')}
+              <Input type="date" value={endDate} min={opening?.date ?? openingDate} onChange={(event) => setEndDate(event.target.value)} />
+            </Label>
             <span className="text-xs font-normal text-muted-foreground">{t('loanManual.optional')}</span>
-          </label>
+          </div>
           {loan?.needsReview && (
             <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
               <LoanMigrationReview history={loan.history} />
@@ -132,10 +137,10 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
                   <Amount value={opening.principal} size="sm" />
                 </div>
               )}
-              <label className="mt-2 flex min-h-11 items-center gap-2">
-                <input type="checkbox" checked={reviewed} onChange={(event) => setReviewedRevision(event.target.checked ? revision : undefined)} />
+              <Label htmlFor={reviewId} className="mt-2 flex min-h-11 items-center gap-2 font-normal">
+                <Checkbox id={reviewId} checked={reviewed} onCheckedChange={(checked) => setReviewedRevision(checked === true ? revision : undefined)} />
                 {t('loanManual.confirmReview')}
-              </label>
+              </Label>
             </div>
           )}
         </div>

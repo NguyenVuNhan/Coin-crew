@@ -2,6 +2,7 @@ import { useId, type JSX } from 'react';
 import { formatVnd, type ReservationLot, type ReservationLotSelection } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { formatDayMonthYear } from '@cc/web-util/localDate';
 
 export function cashLots(lots: readonly ReservationLot[] | undefined, walletId: string | undefined, date: string) {
@@ -63,9 +64,9 @@ export function ReservationLotEditor({ lots, selection, onChange }: {
           const inputId = `${id}-${index}`;
           return (
             <div key={lot.id} className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,35%)] items-center gap-2">
-              <label htmlFor={inputId} className="text-sm break-words">
+              <Label htmlFor={inputId} className="text-sm font-normal break-words">
                 {t('reservation.lotAvailable', { source, amount: formatVnd(lot.amount) })}
-              </label>
+              </Label>
               <Input
                 id={inputId}
                 inputMode="numeric"

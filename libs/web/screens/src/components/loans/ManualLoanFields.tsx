@@ -1,13 +1,15 @@
-import { createContext, useContext, useState } from 'react';
-import { vnDate, type LoanHistoryView } from '@cc/core';
+import { createContext, useContext, useId, useState } from 'react';
+import { parseVnd, vnDate, type LoanHistoryView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { Label } from '@cc/web-ui/components/ui/label';
 import { evaluateAmountExpression } from '../AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 
 export function parseLoanAmount(text: string): number | null {
-  return /^0+$/.test(text.trim()) ? 0 : evaluateAmountExpression(text, 'VND');
+  return /^0+$/.test(text.trim()) ? 0 : (parseVnd(text) ?? evaluateAmountExpression(text, 'VND'));
 }
 
 export function loanBaseline(history: LoanHistoryView) {
@@ -33,14 +35,15 @@ export function LoanReconfirmation({ review, disabled = false }: {
   disabled?: boolean;
 }) {
   const t = useT();
+  const id = useId();
   const failedRefresh = useContext(LoanRefreshContext);
   return (
     <>
       {failedRefresh && <InlineError error={failedRefresh.error} onRetry={failedRefresh.refresh} />}
-      {review.required && <label className="flex min-h-11 items-center gap-2 rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
-        <input type="checkbox" checked={review.confirmed} disabled={disabled} onChange={(event) => review.confirm(event.target.checked)} />
+      {review.required && <Label htmlFor={id} className="flex min-h-11 items-center gap-2 rounded-lg bg-warning-soft p-3 text-sm font-normal text-warning-foreground">
+        <Checkbox id={id} checked={review.confirmed} disabled={disabled} onCheckedChange={(checked) => review.confirm(checked === true)} />
         {t('loanManual.reconfirmRefreshed')}
-      </label>}
+      </Label>}
     </>
   );
 }
@@ -48,19 +51,19 @@ export function LoanReconfirmation({ review, disabled = false }: {
 export function LoanActionDate({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const t = useT();
   return (
-    <label className="grid min-w-0 gap-1 text-sm font-semibold">
+    <Label className="grid min-w-0 gap-1 text-sm font-semibold">
       {t('loanManual.date')}
       <Input type="date" value={value} max={vnDate(new Date())} onChange={(event) => onChange(event.target.value)} required />
-    </label>
+    </Label>
   );
 }
 
 export function BaselineField({ date, value, onChange }: { date: string; value: string; onChange: (value: string) => void }) {
   const t = useT();
   return (
-    <label className="grid gap-1 rounded-lg bg-warning-soft p-3 text-sm font-semibold text-warning-foreground">
+    <Label className="grid gap-1 rounded-lg bg-warning-soft p-3 text-sm font-semibold text-warning-foreground">
       {t('loanManual.baseline', { date: formatLoanDayMonthSmart(date, '') })}
       <Input inputMode="numeric" pattern="[0-9]*" value={value} onChange={(event) => onChange(event.target.value)} required />
-    </label>
+    </Label>
   );
 }
