@@ -1,14 +1,13 @@
 import type { JSX } from 'react';
 import { Link } from 'react-router';
 import { vnDate } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useT } from '@cc/web-i18n';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
-import { formatLoanRatePct, latestLoanRate } from './loanRates';
 
 export function formatLoanMonthYear(ymd: string | null | undefined): string {
   if (!ymd) return '—';
@@ -46,7 +45,6 @@ export function LoansSection({
   alwaysShowTitle = false,
 }: LoansSectionProps = {}): JSX.Element {
   const t = useT();
-  const [lang] = useLang();
   const loansQuery = useLoans();
   const loans = loansQuery.data?.loans ?? [];
 
@@ -81,10 +79,7 @@ export function LoansSection({
         </Link>
       ) : (
         <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
-          {loans.map((loan) => {
-            const latest = latestLoanRate(loan.rates);
-            const totalMicro = latest ? latest.partAMicro + latest.partBMicro : 0;
-            return (
+          {loans.map((loan) => (
               <Link
                 key={loan.id}
                 to={`/loans/${encodeURIComponent(loan.id)}`}
@@ -98,24 +93,10 @@ export function LoansSection({
                   <div className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">
                     {loan.name}
                   </div>
-                  {loan.state.paidOff ? (
-                    <Pill tone="success" className="mt-1">
-                      {t('loans.paidOff')}
+                  {loan.archivedAt && (
+                    <Pill tone="neutral" className="mt-1">
+                      {t('loanManual.archived')}
                     </Pill>
-                  ) : (
-                    <>
-                      <div className="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
-                        {t('loans.listMeta', {
-                          end: formatLoanMonthYear(loan.endDate),
-                          rate: `${formatLoanRatePct(totalMicro, lang)}%`,
-                        })}
-                      </div>
-                      {loan.paidBy === 'other' && (
-                        <Pill tone="neutral" className="mt-1">
-                          {t('loans.otherPayerBadge')}
-                        </Pill>
-                      )}
-                    </>
                   )}
                 </div>
                 <div className="text-right shrink-0">
@@ -123,8 +104,7 @@ export function LoansSection({
                   <div className="text-xs text-muted-foreground">{t('loans.principalLeftSub')}</div>
                 </div>
               </Link>
-            );
-          })}
+          ))}
         </div>
       )}
     </section>

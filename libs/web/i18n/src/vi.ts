@@ -1,4 +1,5 @@
 import type { MessageKey } from './en';
+import { loanManualVi } from './loanManualVi';
 
 // Vietnamese copy, reviewed 2026-11 (issue #67). House style:
 // - "nhóm" for the group (trips and sport groups alike); "chuyến đi" only where the copy is about travelling.
@@ -7,6 +8,7 @@ import type { MessageKey } from './en';
 // - "thông tin ngân hàng" for bank details; "tôi" when the user speaks, "bạn" when we speak to them.
 // - Spelling: hủy, xóa, hóa (accent on the main vowel), lowercase "nam" / "nữ" inside sentences.
 export const vi: Record<MessageKey, string> = {
+  ...loanManualVi,
   'common.retry': 'Thử lại',
   'common.cancel': 'Hủy',
   'common.continue': 'Tiếp tục',
