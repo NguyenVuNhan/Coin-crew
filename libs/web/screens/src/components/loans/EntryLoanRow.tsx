@@ -20,8 +20,6 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
-import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../AmountField';
 import { cashLots } from '../ReservationFunding';
 import { loanBaseline, parseLoanAmount } from './ManualLoanFields';
@@ -257,10 +255,11 @@ export function EntryLoanRow({
   const errorId = useId();
   const reserveHintId = useId();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [purposeOpen, setPurposeOpen] = useState(false);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const [showExtraFields, setShowExtraFields] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const purposeRef = useRef<HTMLSelectElement>(null);
+  const purposeRef = useRef<HTMLButtonElement>(null);
   const focusPurpose = useRef(false);
   const { loan, original, selectLoan, values, dues, strictBackdate, previousBackdate } = payment;
   const vnd = (amount: number) => formatMoney(amount, 'VND');
@@ -291,12 +290,20 @@ export function EntryLoanRow({
   const choosePurpose = (value: string) => {
     payment.selectPurpose(value);
     setShowExtraFields(false);
+    setPurposeOpen(false);
     const due = dues.find(({ id }) => id === value);
     if (!editing && payment.amount === null && due) {
       const limits = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
       onUseTotal(limits.principal + limits.interest);
     }
   };
+
+  const purposeSummary = payment.due
+    ? `${t(payment.due.type === 'annual' ? 'loanManual.annual' : 'loanManual.monthly')} · ${loanDateLabel(payment.due.date)}`
+    : payment.purpose === EXTRA ? t('loanManual.extraPrincipal')
+      : payment.purpose === FEE ? t('loanManual.fee')
+        : payment.purpose === INTEREST ? t('loanManual.interest')
+          : null;
 
   const clearLoan = () => {
     focusPurpose.current = false;
@@ -427,35 +434,25 @@ export function EntryLoanRow({
             )}
             {payment.ready && (
               <>
-                <Label className="grid gap-1.5 text-sm font-semibold">
-                  {t('loanExpense.purpose')}
-                  <NativeSelect
-                    ref={purposeRef}
-                    value={payment.purpose}
-                    onChange={(event) => choosePurpose(event.target.value)}
-                    className="w-full min-h-11"
-                  >
-                    <NativeSelectOption value="">{t('loanExpense.choosePurpose')}</NativeSelectOption>
-                    {unpaidDues.length > 0 && (
-                      <optgroup label={t('loanExpense.scheduledGroup')}>
-                        {unpaidDues.map((due) => {
-                          const lim = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
-                          const dueTotal = lim.principal + lim.interest;
-                          return (
-                            <NativeSelectOption key={due.id} value={due.id}>
-                              {t(due.type === 'annual' ? 'loanManual.annual' : 'loanManual.monthly')} · {loanDateLabel(due.date)} · {vnd(dueTotal)}
-                            </NativeSelectOption>
-                          );
-                        })}
-                      </optgroup>
-                    )}
-                    <optgroup label={t('loanExpense.otherGroup')}>
-                      <NativeSelectOption value={EXTRA}>{t('loanManual.extraPrincipal')}</NativeSelectOption>
-                      <NativeSelectOption value={FEE}>{t('loanManual.fee')}</NativeSelectOption>
-                      <NativeSelectOption value={INTEREST}>{t('loanManual.interest')}</NativeSelectOption>
-                    </optgroup>
-                  </NativeSelect>
-                </Label>
+                <button
+                  ref={purposeRef}
+                  type="button"
+                  data-testid="entry-loan-purpose-row"
+                  aria-haspopup="dialog"
+                  aria-expanded={purposeOpen}
+                  onClick={() => setPurposeOpen(true)}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-input bg-background px-3 py-2.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <span className="text-sm font-medium text-muted-foreground shrink-0">
+                    {t('loanExpense.purpose')}
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+                    <span className={purposeSummary ? 'truncate text-foreground' : 'truncate font-normal text-muted-foreground'}>
+                      {purposeSummary ?? t('loanExpense.choosePurpose')}
+                    </span>
+                    <Icon name="chevronRight" size={18} className="shrink-0 text-muted-foreground" />
+                  </span>
+                </button>
 
                 {payment.due?.type === 'annual' && (
                   <div className="grid gap-3">
@@ -554,6 +551,73 @@ export function EntryLoanRow({
             )}
           </div>
         </>
+      )}
+
+      {purposeOpen && (
+        <Sheet open onClose={() => setPurposeOpen(false)} title={t('loanExpense.purpose')} finalFocusRef={purposeRef}>
+          <div className="space-y-4">
+            {unpaidDues.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="m-0 px-1 text-xs font-semibold text-muted-foreground">{t('loanExpense.scheduledGroup')}</p>
+                <div className="divide-y divide-border rounded-xl bg-card">
+                  {unpaidDues.map((due) => {
+                    const lim = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
+                    const dueTotal = lim.principal + lim.interest;
+                    const selected = due.id === payment.purpose;
+                    return (
+                      <button
+                        key={due.id}
+                        type="button"
+                        data-testid={`entry-loan-purpose-option-${due.id}`}
+                        aria-current={selected ? 'true' : undefined}
+                        onClick={() => choosePurpose(due.id)}
+                        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border-0 bg-transparent px-4 py-2.5 text-left hover:bg-accent cursor-pointer"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-foreground">
+                            {t(due.type === 'annual' ? 'loanManual.annual' : 'loanManual.monthly')}
+                          </span>
+                          <span className="block text-xs tabular-nums text-muted-foreground">
+                            {loanDateLabel(due.date)}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <Amount value={dueTotal} size="sm" />
+                          {selected && <Icon name="check" size={18} className="shrink-0 text-primary" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <p className="m-0 px-1 text-xs font-semibold text-muted-foreground">{t('loanExpense.otherGroup')}</p>
+              <div className="divide-y divide-border rounded-xl bg-card">
+                {[
+                  { value: EXTRA, label: t('loanManual.extraPrincipal') },
+                  { value: FEE, label: t('loanManual.fee') },
+                  { value: INTEREST, label: t('loanManual.interest') },
+                ].map((option) => {
+                  const selected = option.value === payment.purpose;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-testid={`entry-loan-purpose-option-${option.value}`}
+                      aria-current={selected ? 'true' : undefined}
+                      onClick={() => choosePurpose(option.value)}
+                      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border-0 bg-transparent px-4 py-2.5 text-left text-sm font-semibold text-foreground hover:bg-accent cursor-pointer"
+                    >
+                      <span>{option.label}</span>
+                      {selected && <Icon name="check" size={18} className="shrink-0 text-primary" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </Sheet>
       )}
 
       {pickerOpen && (

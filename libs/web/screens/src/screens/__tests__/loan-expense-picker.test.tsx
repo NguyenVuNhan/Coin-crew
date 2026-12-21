@@ -98,7 +98,8 @@ it('edits an event expense into a mixed annual payment with a single write', asy
   const api = setup();
   open('/entries/original/edit', expense);
   await user.click(await screen.findByTestId('entry-loan-row'));
-  await user.selectOptions(await screen.findByLabelText('Payment purpose'), 'annual');
+  await user.click(await screen.findByTestId('entry-loan-purpose-row'));
+  await user.click(await screen.findByTestId('entry-loan-purpose-option-annual'));
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => {
     const writes = api.calls.filter(({ method }) => method === 'POST' || method === 'PATCH');
@@ -115,7 +116,8 @@ it('undoes an edit that linked an existing expense without changing its event ta
   const api = setup();
   open('/entries/original/edit', expense);
   await user.click(await screen.findByTestId('entry-loan-row'));
-  await user.selectOptions(await screen.findByLabelText('Payment purpose'), 'annual');
+  await user.click(await screen.findByTestId('entry-loan-purpose-row'));
+  await user.click(await screen.findByTestId('entry-loan-purpose-option-annual'));
   await user.click(screen.getByTestId('entry-save-btn'));
   await user.click(await screen.findByRole('button', { name: 'Undo' }));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'PATCH')).toMatchObject([
@@ -128,7 +130,7 @@ it('preselects an annual due and prevents overpayment before accepting a partial
   const user = userEvent.setup();
   const api = setup();
   open('/entries/new?loanId=home&dueId=annual&part=principal');
-  expect(await screen.findByLabelText('Payment purpose')).toHaveValue('annual');
+  expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent('Annual payment');
   const principal = await screen.findByLabelText('Principal');
   expect(principal).toHaveValue('110000000');
   await user.clear(principal);
@@ -150,7 +152,7 @@ it('uses the main expense amount directly for monthly interest without a duplica
   const user = userEvent.setup();
   const api = setup();
   open('/entries/new?loanId=home&dueId=monthly&part=interest');
-  expect(await screen.findByLabelText('Payment purpose')).toHaveValue('monthly');
+  expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent('Monthly interest');
   expect(screen.queryByLabelText('Principal')).toBeNull();
   expect(screen.queryByLabelText('Interest')).toBeNull();
   expect(screen.queryByRole('switch', { name: 'Paid by someone else' })).toBeNull();
@@ -221,14 +223,14 @@ it('deletes through the loan command and sends the original snapshot on Undo', a
 });
 
 it.each([
-  { part: 'fee', label: 'Bank fee', purposeValue: 'fee', split: { fee: 2_000_000, extraPrincipal: 0, reservedAmount: 0 } },
-  { part: 'principal', label: 'Extra principal', purposeValue: 'extra-principal', split: { fee: 0, extraPrincipal: 2_000_000, reservedAmount: 2_000_000 } },
-])('records $label from a loan link without a due', async ({ part, purposeValue, split }) => {
+  { part: 'fee', label: 'Bank fee', split: { fee: 2_000_000, extraPrincipal: 0, reservedAmount: 0 } },
+  { part: 'principal', label: 'Extra principal', split: { fee: 0, extraPrincipal: 2_000_000, reservedAmount: 2_000_000 } },
+])('records $label from a loan link without a due', async ({ part, label, split }) => {
   const user = userEvent.setup();
   const api = setup();
   open(`/entries/new?loanId=home&part=${part}`);
   await finishAmount(user, '2000000');
-  expect(await screen.findByLabelText('Payment purpose')).toHaveValue(purposeValue);
+  expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent(label);
   await clickCategoryTile(user, 'category-tile-cat');
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
@@ -245,5 +247,5 @@ it('shows the Vietnamese bank loan picker only on the expense tab', async () => 
   await finishAmount(user, '1000000');
   expect(screen.queryByTestId('entry-loan-row')).toBeNull();
   await user.click(screen.getByTestId('entry-tab-expense'));
-  expect(await screen.findByLabelText('Mục đích thanh toán')).toHaveValue('extra-principal');
+  expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent('Trả thêm gốc');
 });

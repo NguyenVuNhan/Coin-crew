@@ -375,7 +375,8 @@ describe('EntryPage — B9 critique fixes (W1)', () => {
     expect(screen.getByTestId('entry-tab-expense')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('entry-wallet-row')).toHaveTextContent(bankWallet.name);
     expect(screen.queryByTestId('entry-to-wallet-row')).toBeNull();
-    await user.selectOptions(await screen.findByLabelText('Mục đích thanh toán'), 'extra-principal');
+    await user.click(await screen.findByTestId('entry-loan-purpose-row'));
+    await user.click(await screen.findByTestId('entry-loan-purpose-option-extra-principal'));
     await user.click(screen.getByTestId('entry-category-row'));
     await user.click(await screen.findByRole('button', { name: houseCat.name }));
     await user.click(screen.getByTestId('entry-save-btn'));
