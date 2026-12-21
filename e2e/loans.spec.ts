@@ -1,87 +1,296 @@
 import { test, expect } from '@playwright/test';
-import { signIn, setBookEnabled, todayIso } from './group-shares-helpers';
+import {
+  signIn,
+  setBookEnabled,
+  todayIso,
+  getCategories,
+  typeAmount,
+  PHONE_VI,
+  createActorContext,
+} from './group-shares-helpers';
 
-test('loans: create a loan, configure fund cover, and open planner', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
-  await context.addInitScript(() => localStorage.setItem('lang', 'en'));
+const PHONE_EN = { lang: 'en' as const, size: 'phone' as const, width: 375, height: 812 };
+
+test('loans: create a manual loan, verify readiness, redirects, and secondary actions', async ({ browser }) => {
+  const context = await createActorContext(browser, PHONE_EN);
   const page = await context.newPage();
 
-  await signIn(page, { sub: 'e2e-loans', name: 'Nhan', email: 'loans@example.com' });
-  await setBookEnabled(page, true);
+  try {
+    await signIn(page, { sub: 'e2e-loans-manual', name: 'Nhan', email: 'loans-manual@example.com' });
+    await setBookEnabled(page, true);
 
-  const day = todayIso();
-  const cashRes = await page.request.post('/api/me/personal/wallets', {
-    data: {
-      name: 'Cash',
-      currency: 'VND',
-      kind: 'everyday',
-      startAmount: 5_000_000,
-      startDate: day,
-    },
-  });
-  expect(cashRes.ok()).toBe(true);
+    const day = todayIso();
+    const cashRes = await page.request.post('/api/me/personal/wallets', {
+      data: { name: 'Everyday Cash', currency: 'VND', kind: 'everyday', startAmount: 50_000_000, startDate: '2026-01-01' },
+    });
+    expect(cashRes.ok()).toBe(true);
+    const { wallet: cashWallet } = (await cashRes.json()) as { wallet: { id: string } };
 
-  const fundRes = await page.request.post('/api/me/personal/wallets/add', {
-    data: {
-      name: 'House Fund',
-      currency: 'VND',
-      kind: 'saving',
-      startAmount: 100_000_000,
-      startDate: day,
-    },
-  });
-  expect(fundRes.ok()).toBe(true);
-  const { wallet: fundWallet } = (await fundRes.json()) as { wallet: { id: string } };
+    const savingRes = await page.request.post('/api/me/personal/wallets/add', {
+      data: { name: 'House Reserve Savings', currency: 'VND', kind: 'saving', startAmount: 100_000_000, startDate: '2026-01-01' },
+    });
+    expect(savingRes.ok()).toBe(true);
+    const { wallet: savingWallet } = (await savingRes.json()) as { wallet: { id: string } };
 
-  // 1. Create a loan on /loans/new.
-  await page.goto('/loans/new');
-  await expect(page.getByTestId('loan-form')).toBeVisible();
+    // 1. Create a manual loan on /loans/new with monthly and annual bank schedule rows.
+    await page.goto('/loans/new');
+    await expect(page.getByRole('heading', { name: 'Create loan' })).toBeVisible();
 
-  await page.getByTestId('loan-form-name').fill('Home Loan');
-  await page.getByTestId('loan-form-lender').fill('Vietcombank');
-  await page.getByTestId('loan-form-principal').locator('input').fill('1000000000');
-  await page.getByTestId('loan-form-start-date').fill('2026-01-01');
-  await page.getByTestId('loan-form-end-date').fill('2028-01-01');
-  await page.getByLabel('Interest day').fill('15');
-  await page.getByTestId('loan-form-rate-a').fill('7.0');
-  await page.getByTestId('loan-form-rate-b').fill('2.5');
+    await page.getByLabel('Loan name').fill('Home Loan');
+    await page.getByLabel('Opening date').fill('2026-01-01');
+    await page.getByLabel('Opening principal').fill('580000000');
+    await page.getByLabel('Monthly savings target').fill('40000000');
+    await page.getByLabel('Bank scheduled end date').fill('2035-04-30');
 
-  await page.getByTestId('loan-form-fund-wallet').click();
-  await page.getByTestId(`wallet-option-${fundWallet.id}`).click();
+    await page.getByLabel('First due date').fill('2027-06-20');
+    await page.getByRole('textbox', { name: 'Interest', exact: true }).fill('3000000');
+    await page.getByLabel('Occurrences').fill('1');
+    await page.getByRole('button', { name: 'Preview dues' }).click();
+    await page.getByRole('button', { name: 'Apply preview' }).click();
 
-  await expect(page.getByTestId('loan-form-save')).toBeEnabled();
-  await page.getByTestId('loan-form-save').click();
+    await page.getByLabel('Due type').selectOption('annual');
+    await page.getByRole('textbox', { name: 'Principal', exact: true }).fill('110000000');
+    await page.getByRole('textbox', { name: 'Interest', exact: true }).first().fill('10000000');
+    await page.getByLabel('Occurrences').fill('1');
+    await page.getByRole('button', { name: 'Preview dues' }).click();
+    await page.getByRole('button', { name: 'Apply preview' }).click();
 
-  await expect(page).toHaveURL(/\/loans\/(?!new$|plans$)[^/]+$/);
-  const loanId = page.url().split('/loans/')[1]!;
+    const saveBtn = page.getByRole('button', { name: 'Create loan' });
+    await expect(saveBtn).toBeEnabled();
+    await saveBtn.click();
 
-  // 2. Loan detail screen -> open fund cover screen.
-  await expect(page.getByTestId('loan-principal-left')).toBeVisible();
-  await expect(page.getByTestId('loan-fund-row')).toBeVisible();
-  await expect(page.getByTestId('loan-rate-row')).toBeVisible();
-  await expect(page.getByTestId('loan-plan-row')).toBeVisible();
+    await expect(page).toHaveURL(/\/loans\/(?!new$|plans$)[^/]+$/);
+    const loanId = page.url().split('/loans/')[1]!;
+    await expect(page.getByRole('heading', { name: 'Home Loan' })).toBeVisible();
+    await expect(page.getByText('580.000.000₫').first()).toBeVisible();
 
-  await page.getByTestId('loan-fund-row').click();
-  await expect(page).toHaveURL(new RegExp(`/loans/funds/${fundWallet.id}$`));
-  await expect(page.getByTestId('loan-fund-verdict')).toBeVisible();
-  await expect(page.getByTestId('loan-fund-have')).toBeVisible();
-  await expect(page.getByTestId('loan-fund-cover')).toBeVisible();
+    // 2. Retired routes redirect cleanly to /recurring (loan list).
+    await page.goto('/loans/plans');
+    await expect(page).toHaveURL(/\/recurring$/);
 
-  // Edit cover months and stress rate.
-  await page.getByTestId('loan-fund-months').click();
-  await expect(page.getByTestId('loan-fund-sheet')).toBeVisible();
-  await page.getByTestId('loan-fund-months-input').fill('6');
-  await page.getByTestId('loan-fund-stress-input').fill('2.0');
-  await page.getByTestId('loan-fund-save').click();
-  await expect(page.getByTestId('loan-fund-sheet')).toHaveCount(0);
-  await expect(page.getByTestId('loan-fund-months')).toContainText('6');
+    await page.goto(`/loans/funds/${savingWallet.id}`);
+    await expect(page).toHaveURL(/\/recurring$/);
 
-  // 3. Open the loan planner (/loans/plans).
-  await page.goto(`/loans/${encodeURIComponent(loanId)}`);
-  await page.getByTestId('loan-plan-row').click();
-  await expect(page).toHaveURL(/\/loans\/plans$/);
-  await expect(page.getByTestId(`planner-loan-card-${loanId}`)).toBeVisible();
-  await expect(page.getByTestId(`planner-loan-card-${loanId}`)).toContainText('Home Loan');
+    // 3. Exercise secondary actions: additional disbursement + reversal, balance correction, third-party payment.
+    await page.goto(`/loans/${loanId}`);
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Additional disbursement' }).click();
+    const drawDialog = page.getByRole('dialog', { name: 'Additional disbursement' });
+    await expect(drawDialog).toBeVisible();
+    await drawDialog.getByLabel('Draw amount').fill('20tr');
+    await drawDialog.getByLabel('Receiving wallet').selectOption(cashWallet.id);
+    await drawDialog.getByRole('button', { name: 'Record disbursement' }).click();
+    await expect(drawDialog).toHaveCount(0);
+    await expect(page.getByText('600.000.000₫').first()).toBeVisible();
 
-  await context.close();
+    // Reverse the disbursement from loan history.
+    const reverseDrawBtn = page.getByRole('button', { name: /Reverse Additional disbursement 20\.000\.000₫/ });
+    await expect(reverseDrawBtn).toBeVisible();
+    await reverseDrawBtn.click();
+    const reverseDialog = page.getByRole('dialog', { name: 'Confirm reversal' });
+    await reverseDialog.getByRole('button', { name: 'Reverse', exact: true }).click();
+    await expect(reverseDialog).toHaveCount(0);
+    await expect(page.getByText('580.000.000₫').first()).toBeVisible();
+
+    // Balance correction on an earlier date, then a third-party payment today.
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Balance correction' }).click();
+    const corrDialog = page.getByRole('dialog', { name: 'Balance correction' });
+    await corrDialog.getByLabel('Date', { exact: true }).fill('2026-06-01');
+    await corrDialog.getByLabel('Bank principal outstanding').fill('575000000');
+    await corrDialog.getByLabel('Confirm the bank balance for this date').click();
+    await corrDialog.getByRole('button', { name: 'Save correction' }).click();
+    await expect(corrDialog).toHaveCount(0);
+    await expect(page.getByText('575.000.000₫').first()).toBeVisible();
+
+    // Paid by someone else.
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Paid by someone else' }).click();
+    const otherDialog = page.getByRole('dialog', { name: 'Paid by someone else' });
+    await otherDialog.getByLabel('Extra principal').fill('5000000');
+    await otherDialog.getByRole('button', { name: 'Record payment' }).click();
+    await expect(otherDialog).toHaveCount(0);
+    await expect(page.getByText('570.000.000₫').first()).toBeVisible();
+    expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  } finally {
+    await context.close();
+  }
+});
+
+test('reserve from Book plus and pay once', async ({ browser }) => {
+  const enContext = await createActorContext(browser, PHONE_EN);
+  const page = await enContext.newPage();
+
+  try {
+    await signIn(page, { sub: 'e2e-book-plus-reserve', name: 'Nhan', email: 'book-plus@example.com' });
+    await setBookEnabled(page, true);
+
+    const day = todayIso();
+    const everydayRes = await page.request.post('/api/me/personal/wallets', {
+      data: { name: 'Techcombank Everyday', currency: 'VND', kind: 'everyday', startAmount: 200_000_000, startDate: '2026-01-01' },
+    });
+    expect(everydayRes.ok()).toBe(true);
+    const { wallet: everyday } = (await everydayRes.json()) as { wallet: { id: string; name: string } };
+
+    const savingsRes = await page.request.post('/api/me/personal/wallets/add', {
+      data: { name: 'Vietcombank Savings Reserve Long Name', currency: 'VND', kind: 'saving', startAmount: 100_000_000, startDate: '2026-01-01' },
+    });
+    expect(savingsRes.ok()).toBe(true);
+    const { wallet: savings } = (await savingsRes.json()) as { wallet: { id: string; name: string } };
+
+    // Create a manual loan with an upcoming annual due.
+    const loanRes = await page.request.post('/api/me/personal/loans/manual', {
+      data: {
+        requestId: 'e2e-loan-create-1',
+        name: 'House Loan',
+        openingDate: '2026-01-01',
+        openingPrincipal: 500_000_000,
+        monthlyTarget: 30_000_000,
+        scheduledEndDate: '2035-06-20',
+        rows: [
+          { type: 'annual', date: '2027-06-20', principal: 110_000_000, interest: 10_000_000 },
+        ],
+      },
+    });
+    expect(loanRes.ok(), `create manual loan failed: ${loanRes.status()} ${await loanRes.text()}`).toBe(true);
+    const createdLoan = (await loanRes.json()) as { loan: { id: string; reservationId?: string }; reservationId?: string };
+    const loan = createdLoan.loan;
+    const reservationId = createdLoan.reservationId ?? createdLoan.loan.reservationId!;
+    expect(reservationId).toBeTruthy();
+
+    // Reserve 30M cash in the savings wallet for the loan, and seed two existing deposits (one matured for renewal).
+    const reserveCashRes = await page.request.post(`/api/me/personal/reservations/${reservationId}/movements`, {
+      data: { kind: 'reserve', requestId: 'e2e-res-1', walletId: savings.id, amount: 30_000_000, date: '2026-01-10' },
+    });
+    expect(reserveCashRes.ok(), `reserve cash failed: ${reserveCashRes.status()} ${await reserveCashRes.text()}`).toBe(true);
+
+    const dep1Res = await page.request.post('/api/me/personal/deposits', {
+      data: {
+        requestId: 'e2e-dep-1',
+        walletId: savings.id,
+        amount: 20_000_000,
+        rateBps: 550,
+        startDate: '2026-01-15',
+        endDate: '2027-01-15',
+        reservationId,
+      },
+    });
+    expect(dep1Res.ok(), `create dep1 failed: ${dep1Res.status()} ${await dep1Res.text()}`).toBe(true);
+    const { deposit: dep1 } = (await dep1Res.json()) as { deposit: { id: string } };
+
+    const dep2Res = await page.request.post('/api/me/personal/deposits', {
+      data: {
+        requestId: 'e2e-dep-2',
+        walletId: savings.id,
+        amount: 15_000_000,
+        rateBps: 520,
+        startDate: '2026-01-20',
+        endDate: '2027-01-20',
+        reservationId,
+      },
+    });
+    expect(dep2Res.ok(), `create dep2 failed: ${dep2Res.status()} ${await dep2Res.text()}`).toBe(true);
+
+    // 1. Open Book plus in English, switch wallet to savings -> tab reads "Deposit", record a 10M deposit reserved for the loan.
+    await page.goto('/entries/new?type=expense');
+    await expect(page.getByTestId('entry-tab-expense')).toHaveText('Expense');
+
+    await typeAmount(page, PHONE_EN, '10000000');
+    await page.getByTestId('entry-wallet-row').click();
+    await page.getByRole('button', { name: new RegExp(savings.name) }).click();
+    await expect(page.getByTestId('entry-tab-expense')).toHaveText('Deposit');
+
+    await page.getByTestId('deposit-rate').fill('5.5');
+    await page.getByTestId('deposit-term-3').click();
+    await page.getByTestId('reservation-picker').click();
+    await page.getByRole('button', { name: 'House Loan' }).click();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/personal/deposits') && r.request().method() === 'POST'),
+      page.getByTestId('entry-save-btn').click(),
+    ]);
+
+    // 2. Verify Vietnamese label ("Gửi tiết kiệm") at 375x812 on the same signed-in account.
+    const viContext = await createActorContext(browser, PHONE_VI);
+    const viPage = await viContext.newPage();
+    try {
+      await signIn(viPage, { sub: 'e2e-book-plus-reserve', name: 'Nhan', email: 'book-plus@example.com' });
+      await viPage.goto(`/entries/new?type=expense&wallet=${savings.id}`);
+      await expect(viPage.getByTestId('entry-tab-expense')).toHaveText('Gửi tiết kiệm');
+    } finally {
+      await viContext.close();
+    }
+
+    // 3. Mature dep1 (20M + 90k interest) and renew it into a new term deposit while preserving reservation.
+    const closeRes = await page.request.post(`/api/me/personal/deposits/${dep1.id}/close`, {
+      data: { requestId: 'e2e-close-1', interest: 90_000, date: day },
+    });
+    expect(closeRes.ok(), `close deposit failed: ${closeRes.status()} ${await closeRes.text()}`).toBe(true);
+
+    const renewRes = await page.request.post('/api/me/personal/deposits', {
+      data: {
+        requestId: 'e2e-renew-1',
+        walletId: savings.id,
+        amount: 20_090_000,
+        rateBps: 580,
+        startDate: day,
+        endDate: '2027-06-15',
+        reservationId,
+      },
+    });
+    expect(renewRes.ok(), `renew deposit failed: ${renewRes.status()} ${await renewRes.text()}`).toBe(true);
+
+    // 4. Record an ordinary expense in everyday wallet (unlinked).
+    const categories = await getCategories(page);
+    const expenseCat = categories.find((c) => c.type === 'expense' && !c.hidden);
+    expect(expenseCat).toBeDefined();
+
+    await page.goto('/entries/new?type=expense');
+    await typeAmount(page, PHONE_EN, '250000');
+    await page.getByTestId('entry-category-row').click();
+    await page.getByTestId(`category-tile-${expenseCat!.id}`).click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),
+      page.getByTestId('entry-save-btn').click(),
+    ]);
+
+    // 5. Partial transfer from savings -> everyday carrying reservation.
+    await page.goto('/entries/new?type=transfer');
+    await typeAmount(page, PHONE_EN, '15000000');
+    await page.getByTestId('entry-wallet-row').click();
+    await page.getByRole('button', { name: new RegExp(savings.name) }).click();
+    await page.getByTestId('entry-to-wallet-row').click();
+    await page.getByRole('button', { name: new RegExp(everyday.name) }).click();
+    await page.getByLabel('Transfer funding').click();
+    await page.getByTestId('entry-save-btn').click();
+    const transferDialog = page.getByRole('dialog', { name: 'Transfer funding' });
+    await expect(transferDialog).toBeVisible();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),
+      transferDialog.getByRole('button', { name: 'Confirm transfer' }).click(),
+    ]);
+
+    // 6. Pay the annual loan due once (mixed principal + interest) from the loan screen's prefilled link.
+    await page.goto(`/loans/${loan.id}`);
+    await expect(page.getByRole('heading', { name: 'House Loan' })).toBeVisible();
+    await page.getByRole('link', { name: 'Record principal' }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/entries/new\\?loanId=${loan.id}`));
+
+    await expect(page.getByTestId('entry-loan-row')).toContainText('House Loan');
+    await page.getByLabel('Interest', { exact: true }).fill('10000000');
+    await expect(page.getByText('Payment total 120.000.000₫')).toBeVisible();
+    await page.getByTestId('entry-category-row').click();
+    await page.getByTestId(`category-tile-${expenseCat!.id}`).click();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),
+      page.getByTestId('entry-save-btn').click(),
+    ]);
+
+    // Verify loan principal dropped from 500M to 390M (110M principal paid).
+    await page.goto(`/loans/${loan.id}`);
+    await expect(page.getByText('390.000.000₫').first()).toBeVisible();
+  } finally {
+    await enContext.close();
+  }
 });

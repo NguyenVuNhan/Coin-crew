@@ -111,10 +111,12 @@ test.describe('Wallets & Term Deposits (PM-15)', () => {
         page.getByTestId('entry-save-btn').click(),
       ]);
 
-      // Verify deposit and locked amount on the saving wallet screen
+      // Verify deposit and locked term-deposit amount on the saving wallet screen
       await page.goto(`/wallets/${saving!.id}`);
       await expect(page.getByTestId('wallet-deposits')).toBeVisible();
-      await expect(page.getByTestId('wallet-locked-line')).toBeVisible();
+      const reservesRegion = page.getByRole('region', { name: 'Tiền mặt dành riêng' });
+      await expect(reservesRegion).toContainText('Tiền gửi có kỳ hạn');
+      await expect(reservesRegion).toContainText('5.000.000₫');
     } finally {
       await context.close();
     }
