@@ -1,5 +1,6 @@
 import type { MessageKey } from './en';
 import { loanManualVi } from './loanManualVi';
+import { loanExpenseVi } from './loanExpenseVi';
 
 // Vietnamese copy, reviewed 2026-11 (issue #67). House style:
 // - "nhóm" for the group (trips and sport groups alike); "chuyến đi" only where the copy is about travelling.
@@ -9,6 +10,7 @@ import { loanManualVi } from './loanManualVi';
 // - Spelling: hủy, xóa, hóa (accent on the main vowel), lowercase "nam" / "nữ" inside sentences.
 export const vi: Record<MessageKey, string> = {
   ...loanManualVi,
+  ...loanExpenseVi,
   'common.retry': 'Thử lại',
   'common.cancel': 'Hủy',
   'common.continue': 'Tiếp tục',

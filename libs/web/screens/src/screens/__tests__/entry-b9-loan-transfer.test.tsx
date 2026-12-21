@@ -205,6 +205,7 @@ function renderEntry(route = '/entries/new?type=transfer') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
   });
+  qc.setQueryData(['me'], { user: { id: 'owner' } });
   const [pathname, search] = route.split('?');
   return render(
     <PlatformProvider platform={browserPlatform}>
@@ -246,63 +247,8 @@ afterEach(() => {
   hideUndo();
 });
 
-describe('EntryPage — B9 stage 4 loan transfer & Loại', () => {
-  it('picking a loan on Chuyển to-side switches to installment repayment and posts interest then principal', async () => {
-    const user = userEvent.setup();
-    const api = setupApi();
-    renderEntry('/entries/new?type=transfer');
-
-    await finishAmount(user, '5000000');
-    const toWalletRow = await screen.findByTestId('entry-to-wallet-row');
-    await user.click(toWalletRow);
-
-    const loanOption = await screen.findByTestId('loan-option-loan-main');
-    expect(loanOption).toHaveTextContent('Techcombank – HĐ chính');
-    await user.click(loanOption);
-
-    const loanRow = await screen.findByTestId('entry-loan-row');
-    expect(loanRow).toHaveTextContent('Techcombank – HĐ chính');
-    expect(screen.getByTestId('entry-loan-kind-installment')).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    expect(screen.getByTestId('entry-loan-remaining')).toHaveTextContent('76.200.000₫');
-
-    await waitFor(() => {
-      expect(
-        api.calls.some(
-          (c) => c.method === 'GET' && c.path === '/api/me/personal/loans/loan-main/part-defaults',
-        ),
-      ).toBe(true);
-    });
-
-    await user.click(await screen.findByTestId('entry-save-btn'));
-
-    await waitFor(() => {
-      const paymentPosts = api.calls.filter(
-        (c) => c.method === 'POST' && c.path === '/api/me/personal/loans/loan-main/payments',
-      );
-      expect(paymentPosts).toHaveLength(2);
-      expect(paymentPosts[0]?.body).toMatchObject({
-        part: 'interest',
-        amount: 1_200_000,
-        date: MOCK_TODAY,
-        source: 'wallet',
-        walletId: 'w-bank',
-        categoryId: 'cat-house',
-      });
-      expect(paymentPosts[1]?.body).toMatchObject({
-        part: 'principal',
-        amount: 3_800_000,
-        date: MOCK_TODAY,
-        source: 'wallet',
-        walletId: 'w-bank',
-        categoryId: 'cat-house',
-      });
-    });
-  });
-
-  it('prepay posts a single principal payment', async () => {
+describe('EntryPage — bank loan shortcuts in the transfer picker', () => {
+  it('opens the expense loan picker when a bank loan is selected as the destination', async () => {
     const user = userEvent.setup();
     const api = setupApi();
     renderEntry('/entries/new?type=transfer');
@@ -311,34 +257,10 @@ describe('EntryPage — B9 stage 4 loan transfer & Loại', () => {
     await user.click(await screen.findByTestId('entry-to-wallet-row'));
     await user.click(await screen.findByTestId('loan-option-loan-main'));
 
-    await screen.findByTestId('entry-loan-row');
-    await user.click(screen.getByTestId('entry-loan-kind-prepay'));
-    expect(screen.getByTestId('entry-loan-kind-prepay')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('entry-loan-remaining')).toHaveTextContent('75.000.000₫');
-
-    await waitFor(() => {
-      expect(
-        api.calls.some(
-          (c) => c.method === 'GET' && c.path === '/api/me/personal/loans/loan-main/part-defaults',
-        ),
-      ).toBe(true);
-    });
-
-    await user.click(await screen.findByTestId('entry-save-btn'));
-
-    await waitFor(() => {
-      const paymentPosts = api.calls.filter(
-        (c) => c.method === 'POST' && c.path === '/api/me/personal/loans/loan-main/payments',
-      );
-      expect(paymentPosts).toHaveLength(1);
-      expect(paymentPosts[0]?.body).toMatchObject({
-        part: 'principal',
-        amount: 5_000_000,
-        date: MOCK_TODAY,
-        source: 'wallet',
-        walletId: 'w-bank',
-      });
-    });
+    expect(await screen.findByTestId('entry-loan-row')).toHaveTextContent('Techcombank – HĐ chính');
+    expect(screen.getByTestId('entry-tab-expense')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('entry-to-wallet-row')).not.toBeInTheDocument();
+    expect(api.calls.filter(({ method }) => method === 'POST')).toHaveLength(0);
   });
 
   it('from-side picker offers loan-option-new and navigates to /loans/new with disburse params', async () => {

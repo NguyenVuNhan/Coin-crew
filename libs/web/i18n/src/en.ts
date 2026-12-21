@@ -1,9 +1,11 @@
 import { loanManualEn } from './loanManualEn';
+import { loanExpenseEn } from './loanExpenseEn';
 
 // English copy. Strings marked SPEC are fixed by the design spec — do not reword them.
 // Every key here must also exist in vi.ts. Later screens add their own keys to both files.
 export const en = {
   ...loanManualEn,
+  ...loanExpenseEn,
   'common.retry': 'Try again',
   'common.cancel': 'Cancel',
   'common.continue': 'Continue',
