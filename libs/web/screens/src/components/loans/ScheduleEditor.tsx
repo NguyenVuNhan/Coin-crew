@@ -6,7 +6,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { formatLoanDayMonthSmart } from './LoansSection';
 
-function dueKey(row: ObligationInput) {
+export function dueKey(row: ObligationInput) {
   return `${row.date}:${row.type}`;
 }
 
@@ -28,9 +28,10 @@ export interface ScheduleEditorProps {
   rows: readonly ObligationInput[];
   onChange: (rows: ObligationInput[]) => void;
   savedRows?: readonly LoanObligationView[];
+  onPreviewChange: (pending: boolean) => void;
 }
 
-export function ScheduleEditor({ rows, onChange, savedRows = [] }: ScheduleEditorProps) {
+export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange }: ScheduleEditorProps) {
   const t = useT();
   const [type, setType] = useState<ObligationInput['type']>('monthly');
   const [first, setFirst] = useState(() => vnDate(new Date()));
@@ -38,7 +39,15 @@ export function ScheduleEditor({ rows, onChange, savedRows = [] }: ScheduleEdito
   const [interest, setInterest] = useState('');
   const [count, setCount] = useState('1');
   const [preview, setPreview] = useState<ObligationInput[]>([]);
+  const [replace, setReplace] = useState(false);
   const [repeatError, setRepeatError] = useState(false);
+
+  function clearPreview() {
+    setPreview([]);
+    setReplace(false);
+    setRepeatError(false);
+    onPreviewChange(false);
+  }
 
   function updateRow(index: number, change: Partial<ObligationInput>) {
     onChange(rows.map((row, position) => position === index ? { ...row, ...change } : row));
@@ -50,16 +59,22 @@ export function ScheduleEditor({ rows, onChange, savedRows = [] }: ScheduleEdito
       if (!Number.isInteger(occurrences) || occurrences < 1 || occurrences > 120) throw new RangeError();
       const lastDate = addMonthsClamped(first, (occurrences - 1) * (type === 'monthly' ? 1 : 12));
       setPreview(expandDues({ type, startDate: first, lastDate, principal: type === 'annual' ? Number(principal) : 0, interest: Number(interest) }));
+      setReplace(false);
       setRepeatError(false);
+      onPreviewChange(true);
     } catch {
-      setPreview([]);
+      clearPreview();
       setRepeatError(true);
     }
   }
 
   const combined = new Map(rows.map((row) => [dueKey(row), row]));
   const uniqueDraft = combined.size === rows.length;
-  for (const row of preview) combined.set(dueKey(row), row);
+  const overlap = preview.filter((row) => combined.has(dueKey(row))).length;
+  for (const row of preview) {
+    const key = dueKey(row);
+    if (replace || !combined.has(key)) combined.set(key, row);
+  }
   const applied = [...combined.values()].sort((a, b) => dueKey(a).localeCompare(dueKey(b)));
   const canApply = uniqueDraft && validSchedule(applied, savedRows);
 
@@ -70,7 +85,7 @@ export function ScheduleEditor({ rows, onChange, savedRows = [] }: ScheduleEdito
           {t('loanManual.dueType')}
           <NativeSelect className="w-full min-h-11" value={type} onChange={(event) => {
             setType(event.target.value === 'annual' ? 'annual' : 'monthly');
-            setPreview([]);
+            clearPreview();
           }}>
             <NativeSelectOption value="monthly">{t('loanManual.monthly')}</NativeSelectOption>
             <NativeSelectOption value="annual">{t('loanManual.annual')}</NativeSelectOption>
@@ -78,22 +93,22 @@ export function ScheduleEditor({ rows, onChange, savedRows = [] }: ScheduleEdito
         </label>
         <label className="grid min-w-0 gap-1 text-sm font-semibold">
           {t('loanManual.firstDue')}
-          <Input type="date" value={first} onChange={(event) => { setFirst(event.target.value); setPreview([]); }} />
+          <Input type="date" value={first} onChange={(event) => { setFirst(event.target.value); clearPreview(); }} />
         </label>
         <div className="grid grid-cols-2 gap-3">
           {type === 'annual' && (
             <label className="grid min-w-0 gap-1 text-sm font-semibold">
               {t('loanManual.principal')}
-              <Input inputMode="numeric" pattern="[0-9]*" value={principal} onChange={(event) => { setPrincipal(event.target.value); setPreview([]); }} />
+              <Input inputMode="numeric" pattern="[0-9]*" value={principal} onChange={(event) => { setPrincipal(event.target.value); clearPreview(); }} />
             </label>
           )}
           <label className="grid min-w-0 gap-1 text-sm font-semibold">
             {t('loanManual.interest')}
-            <Input inputMode="numeric" pattern="[0-9]*" value={interest} onChange={(event) => { setInterest(event.target.value); setPreview([]); }} />
+            <Input inputMode="numeric" pattern="[0-9]*" value={interest} onChange={(event) => { setInterest(event.target.value); clearPreview(); }} />
           </label>
           <label className="grid min-w-0 gap-1 text-sm font-semibold">
             {t('loanManual.occurrences')}
-            <Input inputMode="numeric" pattern="[0-9]*" value={count} onChange={(event) => { setCount(event.target.value); setPreview([]); }} />
+            <Input inputMode="numeric" pattern="[0-9]*" value={count} onChange={(event) => { setCount(event.target.value); clearPreview(); }} />
           </label>
         </div>
         <Button type="button" variant="secondary" onClick={makePreview}>{t('loanManual.preview')}</Button>
@@ -112,10 +127,17 @@ export function ScheduleEditor({ rows, onChange, savedRows = [] }: ScheduleEdito
               </li>
             ))}
           </ul>
-          <Button type="button" block disabled={!canApply} onClick={() => { onChange(applied); setPreview([]); }}>
+          {overlap > 0 && (
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
+              {t('loanManual.replaceMatching')}
+            </label>
+          )}
+          <Button type="button" block disabled={!canApply} onClick={() => { onChange(applied); clearPreview(); }}>
             {t('loanManual.apply')}
           </Button>
           {!canApply && <p role="alert" className="text-sm text-danger">{t('loanManual.invalidDue')}</p>}
+          <Button type="button" block variant="ghost" onClick={clearPreview}>{t('loanManual.discardPreview')}</Button>
         </div>
       )}
       {rows.length > 0 && (

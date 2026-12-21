@@ -10,7 +10,8 @@ const path = '/api/me/personal/loans';
 const detail = `${path}/house`;
 const owner = { user: { id: 'owner', consentAt: '2026-01-01T00:00:00.000Z' } };
 const due: LoanObligationView = { id: 'june', type: 'annual', date: '2030-06-20', principal: 50_000, interest: 10_000, paidPrincipal: 0, paidInterest: 0 };
-const overview: LoanOverview = {
+const overview: LoanOverview & { surplusSnapshotVersion: number } = {
+  surplusSnapshotVersion: 3,
   outstandingPrincipal: 60_000, scheduledEndDate: null, monthlyTarget: 10_000,
   freshContributions: 4_000, totalReserved: 20_000, earnedInterest: 0, reservationId: 'purpose',
   holdingsByWallet: [], obligations: [due], needsReview: false, futurePrincipalExceedsOutstanding: false,
@@ -54,6 +55,7 @@ it('previews twelve monthly dues and one annual due without requiring a fund wal
   const preview = screen.getByRole('list', { name: 'Due preview' });
   expect(within(preview).getAllByRole('listitem')).toHaveLength(12);
   expect(within(preview).getByText('28/02/2026')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Create loan' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   change('Due type', 'annual');
   change('Principal', '50000');
@@ -97,7 +99,7 @@ it('requires a surplus decision and confirmation before settling', async () => {
   fireEvent.click(screen.getByLabelText('I confirm this loan is settled'));
   fireEvent.click(confirm);
   await waitFor(() => expect(api.calls.find((call) => call.path === `${detail}/settle`)?.body).toMatchObject({
-    revision: 7, confirmSettlement: true, cancelFutureDues: false, surplus: 'keep',
+    revision: 7, confirmSettlement: true, cancelFutureDues: false, surplus: 'keep', expectedSurplus: 20_000, surplusSnapshotVersion: 3,
   }));
 });
 
@@ -195,4 +197,134 @@ it('requires a receiving VND wallet for an additional disbursement', async () =>
   await waitFor(() => expect(api.calls.find((call) => call.path === `${detail}/disbursements`)?.body).toMatchObject({
     revision: 7, walletId: 'cash', amount: 20_000,
   }));
+});
+
+it.each([false, true])('requires reviewing an overlapping preview before saving (replace %s)', async (replace) => {
+  const api = detailApi({
+    [`GET ${detail}/obligations`]: { revision: 7, rows: [due] },
+    [`PUT ${detail}/obligations`]: { revision: 8, rows: [] },
+  });
+  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit bank schedule' }));
+  await screen.findByRole('list', { name: 'Bank schedule' });
+  change('Due type', 'annual');
+  change('First due date', due.date);
+  change('Occurrences', '2');
+  const editor = screen.getByRole('dialog');
+  fireEvent.change(within(editor).getAllByLabelText('Principal')[0]!, { target: { value: '20000' } });
+  fireEvent.click(within(editor).getByRole('button', { name: 'Preview dues' }));
+  const save = within(editor).getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  if (replace) fireEvent.click(within(editor).getByLabelText('Replace matching dues'));
+  fireEvent.click(within(editor).getByRole('button', { name: 'Apply preview' }));
+  fireEvent.click(save);
+  await waitFor(() => expect(api.calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+    rows: [
+      { type: 'annual', date: due.date, principal: replace ? 20_000 : 50_000, interest: replace ? 0 : 10_000 },
+      { type: 'annual', date: '2031-06-20', principal: 20_000, interest: 0 },
+    ],
+  }));
+});
+
+function conflict() {
+  return Response.json({ error: { code: 'CONFLICT', message: 'Loan changed' } }, { status: 409 });
+}
+
+it('keeps the metadata draft available for confirmation after a conflict', async () => {
+  let revision = 7;
+  const api = detailApi({
+    [`GET ${detail}/history`]: () => Response.json({ ...history, revision }),
+    [`GET ${detail}/readiness`]: () => Response.json({ ...overview, monthlyTarget: revision === 7 ? 10_000 : 12_000 }),
+    [`PATCH ${detail}/manual`]: () => ++revision === 8 ? conflict() : Response.json({ loanId: 'house', revision }),
+  });
+  renderAt(<LoanFormScreen />, { route: '/loans/house/edit', path: '/loans/:id/edit' });
+  await screen.findByLabelText('Loan name');
+  change('Loan name', 'My amended loan');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const reconfirm = await screen.findByLabelText('I reviewed the refreshed loan details');
+  expect(screen.getByLabelText('Loan name')).toHaveValue('My amended loan');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  fireEvent.click(reconfirm);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.calls.filter((call) => call.method === 'PATCH').at(-1)?.body).toMatchObject({
+    revision: 8, name: 'My amended loan', monthlyTarget: 12_000,
+  }));
+});
+
+it('retries the edited schedule without removing a concurrent new due', async () => {
+  let revision = 7;
+  const concurrent = { ...due, id: 'july', date: '2030-07-20', principal: 0, interest: 1_000 };
+  const api = detailApi({
+    [`GET ${detail}/obligations`]: () => Response.json({
+      revision, rows: revision === 7 ? [due] : [{ ...due, interest: 11_000 }, concurrent],
+    }),
+    [`PUT ${detail}/obligations`]: () => ++revision === 8 ? conflict() : Response.json({ revision, rows: [due, concurrent] }),
+  });
+  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit bank schedule' }));
+  const list = await screen.findByRole('list', { name: 'Bank schedule' });
+  fireEvent.change(within(list).getByLabelText('Principal'), { target: { value: '48000' } });
+  const save = screen.getByRole('button', { name: 'Save' });
+  fireEvent.click(save);
+  const reconfirm = await screen.findByLabelText('I reviewed the refreshed loan details');
+  expect(save).toBeDisabled();
+  fireEvent.click(reconfirm);
+  fireEvent.click(save);
+  await waitFor(() => expect(api.calls.filter((call) => call.method === 'PUT').at(-1)?.body).toMatchObject({
+    revision: 8, rows: [
+      { type: 'annual', date: due.date, principal: 48_000, interest: 11_000 },
+      { type: 'annual', date: concurrent.date, principal: 0, interest: 1_000 },
+    ],
+  }));
+});
+
+it('reconfirms a correction against the refreshed balance and revision', async () => {
+  let revision = 7;
+  const api = detailApi({
+    [`GET ${detail}/history`]: () => Response.json({ ...history, revision, principal: revision === 7 ? 60_000 : 61_000 }),
+    [`POST ${detail}/figures`]: () => ++revision === 8 ? conflict() : Response.json({ history }),
+  });
+  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+  fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Balance correction' }));
+  change('Bank principal outstanding', '58000');
+  fireEvent.click(screen.getByLabelText('Confirm the bank balance for this date'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
+  const reconfirm = await screen.findByLabelText('I reviewed the refreshed loan details');
+  expect(screen.getByLabelText('Bank principal outstanding')).toHaveValue('58000');
+  fireEvent.click(reconfirm);
+  fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
+  await waitFor(() => expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toMatchObject({
+    revision: 8, principalLeft: 58_000,
+  }));
+});
+
+it('requires settlement reconfirmation when reserved funds change', async () => {
+  let version = 3;
+  const ready = { ...overview, outstandingPrincipal: 0, obligations: [] };
+  const api = detailApi({
+    [`GET ${detail}/readiness`]: () => Response.json({ ...ready, totalReserved: version === 3 ? 20_000 : 21_000, surplusSnapshotVersion: version }),
+    [`POST ${detail}/settle`]: () => ++version === 4 ? conflict() : Response.json({ loanId: 'house', revision: 8 }),
+  }, ready);
+  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Settle loan' }));
+  fireEvent.click(screen.getByLabelText('Keep as a standalone reservation'));
+  fireEvent.click(screen.getByLabelText('I confirm this loan is settled'));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm settlement' }));
+  const reconfirm = await screen.findByLabelText('I reviewed the refreshed loan details');
+  expect(screen.getByLabelText('Keep as a standalone reservation')).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Confirm settlement' })).toBeDisabled();
+  fireEvent.click(reconfirm);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm settlement' }));
+  await waitFor(() => expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toMatchObject({
+    expectedSurplus: 21_000, surplusSnapshotVersion: 4,
+  }));
+});
+
+it('shows migration review reasons and links affected allocation plans', async () => {
+  detailApi({ [`GET ${detail}/history`]: { ...history, needsReview: true,
+    reviewReasons: ['bank-figure-conflict', 'allocation-plan-links'], affectedPlanIds: ['plan-a'] } });
+  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+  expect(await screen.findByText('A historical bank balance differs from the calculated balance.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Review affected allocation plans (1)' })).toHaveAttribute('href', '/allocation/plans');
 });

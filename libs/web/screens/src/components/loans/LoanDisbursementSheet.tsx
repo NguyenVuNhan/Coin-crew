@@ -9,22 +9,24 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../AmountField';
-import { BaselineField, LoanActionDate, loanBaseline, parseLoanAmount } from './ManualLoanFields';
+import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 
 interface LoanDisbursementSheetProps {
   onClose: () => void;
   loanId: string;
   history: LoanHistoryView;
   finalFocusRef: RefObject<HTMLElement | null>;
+  refreshing: boolean;
 }
 
-export function LoanDisbursementSheet({ onClose, loanId, history, finalFocusRef }: LoanDisbursementSheetProps) {
+export function LoanDisbursementSheet({ onClose, loanId, history, finalFocusRef, refreshing }: LoanDisbursementSheetProps) {
   const t = useT();
   const form = useId();
   const draw = useRecordManualLoanDraw(loanId);
   const wallets = useWalletDetails();
   const [today] = useState(() => vnDate(new Date()));
-  const [revision] = useState(history.revision);
+  const revision = history.revision;
+  const review = useLoanReconfirmation(revision, draw.error);
   const [date, setDate] = useState(today);
   const [walletId, setWallet] = useState('');
   const [amountText, setAmount] = useState('');
@@ -36,7 +38,8 @@ export function LoanDisbursementSheet({ onClose, loanId, history, finalFocusRef 
   const baseline = loanBaseline(history);
   const reconfirm = baseline && date <= baseline.date;
   const baselinePrincipal = reconfirm ? parseLoanAmount(baselineText) : null;
-  const valid = date && date <= today && wallet && amount !== null && amount > 0 &&
+  const valid = !refreshing && (!review.required || review.confirmed) &&
+    date && date <= today && wallet && amount !== null && amount > 0 &&
     (!reconfirm || baselinePrincipal !== null);
 
   function submit(event: FormEvent) {
@@ -72,6 +75,7 @@ export function LoanDisbursementSheet({ onClose, loanId, history, finalFocusRef 
           })}</p>
         )}
         {(draw.error || wallets.error) && <InlineError error={draw.error ?? wallets.error} />}
+        <LoanReconfirmation review={review} disabled={refreshing || draw.isPending} />
       </form>
     </Sheet>
   );

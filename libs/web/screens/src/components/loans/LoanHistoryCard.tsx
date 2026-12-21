@@ -6,7 +6,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
-import { BaselineField, loanBaseline, parseLoanAmount } from './ManualLoanFields';
+import { BaselineField, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 import { LoanCard, loanDateLabel } from './LoanReadinessCards';
 
 type ReverseItem = {
@@ -16,18 +16,20 @@ type ReverseItem = {
   reconfirmBaseline: boolean;
 };
 
-function ReverseLoanSheet({ loanId, history, item, close }: {
-  loanId: string; history: LoanHistoryView; item: ReverseItem; close: () => void;
+function ReverseLoanSheet({ loanId, history, item, close, available, refreshing }: {
+  loanId: string; history: LoanHistoryView; item: ReverseItem; close: () => void; available: boolean; refreshing: boolean;
 }) {
   const t = useT();
   const reverse = useReverseLoanAction(loanId);
-  const [revision] = useState(history.revision);
+  const revision = history.revision;
+  const review = useLoanReconfirmation(revision, reverse.error);
   const [text, setText] = useState('');
   const baseline = item.reconfirmBaseline ? loanBaseline(history) : undefined;
   const baselinePrincipal = baseline ? parseLoanAmount(text) : null;
+  const valid = available && !refreshing && (!review.required || review.confirmed) && (!baseline || baselinePrincipal !== null);
   return (
     <Sheet open onClose={close} title={t('loanManual.reverseConfirm')} footer={
-      <Button block variant="danger" disabled={Boolean(baseline && baselinePrincipal === null) || reverse.isPending} loading={reverse.isPending}
+      <Button block variant="danger" disabled={!valid || reverse.isPending} loading={reverse.isPending}
         onClick={() => reverse.mutate({ kind: item.kind, actionId: item.id, revision,
           ...(baselinePrincipal === null ? {} : { baselinePrincipal }) }, { onSuccess: close })}>
         {t('loanManual.reverse')}
@@ -38,13 +40,15 @@ function ReverseLoanSheet({ loanId, history, item, close }: {
         <p>{t('loanManual.reverseHelp')}</p>
         {baseline && <BaselineField date={baseline.date} value={text} onChange={setText} />}
         {reverse.error && <InlineError error={reverse.error} />}
+        <LoanReconfirmation review={review} disabled={!available || refreshing || reverse.isPending} />
+        {!available && <p className="text-danger">{t('loanManual.reversalUnavailable')}</p>}
       </div>
     </Sheet>
   );
 }
 
-export function LoanHistoryCard({ loanId, history, archived }: {
-  loanId: string; history: LoanHistoryView; archived: boolean;
+export function LoanHistoryCard({ loanId, history, archived, refreshing }: {
+  loanId: string; history: LoanHistoryView; archived: boolean; refreshing: boolean;
 }) {
   const t = useT();
   const [selected, select] = useState<ReverseItem>();
@@ -76,6 +80,7 @@ export function LoanHistoryCard({ loanId, history, archived }: {
       canReverse: true, reconfirmBaseline: Boolean(baseline && payment.date <= baseline.date && (payment.principal || payment.extraPrincipal)),
     })),
   ].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const currentSelection = selected && rows.find((row) => row.kind === selected.kind && row.id === selected.id);
 
   return (
     <LoanCard title={t('loanManual.history')}>
@@ -106,7 +111,8 @@ export function LoanHistoryCard({ loanId, history, archived }: {
           ))}
         </ul>
       )}
-      {selected && <ReverseLoanSheet item={selected} loanId={loanId} history={history} close={() => select(undefined)} />}
+      {selected && <ReverseLoanSheet item={currentSelection ?? selected} loanId={loanId} history={history}
+        available={Boolean(currentSelection?.canReverse && !archived)} refreshing={refreshing} close={() => select(undefined)} />}
     </LoanCard>
   );
 }

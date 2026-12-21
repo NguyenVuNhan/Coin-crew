@@ -1,5 +1,7 @@
+import { createContext, useContext, useState } from 'react';
 import { vnDate, type LoanHistoryView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
+import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { evaluateAmountExpression } from '../AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
@@ -10,6 +12,37 @@ export function parseLoanAmount(text: string): number | null {
 
 export function loanBaseline(history: LoanHistoryView) {
   return history.anchors.find((anchor) => anchor.kind !== 'correction' && !anchor.reversedAt);
+}
+
+export function useLoanReconfirmation(snapshot: string | number | undefined, error: { status: number } | null) {
+  const [openedWith] = useState(snapshot);
+  const [review, setReview] = useState<{ snapshot: typeof snapshot; conflict: typeof error }>();
+  const conflict = error?.status === 409 ? error : null;
+  const required = conflict !== null || snapshot !== openedWith;
+  return {
+    required,
+    confirmed: Boolean(review && review.snapshot === snapshot && review.conflict === conflict),
+    confirm: (checked: boolean) => setReview(checked ? { snapshot, conflict } : undefined),
+  };
+}
+
+export const LoanRefreshContext = createContext<{ error: Error; refresh: () => void } | null>(null);
+
+export function LoanReconfirmation({ review, disabled = false }: {
+  review: ReturnType<typeof useLoanReconfirmation>;
+  disabled?: boolean;
+}) {
+  const t = useT();
+  const failedRefresh = useContext(LoanRefreshContext);
+  return (
+    <>
+      {failedRefresh && <InlineError error={failedRefresh.error} onRetry={failedRefresh.refresh} />}
+      {review.required && <label className="flex min-h-11 items-center gap-2 rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
+        <input type="checkbox" checked={review.confirmed} disabled={disabled} onChange={(event) => review.confirm(event.target.checked)} />
+        {t('loanManual.reconfirmRefreshed')}
+      </label>}
+    </>
+  );
 }
 
 export function LoanActionDate({ value, onChange }: { value: string; onChange: (value: string) => void }) {

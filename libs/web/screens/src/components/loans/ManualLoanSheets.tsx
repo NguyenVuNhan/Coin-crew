@@ -13,8 +13,8 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
-import { BaselineField, LoanActionDate, loanBaseline, parseLoanAmount } from './ManualLoanFields';
-import { ScheduleEditor, validSchedule } from './ScheduleEditor';
+import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
+import { dueKey, ScheduleEditor, validSchedule } from './ScheduleEditor';
 
 interface SheetProps {
   loanId: string;
@@ -25,7 +25,8 @@ export function EditLoanScheduleSheet({ loanId, onClose }: SheetProps) {
   const t = useT();
   const schedule = useLoanObligations(loanId);
   if (schedule.data) {
-    return <EditLoadedSchedule loanId={loanId} onClose={onClose} initial={schedule.data} />;
+    return <EditLoadedSchedule loanId={loanId} onClose={onClose} current={schedule.data}
+      refreshing={schedule.isFetching} refreshError={schedule.error} refresh={schedule.refetch} />;
   }
   return (
     <Sheet open onClose={onClose} title={t('loanManual.editSchedule')}>
@@ -34,35 +35,78 @@ export function EditLoanScheduleSheet({ loanId, onClose }: SheetProps) {
   );
 }
 
-function EditLoadedSchedule({ loanId, onClose, initial }: SheetProps & {
-  initial: { revision: number; rows: LoanObligationView[] };
+type Schedule = { revision: number; rows: LoanObligationView[] };
+
+function rebaseSchedule(draft: ObligationInput[], base: Schedule, current: Schedule) {
+  if (base.revision === current.revision) return draft;
+  const original = new Map(base.rows.map((row) => [dueKey(row), row]));
+  const changed = new Set(draft.map(dueKey));
+  const merged = new Map<string, ObligationInput>(current.rows.map((row) => [dueKey(row), row]));
+  for (const key of original.keys()) {
+    if (!changed.has(key)) merged.delete(key);
+  }
+  const seen = new Set<string>();
+  const duplicates: ObligationInput[] = [];
+  for (const row of draft) {
+    const key = dueKey(row);
+    const old = original.get(key);
+    const latest = merged.get(key);
+    if (seen.has(key)) duplicates.push(row);
+    else if (!old || row.principal !== old.principal || row.interest !== old.interest) {
+      merged.set(key, {
+        ...row,
+        principal: old && latest && row.principal === old.principal ? latest.principal : row.principal,
+        interest: old && latest && row.interest === old.interest ? latest.interest : row.interest,
+      });
+    }
+    seen.add(key);
+  }
+  return [...merged.values(), ...duplicates].sort((a, b) => dueKey(a).localeCompare(dueKey(b)));
+}
+
+function EditLoadedSchedule({ loanId, onClose, current, refreshing, refreshError, refresh }: SheetProps & {
+  current: Schedule;
+  refreshing: boolean;
+  refreshError: Error | null;
+  refresh: () => unknown;
 }) {
   const t = useT();
   const save = useSaveLoanObligations(loanId);
-  const [snapshot] = useState(initial);
-  const [rows, setRows] = useState<ObligationInput[]>(() => initial.rows.map(({ type, date, principal, interest }) => ({ type, date, principal, interest })));
-  const valid = validSchedule(rows, snapshot.rows);
+  const [draft, setDraft] = useState<{ base: Schedule; rows: ObligationInput[] }>(() => ({ base: current, rows: current.rows }));
+  const [previewPending, setPreviewPending] = useState(false);
+  const review = useLoanReconfirmation(current.revision, save.error);
+  const rows = rebaseSchedule(draft.rows, draft.base, current);
+  const valid = !previewPending && !refreshing && !refreshError && (!review.required || review.confirmed) && validSchedule(rows, current.rows);
 
   return (
     <Sheet open onClose={onClose} title={t('loanManual.editSchedule')}
       footer={<Button block loading={save.isPending} disabled={!valid || save.isPending}
-        onClick={() => save.mutate({ rows, revision: snapshot.revision }, { onSuccess: onClose })}>{t('personalEntry.save')}</Button>}>
-      <ScheduleEditor rows={rows} onChange={setRows} savedRows={snapshot.rows} />
+        onClick={() => {
+          if (!valid) return;
+          save.mutate({ rows: rows.map(({ type, date, principal, interest }) => ({ type, date, principal, interest })),
+            revision: current.revision }, { onSuccess: onClose });
+        }}>{t('personalEntry.save')}</Button>}>
+      <ScheduleEditor rows={rows} onChange={(next) => setDraft({ base: current, rows: next })}
+        savedRows={current.rows} onPreviewChange={setPreviewPending} />
       {save.error && <InlineError error={save.error} />}
+      {refreshError && <InlineError error={refreshError} onRetry={refresh} />}
+      <LoanReconfirmation review={review} disabled={Boolean(refreshError || refreshing || save.isPending)} />
     </Sheet>
   );
 }
 
-export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFocusRef }: SheetProps & {
+export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFocusRef, refreshing }: SheetProps & {
   history: LoanHistoryView;
   dues: readonly LoanObligationView[];
   finalFocusRef: RefObject<HTMLElement | null>;
+  refreshing: boolean;
 }) {
   const t = useT();
   const form = useId();
   const save = useRecordManualLoanPayment(loanId);
   const [today] = useState(() => vnDate(new Date()));
-  const [revision] = useState(history.revision);
+  const revision = history.revision;
+  const review = useLoanReconfirmation(revision, save.error);
   const [date, setDate] = useState(today);
   const [dueId, setDue] = useState('');
   const [principalText, setPrincipal] = useState('');
@@ -81,7 +125,8 @@ export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFoc
   const baselinePrincipal = reconfirm ? parseLoanAmount(baselineText) : null;
   const total = (principal ?? 0) + (interest ?? 0) + (fee ?? 0);
   const availablePrincipal = balance ?? 0;
-  const valid = date && date <= today && total > 0 && Number.isSafeInteger(total) &&
+  const valid = !refreshing && (!review.required || review.confirmed) && !historical.error && !historical.isFetching &&
+    date && date <= today && total > 0 && Number.isSafeInteger(total) &&
     principal !== null && principal <= availablePrincipal && interest !== null && fee !== null &&
     (!dueId || (due && principal <= due.principal - due.paidPrincipal && interest <= due.interest - due.paidInterest && principal + interest > 0)) &&
     (!reconfirm || baselinePrincipal !== null);
@@ -123,30 +168,40 @@ export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFoc
         {due?.type !== 'monthly' && <AmountField stacked currency="VND" label={t('loanManual.fee')} value={feeText} onChange={setFee} parseValue={parseLoanAmount} />}
         {reconfirm && <BaselineField date={baseline.date} value={baselineText} onChange={setBaseline} />}
         {Boolean(total && !valid) && <p role="alert" className="text-sm text-danger">{t('loanManual.checkPayment')}</p>}
-        {(save.error || historical.error) && <InlineError error={save.error ?? historical.error} />}
+        {save.error && <InlineError error={save.error} />}
+        {historical.error && <InlineError error={historical.error} onRetry={historical.refetch} />}
+        <LoanReconfirmation review={review} disabled={refreshing || historical.isFetching || save.isPending} />
       </form>
     </Sheet>
   );
 }
 
-export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futureDues }: SheetProps & {
+export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futureDues, surplusSnapshotVersion, eligible, refreshing }: SheetProps & {
   revision: number;
   reserved: number;
   futureDues: boolean;
+  surplusSnapshotVersion: number;
+  eligible: boolean;
+  refreshing: boolean;
 }) {
   const t = useT();
   const save = useSettleManualLoan(loanId);
-  const [snapshotRevision] = useState(revision);
+  const snapshot = `${revision}:${reserved}:${surplusSnapshotVersion}`;
+  const review = useLoanReconfirmation(snapshot, save.error);
   const [surplus, setSurplus] = useState<'keep' | 'release'>();
   const [cancel, setCancel] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const valid = eligible && !refreshing && Number.isSafeInteger(surplusSnapshotVersion) &&
+    Boolean(surplus && confirmed && (!futureDues || cancel) && (!review.required || review.confirmed));
 
   return (
     <Sheet open onClose={onClose} title={t('loanManual.settlement')} footer={
-      <Button block loading={save.isPending} disabled={!surplus || !confirmed || (futureDues && !cancel) || save.isPending}
+      <Button block loading={save.isPending} disabled={!valid || save.isPending}
         onClick={() => {
-          if (surplus && confirmed && (!futureDues || cancel)) {
-            save.mutate({ revision: snapshotRevision, surplus, cancelFutureDues: cancel, confirmSettlement: true }, { onSuccess: onClose });
+          if (valid && surplus) {
+            const input = { revision, surplus, cancelFutureDues: cancel, confirmSettlement: true as const,
+              expectedSurplus: reserved, surplusSnapshotVersion };
+            save.mutate(input, { onSuccess: onClose });
           }
         }}>
         {t('loanManual.confirmSettlement')}
@@ -173,6 +228,8 @@ export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futur
         {t('loanManual.confirmSettled')}
       </label>
       {save.error && <InlineError error={save.error} />}
+      {!eligible && <p className="text-sm text-danger">{t('loanManual.settlementUnavailable')}</p>}
+      <LoanReconfirmation review={review} disabled={save.isPending || refreshing || !eligible} />
     </Sheet>
   );
 }

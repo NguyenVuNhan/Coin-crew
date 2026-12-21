@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
-import { vnDate, type ContractLoanView, type LoanHistoryView, type LoanOverview } from '@cc/core';
+import { vnDate, type ContractLoanView, type LoanHistoryView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useLoan, useLoanHistory, useLoanReadiness } from '@cc/web-data-access/contractLoans';
+import { useLoan, useLoanHistory, useLoanReadiness, type LoanReadinessResponse } from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -11,6 +11,8 @@ import { Screen } from '../components/Screen';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
 import { LoanDisbursementSheet } from '../components/loans/LoanDisbursementSheet';
 import { LoanHistoryCard } from '../components/loans/LoanHistoryCard';
+import { LoanRefreshContext } from '../components/loans/ManualLoanFields';
+import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
 import { LoanDues, LoanReadinessCards, loanEntryHref, unpaidDue } from '../components/loans/LoanReadinessCards';
 import { EditLoanScheduleSheet, LoanSettlementSheet, OtherLoanPaymentSheet } from '../components/loans/ManualLoanSheets';
 
@@ -21,20 +23,26 @@ export function LoanScreen() {
   const readiness = useLoanReadiness(id);
   const history = useLoanHistory(id);
   const error = loan.error ?? readiness.error ?? history.error;
-  if (error) {
+  const refresh = () => { void loan.refetch(); void readiness.refetch(); void history.refetch(); };
+  if (error && (!loan.data || !readiness.data || !history.data)) {
     return <Screen title={loan.data?.loan.name ?? t('loans.sectionTitle')} back="/recurring">
-      <InlineError error={error} onRetry={() => { void loan.refetch(); void readiness.refetch(); void history.refetch(); }} />
+      <InlineError error={error} onRetry={refresh} />
     </Screen>;
   }
   if (!loan.data || !readiness.data || !history.data) {
     return <Screen title={t('loans.sectionTitle')} back="/recurring"><SkeletonList rows={5} /></Screen>;
   }
-  return <LoanDetail key={id} loan={loan.data.loan} overview={readiness.data} history={history.data} />;
+  const refreshing = loan.isFetching || history.isFetching || readiness.isFetching || Boolean(error);
+  return <LoanRefreshContext.Provider value={error ? { error, refresh } : null}>
+    <LoanDetail key={id} loan={loan.data.loan} overview={readiness.data} history={history.data} refreshing={refreshing} />
+  </LoanRefreshContext.Provider>;
 }
 
 type Action = 'more' | 'schedule' | 'draw' | 'correction' | 'other' | 'settle';
 
-function LoanDetail({ loan, overview, history }: { loan: ContractLoanView; overview: LoanOverview; history: LoanHistoryView }) {
+function LoanDetail({ loan, overview, history, refreshing }: {
+  loan: ContractLoanView; overview: LoanReadinessResponse; history: LoanHistoryView; refreshing: boolean;
+}) {
   const t = useT();
   const [action, setAction] = useState<Action>();
   const moreTrigger = useRef<HTMLElement | null>(null);
@@ -51,6 +59,7 @@ function LoanDetail({ loan, overview, history }: { loan: ContractLoanView; overv
   }
   const currentInterest = overview.obligations.some((due) => due.date <= today && due.interest > (paidInterest.get(due.id) ?? 0));
   const zeroPrincipal = overview.outstandingPrincipal === 0;
+  const needsReview = overview.needsReview || history.needsReview;
 
   return (
     <Screen title={loan.name} titleLines={2} back="/recurring" right={!archived && (
@@ -59,16 +68,16 @@ function LoanDetail({ loan, overview, history }: { loan: ContractLoanView; overv
       </Button>
     )}>
       <div className="grid min-w-0 gap-4">
-        {!archived && (overview.needsReview || overview.futurePrincipalExceedsOutstanding) && (
+        {!archived && (needsReview || overview.futurePrincipalExceedsOutstanding) && (
           <div className="space-y-2 rounded-xl bg-warning-soft p-3 text-sm text-warning-foreground">
-            {overview.needsReview && <p>{t('loanManual.review')}</p>}
+            {needsReview && <LoanMigrationReview history={history} />}
             {overview.futurePrincipalExceedsOutstanding && <p>{t('loanManual.inconsistent')}</p>}
-            {overview.needsReview && <Button variant="ghost" href={editHref}>{t('loanManual.edit')}</Button>}
+            {needsReview && <Button variant="ghost" href={editHref}>{t('loanManual.edit')}</Button>}
           </div>
         )}
         <LoanReadinessCards overview={overview} today={today} archived={archived} />
         <LoanDues loanId={loan.id} overview={overview} today={today} archived={archived} edit={() => setAction('schedule')} />
-        <LoanHistoryCard loanId={loan.id} history={history} archived={archived} />
+        <LoanHistoryCard loanId={loan.id} history={history} archived={archived} refreshing={refreshing} />
         {!archived && zeroPrincipal && (
           currentInterest
             ? <p className="rounded-xl bg-warning-soft p-3 text-sm text-warning-foreground">{t('loanManual.settleInterest')}</p>
@@ -89,11 +98,13 @@ function LoanDetail({ loan, overview, history }: { loan: ContractLoanView; overv
         </Sheet>
       )}
       {!archived && action === 'schedule' && <EditLoanScheduleSheet loanId={loan.id} onClose={close} />}
-      {!archived && action === 'draw' && <LoanDisbursementSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} />}
-      {!archived && action === 'correction' && <BankFigureSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} />}
-      {!archived && action === 'other' && <OtherLoanPaymentSheet loanId={loan.id} onClose={close} history={history} dues={overview.obligations} finalFocusRef={moreTrigger} />}
+      {!archived && action === 'draw' && <LoanDisbursementSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} refreshing={refreshing} />}
+      {!archived && action === 'correction' && <BankFigureSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} refreshing={refreshing} />}
+      {!archived && action === 'other' && <OtherLoanPaymentSheet loanId={loan.id} onClose={close} history={history} dues={overview.obligations} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'settle' && (
-        <LoanSettlementSheet loanId={loan.id} onClose={close} revision={history.revision} reserved={overview.totalReserved} futureDues={futureDues} />
+        <LoanSettlementSheet loanId={loan.id} onClose={close} revision={history.revision} reserved={overview.totalReserved}
+          surplusSnapshotVersion={overview.surplusSnapshotVersion} futureDues={futureDues}
+          eligible={zeroPrincipal && !currentInterest} refreshing={refreshing} />
       )}
     </Screen>
   );

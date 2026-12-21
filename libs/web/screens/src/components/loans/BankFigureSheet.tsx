@@ -6,16 +6,17 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { AmountField } from '../AmountField';
-import { BaselineField, LoanActionDate, loanBaseline, parseLoanAmount } from './ManualLoanFields';
+import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 
 interface BankFigureSheetProps {
   onClose: () => void;
   loanId: string;
   history: LoanHistoryView;
   finalFocusRef: RefObject<HTMLElement | null>;
+  refreshing: boolean;
 }
 
-export function BankFigureSheet({ onClose, loanId, history, finalFocusRef }: BankFigureSheetProps) {
+export function BankFigureSheet({ onClose, loanId, history, finalFocusRef, refreshing }: BankFigureSheetProps) {
   const t = useT();
   const form = useId();
   const [today] = useState(() => vnDate(new Date()));
@@ -23,15 +24,17 @@ export function BankFigureSheet({ onClose, loanId, history, finalFocusRef }: Ban
   const [amount, setAmount] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [baselineText, setBaseline] = useState('');
-  const [revision] = useState(history.revision);
   const add = useAddLoanBalanceCorrection(loanId);
+  const revision = history.revision;
+  const review = useLoanReconfirmation(revision, add.error);
   const dated = useLoanHistory(date && date !== today ? loanId : null, { asOf: date });
   const calculated = (date === today ? history : dated.data)?.principal;
   const baseline = loanBaseline(history);
   const reconfirm = baseline && date < baseline.date;
   const baselinePrincipal = reconfirm ? parseLoanAmount(baselineText) : null;
   const principalLeft = parseLoanAmount(amount);
-  const valid = date && date <= today && calculated !== undefined && principalLeft !== null &&
+  const valid = !refreshing && !dated.isFetching && !dated.error && (!review.required || review.confirmed) &&
+    date && date <= today && calculated !== undefined && principalLeft !== null &&
     (!reconfirm || baselinePrincipal !== null) && confirmed;
 
   function submit(event: FormEvent) {
@@ -56,7 +59,9 @@ export function BankFigureSheet({ onClose, loanId, history, finalFocusRef }: Ban
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
           {t('loanManual.confirmBank')}
         </label>
-        {(add.error || dated.error) && <InlineError error={add.error ?? dated.error} />}
+        {add.error && <InlineError error={add.error} />}
+        {dated.error && <InlineError error={dated.error} onRetry={dated.refetch} />}
+        <LoanReconfirmation review={review} disabled={refreshing || dated.isFetching || add.isPending} />
       </form>
     </Sheet>
   );
