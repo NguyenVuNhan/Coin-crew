@@ -114,6 +114,10 @@ export function requireLoanHistory(state: LoadedLoanHistory | null): LoadedLoanH
   return state;
 }
 
+export function requireActiveLoan(state: LoadedLoanHistory): void {
+  if (state.loan.archivedAt !== null) throw new ApiError('VALIDATION', 422, 'Loan is archived');
+}
+
 function legacyPaymentView(row: LegacyPaymentRow): LoanPaymentRow {
   return {
     id: row.id, userId: row.userId, loanId: row.loanId, date: row.date, transactionId: row.transactionId,
@@ -268,8 +272,10 @@ export function prepareLoanRevisionWrite(
     db.update(personalSyncState).set({ epoch: sql`NULL` }).where(and(
       eq(personalSyncState.userId, userId),
       sql`NOT EXISTS (
-        SELECT 1 FROM personal_loan_settings
-        WHERE user_id = ${userId} AND loan_id = ${loanId} AND revision = ${expectedRevision}
+        SELECT 1 FROM personal_loan_settings AS s
+        JOIN personal_contract_loans AS l ON l.user_id = s.user_id AND l.id = s.loan_id
+        WHERE s.user_id = ${userId} AND s.loan_id = ${loanId} AND s.revision = ${expectedRevision}
+          AND l.archived_at IS NULL
       )`,
     )),
     db.update(personalLoanSettings).set({ revision: expectedRevision + 1, updatedAt: now })
@@ -361,6 +367,7 @@ export async function runLoanOperation<Result>(
   const now = nowIso();
   try {
     if (state.settings.revision !== command.revision) throw new ApiError('CONFLICT', 409, 'Loan changed');
+    requireActiveLoan(state);
     const { result, items } = await build(state, now);
     await commitReservationAwareWrite(db, userId, (version) => [
       db.insert(personalWriteReceipts).values({

@@ -10,7 +10,7 @@ import { newId } from '@cc/api-util/ids';
 import type { LoanExpenseAllocation, LoanExpenseAllocationView, ReservationFunding } from '@cc/core';
 import {
   assertLoanPrincipalHistory, baselineAnchor, insertLoanCorrection, loadLoanHistory, loanPrincipalAt, prepareBaselineConfirmation,
-  prepareLoanExpenseSnapshot, prepareLoanRevisionWrite, requireLoanHistory, validateLoanPayment,
+  prepareLoanExpenseSnapshot, prepareLoanRevisionWrite, requireActiveLoan, requireLoanHistory, validateLoanPayment,
   type LoadedLoanHistory, type LoanPaymentRow,
 } from './loanHistory';
 
@@ -164,7 +164,6 @@ export async function prepareLoanExpenseChange(
     }
     const state = requireLoanHistory(await loadLoanHistory(db, userId, loanId));
     checkRevision(state, revision);
-    if (state.loan.archivedAt) throw new ApiError('VALIDATION', 422, 'Loan is archived');
     const baselineDate = sameLoan && previous && (previous.principal || previous.extraPrincipal) && previous.date < saved.date
       ? previous.date : saved.date;
     const anchor = saved.principal || extraPrincipal || (sameLoan && (previous?.principal || previous?.extraPrincipal))
@@ -201,4 +200,5 @@ export function loanExpenseFunding(
 
 function checkRevision(state: LoadedLoanHistory, revision: number): void {
   if (state.settings.revision !== revision) throw new ApiError('CONFLICT', 409, 'Loan changed');
+  requireActiveLoan(state);
 }

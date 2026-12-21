@@ -69,6 +69,8 @@ export interface UpdateManualLoanInput {
 
 export interface SettleManualLoanInput {
   revision: number;
+  expectedSurplus: number;
+  surplusSnapshotVersion: number;
   confirmSettlement: true;
   cancelFutureDues: boolean;
   surplus: 'keep' | 'release';
@@ -109,12 +111,14 @@ export function useSaveLoanObligations(id: string) {
   );
 }
 
+export type LoanReadinessResponse = LoanOverview & { surplusSnapshotVersion: number };
+
 export function useLoanReadiness(
   id: string | null | undefined,
   opts?: { enabled?: boolean; startDate?: string },
 ) {
   const query = opts?.startDate ? `?startDate=${encodeURIComponent(opts.startDate)}` : '';
-  return useFinancialQuery<LoanOverview>(
+  return useFinancialQuery<LoanReadinessResponse>(
     [...LOANS_KEY, 'readiness', id, opts?.startDate],
     `${loanPath(id)}/readiness${query}`,
     Boolean(id) && (opts?.enabled ?? true),

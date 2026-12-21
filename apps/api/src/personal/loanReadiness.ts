@@ -79,7 +79,7 @@ function cashAvailability(
   return holdings;
 }
 
-async function loadReservationOverview(
+export async function loadReservationOverview(
   db: Db, userId: string, reservationId: string | null, today: string, pastDeadlines: readonly string[],
 ) {
   const holdings: ReadinessHolding[] = [];
@@ -145,7 +145,7 @@ async function loadReservationOverview(
 
 async function loadOverview(
   db: Db, userId: string, loanId: string, today: string, startDate?: string,
-): Promise<LoanOverview> {
+): Promise<LoanOverview & { surplusSnapshotVersion: number }> {
   for (let attempt = 0; attempt < 3; attempt++) {
     // Payments can change principal, obligations and holdings in the same write.
     const initialVersion = await reservationWriteVersion(db, userId);
@@ -170,6 +170,7 @@ async function loadOverview(
         freshContributions: reserves.freshContributions, holdings, obligations: remaining,
       }),
       ...reserves,
+      surplusSnapshotVersion: initialVersion,
       outstandingPrincipal, scheduledEndDate, monthlyTarget, reservationId, obligations, needsReview,
       futurePrincipalExceedsOutstanding: futurePrincipal > outstandingPrincipal,
     };

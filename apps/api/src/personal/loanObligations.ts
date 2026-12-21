@@ -25,7 +25,7 @@ import type {
   ManualLoanResponse,
   ObligationInput,
 } from '@cc/core';
-import { loadLoanHistory, loanPrincipalAt, requireLoanHistory } from './loanHistory';
+import { loadLoanHistory, loanPrincipalAt, requireActiveLoan, requireLoanHistory } from './loanHistory';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type DueRow = typeof personalLoanObligations.$inferSelect;
@@ -131,6 +131,7 @@ async function loadSchedule(db: Db, userId: string, loanId: string, today: strin
     }
   }
   return {
+    history,
     revision: history.settings.revision,
     rows: history.dues.sort((a, b) => dueKey(a).localeCompare(dueKey(b))),
     paid,
@@ -181,8 +182,10 @@ async function commitWithReceipt<T>(
         userId, requestId, fingerprint, createdAt: now,
         // The receipt's NOT NULL constraint rolls back the batch if the revision moved or vanished.
         resultJson: expected ? sql`CASE WHEN EXISTS (
-          SELECT 1 FROM personal_loan_settings
-          WHERE user_id = ${userId} AND loan_id = ${expected.loanId} AND revision = ${expected.revision}
+          SELECT 1 FROM personal_loan_settings AS s
+          JOIN personal_contract_loans AS l ON l.user_id = s.user_id AND l.id = s.loan_id
+          WHERE s.user_id = ${userId} AND s.loan_id = ${expected.loanId} AND s.revision = ${expected.revision}
+            AND l.archived_at IS NULL
         ) THEN ${resultJson} ELSE NULL END` : resultJson,
       }),
       ...statements,
@@ -269,6 +272,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       if (replay) return c.json(replay);
       throw new ApiError('CONFLICT', 409, 'Loan schedule changed');
     }
+    requireActiveLoan(current.history);
 
     const byKey = new Map(current.rows.map((row) => [dueKey(row), row]));
     const changed: DueRow[] = [];

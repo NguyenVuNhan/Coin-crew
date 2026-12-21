@@ -19,7 +19,8 @@ import {
   baselineAnchor, loanAmount, loanOperationInput, loanPrincipalAt, prepareLoanExpenseSnapshot, runLoanOperation,
   type LoadedLoanHistory,
 } from './loanHistory';
-import { loadReservationLedger } from './reservations';
+import { loadReservationOverview } from './loanReadiness';
+import { loadReservationLedger, reservationWriteVersion } from './reservations';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type WriteItem = BatchItem<'sqlite'>;
@@ -29,10 +30,6 @@ function requireBody(value: unknown): Record<string, unknown> {
     throw new ApiError('VALIDATION', 422, 'Invalid request');
   }
   return value as Record<string, unknown>;
-}
-
-function requireActiveLoan(state: LoadedLoanHistory): void {
-  if (state.loan.archivedAt !== null) throw new ApiError('VALIDATION', 422, 'Loan is archived');
 }
 
 function settlementSchedule(
@@ -82,8 +79,11 @@ function settlementSchedule(
   return items;
 }
 
-async function releaseSurplus(db: Db, userId: string, reservationId: string, today: string, now: string) {
+async function releaseSurplus(
+  db: Db, userId: string, reservationId: string, today: string, now: string, surplusSnapshotVersion: number,
+) {
   const ledger = await loadReservationLedger(db, userId);
+  if (ledger.version !== surplusSnapshotVersion) throw new ApiError('CONFLICT', 409, 'Reserved savings changed');
   const holdings = ledger.holdings.filter((holding) => holding.reservationId === reservationId);
   const archive = (incrementRevision: boolean) => db.update(personalReservations).set({
     archivedAt: now,
@@ -91,13 +91,14 @@ async function releaseSurplus(db: Db, userId: string, reservationId: string, tod
     ...(incrementRevision && { revision: sql`${personalReservations.revision} + 1` }),
   }).where(and(eq(personalReservations.userId, userId), eq(personalReservations.id, reservationId)));
   // A contribution can race settlement even when the purpose has no holdings yet.
-  if (!holdings.length) return [prepareLoanExpenseSnapshot(db, userId, ledger.version), archive(true)];
+  if (!holdings.length) return [archive(true)];
   const ids = new Set(holdings.map(({ id }) => id));
   const moves = ledger.movements.filter((row) => ids.has(row.fromHoldingId ?? '') || ids.has(row.toHoldingId ?? ''));
   const moveIds = new Set(moves.map(({ id }) => id));
-  // Release after any already-recorded, future-dated movement affecting this purpose.
-  const date = ledger.movements.reduce((day, row) =>
-    row.date > day && (moveIds.has(row.id) || moveIds.has(row.reversesMovementId ?? '')) ? row.date : day, today);
+  if (ledger.movements.some((row) =>
+    row.date > today && (moveIds.has(row.id) || moveIds.has(row.reversesMovementId ?? '')))) {
+    throw new ApiError('CONFLICT', 409, 'Resolve future-dated savings movements before releasing this reservation');
+  }
 
   const plan = new DepositReservations(ledger, userId, holdings[0]!.walletId, now);
   const depositIds = new Set(holdings.flatMap((row) => row.depositId && row.releasedAt === null ? [row.depositId] : []));
@@ -106,14 +107,14 @@ async function releaseSurplus(db: Db, userId: string, reservationId: string, tod
       eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.status, 'active'),
       sql`${personalTermDeposits.id} IN (SELECT value FROM json_each(${JSON.stringify([...depositIds])}))`,
     ));
-    for (const deposit of deposits) plan.assign(deposit, null, date);
+    for (const deposit of deposits) plan.assign(deposit, null, today);
   }
-  for (const { id, amount, location } of plan.state(date).lots) {
+  for (const { id, amount, location } of plan.state(today).lots) {
     if (location.purposeId !== reservationId || location.depositId || location.detachedDepositHoldingId) continue;
     plan.move('release', plan.cash(location.walletId, reservationId), plan.cash(location.walletId, null),
-      date, [{ lotId: id, amount }], null);
+      today, [{ lotId: id, amount }], null);
   }
-  return [plan.guard(db), ...plan.statements(db), archive(plan.nextMovements.length === 0)];
+  return [...plan.statements(db), archive(plan.nextMovements.length === 0)];
 }
 
 export function loanSettingsRoutes(): Hono<AppBindings> {
@@ -134,7 +135,6 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
     const confirmReview = body.confirmReview === true;
     const result = await runLoanOperation(db, userId, loanId, command,
       ['update-manual', name, monthlyTarget, scheduledEndDate, confirmReview], async (state, now) => {
-        requireActiveLoan(state);
         if (scheduledEndDate && scheduledEndDate < baselineAnchor(state).date) {
           throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
         }
@@ -164,24 +164,31 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
     const body = requireBody(await parseJson(c));
     const command = loanOperationInput({ requestId: body.requestId, revision: body.revision });
     const { confirmSettlement, cancelFutureDues, surplus } = body;
+    const expectedSurplus = loanAmount(body.expectedSurplus);
+    const surplusSnapshotVersion = loanAmount(body.surplusSnapshotVersion);
     if (confirmSettlement !== true || typeof cancelFutureDues !== 'boolean' || (surplus !== 'keep' && surplus !== 'release')) {
       throw new ApiError('VALIDATION', 422, 'Confirm settlement and choose what to do with surplus savings');
     }
     const result = await runLoanOperation(db, userId, loanId, command,
-      ['settle-manual', cancelFutureDues, surplus], async (state, now) => {
-        requireActiveLoan(state);
+      ['settle-manual', cancelFutureDues, surplus, expectedSurplus, surplusSnapshotVersion], async (state, now) => {
         const today = vnDate(new Date(now));
         if (loanPrincipalAt(state, today) !== 0) {
           throw new ApiError('VALIDATION', 422, 'Loan principal is still outstanding');
         }
         const schedule = settlementSchedule(db, state, today, now, cancelFutureDues);
         const { reservationId } = state.settings;
+        const snapshot = await loadReservationOverview(db, userId, reservationId, today, []);
+        if (snapshot.totalReserved !== expectedSurplus ||
+            (snapshot.version ?? await reservationWriteVersion(db, userId)) !== surplusSnapshotVersion) {
+          throw new ApiError('CONFLICT', 409, 'Reserved savings changed');
+        }
         const release = surplus === 'release' && reservationId
-          ? await releaseSurplus(db, userId, reservationId, today, now)
+          ? await releaseSurplus(db, userId, reservationId, today, now, surplusSnapshotVersion)
           : [];
         return {
           result: { loanId, revision: command.revision + 1 },
           items: () => [
+            prepareLoanExpenseSnapshot(db, userId, surplusSnapshotVersion),
             ...release,
             ...schedule,
             db.update(personalContractLoans).set({ archivedAt: now, updatedAt: now }).where(and(

@@ -159,7 +159,8 @@ describe('contractLoans data hooks', () => {
     client.setQueryData(depositsKey, { deposits: [] });
     const { result } = renderHook(() => useSettleManualLoan('loan/1'), { wrapper: makeWrapper(client) });
     const input = {
-      revision: 4, confirmSettlement: true, cancelFutureDues: true, surplus: 'release', requestId: 'settle-1',
+      revision: 4, expectedSurplus: 250, surplusSnapshotVersion: 23,
+      confirmSettlement: true, cancelFutureDues: true, surplus: 'release', requestId: 'settle-1',
     } as const;
 
     await act(async () => {
