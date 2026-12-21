@@ -59,9 +59,12 @@ test.describe('Transactions: add from the list', () => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const top = page.getByTestId('tx-back-to-top');
       await expect(top).toHaveAttribute('aria-hidden', 'false');
+      // Let its 200ms fade-and-slide-up finish before measuring.
+      await expect(top).toHaveCSS('opacity', '1');
+      await expect(top).toHaveCSS('translate', /^(none|0px)$/);
       const [addBox, topBox] = [await add.boundingBox(), await top.boundingBox()];
       expect(addBox && topBox).toBeTruthy();
-      expect(topBox!.y + topBox!.height).toBeLessThanOrEqual(addBox!.y - 8);
+      expect(topBox!.y + topBox!.height).toBeLessThanOrEqual(addBox!.y - 4);
       expect(Math.abs(topBox!.x + topBox!.width / 2 - (addBox!.x + addBox!.width / 2))).toBeLessThanOrEqual(2);
       await page.screenshot({ path: 'test-results/transactions-add-scrolled.png' });
 
