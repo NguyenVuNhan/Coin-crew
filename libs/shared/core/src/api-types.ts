@@ -1361,6 +1361,7 @@ export interface CaptureSheetNames {
   toWallet: string | null;
   category: string | null;
   asset: string | null;
+  quantity?: string | null;
 }
 
 export interface CaptureRead {
@@ -2056,7 +2057,7 @@ export interface ImportAnswers {
 }
 
 export interface ImportAssignInput {
-  kind: 'wallet' | 'to_wallet' | 'category';
+  kind: 'wallet' | 'to_wallet' | 'category' | 'asset';
   nameKey: string;
   targetId: string;
 }

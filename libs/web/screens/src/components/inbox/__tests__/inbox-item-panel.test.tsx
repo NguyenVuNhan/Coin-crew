@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import type {
+  AssetView,
   CategoriesResponse,
   CategoryView,
   ConfirmPlannedInput,
@@ -15,6 +16,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../../test/render';
 import { InboxItemPanel } from '../InboxItemPanel';
+import { canQuickConfirm } from '../quickConfirm';
 
 beforeEach(() => {
   localStorage.clear();
@@ -306,5 +308,295 @@ describe('InboxItemPanel', () => {
     await waitFor(() => {
       expect(amountInput).toHaveValue('312500');
     });
+  });
+
+  it('lets user pick an asset and enter quantity to confirm a buy capture on an investment wallet', async () => {
+    const user = userEvent.setup();
+    const onDone = vi.fn();
+    const confirmed: ConfirmPlannedInput[] = [];
+
+    const ssiWallet: WalletDetailView = {
+      ...vcbWallet,
+      id: 'w-ssi',
+      name: 'SSI',
+      isDefault: false,
+      kind: 'investment',
+      sortOrder: 2,
+    };
+    const vcbStock: AssetView = {
+      id: 'asset-vcb',
+      name: 'VCB',
+      unit: 'cp',
+      groupName: 'Cổ phiếu',
+      decimals: 0,
+      hidden: false,
+      sortOrder: 0,
+      entryCount: 1,
+    };
+
+    mockApi({
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet, ssiWallet] },
+      'GET /api/me/personal/categories': categoriesResp,
+      'GET /api/me/personal/assets': { assets: [vcbStock] },
+      'POST /api/me/personal/planned/cap-buy/confirm': (init: RequestInit | undefined) => {
+        confirmed.push(JSON.parse(String(init?.body ?? '{}')) as ConfirmPlannedInput);
+        return Response.json({ ok: true, transactionId: 'tx-buy-1' });
+      },
+    });
+
+    const buyItem: InboxItemView = {
+      ...makeCaptureItem({
+        draft: {
+          type: 'buy',
+          amount: 9_000_000,
+          currency: 'VND',
+          walletId: 'w-ssi',
+          categoryId: null,
+          assetId: null,
+          quantity: null,
+          merchant: 'Mua VCB',
+          occurredAt: '2026-11-29T02:30:00.000Z',
+          note: null,
+          tags: ['import'],
+        },
+        meta: {
+          source: 'sheet',
+          templateId: null,
+          trusted: true,
+          explicitFields: true,
+          notPayment: false,
+          accountLast4: null,
+          balance: null,
+          merchantKey: null,
+          clue: null,
+          needsAmount: false,
+          importId: 'imp-1',
+          sheet: { wallet: 'SSI', toWallet: null, category: null, asset: 'VCB' },
+        },
+        looksFine: false,
+      }),
+      id: 'cap-buy',
+    };
+
+    renderPanel(buyItem, onDone);
+
+    const confirmBtn = await screen.findByTestId('inbox-panel-confirm');
+    expect(confirmBtn).toBeDisabled();
+
+    await user.click(screen.getByTestId('inbox-panel-asset-chip'));
+    await user.click(await screen.findByTestId('asset-option-asset-vcb'));
+
+    const qtyInput = screen.getByTestId('inbox-panel-quantity-input');
+    await user.type(qtyInput, '100');
+
+    await waitFor(() => {
+      expect(confirmBtn).toBeEnabled();
+    });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmed).toHaveLength(1);
+    });
+    expect(confirmed[0]?.entry).toMatchObject({
+      type: 'buy',
+      walletId: 'w-ssi',
+      assetId: 'asset-vcb',
+      quantity: 100,
+      amount: 9_000_000,
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets user promote an imported expense on an investment wallet to a buy trade via Asset chip', async () => {
+    const user = userEvent.setup();
+    const confirmed: ConfirmPlannedInput[] = [];
+
+    const ssiWallet: WalletDetailView = {
+      ...vcbWallet,
+      id: 'w-ssi',
+      name: 'SSI',
+      isDefault: false,
+      kind: 'investment',
+      sortOrder: 2,
+    };
+    const etfAsset: AssetView = {
+      id: 'asset-etf',
+      name: 'E1VFVN30',
+      unit: 'CCQ',
+      groupName: 'Quỹ',
+      decimals: 2,
+      hidden: false,
+      sortOrder: 0,
+      entryCount: 0,
+    };
+
+    mockApi({
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet, ssiWallet] },
+      'GET /api/me/personal/categories': categoriesResp,
+      'GET /api/me/personal/assets': { assets: [etfAsset] },
+      'POST /api/me/personal/planned/cap-inv-exp/confirm': (init: RequestInit | undefined) => {
+        confirmed.push(JSON.parse(String(init?.body ?? '{}')) as ConfirmPlannedInput);
+        return Response.json({ ok: true, transactionId: 'tx-buy-2' });
+      },
+    });
+
+    const expOnInvestment: InboxItemView = {
+      ...makeCaptureItem({
+        draft: {
+          type: 'expense',
+          amount: 2_500_000,
+          currency: 'VND',
+          walletId: 'w-ssi',
+          categoryId: null,
+          merchant: 'Mua chứng chỉ quỹ',
+          occurredAt: '2026-11-29T02:30:00.000Z',
+          note: null,
+          tags: ['import'],
+        },
+        looksFine: false,
+      }),
+      id: 'cap-inv-exp',
+    };
+
+    renderPanel(expOnInvestment);
+
+    await user.click(await screen.findByTestId('inbox-panel-asset-chip'));
+    await user.click(await screen.findByTestId('asset-option-asset-etf'));
+
+    const qtyInput = await screen.findByTestId('inbox-panel-quantity-input');
+    await user.type(qtyInput, '10.5');
+
+    const confirmBtn = screen.getByTestId('inbox-panel-confirm');
+    await waitFor(() => {
+      expect(confirmBtn).toBeEnabled();
+    });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmed).toHaveLength(1);
+    });
+    expect(confirmed[0]?.entry).toMatchObject({
+      type: 'buy',
+      walletId: 'w-ssi',
+      assetId: 'asset-etf',
+      quantity: 1050,
+      amount: 2_500_000,
+    });
+  });
+
+  it('lets user pick destination wallet and confirm a transfer capture', async () => {
+    const user = userEvent.setup();
+    const confirmed: ConfirmPlannedInput[] = [];
+
+    mockApi({
+      'GET /api/me/personal/wallets': { wallets: [vcbWallet, cashWallet] },
+      'GET /api/me/personal/categories': categoriesResp,
+      'GET /api/me/personal/assets': { assets: [] },
+      'POST /api/me/personal/planned/cap-tr/confirm': (init: RequestInit | undefined) => {
+        confirmed.push(JSON.parse(String(init?.body ?? '{}')) as ConfirmPlannedInput);
+        return Response.json({ ok: true, transactionId: 'tx-tr-1' });
+      },
+    });
+
+    const transferItem: InboxItemView = {
+      ...makeCaptureItem({
+        draft: {
+          type: 'transfer',
+          amount: 1_000_000,
+          currency: 'VND',
+          walletId: 'w-vcb',
+          toWalletId: null,
+          categoryId: null,
+          merchant: 'Rút tiền mặt',
+          occurredAt: '2026-11-29T02:30:00.000Z',
+          note: null,
+          tags: ['import'],
+        },
+        looksFine: false,
+      }),
+      id: 'cap-tr',
+    };
+
+    renderPanel(transferItem);
+
+    const confirmBtn = await screen.findByTestId('inbox-panel-confirm');
+    expect(confirmBtn).toBeDisabled();
+
+    await user.click(screen.getByTestId('inbox-panel-to-wallet-chip'));
+    await user.click(await screen.findByTestId('wallet-option-w-cash'));
+
+    await waitFor(() => {
+      expect(confirmBtn).toBeEnabled();
+    });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmed).toHaveLength(1);
+    });
+    expect(confirmed[0]?.entry).toMatchObject({
+      type: 'transfer',
+      fromWalletId: 'w-vcb',
+      toWalletId: 'w-cash',
+      amountSent: 1_000_000,
+    });
+  });
+
+  it('canQuickConfirm supports valid buy/sell/transfer captures and blocks incomplete ones', () => {
+    const ssiWallet: WalletDetailView = {
+      ...vcbWallet,
+      id: 'w-ssi',
+      name: 'SSI',
+      kind: 'investment',
+    };
+    const walletsById = new Map<string, WalletDetailView>([
+      [vcbWallet.id, vcbWallet],
+      [cashWallet.id, cashWallet],
+      [ssiWallet.id, ssiWallet],
+    ]);
+
+    const validBuy = makeCaptureItem({
+      draft: {
+        type: 'buy',
+        amount: 5_000_000,
+        currency: 'VND',
+        walletId: 'w-ssi',
+        categoryId: null,
+        assetId: 'asset-vcb',
+        quantity: 100,
+        merchant: 'Mua VCB',
+        occurredAt: '2026-11-29T02:30:00.000Z',
+        note: null,
+        tags: ['import'],
+      },
+    });
+    const buyMissingAsset = makeCaptureItem({
+      draft: { ...validBuy.capture!.draft, assetId: null },
+    });
+    const buyWrongWallet = makeCaptureItem({
+      draft: { ...validBuy.capture!.draft, walletId: 'w-vcb' },
+    });
+    const validTransfer = makeCaptureItem({
+      draft: {
+        type: 'transfer',
+        amount: 500_000,
+        currency: 'VND',
+        walletId: 'w-vcb',
+        toWalletId: 'w-cash',
+        categoryId: null,
+        merchant: 'Chuyển tiền',
+        occurredAt: '2026-11-29T02:30:00.000Z',
+        note: null,
+        tags: ['import'],
+      },
+    });
+    const transferNoDest = makeCaptureItem({
+      draft: { ...validTransfer.capture!.draft, toWalletId: null },
+    });
+
+    expect(canQuickConfirm(validBuy, walletsById)).toBe(true);
+    expect(canQuickConfirm(buyMissingAsset, walletsById)).toBe(false);
+    expect(canQuickConfirm(buyWrongWallet, walletsById)).toBe(false);
+    expect(canQuickConfirm(validTransfer, walletsById)).toBe(true);
+    expect(canQuickConfirm(transferNoDest, walletsById)).toBe(false);
   });
 });

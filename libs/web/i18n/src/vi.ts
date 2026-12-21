@@ -2478,6 +2478,12 @@ export const vi: Record<MessageKey, string> = {
   'inbox.fineBanner_one': '{count} khoản ổn · Xác nhận hết', // REVIEW
   'inbox.reasonNeedCategory': 'Chọn danh mục để xác nhận', // REVIEW
   'inbox.reasonNeedWallet': 'Chọn ví để xác nhận', // REVIEW
+  'inbox.reasonNeedToWallet': 'Chọn ví nhận để xác nhận', // REVIEW
+  'inbox.reasonSameWallet': 'Ví nhận phải khác ví gửi', // REVIEW
+  'inbox.reasonCrossCurrencyTransfer': 'Chuyển khác loại tiền — bấm “Sửa thêm” để nhập số tiền nhận', // REVIEW
+  'inbox.reasonNeedAsset': 'Chọn tài sản để xác nhận', // REVIEW
+  'inbox.reasonNeedQuantity': 'Nhập số lượng để xác nhận', // REVIEW
+  'inbox.reasonNeedInvestmentWallet': 'Chọn ví đầu tư để xác nhận giao dịch mua/bán', // REVIEW
   'inbox.reasonNeedAmount': 'Nhập số tiền để xác nhận', // REVIEW
   'inbox.reasonNeedForeignAmount': 'Nhập số tiền {currency} để xác nhận', // REVIEW
   'inbox.reasonCheckDuplicate': 'Kiểm tra khoản trùng trước', // REVIEW

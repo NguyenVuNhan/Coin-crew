@@ -741,6 +741,7 @@ describe('POST /api/me/personal/imports & /:id/rows', () => {
       toWallet: null,
       category: null,
       asset: 'SSISCA',
+      quantity: '25.3',
     });
   });
 });
