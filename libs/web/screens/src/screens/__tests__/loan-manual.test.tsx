@@ -45,7 +45,8 @@ it('previews twelve monthly dues and one annual due without requiring a fund wal
   renderAt(<SignedInForm />, { route: '/loans/new' });
   await screen.findByLabelText('Loan name');
   change('Loan name', 'House loan');
-  change('Opening date', '2026-01-01');
+  change('Start date', '2026-01-01');
+  expect(screen.getByLabelText('First due date')).toHaveValue('2026-02-01');
   change('Opening principal', '60000');
   change('Monthly savings target', '10000');
   change('First due date', '2026-01-31');
@@ -58,6 +59,8 @@ it('previews twelve monthly dues and one annual due without requiring a fund wal
   expect(screen.getByRole('button', { name: 'Create loan' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   change('Due type', 'annual');
+  expect(screen.getByLabelText('First due date')).toHaveValue('2027-01-01');
+  change('First due date', '2026-01-31');
   change('Principal', '50000');
   change('Number of years', '1');
   fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));

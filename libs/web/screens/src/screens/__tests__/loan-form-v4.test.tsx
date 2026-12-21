@@ -10,12 +10,9 @@ it('creates a loan with monthly and annual bank amounts and a savings target wit
   const save = await screen.findByRole('button', { name: 'Create loan' });
   expect(save).toBeDisabled();
   change('Loan name', 'House loan');
-  change('Opening date', '2026-01-01');
+  change('Start date', '2026-01-01');
   change('Opening principal', '580000000');
   change('Monthly savings target', '40000000');
-  change('Bank scheduled end date', '2025-12-31');
-  expect(save).toBeDisabled();
-  change('Bank scheduled end date', '2045-04-30');
   change('First due date', '2028-01-31');
   change('Interest', '3000000');
   change('Number of months', '2');
@@ -24,6 +21,7 @@ it('creates a loan with monthly and annual bank amounts and a savings target wit
   expect(save).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   change('Due type', 'annual');
+  change('First due date', '2028-01-31');
   change('Number of years', '1');
   change('Principal', '110000000');
   fireEvent.change(screen.getAllByLabelText('Interest', { exact: true })[0]!, { target: { value: '10000000' } });
@@ -34,7 +32,7 @@ it('creates a loan with monthly and annual bank amounts and a savings target wit
   expect(api.calls.filter(({ method }) => method === 'POST')).toEqual([{
     method: 'POST', path: `${loansPath}/manual`, body: {
       requestId: expect.any(String), name: 'House loan', openingDate: '2026-01-01',
-      openingPrincipal: 580_000_000, monthlyTarget: 40_000_000, scheduledEndDate: '2045-04-30',
+      openingPrincipal: 580_000_000, monthlyTarget: 40_000_000, scheduledEndDate: null,
       rows: expect.arrayContaining([
         { type: 'annual', date: '2028-01-31', principal: 110_000_000, interest: 10_000_000 },
         { type: 'monthly', date: '2028-01-31', principal: 0, interest: 3_000_000 },
@@ -53,7 +51,7 @@ it('hydrates manual metadata and updates it without resubmitting the migrated ba
   renderLoanForm('/loans/house/edit', '/loans/:id/edit');
   expect(await screen.findByLabelText('Loan name')).toHaveValue('House loan');
   expect(screen.getByLabelText('Monthly savings target')).toHaveValue('40000000');
-  expect(screen.getByLabelText('Bank scheduled end date')).toHaveValue('2045-04-30');
+  expect(screen.getByLabelText('Start date')).toHaveValue('2026-01-01');
   expect(screen.getByText('01/01/2026')).toHaveAttribute('dateTime', '2026-01-01');
   change('Monthly savings target', '0');
   fireEvent.click(screen.getByRole('checkbox', { name: 'I have reviewed the migrated loan figures' }));

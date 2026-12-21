@@ -37,10 +37,10 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await expect(page.getByRole('heading', { name: 'Create loan' })).toBeVisible();
 
     await page.getByLabel('Loan name').fill('Home Loan');
-    await page.getByLabel('Opening date').fill('2026-01-01');
+    await page.getByLabel('Start date').fill('2026-01-01');
+    await expect(page.getByLabel('First due date')).toHaveValue('2026-02-01');
     await page.getByLabel('Opening principal').fill('580000000');
     await page.getByLabel('Monthly savings target').fill('40000000');
-    await page.getByLabel('Bank scheduled end date').fill('2035-04-30');
 
     await page.getByLabel('First due date').fill('2027-06-20');
     await page.getByRole('textbox', { name: 'Interest', exact: true }).fill('3000000');
@@ -49,6 +49,8 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await page.getByRole('button', { name: 'Apply preview' }).click();
 
     await page.getByLabel('Due type').selectOption('annual');
+    await expect(page.getByLabel('First due date')).toHaveValue('2027-01-01');
+    await page.getByLabel('First due date').fill('2027-06-20');
     await page.getByRole('textbox', { name: 'Principal', exact: true }).fill('110000000');
     await page.getByRole('textbox', { name: 'Interest', exact: true }).first().fill('10000000');
     await page.getByLabel('Number of years').fill('1');

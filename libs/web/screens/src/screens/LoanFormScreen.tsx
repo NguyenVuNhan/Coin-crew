@@ -106,16 +106,15 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   const review = useLoanReconfirmation(revision, update.error ?? saveSchedule.error);
   const opening = loan ? loanBaseline(loan.history) : undefined;
   const [editedName, setName] = useState<string>();
-  const [openingDate, setOpeningDate] = useState(opening?.date ?? loan?.startDate ?? vnDate(new Date()));
+  const [editedStartDate, setStartDate] = useState<string>();
   const [principal, setPrincipal] = useState(opening ? String(opening.principal) : '');
   const [editedTarget, setTarget] = useState<string>();
-  const [editedEndDate, setEndDate] = useState<string>();
   const [reviewedRevision, setReviewedRevision] = useState<number>();
   const [editedRows, setEditedRows] = useState<{ base: ScheduleSnapshot; rows: ObligationInput[] }>();
   const [previewPending, setPreviewPending] = useState(false);
   const name = editedName ?? loan?.name ?? '';
+  const startDate = editedStartDate ?? loan?.startDate ?? opening?.date ?? vnDate(new Date());
   const target = editedTarget ?? (loan?.target == null ? '' : String(loan.target));
-  const endDate = editedEndDate ?? loan?.endDate ?? '';
   const reviewed = revision !== undefined && reviewedRevision === revision;
   const currentSchedule: ScheduleSnapshot | undefined = loan && revision !== undefined
     ? { revision, rows: loan.obligations } : undefined;
@@ -123,11 +122,12 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
     ? (currentSchedule ? rebaseSchedule(editedRows.rows, editedRows.base, currentSchedule) : editedRows.rows)
     : (loan ? loan.obligations.map(toObligationInput) : []);
   const scheduleDirty = editedRows !== undefined;
+  const startDateDirty = Boolean(loan && startDate !== loan.startDate);
   const metadataDirty = Boolean(
     loan && (
       name.trim() !== loan.name ||
       parseLoanAmount(target) !== loan.target ||
-      (endDate || null) !== (loan.endDate || null) ||
+      startDateDirty ||
       reviewed
     ),
   );
@@ -137,7 +137,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   const pending = create.isPending || update.isPending || saveSchedule.isPending;
   const scheduleOk = validSchedule(rows, loan?.obligations ?? []);
   const valid = !previewPending && !refreshError && !refreshing && (!review.required || review.confirmed) &&
-    Boolean(name.trim() && name.trim().length <= 40 && openingDate && (!endDate || endDate >= (opening?.date ?? openingDate))) &&
+    Boolean(name.trim() && name.trim().length <= 40 && startDate) &&
     monthlyTarget !== null && monthlyTarget >= 0 && scheduleOk &&
     (Boolean(loan) || (openingPrincipal !== null && openingPrincipal >= 0));
   const saved = (id: string) => navigate(`/loans/${encodeURIComponent(id)}`, { replace: true });
@@ -145,8 +145,13 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!valid || pending || monthlyTarget === null) return;
-    const metadata = { name: name.trim(), monthlyTarget, scheduledEndDate: endDate || null };
     if (loan && revision !== undefined) {
+      const metadata = {
+        name: name.trim(),
+        monthlyTarget,
+        scheduledEndDate: loan.endDate ?? null,
+        ...(startDateDirty ? { startDate } : {}),
+      };
       try {
         let nextRevision = revision;
         if (metadataDirty || !scheduleDirty) {
@@ -164,7 +169,10 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
         // Error is surfaced by update.error / saveSchedule.error
       }
     } else if (!loan && openingPrincipal !== null) {
-      create.mutate({ ...metadata, openingDate, openingPrincipal, rows }, { onSuccess: (result) => saved(result.loan.id) });
+      create.mutate(
+        { name: name.trim(), monthlyTarget, scheduledEndDate: null, openingDate: startDate, openingPrincipal, rows },
+        { onSuccess: (result) => saved(result.loan.id) },
+      );
     }
   }
 
@@ -180,23 +188,20 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
             {t('loanManual.name')}
             <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required />
           </Label>
+          <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+            {t('loanManual.startDate')}
+            <Input
+              type="date"
+              value={startDate}
+              max={loan ? undefined : vnDate(new Date())}
+              onChange={(event) => setStartDate(event.target.value)}
+              required
+            />
+          </Label>
           {!loan && (
-            <>
-              <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-                {t('loanManual.openingDate')}
-                <Input type="date" value={openingDate} max={vnDate(new Date())} onChange={(event) => setOpeningDate(event.target.value)} required />
-              </Label>
-              <AmountField stacked currency="VND" label={t('loanManual.openingPrincipal')} value={principal} onChange={setPrincipal} parseValue={parseLoanAmount} required />
-            </>
+            <AmountField stacked currency="VND" label={t('loanManual.openingPrincipal')} value={principal} onChange={setPrincipal} parseValue={parseLoanAmount} required />
           )}
           <AmountField stacked currency="VND" label={t('loanManual.target')} value={target} onChange={setTarget} parseValue={parseLoanAmount} required />
-          <div className="grid min-w-0 gap-1">
-            <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-              {t('loanManual.bankEnd')}
-              <Input type="date" value={endDate} min={opening?.date ?? openingDate} onChange={(event) => setEndDate(event.target.value)} />
-            </Label>
-            <span className="text-xs font-normal text-muted-foreground">{t('loanManual.optional')}</span>
-          </div>
           {loan?.needsReview && (
             <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
               <LoanMigrationReview history={loan.history} />
@@ -220,6 +225,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
             onChange={(next) => setEditedRows({ base: currentSchedule ?? { revision: 0, rows: [] }, rows: next })}
             savedRows={loan?.obligations ?? []}
             onPreviewChange={setPreviewPending}
+            startDate={startDate}
           />
         </section>
         {mutationError && <InlineError error={mutationError} />}

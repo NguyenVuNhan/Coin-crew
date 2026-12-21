@@ -32,19 +32,29 @@ export interface ScheduleEditorProps {
   onChange: (rows: ObligationInput[]) => void;
   savedRows?: readonly LoanObligationView[];
   onPreviewChange: (pending: boolean) => void;
+  startDate?: string;
 }
 
-export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange }: ScheduleEditorProps) {
+function defaultFirstDue(startDate: string | undefined, type: ObligationInput['type']): string {
+  if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return addMonthsClamped(startDate, type === 'annual' ? 12 : 1);
+  }
+  return vnDate(new Date());
+}
+
+export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange, startDate }: ScheduleEditorProps) {
   const t = useT();
   const replaceId = useId();
   const [type, setType] = useState<ObligationInput['type']>('monthly');
-  const [first, setFirst] = useState(() => vnDate(new Date()));
+  const [firstOverride, setFirstOverride] = useState<{ key: string; value: string }>();
   const [principal, setPrincipal] = useState('');
   const [interest, setInterest] = useState('');
   const [count, setCount] = useState('1');
   const [preview, setPreview] = useState<ObligationInput[]>([]);
   const [replace, setReplace] = useState(false);
   const [repeatError, setRepeatError] = useState(false);
+  const autoKey = `${startDate ?? ''}:${type}`;
+  const first = firstOverride?.key === autoKey ? firstOverride.value : defaultFirstDue(startDate, type);
 
   function clearPreview() {
     setPreview([]);
@@ -101,7 +111,7 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
         </Label>
         <Label className="grid min-w-0 gap-1 text-sm font-semibold">
           {t('loanManual.firstDue')}
-          <Input type="date" value={first} onChange={(event) => { setFirst(event.target.value); clearPreview(); }} />
+          <Input type="date" value={first} onChange={(event) => { setFirstOverride({ key: autoKey, value: event.target.value }); clearPreview(); }} />
         </Label>
         <div className="grid grid-cols-2 gap-3">
           {type === 'annual' && (

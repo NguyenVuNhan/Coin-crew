@@ -129,12 +129,13 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
     const name = name1to40(body.name);
     const monthlyTarget = loanAmount(body.monthlyTarget);
     const scheduledEndDate = body.scheduledEndDate === null ? null : requireDate(body.scheduledEndDate);
+    const startDate = body.startDate === undefined ? undefined : requireDate(body.startDate);
     if (body.confirmReview !== undefined && typeof body.confirmReview !== 'boolean') {
       throw new ApiError('VALIDATION', 422, 'Invalid review confirmation');
     }
     const confirmReview = body.confirmReview === true;
     const result = await runLoanOperation(db, userId, loanId, command,
-      ['update-manual', name, monthlyTarget, scheduledEndDate, confirmReview], async (state, now) => {
+      ['update-manual', name, monthlyTarget, scheduledEndDate, startDate ?? null, confirmReview], async (state, now) => {
         if (scheduledEndDate && scheduledEndDate < baselineAnchor(state).date) {
           throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
         }
@@ -142,7 +143,7 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
         return {
           result: { loanId, revision: command.revision + 1 },
           items: () => [
-            db.update(personalContractLoans).set({ name, updatedAt: now }).where(and(
+            db.update(personalContractLoans).set({ name, ...(startDate ? { startDate } : {}), updatedAt: now }).where(and(
               eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
             db.update(personalLoanSettings).set({
               monthlyTarget, scheduledEndDate, ...(confirmReview && { needsReview: false }),

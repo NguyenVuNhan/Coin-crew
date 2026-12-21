@@ -62,6 +62,7 @@ export interface UpdateManualLoanInput {
   name: string;
   monthlyTarget: number;
   scheduledEndDate: string | null;
+  startDate?: string;
   confirmReview?: boolean;
   requestId?: string;
 }
