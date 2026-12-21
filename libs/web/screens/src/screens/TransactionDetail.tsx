@@ -93,7 +93,12 @@ export function TransactionDetailContent({
   const navigate = useNavigate();
   const deleteEntry = useDeleteEntry();
   const deleteLoanExpense = useDeleteLoanExpense();
-  const fundingQuery = usePersonalEntry(entry.id, { enabled: entry.type === 'expense' && entry.currency === 'VND' && !entry.fx });
+  // Book and sync rows carry reportAmount only for allocated payments, including zero.
+  // Keep ordinary cached expenses readable without another transaction request.
+  const fundingQuery = usePersonalEntry(entry.id, {
+    enabled: entry.type === 'expense' && entry.currency === 'VND' && !entry.fx &&
+      (entry.reportAmount !== undefined || !!entry.loanAllocation),
+  });
   const allocation = fundingQuery.data ? fundingQuery.data.entry.loanAllocation : entry.loanAllocation;
   const fundingLoading = fundingQuery.isLoading && !entry.loanAllocation;
   const restoreEntries = useRestoreEntries();

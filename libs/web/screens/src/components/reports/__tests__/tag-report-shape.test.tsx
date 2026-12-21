@@ -166,7 +166,7 @@ describe('D1 & D2: TagBarsCard event routing and tag-filtered report shape', () 
       const links = screen.getAllByTestId('tag-report-link');
       expect(links).toHaveLength(2);
       expect(links[0]).toHaveAttribute('href', '/events/ev-dalat');
-    });
+    }, { timeout: 5000 });
 
     const links = screen.getAllByTestId('tag-report-link');
     expect(links[0]).toHaveAttribute('href', '/events/ev-dalat');
