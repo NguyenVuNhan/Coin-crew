@@ -403,18 +403,19 @@ export function usePersonalEntry(id: string | undefined, opts?: { enabled?: bool
 
 export function useCreateEntry() {
   const queryClient = useQueryClient();
+  const refresh = () => Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
 
   return useMutation<EntriesResponse, ApiClientError, EntryInput & EntryReservationInput>({
     mutationFn: (input: EntryInput) =>
       apiSend<EntriesResponse>('/api/me/personal/transactions', 'POST', input),
-    onSuccess: async () => {
-      await Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
-    },
+    onSuccess: refresh,
+    onError: (error) => error.status === 409 ? refresh() : undefined,
   });
 }
 
 export function useUpdateEntry() {
   const queryClient = useQueryClient();
+  const refresh = () => Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
 
   return useMutation<EntriesResponse, ApiClientError, { id: string; input: EntryInput & EntryReservationInput }>({
     mutationFn: ({ id, input }) =>
@@ -423,9 +424,8 @@ export function useUpdateEntry() {
         'PATCH',
         input,
       ),
-    onSuccess: async () => {
-      await Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
-    },
+    onSuccess: refresh,
+    onError: (error) => error.status === 409 ? refresh() : undefined,
   });
 }
 

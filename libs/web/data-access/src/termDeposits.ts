@@ -4,6 +4,10 @@ import { useFinancialCommand, useFinancialQuery } from './financialCommands';
 export const DEPOSITS_KEY = ['me', 'personal', 'deposits'] as const;
 const DEPOSITS_PATH = '/api/me/personal/deposits';
 
+export interface CreateDepositInput extends TermDepositInput {
+  renewalFunding?: 'automatic' | 'selected';
+}
+
 export interface CloseDepositInput extends TermDepositCloseInput {
   id: string;
 }
@@ -40,9 +44,15 @@ export function useDeposits(
 }
 
 export function useCreateDeposit() {
-  return useFinancialCommand<DepositResponse, TermDepositInput>(
+  return useFinancialCommand<DepositResponse, CreateDepositInput>(
     DEPOSITS_PATH,
-    (body) => ({ path: DEPOSITS_PATH, method: 'POST', body }),
+    ({ renewalFunding, ...body }) => {
+      const { fundingLots, ...deposit } = body;
+      const retryIntent = renewalFunding === 'automatic' ? { ...deposit, renewalFunding }
+        : renewalFunding === 'selected' ? { ...deposit, renewalFunding, fundingLots }
+          : undefined;
+      return { path: DEPOSITS_PATH, method: 'POST', body, retryIntent };
+    },
   );
 }
 

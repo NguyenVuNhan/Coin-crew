@@ -17,6 +17,8 @@ interface CommandRequest {
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body: object & { requestId?: string };
   requestIdInQuery?: boolean;
+  /** User-entered intent when some fields of the body are derived from refreshed data. */
+  retryIntent?: object;
 }
 
 // A command with an unknown outcome can be retried after the originating hook unmounts.
@@ -25,6 +27,7 @@ const pendingByClient = new WeakMap<QueryClient, Map<string, string>>();
 const preparedCommands = new WeakMap<MutationFunctionContext, {
   request: CommandRequest;
   requestId: string;
+  receipt: string;
   fingerprint: string;
   pending: Map<string, string>;
   storageKey: string | undefined;
@@ -56,6 +59,14 @@ function storeReceipt(key: string | undefined, requestId: string | null) {
   } catch {
     // Restricted browsers can still retry through the in-memory map.
   }
+}
+
+function replayStorageKey(owner: string, request: CommandRequest): string | undefined {
+  if (!request.retryIntent) return undefined;
+  const fingerprint = hashKey([
+    sessionStore.apiBase(), owner, request.method, request.path, request.retryIntent, request.body.requestId,
+  ]);
+  return `cc-pending-financial-payload-${fingerprint}`;
 }
 
 export function currentFinancialOwner(client: QueryClient): string | undefined {
@@ -110,34 +121,39 @@ export function useFinancialCommand<Data, Input>(
     return Promise.all([invalidate(client), requestTxCopySync(owner)]);
   };
 
-  return useMutation<Data, ApiClientError, Input>({
+  const mutation = useMutation<Data, ApiClientError, Input>({
     // React Query retains the original options of a paused mutation when this key changes.
     mutationKey: ['financial-write', owner, key],
     networkMode: 'online',
     retry: (count, error) => count === 0 && stillOwnsCommand() && hasUnknownOutcome(error),
     onMutate: async (input, context) => {
       if (!owner || !stillOwnsCommand()) throw ownerChanged();
-      const { path, method, body, requestIdInQuery } = request(input);
+      const command = request(input);
+      const { path, method, body, requestIdInQuery } = command;
       const { requestId: suppliedId, ...payload } = body;
-      const fingerprint = hashKey([sessionStore.apiBase(), owner, method, path, payload, suppliedId]);
-      // Only the request ID and a digest of the command are stored across a reload.
-      const storageKey = await receiptStorageKey(fingerprint);
+      const replayKey = replayStorageKey(owner, command);
+      const fingerprint = replayKey ?? hashKey([sessionStore.apiBase(), owner, method, path, payload, suppliedId]);
+      const storageKey = replayKey ?? await receiptStorageKey(fingerprint);
       if (!stillOwnsCommand()) throw ownerChanged();
       let pending = pendingByClient.get(client);
       if (!pending) {
         pending = new Map();
         pendingByClient.set(client, pending);
       }
-      const requestId = suppliedId ?? pending.get(fingerprint) ?? storedReceipt(storageKey) ??
+      const saved = pending.get(fingerprint) ?? storedReceipt(storageKey);
+      const replay = replayKey && saved ? JSON.parse(saved) as CommandRequest['body'] : undefined;
+      const requestId = replay?.requestId ?? suppliedId ?? (replayKey ? undefined : saved) ??
         (crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
           byte.toString(16).padStart(2, '0')).join(''));
-      pending.set(fingerprint, requestId);
-      storeReceipt(storageKey, requestId);
       // Some receipts fingerprint the raw body, so preserve field order on replay.
-      const orderedBody = JSON.parse(hashKey([{ ...payload, requestId }]))[0];
+      const orderedBody = replay ?? JSON.parse(hashKey([{ ...payload, requestId }]))[0];
+      const receipt = replayKey ? JSON.stringify(orderedBody) : requestId;
+      pending.set(fingerprint, receipt);
+      storeReceipt(storageKey, receipt);
       preparedCommands.set(context, {
         request: { path, method, body: orderedBody, requestIdInQuery },
         requestId,
+        receipt,
         fingerprint,
         pending,
         storageKey,
@@ -149,11 +165,11 @@ export function useFinancialCommand<Data, Input>(
       if (!command) throw ownerChanged();
       const {
         request: { path, method, body, requestIdInQuery },
-        requestId, fingerprint, pending, storageKey,
+        requestId, receipt, fingerprint, pending, storageKey,
       } = command;
       const clearReceipt = () => {
-        if (pending.get(fingerprint) === requestId) pending.delete(fingerprint);
-        if (storedReceipt(storageKey) === requestId) storeReceipt(storageKey, null);
+        if (pending.get(fingerprint) === receipt) pending.delete(fingerprint);
+        if (storedReceipt(storageKey) === receipt) storeReceipt(storageKey, null);
       };
       const sendPath = requestIdInQuery ? `${path}?requestId=${encodeURIComponent(requestId)}` : path;
       try {
@@ -169,4 +185,13 @@ export function useFinancialCommand<Data, Input>(
     onSuccess: refresh,
     onError: (error) => error.status === 409 ? refresh() : undefined,
   });
+
+  return {
+    ...mutation,
+    hasPendingCommand(input: Input) {
+      if (!owner || !stillOwnsCommand()) return false;
+      const replayKey = replayStorageKey(owner, request(input));
+      return Boolean(replayKey && (pendingByClient.get(client)?.get(replayKey) ?? storedReceipt(replayKey)));
+    },
+  };
 }

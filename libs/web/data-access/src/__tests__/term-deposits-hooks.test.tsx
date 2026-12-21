@@ -7,7 +7,7 @@ import type { TermDepositInput } from '@cc/core';
 import { LOANS_KEY } from '../contractLoans';
 import { WALLETS_KEY } from '../personal';
 import { PERSONAL_LIST_KEY, PERSONAL_REPORT_KEY, PERSONAL_SUMMARY_KEY } from '../personalMoney';
-import { DEPOSITS_KEY, useCloseDeposit, useCreateDeposit } from '../termDeposits';
+import { DEPOSITS_KEY, useCloseDeposit, useCreateDeposit, type CreateDepositInput } from '../termDeposits';
 
 function mockApi() {
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -46,8 +46,14 @@ const KEYS = [
 ];
 
 afterEach(() => {
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
+
+const renewal: CreateDepositInput = {
+  walletId: 'wallet-a', amount: 10_000, rateBps: 500, startDate: '2026-12-21', endDate: '2027-06-21',
+  reservationId: 'house', renewalFunding: 'automatic', fundingLots: [{ lotId: 'old', amount: 10_000 }],
+};
 
 describe('term deposit hooks', () => {
   it('create posts the input and invalidates the money queries', async () => {
@@ -73,6 +79,68 @@ describe('term deposit hooks', () => {
     for (const queryKey of KEYS) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
+  });
+
+  it('replays an automatic renewal with its original lots after refresh', async () => {
+    const bodies: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      if (bodies.length <= 2) throw new TypeError('lost response');
+      return Response.json({ deposit: { id: 'deposit-a' } });
+    }));
+    const first = renderHook(() => useCreateDeposit(), { wrapper: setup().wrapper });
+    await act(async () => {
+      await expect(first.result.current.mutateAsync(renewal)).rejects.toMatchObject({ status: 0 });
+    });
+    first.unmount();
+
+    const refreshed = renderHook(() => useCreateDeposit(), { wrapper: setup().wrapper });
+    const withoutOldLots = { ...renewal, fundingLots: [] };
+    expect(refreshed.result.current.hasPendingCommand(withoutOldLots)).toBe(true);
+    expect(refreshed.result.current.hasPendingCommand({ ...withoutOldLots, amount: 12_000 })).toBe(false);
+    expect(refreshed.result.current.hasPendingCommand({
+      ...withoutOldLots, renewalFunding: 'selected',
+    })).toBe(false);
+    const changedIntent = { ...withoutOldLots, amount: 12_000 };
+    await act(async () => {
+      await refreshed.result.current.mutateAsync(changedIntent);
+    });
+    expect(JSON.parse(bodies[2]!)).toMatchObject({ amount: 12_000, fundingLots: [] });
+    expect(JSON.parse(bodies[2]!).requestId).not.toBe(JSON.parse(bodies[0]!).requestId);
+    expect(refreshed.result.current.hasPendingCommand(withoutOldLots)).toBe(true);
+    await act(async () => {
+      await refreshed.result.current.mutateAsync(withoutOldLots);
+    });
+
+    expect(bodies).toHaveLength(4);
+    expect(JSON.parse(bodies[0]!)).toMatchObject({ fundingLots: renewal.fundingLots, requestId: expect.any(String) });
+    expect(JSON.parse(bodies[0]!)).not.toHaveProperty('renewalFunding');
+    expect(bodies[1]).toBe(bodies[0]);
+    expect(bodies[3]).toBe(bodies[0]);
+    expect(refreshed.result.current.hasPendingCommand(withoutOldLots)).toBe(false);
+  });
+
+  it('uses the rebuilt funding and a fresh request ID after a definitive conflict', async () => {
+    const inputs: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, init: RequestInit) => {
+      inputs.push(JSON.parse(String(init.body)));
+      if (inputs.length === 1) return Response.json({ error: { code: 'CONFLICT' } }, { status: 409 });
+      return Response.json({ deposit: { id: 'deposit-a' } });
+    }));
+    const { result } = renderHook(() => useCreateDeposit(), { wrapper: setup().wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(renewal)).rejects.toMatchObject({ status: 409 });
+    });
+
+    const refreshed = { ...renewal, fundingLots: [{ lotId: 'new', amount: 10_000 }] };
+    expect(result.current.hasPendingCommand(refreshed)).toBe(false);
+    await act(async () => {
+      await result.current.mutateAsync(refreshed);
+    });
+
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]).toMatchObject({ fundingLots: refreshed.fundingLots, requestId: expect.any(String) });
+    expect(inputs[1]?.requestId).not.toBe(inputs[0]?.requestId);
   });
 
   it('close posts to the close route and invalidates the money queries', async () => {

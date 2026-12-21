@@ -38,6 +38,29 @@ describe('entry mutations invalidate tags and categories', () => {
     date: '2026-11-16',
   };
 
+  it.each(['create', 'update'] as const)('refreshes reservation and entry queries after a %s conflict', async (operation) => {
+    const conflict = Response.json({ error: { code: 'CONFLICT', message: 'Cash changed' } }, { status: 409 });
+    const fetchMock = vi.fn(async () => conflict);
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const keys = [['reservations'], ['wallets'], ['entry', 'e1']].map(
+      (parts) => ['me', 'personal', ...parts],
+    );
+    keys.forEach((key) => client.setQueryData(key, { stale: true }));
+    const { result } = renderHook(() => ({ create: useCreateEntry(), update: useUpdateEntry() }), { wrapper });
+
+    await act(async () => {
+      const mutation = operation === 'create'
+        ? result.current.create.mutateAsync(sampleInput)
+        : result.current.update.mutateAsync({ id: 'e1', input: sampleInput });
+      await expect(mutation).rejects.toMatchObject({ status: 409 });
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(keys.every((key) => client.getQueryState(key)?.isInvalidated)).toBe(true);
+  });
+
   it('useCreateEntry, useUpdateEntry, useDeleteEntry, useRestoreEntries invalidate PERSONAL_TAGS_KEY and PERSONAL_CATEGORIES_KEY', async () => {
     mockEntriesFetch();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
