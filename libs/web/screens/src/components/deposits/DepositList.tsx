@@ -90,6 +90,7 @@ export interface DepositRowProps {
   onOpen(deposit: TermDepositView): void;
   /** Leave out the days-left pill (when a status pill already sits beside the row). */
   hideDaysLeft?: boolean;
+  reservationName?: string;
 }
 
 /** One deposit: end date and terms on the left; amount, interest and days left on the right. */
@@ -98,6 +99,7 @@ export function DepositRow({
   reminderDays,
   onOpen,
   hideDaysLeft = false,
+  reservationName,
 }: DepositRowProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
@@ -121,6 +123,7 @@ export function DepositRow({
       <span className="flex min-w-0 basis-40 flex-1 flex-col gap-0.5">
         <span className="text-sm font-semibold text-foreground tabular-nums break-words">{title}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
+        {reservationName && <Pill tone="neutral" className="self-start max-w-full whitespace-normal break-words text-xs">{reservationName}</Pill>}
       </span>
       <span className="ml-auto flex shrink-0 flex-col items-end gap-1">
         <span className="text-sm font-semibold text-foreground tabular-nums">
@@ -157,6 +160,7 @@ export interface DepositListProps {
   onRetry?(): void;
   /** Offer the "open a term deposit" row when nothing is in deposits (not for an archived wallet). */
   canStart?: boolean;
+  purposes?: readonly { id: string; name: string }[];
   onOpen(deposit: TermDepositView): void;
 }
 
@@ -168,6 +172,7 @@ export function DepositList({
   error = null,
   onRetry,
   canStart = true,
+  purposes,
   onOpen,
 }: DepositListProps): JSX.Element | null {
   const t = useT();
@@ -228,7 +233,13 @@ export function DepositList({
       </h2>
       <div className="bg-card rounded-xl divide-y divide-border overflow-hidden">
         {active.map((d) => (
-          <DepositRow key={d.id} deposit={d} reminderDays={reminderDays} onOpen={onOpen} />
+          <DepositRow
+            key={d.id}
+            deposit={d}
+            reminderDays={reminderDays}
+            onOpen={onOpen}
+            reservationName={purposes?.find(({ id }) => id === d.reservationId)?.name}
+          />
         ))}
       </div>
     </section>

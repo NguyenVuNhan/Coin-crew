@@ -25,6 +25,9 @@ import {
   type ContractLoanPaymentSource,
   type CurrencyCode,
   type EntryInput,
+  type EntryReservationInput,
+  type ReservationFunding,
+  type ReservationLotSelection,
   type EntryView,
   type EventMatch,
   type ListResponse,
@@ -57,6 +60,7 @@ import {
 } from '@cc/web-data-access/contractLoans';
 import { useEvents } from '@cc/web-data-access/events';
 import { useCreateDeposit, useDeleteDeposit } from '@cc/web-data-access/termDeposits';
+import { useReservations } from '@cc/web-data-access/reservations';
 import {
   useConfirmPlanned,
   useCreateRule,
@@ -102,6 +106,9 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
+import { EntryReservationReview, type ReserveEntryReview } from '../components/EntryReservationReview';
+import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '../components/ReservationFunding';
+import { DepositReservation } from '../components/deposits/DepositReservation';
 import { AssetPicker } from '../components/AssetPicker';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { categoryIconName } from '../components/categoryIcon';
@@ -645,7 +652,7 @@ export function EntryPage(): JSX.Element {
   const quantityInitializedRef = useRef(false);
   const saveBarRef = useRef<HTMLDivElement>(null);
   const categoryRowRef = useRef<HTMLButtonElement>(null);
-  const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'save' | null>(null);
+  const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'reservation' | 'save' | null>(null);
   const pendingAssetPickFocusRef = useRef(false);
   const wasKeypadOpenBeforeGuardRef = useRef(false);
   const didAutoFocusRef = useRef(false);
@@ -683,6 +690,8 @@ export function EntryPage(): JSX.Element {
     if (target === 'category') {
       categoryRowRef.current?.focus();
       categoryRowRef.current?.scrollIntoView?.({ block: 'nearest' });
+    } else if (target === 'reservation') {
+      document.querySelector<HTMLElement>('[data-testid="reservation-picker"]')?.focus();
     } else if (target === 'secondary') {
       secondaryButtonRef.current?.focus();
     } else if (target === 'asset') {
@@ -1037,6 +1046,16 @@ export function EntryPage(): JSX.Element {
   const [depositStartDate, setDepositStartDate] = useState<string>(() => todayLocal());
   const [depositEndDate, setDepositEndDate] = useState<string | null>(null);
   const [depositRateText, setDepositRateText] = useState('');
+  const [depositPurpose, setDepositPurpose] = useState(() => searchParams.get('reservation'));
+  const [depositFunding, setDepositFunding] = useState<{ walletId: string; purposeId: string; lots: ReservationLotSelection[] } | null>(null);
+  const [carryReservation, setCarryReservation] = useState(() => Boolean(searchParams.get('reservation')));
+  const [reservationReview, setReservationReview] = useState<ReserveEntryReview | null>(null);
+  const pendingReservationSave = useRef<{
+    entryKey: string;
+    funding: ReservationFunding[];
+    requestId: string;
+  } | null>(null);
+  const reservationQuery = useReservations({ enabled: selectedWallet?.currency === 'VND' || isTransferMode });
   // A server balance error, kept with the amount and wallet it was about: a new amount or wallet drops it.
   const [depositErrorFor, setDepositErrorFor] = useState<{
     text: string;
@@ -2506,7 +2525,9 @@ export function EntryPage(): JSX.Element {
   };
 
   const setPendingFocusAfterAmount = (waitingForSecondary: boolean) => {
-    if (isTradeMode) {
+    if (isDepositMode && !depositNeedsVnd) {
+      pendingFocusTargetRef.current = 'reservation';
+    } else if (isTradeMode) {
       if (!assetId) {
         pendingFocusTargetRef.current = 'asset';
       } else if (!quantityText.trim()) {
@@ -2614,12 +2635,30 @@ export function EntryPage(): JSX.Element {
       : null;
   // A deposit that has already ended comes straight back, so today's balance doesn't limit it.
   const depositEnded = depositAlreadyEnded(depositEndDate);
+  const depositAmount = activeMinor ?? 0;
+  const purposeRows = reservationQuery.data?.reservations ?? [];
+  const availableDepositCash = reservationQuery.data?.wallets.find(({ walletId }) => walletId === selectedWallet?.id)?.availableMinor ??
+    selectedWallet?.balance ?? 0;
+  const eligibleDepositLots = cashLots(reservationQuery.data?.lots, selectedWallet?.id, depositStartDate);
+  const reservedDepositLots = depositPurpose === null ? [] : eligibleDepositLots.filter(
+    ({ location }) => location.purposeId === depositPurpose,
+  );
+  const depositSelection = depositPurpose && depositFunding?.walletId === selectedWallet?.id && depositFunding?.purposeId === depositPurpose
+    ? depositFunding.lots
+    : selectCashLots(reservedDepositLots, depositAmount);
+  const depositReservedUsed = selectionTotal(depositSelection);
+  const depositEarningsUsed = selectedEarnings(reservedDepositLots, depositSelection);
+  const depositUnreservedUsed = Math.max(0, depositAmount - depositReservedUsed);
+  const depositReleasedUsed = selectionTotal(selectCashLots(
+    eligibleDepositLots.filter(({ location }) => location.purposeId === null), depositUnreservedUsed,
+  ));
+  const depositSelectionInvalid = !validSelection(reservedDepositLots, depositSelection, depositAmount);
   const depositExceeds =
     isDepositMode &&
     !depositEnded &&
     activeMinor !== null &&
     selectedWallet !== undefined &&
-    activeMinor > selectedWallet.balance;
+    depositUnreservedUsed > availableDepositCash;
   // A non-VND wallet already says why under the tab; don't repeat it above Save.
   const depositDisabledReason = !isDepositMode || depositNeedsVnd
     ? null
@@ -2629,12 +2668,15 @@ export function EntryPage(): JSX.Element {
         ? t('deposit.needEndDate')
         : depositEndDate <= depositStartDate
           ? t('deposit.endAfterStart')
+          : depositSelectionInvalid
+            ? t('reservation.fundingLimit')
           : depositExceeds && selectedWallet
-            ? t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') })
+            ? t('deposit.onlyHave', { balance: formatMoney(availableDepositCash + depositReservedUsed, 'VND') })
             : null;
   const depositInvalid =
     depositNeedsVnd ||
     depositExceeds ||
+    depositSelectionInvalid ||
     depositRateBps === null ||
     depositEndDate === null ||
     depositEndDate <= depositStartDate ||
@@ -2654,6 +2696,8 @@ export function EntryPage(): JSX.Element {
         rateBps: depositRateBps,
         startDate: depositStartDate,
         endDate: depositEndDate,
+        ...(depositPurpose ? { reservationId: depositPurpose } : {}),
+        ...(depositSelection.length ? { fundingLots: depositSelection } : {}),
         ...(trimmedNote ? { note: trimmedNote } : {}),
       });
       // No writeLastWallet: the next "+" should open on the everyday wallet, not the saving one.
@@ -2684,7 +2728,7 @@ export function EntryPage(): JSX.Element {
     } catch (err) {
       if (validationReason(err) === 'depositExceedsBalance') {
         setDepositErrorFor({
-          text: t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') }),
+          text: t('deposit.onlyHave', { balance: formatMoney(availableDepositCash + depositReservedUsed, 'VND') }),
           minor: doneMinor,
           walletId: selectedWallet.id,
         });
@@ -2699,6 +2743,7 @@ export function EntryPage(): JSX.Element {
   const handleSave = async (
     doneMinor: number,
     confirmedOverride?: { target: 'primary' | 'secondary'; minor: number },
+    confirmedFunding?: ReservationFunding[],
   ) => {
     if (isSaving || savingRef.current || hasArchivedWallet) return;
     setValidationError(null);
@@ -2715,7 +2760,7 @@ export function EntryPage(): JSX.Element {
         ? t('entry.savedOnDay', { message, day: formatHeldDayLabel(date, t) })
         : message;
 
-    let input: EntryInput | null = null;
+    let input: (EntryInput & EntryReservationInput) | null = null;
     let ruleDraft: RecurringDraft | null = null;
     let lastUsedWalletId: string | null;
     let savedMessage: string;
@@ -3368,6 +3413,57 @@ export function EntryPage(): JSX.Element {
       lastUsedWalletId = selectedWallet.id;
     }
 
+    if (input && (input.type === 'expense' || input.type === 'transfer')) {
+      const transfer = input.type === 'transfer';
+      const debitWallet = input.type === 'transfer' ? fromWallet : selectedWallet;
+      const debitAmount = input.type === 'transfer' ? input.amountSent : input.amount;
+      const existingDebit = entry?.type === 'transfer_in' ? counterpartEntry : entry;
+      const original = existingDebit as (EntryView & EntryReservationInput) | null;
+      const originalFunding = input.type === 'transfer' ? original?.reservationTransfers : original?.reservationReleases;
+      const walletTotals = reservationQuery.data?.wallets.find(({ walletId }) => walletId === debitWallet?.id);
+      const restoringDebit = original?.walletId === debitWallet?.id && (original?.type === 'expense' || original?.type === 'transfer_out')
+        ? original.amount : 0;
+      const entryKey = JSON.stringify([id, plannedId, input]);
+      const pending = pendingReservationSave.current?.entryKey === entryKey ? pendingReservationSave.current : null;
+      const funding = confirmedFunding ?? pending?.funding;
+      if (funding !== undefined) {
+        const requestId = pending?.requestId ?? (crypto.randomUUID?.() ??
+          Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join(''));
+        pendingReservationSave.current = { entryKey, funding, requestId };
+        input.requestId = requestId;
+        if (input.type === 'transfer') input.reservationTransfers = funding;
+        else input.reservationReleases = funding;
+      } else if (
+        debitWallet?.currency === 'VND' && walletTotals && walletTotals.reservedMinor > 0 &&
+        !isDirectEdit && !isActiveLoan && !originalFunding?.length
+      ) {
+        const required = Math.max(0, debitAmount - walletTotals.availableMinor - restoringDebit);
+        const lots = cashLots(reservationQuery.data?.lots, debitWallet.id, date)
+          .filter(({ location }) => purposeRows.some(({ id, archivedAt }) => id === location.purposeId && !archivedAt));
+        const eligible = lots.reduce((sum, lot) => sum + lot.amount, 0);
+        const transferSupported = !transfer || toWallet?.currency === 'VND';
+        if (required > Math.min(eligible, debitAmount) || (!transferSupported && required > 0)) {
+          setValidationError(ownError(t(transferSupported ? 'reservation.fundingUnavailable' : 'reservation.transferUnsupported')));
+          return;
+        }
+        if (transferSupported && (required > 0 || (transfer && carryReservation && eligible > 0))) {
+          setReservationReview({
+            kind: transfer ? 'transfer' : 'release',
+            amount: debitAmount,
+            required,
+            lots,
+            purposes: purposeRows,
+            ...(transfer && { preferredPurpose: searchParams.get('reservation') }),
+            onConfirm: (funding) => {
+              setReservationReview(null);
+              void handleSave(doneMinor, confirmedOverride, funding);
+            },
+          });
+          return;
+        }
+      }
+    }
+
     savingRef.current = true;
     try {
       if (isRecurringSave && ruleDraft && repeatValue) {
@@ -3490,6 +3586,7 @@ export function EntryPage(): JSX.Element {
           : err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: unknown }).status)
             : undefined;
+      if (status && status < 500) pendingReservationSave.current = null;
       if (isPlannedConfirm && (code === 'ALREADY_RESOLVED' || status === 409)) {
         setPlannedAlreadyResolved(true);
       } else if (code === 'OVERSELL') {
@@ -4588,6 +4685,20 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
+            {showFormLists && isTransferMode && !isRecurringSave && !isLoanTransfer && !transferFromLoanId &&
+              fromWallet?.currency === 'VND' && toWallet?.currency === 'VND' &&
+              (reservationQuery.data?.wallets.find(({ walletId }) => walletId === fromWallet.id)?.reservedMinor ?? 0) > 0 && (
+                <label className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-4 py-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    checked={carryReservation}
+                    onChange={(event) => setCarryReservation(event.target.checked)}
+                  />
+                  {t('reservation.carryFunding')}
+                </label>
+              )}
+
             {dateHeld && effectiveKeypadOpen && (
               <button
                 type="button"
@@ -4742,16 +4853,46 @@ export function EntryPage(): JSX.Element {
             )}
 
             {isDepositMode && !depositNeedsVnd && selectedWallet && (
-              <DepositFields
-                amount={activeMinor ?? 0}
-                startDate={depositStartDate}
-                onStartDate={setDepositStartDate}
-                endDate={depositEndDate}
-                onEndDate={setDepositEndDate}
-                rateText={depositRateText}
-                onRateText={setDepositRateText}
-                error={null}
-              />
+              <>
+                <DepositReservation
+                  value={depositPurpose}
+                  onChange={(value) => {
+                    setDepositPurpose(value);
+                    setDepositFunding(null);
+                  }}
+                  startDate={depositStartDate}
+                  endDate={depositEndDate}
+                />
+                {depositPurpose && depositAmount > 0 && (reservedDepositLots.length > 0 || depositReleasedUsed > 0) && (
+                  <div className="flex flex-col gap-2 rounded-xl bg-card px-4 py-3">
+                    <h2 className="m-0 text-sm font-semibold">{t('reservation.renewalFunding')}</h2>
+                    <dl className="m-0 flex flex-col gap-2">
+                      <FundingLine label={t('reservation.reservedFunds')} amount={depositReservedUsed} />
+                      {depositEarningsUsed > 0 && <FundingLine label={t('reservation.earnings')} amount={depositEarningsUsed} />}
+                      {depositReleasedUsed > 0 && <FundingLine label={t('reservation.previouslyReleased')} amount={depositReleasedUsed} />}
+                      <FundingLine label={t('reservation.newContribution')} amount={depositUnreservedUsed - depositReleasedUsed} />
+                      <FundingLine label={t('reservation.remainingReserved')} amount={Math.max(0, reservedDepositLots.reduce((sum, lot) => sum + lot.amount, 0) - depositReservedUsed)} />
+                    </dl>
+                    {reservedDepositLots.length > 0 && (
+                      <ReservationLotEditor
+                        lots={reservedDepositLots}
+                        selection={depositSelection}
+                        onChange={(lots) => setDepositFunding({ walletId: selectedWallet.id, purposeId: depositPurpose, lots })}
+                      />
+                    )}
+                  </div>
+                )}
+                <DepositFields
+                  amount={depositAmount}
+                  startDate={depositStartDate}
+                  onStartDate={(value) => { setDepositStartDate(value); setDepositFunding(null); }}
+                  endDate={depositEndDate}
+                  onEndDate={setDepositEndDate}
+                  rateText={depositRateText}
+                  onRateText={setDepositRateText}
+                  error={null}
+                />
+              </>
             )}
 
             {/* Transfer wallet rows & trade rows in left column */}
@@ -5731,6 +5872,8 @@ export function EntryPage(): JSX.Element {
           setKeypadOpen(false);
         }}
       />
+
+      {reservationReview && <EntryReservationReview review={reservationReview} onClose={() => setReservationReview(null)} />}
 
       {/* Small-amount guard Modal */}
       <SmallAmountModal

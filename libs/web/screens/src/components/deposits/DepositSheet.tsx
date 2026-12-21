@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react';
 import { formatVnd, type TermDepositView } from '@cc/core';
 import {
+  useAssignDeposit,
   useCloseDeposit,
   useDeleteDeposit,
   useUpdateDeposit,
 } from '@cc/web-data-access/termDeposits';
+import { useReservations } from '@cc/web-data-access/reservations';
 import { useLang, useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -18,6 +20,7 @@ import { AmountField, evaluateAmountExpression } from '../AmountField';
 import { showUndo } from '../UndoSnackbarHost';
 import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
 import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
+import { DepositReservation } from './DepositReservation';
 
 export interface DepositSheetProps {
   deposit: TermDepositView | null;
@@ -25,6 +28,7 @@ export interface DepositSheetProps {
   onClose(): void;
   /** Today's wallet balance (the deposit's own amount is already out of it). */
   walletBalance: number;
+  canAssignReservation?: boolean;
   /** Called after the deposit is deleted (its outgoing row is gone too). */
   onRemoved?(): void;
 }
@@ -37,6 +41,7 @@ export function DepositSheet({
   open,
   onClose,
   walletBalance,
+  canAssignReservation = true,
   onRemoved,
 }: DepositSheetProps): JSX.Element {
   const t = useT();
@@ -51,6 +56,8 @@ export function DepositSheet({
   const updateDeposit = useUpdateDeposit();
   const closeDeposit = useCloseDeposit();
   const deleteDeposit = useDeleteDeposit();
+  const assignDeposit = useAssignDeposit();
+  const reservations = useReservations({ enabled: open && deposit !== null });
   const { reset: resetUpdate } = updateDeposit;
   const { reset: resetClose } = closeDeposit;
   const { reset: resetDelete } = deleteDeposit;
@@ -59,7 +66,8 @@ export function DepositSheet({
   const focusNext = useRef<'amount' | 'edit' | null>(null);
 
   const [mode, setMode] = useState<Mode>('view');
-  const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'close' | 'delete' | 'assign' | null>(null);
+  const [assignPurpose, setAssignPurpose] = useState<string | null>(null);
   const [amountText, setAmountText] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState<string | null>(null);
@@ -117,9 +125,12 @@ export function DepositSheet({
   };
 
   const active = deposit?.status === 'active';
+  const depositPurpose = deposit?.reservationId ?? null;
+  const reservationName = reservations.data?.reservations.find(({ id }) => id === depositPurpose)?.name;
   const amount = evaluateAmountExpression(amountText, 'VND') ?? 0;
   // Editing frees the deposit's own amount first.
-  const editBalance = walletBalance + (deposit?.amount ?? 0);
+  const availableCash = reservations.data?.wallets.find(({ walletId }) => walletId === deposit?.walletId)?.availableMinor ?? walletBalance;
+  const editBalance = availableCash + (deposit?.amount ?? 0);
   const rateBps = parseRateBps(rateText);
   // An end date today or earlier comes straight back, so today's balance doesn't limit it.
   const overBalance = amount > editBalance && !depositAlreadyEnded(endDate);
@@ -200,6 +211,7 @@ export function DepositSheet({
             <div className="flex">{statusPill}</div>
             <dl className="m-0 rounded-xl bg-card border border-border divide-y divide-border overflow-hidden">
               <DetailRow label={t('deposit.principal')} value={formatVnd(deposit.amount)} />
+              {reservationName && <DetailRow label={t('reservation.reserveFor')} value={reservationName} />}
               {deposit.status !== 'closed_early' && (
                 <DetailRow
                   label={
@@ -241,6 +253,15 @@ export function DepositSheet({
             <div className="flex flex-col gap-2 pt-1">
               {active && (
                 <>
+                  {canAssignReservation && reservations.data && (
+                    <Button type="button" variant="secondary" block onClick={() => {
+                      setAssignPurpose(depositPurpose);
+                      assignDeposit.reset();
+                      setConfirm('assign');
+                    }}>
+                      {t(depositPurpose ? 'reservation.assignDeposit' : 'reservation.depositAssign')}
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="secondary"
@@ -323,6 +344,33 @@ export function DepositSheet({
           </div>
         )}
       </Sheet>
+
+      {deposit && confirm === 'assign' && (
+        <Modal
+          open={open}
+          onClose={() => { if (!assignDeposit.isPending) setConfirm(null); }}
+          title={t('reservation.assignDeposit')}
+        >
+          <div className="flex flex-col gap-3">
+            <DepositReservation value={assignPurpose} onChange={setAssignPurpose} startDate={todayLocal()} endDate={deposit.endDate} />
+            {depositPurpose && !assignPurpose && <p className="m-0 text-sm text-muted-foreground">{t('reservation.depositRelease')}</p>}
+            {assignDeposit.error && <InlineError error={assignDeposit.error} />}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="ghost" disabled={assignDeposit.isPending} onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
+              <Button
+                type="button"
+                disabled={assignPurpose === depositPurpose}
+                loading={assignDeposit.isPending}
+                onClick={() => assignDeposit.mutate({ id: deposit.id, reservationId: assignPurpose }, {
+                  onSuccess: () => { setConfirm(null); onClose(); },
+                })}
+              >
+                {t(assignPurpose ? 'reservation.assignConfirm' : 'reservation.confirmRelease')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       <Modal
         open={open && confirm === 'close'}

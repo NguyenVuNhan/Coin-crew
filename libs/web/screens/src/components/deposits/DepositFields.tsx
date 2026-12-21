@@ -65,6 +65,7 @@ export function DepositFields({
   const ended = depositAlreadyEnded(endDate);
   const termOf = (n: number) => endDate !== null && addMonthsClamped(startDate, n) === endDate;
   const showSummary = amount > 0 && endDate !== null && endDate > startDate && rateBps !== null;
+  const interest = showSummary ? depositInterest(amount, rateBps, startDate, endDate) : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -209,8 +210,12 @@ export function DepositFields({
           <div className="flex items-center justify-between gap-3 text-sm">
             <span>{t('deposit.interestEstimate')}</span>
             <span className="tabular-nums font-semibold">
-              +{formatVnd(depositInterest(amount, rateBps, startDate, endDate))}
+              +{formatVnd(interest)}
             </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>{t('reservation.projection')}</span>
+            <span className="tabular-nums font-semibold">{formatVnd(amount + interest)}</span>
           </div>
           {!ended && <p className="m-0 text-xs">{t('deposit.notCounted')}</p>}
         </div>

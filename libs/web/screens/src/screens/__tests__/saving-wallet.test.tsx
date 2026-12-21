@@ -2,9 +2,16 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ContractLoanBase, ContractLoanFundView, WalletDetailView } from '@cc/core';
-import { mockApi, renderAt } from '../../test/render';
+import { mockApi as mockUnauthenticatedApi, renderAt } from '../../test/render';
 import { WalletForm } from '../../components/WalletForm';
 import { WalletScreen } from '../WalletScreen';
+
+function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {
+  return mockUnauthenticatedApi({
+    'GET /api/me': { user: { id: 'saving-owner', name: 'Owner', consentAt: '2026-01-01' }, personalArea: true },
+    ...routes,
+  });
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
