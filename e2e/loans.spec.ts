@@ -44,14 +44,14 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
 
     await page.getByLabel('First due date').fill('2027-06-20');
     await page.getByRole('textbox', { name: 'Interest', exact: true }).fill('3000000');
-    await page.getByLabel('Occurrences').fill('1');
+    await page.getByLabel('Number of months').fill('1');
     await page.getByRole('button', { name: 'Preview dues' }).click();
     await page.getByRole('button', { name: 'Apply preview' }).click();
 
     await page.getByLabel('Due type').selectOption('annual');
     await page.getByRole('textbox', { name: 'Principal', exact: true }).fill('110000000');
     await page.getByRole('textbox', { name: 'Interest', exact: true }).first().fill('10000000');
-    await page.getByLabel('Occurrences').fill('1');
+    await page.getByLabel('Number of years').fill('1');
     await page.getByRole('button', { name: 'Preview dues' }).click();
     await page.getByRole('button', { name: 'Apply preview' }).click();
 
@@ -278,7 +278,7 @@ test('reserve from Book plus and pay once', async ({ browser }) => {
 
     await expect(page.getByTestId('entry-loan-row')).toContainText('House Loan');
     await page.getByLabel('Interest', { exact: true }).fill('10000000');
-    await expect(page.getByText('Payment total 120.000.000₫')).toBeVisible();
+    await expect(page.getByText('Split total 120.000.000₫')).toBeVisible();
     await page.getByTestId('entry-category-row').click();
     await page.getByTestId(`category-tile-${expenseCat!.id}`).click();
 

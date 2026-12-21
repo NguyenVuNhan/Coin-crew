@@ -102,7 +102,7 @@ export function LoanHistoryCard({ loanId, history, archived, refreshing }: {
                 ))}
               </dl>
               {(row.transactionId || (!archived && row.canReverse)) && (
-                <div className="flex flex-wrap">
+                <div className="flex flex-wrap gap-2 pt-1">
                   {row.transactionId && <Button variant="ghost" href={`/entries/${encodeURIComponent(row.transactionId)}`}>{t('loanManual.entry')}</Button>}
                   {!archived && row.canReverse && (
                     <Button

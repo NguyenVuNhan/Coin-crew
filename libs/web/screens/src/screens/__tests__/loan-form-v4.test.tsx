@@ -18,13 +18,13 @@ it('creates a loan with monthly and annual bank amounts and a savings target wit
   change('Bank scheduled end date', '2045-04-30');
   change('First due date', '2028-01-31');
   change('Interest', '3000000');
-  change('Occurrences', '2');
+  change('Number of months', '2');
   fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
   expect(within(screen.getByRole('list', { name: 'Due preview' })).getByText('29/02/2028')).toBeVisible();
   expect(save).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   change('Due type', 'annual');
-  change('Occurrences', '1');
+  change('Number of years', '1');
   change('Principal', '110000000');
   fireEvent.change(screen.getAllByLabelText('Interest', { exact: true })[0]!, { target: { value: '10000000' } });
   fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));

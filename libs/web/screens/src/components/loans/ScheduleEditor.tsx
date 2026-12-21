@@ -7,6 +7,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { formatLoanDayMonthSmart } from './LoansSection';
+import { parseLoanAmount } from './ManualLoanFields';
 
 export function dueKey(row: ObligationInput) {
   return `${row.date}:${row.type}`;
@@ -60,8 +61,11 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
     try {
       const occurrences = Number(count);
       if (!Number.isInteger(occurrences) || occurrences < 1 || occurrences > 120) throw new RangeError();
+      const parsedPrincipal = type === 'annual' ? parseLoanAmount(principal || '0') : 0;
+      const parsedInterest = parseLoanAmount(interest || '0');
+      if (parsedPrincipal === null || parsedInterest === null) throw new RangeError();
       const lastDate = addMonthsClamped(first, (occurrences - 1) * (type === 'monthly' ? 1 : 12));
-      setPreview(expandDues({ type, startDate: first, lastDate, principal: type === 'annual' ? Number(principal) : 0, interest: Number(interest) }));
+      setPreview(expandDues({ type, startDate: first, lastDate, principal: parsedPrincipal, interest: parsedInterest }));
       setReplace(false);
       setRepeatError(false);
       onPreviewChange(true);
@@ -83,6 +87,7 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
 
   return (
     <div className="space-y-4">
+      <p className="m-0 text-xs text-muted-foreground">{t('loanManual.repeatHint')}</p>
       <div className="grid min-w-0 gap-3">
         <Label className="grid gap-1 text-sm font-semibold">
           {t('loanManual.dueType')}
@@ -102,16 +107,34 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
           {type === 'annual' && (
             <Label className="grid min-w-0 gap-1 text-sm font-semibold">
               {t('loanManual.principal')}
-              <Input inputMode="numeric" pattern="[0-9]*" value={principal} onChange={(event) => { setPrincipal(event.target.value); clearPreview(); }} />
+              <Input
+                inputMode="numeric"
+                className="tabular-nums"
+                placeholder="0"
+                value={principal}
+                onChange={(event) => { setPrincipal(event.target.value); clearPreview(); }}
+              />
             </Label>
           )}
           <Label className="grid min-w-0 gap-1 text-sm font-semibold">
             {t('loanManual.interest')}
-            <Input inputMode="numeric" pattern="[0-9]*" value={interest} onChange={(event) => { setInterest(event.target.value); clearPreview(); }} />
+            <Input
+              inputMode="numeric"
+              className="tabular-nums"
+              placeholder="0"
+              value={interest}
+              onChange={(event) => { setInterest(event.target.value); clearPreview(); }}
+            />
           </Label>
           <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-            {t('loanManual.occurrences')}
-            <Input inputMode="numeric" pattern="[0-9]*" value={count} onChange={(event) => { setCount(event.target.value); clearPreview(); }} />
+            {t(type === 'annual' ? 'loanManual.yearsCount' : 'loanManual.monthsCount')}
+            <Input
+              inputMode="numeric"
+              pattern="[0-9]*"
+              className="tabular-nums"
+              value={count}
+              onChange={(event) => { setCount(event.target.value); clearPreview(); }}
+            />
           </Label>
         </div>
         <Button type="button" variant="secondary" onClick={makePreview}>{t('loanManual.preview')}</Button>
@@ -168,12 +191,14 @@ export function ScheduleEditor({ rows, onChange, savedRows = [], onPreviewChange
                   {row.type === 'annual' && (
                     <Label className="grid min-w-0 gap-1 text-sm font-normal">
                       {t('loanManual.principal')}
-                      <Input inputMode="numeric" pattern="[0-9]*" value={row.principal || ''} onChange={(event) => updateRow(index, { principal: Number(event.target.value) })} />
+                      <Input inputMode="numeric" pattern="[0-9]*" className="tabular-nums" placeholder="0" value={row.principal || ''}
+                        onChange={(event) => updateRow(index, { principal: parseLoanAmount(event.target.value || '0') ?? 0 })} />
                     </Label>
                   )}
                   <Label className="grid min-w-0 gap-1 text-sm font-normal">
                     {t('loanManual.interest')}
-                    <Input inputMode="numeric" pattern="[0-9]*" value={row.interest || ''} onChange={(event) => updateRow(index, { interest: Number(event.target.value) })} />
+                    <Input inputMode="numeric" pattern="[0-9]*" className="tabular-nums" placeholder="0" value={row.interest || ''}
+                      onChange={(event) => updateRow(index, { interest: parseLoanAmount(event.target.value || '0') ?? 0 })} />
                   </Label>
                 </div>
                 {locked && <p className="text-xs text-muted-foreground">{t('loanManual.paidProtected')}</p>}

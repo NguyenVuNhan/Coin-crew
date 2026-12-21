@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   formatMoney,
   principalAt,
@@ -9,22 +9,23 @@ import {
   type LoanHistoryView,
   type LoanObligationView,
   type LoanOverview,
-  type ReservationFunding,
   type ReservationLot,
 } from '@cc/core';
 import { useLoanHistory, useLoanReadiness } from '@cc/web-data-access/contractLoans';
 import { useT } from '@cc/web-i18n';
+import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
+import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
-import { Input } from '@cc/web-ui/components/ui/input';
+import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
-import { Switch } from '@cc/web-ui/components/ui/switch';
-import { BaselineField, loanBaseline, parseLoanAmount } from './ManualLoanFields';
-import { loanDateLabel } from './LoanReadinessCards';
+import { AmountField } from '../AmountField';
 import { cashLots } from '../ReservationFunding';
+import { loanBaseline, parseLoanAmount } from './ManualLoanFields';
+import { loanDateLabel } from './LoanReadinessCards';
 
 const EXTRA = 'extra-principal';
 const FEE = 'fee';
@@ -55,6 +56,10 @@ function principalBeforePayment(history: LoanHistoryView, date: string, allocati
   }, date);
 }
 
+function formatPartDefault(n: number): string {
+  return n > 0 ? String(n) : '';
+}
+
 export function useEntryLoan({
   enabled, loans, entry, initialLoanId, initialDueId, initialPart, amount, date, walletId, fx, editing, reservationLots,
 }: {
@@ -77,11 +82,7 @@ export function useEntryLoan({
   const loan = loans.find(({ id }) => id === loanId) ?? null;
   const [chosenPurpose, setPurpose] = useState<string>();
   const [parts, setParts] = useState<PartText>({});
-  const [source, setSource] = useState<'wallet' | 'other'>('wallet');
   const [reserve, setReserve] = useState<{ walletId: string; value: string }>();
-  const [baselineText, setBaselineText] = useState('');
-  const [previousBaselineText, setPreviousBaselineText] = useState('');
-  const isOther = !editing && enabled && Boolean(loan) && source === 'other';
   const readiness = useLoanReadiness(enabled && loan && !loan.archivedAt ? loan.id : null);
   const history = useLoanHistory(enabled && loan && !loan.archivedAt ? loan.id : null);
   const changingLoan = Boolean(original && loanId !== original.loanId);
@@ -101,20 +102,26 @@ export function useEntryLoan({
         ...(purpose === FEE || (preservesParts && sameLoan?.fee) ? ['fee' as const] : []),
         ...(purpose === INTEREST || (preservesParts && sameLoan?.interest) ? ['interest' as const] : []),
       ];
+  const isSinglePart = displayedParts.length === 1;
   const defaults = {
     principal: limits?.principal ?? 0,
     interest: due ? limits?.interest ?? 0 : amount ?? 0,
     extraPrincipal: due ? 0 : amount ?? 0,
     fee: due ? 0 : amount ?? 0,
   };
-  const values = Object.fromEntries(displayedParts.map((key) => [
-    key, parts[key] ?? String(preservesParts ? sameLoan?.[key] ?? 0 : defaults[key]),
-  ])) as PartText;
+  const values = Object.fromEntries(displayedParts.map((key) => {
+    if (isSinglePart) {
+      return [key, formatPartDefault(amount ?? 0)];
+    }
+    const raw = parts[key];
+    if (raw !== undefined) return [key, raw];
+    return [key, formatPartDefault(preservesParts ? sameLoan?.[key] ?? 0 : defaults[key])];
+  })) as PartText;
   const parsed = {
-    principal: parseLoanAmount(values.principal || '0'),
-    interest: parseLoanAmount(values.interest || '0'),
-    extraPrincipal: parseLoanAmount(values.extraPrincipal || '0'),
-    fee: parseLoanAmount(values.fee || '0'),
+    principal: displayedParts.includes('principal') ? parseLoanAmount(values.principal || '0') : 0,
+    interest: displayedParts.includes('interest') ? parseLoanAmount(values.interest || '0') : 0,
+    extraPrincipal: displayedParts.includes('extraPrincipal') ? parseLoanAmount(values.extraPrincipal || '0') : 0,
+    fee: displayedParts.includes('fee') ? parseLoanAmount(values.fee || '0') : 0,
   };
   const principal = parsed.principal ?? 0;
   const interest = parsed.interest ?? 0;
@@ -123,23 +130,33 @@ export function useEntryLoan({
   const total = principal + interest + extraPrincipal + fee;
   const baseline = history.data && loanBaseline(history.data);
   const countsPriorPrincipal = Boolean(sameLoan && (sameLoan.principal || sameLoan.extraPrincipal));
-  const needsBaseline = Boolean(baseline && (
-    ((principal || extraPrincipal || countsPriorPrincipal) && date <= baseline.date) ||
-    (countsPriorPrincipal && entry && entry.date <= baseline.date)
+  const affectsPrincipal = Boolean(principal || extraPrincipal || countsPriorPrincipal);
+  const strictBackdate = Boolean(baseline && affectsPrincipal && (
+    date < baseline.date || (countsPriorPrincipal && entry && entry.date < baseline.date)
+  ));
+  const sameDayBaseline = Boolean(baseline && affectsPrincipal && !strictBackdate && (
+    date === baseline.date || (countsPriorPrincipal && entry && entry.date === baseline.date)
   ));
   const oldBaseline = previousHistory.data && loanBaseline(previousHistory.data);
-  const needsOldBaseline = Boolean(changingLoan && original && (original.principal || original.extraPrincipal) &&
-    oldBaseline && entry && entry.date <= oldBaseline.date);
-  const baselinePrincipal = needsBaseline ? parseLoanAmount(baselineText) : undefined;
-  const previousBaselinePrincipal = needsOldBaseline ? parseLoanAmount(previousBaselineText) : undefined;
+  const previousBackdate = Boolean(changingLoan && original && (original.principal || original.extraPrincipal) &&
+    oldBaseline && entry && entry.date < oldBaseline.date);
+  const previousSameDay = Boolean(changingLoan && original && (original.principal || original.extraPrincipal) &&
+    oldBaseline && entry && entry.date === oldBaseline.date);
   const availablePrincipal = history.data
     ? principalBeforePayment(history.data, date, sameLoan?.id)
     : readiness.data?.outstandingPrincipal ?? 0;
+  const baselinePrincipal = sameDayBaseline
+    ? Math.max(0, availablePrincipal - principal - extraPrincipal)
+    : undefined;
+  const previousBaselinePrincipal = previousSameDay && oldBaseline && previousHistory.data
+    ? principalBeforePayment(previousHistory.data, oldBaseline.date, original?.id)
+    : undefined;
+
   const originalReserve = entry?.reservationPayments?.[0];
   const originalReleases = entry?.reservationReleases ?? [];
   const originalDebitUnchanged = entry?.walletId === walletId && entry?.date === date && entry?.amount === amount;
   const existingReleaseAmount = originalReleases.reduce((sum, release) => sum + release.amount, 0);
-  const canUseReserve = Boolean(!isOther && readiness.data?.reservationId && (due?.type === 'annual' || extraPrincipal));
+  const canUseReserve = Boolean(readiness.data?.reservationId && (due?.type === 'annual' || extraPrincipal));
   const holdsCash = (wallet: LoanOverview['holdingsByWallet'][number]) => wallet.holdings
     .filter((holding) => holding.kind === 'cash' && holding.availableNow)
     .reduce((sum, holding) => sum + holding.amount, 0);
@@ -153,7 +170,7 @@ export function useEntryLoan({
   const previousInThisWallet = sameLoan && walletId === entry?.walletId ? originalReserve?.amount ?? 0 : 0;
   const maxReserve = canUseReserve ? Math.min(matching + previousInThisWallet, Math.max(0, total - existingReleaseAmount)) : 0;
   const reserveText = reserve?.walletId === walletId && reserve ? reserve.value
-    : String(editing ? previousInThisWallet : maxReserve);
+    : formatPartDefault(editing ? previousInThisWallet : maxReserve);
   const reservedAmount = canUseReserve ? parseLoanAmount(reserveText || '0') : 0;
   const preservesReserve = editing && reserve === undefined && (
     !originalReserve || (sameLoan && canUseReserve && previousInThisWallet === originalReserve.amount)
@@ -161,18 +178,19 @@ export function useEntryLoan({
   const previousLoanRevision = changingLoan ? previousHistory.data?.revision : undefined;
   const loadError = readiness.isError || history.isError || previousHistory.isError;
   const loanReady = Boolean(loan && readiness.data && history.data && !loadError);
-  const principalLimit = baselinePrincipal ?? availablePrincipal;
+  const overPrincipal = principal + extraPrincipal > availablePrincipal;
+  const overDue = Boolean(due && limits && (principal > limits.principal || interest > limits.interest || principal + interest <= 0));
+  const mismatch = amount !== null && total > 0 && total !== amount;
+  const overReserve = canUseReserve && (reservedAmount === null || reservedAmount > maxReserve);
   const validParts = displayedParts.length > 0 && !Object.values(parsed).includes(null) &&
-    Number.isSafeInteger(total) && total > 0 && (isOther || total === amount) &&
-    (principal + extraPrincipal <= principalLimit || (needsBaseline && baselinePrincipal !== null)) &&
-    (!due || (principal + interest > 0 && limits && principal <= limits.principal && interest <= limits.interest));
-  const canSave = enabled && !fx && loanReady && validParts && baselinePrincipal !== null &&
-    reservedAmount !== null && reservedAmount <= maxReserve;
+    Number.isSafeInteger(total) && total > 0 && total === amount &&
+    !overPrincipal && !overDue;
+  const canSave = enabled && !fx && loanReady && validParts && !strictBackdate && !previousBackdate && !overReserve;
   const allocation: LoanExpenseAllocation | null = loan && history.data && canSave ? {
     loanId: loan.id, dueId: due?.id ?? null, principal, extraPrincipal, interest, fee,
     revision: history.data.revision,
-    ...(baselinePrincipal === undefined || baselinePrincipal === null ? {} : { baselinePrincipal }),
-    ...(isOther || preservesReserve || reservedAmount === null ? {} : { reservedAmount }),
+    ...(baselinePrincipal === undefined ? {} : { baselinePrincipal }),
+    ...(preservesReserve || reservedAmount === null ? {} : { reservedAmount }),
   } : null;
 
   const selectLoan = (id: string | null) => {
@@ -180,13 +198,22 @@ export function useEntryLoan({
     setPurpose(id === original?.loanId ? undefined : '');
     setParts({});
     setReserve(undefined);
-    setSource('wallet');
-    setBaselineText('');
+  };
+
+  const retry = () => {
+    if (readiness.isError) void readiness.refetch();
+    if (history.isError) void history.refetch();
+    if (previousHistory.isError) void previousHistory.refetch();
   };
 
   return {
-    loanId, loan, original, purpose, dues, due, limits, values, parsed, selectLoan, isOther, setSource,
-    ready: loanReady, loadError, validParts, total, amount,
+    loanId, loan, original, purpose, dues, due, limits, values, parsed, displayedParts, isSinglePart,
+    selectLoan, isOther: false,
+    ready: loanReady, loadError, loadErrorObject: readiness.error ?? history.error ?? previousHistory.error,
+    retry, validParts, total, amount,
+    overPrincipal, overDue, mismatch, overReserve,
+    strictBackdate: strictBackdate ? baseline : undefined,
+    previousBackdate: previousBackdate ? oldBaseline : undefined,
     refreshing: readiness.isFetching || history.isFetching || previousHistory.isFetching,
     selectPurpose: (value: string) => { setPurpose(value); setParts({}); setReserve(undefined); },
     setPart: (key: Part, value: string) => setParts((current) => ({ ...current, [key]: value })),
@@ -194,17 +221,14 @@ export function useEntryLoan({
     blocked: Boolean(
       ((enabled && loanId) && !allocation) ||
       (original && (!enabled || fx || (changingLoan && previousLoanRevision === undefined))) ||
-      previousBaselinePrincipal === null
+      previousBackdate
     ),
     previousLoanRevision,
     previousBaselinePrincipal,
-    baseline: needsBaseline ? baseline : undefined,
-    previousBaseline: needsOldBaseline ? oldBaseline : undefined,
-    baselineText, setBaselineText, previousBaselineText, setPreviousBaselineText,
-    undoBaselinePrincipal: needsBaseline && baseline && history.data
-      ? principalBeforePayment(history.data, baseline.date) : undefined,
-    undoPreviousBaselinePrincipal: needsOldBaseline && oldBaseline && previousHistory.data
-      ? principalBeforePayment(previousHistory.data, oldBaseline.date) : undefined,
+    undoBaselinePrincipal: sameDayBaseline && baseline && history.data
+      ? principalBeforePayment(history.data, baseline.date, sameLoan?.id) : undefined,
+    undoPreviousBaselinePrincipal: previousSameDay && oldBaseline && previousHistory.data
+      ? principalBeforePayment(previousHistory.data, oldBaseline.date, original?.id) : undefined,
     canUseReserve, maxReserve, reserveText, reservedAmount: reservedAmount ?? 0, matchingElsewhere,
     setReserve: (value: string) => setReserve({ walletId: walletId ?? '', value }),
     fundingReturns: Boolean(originalReserve && changingLoan && (loanId || !originalDebitUnchanged)),
@@ -230,13 +254,19 @@ export function EntryLoanRow({
   loans, payment, editing, eligible, reservationNames, onUseTotal, fundingShortfall, reconfirm,
 }: EntryLoanRowProps) {
   const t = useT();
+  const errorId = useId();
+  const reserveHintId = useId();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
+  const [showExtraFields, setShowExtraFields] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const purposeRef = useRef<HTMLSelectElement>(null);
   const focusPurpose = useRef(false);
-  const { loan, original, selectLoan, values, dues, baseline, previousBaseline } = payment;
+  const { loan, original, selectLoan, values, dues, strictBackdate, previousBackdate } = payment;
   const vnd = (amount: number) => formatMoney(amount, 'VND');
+  const activeLoans = loans.filter((item) => !item.archivedAt);
+  const canSwitchLoan = !loan || activeLoans.length > 1;
+  const showExtras = showExtraFields || Boolean(payment.parsed.extraPrincipal || payment.parsed.fee);
 
   useEffect(() => {
     if (focusPurpose.current && payment.ready && purposeRef.current) {
@@ -253,157 +283,299 @@ export function EntryLoanRow({
       return;
     }
     focusPurpose.current = true;
+    setShowExtraFields(false);
     selectLoan(id);
     setPickerOpen(false);
   };
+
   const choosePurpose = (value: string) => {
     payment.selectPurpose(value);
+    setShowExtraFields(false);
     const due = dues.find(({ id }) => id === value);
     if (!editing && payment.amount === null && due) {
       const limits = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
       onUseTotal(limits.principal + limits.interest);
     }
   };
+
   const clearLoan = () => {
     focusPurpose.current = false;
+    setShowExtraFields(false);
     selectLoan(null);
     setUnlinkOpen(false);
   };
 
+  const unpaidDues = dues.filter((due) => {
+    const limits = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
+    return due.id === payment.purpose || limits.principal > 0 || limits.interest > 0;
+  });
+
+  const errorMessage = (() => {
+    if (strictBackdate) return t('loanExpense.errBackdate', { date: loanDateLabel(strictBackdate.date) });
+    if (previousBackdate) return t('loanExpense.errBackdate', { date: loanDateLabel(previousBackdate.date) });
+    if (fundingShortfall > 0) return t('loanExpense.shortfall', { amount: vnd(fundingShortfall) });
+    if (payment.overReserve) return t('loanExpense.errOverReserve', { limit: vnd(payment.maxReserve) });
+    if (!payment.purpose) return null;
+    if (payment.overPrincipal) return t('loanExpense.errOverPrincipal', { limit: vnd(payment.availablePrincipal) });
+    if (payment.overDue) return t('loanExpense.errOverDue');
+    if (payment.mismatch && payment.amount !== null) {
+      return t('loanExpense.errMismatch', { total: vnd(payment.total), expense: vnd(payment.amount) });
+    }
+    if (!payment.validParts && payment.amount !== null) return t('loanExpense.checkAmounts');
+    return null;
+  })();
+
+  const remainingAfter = Math.max(
+    0,
+    payment.availablePrincipal - (payment.parsed.principal ?? 0) - (payment.parsed.extraPrincipal ?? 0),
+  );
+  const annualParts: Part[] = payment.due?.type === 'annual'
+    ? (showExtras ? ['principal', 'interest', 'extraPrincipal', 'fee'] : ['principal', 'interest'])
+    : [];
+
   return (
-    <section className="rounded-xl bg-card">
-      <div className="flex min-h-11 items-center justify-between gap-2 px-3">
+    <div>
+      {!loan && !payment.loanId ? (
         <button
           ref={triggerRef}
           type="button"
           data-testid="entry-loan-row"
+          aria-haspopup={activeLoans.length > 1 ? 'dialog' : undefined}
+          aria-expanded={activeLoans.length > 1 ? pickerOpen : undefined}
           onClick={() => {
-            if (!loan && loans.length === 1 && !loans[0]?.archivedAt) chooseLoan(loans[0]!.id);
+            if (activeLoans.length === 1) chooseLoan(activeLoans[0]!.id);
             else setPickerOpen(true);
           }}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border-0 bg-transparent px-1 text-left text-sm font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full min-h-11 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0"
         >
-          <Icon name="house" size={18} className="shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{loan?.name ?? t('loans.entrySection')}</span>
-          <Icon name={loan ? 'chevronDown' : 'plus'} size={18} className="shrink-0" />
+          <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground shrink-0">
+            <Icon name="house" size={18} className="text-muted-foreground shrink-0" />
+            <span>{t('loans.entrySection')}</span>
+          </span>
+          <span className="flex min-w-0 items-center gap-1 text-base font-medium text-muted-foreground">
+            <span className="truncate">{t('loanExpense.none')}</span>
+            <Icon name="chevronRight" size={18} className="shrink-0" />
+          </span>
         </button>
-        {payment.loanId && <Button type="button" variant="ghost" aria-label={t('loanExpense.removeLoan')}
-          onClick={() => original ? setUnlinkOpen(true) : clearLoan()}>
-          <Icon name="x" size={18} />
-        </Button>}
-      </div>
-
-      {(loan || payment.loanId || original || previousBaseline) && (
-        <div className="grid gap-3 border-t border-border px-4 py-3">
-          {payment.funding.map(({ reservationId, amount }, index) => (
-            <p key={`${reservationId}:${index}`} className="m-0 text-sm text-muted-foreground">
-              {t('loanExpense.priorFunding', { amount: vnd(amount), purpose: reservationNames.get(reservationId) ?? t('reservation.reservedFunds') })}
-            </p>
-          ))}
-          {payment.fundingReturns && <p className="m-0 text-sm">{t('loanExpense.relinkFunding')}</p>}
-          {previousBaseline && (
-            <BaselineField date={previousBaseline.date} value={payment.previousBaselineText} onChange={payment.setPreviousBaselineText} />
-          )}
-          {reconfirm && (
-            <Button type="button" variant="secondary" disabled={payment.refreshing} onClick={reconfirm}>
-              {t('loanExpense.confirmUpdated')}
-            </Button>
-          )}
-          {payment.loanId && !payment.ready && (
-            <p className="m-0 text-sm text-muted-foreground" role="status">
-              {!eligible ? t('loanExpense.vndOnly')
-                : payment.loadError || !loan || loan.archivedAt ? t('loanExpense.readyError') : t('common.loading')}
-            </p>
-          )}
-          {payment.ready && (
-            <>
-              <Label className="grid gap-1 text-sm font-semibold">
-                {t('loanExpense.purpose')}
-                <NativeSelect ref={purposeRef} value={payment.purpose} onChange={(event) => choosePurpose(event.target.value)}
-                  className="w-full min-h-11">
-                  <NativeSelectOption value="">{t('loanExpense.choosePurpose')}</NativeSelectOption>
-                  {dues.filter((due) => {
-                    const limits = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
-                    return due.id === payment.purpose || limits.principal > 0 || limits.interest > 0;
-                  }).map((due) => (
-                    <NativeSelectOption key={due.id} value={due.id}>
-                      {t(due.type === 'annual' ? 'loanManual.annual' : 'loanManual.monthly')} · {loanDateLabel(due.date)}
-                    </NativeSelectOption>
-                  ))}
-                  <NativeSelectOption value={EXTRA}>{t('loanManual.extraPrincipal')}</NativeSelectOption>
-                  <NativeSelectOption value={FEE}>{t('loanManual.fee')}</NativeSelectOption>
-                  <NativeSelectOption value={INTEREST}>{t('loanManual.interest')}</NativeSelectOption>
-                </NativeSelect>
-              </Label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(Object.keys(values) as Part[]).map((part) => (
-                  <Label key={part} className="grid min-w-0 gap-1 text-sm font-semibold">
-                    {t(partLabels[part])}
-                    <Input inputMode="numeric" value={values[part]} onChange={(event) => payment.setPart(part, event.target.value)} />
-                  </Label>
-                ))}
+      ) : (
+        <>
+          <div className="flex min-h-11 items-center justify-between gap-2 px-4 py-2">
+            {canSwitchLoan ? (
+              <button
+                ref={triggerRef}
+                type="button"
+                data-testid="entry-loan-row"
+                aria-haspopup="dialog"
+                aria-expanded={pickerOpen}
+                onClick={() => setPickerOpen(true)}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border-0 bg-transparent px-0 text-left text-sm font-semibold text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                  <Icon name="house" size={16} />
+                </span>
+                <span className="min-w-0 flex-1 break-words">{loan?.name ?? t('loans.entrySection')}</span>
+                <Icon name="chevronDown" size={18} className="shrink-0 text-muted-foreground" />
+              </button>
+            ) : (
+              <div data-testid="entry-loan-row" className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold text-foreground">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                  <Icon name="house" size={16} />
+                </span>
+                <span className="min-w-0 flex-1 break-words">{loan?.name ?? t('loans.entrySection')}</span>
               </div>
-              {payment.limits && (
-                <p className="m-0 text-sm text-muted-foreground">
-                  {payment.due?.type === 'annual' && `${t('loanManual.principal')} ${vnd(payment.limits.principal)} · `}
-                  {t('loanManual.interest')} {vnd(payment.limits.interest)} · {t('loanManual.remaining')}
-                </p>
-              )}
-              {Object.keys(values).length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="m-0 text-sm font-semibold">{t('loanExpense.paymentTotal', { amount: vnd(payment.total) })}</p>
-                  {!payment.isOther && !payment.validParts && payment.total > 0 && (
-                    <Button type="button" variant="ghost" onClick={() => onUseTotal(payment.total)}>{t('loanExpense.useTotal')}</Button>
-                  )}
-                </div>
-              )}
-              <p className="m-0 text-sm text-muted-foreground" data-testid="entry-loan-remaining">
-                {t('loans.remainingAfter', { amount: vnd(Math.max(0, payment.availablePrincipal - (payment.parsed.principal ?? 0) - (payment.parsed.extraPrincipal ?? 0))) })}
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={t('loanExpense.removeLoan')}
+              onClick={() => original ? setUnlinkOpen(true) : clearLoan()}
+            >
+              <Icon name="x" size={18} />
+            </Button>
+          </div>
+
+          <div className="grid gap-3 border-t border-border px-4 py-3">
+            {payment.funding.map(({ reservationId, amount }, index) => (
+              <p key={`${reservationId}:${index}`} className="m-0 text-xs tabular-nums text-muted-foreground">
+                {t('loanExpense.priorFunding', { amount: vnd(amount), purpose: reservationNames.get(reservationId) ?? t('reservation.reservedFunds') })}
               </p>
-              {baseline && <BaselineField date={baseline.date} value={payment.baselineText} onChange={payment.setBaselineText} />}
-              {payment.canUseReserve && (payment.maxReserve > 0 || payment.reservedAmount > 0 || payment.matchingElsewhere) && (
-                <div className="grid gap-1 border-t border-border pt-2">
-                  <Label className="grid gap-1 text-sm font-semibold">
-                    {t('loanExpense.useReserved')}
-                    <Input inputMode="numeric" value={payment.reserveText} onChange={(event) => payment.setReserve(event.target.value)} />
-                  </Label>
-                  <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.fundingLimit', { amount: vnd(payment.maxReserve) })}</p>
-                  {editing && <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.fundingPreserved')}</p>}
-                  {payment.matchingElsewhere && <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.otherWallet')}</p>}
+            ))}
+            {payment.fundingReturns && (
+              <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.relinkFunding')}</p>
+            )}
+            {reconfirm && (
+              <div className="space-y-2 rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground" role="alert">
+                <p className="m-0">{t('loanExpense.reconfirmHint')}</p>
+                <Button type="button" variant="secondary" disabled={payment.refreshing} onClick={reconfirm}>
+                  {t('loanExpense.confirmUpdated')}
+                </Button>
+              </div>
+            )}
+            {payment.loanId && !payment.ready && (
+              !eligible ? (
+                <p className="m-0 text-sm text-muted-foreground" role="status">{t('loanExpense.vndOnly')}</p>
+              ) : loan?.archivedAt ? (
+                <p className="m-0 text-sm text-danger" role="alert">{t('loanExpense.archivedLoan')}</p>
+              ) : payment.loadError ? (
+                <InlineError error={payment.loadErrorObject ?? new Error(t('loanExpense.readyError'))} onRetry={payment.retry} />
+              ) : (
+                <div className="space-y-2" role="status" aria-label={t('common.loading')}>
+                  <Skeleton className="h-11 w-full rounded-lg" />
+                  <Skeleton className="h-4 w-2/3 rounded" />
                 </div>
-              )}
-              {(fundingShortfall > 0 || (payment.purpose && !payment.validParts)) && (
-                <p role="status" className="m-0 text-sm text-muted-foreground">
-                  {fundingShortfall > 0
-                    ? t('loanExpense.shortfall', { amount: vnd(fundingShortfall) })
-                    : t('loanExpense.checkAmounts')}
-                </p>
-              )}
-              {!editing && (
-                <Label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
-                  {t('loanExpense.payOther')}
-                  <Switch aria-label={t('loanExpense.payOther')} checked={payment.isOther}
-                    onCheckedChange={(checked) => payment.setSource(checked ? 'other' : 'wallet')} />
+              )
+            )}
+            {payment.ready && (
+              <>
+                <Label className="grid gap-1.5 text-sm font-semibold">
+                  {t('loanExpense.purpose')}
+                  <NativeSelect
+                    ref={purposeRef}
+                    value={payment.purpose}
+                    onChange={(event) => choosePurpose(event.target.value)}
+                    className="w-full min-h-11"
+                  >
+                    <NativeSelectOption value="">{t('loanExpense.choosePurpose')}</NativeSelectOption>
+                    {unpaidDues.length > 0 && (
+                      <optgroup label={t('loanExpense.scheduledGroup')}>
+                        {unpaidDues.map((due) => {
+                          const lim = remainingDue(due, loan?.id === original?.loanId ? original : undefined);
+                          const dueTotal = lim.principal + lim.interest;
+                          return (
+                            <NativeSelectOption key={due.id} value={due.id}>
+                              {t(due.type === 'annual' ? 'loanManual.annual' : 'loanManual.monthly')} · {loanDateLabel(due.date)} · {vnd(dueTotal)}
+                            </NativeSelectOption>
+                          );
+                        })}
+                      </optgroup>
+                    )}
+                    <optgroup label={t('loanExpense.otherGroup')}>
+                      <NativeSelectOption value={EXTRA}>{t('loanManual.extraPrincipal')}</NativeSelectOption>
+                      <NativeSelectOption value={FEE}>{t('loanManual.fee')}</NativeSelectOption>
+                      <NativeSelectOption value={INTEREST}>{t('loanManual.interest')}</NativeSelectOption>
+                    </optgroup>
+                  </NativeSelect>
                 </Label>
-              )}
-            </>
-          )}
-        </div>
+
+                {payment.due?.type === 'annual' && (
+                  <div className="grid gap-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {annualParts.map((part) => (
+                        <AmountField
+                          key={part}
+                          stacked
+                          currency="VND"
+                          label={t(partLabels[part])}
+                          value={values[part] ?? ''}
+                          onChange={(next) => payment.setPart(part, next)}
+                          parseValue={parseLoanAmount}
+                          errorId={errorMessage ? errorId : undefined}
+                        />
+                      ))}
+                    </div>
+                    {!showExtras && (
+                      <div className="flex justify-start">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-9 px-2 text-xs text-primary"
+                          onClick={() => setShowExtraFields(true)}
+                        >
+                          <Icon name="plus" size={14} />
+                          {t('loanExpense.addExtraOrFee')}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {payment.limits && (
+                  <p className="m-0 text-xs tabular-nums text-muted-foreground">
+                    {payment.due?.type === 'annual' && `${t('loanManual.principal')} ${vnd(payment.limits.principal)} · `}
+                    {t('loanManual.interest')} {vnd(payment.limits.interest)} · {t('loanManual.remaining')}
+                  </p>
+                )}
+
+                {!payment.isSinglePart && payment.due?.type === 'annual' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold tabular-nums">
+                      {t('loanExpense.paymentTotal', { amount: vnd(payment.total) })}
+                    </span>
+                    {payment.total > 0 && payment.total !== payment.amount && (
+                      <Button type="button" variant="secondary" onClick={() => onUseTotal(payment.total)}>
+                        {t('loanExpense.useTotal', { amount: vnd(payment.total) })}
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <div
+                  data-testid="entry-loan-remaining"
+                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm"
+                >
+                  <span className="text-muted-foreground">
+                    {t('loans.remainingAfter', { amount: '' }).replace(/[:\s]+$/, '')}
+                  </span>
+                  <Amount value={remainingAfter} size="sm" />
+                </div>
+
+                {payment.canUseReserve && (payment.maxReserve > 0 || payment.reservedAmount > 0 || payment.matchingElsewhere) && (
+                  <div className="grid gap-1.5 border-t border-border pt-3">
+                    <AmountField
+                      stacked
+                      currency="VND"
+                      label={t('loanExpense.useReserved')}
+                      value={payment.reserveText}
+                      onChange={(next) => payment.setReserve(next)}
+                      parseValue={parseLoanAmount}
+                      describedBy={reserveHintId}
+                      errorId={payment.overReserve ? errorId : undefined}
+                    />
+                    <p id={reserveHintId} className="m-0 text-xs tabular-nums text-muted-foreground">
+                      {t('loanExpense.fundingLimit', { amount: vnd(payment.maxReserve) })}
+                    </p>
+                    {payment.matchingElsewhere && (
+                      <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.otherWallet')}</p>
+                    )}
+                  </div>
+                )}
+
+                {errorMessage && (
+                  <div id={errorId} role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+                    <span>{errorMessage}</span>
+                    {(strictBackdate || previousBackdate) && loan && (
+                      <Button variant="ghost" href={`/loans/${encodeURIComponent(loan.id)}`} className="h-8 px-2 text-xs">
+                        {t('loanExpense.openLoan')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </>
       )}
+
       {pickerOpen && (
         <Sheet open onClose={() => setPickerOpen(false)} title={t('loans.entrySection')} finalFocusRef={triggerRef}>
           <div className="divide-y divide-border rounded-xl bg-card">
-            {loans.filter((item) => !item.archivedAt).map((item) => (
-              <button key={item.id} type="button" data-testid={`entry-loan-option-${item.id}`}
-                onClick={() => chooseLoan(item.id)} aria-current={item.id === loan?.id ? 'true' : undefined}
-                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-4 py-2 text-left text-sm font-semibold hover:bg-accent">
+            {activeLoans.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`entry-loan-option-${item.id}`}
+                onClick={() => chooseLoan(item.id)}
+                aria-current={item.id === loan?.id ? 'true' : undefined}
+                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-4 py-2 text-left text-sm font-semibold hover:bg-accent"
+              >
                 <span className="min-w-0 break-words">{item.name}</span>
-                {item.id === loan?.id && <Icon name="check" size={18} className="shrink-0" />}
+                {item.id === loan?.id && <Icon name="check" size={18} className="shrink-0 text-primary" />}
               </button>
             ))}
           </div>
         </Sheet>
       )}
+
       {unlinkOpen && (
         <Modal open onClose={() => setUnlinkOpen(false)} title={t('loanExpense.unlinkTitle')}>
           <p className="text-sm text-muted-foreground">
@@ -411,10 +583,10 @@ export function EntryLoanRow({
           </p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setUnlinkOpen(false)}>{t('common.cancel')}</Button>
-            <Button type="button" onClick={clearLoan}>{t('loanExpense.unlink')}</Button>
+            <Button type="button" variant="danger" onClick={clearLoan}>{t('loanExpense.unlink')}</Button>
           </div>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }

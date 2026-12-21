@@ -138,8 +138,7 @@ it('preselects an annual due and prevents overpayment before accepting a partial
   await user.type(principal, '5000000');
   const interest = screen.getByLabelText('Interest');
   await user.clear(interest);
-  await user.type(interest, '0');
-  await user.click(screen.getByRole('button', { name: 'Use as expense amount' }));
+  await user.click(screen.getByRole('button', { name: /Set expense to/ }));
   await clickCategoryTile(user, 'category-tile-cat');
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
@@ -147,20 +146,19 @@ it('preselects an annual due and prevents overpayment before accepting a partial
   ]));
 });
 
-it('records an interest-only payment by someone else without any wallet debit', async () => {
+it('uses the main expense amount directly for monthly interest without a duplicate input', async () => {
   const user = userEvent.setup();
   const api = setup();
   open('/entries/new?loanId=home&dueId=monthly&part=interest');
-  expect(await screen.findByLabelText('Interest')).toHaveValue('3000000');
+  expect(await screen.findByLabelText('Payment purpose')).toHaveValue('monthly');
   expect(screen.queryByLabelText('Principal')).toBeNull();
-  await user.click(screen.getByRole('switch', { name: 'Paid by someone else' }));
-  expect(screen.queryByTestId('entry-wallet-row')).toBeNull();
+  expect(screen.queryByLabelText('Interest')).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Paid by someone else' })).toBeNull();
+  await clickCategoryTile(user, 'category-tile-cat');
   await user.click(screen.getByTestId('entry-save-btn'));
-  await waitFor(() => {
-    const writes = api.calls.filter(({ method }) => method === 'POST');
-    expect(writes).toMatchObject([{ path: '/api/me/personal/loans/home/payments', body: { source: 'other', obligationId: 'monthly', interest: 3_000_000 } }]);
-    expect(writes[0]?.body).not.toHaveProperty('walletId');
-  });
+  await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
+    { path, body: { amount: 3_000_000, loanAllocation: { loanId: 'home', dueId: 'monthly', principal: 0, interest: 3_000_000 } } },
+  ]));
 });
 
 it('confirms unlink and keeps the entry and its event', async () => {
@@ -168,7 +166,7 @@ it('confirms unlink and keeps the entry and its event', async () => {
   const api = setup(linked);
   open('/entries/original/edit', linked);
   await user.click(await screen.findByRole('button', { name: 'Remove bank loan' }));
-  expect(screen.getByText('Remove this payment from the loan schedule?')).toBeVisible();
+  expect(screen.getByText('Remove from this loan?')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Unlink payment' }));
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'PATCH')).toMatchObject([
@@ -184,7 +182,7 @@ it('confirms the release when unlinking a payment whose original debit used matc
   const api = setup(paid);
   open('/entries/original/edit', paid);
   await user.click(await screen.findByRole('button', { name: 'Remove bank loan' }));
-  expect(screen.getByText(/release the matching reserved cash/i)).toBeVisible();
+  expect(screen.getByText(/loan savings used will be freed/i)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Unlink payment' }));
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'PATCH')).toMatchObject([
@@ -196,10 +194,10 @@ it('records principal above the annual due as a separate component in the same e
   const user = userEvent.setup();
   const api = setup();
   open('/entries/new?loanId=home&dueId=annual&part=principal');
-  const extraPrincipal = await screen.findByRole('textbox', { name: 'Extra principal' });
-  await user.clear(extraPrincipal);
+  await user.click(await screen.findByRole('button', { name: 'Add extra principal or fee' }));
+  const extraPrincipal = await screen.findByLabelText('Extra principal');
   await user.type(extraPrincipal, '1000000');
-  await user.click(screen.getByRole('button', { name: 'Use as expense amount' }));
+  await user.click(screen.getByRole('button', { name: /Set expense to/ }));
   await clickCategoryTile(user, 'category-tile-cat');
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
@@ -212,7 +210,7 @@ it('deletes through the loan command and sends the original snapshot on Undo', a
   const api = setup(linked);
   open('/transactions/original', expense);
   await user.click(await screen.findByTestId('tx-detail-delete'));
-  expect(await screen.findByText('Deleting this expense reverses its loan payment and restores the funds used.')).toBeVisible();
+  expect(await screen.findByText(/reverses its loan payment and restores any loan savings used/i)).toBeVisible();
   await waitFor(() => expect(screen.getByTestId('tx-delete-confirm')).toBeEnabled());
   await user.click(screen.getByTestId('tx-delete-confirm'));
   await user.click(await screen.findByRole('button', { name: 'Undo' }));
@@ -223,14 +221,14 @@ it('deletes through the loan command and sends the original snapshot on Undo', a
 });
 
 it.each([
-  { part: 'fee', label: 'Bank fee', split: { fee: 2_000_000, extraPrincipal: 0, reservedAmount: 0 } },
-  { part: 'principal', label: 'Extra principal', split: { fee: 0, extraPrincipal: 2_000_000, reservedAmount: 2_000_000 } },
-])('records $label from a loan link without a due', async ({ part, label, split }) => {
+  { part: 'fee', label: 'Bank fee', purposeValue: 'fee', split: { fee: 2_000_000, extraPrincipal: 0, reservedAmount: 0 } },
+  { part: 'principal', label: 'Extra principal', purposeValue: 'extra-principal', split: { fee: 0, extraPrincipal: 2_000_000, reservedAmount: 2_000_000 } },
+])('records $label from a loan link without a due', async ({ part, purposeValue, split }) => {
   const user = userEvent.setup();
   const api = setup();
   open(`/entries/new?loanId=home&part=${part}`);
-  await screen.findByLabelText(label);
   await finishAmount(user, '2000000');
+  expect(await screen.findByLabelText('Payment purpose')).toHaveValue(purposeValue);
   await clickCategoryTile(user, 'category-tile-cat');
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
@@ -243,8 +241,9 @@ it('shows the Vietnamese bank loan picker only on the expense tab', async () => 
   setup();
   open('/entries/new?type=income&loanId=home&part=principal');
   await screen.findByTestId('amount-keypad');
-  expect(screen.queryByTestId('entry-loan-row')).toBeNull();
   const user = userEvent.setup();
+  await finishAmount(user, '1000000');
+  expect(screen.queryByTestId('entry-loan-row')).toBeNull();
   await user.click(screen.getByTestId('entry-tab-expense'));
   expect(await screen.findByLabelText('Mục đích thanh toán')).toHaveValue('extra-principal');
 });

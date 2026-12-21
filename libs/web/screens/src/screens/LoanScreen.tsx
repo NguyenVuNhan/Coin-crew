@@ -14,7 +14,7 @@ import { LoanHistoryCard } from '../components/loans/LoanHistoryCard';
 import { LoanRefreshContext } from '../components/loans/ManualLoanFields';
 import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
 import { LoanDues, LoanReadinessCards, loanEntryHref, unpaidDue } from '../components/loans/LoanReadinessCards';
-import { EditLoanScheduleSheet, LoanSettlementSheet, OtherLoanPaymentSheet } from '../components/loans/ManualLoanSheets';
+import { LoanSettlementSheet, OtherLoanPaymentSheet } from '../components/loans/ManualLoanSheets';
 
 export function LoanScreen() {
   const t = useT();
@@ -38,7 +38,7 @@ export function LoanScreen() {
   </LoanRefreshContext.Provider>;
 }
 
-type Action = 'more' | 'schedule' | 'draw' | 'correction' | 'other' | 'settle';
+type Action = 'more' | 'draw' | 'correction' | 'other' | 'settle';
 
 function LoanDetail({ loan, overview, history, refreshing }: {
   loan: ContractLoanView; overview: LoanReadinessResponse; history: LoanHistoryView; refreshing: boolean;
@@ -69,14 +69,17 @@ function LoanDetail({ loan, overview, history, refreshing }: {
     )}>
       <div className="grid min-w-0 gap-4">
         {!archived && (needsReview || overview.futurePrincipalExceedsOutstanding) && (
-          <div className="space-y-2 rounded-xl bg-warning-soft p-3 text-sm text-warning-foreground">
+          <div className="space-y-2 rounded-xl bg-warning-soft p-3.5 text-sm text-warning-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">{t('loanManual.reviewNeeded')}</span>
+              {needsReview && <Button variant="secondary" href={editHref}>{t('loanManual.edit')}</Button>}
+            </div>
             {needsReview && <LoanMigrationReview history={history} />}
-            {overview.futurePrincipalExceedsOutstanding && <p>{t('loanManual.inconsistent')}</p>}
-            {needsReview && <Button variant="ghost" href={editHref}>{t('loanManual.edit')}</Button>}
+            {overview.futurePrincipalExceedsOutstanding && <p className="m-0">{t('loanManual.inconsistent')}</p>}
           </div>
         )}
         <LoanReadinessCards overview={overview} today={today} archived={archived} />
-        <LoanDues loanId={loan.id} overview={overview} today={today} archived={archived} edit={() => setAction('schedule')} />
+        <LoanDues loanId={loan.id} overview={overview} today={today} archived={archived} editHref={editHref} />
         <LoanHistoryCard loanId={loan.id} history={history} archived={archived} refreshing={refreshing} />
         {!archived && zeroPrincipal && (
           currentInterest
@@ -97,7 +100,6 @@ function LoanDetail({ loan, overview, history, refreshing }: {
           </div>
         </Sheet>
       )}
-      {!archived && action === 'schedule' && <EditLoanScheduleSheet loanId={loan.id} onClose={close} />}
       {!archived && action === 'draw' && <LoanDisbursementSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'correction' && <BankFigureSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'other' && <OtherLoanPaymentSheet loanId={loan.id} onClose={close} history={history} dues={overview.obligations} finalFocusRef={moreTrigger} refreshing={refreshing} />}

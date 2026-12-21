@@ -50,7 +50,7 @@ it('previews twelve monthly dues and one annual due without requiring a fund wal
   change('Monthly savings target', '10000');
   change('First due date', '2026-01-31');
   change('Interest', '1000');
-  change('Occurrences', '12');
+  change('Number of months', '12');
   fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
   const preview = screen.getByRole('list', { name: 'Due preview' });
   expect(within(preview).getAllByRole('listitem')).toHaveLength(12);
@@ -59,7 +59,7 @@ it('previews twelve monthly dues and one annual due without requiring a fund wal
   fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   change('Due type', 'annual');
   change('Principal', '50000');
-  change('Occurrences', '1');
+  change('Number of years', '1');
   fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
   fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   expect(screen.queryByText(/fund wallet/i)).toBeNull();
@@ -106,12 +106,10 @@ it('requires a surplus decision and confirmation before settling', async () => {
 it('retains the date and paid amount of a partially paid scheduled due', async () => {
   const paidDue = { ...due, paidPrincipal: 40_000 };
   const api = detailApi({
-    [`GET ${detail}/obligations`]: { revision: 9, rows: [paidDue] },
+    [`GET ${detail}/history`]: { ...history, revision: 9 },
     [`PUT ${detail}/obligations`]: { revision: 10, rows: [paidDue] },
   }, { ...overview, obligations: [paidDue] });
-  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
-  expect(await screen.findByText('Partly paid')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit bank schedule' }));
+  renderAt(<LoanFormScreen />, { route: '/loans/house/edit', path: '/loans/:id/edit' });
   const list = await screen.findByRole('list', { name: 'Bank schedule' });
   expect(within(list).getByLabelText('Date')).toHaveAttribute('readonly');
   expect(within(list).queryByRole('button', { name: /remove/i })).toBeNull();
@@ -201,22 +199,19 @@ it('requires a receiving VND wallet for an additional disbursement', async () =>
 
 it.each([false, true])('requires reviewing an overlapping preview before saving (replace %s)', async (replace) => {
   const api = detailApi({
-    [`GET ${detail}/obligations`]: { revision: 7, rows: [due] },
     [`PUT ${detail}/obligations`]: { revision: 8, rows: [] },
   });
-  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit bank schedule' }));
+  renderAt(<LoanFormScreen />, { route: '/loans/house/edit', path: '/loans/:id/edit' });
   await screen.findByRole('list', { name: 'Bank schedule' });
   change('Due type', 'annual');
   change('First due date', due.date);
-  change('Occurrences', '2');
-  const editor = screen.getByRole('dialog');
-  fireEvent.change(within(editor).getAllByLabelText('Principal')[0]!, { target: { value: '20000' } });
-  fireEvent.click(within(editor).getByRole('button', { name: 'Preview dues' }));
-  const save = within(editor).getByRole('button', { name: 'Save' });
+  change('Number of years', '2');
+  fireEvent.change(screen.getAllByLabelText('Principal')[0]!, { target: { value: '20000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
+  const save = screen.getByRole('button', { name: 'Save' });
   expect(save).toBeDisabled();
-  if (replace) fireEvent.click(within(editor).getByLabelText('Replace matching dues'));
-  fireEvent.click(within(editor).getByRole('button', { name: 'Apply preview' }));
+  if (replace) fireEvent.click(screen.getByLabelText('Replace matching dues'));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
   fireEvent.click(save);
   await waitFor(() => expect(api.calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
     rows: [
@@ -255,13 +250,14 @@ it('retries the edited schedule without removing a concurrent new due', async ()
   let revision = 7;
   const concurrent = { ...due, id: 'july', date: '2030-07-20', principal: 0, interest: 1_000 };
   const api = detailApi({
-    [`GET ${detail}/obligations`]: () => Response.json({
-      revision, rows: revision === 7 ? [due] : [{ ...due, interest: 11_000 }, concurrent],
+    [`GET ${detail}/history`]: () => Response.json({ ...history, revision }),
+    [`GET ${detail}/readiness`]: () => Response.json({
+      ...overview,
+      obligations: revision === 7 ? [due] : [{ ...due, interest: 11_000 }, concurrent],
     }),
     [`PUT ${detail}/obligations`]: () => ++revision === 8 ? conflict() : Response.json({ revision, rows: [due, concurrent] }),
   });
-  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit bank schedule' }));
+  renderAt(<LoanFormScreen />, { route: '/loans/house/edit', path: '/loans/:id/edit' });
   const list = await screen.findByRole('list', { name: 'Bank schedule' });
   fireEvent.change(within(list).getByLabelText('Principal'), { target: { value: '48000' } });
   const save = screen.getByRole('button', { name: 'Save' });

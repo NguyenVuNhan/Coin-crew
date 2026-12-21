@@ -4782,24 +4782,6 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
-            {(supportsContractLoan || isContractLoanActive || loanPayment.original) && (
-              <EntryLoanRow
-                loans={loanChoices}
-                payment={loanPayment}
-                editing={isEdit}
-                eligible={supportsContractLoan}
-                reservationNames={new Map(purposeRows.map(({ id, name }) => [id, name]))}
-                fundingShortfall={loanFundingShortfall}
-                reconfirm={mustReviewLoan && loanConflict ? () => setAcceptedLoanConflict(loanConflict) : undefined}
-                onUseTotal={(amount) => {
-                  if (Number.isSafeInteger(amount) && amount > 0) {
-                    setPrimaryExpr(formatKeypadValue(amount, 'VND'));
-                    setKeypadOpen(false);
-                  }
-                }}
-              />
-            )}
-
             {depositNeedsVnd && (
               <p
                 data-testid="deposit-needs-vnd"
@@ -5470,8 +5452,10 @@ export function EntryPage(): JSX.Element {
                 const showRepeat = canRepeat && !isActiveSplit;
                 const showTags = !isDirectEdit && !isActiveSplit;
                 const showEvents = supportsEventTags && eventMatches.length > 0;
+                const showLoan = (supportsContractLoan || isContractLoanActive || Boolean(loanPayment.original)) &&
+                  (loanChoices.length > 0 || Boolean(loanPayment.original) || Boolean(loanPayment.loanId));
                 const showExclude = !isTradeMode && !isActiveSplit;
-                if (!showRepeat && !showTags && !showEvents && !showExclude) return null;
+                if (!showRepeat && !showTags && !showEvents && !showLoan && !showExclude) return null;
                 return (
                   <>
                     <div
@@ -5557,6 +5541,24 @@ export function EntryPage(): JSX.Element {
                             />
                           ))}
                         </div>
+                      )}
+
+                      {showLoan && (
+                        <EntryLoanRow
+                          loans={loanChoices}
+                          payment={loanPayment}
+                          editing={isEdit}
+                          eligible={supportsContractLoan}
+                          reservationNames={new Map(purposeRows.map(({ id, name }) => [id, name]))}
+                          fundingShortfall={loanFundingShortfall}
+                          reconfirm={mustReviewLoan && loanConflict ? () => setAcceptedLoanConflict(loanConflict) : undefined}
+                          onUseTotal={(amount) => {
+                            if (Number.isSafeInteger(amount) && amount > 0) {
+                              setPrimaryExpr(formatKeypadValue(amount, 'VND'));
+                              setKeypadOpen(false);
+                            }
+                          }}
+                        />
                       )}
 
                       {showExclude && excludeRow}
