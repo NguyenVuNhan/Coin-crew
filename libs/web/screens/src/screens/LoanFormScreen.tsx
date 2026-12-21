@@ -44,6 +44,7 @@ export function LoanFormScreen() {
     history: history.data, target: readiness.data.monthlyTarget, endDate: readiness.data.scheduledEndDate,
     needsReview: readiness.data.needsReview || history.data.needsReview,
     obligations: readiness.data.obligations,
+    outstandingPrincipal: readiness.data.outstandingPrincipal,
   }} refreshError={error} refreshing={loan.isFetching || history.isFetching || readiness.isFetching}
     refresh={() => { void loan.refetch(); void history.refetch(); void readiness.refetch(); }} />;
 }
@@ -57,6 +58,7 @@ interface EditableLoan {
   endDate: string | null;
   needsReview: boolean;
   obligations: LoanObligationView[];
+  outstandingPrincipal: number;
 }
 
 function toObligationInput(row: LoanObligationView): ObligationInput {
@@ -226,6 +228,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
             savedRows={loan?.obligations ?? []}
             onPreviewChange={setPreviewPending}
             startDate={startDate}
+            principalBalance={loan ? loan.outstandingPrincipal : (openingPrincipal ?? 0)}
           />
         </section>
         {mutationError && <InlineError error={mutationError} />}

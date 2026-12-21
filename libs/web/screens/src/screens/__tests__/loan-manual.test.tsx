@@ -327,3 +327,32 @@ it('shows migration review reasons and links affected allocation plans', async (
   expect(await screen.findByText('A historical bank balance differs from the calculated balance.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Review affected allocation plans (1)' })).toHaveAttribute('href', '/allocation/plans');
 });
+
+it('calculates fixed and floating rate dues with minimum annual principal in Edit loan', async () => {
+  const api = detailApi({
+    [`PUT ${detail}/obligations`]: { revision: 8, rows: [] },
+  }, { ...overview, outstandingPrincipal: 1_200_000_000, obligations: [] });
+  renderAt(<LoanFormScreen />, { route: '/loans/house/edit', path: '/loans/:id/edit' });
+  await screen.findByLabelText('Loan name');
+  fireEvent.click(screen.getByRole('button', { name: 'Calculate from rate' }));
+  change('Interest rate (%/year)', '6');
+  change('Fixed period (months)', '12');
+  change('Floating rate after (%/year)', '12');
+  change('Minimum principal / year', '200000000');
+  change('Number of months', '13');
+  fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
+  const preview = screen.getByRole('list', { name: 'Due preview' });
+  expect(within(preview).getAllByRole('listitem')).toHaveLength(13);
+  fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => {
+    const put = api.calls.find((call) => call.method === 'PUT')?.body as { rows: { type: string; principal: number; interest: number }[] };
+    expect(put.rows).toHaveLength(13);
+    // Months 1..11: 6%/12 on 1.2B = 6M interest
+    expect(put.rows[0]).toMatchObject({ type: 'monthly', principal: 0, interest: 6_000_000 });
+    // Month 12: annual with 200M principal + 6M interest
+    expect(put.rows[11]).toMatchObject({ type: 'annual', principal: 200_000_000, interest: 6_000_000 });
+    // Month 13: floating 12%/12 on remaining 1.0B = 10M interest
+    expect(put.rows[12]).toMatchObject({ type: 'monthly', principal: 0, interest: 10_000_000 });
+  });
+});
