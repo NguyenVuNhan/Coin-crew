@@ -51,10 +51,16 @@ export interface LoanHistoryDraw extends LoanPrincipalMovement {
   createdAt: string;
 }
 
+export type LoanMigrationReviewReason =
+  | 'confirm-schedule' | 'confirm-monthly-target' | 'confirm-reservations'
+  | 'bank-figure-conflict' | 'missing-legacy-estimate' | 'allocation-plan-links';
+
 export interface LoanHistoryView {
   principal: number;
   revision: number;
   needsReview: boolean;
+  reviewReasons?: LoanMigrationReviewReason[];
+  affectedPlanIds?: string[];
   anchors: LoanPrincipalAnchor[];
   draws: LoanHistoryDraw[];
   payments: LoanHistoryPayment[];

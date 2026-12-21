@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -57,6 +57,7 @@ import {
   type LoanWithState,
 } from '@cc/core';
 import { loanObligationRoutes } from './loanObligations';
+import { loadLoanMigrationReview } from './loanMigration';
 import {
   assertLoanPrincipalHistory, baselineAnchor, findLoanHistoryAnchor, findLoanSettings, insertLoanAnchor, insertLoanCorrection,
   loadLoanDisbursements, loadLoanHistory, loadLoanPayments, loanAmount, loanHistoryView, loanOperationInput,
@@ -66,6 +67,22 @@ import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
 
 export { loadLoanDisbursements, loadLoanPayments } from './loanHistory';
+
+/** A baseline also protects history while an interrupted cutover is being repaired. */
+export async function assertNoLegacyLoanWrite(db: Db, userId: string, loanId: string) {
+  const baseline = db.select({ id: personalLoanPrincipalAnchors.id }).from(personalLoanPrincipalAnchors).where(and(
+    eq(personalLoanPrincipalAnchors.userId, userId),
+    eq(personalLoanPrincipalAnchors.loanId, loanId),
+    inArray(personalLoanPrincipalAnchors.kind, ['opening', 'cutover']),
+    isNull(personalLoanPrincipalAnchors.reversedAt),
+  )).get();
+  const [anchor, settings] = await Promise.all([
+    baseline, findLoanSettings(db, userId, loanId),
+  ]);
+  if (settings || anchor) {
+    throw new ApiError('CONFLICT', 409, 'Use the revisioned loan actions or complete loan cutover');
+  }
+}
 
 const PRINCIPAL_MODES = new Set<LoanPrincipalMode>(['free', 'equal', 'annuity']);
 const DAY_COUNTS = new Set<'skip_first' | 'skip_last'>(['skip_first', 'skip_last']);
@@ -783,6 +800,7 @@ async function withChange<T>(
   today: string,
   mutate: (bundle: LoadedLoanBundle) => Promise<{ result: T; nextBundle: LoadedLoanBundle }>,
 ): Promise<{ result: T; loan: ContractLoanView; change: LoanChange }> {
+  await assertNoLegacyLoanWrite(db, userId, loanId);
   const bundle = await loadLoanBundle(db, userId, loanId);
   if (!bundle) {
     throw new ApiError('NOT_FOUND', 404, 'Loan not found');
@@ -1021,9 +1039,14 @@ export function contractLoanRoutes(): Hono<AppBindings> {
 
   app.get('/me/personal/loans/:id/history', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
-    const history = requireLoanHistory(await loadLoanHistory(getDb(c.env), user.id, c.req.param('id')));
+    const db = getDb(c.env);
+    const loanId = c.req.param('id');
+    const history = requireLoanHistory(await loadLoanHistory(db, user.id, loanId));
     const asOf = c.req.query('asOf');
-    return c.json(loanHistoryView(history, asOf === undefined ? vnDate(new Date()) : requireDate(asOf)));
+    const view = loanHistoryView(history, asOf === undefined ? vnDate(new Date()) : requireDate(asOf));
+    const cutoverDate = history.settings.cutoverDate;
+    const review = cutoverDate && await loadLoanMigrationReview(db, user.id, loanId, cutoverDate);
+    return c.json({ ...view, ...(review || {}) });
   });
 
   // §13 cost: 7-12 queries (5 bundle + optional wallet check + 1 batch update + planner/extra check); reads small; writes 1 + replaced rates/fees.
@@ -1033,10 +1056,11 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     if (loanId === 'planner') {
       throw new ApiError('NOT_FOUND', 404, 'Not found');
     }
+    const db = getDb(c.env);
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
     const rawBody = await parseJson(c);
     const input = parseLoanInput(rawBody, { requireRates: false });
 
-    const db = getDb(c.env);
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
@@ -1214,6 +1238,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
     const db = getDb(c.env);
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const existing = await db
       .select({ id: personalContractLoans.id })

@@ -24,9 +24,65 @@ async function cutoverRows() {
   return { anchors: anchors!.results, settings: settings!.results };
 }
 
+async function financialSnapshot() {
+  const { untouched, ...summary } = await legacySnapshot(env.DB);
+  const ledger = Object.fromEntries(Object.entries(untouched).filter(([table]) => table.startsWith('personal_')));
+  return { history: await cutoverRows(), ledger, summary };
+}
+
 describe('loan cutover on isolated D1', () => {
   beforeEach(() => seedLegacyLoans(env.DB));
   afterEach(() => vi.useRealTimers());
+
+  it.each(['migrated', 'manual', 'partial'])('protects %s loans from stale contract writes', async (kind) => {
+    const { sid, headers } = await ownerSession();
+    let id = 'house';
+    if (kind === 'manual') {
+      const response = await postJson(`${loansPath}/manual`, sid, {
+        requestId: 'open-manual', name: 'Manual', openingDate: AS_OF,
+        openingPrincipal: 30_000_000, monthlyTarget: 0, rows: [],
+      });
+      expect(response.status).toBe(201);
+      id = (await json<{ loan: { id: string } }>(response)).loan.id;
+    } else {
+      await migrateLoan(db, id, AS_OF, false);
+      if (kind === 'partial') {
+        await env.DB.prepare("DELETE FROM personal_loan_settings WHERE loan_id = 'house'").run();
+      }
+    }
+    const before = await financialSnapshot();
+    const path = `${loansPath}/${id}`;
+    const terms = {
+      name: 'Old terms', lender: 'Bank', principal: 800_000_000, startDate: '2026-01-01',
+      endDate: '2030-01-01', paidBy: 'other', archived: true, principalMode: 'free',
+      interest: { kind: 'monthly', day: 20 }, rates: [{ fromDate: '2026-01-01', partAMicro: 0, partBMicro: 0 }],
+    };
+    expect((await postJson(path, sid, terms, 'PUT')).status).toBe(409);
+    expect((await postJson(`${path}/rates`, sid, terms.rates[0])).status).toBe(409);
+    expect((await call(path, { method: 'DELETE', headers })).status).toBe(409);
+    for (const [suffix, payload] of [
+      ['payments', { date: AS_OF, part: 'principal', amount: 10, source: 'other' }],
+      ['disbursements', { date: AS_OF, amount: 10, walletId: 'cash' }],
+      ['figures', { date: AS_OF, principalLeft: 10 }],
+    ] as const) {
+      expect((await postJson(`${path}/${suffix}`, sid, payload)).status).toBe(kind === 'partial' ? 409 : 422);
+    }
+    for (const suffix of ['payments/payment-first-partial', 'disbursements/disbursement-draw', 'figures/bank-figure']) {
+      expect((await postJson(`${path}/${suffix}`, sid, {}, 'DELETE')).status).toBe(kind === 'partial' ? 409 : 422);
+    }
+    expect(await financialSnapshot()).toEqual(before);
+  });
+
+  it('includes migration review reasons and affected plans in the owner history response', async () => {
+    const dry = await migrateLoan(db, 'house', AS_OF, true);
+    await migrateLoan(db, 'house', AS_OF, false);
+    const { headers } = await ownerSession();
+    const response = await call(`${loansPath}/house/history`, { headers });
+    expect(response.status).toBe(200);
+    expect(await json(response)).toMatchObject({
+      reviewReasons: dry.reviewReasons, affectedPlanIds: ['monthly-plan'],
+    });
+  });
 
   it('repeats cutover without replaying historical payments', async () => {
     const before = await legacySnapshot(env.DB);

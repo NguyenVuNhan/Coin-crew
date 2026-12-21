@@ -41,7 +41,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
-import { buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
+import { assertNoLegacyLoanWrite, buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
 import { parseNote, parseTags } from './entryInput';
 import { prepareTransactionDelete } from './entryDelete';
 import { loadWalletsMap, prepareEntryWrite, walletNeedsReplay } from './entryWrite';
@@ -494,6 +494,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     if (await findLoanSettings(db, user.id, loanId)) {
       return c.json(await saveManualPayment(db, user.id, loanId, rawBody), 201);
     }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     if (
       typeof rawBody.part !== 'string' ||
@@ -699,6 +700,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
       return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'payment', paymentId, loanOperationInput(body)), 200);
     }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
@@ -789,6 +791,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     if (await findLoanSettings(db, user.id, loanId)) {
       return c.json(await saveManualDraw(db, user.id, loanId, rawBody), 201);
     }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const date = requireDate(rawBody.date);
     if (!isValidAmount(rawBody.amount, 'VND', { allowZero: false, allowNegative: false })) {
@@ -886,6 +889,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
       return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'draw', disbursementId, loanOperationInput(body)), 200);
     }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {

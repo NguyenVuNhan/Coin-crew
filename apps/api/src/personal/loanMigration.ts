@@ -3,17 +3,13 @@ import {
   personalAllocPlanLoans, personalContractLoans, personalLoanPrincipalAnchors, personalLoanSettings,
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
-import { latestPrincipalAnchor, type LoanState } from '@cc/core';
+import { latestPrincipalAnchor, type LoanMigrationReviewReason, type LoanState } from '@cc/core';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { loadLoanBundle, toLoanBase, type LoadedLoanBundle } from './contractLoans';
 import { requireDate } from './validate';
 
 const CUTOVER_VERSION = 1;
 type AnchorRow = typeof personalLoanPrincipalAnchors.$inferSelect;
-
-type ReviewReason =
-  | 'confirm-schedule' | 'confirm-monthly-target' | 'confirm-reservations'
-  | 'bank-figure-conflict' | 'missing-legacy-estimate' | 'allocation-plan-links';
 
 export interface Reconciliation {
   loanId: string;
@@ -23,7 +19,7 @@ export interface Reconciliation {
   linkedPaymentCount: number;
   figureConflict: LoanState['figureDiff'];
   affectedPlanIds: string[];
-  reviewReasons: ReviewReason[];
+  reviewReasons: LoanMigrationReviewReason[];
 }
 
 function legacyState(bundle: LoadedLoanBundle, date: string) {
@@ -49,6 +45,34 @@ function legacyState(bundle: LoadedLoanBundle, date: string) {
   // Rate and interest schedule inputs do not participate in the legacy principal timeline.
   const principalOnly = { ...loan, endDate: loan.startDate, interestJson: '{"kind":"dates","dates":[]}' };
   return { state: toLoanBase(principalOnly, [], fees, payments, figures, date, disbursements).state, missingEstimate };
+}
+
+export function legacyLoanPrincipal(bundle: LoadedLoanBundle, date: string) {
+  return legacyState(bundle, date).state.principalLeft;
+}
+
+async function affectedPlans(db: Db, userId: string, loanId: string) {
+  const links = await db.select({ planId: personalAllocPlanLoans.planId }).from(personalAllocPlanLoans).where(and(
+    eq(personalAllocPlanLoans.userId, userId), eq(personalAllocPlanLoans.loanId, loanId),
+  )).orderBy(asc(personalAllocPlanLoans.planId));
+  return links.map(({ planId }) => planId);
+}
+
+function migrationReview({ state, missingEstimate }: ReturnType<typeof legacyState>, affectedPlanIds: string[]) {
+  const reviewReasons: LoanMigrationReviewReason[] = ['confirm-schedule', 'confirm-monthly-target', 'confirm-reservations'];
+  if (state.figureDiff) reviewReasons.push('bank-figure-conflict');
+  if (missingEstimate) reviewReasons.push('missing-legacy-estimate');
+  if (affectedPlanIds.length) reviewReasons.push('allocation-plan-links');
+  return { affectedPlanIds, reviewReasons };
+}
+
+export async function loadLoanMigrationReview(db: Db, userId: string, loanId: string, cutoverDate: string) {
+  const [bundle, planIds] = await Promise.all([
+    loadLoanBundle(db, userId, loanId),
+    affectedPlans(db, userId, loanId),
+  ]);
+  if (!bundle) throw new ApiError('NOT_FOUND', 404, 'Loan not found');
+  return migrationReview(legacyState(bundle, cutoverDate), planIds);
 }
 
 async function readCutover(db: Db, userId: string, loanId: string) {
@@ -93,12 +117,10 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
     .from(personalContractLoans).where(eq(personalContractLoans.id, loanId)).get();
   if (!owner) throw new ApiError('NOT_FOUND', 404, 'Loan not found');
   const { userId } = owner;
-  const [{ anchors, baseline: anchor, settings }, bundle, planLinks] = await Promise.all([
+  const [{ anchors, baseline: anchor, settings }, bundle, planIds] = await Promise.all([
     readCutover(db, userId, loanId),
     loadLoanBundle(db, userId, loanId),
-    db.select({ planId: personalAllocPlanLoans.planId }).from(personalAllocPlanLoans).where(and(
-      eq(personalAllocPlanLoans.userId, userId), eq(personalAllocPlanLoans.loanId, loanId),
-    )).orderBy(asc(personalAllocPlanLoans.planId)),
+    affectedPlans(db, userId, loanId),
   ]);
   if (!bundle) throw new ApiError('NOT_FOUND', 404, 'Loan not found');
   if (anchor?.kind === 'opening' ||
@@ -109,21 +131,17 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
 
   const cutoverDate = anchor?.date ?? settings?.cutoverDate ?? asOf;
   const reconcile = (date: string): Reconciliation => {
-    const { state, missingEstimate } = legacyState(bundle, date);
+    const legacy = legacyState(bundle, date);
+    const { state } = legacy;
     const principal = state.principalLeft;
     if (!Number.isSafeInteger(principal) || principal < 0) {
       throw new ApiError('CONFLICT', 409, 'Legacy outstanding principal needs review');
     }
-    const reviewReasons: ReviewReason[] = ['confirm-schedule', 'confirm-monthly-target', 'confirm-reservations'];
-    if (state.figureDiff) reviewReasons.push('bank-figure-conflict');
-    if (missingEstimate) reviewReasons.push('missing-legacy-estimate');
-    if (planLinks.length) reviewReasons.push('allocation-plan-links');
     return {
       loanId, userId, cutoverDate: date, principal,
       linkedPaymentCount: new Set(bundle.payments.flatMap((payment) => payment.transactionId ? [payment.transactionId] : [])).size,
       figureConflict: state.figureDiff,
-      affectedPlanIds: planLinks.map(({ planId }) => planId),
-      reviewReasons,
+      ...migrationReview(legacy, planIds),
     };
   };
 

@@ -1,7 +1,8 @@
 import * as schema from '@cc/api-db/schema';
 import { buildReport, walletBalance } from '@cc/core';
 import { drizzle } from 'drizzle-orm/d1';
-import { loadLoanBundle, toLoanBase } from '../../src/personal/contractLoans';
+import { loadLoanBundle } from '../../src/personal/contractLoans';
+import { legacyLoanPrincipal } from '../../src/personal/loanMigration';
 import { loadReportInput } from '../../src/personal/reports';
 
 export const AS_OF = '2026-12-20';
@@ -115,20 +116,20 @@ export async function databaseSnapshot(d1: D1Database, omitCutover = false) {
   ]));
 }
 
-export async function legacySnapshot(d1: D1Database) {
+export async function legacySnapshot(d1: D1Database, loans = LEGACY_LOANS as ReadonlyArray<readonly [string, string]>, asOf = AS_OF) {
   const db = drizzle(d1, { schema });
   const untouched = await databaseSnapshot(d1, true);
-  const principals = await Promise.all(LEGACY_LOANS.filter(([id]) => id !== 'unconfigured').map(async ([id, owner]) => {
-    const { loan, rates, fees, payments, figures, disbursements } = (await loadLoanBundle(db, owner, id))!;
-    const principal = toLoanBase(loan, rates, fees, payments, figures, AS_OF, disbursements).state.principalLeft;
+  const principals = await Promise.all(loans.map(async ([id, owner]) => {
+    const bundle = (await loadLoanBundle(db, owner, id))!;
+    const principal = legacyLoanPrincipal(bundle, asOf);
     return { id, principal };
   }));
-  const books = await Promise.all(['owner', 'other'].map(async (owner) => {
+  const books = await Promise.all([...new Set(loans.map(([, owner]) => owner))].map(async (owner) => {
     const input = await loadReportInput(db, owner);
     return {
       owner,
       balances: input.wallets.map((wallet) => ({ id: wallet.id, balance: walletBalance(wallet, input.entries) })),
-      report: buildReport({ ...input, today: AS_OF, query: { mode: 'year', year: '2026', includeGroups: true } }),
+      report: buildReport({ ...input, today: asOf, query: { mode: 'year', year: asOf.slice(0, 4), includeGroups: true } }),
     };
   }));
   return {
