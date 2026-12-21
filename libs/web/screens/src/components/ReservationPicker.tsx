@@ -1,4 +1,4 @@
-import { useId, useState, type JSX } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ReservationsResponse } from '@cc/core';
 import { RESERVATIONS_KEY, useCreateReservation, useReservations } from '@cc/web-data-access/reservations';
@@ -21,24 +21,34 @@ export function ReservationPicker({ value, onChange }: ReservationPickerProps): 
   const id = useId();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState<string | null>(null);
+  const selectionVersion = useRef(0);
+  useLayoutEffect(() => {
+    // A controlled value change also supersedes an earlier create intent.
+    selectionVersion.current += 1;
+  }, [value]);
   const purposes = query.data?.reservations ?? [];
   const selected = purposes.find((purpose) => purpose.id === value);
-  const select = (next: string | null) => {
-    onChange(next);
+  const close = () => {
+    selectionVersion.current += 1;
     setOpen(false);
     setName(null);
     document.getElementById(id)?.focus();
   };
+  const select = (next: string | null) => {
+    close();
+    onChange(next);
+  };
 
   const savePurpose = () => {
-    if (!name?.trim()) return;
+    if (!name?.trim() || create.isPending) return;
+    const requestedAt = selectionVersion.current;
     create.mutate({ name: name.trim() }, {
       onSuccess: ({ reservation }) => {
         queryClient.setQueryData<ReservationsResponse>([...RESERVATIONS_KEY, { owner: reservation.userId }], (data) => {
           if (data?.reservations.some(({ id }) => id === reservation.id)) return data;
           return { wallets: data?.wallets ?? [], lots: data?.lots ?? [], reservations: [...(data?.reservations ?? []), reservation] };
         });
-        select(reservation.id);
+        if (selectionVersion.current === requestedAt) select(reservation.id);
       },
     });
   };
@@ -67,9 +77,7 @@ export function ReservationPicker({ value, onChange }: ReservationPickerProps): 
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || !open) return;
           event.stopPropagation();
-          setOpen(false);
-          setName(null);
-          document.getElementById(id)?.focus();
+          close();
         }}
       >
         <Button type="button" variant="ghost" block aria-pressed={value === null} onClick={() => select(null)}>
@@ -97,7 +105,7 @@ export function ReservationPicker({ value, onChange }: ReservationPickerProps): 
               onKeyDown={(event) => {
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
-                if (!create.isPending) savePurpose();
+                savePurpose();
               }}
             />
             <Button type="button" disabled={!name.trim()} loading={create.isPending} onClick={savePurpose}>

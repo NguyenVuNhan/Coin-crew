@@ -175,13 +175,31 @@ it('assigns an existing locked deposit after confirmation and leaves it unchange
 
 it('carries existing principal and earnings into a mixed renewal', async () => {
   const user = userEvent.setup();
-  const { calls } = setup({ [`GET ${path}/reservations`]: reservedCash });
+  const { calls } = setup({
+    [`GET ${path}/reservations`]: reservedCash,
+    [`GET ${path}/loans/loan/readiness`]: {
+      outstandingPrincipal: 10_600_000,
+      monthlyTarget: 40_000_000,
+      freshContributions: 30_000_000,
+      monthlyRemaining: 10_000_000,
+      latestMaturity: null,
+      maxMonths: null,
+      maxDays: null,
+      obligations: [{ id: 'june', date: '2027-06-20', type: 'annual', principal: 10_600_000, interest: 0, paidPrincipal: 0, paidInterest: 0 }],
+      holdingsByWallet: [{ walletId: wallet.id, walletName: wallet.name, holdings: [
+        { kind: 'cash', depositId: null, amount: 10_600_000, maturityDate: null, availableOn: null, availableNow: true },
+      ] }],
+    },
+  });
   renderAt(<EntryPage />, { route: '/entries/new?type=expense&wallet=savings&reservation=house', path: '/entries/new' });
   await finishAmount(user, '12600000');
   expect(screen.getByText('10.600.000₫')).toBeVisible();
   expect(screen.getByText('2.000.000₫')).toBeVisible();
   await user.type(screen.getByTestId('deposit-rate'), '4');
+  await user.click(screen.getByTestId('deposit-term-12'));
+  expect(await screen.findByTestId('reservation-maturity-warning')).toHaveTextContent('20/06/2027');
   await user.click(screen.getByTestId('deposit-term-6'));
+  expect(screen.queryByTestId('reservation-maturity-warning')).toBeNull();
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
     method: 'POST', path: `${path}/deposits`,
