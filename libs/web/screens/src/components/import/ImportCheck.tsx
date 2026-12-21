@@ -352,12 +352,25 @@ export function ImportCheck({
   };
 
   const buildAnswers = (): ImportAnswers => {
+    const investmentWalletKeys = new Set<string>();
+    for (const row of rows) {
+      if ((row.type === 'buy' || row.type === 'sell') && row.wallet?.trim()) {
+        const key = nameKey(row.wallet);
+        if (key) investmentWalletKeys.add(key);
+      }
+    }
+
     const wOut: ImportAnswers['wallets'] = {};
     for (const w of unknown.wallets) {
       const val = walletAnswers[w.nameKey];
       if (!val) continue;
       if (val === '__create__') {
-        wOut[w.nameKey] = { create: { name: w.name } };
+        wOut[w.nameKey] = {
+          create: {
+            name: w.name,
+            ...(investmentWalletKeys.has(w.nameKey) ? { kind: 'investment' } : {}),
+          },
+        };
       } else {
         wOut[w.nameKey] = val;
       }

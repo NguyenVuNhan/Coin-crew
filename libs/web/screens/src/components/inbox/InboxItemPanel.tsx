@@ -2,8 +2,13 @@ import { useEffect, useId, useMemo, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CURRENCIES,
+  assetUnitText,
   formatMoney,
+  formatQuantity,
   nameKey,
+  parseQuantity,
+  quantityInputDecimals,
+  type AssetView,
   type CategoryView,
   type CurrencyCode,
   type EntryInput,
@@ -19,6 +24,7 @@ import {
 } from '@cc/web-data-access/inbox';
 import { useAssignImportName } from '@cc/web-data-access/imports';
 import {
+  useAssets,
   useCategories,
   usePersonalList,
   useWalletDetails,
@@ -38,6 +44,8 @@ import {
   formatKeypadValue,
   sanitizeAmountInput,
 } from '../AmountField';
+import { AssetIcon } from '../AssetIcon';
+import { AssetPicker } from '../AssetPicker';
 import { CategoryPicker } from '../CategoryPicker';
 import { categoryIconName } from '../categoryIcon';
 import { WalletIcon } from '../WalletIcon';
@@ -67,9 +75,19 @@ export interface InboxItemPanelProps {
   onDuplicateResolved?: (same: boolean) => void;
 }
 
+type DraftMode = 'expense' | 'income' | 'transfer' | 'buy' | 'sell';
+
+function resolveInitialDraftType(item: InboxItemView): DraftMode {
+  const raw = item.capture ? item.capture.draft.type : item.draft?.type;
+  if (raw === 'income' || raw === 'transfer' || raw === 'buy' || raw === 'sell') {
+    return raw;
+  }
+  return 'expense';
+}
+
 interface PendingAssignPrompt {
   importId: string;
-  kind: 'wallet' | 'category';
+  kind: 'wallet' | 'to_wallet' | 'category' | 'asset';
   sheetName: string;
   nameKey: string;
   targetId: string;
@@ -95,6 +113,7 @@ export function InboxItemPanel({
   const assignImportName = useAssignImportName();
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
+  const assetsQuery = useAssets();
   const inboxQuery = useInbox();
 
   const allWallets = useMemo(
@@ -113,30 +132,53 @@ export function InboxItemPanel({
     () => categoriesQuery.data?.recentIds ?? [],
     [categoriesQuery.data?.recentIds],
   );
+  const assets = useMemo(
+    () => assetsQuery.data?.assets ?? [],
+    [assetsQuery.data?.assets],
+  );
 
   const capture = item.capture;
-  const isIncome = capture
-    ? capture.draft.type === 'income'
-    : item.draft?.type === 'income';
-  const entryType: 'expense' | 'income' = isIncome ? 'income' : 'expense';
+  const initialDraftType = resolveInitialDraftType(item);
   const initialWalletId = capture
     ? (capture.draft.walletId ?? '')
     : (item.draft?.walletId ?? '');
+  const initialToWalletId = capture
+    ? (capture.draft.toWalletId ?? '')
+    : (item.draft?.toWalletId ?? '');
   const initialCategoryId = capture
     ? capture.draft.categoryId
     : (item.draft?.categoryId ?? null);
+  const initialAssetId = capture
+    ? (capture.draft.assetId ?? null)
+    : (item.draft?.assetId ?? null);
 
   const amountInputId = useId();
+  const quantityInputId = useId();
+  const [draftType, setDraftType] = useState<DraftMode>(initialDraftType);
   const [walletId, setWalletId] = useState<string>(initialWalletId);
+  const [toWalletId, setToWalletId] = useState<string>(initialToWalletId);
   const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
+  const [assetId, setAssetId] = useState<string | null>(initialAssetId);
+  const [pickedAsset, setPickedAsset] = useState<AssetView | null>(null);
+  const [quantityText, setQuantityText] = useState<string>(
+    capture?.meta.sheet?.quantity ?? '',
+  );
+  const [quantityTouched, setQuantityTouched] = useState<boolean>(false);
   const [amountExpr, setAmountExpr] = useState<string>('');
   const [amountTouched, setAmountTouched] = useState<boolean>(false);
   const [amountFocused, setAmountFocused] = useState<boolean>(false);
   const [walletSheetOpen, setWalletSheetOpen] = useState(false);
+  const [toWalletSheetOpen, setToWalletSheetOpen] = useState(false);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
+  const [assetSheetOpen, setAssetSheetOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [assignPrompt, setAssignPrompt] = useState<PendingAssignPrompt | null>(null);
+
+  const isTransfer = draftType === 'transfer';
+  const isTrade = draftType === 'buy' || draftType === 'sell';
+  const isIncome = draftType === 'income' || draftType === 'sell';
+  const entryType: 'expense' | 'income' = isIncome ? 'income' : 'expense';
 
   const selectedWallet = useMemo(
     () =>
@@ -146,6 +188,17 @@ export function InboxItemPanel({
           ? undefined
           : (activeWallets.find((w) => w.isDefault) ?? activeWallets[0]),
     [allWallets, activeWallets, walletId, capture],
+  );
+  const selectedToWallet = useMemo(
+    () => (toWalletId ? allWallets.find((w) => w.id === toWalletId) : undefined),
+    [allWallets, toWalletId],
+  );
+  const isInvestmentWallet = selectedWallet?.kind === 'investment';
+  const selectedAsset = useMemo(
+    () =>
+      (assetId ? assets.find((a) => a.id === assetId) : undefined) ??
+      (pickedAsset && pickedAsset.id === assetId ? pickedAsset : undefined),
+    [assets, assetId, pickedAsset],
   );
 
   const walletCurrency: CurrencyCode = selectedWallet?.currency ?? 'VND';
@@ -173,15 +226,39 @@ export function InboxItemPanel({
   // Reset local form state whenever a different item is shown in the panel.
   useEffect(() => {
     const cap = item.capture;
+    const nextType = resolveInitialDraftType(item);
     const nextWalletId = cap ? (cap.draft.walletId ?? '') : (item.draft?.walletId ?? '');
+    const nextToWalletId = cap
+      ? (cap.draft.toWalletId ?? '')
+      : (item.draft?.toWalletId ?? '');
     const nextCategoryId = cap ? cap.draft.categoryId : (item.draft?.categoryId ?? null);
+    const nextAssetId = cap ? (cap.draft.assetId ?? null) : (item.draft?.assetId ?? null);
+    const rawQty = cap ? (cap.draft.quantity ?? null) : null;
+    const matchedAsset = nextAssetId
+      ? assets.find((a) => a.id === nextAssetId)
+      : undefined;
+
+    setDraftType(nextType);
     setWalletId(nextWalletId);
+    setToWalletId(nextToWalletId);
     setCategoryId(nextCategoryId);
+    setAssetId(nextAssetId);
+    setPickedAsset(null);
+    if (rawQty !== null && rawQty > 0 && matchedAsset) {
+      setQuantityText(formatQuantity(rawQty, quantityInputDecimals(matchedAsset)));
+    } else if (cap?.meta.sheet?.quantity) {
+      setQuantityText(cap.meta.sheet.quantity.replace(/\./g, ','));
+    } else {
+      setQuantityText('');
+    }
+    setQuantityTouched(false);
     setAmountTouched(false);
     setAmountFocused(false);
     setError(null);
     setWalletSheetOpen(false);
+    setToWalletSheetOpen(false);
     setCategorySheetOpen(false);
+    setAssetSheetOpen(false);
     setRawOpen(false);
     setAssignPrompt(null);
 
@@ -203,6 +280,15 @@ export function InboxItemPanel({
     }
   }, [item.id, walletsQuery.isPending]);
 
+  // Populate formatted quantity once assets load for an existing trade draft.
+  useEffect(() => {
+    if (quantityTouched || quantityText !== '' || !isTrade || !selectedAsset) return;
+    const rawQty = capture?.draft.quantity ?? null;
+    if (rawQty !== null && rawQty > 0) {
+      setQuantityText(formatQuantity(rawQty, quantityInputDecimals(selectedAsset)));
+    }
+  }, [quantityTouched, quantityText, isTrade, selectedAsset, capture?.draft.quantity]);
+
   // Apply estimated VND amount once recent history loads for a foreign-currency item.
   useEffect(() => {
     if (!isForeignToWallet || amountTouched || !fxEstimate) return;
@@ -211,13 +297,31 @@ export function InboxItemPanel({
   }, [isForeignToWallet, amountTouched, fxEstimate, amountExpr, walletCurrency]);
 
   const evaluatedAmount = evaluateAmountExpression(amountExpr, walletCurrency);
+  const parsedQuantity = useMemo(
+    () =>
+      isTrade && selectedAsset
+        ? parseQuantity(quantityText, quantityInputDecimals(selectedAsset))
+        : null,
+    [isTrade, selectedAsset, quantityText],
+  );
   const selectedCategory = useMemo(
     () => (categoryId ? categories.find((c) => c.id === categoryId) : undefined),
     [categories, categoryId],
   );
 
   const title = capture
-    ? capture.draft.merchant?.trim() || selectedCategory?.name || t('inbox.unknownMerchant')
+    ? capture.draft.merchant?.trim() ||
+      (isTransfer
+        ? selectedWallet && selectedToWallet
+          ? `${selectedWallet.name} → ${selectedToWallet.name}`
+          : selectedWallet?.name || t('import.transferLabel')
+        : isTrade
+          ? selectedAsset
+            ? `${draftType === 'buy' ? t('import.buyLabel') : t('import.sellLabel')} ${selectedAsset.name}`
+            : draftType === 'buy'
+              ? t('import.buyLabel')
+              : t('import.sellLabel')
+          : selectedCategory?.name || t('inbox.unknownMerchant'))
     : item.draft?.note?.trim() || t('inbox.sourceRecurring');
   const time = capture ? formatInboxVnTime(capture.draft.occurredAt) : null;
   const src = capture
@@ -254,11 +358,27 @@ export function InboxItemPanel({
   }, [categories, recentIds, entryType]);
 
   const effectiveWalletId = selectedWallet?.id ?? '';
+  const isSameWalletTransfer =
+    isTransfer && Boolean(effectiveWalletId && toWalletId && effectiveWalletId === toWalletId);
+  const isCrossCurrencyTransfer =
+    isTransfer &&
+    Boolean(
+      selectedWallet &&
+        selectedToWallet &&
+        selectedWallet.currency !== selectedToWallet.currency,
+    );
   const canConfirm = capture
     ? evaluatedAmount !== null &&
       evaluatedAmount > 0 &&
       Boolean(effectiveWalletId) &&
-      Boolean(categoryId)
+      (isTransfer
+        ? Boolean(toWalletId) && !isSameWalletTransfer && !isCrossCurrencyTransfer
+        : isTrade
+          ? isInvestmentWallet &&
+            Boolean(assetId) &&
+            parsedQuantity !== null &&
+            parsedQuantity > 0
+          : Boolean(categoryId))
     : evaluatedAmount !== null && evaluatedAmount > 0;
 
   let confirmBlockReason: string | null = null;
@@ -267,11 +387,23 @@ export function InboxItemPanel({
   } else if (!canConfirm) {
     if (capture && !effectiveWalletId) {
       confirmBlockReason = t('inbox.reasonNeedWallet');
+    } else if (capture && isTrade && !isInvestmentWallet) {
+      confirmBlockReason = t('inbox.reasonNeedInvestmentWallet');
+    } else if (capture && isTransfer && !toWalletId) {
+      confirmBlockReason = t('inbox.reasonNeedToWallet');
+    } else if (capture && isSameWalletTransfer) {
+      confirmBlockReason = t('inbox.reasonSameWallet');
+    } else if (capture && isCrossCurrencyTransfer) {
+      confirmBlockReason = t('inbox.reasonCrossCurrencyTransfer');
     } else if (evaluatedAmount === null || evaluatedAmount <= 0) {
       confirmBlockReason = isForeignToWallet
         ? t('inbox.reasonNeedForeignAmount', { currency: walletCurrency })
         : t('inbox.reasonNeedAmount');
-    } else if (capture && !categoryId) {
+    } else if (capture && isTrade && !assetId) {
+      confirmBlockReason = t('inbox.reasonNeedAsset');
+    } else if (capture && isTrade && (parsedQuantity === null || parsedQuantity <= 0)) {
+      confirmBlockReason = t('inbox.reasonNeedQuantity');
+    } else if (capture && !isTransfer && !isTrade && !categoryId) {
       confirmBlockReason = t('inbox.reasonNeedCategory');
     }
   }
@@ -286,16 +418,42 @@ export function InboxItemPanel({
         const finalNote = foreignOriginal
           ? appendForeignNote(baseNote, foreignOriginal)
           : baseNote.trim();
-        const entry: EntryInput = {
-          type: entryType,
-          walletId: effectiveWalletId,
-          categoryId: categoryId!,
-          amount: evaluatedAmount,
-          date,
-          time: vnTime,
-          note: finalNote || null,
-          tags: capture.draft.tags ?? [],
-        };
+        let entry: EntryInput;
+        if (draftType === 'transfer') {
+          entry = {
+            type: 'transfer',
+            fromWalletId: effectiveWalletId,
+            toWalletId,
+            amountSent: evaluatedAmount,
+            date,
+            time: vnTime,
+            note: finalNote || null,
+            tags: capture.draft.tags ?? [],
+          };
+        } else if (draftType === 'buy' || draftType === 'sell') {
+          entry = {
+            type: draftType,
+            walletId: effectiveWalletId,
+            assetId: assetId!,
+            quantity: parsedQuantity!,
+            amount: evaluatedAmount,
+            date,
+            time: vnTime,
+            note: finalNote || null,
+            tags: capture.draft.tags ?? [],
+          };
+        } else {
+          entry = {
+            type: draftType,
+            walletId: effectiveWalletId,
+            categoryId: categoryId!,
+            amount: evaluatedAmount,
+            date,
+            time: vnTime,
+            note: finalNote || null,
+            tags: capture.draft.tags ?? [],
+          };
+        }
         await confirmPlanned.mutateAsync({ id: item.id, input: { entry } });
       } else {
         await confirmPlanned.mutateAsync({ id: item.id });
@@ -393,6 +551,85 @@ export function InboxItemPanel({
     }
   };
 
+  const maybePromptToWalletAssign = (pickedWalletId: string) => {
+    const importId = capture?.meta.importId;
+    const sheetToWallet = capture?.meta.sheet?.toWallet?.trim();
+    if (!importId || !sheetToWallet) {
+      setAssignPrompt(null);
+      return;
+    }
+    const targetWallet = allWallets.find((w) => w.id === pickedWalletId);
+    if (!targetWallet) {
+      setAssignPrompt(null);
+      return;
+    }
+    const key = nameKey(sheetToWallet);
+    if (!key) {
+      setAssignPrompt(null);
+      return;
+    }
+    let count = 0;
+    for (const it of waitingPool) {
+      if (it.id === item.id) continue;
+      if (it.capture?.meta.importId !== importId) continue;
+      if (it.capture.draft.type !== 'transfer') continue;
+      const otherSheetTo = it.capture.meta.sheet?.toWallet?.trim();
+      if (!otherSheetTo || nameKey(otherSheetTo) !== key) continue;
+      if (it.capture.draft.toWalletId === pickedWalletId) continue;
+      count++;
+    }
+    if (count > 0) {
+      setAssignPrompt({
+        importId,
+        kind: 'to_wallet',
+        sheetName: sheetToWallet,
+        nameKey: key,
+        targetId: pickedWalletId,
+        targetLabel: targetWallet.name,
+        count,
+      });
+    } else {
+      setAssignPrompt(null);
+    }
+  };
+
+  const maybePromptAssetAssign = (picked: AssetView) => {
+    const importId = capture?.meta.importId;
+    const sheetAsset = capture?.meta.sheet?.asset?.trim();
+    if (!importId || !sheetAsset) {
+      setAssignPrompt(null);
+      return;
+    }
+    const key = nameKey(sheetAsset);
+    if (!key) {
+      setAssignPrompt(null);
+      return;
+    }
+    let count = 0;
+    for (const it of waitingPool) {
+      if (it.id === item.id) continue;
+      if (it.capture?.meta.importId !== importId) continue;
+      if (it.capture.draft.type !== 'buy' && it.capture.draft.type !== 'sell') continue;
+      const otherSheetAsset = it.capture.meta.sheet?.asset?.trim();
+      if (!otherSheetAsset || nameKey(otherSheetAsset) !== key) continue;
+      if (it.capture.draft.assetId === picked.id) continue;
+      count++;
+    }
+    if (count > 0) {
+      setAssignPrompt({
+        importId,
+        kind: 'asset',
+        sheetName: sheetAsset,
+        nameKey: key,
+        targetId: picked.id,
+        targetLabel: picked.name,
+        count,
+      });
+    } else {
+      setAssignPrompt(null);
+    }
+  };
+
   const maybePromptCategoryAssign = (pickedCategoryId: string) => {
     const importId = capture?.meta.importId;
     const sheetCategory = capture?.meta.sheet?.category?.trim();
@@ -463,7 +700,13 @@ export function InboxItemPanel({
 
   const isCard = variant === 'card';
   const amountInvalid = amountExpr.length > 0 && evaluatedAmount === null;
-  const amountToneClass = isIncome ? 'text-success' : 'text-danger';
+  const quantityInvalid =
+    isTrade && Boolean(selectedAsset) && quantityText.trim().length > 0 && parsedQuantity === null;
+  const amountToneClass = isTransfer
+    ? 'text-foreground'
+    : isIncome
+      ? 'text-success'
+      : 'text-danger';
   const isForeignEmptyVnd =
     isForeignToWallet && walletCurrency === 'VND' && amountExpr === '';
   const showGroupedOverlay = !amountFocused && evaluatedAmount !== null;
@@ -751,30 +994,163 @@ export function InboxItemPanel({
               />
             </button>
 
-            <button
-              type="button"
-              data-testid="inbox-panel-category-chip"
-              onClick={() => setCategorySheetOpen(true)}
+            {isTransfer ? (
+              <>
+                <Icon
+                  name="chevronRight"
+                  size={16}
+                  aria-hidden="true"
+                  className="text-muted-foreground shrink-0"
+                />
+                <button
+                  type="button"
+                  data-testid="inbox-panel-to-wallet-chip"
+                  onClick={() => setToWalletSheetOpen(true)}
+                  className={cn(
+                    'min-h-11 px-3.5 rounded-full text-sm inline-flex items-center gap-2 border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selectedToWallet
+                      ? 'bg-muted text-foreground font-medium hover:bg-accent'
+                      : 'bg-warning-soft text-warning-foreground font-semibold hover:bg-warning-soft/80',
+                  )}
+                >
+                  {selectedToWallet ? (
+                    <WalletIcon icon={selectedToWallet.icon} size="xs" />
+                  ) : (
+                    <Icon name="wallet" size={16} className="text-warning-foreground shrink-0" />
+                  )}
+                  <span className="truncate max-w-[160px]">
+                    {selectedToWallet ? selectedToWallet.name : t('personalEntry.toWallet')}
+                  </span>
+                  <Icon
+                    name="chevronDown"
+                    size={16}
+                    className={cn(
+                      'shrink-0',
+                      selectedToWallet ? 'text-muted-foreground' : 'text-warning-foreground',
+                    )}
+                  />
+                </button>
+              </>
+            ) : isTrade ? (
+              <button
+                type="button"
+                data-testid="inbox-panel-asset-chip"
+                onClick={() => setAssetSheetOpen(true)}
+                className={cn(
+                  'min-h-11 px-3.5 rounded-full text-sm inline-flex items-center gap-2 border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selectedAsset
+                    ? 'bg-muted text-foreground font-medium hover:bg-accent'
+                    : 'bg-warning-soft text-warning-foreground font-semibold hover:bg-warning-soft/80',
+                )}
+              >
+                {selectedAsset ? (
+                  <AssetIcon asset={selectedAsset} size="xs" />
+                ) : (
+                  <Icon name="coins" size={16} className="text-warning-foreground shrink-0" />
+                )}
+                <span className="truncate max-w-[160px]">
+                  {selectedAsset ? selectedAsset.name : t('personalEntry.pickAsset')}
+                </span>
+                <Icon
+                  name="chevronDown"
+                  size={16}
+                  className={cn(
+                    'shrink-0',
+                    selectedAsset ? 'text-muted-foreground' : 'text-warning-foreground',
+                  )}
+                />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-testid="inbox-panel-category-chip"
+                  onClick={() => setCategorySheetOpen(true)}
+                  className={cn(
+                    'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    !selectedCategory && 'text-muted-foreground',
+                  )}
+                >
+                  <Icon
+                    name={
+                      selectedCategory
+                        ? categoryIconName(selectedCategory.icon, entryType)
+                        : 'tag'
+                    }
+                    size={16}
+                    className="text-muted-foreground shrink-0"
+                  />
+                  <span className="truncate max-w-[160px]">
+                    {selectedCategory ? selectedCategory.name : t('inbox.pickCategory')}
+                  </span>
+                  <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
+                </button>
+
+                {isInvestmentWallet && (
+                  <button
+                    type="button"
+                    data-testid="inbox-panel-asset-chip"
+                    onClick={() => setAssetSheetOpen(true)}
+                    className="min-h-11 px-3.5 rounded-full bg-muted text-muted-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon name="coins" size={16} className="text-muted-foreground shrink-0" />
+                    <span className="truncate max-w-[160px]">
+                      {t('personalEntry.pickAsset')}
+                    </span>
+                    <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {isTrade && (
+            <div
+              data-testid="inbox-panel-quantity"
               className={cn(
-                'min-h-11 px-3.5 rounded-full bg-muted text-foreground text-sm font-medium inline-flex items-center gap-2 border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                !selectedCategory && 'text-muted-foreground',
+                'w-full rounded-xl bg-muted/60 border border-transparent px-3.5 py-2 flex items-center justify-between gap-3 min-h-12 transition-colors',
+                'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+                quantityInvalid &&
+                  'border-destructive ring-[3px] ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20',
               )}
             >
-              <Icon
-                name={
-                  selectedCategory
-                    ? categoryIconName(selectedCategory.icon, entryType)
-                    : 'tag'
-                }
-                size={16}
-                className="text-muted-foreground shrink-0"
-              />
-              <span className="truncate max-w-[160px]">
-                {selectedCategory ? selectedCategory.name : t('inbox.pickCategory')}
-              </span>
-              <Icon name="chevronDown" size={16} className="text-muted-foreground shrink-0" />
-            </button>
-          </div>
+              <Label
+                htmlFor={quantityInputId}
+                className="text-sm font-medium text-muted-foreground shrink-0 cursor-pointer"
+              >
+                {t('personalEntry.quantity')}
+              </Label>
+              <div className="flex items-baseline justify-end gap-1.5 flex-1 min-w-0">
+                <Input
+                  id={quantityInputId}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label={t('personalEntry.quantity')}
+                  aria-invalid={quantityInvalid || undefined}
+                  data-testid="inbox-panel-quantity-input"
+                  value={quantityText}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const next =
+                      selectedAsset && quantityInputDecimals(selectedAsset) > 0
+                        ? raw.replace(/\./g, ',')
+                        : raw;
+                    setQuantityText(next);
+                    setQuantityTouched(true);
+                    setError(null);
+                  }}
+                  className="h-11 min-h-11 border-0 shadow-none bg-transparent px-0 py-0 text-right text-base font-semibold tabular-nums text-foreground focus-visible:ring-0 focus-visible:border-transparent aria-invalid:ring-0 aria-invalid:border-transparent placeholder:text-muted-foreground"
+                />
+                {selectedAsset && assetUnitText(selectedAsset) && (
+                  <span className="text-sm font-medium text-muted-foreground shrink-0 select-none">
+                    {assetUnitText(selectedAsset)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {capture?.meta.sheet?.wallet && (
             <p
@@ -782,6 +1158,22 @@ export function InboxItemPanel({
               className="m-0 px-1 text-xs text-muted-foreground"
             >
               {t('import.inSheetHint', { name: capture.meta.sheet.wallet })}
+            </p>
+          )}
+          {isTransfer && capture?.meta.sheet?.toWallet && (
+            <p
+              data-testid="inbox-sheet-to-wallet-hint"
+              className="m-0 px-1 text-xs text-muted-foreground"
+            >
+              {t('import.inSheetHint', { name: capture.meta.sheet.toWallet })}
+            </p>
+          )}
+          {(isTrade || isInvestmentWallet) && capture?.meta.sheet?.asset && (
+            <p
+              data-testid="inbox-sheet-asset-hint"
+              className="m-0 px-1 text-xs text-muted-foreground"
+            >
+              {t('import.inSheetHint', { name: capture.meta.sheet.asset })}
             </p>
           )}
 
@@ -812,7 +1204,7 @@ export function InboxItemPanel({
         </div>
         )}
 
-        {!isTestItem && recentChipsRow}
+        {!isTestItem && !isTransfer && !isTrade && recentChipsRow}
 
         {error !== null && <InlineError error={error} />}
       </>
@@ -953,7 +1345,33 @@ export function InboxItemPanel({
         onPick={(id) => {
           setWalletId(id);
           setWalletSheetOpen(false);
+          const picked = activeWallets.find((w) => w.id === id);
+          if (
+            picked &&
+            picked.kind !== 'investment' &&
+            isTrade &&
+            initialDraftType !== 'buy' &&
+            initialDraftType !== 'sell'
+          ) {
+            setDraftType(draftType === 'sell' ? 'income' : 'expense');
+            setAssetId(null);
+            setPickedAsset(null);
+            setQuantityText('');
+          }
           maybePromptWalletAssign(id);
+        }}
+      />
+
+      {/* Destination wallet picker Sheet for transfers */}
+      <WalletPickerSheet
+        open={toWalletSheetOpen}
+        onClose={() => setToWalletSheetOpen(false)}
+        wallets={activeWallets}
+        selectedId={selectedToWallet?.id ?? null}
+        onPick={(id) => {
+          setToWalletId(id);
+          setToWalletSheetOpen(false);
+          maybePromptToWalletAssign(id);
         }}
       />
 
@@ -972,6 +1390,18 @@ export function InboxItemPanel({
               ? { id: selectedWallet.id, kind: selectedWallet.kind }
               : undefined
           }
+          showTrade={isInvestmentWallet}
+          tradeSelected={isTrade}
+          onTradeSelect={
+            isInvestmentWallet
+              ? () => {
+                  setDraftType(entryType === 'income' ? 'sell' : 'buy');
+                  setCategoryId(null);
+                  setCategorySheetOpen(false);
+                  setAssetSheetOpen(true);
+                }
+              : undefined
+          }
           value={categoryId}
           onChange={(cid) => {
             setCategoryId(cid);
@@ -980,6 +1410,25 @@ export function InboxItemPanel({
           }}
         />
       </Sheet>
+
+      {/* Asset picker Sheet for buy/sell on investment wallets */}
+      <AssetPicker
+        open={assetSheetOpen}
+        onClose={() => setAssetSheetOpen(false)}
+        assets={assets}
+        value={assetId}
+        walletId={selectedWallet?.id}
+        onSelect={(asset) => {
+          if (!isTrade) {
+            setDraftType(entryType === 'income' ? 'sell' : 'buy');
+            setCategoryId(null);
+          }
+          setAssetId(asset.id);
+          setPickedAsset(asset);
+          setError(null);
+          maybePromptAssetAssign(asset);
+        }}
+      />
 
       <CaptureRawSheet
         itemId={item.id}

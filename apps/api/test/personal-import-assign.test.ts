@@ -46,6 +46,8 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_capture_counters').run();
   await env.DB.prepare('DELETE FROM personal_planned_items').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
+  await env.DB.prepare('DELETE FROM personal_asset_counts').run();
+  await env.DB.prepare('DELETE FROM personal_assets').run();
   await env.DB.prepare('DELETE FROM personal_categories').run();
   await env.DB.prepare('DELETE FROM personal_wallet_balances').run();
   await env.DB.prepare('DELETE FROM personal_wallet_options').run();
@@ -232,6 +234,94 @@ describe('POST /api/me/personal/imports/:id/assign', () => {
         (n) => n.kind === 'category' && n.name_key === 'expense:AN UONG' && n.target_id === foodCat.id,
       ),
     ).toBe(true);
+  });
+
+  it('assigns asset (and parses sheet quantity) on matching waiting buy/sell items', async () => {
+    const ownerId = 'u-imp-assign-asset';
+    const { sid } = await setupUser(ownerId, 'AssetOwner');
+
+    const assetRes = await postJson('/api/me/personal/assets', sid, {
+      name: 'E1VFVN30',
+      unit: 'CCQ',
+      groupName: 'Quỹ',
+      decimals: 2,
+    });
+    expect(assetRes.status).toBe(201);
+    const { asset } = await json<{ asset: { id: string } }>(assetRes);
+
+    const imp = await json<ImportView>(
+      await postJson('/api/me/personal/imports', sid, {
+        provider: 'sheet',
+        headerFingerprint: 'date|amount|asset',
+        rowsHash: 'hash-assign-asset-1',
+        rowCount: 2,
+        unreadableCount: 0,
+        firstDate: '2026-11-20',
+        lastDate: '2026-11-21',
+        mapping: null,
+      }),
+    );
+
+    const rows: ImportRow[] = [
+      {
+        line: 2,
+        date: '2026-11-20',
+        time: '09:30',
+        type: 'buy',
+        amount: 5_000_000,
+        currency: 'VND',
+        wallet: 'SSI',
+        toWallet: null,
+        category: null,
+        description: 'Mua quỹ',
+        asset: 'VN30 ETF',
+        quantity: '25.5',
+        reference: 'TR-1',
+        warnings: [],
+      },
+      {
+        line: 3,
+        date: '2026-11-21',
+        time: '10:00',
+        type: 'sell',
+        amount: 2_000_000,
+        currency: 'VND',
+        wallet: 'SSI',
+        toWallet: null,
+        category: null,
+        description: 'Bán quỹ',
+        asset: 'vn30 etf',
+        quantity: null,
+        reference: 'TR-2',
+        warnings: [],
+      },
+    ];
+
+    const sendRes = await postJson(`/api/me/personal/imports/${imp.id}/rows`, sid, {
+      rows,
+      last: true,
+    });
+    expect(sendRes.status).toBe(200);
+
+    const assignRes = await postJson(`/api/me/personal/imports/${imp.id}/assign`, sid, {
+      kind: 'asset',
+      nameKey: 'VN30 ETF',
+      targetId: asset.id,
+    });
+    expect(assignRes.status).toBe(200);
+    expect(await json<ImportAssignResult>(assignRes)).toEqual({ updated: 2 });
+
+    const items = await env.DB.prepare(
+      `SELECT draft FROM personal_planned_items WHERE user_id = ? AND kind = 'capture' ORDER BY due_on ASC`,
+    )
+      .bind(ownerId)
+      .all<{ draft: string }>();
+    const drafts = items.results.map((r) => JSON.parse(r.draft) as CaptureDraft);
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0]!.assetId).toBe(asset.id);
+    expect(drafts[0]!.quantity).toBe(2550);
+    expect(drafts[1]!.assetId).toBe(asset.id);
+    expect(drafts[1]!.quantity).toBeNull();
   });
 
   it('rejects requests when personal mode is off', async () => {

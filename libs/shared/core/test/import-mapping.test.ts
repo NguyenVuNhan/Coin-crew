@@ -136,4 +136,34 @@ describe('mapping and readRows', () => {
       'ngay giao dich|so tien|ghi chu',
     );
   });
+
+  it('allows buy/sell rows with empty asset or quantity so they can be filled in Inbox, while rejecting invalid quantity', () => {
+    const grid: (string | number)[][] = [
+      [
+        'date',
+        'time',
+        'type',
+        'amount',
+        'currency',
+        'wallet',
+        'to_wallet',
+        'category',
+        'description',
+        'asset',
+        'quantity',
+        'reference',
+      ],
+      ['2026-11-20', '09:30', 'buy', 10_000_000, 'VND', 'SSI', '', '', 'Mua cổ phiếu', '', '', 'REF-1'],
+      ['2026-11-21', '10:00', 'sell', 5_000_000, 'VND', 'SSI', '', '', 'Bán VCB', 'VCB', '', 'REF-2'],
+      ['2026-11-22', '11:00', 'buy', 2_000_000, 'VND', 'SSI', '', '', 'Lỗi SL', 'VCB', 'abc', 'REF-3'],
+    ];
+
+    const { rows, unreadable } = readRows(grid, templateMapping(), { headerRow: 0 });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ type: 'buy', asset: null, quantity: null });
+    expect(rows[1]).toMatchObject({ type: 'sell', asset: 'VCB', quantity: null });
+    expect(unreadable).toEqual([
+      expect.objectContaining({ line: 4, reason: 'no_quantity', value: 'abc' }),
+    ]);
+  });
 });

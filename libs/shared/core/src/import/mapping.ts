@@ -370,18 +370,10 @@ export function readRows(
       }
     }
 
-    // 5. Asset & quantity for buy/sell
+    // 5. Asset & quantity for buy/sell (empty asset/quantity allowed; filled in Inbox)
     const asset = cellToString(getCell(row, mapping.columns.asset)) || null;
     const quantity = cellToString(getCell(row, mapping.columns.quantity)) || null;
-    if (type === 'buy' || type === 'sell') {
-      if (!asset) {
-        fail('no_asset', null);
-        continue;
-      }
-      if (!quantity) {
-        fail('no_quantity', null);
-        continue;
-      }
+    if ((type === 'buy' || type === 'sell') && quantity !== null) {
       const qNum = Number(quantity.replace(',', '.'));
       if (!Number.isFinite(qNum) || qNum <= 0) {
         fail('no_quantity', quantity);

@@ -853,8 +853,9 @@ export function InboxScreen(): JSX.Element {
                 const capture = item.capture;
                 const amount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
                 const currency = (capture?.draft.currency ?? 'VND') as CurrencyCode;
+                const isTransfer = capture?.draft.type === 'transfer';
                 const isIncome = capture
-                  ? capture.draft.type === 'income'
+                  ? capture.draft.type === 'income' || capture.draft.type === 'sell'
                   : item.draft?.type === 'income';
                 const title = capture
                   ? capture.draft.merchant?.trim() || t('inbox.unknownMerchant')
@@ -890,7 +891,7 @@ export function InboxScreen(): JSX.Element {
                       <div className="text-xs text-muted-foreground truncate tabular-nums">
                         {meta}
                         {amount !== null
-                          ? ` · ${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
+                          ? ` · ${isTransfer ? '' : isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
                           : ''}
                       </div>
                     </button>
@@ -945,8 +946,9 @@ export function InboxScreen(): JSX.Element {
                 const capture = item.capture;
                 const amount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
                 const currency = (capture?.draft.currency ?? 'VND') as CurrencyCode;
+                const isTransfer = capture?.draft.type === 'transfer';
                 const isIncome = capture
-                  ? capture.draft.type === 'income'
+                  ? capture.draft.type === 'income' || capture.draft.type === 'sell'
                   : item.draft?.type === 'income';
                 const title = capture
                   ? capture.draft.merchant?.trim() || t('inbox.unknownMerchant')
@@ -972,7 +974,7 @@ export function InboxScreen(): JSX.Element {
                       <div className="text-xs text-muted-foreground truncate tabular-nums">
                         {meta}
                         {amount !== null
-                          ? ` · ${isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
+                          ? ` · ${isTransfer ? '' : isIncome ? '+' : '\u2212'}${formatMoney(amount, currency)}`
                           : ''}
                       </div>
                     </div>

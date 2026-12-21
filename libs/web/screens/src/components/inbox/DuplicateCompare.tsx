@@ -67,7 +67,9 @@ export function DuplicateCompare({
 }: DuplicateCompareProps): JSX.Element {
   const t = useT();
   const capture = item.capture;
-  const isIncome = capture ? capture.draft.type === 'income' : item.draft?.type === 'income';
+  const isIncome = capture
+    ? capture.draft.type === 'income' || capture.draft.type === 'sell'
+    : item.draft?.type === 'income';
 
   const newAmount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
   const newWallet = capture?.draft.walletId

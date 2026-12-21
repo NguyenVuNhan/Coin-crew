@@ -296,8 +296,13 @@ function validateAssignInput(raw: unknown): ImportAssignInput {
     throw new ApiError('VALIDATION', 422, 'Invalid request body');
   }
   const obj = raw as Record<string, unknown>;
-  if (obj.kind !== 'wallet' && obj.kind !== 'to_wallet' && obj.kind !== 'category') {
-    throw new ApiError('VALIDATION', 422, 'kind must be wallet, to_wallet, or category');
+  if (
+    obj.kind !== 'wallet' &&
+    obj.kind !== 'to_wallet' &&
+    obj.kind !== 'category' &&
+    obj.kind !== 'asset'
+  ) {
+    throw new ApiError('VALIDATION', 422, 'kind must be wallet, to_wallet, category, or asset');
   }
   if (typeof obj.nameKey !== 'string' || obj.nameKey.trim().length === 0) {
     throw new ApiError('VALIDATION', 422, 'nameKey must be a non-empty string');
@@ -1775,6 +1780,7 @@ export function importRoutes(): Hono<AppBindings> {
           toWallet: row.toWallet?.trim() || null,
           category: row.category?.trim() || null,
           asset: row.asset?.trim() || null,
+          ...(row.quantity?.trim() ? { quantity: row.quantity.trim() } : {}),
         },
         ...(row.warnings.length > 0 ? { warnings: row.warnings } : {}),
       };
@@ -1872,7 +1878,7 @@ export function importRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid nameKey');
     }
 
-    const [importRow, walletTarget, categoryTarget, waitingRows] = await Promise.all([
+    const [importRow, walletTarget, categoryTarget, assetTarget, waitingRows] = await Promise.all([
       db
         .select({ id: personalImports.id })
         .from(personalImports)
@@ -1908,6 +1914,19 @@ export function importRoutes(): Hono<AppBindings> {
             )
             .get()
         : Promise.resolve(undefined),
+      input.kind === 'asset'
+        ? db
+            .select({ id: personalAssets.id, decimals: personalAssets.decimals })
+            .from(personalAssets)
+            .where(
+              and(
+                eq(personalAssets.id, input.targetId),
+                eq(personalAssets.userId, user.id),
+                eq(personalAssets.hidden, 0),
+              ),
+            )
+            .get()
+        : Promise.resolve(undefined),
       db
         .select({
           id: personalPlannedItems.id,
@@ -1935,8 +1954,12 @@ export function importRoutes(): Hono<AppBindings> {
     if (input.kind === 'category' && !categoryTarget) {
       throw new ApiError('VALIDATION', 422, 'Unknown category targetId');
     }
+    if (input.kind === 'asset' && !assetTarget) {
+      throw new ApiError('VALIDATION', 422, 'Unknown asset targetId');
+    }
 
     const matchingIds: string[] = [];
+    const assetQtyUpdates: { id: string; quantity: number }[] = [];
     for (const row of waitingRows) {
       if (!row.draft || !row.meta) continue;
       let draft: CaptureDraft;
@@ -1972,6 +1995,23 @@ export function importRoutes(): Hono<AppBindings> {
         ) {
           matchingIds.push(row.id);
         }
+      } else if (input.kind === 'asset') {
+        if (
+          (draft.type === 'buy' || draft.type === 'sell') &&
+          !draft.assetId &&
+          sheet.asset &&
+          nameKey(sheet.asset) === targetNameKey
+        ) {
+          const parsedQty =
+            draft.quantity == null && sheet.quantity
+              ? parseImportQuantity(sheet.quantity, assetTarget!.decimals)
+              : null;
+          if (parsedQty !== null) {
+            assetQtyUpdates.push({ id: row.id, quantity: parsedQty });
+          } else {
+            matchingIds.push(row.id);
+          }
+        }
       }
     }
 
@@ -1980,20 +2020,28 @@ export function importRoutes(): Hono<AppBindings> {
         ? '$.walletId'
         : input.kind === 'to_wallet'
           ? '$.toWalletId'
-          : '$.categoryId';
+          : input.kind === 'asset'
+            ? '$.assetId'
+            : '$.categoryId';
 
-    const nameUpsert: ImportNameUpsert =
-      input.kind === 'category'
-        ? {
-            kind: 'category',
-            nameKey: `${categoryTarget!.type}:${targetNameKey}`,
-            targetId: input.targetId,
-          }
-        : {
-            kind: 'wallet',
-            nameKey: targetNameKey,
-            targetId: input.targetId,
-          };
+    const nameUpserts: ImportNameUpsert[] =
+      input.kind === 'asset'
+        ? []
+        : input.kind === 'category'
+          ? [
+              {
+                kind: 'category',
+                nameKey: `${categoryTarget!.type}:${targetNameKey}`,
+                targetId: input.targetId,
+              },
+            ]
+          : [
+              {
+                kind: 'wallet',
+                nameKey: targetNameKey,
+                targetId: input.targetId,
+              },
+            ];
 
     const stmts: BatchItem<'sqlite'>[] = [
       ...chunk(matchingIds, IN_CHUNK_SIZE).map(
@@ -2011,14 +2059,31 @@ export function importRoutes(): Hono<AppBindings> {
               ),
             ) as unknown as BatchItem<'sqlite'>,
       ),
-      ...upsertImportNamesStmts(db, user.id, [nameUpsert], nowIsoStr),
+      ...assetQtyUpdates.map(
+        (u) =>
+          db
+            .update(personalPlannedItems)
+            .set({
+              draft: sql`json_set(${personalPlannedItems.draft}, '$.assetId', ${input.targetId}, '$.quantity', ${u.quantity})`,
+            })
+            .where(
+              and(
+                eq(personalPlannedItems.userId, user.id),
+                eq(personalPlannedItems.status, 'waiting'),
+                eq(personalPlannedItems.id, u.id),
+              ),
+            ) as unknown as BatchItem<'sqlite'>,
+      ),
+      ...upsertImportNamesStmts(db, user.id, nameUpserts, nowIsoStr),
     ];
 
     if (stmts.length > 0) {
       await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
     }
 
-    const result: ImportAssignResult = { updated: matchingIds.length };
+    const result: ImportAssignResult = {
+      updated: matchingIds.length + assetQtyUpdates.length,
+    };
     return c.json(result, 200);
   });
 

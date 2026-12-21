@@ -44,14 +44,16 @@ export function InboxItemSheet({
   const itemTitle = useMemo(() => {
     if (!item) return t('inbox.sheetTitle');
     if (item.capture) {
-      const cat = item.capture.draft.categoryId
-        ? categoriesById.get(item.capture.draft.categoryId)
-        : undefined;
-      return (
-        item.capture.draft.merchant?.trim() ||
-        cat?.name ||
-        t('inbox.unknownMerchant')
-      );
+      const d = item.capture.draft;
+      if (d.merchant?.trim()) return d.merchant.trim();
+      if (d.type === 'transfer') return t('import.transferLabel');
+      if (d.type === 'buy' || d.type === 'sell') {
+        const asset = d.assetId ? assetsById.get(d.assetId) : undefined;
+        const tradeLabel = d.type === 'buy' ? t('import.buyLabel') : t('import.sellLabel');
+        return asset ? `${tradeLabel} ${asset.name}` : tradeLabel;
+      }
+      const cat = d.categoryId ? categoriesById.get(d.categoryId) : undefined;
+      return cat?.name || t('inbox.unknownMerchant');
     }
     return draftTitle(item.draft, categoriesById, assetsById, t);
   }, [item, categoriesById, assetsById, t]);

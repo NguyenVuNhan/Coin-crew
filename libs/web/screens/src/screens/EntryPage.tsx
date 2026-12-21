@@ -939,7 +939,6 @@ export function EntryPage(): JSX.Element {
     }
     const d = captureItem.capture.draft;
     const m = captureItem.capture.meta;
-    const nextType: FormEntryType = d.type === 'income' ? 'income' : 'expense';
     const resolvedWalletId =
       d.walletId && allWallets.some((w) => w.id === d.walletId)
         ? d.walletId
@@ -950,13 +949,41 @@ export function EntryPage(): JSX.Element {
       d.currency && resolvedWallet && d.currency !== resolvedWallet.currency,
     );
 
-    setIsTradeMode(false);
-    setIsTransferMode(false);
-    setEntryType(nextType);
-    setActiveTab(nextType);
-    setWalletId(resolvedWalletId);
-    setCategoryId(d.categoryId ?? null);
-    setCategoryPicked(Boolean(d.categoryId));
+    if (d.type === 'transfer') {
+      setIsTransferMode(true);
+      setIsTradeMode(false);
+      setEntryType('expense');
+      setActiveTab('transfer');
+      setWalletId(resolvedWalletId);
+      if (d.toWalletId && allWallets.some((w) => w.id === d.toWalletId)) {
+        setOtherWalletId(d.toWalletId);
+      }
+      setCategoryId(null);
+      setCategoryPicked(false);
+    } else if (d.type === 'buy' || d.type === 'sell') {
+      const tradeEntryType: FormEntryType = d.type === 'sell' ? 'income' : 'expense';
+      setIsTradeMode(true);
+      setIsTransferMode(false);
+      setEntryType(tradeEntryType);
+      setActiveTab(tradeEntryType);
+      setWalletId(resolvedWalletId);
+      setCategoryId(null);
+      setCategoryPicked(false);
+      setAssetId(d.assetId ?? null);
+      setQuantityText(
+        d.quantity == null ? (m.sheet?.quantity?.replace(/\./g, ',') ?? '') : '',
+      );
+      quantityInitializedRef.current = d.quantity == null;
+    } else {
+      const nextType: FormEntryType = d.type === 'income' ? 'income' : 'expense';
+      setIsTradeMode(false);
+      setIsTransferMode(false);
+      setEntryType(nextType);
+      setActiveTab(nextType);
+      setWalletId(resolvedWalletId);
+      setCategoryId(d.categoryId ?? null);
+      setCategoryPicked(Boolean(d.categoryId));
+    }
 
     if (foreignToWallet && d.currency && isCurrencyCode(d.currency)) {
       fx.fromCapture(d, resolvedWallet);
@@ -1071,11 +1098,18 @@ export function EntryPage(): JSX.Element {
   );
 
   useEffect(() => {
-    if (!isEdit || !entry || !isTradeMode || quantityInitializedRef.current) return;
-    if (entry.quantity == null || !selectedAsset) return;
-    setQuantityText(formatQuantity(entry.quantity, quantityInputDecimals(selectedAsset)));
-    quantityInitializedRef.current = true;
-  }, [isEdit, entry, isTradeMode, selectedAsset]);
+    if (!isTradeMode || quantityInitializedRef.current || !selectedAsset) return;
+    if (isEdit && entry && entry.quantity != null) {
+      setQuantityText(formatQuantity(entry.quantity, quantityInputDecimals(selectedAsset)));
+      quantityInitializedRef.current = true;
+      return;
+    }
+    const capQty = captureItem?.capture?.draft.quantity;
+    if (isCaptureConfirm && capQty != null && capQty > 0) {
+      setQuantityText(formatQuantity(capQty, quantityInputDecimals(selectedAsset)));
+      quantityInitializedRef.current = true;
+    }
+  }, [isEdit, entry, isCaptureConfirm, captureItem, isTradeMode, selectedAsset]);
 
   const parsedQuantity = useMemo(
     () =>
