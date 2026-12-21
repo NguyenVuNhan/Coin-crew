@@ -24,7 +24,9 @@ export function BackToTop(): JSX.Element {
   };
 
   return (
-    <div className="fsl-tx-top pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+16px)] lg:bottom-6 z-20 mx-auto flex w-full max-w-[480px] justify-end px-4">
+    // Phones: stacked just above the nav bar's "+" (56px, 16px off the bottom) and centred on it, so the two
+    // never overlap and sit under the same thumb. From lg the nav is a side panel, so it drops to the corner.
+    <div className="fsl-tx-top pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] lg:bottom-6 z-20 mx-auto flex w-full max-w-[480px] justify-end pr-[22px] pl-4 lg:px-4">
       <button
         type="button"
         data-testid="tx-back-to-top"

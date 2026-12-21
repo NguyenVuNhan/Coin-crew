@@ -585,15 +585,26 @@ export function EntryPage(): JSX.Element {
   const [primaryExpr, setPrimaryExpr] = useState('');
   const [secondaryExpr, setSecondaryExpr] = useState('');
   const [activeTransferField, setActiveTransferField] = useState<'primary' | 'secondary'>('primary');
+  // ?date=YYYY-MM-DD (from Transactions narrowed to one day): start on that day. It is not held for later entries.
+  const [urlDate] = useState(() => {
+    const raw = isHoldableNewEntry ? searchParams.get('date') : null;
+    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+    // A real calendar day only: 2026-13-45 would roll over into another date.
+    const [y, m, d] = raw.split('-').map(Number) as [number, number, number];
+    const parsed = new Date(y, m - 1, d);
+    return parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d ? raw : null;
+  });
   const [dateTime, setDateTime] = useState(() => {
     const now = nowDatetimeLocal();
+    const timePart = now.split('T')[1] ?? '00:00';
     if (initialCarry?.date && /^\d{4}-\d{2}-\d{2}$/.test(initialCarry.date)) {
-      const timePart = now.split('T')[1] ?? '00:00';
       return `${initialCarry.date}T${timePart}`;
     }
+    if (urlDate) return `${urlDate}T${timePart}`;
     return isHoldableNewEntry ? (getHeldDateTime() ?? now) : now;
   });
-  const dateHeld = isHoldableNewEntry && getHeldDateTime() !== null && !isTodayLocal(dateTime, todayLocal());
+  const dateHeld =
+    isHoldableNewEntry && (getHeldDateTime() !== null || urlDate !== null) && !isTodayLocal(dateTime, todayLocal());
   const [repeatValue, setRepeatValue] = useState<RepeatValue | null>(() => {
     if (!isRepeatPreset) return null;
     const initDate = nowDatetimeLocal().split('T')[0] || todayLocal();
@@ -2593,7 +2604,9 @@ export function EntryPage(): JSX.Element {
       return;
     }
     addAnotherRef.current = false;
-    const next = `/entries/new?type=${entryType}`;
+    // Opened on a chosen day and still on it: the next form starts on that day too.
+    const keepDay = urlDate !== null && dateTime.startsWith(urlDate) ? `&date=${urlDate}` : '';
+    const next = `/entries/new?type=${entryType}${keepDay}`;
     if (navDepth > 0) {
       // Going back is a history pop that lands later; push the fresh form only once it has.
       window.addEventListener('popstate', () => setTimeout(() => navigate(next), 0), { once: true });

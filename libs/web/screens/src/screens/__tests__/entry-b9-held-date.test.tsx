@@ -140,6 +140,39 @@ describe('EntryPage — B9 held date', () => {
     expect(getHeldDateTime()).toBeNull();
   });
 
+  it('?date= opens a new expense on that day, shows the pill, and holds nothing', async () => {
+    setupApi();
+    const day = yesterdayLocal();
+
+    renderEntryPage(`/entries/new?type=expense&date=${day}`);
+    await screen.findByTestId('amount-keypad');
+
+    expect(screen.getByTestId('entry-held-date-pill')).toHaveTextContent(/hôm qua/i);
+    expect(getHeldDateTime()).toBeNull();
+  });
+
+  it('?date= wins over a held date', async () => {
+    setupApi();
+    holdDateTime('2026-01-02T09:00');
+    const day = yesterdayLocal();
+
+    renderEntryPage(`/entries/new?type=expense&date=${day}`);
+    await screen.findByTestId('amount-keypad');
+
+    const pill = screen.getByTestId('entry-held-date-pill');
+    expect(pill).toHaveTextContent(/hôm qua/i);
+    expect(pill).not.toHaveTextContent('02/01');
+  });
+
+  it.each(['not-a-date', '2026-13-45', '2026-02-30'])('ignores a malformed ?date= (%s)', async (bad) => {
+    setupApi();
+
+    renderEntryPage(`/entries/new?type=expense&date=${bad}`);
+    await screen.findByTestId('amount-keypad');
+
+    expect(screen.queryByTestId('entry-held-date-pill')).toBeNull();
+  });
+
   it('ignores the held date in edit mode', async () => {
     setupApi();
     const held = `${yesterdayLocal()}T09:00`;

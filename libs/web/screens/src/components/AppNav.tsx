@@ -34,10 +34,13 @@ export function AppNav({ section, addHref, planHref }: AppNavProps): JSX.Element
   const inGroup = location.pathname.startsWith('/t/') || location.pathname.startsWith('/j/');
   // The entry page has Chi / Thu tabs, so + opens a new expense directly (no menu in between).
   // With the Book off on Home, + opens /add to jump to the last place used (or pick one).
+  // A screen may hand its own entry-form address (Transactions fills in the day being looked at).
   const resolvedAddHref =
     !planHref && !inGroup
       ? personalArea
-        ? '/entries/new?type=expense'
+        ? addHref.startsWith('/entries/new')
+          ? addHref
+          : '/entries/new?type=expense'
         : section === 'home'
           ? '/add'
           : addHref
