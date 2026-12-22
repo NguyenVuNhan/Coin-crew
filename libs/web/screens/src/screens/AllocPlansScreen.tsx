@@ -776,7 +776,7 @@ export function AllocPlansScreen(): JSX.Element {
     : undefined;
   const newFixedWallet = newFixedWalletId ? walletById.get(newFixedWalletId) : undefined;
 
-  const handleSave = () => {
+  const handleSave = (opts?: { clearLoanReview?: boolean }) => {
     if (!canSave || savePlan.isPending) return;
     const input: AllocPlanInput = {
       name: name.trim(),
@@ -812,6 +812,7 @@ export function AllocPlansScreen(): JSX.Element {
           },
         ];
       }),
+      ...(opts?.clearLoanReview ? { clearLoanReview: true } : {}),
     };
 
     savePlan.mutate(
@@ -1000,7 +1001,7 @@ export function AllocPlansScreen(): JSX.Element {
             data-testid="alloc-plan-save"
             loading={savePlan.isPending}
             disabled={!canSave || savePlan.isPending}
-            onClick={handleSave}
+            onClick={() => handleSave()}
           >
             {t('alloc.savePlan')}
           </Button>
@@ -1073,7 +1074,13 @@ export function AllocPlansScreen(): JSX.Element {
           </div>
         </div>
 
-        <AllocPlanLoanReview plan={activePlan} variant="plan" />
+        <AllocPlanLoanReview
+          plan={activePlan}
+          variant="plan"
+          confirming={savePlan.isPending}
+          disabled={!canSave}
+          onConfirmReview={() => handleSave({ clearLoanReview: true })}
+        />
 
         {/* Target fixed amounts section (renders above percentages when there is any fixed line) */}
         {hasAnyFixed && (
@@ -1366,7 +1373,7 @@ export function AllocPlansScreen(): JSX.Element {
             <TabsList
               data-testid="alloc-add-tabs"
               aria-label={t('alloc.addKindToPlan')}
-              className="grid w-full grid-cols-4 h-auto group-data-horizontal/tabs:h-auto"
+              className="grid w-full grid-cols-3 h-auto group-data-horizontal/tabs:h-auto"
             >
               {ADD_TABS.map((tab) => (
                 <TabsTrigger

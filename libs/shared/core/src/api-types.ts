@@ -1634,6 +1634,8 @@ export interface AllocPlanInput {
     amount?: number | null;
     bps?: number | null;
   }[];
+  /** Explicitly clear retired loan allocation lines once the owner has reviewed the plan. */
+  clearLoanReview?: boolean;
 }
 
 export interface DistributionRowView {

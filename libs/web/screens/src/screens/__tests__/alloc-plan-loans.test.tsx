@@ -188,5 +188,9 @@ describe('allocation plans after loan cutover', () => {
     await waitFor(() => expect(onSavePlan).toHaveBeenCalledOnce());
     expect(onSavePlan.mock.calls[0]![0]).not.toHaveProperty('loans');
     expect(onSavePlan.mock.calls[0]![0]).toMatchObject({ kinds: basePlanNoFixed.kinds });
+
+    await userEvent.click(screen.getByTestId('alloc-plan-loan-review-confirm'));
+    await waitFor(() => expect(onSavePlan).toHaveBeenCalledTimes(2));
+    expect(onSavePlan.mock.calls[1]![0]).toMatchObject({ clearLoanReview: true });
   });
 });

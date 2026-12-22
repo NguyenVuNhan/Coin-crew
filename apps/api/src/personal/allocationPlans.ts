@@ -6,6 +6,7 @@ import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalAllocPlanDayTriggers,
   personalAllocPlanLines,
+  personalAllocPlanLoans,
   personalAllocPlanServices,
   personalAllocPlans,
 } from '@cc/api-db/schema';
@@ -58,6 +59,7 @@ interface ParsedPlanInput {
   trigger: AllocPlanTriggerView;
   fixed: ParsedFixedLine[];
   kinds: ParsedKindLine[];
+  clearLoanReview: boolean;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -95,6 +97,11 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
   if (body.loans !== undefined && (!Array.isArray(body.loans) || body.loans.length > 0)) {
     throw new ApiError('VALIDATION', 422, 'Loan allocation lines have been retired');
   }
+
+  if (body.clearLoanReview !== undefined && typeof body.clearLoanReview !== 'boolean') {
+    throw new ApiError('VALIDATION', 422, 'Invalid clearLoanReview');
+  }
+  const clearLoanReview = body.clearLoanReview === true;
 
   const name = name1to40(body.name);
 
@@ -234,6 +241,7 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     trigger,
     fixed,
     kinds,
+    clearLoanReview,
   };
 }
 
@@ -682,6 +690,19 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
       );
     }
 
+    if (input.clearLoanReview && existingLoans.length > 0) {
+      stmts.push(
+        db
+          .delete(personalAllocPlanLoans)
+          .where(
+            and(
+              eq(personalAllocPlanLoans.planId, planId),
+              eq(personalAllocPlanLoans.userId, user.id),
+            ),
+          ),
+      );
+    }
+
     await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 
     const resBody: AllocPlanResponse = {
@@ -696,7 +717,7 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
         trigger: input.trigger,
         fixed: fixedViews,
         kinds: kindViews,
-        loans: existingLoans,
+        loans: input.clearLoanReview ? [] : existingLoans,
       },
     };
     return c.json(resBody, 200);

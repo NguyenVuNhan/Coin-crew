@@ -129,6 +129,14 @@ describe('allocation loan cutover', () => {
     });
     expect(update.status).toBe(200);
     expect((await json<AllocPlanResponse>(update)).plan.loans).toEqual([legacyLine]);
+
+    const cleared = await call(`/api/me/personal/allocation/plans/${plan.id}`, {
+      method: 'PUT',
+      headers: { Cookie: `sid=${sid}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Reviewed payday', kinds: plan.kinds, clearLoanReview: true }),
+    });
+    expect(cleared.status).toBe(200);
+    expect((await json<AllocPlanResponse>(cleared)).plan.loans).toEqual([]);
   });
 
   it('rejects saved suggestions with retired loan transfer parts', async () => {
