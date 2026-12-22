@@ -31,6 +31,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { Screen } from '../components/Screen';
+import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { LoansSection } from '../components/loans/LoansSection';
 import {
   draftCurrency,
@@ -556,6 +557,7 @@ export function RecurringScreen(): JSX.Element {
                               </Pill>
                             )}
                           </div>
+                          <AllocPlanLoanReview plan={plan} variant="badge" />
                           {meta && (
                             <div className="text-xs text-muted-foreground truncate">
                               {meta}

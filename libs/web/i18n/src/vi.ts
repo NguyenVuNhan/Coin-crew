@@ -1,4 +1,6 @@
 import type { MessageKey } from './en';
+import { loanManualVi } from './loanManualVi';
+import { loanExpenseVi } from './loanExpenseVi';
 
 // Vietnamese copy, reviewed 2026-11 (issue #67). House style:
 // - "nhóm" for the group (trips and sport groups alike); "chuyến đi" only where the copy is about travelling.
@@ -7,6 +9,8 @@ import type { MessageKey } from './en';
 // - "thông tin ngân hàng" for bank details; "tôi" when the user speaks, "bạn" when we speak to them.
 // - Spelling: hủy, xóa, hóa (accent on the main vowel), lowercase "nam" / "nữ" inside sentences.
 export const vi: Record<MessageKey, string> = {
+  ...loanManualVi,
+  ...loanExpenseVi,
   'common.retry': 'Thử lại',
   'common.cancel': 'Hủy',
   'common.continue': 'Tiếp tục',
@@ -3464,6 +3468,52 @@ export const vi: Record<MessageKey, string> = {
   'category.other-income': 'Thu nhập khác',
   'personalEntry.depositTab': 'Gửi tiết kiệm',
   'personalEntry.depositOnlyHint': 'Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.', // REVIEW
+  'reservation.reserveFor': 'Dành tiền cho',
+  'reservation.none': 'Không dành riêng',
+  'reservation.newPurpose': 'Mục đích mới',
+  'reservation.purposeName': 'Tên mục đích',
+  'reservation.createPurpose': 'Tạo mục đích',
+  'reservation.reserveCash': 'Dành riêng tiền mặt',
+  'reservation.confirmReservation': 'Xác nhận dành riêng',
+  'reservation.reservedCash': 'Tiền mặt dành riêng',
+  'reservation.freeCash': 'Có thể chi tiêu',
+  'reservation.liquidCash': 'Số dư khả dụng trước khi dành riêng',
+  'reservation.lockedDeposits': 'Tiền gửi có kỳ hạn',
+  'reservation.releaseCash': 'Bỏ dành riêng',
+  'reservation.releaseFor': 'Bỏ dành riêng cho {name}',
+  'reservation.releaseBody': 'Bạn có thể chi tiêu lại số tiền này trong ví.',
+  'reservation.confirmRelease': 'Xác nhận bỏ dành riêng',
+  'reservation.assignDeposit': 'Đổi mục đích tiền gửi',
+  'reservation.assignConfirm': 'Lưu mục đích',
+  'reservation.depositRelease': 'Khoản tiền gửi vẫn có kỳ hạn. Mục đích dành riêng sẽ được bỏ.',
+  'reservation.reinvest': 'Tái tục',
+  'reservation.transfer': 'Chuyển tiền',
+  'reservation.monthlyRemaining': 'Còn cần dành trong tháng',
+  'reservation.monthlyProgress': 'Đã dành trong tháng',
+  'reservation.latestMaturity': 'Ngày đáo hạn phù hợp muộn nhất',
+  'reservation.maturityWarning': 'Khoản gửi đáo hạn sau kỳ thanh toán ngày {date}. Bạn vẫn có thể lưu.',
+  'reservation.projection': 'Dự kiến cả gốc và lãi',
+  'reservation.renewalFunding': 'Nguồn tiền gửi',
+  'reservation.carryFunding': 'Nguồn tiền chuyển',
+  'reservation.releaseFunding': 'Bỏ dành riêng để thanh toán',
+  'reservation.editLots': 'Chọn phần tiền sử dụng',
+  'reservation.freshCash': 'Tiền chưa dành riêng',
+  'reservation.newContribution': 'Tiền mới dành riêng',
+  'reservation.previouslyReleased': 'Tiền đã từng dành riêng',
+  'reservation.reservedFunds': 'Tiền dành riêng được dùng',
+  'reservation.earnings': 'Trong đó có lãi đã nhận',
+  'reservation.principalLot': 'Tiền gốc ngày {date}',
+  'reservation.interestLot': 'Tiền lãi ngày {date}',
+  'reservation.lotAvailable': '{source} · còn {amount}',
+  'reservation.fundingLimit': 'Chọn số tiền trong phạm vi số dư và tổng giao dịch.',
+  'reservation.shortfall': 'Chọn ít nhất {amount} từ tiền dành riêng.',
+  'reservation.remainingReserved': 'Còn dành riêng trong ví này',
+  'reservation.fundingUnavailable': 'Ví không có đủ tiền có thể chi tiêu và tiền dành riêng phù hợp.',
+  'reservation.transferUnsupported': 'Giao dịch này không thể chuyển kèm tiền dành riêng.',
+  'reservation.depositAssign': 'Gán mục đích cho tiền gửi',
+  'reservation.confirmTransfer': 'Xác nhận chuyển tiền',
+  'reservation.movePurpose': 'Chuyển sang mục đích khác',
+  'reservation.confirmMove': 'Xác nhận thay đổi',
   'deposit.rate': 'Lãi suất',
   'deposit.ratePerYear': '{rate}%/năm', // REVIEW
   'deposit.startDate': 'Ngày gửi',

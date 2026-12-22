@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -8,6 +8,8 @@ import {
   personalContractLoanPartDefaults,
   personalContractLoanPayments,
   personalContractLoans,
+  personalLoanPaymentAllocations,
+  personalTransactionFx,
   personalTags,
   personalTransactions,
   personalTransactionTags,
@@ -39,10 +41,20 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
-import { buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
+import { assertNoLegacyLoanWrite, buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
 import { parseNote, parseTags } from './entryInput';
-import { prepareEntryWrite, walletNeedsReplay } from './entryWrite';
+import { prepareTransactionDelete } from './entryDelete';
+import { loadWalletsMap, prepareEntryWrite, walletNeedsReplay } from './entryWrite';
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
+import {
+  assertLoanPrincipalHistory, findLoanSettings, insertLoanCorrection, loanAmount, loanHistoryView,
+  loanOperationInput, markLoanHistoryForReview, prepareBaselineConfirmation, prepareLoanExpenseSnapshot,
+  runLoanOperation, validateLoanPayment,
+  type LoanOperationInput, type LoanPaymentParts, type LoanPaymentRow,
+} from './loanHistory';
+import { parseEntryReservations, reservationWriteVersion } from './reservations';
+import { loanExpenseFunding, loanExpenseView } from './loanExpense';
+import { assertNotLinkedDepositTx } from './termDeposits';
 import { parseJson, requireDate } from './validate';
 
 const PAYMENT_PARTS = new Set<ContractLoanPaymentPart>(['principal', 'interest', 'fee']);
@@ -137,6 +149,242 @@ function toDisbursementView(d: DisbursementRow): ContractLoanDisbursementView {
     transactionId: d.transactionId,
     createdAt: d.createdAt,
   };
+}
+
+function requiredId(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new ApiError('VALIDATION', 422, `Invalid ${field}`);
+  }
+  return value.trim();
+}
+
+function paymentParts(body: Record<string, unknown>, date: string): LoanPaymentParts {
+  const obligationId = body.obligationId == null ? null : requiredId(body.obligationId, 'obligationId');
+  if (body.part === undefined) {
+    return {
+      date, obligationId,
+      principal: loanAmount(body.principal ?? 0),
+      extraPrincipal: loanAmount(body.extraPrincipal ?? 0),
+      interest: loanAmount(body.interest ?? 0),
+      fee: loanAmount(body.fee ?? 0),
+    };
+  }
+  if (typeof body.part !== 'string' || !PAYMENT_PARTS.has(body.part as ContractLoanPaymentPart) ||
+    ['principal', 'extraPrincipal', 'interest', 'fee'].some((key) => body[key] !== undefined)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid payment part');
+  }
+  const amount = loanAmount(body.amount);
+  return {
+    date, obligationId,
+    principal: body.part === 'principal' && obligationId ? amount : 0,
+    extraPrincipal: body.part === 'principal' && !obligationId ? amount : 0,
+    interest: body.part === 'interest' ? amount : 0,
+    fee: body.part === 'fee' ? amount : 0,
+  };
+}
+
+async function requireVndLoanWallet(db: Db, userId: string, walletId: string): Promise<void> {
+  const wallet = (await loadWalletsMap(db, userId, [walletId])).get(walletId)!;
+  if (wallet.currency !== 'VND') throw new ApiError('VALIDATION', 422, 'Loan wallet must use VND');
+}
+
+const ownedPaymentRef = (id: string) => `loan-payment:${id}`;
+
+function touchLoanExpense(db: Db, userId: string, id: string, now: string, version: SQL): BatchItem<'sqlite'> {
+  return db.update(personalTransactions).set({ syncVersion: version, updatedAt: now })
+    .where(and(eq(personalTransactions.userId, userId), eq(personalTransactions.id, id)));
+}
+
+async function saveManualPayment(db: Db, userId: string, loanId: string, body: Record<string, unknown>) {
+  const command = loanOperationInput(body);
+  const parts = paymentParts(body, requireDate(body.date));
+  const source = body.source;
+  if (source !== 'wallet' && source !== 'other') throw new ApiError('VALIDATION', 422, 'Invalid source');
+  const transactionId = body.transactionId == null ? null : requiredId(body.transactionId, 'transactionId');
+  const reservedAmount = body.reservedAmount === undefined ? undefined : loanAmount(body.reservedAmount);
+  if ((transactionId && (source !== 'wallet' || body.walletId != null || reservedAmount !== undefined)) ||
+    (source === 'other' && reservedAmount !== undefined)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid transaction link');
+  }
+  return runLoanOperation(db, userId, loanId, command, ['payment', body], async (state, now) => {
+    if (state.loan.archivedAt) throw new ApiError('VALIDATION', 422, 'Loan is archived');
+    const id = newId();
+    const amount = parts.principal + parts.extraPrincipal + parts.interest + parts.fee;
+    const anchor = parts.principal || parts.extraPrincipal
+      ? prepareBaselineConfirmation(state, parts.date, command, now) : undefined;
+    const anchors = anchor ? [...state.anchors, anchor] : state.anchors;
+    validateLoanPayment({ ...state, anchors }, parts);
+    const saved: LoanPaymentRow = {
+      ...parts, id, userId, loanId, transactionId, source, createdAt: now, updatedAt: now,
+    };
+    let entry: EntryView | null = null;
+    let entryItems: (version: SQL) => BatchItem<'sqlite'>[] = () => [];
+    if (transactionId) {
+      // Bind the allocation to the expense snapshot, including funding changes through the entry path.
+      const expectedVersion = await reservationWriteVersion(db, userId);
+      const transaction = await db.select({
+        amount: personalTransactions.amount,
+        type: personalTransactions.type,
+        currency: personalWallets.currency,
+        date: personalTransactions.date,
+        fx: personalTransactionFx.transactionId,
+      }).from(personalTransactions).innerJoin(personalWallets, and(
+        eq(personalWallets.id, personalTransactions.walletId), eq(personalWallets.userId, userId),
+      )).leftJoin(personalTransactionFx, eq(personalTransactionFx.transactionId, personalTransactions.id))
+        .where(and(eq(personalTransactions.id, transactionId), eq(personalTransactions.userId, userId))).get();
+      if (!transaction) throw new ApiError('NOT_FOUND', 404, 'Expense not found');
+      if (transaction.type !== 'expense' || transaction.currency !== 'VND' || transaction.fx ||
+        transaction.amount !== amount || transaction.date !== parts.date) {
+        throw new ApiError('VALIDATION', 422, 'Loan payment must match an actual VND expense');
+      }
+      await assertNotLinkedDepositTx(db, userId, transactionId);
+      const [allocated, legacy] = await db.batch([
+        db.select({ id: personalLoanPaymentAllocations.id }).from(personalLoanPaymentAllocations).where(and(
+          eq(personalLoanPaymentAllocations.userId, userId), eq(personalLoanPaymentAllocations.transactionId, transactionId),
+        )),
+        db.select({ id: personalContractLoanPayments.id }).from(personalContractLoanPayments).where(and(
+          eq(personalContractLoanPayments.userId, userId), eq(personalContractLoanPayments.transactionId, transactionId),
+        )),
+      ]);
+      if (allocated.length || legacy.length) throw new ApiError('CONFLICT', 409, 'Expense already has a loan payment');
+      entryItems = (version) => [
+        prepareLoanExpenseSnapshot(db, userId, expectedVersion),
+        touchLoanExpense(db, userId, transactionId, now, version),
+      ];
+    } else if (source === 'wallet') {
+      const walletId = requiredId(body.walletId, 'walletId');
+      await requireVndLoanWallet(db, userId, walletId);
+      const part = parts.interest ? 'interest' : parts.fee ? 'fee' : 'principal';
+      const defaults = await db.select().from(personalContractLoanPartDefaults).where(and(
+        eq(personalContractLoanPartDefaults.userId, userId), eq(personalContractLoanPartDefaults.loanId, loanId),
+        eq(personalContractLoanPartDefaults.part, part),
+      )).get();
+      const categoryId = requiredId(body.categoryId ?? defaults?.categoryId, 'categoryId');
+      if (body.excludeFromReports !== undefined && typeof body.excludeFromReports !== 'boolean') {
+        throw new ApiError('VALIDATION', 422, 'Invalid excludeFromReports');
+      }
+      const savedTags = parseSavedTags(defaults?.tagsJson);
+      const tags = ensurePartTag(body.tags !== undefined
+        ? parseTags(body.tags) : savedTags.length ? savedTags : [contractTagName(state.loan.name), PART_TAG[part]], part);
+      const loanReservationPayment = loanExpenseFunding(state, parts, reservedAmount);
+      const prepared = await prepareEntryWrite(db, userId, {
+        type: 'expense', walletId, amount, date: parts.date, categoryId, tags,
+        note: parseNote(body.note), time: null,
+        excludeFromReports: body.excludeFromReports as boolean | undefined ??
+          (defaults ? Boolean(defaults.excludeFromReports) : defaultExcludeForPart(part)),
+      }, {
+        source: 'manual', externalRef: ownedPaymentRef(id), now,
+        reservations: parseEntryReservations(body, 'expense'), loanReservationPayment,
+      });
+      entry = prepared.entries[0]!;
+      saved.transactionId = entry.id;
+      entryItems = prepared.items;
+    }
+    const next = { ...state, anchors, payments: [...state.payments, saved], settings: { ...state.settings, revision: command.revision + 1 } };
+    return {
+      result: {
+        payment: saved, entry: entry && { ...entry, loanAllocation: loanExpenseView(saved, command.revision + 1) },
+        history: loanHistoryView(next, vnDate(new Date(now))),
+      },
+      items: (version) => [
+        ...entryItems(version), ...(anchor ? insertLoanCorrection(db, state, anchor) : []),
+        db.insert(personalLoanPaymentAllocations).values(saved),
+      ],
+    };
+  });
+}
+
+async function saveManualDraw(db: Db, userId: string, loanId: string, body: Record<string, unknown>) {
+  const command = loanOperationInput(body);
+  const date = requireDate(body.date);
+  const amount = loanAmount(body.amount);
+  if (!amount) throw new ApiError('VALIDATION', 422, 'Invalid amount');
+  const walletId = requiredId(body.walletId, 'walletId');
+  const note = parseNote(body.note);
+  return runLoanOperation(db, userId, loanId, command, ['draw', date, amount, walletId, note], async (state, now) => {
+    if (state.loan.archivedAt) throw new ApiError('VALIDATION', 422, 'Loan is archived');
+    const anchor = prepareBaselineConfirmation(state, date, command, now);
+    await requireVndLoanWallet(db, userId, walletId);
+    await ensureFixedCategories(db, userId);
+    const prepared = await prepareEntryWrite(db, userId, {
+      type: 'income', walletId, amount, date, categoryId: fixedCategoryId(userId, 'borrow'),
+      time: null, note: note ?? state.loan.name, tags: [contractTagName(state.loan.name)], excludeFromReports: true,
+    }, { source: 'manual', externalRef: null, now });
+    const entry = prepared.entries[0]!;
+    const draw: DisbursementRow = { id: newId(), userId, loanId, date, amount, transactionId: entry.id, createdAt: now };
+    const next = {
+      ...state, anchors: anchor ? [...state.anchors, anchor] : state.anchors, draws: [...state.draws, draw],
+      settings: { ...state.settings, revision: command.revision + 1, needsReview: true },
+    };
+    assertLoanPrincipalHistory(next);
+    return {
+      result: { disbursement: toDisbursementView(draw), entry, history: loanHistoryView(next, vnDate(new Date(now))) },
+      items: (version) => [
+        ...prepared.items(version), ...(anchor ? insertLoanCorrection(db, state, anchor) : []),
+        db.insert(personalContractLoanDisbursements).values(draw),
+        markLoanHistoryForReview(db, userId, loanId),
+      ],
+    };
+  });
+}
+
+async function reverseManualPaymentOrDraw(
+  db: Db, userId: string, loanId: string, kind: 'payment' | 'draw', id: string, command: LoanOperationInput,
+) {
+  return runLoanOperation(db, userId, loanId, command, ['reverse', kind, id], async (state, now) => {
+    const directLegacy = kind === 'payment' ? state.legacyPayments.find((row) => row.id === id) : undefined;
+    const payment = kind === 'payment' ? state.payments.find((row) => row.id === id ||
+      (directLegacy?.transactionId && row.transactionId === directLegacy.transactionId)) : undefined;
+    const legacy = directLegacy ?? (kind === 'payment' ? state.legacyPayments.find((row) =>
+      payment?.transactionId && row.transactionId === payment.transactionId) : undefined);
+    const draw = kind === 'draw' ? state.draws.find((row) => row.id === id) : undefined;
+    const row = payment ?? legacy ?? draw;
+    if (!row) throw new ApiError('NOT_FOUND', 404, 'Loan operation not found');
+    const affectsPrincipal = draw || (payment && (payment.principal || payment.extraPrincipal)) || legacy?.part === 'principal';
+    const anchor = affectsPrincipal ? prepareBaselineConfirmation(state, row.date, command, now) : undefined;
+    const deleteRows: BatchItem<'sqlite'>[] = [];
+    if (payment) {
+      deleteRows.push(db.delete(personalLoanPaymentAllocations).where(and(
+        eq(personalLoanPaymentAllocations.userId, userId), eq(personalLoanPaymentAllocations.loanId, loanId),
+        eq(personalLoanPaymentAllocations.id, payment.id),
+      )));
+    }
+    if (legacy) deleteRows.push(deleteLoanPaymentStmt(db, legacy.id, userId));
+    if (draw) {
+      deleteRows.push(db.delete(personalContractLoanDisbursements).where(and(
+        eq(personalContractLoanDisbursements.userId, userId), eq(personalContractLoanDisbursements.loanId, loanId),
+        eq(personalContractLoanDisbursements.id, draw.id),
+      )));
+    }
+    const next = {
+      ...state, anchors: anchor ? [...state.anchors, anchor] : state.anchors,
+      payments: state.payments.filter((existing) => existing.id !== payment?.id),
+      legacyPayments: state.legacyPayments.filter((existing) => existing.id !== legacy?.id),
+      draws: state.draws.filter((existing) => existing.id !== draw?.id),
+      settings: { ...state.settings, revision: command.revision + 1 },
+    };
+    if (affectsPrincipal) assertLoanPrincipalHistory(next);
+    let transactionItems: BatchItem<'sqlite'>[] = [];
+    let touchTransaction = false;
+    const transactionId = row.transactionId;
+    if (transactionId) {
+      const transaction = await db.select({ externalRef: personalTransactions.externalRef }).from(personalTransactions)
+        .where(and(eq(personalTransactions.id, transactionId), eq(personalTransactions.userId, userId))).get();
+      if (transaction && (draw || legacy || transaction.externalRef === ownedPaymentRef(id))) {
+        transactionItems = (await prepareTransactionDelete(db, userId, transactionId, { now, loanHistoryReversal: true })).stmts;
+      } else {
+        touchTransaction = Boolean(transaction);
+      }
+    }
+    return {
+      result: { ok: true, history: loanHistoryView(next, vnDate(new Date(now))) },
+      items: (version) => [
+        ...deleteRows, ...transactionItems,
+        ...(transactionId && touchTransaction ? [touchLoanExpense(db, userId, transactionId, now, version)] : []),
+        ...(anchor ? insertLoanCorrection(db, state, anchor) : []),
+      ],
+    };
+  });
 }
 
 export function contractLoanPaymentRoutes(): Hono<AppBindings> {
@@ -242,6 +490,11 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     if (!isPlainObject(rawBody)) {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
+    const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      return c.json(await saveManualPayment(db, user.id, loanId, rawBody), 201);
+    }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     if (
       typeof rawBody.part !== 'string' ||
@@ -265,7 +518,6 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     }
     const source = rawBody.source as ContractLoanPaymentSource;
 
-    const db = getDb(c.env);
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
@@ -443,6 +695,12 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const paymentId = c.req.param('paymentId');
     const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const body = await parseJson(c);
+      if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
+      return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'payment', paymentId, loanOperationInput(body)), 200);
+    }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
@@ -529,6 +787,11 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     if (!isPlainObject(rawBody)) {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
+    const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      return c.json(await saveManualDraw(db, user.id, loanId, rawBody), 201);
+    }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const date = requireDate(rawBody.date);
     if (!isValidAmount(rawBody.amount, 'VND', { allowZero: false, allowNegative: false })) {
@@ -542,7 +805,6 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const walletId = rawBody.walletId.trim();
     const note = parseNote(rawBody.note);
 
-    const db = getDb(c.env);
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
@@ -622,6 +884,12 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const disbursementId = c.req.param('disbursementId');
     const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const body = await parseJson(c);
+      if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
+      return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'draw', disbursementId, loanOperationInput(body)), 200);
+    }
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {

@@ -244,7 +244,7 @@ describe('EntryPage PC (mouse-pointer) amount field', () => {
 
     await user.clear(amountInput);
     await user.type(amountInput, '100.000');
-    expect(amountInput).toHaveValue('100000');
+    expect(amountInput).toHaveValue('100.000');
   });
 
   it('shows invalid state on unparseable expression, formats on blur without moving focus, and does nothing special on Escape', async () => {

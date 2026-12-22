@@ -1,25 +1,15 @@
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query';
-import type { TermDepositInput, TermDepositsResponse, TermDepositView } from '@cc/core';
-import { apiFetch, apiSend, type ApiClientError } from './client';
-import { LOANS_KEY } from './contractLoans';
-import { WALLETS_KEY } from './personal';
-import { PERSONAL_LIST_KEY, PERSONAL_REPORT_KEY, PERSONAL_SUMMARY_KEY } from './personalMoney';
-import { requestTxCopySync } from './txCopy/hooks';
+import type { TermDepositCloseInput, TermDepositInput, TermDepositsResponse, TermDepositView } from '@cc/core';
+import { useFinancialCommand, useFinancialQuery } from './financialCommands';
 
 export const DEPOSITS_KEY = ['me', 'personal', 'deposits'] as const;
-
 const DEPOSITS_PATH = '/api/me/personal/deposits';
 
-/** Close a deposit early; `date` (`YYYY-MM-DD`) is the close day, today when left out. */
-export interface CloseDepositInput {
+export interface CreateDepositInput extends TermDepositInput {
+  renewalFunding?: 'automatic' | 'selected';
+}
+
+export interface CloseDepositInput extends TermDepositCloseInput {
   id: string;
-  date?: string;
 }
 
 export interface UpdateDepositInput {
@@ -27,82 +17,72 @@ export interface UpdateDepositInput {
   input: Partial<Omit<TermDepositInput, 'walletId'>>;
 }
 
-/** A deposit writes transactions, so wallets, lists, reports and the loan planner all change with it. */
-async function invalidateDepositQueries(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: DEPOSITS_KEY }),
-    queryClient.invalidateQueries({ queryKey: LOANS_KEY }),
-    queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_SUMMARY_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_REPORT_KEY }),
-    queryClient.invalidateQueries({ queryKey: PERSONAL_LIST_KEY }),
-    requestTxCopySync(),
-  ]);
+export interface AssignDepositInput {
+  id: string;
+  reservationId: string | null;
+  requestId?: string;
+}
+
+type DepositResponse = { deposit: TermDepositView };
+
+function depositPath(id: string): string {
+  return `${DEPOSITS_PATH}/${encodeURIComponent(id)}`;
 }
 
 export function useDeposits(
   walletId?: string,
   opts?: { enabled?: boolean; status?: 'active' | 'all' },
-): UseQueryResult<TermDepositsResponse, ApiClientError> {
+) {
   const status = opts?.status ?? 'active';
-  return useQuery<TermDepositsResponse, ApiClientError>({
-    queryKey:
-      status === 'all'
-        ? [...DEPOSITS_KEY, walletId ?? 'all', 'all']
-        : [...DEPOSITS_KEY, walletId ?? 'all'],
-    queryFn: () =>
-      apiFetch<TermDepositsResponse>(
-        walletId
-          ? `${DEPOSITS_PATH}?walletId=${encodeURIComponent(walletId)}&status=${status}`
-          : `${DEPOSITS_PATH}?status=${status}`,
-      ),
-    enabled: opts?.enabled ?? true,
-  });
+  const query = new URLSearchParams({ status });
+  if (walletId) query.set('walletId', walletId);
+  return useFinancialQuery<TermDepositsResponse>(
+    [...DEPOSITS_KEY, walletId ?? 'all', status],
+    `${DEPOSITS_PATH}?${query}`,
+    opts?.enabled,
+  );
 }
 
 export function useCreateDeposit() {
-  const queryClient = useQueryClient();
-
-  return useMutation<{ deposit: TermDepositView }, ApiClientError, TermDepositInput>({
-    mutationFn: (input) =>
-      apiSend<{ deposit: TermDepositView }>(DEPOSITS_PATH, 'POST', input),
-    onSuccess: () => invalidateDepositQueries(queryClient),
-  });
+  return useFinancialCommand<DepositResponse, CreateDepositInput>(
+    DEPOSITS_PATH,
+    ({ renewalFunding, ...body }) => {
+      const { fundingLots, ...deposit } = body;
+      const retryIntent = renewalFunding === 'automatic' ? { ...deposit, renewalFunding }
+        : renewalFunding === 'selected' ? { ...deposit, renewalFunding, fundingLots }
+          : undefined;
+      return { path: DEPOSITS_PATH, method: 'POST', body, retryIntent };
+    },
+  );
 }
 
 export function useUpdateDeposit() {
-  const queryClient = useQueryClient();
+  return useFinancialCommand<DepositResponse, UpdateDepositInput>(
+    'update-deposit',
+    ({ id, input: body }) => ({ path: depositPath(id), method: 'PATCH', body }),
+  );
+}
 
-  return useMutation<{ deposit: TermDepositView }, ApiClientError, UpdateDepositInput>({
-    mutationFn: ({ id, input }) =>
-      apiSend<{ deposit: TermDepositView }>(
-        `${DEPOSITS_PATH}/${encodeURIComponent(id)}`,
-        'PATCH',
-        input,
-      ),
-    onSuccess: () => invalidateDepositQueries(queryClient),
-  });
+export function useAssignDeposit() {
+  return useFinancialCommand<DepositResponse, AssignDepositInput>(
+    'assign-deposit',
+    ({ id, ...body }) => ({ path: depositPath(id), method: 'PATCH', body }),
+  );
 }
 
 export function useCloseDeposit() {
-  const queryClient = useQueryClient();
-
-  return useMutation<{ deposit: TermDepositView }, ApiClientError, CloseDepositInput>({
-    mutationFn: ({ id, date }) =>
-      apiSend<{ deposit: TermDepositView }>(
-        `${DEPOSITS_PATH}/${encodeURIComponent(id)}/close`,
-        'POST',
-        date ? { date } : {},
-      ),
-    onSuccess: () => invalidateDepositQueries(queryClient),
-  });
+  return useFinancialCommand<DepositResponse, CloseDepositInput>(
+    'close-deposit',
+    ({ id, ...body }) => ({ path: `${depositPath(id)}/close`, method: 'POST', body }),
+  );
 }
 
 export function useDeleteDeposit() {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, ApiClientError, string>({
-    mutationFn: (id) => apiSend<void>(`${DEPOSITS_PATH}/${encodeURIComponent(id)}`, 'DELETE'),
-    onSuccess: () => invalidateDepositQueries(queryClient),
-  });
+  return useFinancialCommand<void, string | { id: string; requestId?: string }>(
+    'delete-deposit',
+    (input) => {
+      const { id, ...body } = typeof input === 'string' ? { id: input } : input;
+      return { path: depositPath(id), method: 'DELETE', body, requestIdInQuery: true };
+    },
+  );
 }

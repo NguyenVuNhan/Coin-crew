@@ -487,8 +487,9 @@ describe('Reports & SpendingBook wiring', () => {
       expect(reportsRow).toHaveTextContent('Reports');
       await user.click(reportsRow);
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/reports/));
-      expect(await screen.findByTestId('reports-category-section')).toBeInTheDocument();
+      // Wait for the lazy report route before checking its committed location.
+      expect(await screen.findByTestId('reports-category-section', {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/reports/);
 
       // Verify DOM order invariant: category-section precedes tags-section
       const catSec = screen.getByTestId('reports-category-section');

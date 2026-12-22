@@ -5,8 +5,6 @@ import {
   formatMoney,
   parseVnd,
   type AcceptLineInput,
-  type AllocLoanSummary,
-  type AllocLoanSummaryItem,
   type AllocPlanView,
   type LeanPreset,
   type RecurringRuleView,
@@ -15,14 +13,14 @@ import {
   type SuggestResponse,
   type WalletDetailView,
 } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useT } from '@cc/web-i18n';
 import {
   useAcceptSuggestion,
   useAllocPlans,
+  useAllocationIncomeEstimate,
   useSuggestion,
 } from '@cc/web-data-access/allocation';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { useLoanPlanner } from '@cc/web-data-access/contractLoans';
 import { useAssets, useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { usePlannedItems, useRecurringRules } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';
@@ -33,9 +31,9 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
 import { allocGroupKey } from '../components/allocation/allocTransferGroups';
-import { formatLoanRatePct } from '../components/loans/loanRates';
 import { Screen } from '../components/Screen';
 import { showUndo } from '../components/UndoSnackbarHost';
 import { formatDayMonth, type TranslateFn } from '../lib/scheduleWords';
@@ -97,190 +95,6 @@ function extractLockMismatchDiff(err: unknown): number | null {
 function formatSignedVnd(diff: number): string {
   const sign = diff > 0 ? '+' : diff < 0 ? '\u2212' : '';
   return `${sign}${formatMoney(Math.abs(diff), 'VND')}`;
-}
-
-const SUMMARY_KIND_ORDER: Record<AllocLoanSummaryItem['kind'], number> = {
-  interest: 0,
-  principal: 1,
-  cover: 2,
-  assets: 3,
-};
-
-function formatYmdDmy(ymd: string): string {
-  const parts = ymd.split('-');
-  if (parts.length !== 3) return ymd;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function formatStressPct(micro: number, lang: string): string {
-  const pct = micro / 10_000;
-  if (Number.isInteger(pct)) return `${pct}%`;
-  return `${formatLoanRatePct(micro, lang)}%`;
-}
-
-function LoanSummaryCard({
-  summary,
-  plan,
-  lang,
-  t,
-}: {
-  summary: AllocLoanSummary;
-  plan: AllocPlanView;
-  lang: string;
-  t: TranslateFn;
-}): JSX.Element {
-  const isPayday = summary.basis === 'payday';
-  const orderedItems = useMemo(
-    () => [...summary.items].sort((a, b) => SUMMARY_KIND_ORDER[a.kind] - SUMMARY_KIND_ORDER[b.kind]),
-    [summary.items],
-  );
-
-  const incomeLine =
-    summary.incomeSource === 'average'
-      ? t('alloc.loanSummary.incomeEstimate', {
-          amount: formatMoney(summary.income, 'VND'),
-        })
-      : t('alloc.loanSummary.incomeActual', {
-          amount: formatMoney(summary.income, 'VND'),
-        });
-
-  const badgeLabel = isPayday
-    ? t('entryDate.today')
-    : plan.trigger.dayOfMonth
-      ? t('alloc.triggerDayDesc', { day: String(plan.trigger.dayOfMonth) })
-      : null;
-
-  const seenNoFundLoanIds = new Set<string>();
-  const hasAnyShort = orderedItems.some(
-    (item) => item.kind !== 'assets' && item.short > 0,
-  );
-
-  return (
-    <section
-      data-testid="alloc-loan-summary"
-      className="rounded-xl bg-card border border-border p-4 flex flex-col gap-2"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-foreground truncate">{plan.name}</span>
-        {badgeLabel && <Pill tone={isPayday ? 'accent' : 'neutral'}>{badgeLabel}</Pill>}
-      </div>
-      <ul
-        data-testid="alloc-loan-summary-list"
-        className="m-0 pl-5 list-disc flex flex-col gap-1.5 text-sm text-foreground leading-relaxed tabular-nums"
-      >
-        <li>{incomeLine}</li>
-        {orderedItems.map((item) => {
-          if (item.kind === 'interest' || item.kind === 'principal') {
-            if (item.noFund) {
-              if (seenNoFundLoanIds.has(item.loanId)) return null;
-              seenNoFundLoanIds.add(item.loanId);
-              return (
-                <li key={`no-fund:${item.loanId}`}>
-                  {item.loanName && <span className="font-medium">{item.loanName}: </span>}
-                  <Link
-                    to={`/loans/${encodeURIComponent(item.loanId)}`}
-                    className="font-semibold text-warning underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                  >
-                    {t('alloc.loanSummary.noFund')}
-                  </Link>
-                </li>
-              );
-            }
-          }
-
-          if (item.kind === 'interest') {
-            return (
-              <li key={`interest:${item.loanId}`}>
-                {t(
-                  isPayday ? 'alloc.loanSummary.paydayInterest' : 'alloc.loanSummary.estimateInterest',
-                  { amount: formatMoney(item.amount, 'VND'), loan: item.loanName },
-                )}
-                {isPayday && item.depositBefore && (
-                  <span className="text-muted-foreground">
-                    {' '}
-                    {t('alloc.loanSummary.depositBefore', {
-                      date: formatYmdDmy(item.depositBefore),
-                    })}
-                  </span>
-                )}
-                {item.short > 0 && (
-                  <span className="font-semibold text-warning">
-                    {' '}
-                    {t('alloc.loanSummary.shortSuffix', {
-                      amount: formatMoney(item.short, 'VND'),
-                    })}
-                  </span>
-                )}
-              </li>
-            );
-          }
-
-          if (item.kind === 'principal') {
-            return (
-              <li key={`principal:${item.loanId}`}>
-                {t(
-                  isPayday
-                    ? 'alloc.loanSummary.paydayPrincipal'
-                    : 'alloc.loanSummary.estimatePrincipal',
-                  { amount: formatMoney(item.amount, 'VND'), loan: item.loanName },
-                )}
-                {item.short > 0 && (
-                  <span className="font-semibold text-warning">
-                    {' '}
-                    {t('alloc.loanSummary.shortSuffix', {
-                      amount: formatMoney(item.short, 'VND'),
-                    })}
-                  </span>
-                )}
-              </li>
-            );
-          }
-
-          if (item.kind === 'cover') {
-            const stress = formatStressPct(item.stressMicro, lang);
-            return (
-              <li key={`cover:${item.walletId}`}>
-                {item.amount > 0 || item.short > 0
-                  ? t('alloc.loanSummary.coverTopUp', {
-                      wallet: item.walletName,
-                      amount: formatMoney(item.amount, 'VND'),
-                      months: item.coverMonths,
-                      rate: `${formatLoanRatePct(item.rateMicro, lang)}%`,
-                      stress,
-                    })
-                  : t('alloc.loanSummary.coverOk', {
-                      wallet: item.walletName,
-                      months: item.coverMonths,
-                      stress,
-                    })}
-                {item.short > 0 && (
-                  <span className="font-semibold text-warning">
-                    {' '}
-                    {t('alloc.loanSummary.shortSuffix', {
-                      amount: formatMoney(item.short, 'VND'),
-                    })}
-                  </span>
-                )}
-              </li>
-            );
-          }
-
-          if (item.amount === 0 && !hasAnyShort) {
-            return null;
-          }
-
-          return (
-            <li key="assets">
-              {t(
-                isPayday ? 'alloc.loanSummary.paydayAssets' : 'alloc.loanSummary.estimateAssets',
-                { amount: formatMoney(item.amount, 'VND') },
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
 }
 
 interface SplitAmountFieldProps {
@@ -414,7 +228,6 @@ function groupSplitLines(lines: SuggestLine[]): SplitGroup[] {
 
 export function AllocSuggestScreen(): JSX.Element {
   const t = useT();
-  const [lang] = useLang();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -429,7 +242,7 @@ export function AllocSuggestScreen(): JSX.Element {
     return Math.round(n);
   }, [amountParam]);
 
-  const needsPlannerEstimate = !itemIdParam && parsedAmountParam === null;
+  const needsIncomeEstimate = !itemIdParam && parsedAmountParam === null;
 
   const plansQuery = useAllocPlans();
   const categoriesQuery = useCategories();
@@ -437,7 +250,7 @@ export function AllocSuggestScreen(): JSX.Element {
   const walletsQuery = useWalletDetails();
   const rulesQuery = useRecurringRules();
   const plannedQuery = usePlannedItems({ enabled: Boolean(itemIdParam) });
-  const plannerQuery = useLoanPlanner({ enabled: needsPlannerEstimate });
+  const incomeEstimateQuery = useAllocationIncomeEstimate({ enabled: needsIncomeEstimate });
   const acceptMutation = useAcceptSuggestion();
 
   const [editedAmount, setEditedAmount] = useState<number | null>(null);
@@ -471,8 +284,8 @@ export function AllocSuggestScreen(): JSX.Element {
   }, [waitingItem]);
 
   const waitingForPlannedItem = Boolean(itemIdParam && parsedAmountParam === null && plannedQuery.isPending);
-  const waitingForPlannerEstimate = Boolean(
-    needsPlannerEstimate && editedAmount === null && plannerQuery.isPending,
+  const waitingForIncomeEstimate = Boolean(
+    needsIncomeEstimate && editedAmount === null && incomeEstimateQuery.isPending,
   );
 
   const effectiveAmount = useMemo(() => {
@@ -481,12 +294,12 @@ export function AllocSuggestScreen(): JSX.Element {
     if (typeof waitingMeta?.amount === 'number' && Number.isFinite(waitingMeta.amount)) {
       return Math.max(0, Math.round(waitingMeta.amount));
     }
-    const est = plannerQuery.data?.incomeEstimate.amount;
+    const est = incomeEstimateQuery.data?.amount;
     if (typeof est === 'number' && Number.isFinite(est)) {
       return Math.max(0, Math.round(est));
     }
     return 0;
-  }, [editedAmount, parsedAmountParam, waitingMeta, plannerQuery.data?.incomeEstimate.amount]);
+  }, [editedAmount, parsedAmountParam, waitingMeta, incomeEstimateQuery.data?.amount]);
 
   const basis: 'payday' | 'estimate' =
     itemIdParam || parsedAmountParam !== null ? 'payday' : 'estimate';
@@ -545,7 +358,7 @@ export function AllocSuggestScreen(): JSX.Element {
   }, [waitingMeta, selectedPlan, wallets]);
 
   const suggestRequest = useMemo<SuggestRequest | null>(() => {
-    if (waitingForPlannedItem || waitingForPlannerEstimate) return null;
+    if (waitingForPlannedItem || waitingForIncomeEstimate) return null;
     const req: SuggestRequest = { amount: effectiveAmount, basis };
     if (effectivePlanId) req.planId = effectivePlanId;
     if (effectiveSourceWalletId) req.sourceWalletId = effectiveSourceWalletId;
@@ -554,7 +367,7 @@ export function AllocSuggestScreen(): JSX.Element {
     return req;
   }, [
     waitingForPlannedItem,
-    waitingForPlannerEstimate,
+    waitingForIncomeEstimate,
     effectiveAmount,
     basis,
     effectivePlanId,
@@ -753,7 +566,7 @@ export function AllocSuggestScreen(): JSX.Element {
 
   const isLoading =
     (waitingForPlannedItem ||
-      waitingForPlannerEstimate ||
+      waitingForIncomeEstimate ||
       (suggestionQuery.isPending && !displaySuggestion)) &&
     lockMismatchDiff === null;
 
@@ -815,15 +628,7 @@ export function AllocSuggestScreen(): JSX.Element {
           <InlineError error={fatalError} onRetry={() => void suggestionQuery.refetch()} />
         ) : displaySuggestion && activePlan ? (
           <>
-            {/* Loan summary bullet card (v2) */}
-            {displaySuggestion.loanSummary && (
-              <LoanSummaryCard
-                summary={displaySuggestion.loanSummary}
-                plan={activePlan}
-                lang={lang}
-                t={t}
-              />
-            )}
+            <AllocPlanLoanReview plan={activePlan} variant="suggestion" />
 
             {/* Summary card */}
             <div className="rounded-xl bg-card border border-border p-4 flex flex-col gap-2">
@@ -916,39 +721,6 @@ export function AllocSuggestScreen(): JSX.Element {
                         const walletName = line.walletId
                           ? walletsById.get(line.walletId)?.name ?? line.walletId
                           : t('alloc.reason.fixed');
-                        // Fixed line keys are `fixed:<lineId>` (the API's loan lines: loan-int:/loan-prin:).
-                        const fixedLineId = line.key.startsWith('fixed:')
-                          ? line.key.slice('fixed:'.length)
-                          : line.key;
-                        const isLoanInt = fixedLineId.startsWith('loan-int:');
-                        const isLoanPrin = fixedLineId.startsWith('loan-prin:');
-                        const loanId = isLoanInt
-                          ? fixedLineId.slice('loan-int:'.length)
-                          : isLoanPrin
-                            ? fixedLineId.slice('loan-prin:'.length)
-                            : null;
-                        const summaryItem = loanId
-                          ? displaySuggestion.loanSummary?.items.find(
-                              (it) =>
-                                (it.kind === 'interest' || it.kind === 'principal') &&
-                                it.kind === (isLoanInt ? 'interest' : 'principal') &&
-                                it.loanId === loanId,
-                            )
-                          : undefined;
-                        const loanSummaryItem =
-                          summaryItem &&
-                          (summaryItem.kind === 'interest' || summaryItem.kind === 'principal')
-                            ? summaryItem
-                            : null;
-                        const loanName =
-                          loanSummaryItem?.loanName ?? t('alloc.loanSummary.unknownLoan');
-                        const rowTitle = isLoanInt
-                          ? t('alloc.rowInterestTitle')
-                          : isLoanPrin
-                            ? t('alloc.rowPrincipalTitle')
-                            : walletName;
-                        const shortAmt = loanSummaryItem?.short ?? 0;
-
                         return (
                           <div
                             key={line.key}
@@ -963,28 +735,11 @@ export function AllocSuggestScreen(): JSX.Element {
                             </span>
                             <div className="flex-1 min-w-0">
                               <div className="text-sm font-semibold text-foreground truncate">
-                                {rowTitle}
+                                {walletName}
                               </div>
-                              {isLoanInt || isLoanPrin ? (
-                                <div className="flex flex-col text-xs text-muted-foreground tabular-nums">
-                                  <span className="truncate">{`${loanName} → ${walletName}`}</span>
-                                  {shortAmt > 0 ? (
-                                    <span className="font-semibold text-warning">
-                                      {t('alloc.loanSummary.shortSuffix', {
-                                        amount: formatMoney(shortAmt, 'VND'),
-                                      })}
-                                    </span>
-                                  ) : line.reason === 'short' ? (
-                                    <span className="font-semibold text-warning">
-                                      {reasonText(line, displaySuggestion.billsWindowEnd, t)}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              ) : (
-                                <div className="text-xs text-muted-foreground tabular-nums">
-                                  {reasonText(line, displaySuggestion.billsWindowEnd, t)}
-                                </div>
-                              )}
+                              <div className="text-xs text-muted-foreground tabular-nums">
+                                {reasonText(line, displaySuggestion.billsWindowEnd, t)}
+                              </div>
                             </div>
                             <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap shrink-0">
                               {formatMoney(line.amount, 'VND')}

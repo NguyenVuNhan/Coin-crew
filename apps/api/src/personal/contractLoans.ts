@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -12,6 +12,9 @@ import {
   personalContractLoanRates,
   personalContractLoans,
   personalLoanFundSettings,
+  personalLoanPaymentAllocations,
+  personalLoanPrincipalAnchors,
+  personalLoanSettings,
   personalSavingGoals,
   personalTransactions,
   personalWalletSettings,
@@ -53,8 +56,33 @@ import {
   type LoanState,
   type LoanWithState,
 } from '@cc/core';
+import { loanObligationRoutes } from './loanObligations';
+import { loadLoanMigrationReview } from './loanMigration';
+import {
+  assertLoanPrincipalHistory, baselineAnchor, findLoanHistoryAnchor, findLoanSettings, insertLoanAnchor, insertLoanCorrection,
+  loadLoanDisbursements, loadLoanHistory, loadLoanPayments, loanAmount, loanHistoryView, loanOperationInput,
+  loanPrincipalAt, makeLoanCorrection, prepareBaselineConfirmation, requireLoanHistory, runLoanOperation,
+} from './loanHistory';
 import { loadCachedWalletsSummary } from './wallets';
 import { name1to40, parseJson, requireDate } from './validate';
+
+export { loadLoanDisbursements, loadLoanPayments } from './loanHistory';
+
+/** A baseline also protects history while an interrupted cutover is being repaired. */
+export async function assertNoLegacyLoanWrite(db: Db, userId: string, loanId: string) {
+  const baseline = db.select({ id: personalLoanPrincipalAnchors.id }).from(personalLoanPrincipalAnchors).where(and(
+    eq(personalLoanPrincipalAnchors.userId, userId),
+    eq(personalLoanPrincipalAnchors.loanId, loanId),
+    inArray(personalLoanPrincipalAnchors.kind, ['opening', 'cutover']),
+    isNull(personalLoanPrincipalAnchors.reversedAt),
+  )).get();
+  const [anchor, settings] = await Promise.all([
+    baseline, findLoanSettings(db, userId, loanId),
+  ]);
+  if (settings || anchor) {
+    throw new ApiError('CONFLICT', 409, 'Use the revisioned loan actions or complete loan cutover');
+  }
+}
 
 const PRINCIPAL_MODES = new Set<LoanPrincipalMode>(['free', 'equal', 'annuity']);
 const DAY_COUNTS = new Set<'skip_first' | 'skip_last'>(['skip_first', 'skip_last']);
@@ -364,20 +392,25 @@ function parseLoanInput(body: unknown, opts: { requireRates: boolean }): ParsedL
 }
 
 function toTerms(loan: LoanRow, rates: RateRow[], fees: FeeRow[]): ContractLoanTerms {
+  const interest = JSON.parse(loan.interestJson) as LoanInterestSchedule;
+  const manual = loan.startDate === loan.endDate && interest.kind === 'dates' && interest.dates.length === 0;
   return {
     principal: loan.principal,
     startDate: loan.startDate,
     endDate: loan.endDate,
-    interest: JSON.parse(loan.interestJson) as LoanInterestSchedule,
+    interest,
     principalMode: loan.principalMode,
     graceEnd: loan.graceEnd,
     shortenOnPrepay: Boolean(loan.shortenOnPrepay),
     dayCount: loan.dayCount,
-    rates: rates.map((r) => ({
-      fromDate: r.fromDate,
-      partAMicro: r.partAMicro,
-      partBMicro: r.partBMicro,
-    })),
+    // Legacy calculations require an accrual rate even with no scheduled interest.
+    rates: manual && rates.length === 0
+      ? [{ fromDate: loan.startDate, partAMicro: 0, partBMicro: 0 }]
+      : rates.map((r) => ({
+          fromDate: r.fromDate,
+          partAMicro: r.partAMicro,
+          partBMicro: r.partBMicro,
+        })),
     fees: fees.map((f) => ({
       fromMonth: f.fromMonth,
       feeBps: f.feeBps,
@@ -436,24 +469,33 @@ export function toLoanBase(
     today,
     toDisbursements(disbursements),
   );
+  const base = loanBase({ loan, rates: sortedRates, fees: sortedFees, figures: sortedFigures, disbursements }, terms.interest, state);
+  return { base, terms, state };
+}
+
+function loanBase(
+  { loan, rates, fees, figures, disbursements }: Omit<LoadedLoanBundle, 'payments'>,
+  interest: LoanInterestSchedule,
+  state: LoanState,
+): ContractLoanBase {
   const totalDisbursed =
     loan.principal + disbursements.reduce((sum, d) => sum + d.amount, 0);
 
-  const rateViews: ContractLoanRateView[] = sortedRates.map((r) => ({
+  const rateViews: ContractLoanRateView[] = rates.map((r) => ({
     id: r.id,
     fromDate: r.fromDate,
     partAMicro: r.partAMicro,
     partBMicro: r.partBMicro,
   }));
 
-  const figureViews: ContractLoanFigureView[] = sortedFigures.map((f) => ({
+  const figureViews: ContractLoanFigureView[] = figures.map((f) => ({
     id: f.id,
     date: f.date,
     principalLeft: f.principalLeft,
     interestDue: f.interestDue,
   }));
 
-  const base: ContractLoanBase = {
+  return {
     id: loan.id,
     name: loan.name,
     lender: loan.lender,
@@ -461,7 +503,7 @@ export function toLoanBase(
     totalDisbursed,
     startDate: loan.startDate,
     endDate: loan.endDate,
-    interest: terms.interest,
+    interest,
     principalMode: loan.principalMode,
     graceEnd: loan.graceEnd,
     shortenOnPrepay: Boolean(loan.shortenOnPrepay),
@@ -473,14 +515,31 @@ export function toLoanBase(
     fundWalletId: loan.fundWalletId,
     archivedAt: loan.archivedAt,
     rates: rateViews,
-    fees: terms.fees,
+    fees: fees.map(({ fromMonth, feeBps }) => ({ fromMonth, feeBps })),
     figures: figureViews,
     state,
     createdAt: loan.createdAt,
     updatedAt: loan.updatedAt,
   };
 
-  return { base, terms, state };
+}
+
+function historyLoanBase(bundle: LoadedLoanBundle, principal: number): ContractLoanBase {
+  let interest: LoanInterestSchedule = { kind: 'dates', dates: [] };
+  try {
+    interest = JSON.parse(bundle.loan.interestJson) ?? interest;
+  } catch {
+    // Migrated loans can have incomplete or unreadable legacy interest settings.
+  }
+  return loanBase({
+    ...bundle,
+    rates: [...bundle.rates].sort((a, b) => a.fromDate.localeCompare(b.fromDate)),
+    fees: [...bundle.fees].sort((a, b) => a.fromMonth - b.fromMonth),
+    figures: [...bundle.figures].sort((a, b) => a.date.localeCompare(b.date)),
+  }, interest, {
+    principalLeft: principal, paidOff: principal === 0, figureDiff: null,
+    interestAccrued: 0, interestOverdue: 0, lastInterestDate: null, nextInterestDate: null, nextInterestEstimate: 0,
+  });
 }
 
 function buildUpcoming(state: LoanState): ContractLoanUpcomingItem[] {
@@ -503,144 +562,6 @@ export interface LoadedLoanBundle {
   payments: PaymentRow[];
   figures: FigureRow[];
   disbursements: DisbursementRow[];
-}
-
-export async function loadLoanPayments(
-  db: Db,
-  userId: string,
-  loanIds?: string[],
-): Promise<PaymentRow[]> {
-  if (loanIds !== undefined && loanIds.length === 0) return [];
-  const cond =
-    loanIds !== undefined
-      ? loanIds.length === 1
-        ? and(
-            eq(personalContractLoanPayments.loanId, loanIds[0]!),
-            eq(personalContractLoanPayments.userId, userId),
-          )
-        : and(
-            eq(personalContractLoanPayments.userId, userId),
-            inArray(personalContractLoanPayments.loanId, loanIds),
-          )
-      : eq(personalContractLoanPayments.userId, userId);
-
-  const rows = await db
-    .select({
-      id: personalContractLoanPayments.id,
-      loanId: personalContractLoanPayments.loanId,
-      userId: personalContractLoanPayments.userId,
-      date: personalContractLoanPayments.date,
-      part: personalContractLoanPayments.part,
-      amount: personalContractLoanPayments.amount,
-      transactionId: personalContractLoanPayments.transactionId,
-      source: personalContractLoanPayments.source,
-      createdAt: personalContractLoanPayments.createdAt,
-      txAmount: personalTransactions.amount,
-      txDate: personalTransactions.date,
-    })
-    .from(personalContractLoanPayments)
-    .leftJoin(
-      personalTransactions,
-      and(
-        eq(personalTransactions.id, personalContractLoanPayments.transactionId),
-        eq(personalTransactions.userId, personalContractLoanPayments.userId),
-      ),
-    )
-    .where(cond)
-    .all();
-
-  const resolved: PaymentRow[] = rows.map((r) => ({
-    id: r.id,
-    loanId: r.loanId,
-    userId: r.userId,
-    date: r.transactionId && r.txDate !== null ? r.txDate : r.date,
-    part: r.part,
-    amount: r.transactionId && r.txAmount !== null ? r.txAmount : r.amount,
-    transactionId: r.transactionId,
-    source: r.source,
-    createdAt: r.createdAt,
-  }));
-
-  resolved.sort((a, b) =>
-    a.date !== b.date
-      ? a.date > b.date
-        ? -1
-        : 1
-      : a.createdAt > b.createdAt
-        ? -1
-        : a.createdAt < b.createdAt
-          ? 1
-          : 0,
-  );
-
-  return resolved;
-}
-
-export async function loadLoanDisbursements(
-  db: Db,
-  userId: string,
-  loanIds?: string[],
-): Promise<DisbursementRow[]> {
-  if (loanIds !== undefined && loanIds.length === 0) return [];
-  const cond =
-    loanIds !== undefined
-      ? loanIds.length === 1
-        ? and(
-            eq(personalContractLoanDisbursements.loanId, loanIds[0]!),
-            eq(personalContractLoanDisbursements.userId, userId),
-          )
-        : and(
-            eq(personalContractLoanDisbursements.userId, userId),
-            inArray(personalContractLoanDisbursements.loanId, loanIds),
-          )
-      : eq(personalContractLoanDisbursements.userId, userId);
-
-  const rows = await db
-    .select({
-      id: personalContractLoanDisbursements.id,
-      loanId: personalContractLoanDisbursements.loanId,
-      userId: personalContractLoanDisbursements.userId,
-      date: personalContractLoanDisbursements.date,
-      amount: personalContractLoanDisbursements.amount,
-      transactionId: personalContractLoanDisbursements.transactionId,
-      createdAt: personalContractLoanDisbursements.createdAt,
-      txAmount: personalTransactions.amount,
-      txDate: personalTransactions.date,
-    })
-    .from(personalContractLoanDisbursements)
-    .leftJoin(
-      personalTransactions,
-      and(
-        eq(personalTransactions.id, personalContractLoanDisbursements.transactionId),
-        eq(personalTransactions.userId, personalContractLoanDisbursements.userId),
-      ),
-    )
-    .where(cond)
-    .all();
-
-  const resolved: DisbursementRow[] = rows.map((r) => ({
-    id: r.id,
-    loanId: r.loanId,
-    userId: r.userId,
-    date: r.transactionId && r.txDate !== null ? r.txDate : r.date,
-    amount: r.transactionId && r.txAmount !== null ? r.txAmount : r.amount,
-    transactionId: r.transactionId,
-    createdAt: r.createdAt,
-  }));
-
-  resolved.sort((a, b) =>
-    a.date !== b.date
-      ? a.date > b.date
-        ? -1
-        : 1
-      : a.createdAt > b.createdAt
-        ? -1
-        : a.createdAt < b.createdAt
-          ? 1
-          : 0,
-  );
-
-  return resolved;
 }
 
 export async function loadLoanBundle(
@@ -717,6 +638,14 @@ export function buildLoanView(
   );
   const endLump = scheduleEndLump(terms, schedule);
   const upcoming = buildUpcoming(state);
+  return {
+    view: { ...base, upcoming, schedule, ...loanViewMovements(bundle), endLump },
+    terms,
+    state,
+  };
+}
+
+function loanViewMovements(bundle: Pick<LoadedLoanBundle, 'payments' | 'disbursements'>) {
   const payments: ContractLoanPaymentView[] = bundle.payments.map((p) => ({
     id: p.id,
     date: p.date,
@@ -734,18 +663,7 @@ export function buildLoanView(
     createdAt: d.createdAt,
   }));
 
-  return {
-    view: {
-      ...base,
-      upcoming,
-      schedule,
-      payments,
-      disbursements,
-      endLump,
-    },
-    terms,
-    state,
-  };
+  return { payments, disbursements };
 }
 
 interface FundCoverContext {
@@ -882,6 +800,7 @@ async function withChange<T>(
   today: string,
   mutate: (bundle: LoadedLoanBundle) => Promise<{ result: T; nextBundle: LoadedLoanBundle }>,
 ): Promise<{ result: T; loan: ContractLoanView; change: LoanChange }> {
+  await assertNoLegacyLoanWrite(db, userId, loanId);
   const bundle = await loadLoanBundle(db, userId, loanId);
   if (!bundle) {
     throw new ApiError('NOT_FOUND', 404, 'Loan not found');
@@ -956,14 +875,15 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
 
 export function contractLoanRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
+  app.route('/', loanObligationRoutes());
 
-  // §13 cost: 6 queries (loans, rates, fees, payments, figures, disbursements); reads tens-hundreds rows; writes 0.
+  // Load loan histories in owner-scoped groups so the list needs no per-loan reads.
   app.get('/me/personal/loans', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const [loans, rates, fees, payments, figures, disbursements] = await Promise.all([
+    const [loans, rates, fees, payments, figures, disbursements, settings, anchors, allocations] = await Promise.all([
       db
         .select()
         .from(personalContractLoans)
@@ -987,6 +907,9 @@ export function contractLoanRoutes(): Hono<AppBindings> {
         .where(eq(personalContractLoanFigures.userId, user.id))
         .all(),
       loadLoanDisbursements(db, user.id),
+      db.select().from(personalLoanSettings).where(eq(personalLoanSettings.userId, user.id)).all(),
+      db.select().from(personalLoanPrincipalAnchors).where(eq(personalLoanPrincipalAnchors.userId, user.id)).all(),
+      db.select().from(personalLoanPaymentAllocations).where(eq(personalLoanPaymentAllocations.userId, user.id)).all(),
     ]);
 
     const ratesByLoan = groupBy(rates, (r) => r.loanId);
@@ -994,19 +917,26 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const paymentsByLoan = groupBy(payments, (p) => p.loanId);
     const figuresByLoan = groupBy(figures, (f) => f.loanId);
     const disbursementsByLoan = groupBy(disbursements, (d) => d.loanId);
+    const settingsByLoan = new Map(settings.map((settings) => [settings.loanId, settings]));
+    const anchorsByLoan = groupBy(anchors, (anchor) => anchor.loanId);
+    const allocationsByLoan = groupBy(allocations, (allocation) => allocation.loanId);
 
-    const views: ContractLoanBase[] = loans.map(
-      (loan) =>
-        toLoanBase(
-          loan,
-          ratesByLoan.get(loan.id) ?? [],
-          feesByLoan.get(loan.id) ?? [],
-          paymentsByLoan.get(loan.id) ?? [],
-          figuresByLoan.get(loan.id) ?? [],
-          today,
-          disbursementsByLoan.get(loan.id) ?? [],
-        ).base,
-    );
+    const views: ContractLoanBase[] = loans.map((loan) => {
+      const bundle = {
+        loan, rates: ratesByLoan.get(loan.id) ?? [], fees: feesByLoan.get(loan.id) ?? [],
+        payments: paymentsByLoan.get(loan.id) ?? [], figures: figuresByLoan.get(loan.id) ?? [],
+        disbursements: disbursementsByLoan.get(loan.id) ?? [],
+      };
+      const settings = settingsByLoan.get(loan.id);
+      if (settings) {
+        const principal = loanPrincipalAt({
+          loan, settings, anchors: anchorsByLoan.get(loan.id) ?? [], draws: bundle.disbursements,
+          payments: allocationsByLoan.get(loan.id) ?? [], legacyPayments: bundle.payments, legacyFigures: bundle.figures,
+        }, today);
+        return { ...historyLoanBase(bundle, principal), reservationId: settings.reservationId };
+      }
+      return toLoanBase(loan, bundle.rates, bundle.fees, bundle.payments, bundle.figures, today, bundle.disbursements).base;
+    });
 
     const resBody: ContractLoansResponse = { loans: views };
     return c.json(resBody, 200);
@@ -1084,21 +1014,39 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     return c.json(resBody, 201);
   });
 
-  // §13 cost: 5 queries (loan + 4 child tables); reads tens-hundreds; writes 0.
   app.get('/me/personal/loans/:id', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
     const db = getDb(c.env);
     const today = vnDate(new Date());
 
-    const bundle = await loadLoanBundle(db, user.id, loanId);
+    const [bundle, history] = await Promise.all([
+      loadLoanBundle(db, user.id, loanId),
+      loadLoanHistory(db, user.id, loanId),
+    ]);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
     }
 
-    const { view } = buildLoanView(bundle, today);
+    const view: ContractLoanView = history ? {
+      ...historyLoanBase(bundle, loanPrincipalAt(history, today)),
+      reservationId: history.settings.reservationId,
+      ...loanViewMovements(bundle), upcoming: [], schedule: [], endLump: null,
+    } : buildLoanView(bundle, today).view;
     const resBody: ContractLoanResponse = { loan: view };
     return c.json(resBody, 200);
+  });
+
+  app.get('/me/personal/loans/:id/history', requirePersonal, async (c) => {
+    const user = (await getSessionUser(c))!;
+    const db = getDb(c.env);
+    const loanId = c.req.param('id');
+    const history = requireLoanHistory(await loadLoanHistory(db, user.id, loanId));
+    const asOf = c.req.query('asOf');
+    const view = loanHistoryView(history, asOf === undefined ? vnDate(new Date()) : requireDate(asOf));
+    const cutoverDate = history.settings.cutoverDate;
+    const review = cutoverDate && await loadLoanMigrationReview(db, user.id, loanId, cutoverDate);
+    return c.json({ ...view, ...(review || {}) });
   });
 
   // §13 cost: 7-12 queries (5 bundle + optional wallet check + 1 batch update + planner/extra check); reads small; writes 1 + replaced rates/fees.
@@ -1108,10 +1056,11 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     if (loanId === 'planner') {
       throw new ApiError('NOT_FOUND', 404, 'Not found');
     }
+    const db = getDb(c.env);
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
     const rawBody = await parseJson(c);
     const input = parseLoanInput(rawBody, { requireRates: false });
 
-    const db = getDb(c.env);
     const bundle = await loadLoanBundle(db, user.id, loanId);
     if (!bundle) {
       throw new ApiError('NOT_FOUND', 404, 'Loan not found');
@@ -1289,6 +1238,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const loanId = c.req.param('id');
     const db = getDb(c.env);
+    await assertNoLegacyLoanWrite(db, user.id, loanId);
 
     const existing = await db
       .select({ id: personalContractLoans.id })
@@ -1379,13 +1329,38 @@ export function contractLoanRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
     const date = requireDate(rawBody.date);
+    const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const command = loanOperationInput(rawBody);
+      const principal = loanAmount(rawBody.principalLeft);
+      const result = await runLoanOperation(db, user.id, loanId, command, ['figure', date, principal], async (state, now) => {
+        if (state.loan.archivedAt) throw new ApiError('VALIDATION', 422, 'Loan is archived');
+        const baseline = date < baselineAnchor(state).date ? prepareBaselineConfirmation(state, date, command, now) : undefined;
+        const figure = makeLoanCorrection(state, date, principal, now);
+        const next = {
+          ...state, anchors: [...state.anchors, figure, ...(baseline ? [baseline] : [])],
+          settings: { ...state.settings, revision: command.revision + 1 },
+        };
+        assertLoanPrincipalHistory(next);
+        return {
+          result: {
+            figure: { id: figure.id, date, principalLeft: principal, interestDue: null },
+            history: loanHistoryView(next, vnDate(new Date(now))),
+          },
+          items: () => [
+            ...insertLoanCorrection(db, state, figure),
+            ...(baseline ? insertLoanCorrection(db, state, baseline) : []),
+          ],
+        };
+      });
+      return c.json(result, 201);
+    }
     const principalLeft = parseNonNegInt(rawBody.principalLeft, 'principalLeft');
     let interestDue: number | null = null;
     if (rawBody.interestDue !== undefined && rawBody.interestDue !== null) {
       interestDue = parseNonNegInt(rawBody.interestDue, 'interestDue');
     }
 
-    const db = getDb(c.env);
     const today = vnDate(new Date());
 
     const { result: savedFigure, loan, change } = await withChange(
@@ -1442,6 +1417,38 @@ export function contractLoanRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const figureId = c.req.param('figureId');
     const db = getDb(c.env);
+    if (await findLoanSettings(db, user.id, loanId)) {
+      const body = await parseJson(c);
+      if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
+      const command = loanOperationInput(body);
+      const result = await runLoanOperation(db, user.id, loanId, command, ['reverse-figure', figureId], async (state, now) => {
+        const figure = findLoanHistoryAnchor(state, figureId);
+        if (!figure || figure.kind !== 'correction' || figure.reversedAt) {
+          throw new ApiError('NOT_FOUND', 404, 'Balance correction not found');
+        }
+        const baseline = figure.date < baselineAnchor(state).date
+          ? prepareBaselineConfirmation(state, figure.date, command, now) : undefined;
+        const saved = { ...figure, reversedAt: now };
+        const next = {
+          ...state, anchors: [...state.anchors.filter((anchor) => anchor.id !== figureId), saved, ...(baseline ? [baseline] : [])],
+          settings: { ...state.settings, revision: command.revision + 1 },
+        };
+        assertLoanPrincipalHistory(next);
+        return {
+          result: { ok: true, history: loanHistoryView(next, vnDate(new Date(now))) },
+          items: () => [
+            state.anchors.some((anchor) => anchor.id === figureId)
+              ? db.update(personalLoanPrincipalAnchors).set({ reversedAt: now }).where(and(
+                eq(personalLoanPrincipalAnchors.userId, user.id), eq(personalLoanPrincipalAnchors.loanId, loanId),
+                eq(personalLoanPrincipalAnchors.id, figureId),
+              ))
+              : insertLoanAnchor(db, saved),
+            ...(baseline ? insertLoanCorrection(db, state, baseline) : []),
+          ],
+        };
+      });
+      return c.json(result, 200);
+    }
     const today = vnDate(new Date());
 
     const { loan, change } = await withChange(

@@ -5,6 +5,7 @@ import { getDb } from "@cc/api-db/client";
 import {
   personalAssets,
   personalCategories,
+  personalLoanPaymentAllocations,
   personalTags,
   personalTransactionFx,
   personalTransactions,
@@ -27,6 +28,7 @@ import {
   isBeforeStart,
   loanPaybacks,
   matchesNote,
+  reportableAmount,
   sumCounted,
   vndTotal,
   type CountedRow,
@@ -51,6 +53,10 @@ import { requireDate } from "./validate";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MAX_RANGE_DAYS = 366;
+const loanAllocationJoin = and(
+  eq(personalLoanPaymentAllocations.userId, personalTransactions.userId),
+  eq(personalLoanPaymentAllocations.transactionId, personalTransactions.id),
+);
 
 function monthBounds(month: string): { from: string; to: string } {
   if (!MONTH_RE.test(month)) {
@@ -120,13 +126,21 @@ function toCountedRow(row: ListRow): CountedRow {
   if (row.kind === "person") {
     return { currency: row.currency, signedAmount: -row.share, counted: true };
   }
-  const e = row.entry;
-  const isTrade = e.type === "buy" || e.type === "sell";
-  const isOut = e.type === "expense" || e.type === "transfer_out";
+  return toCountedEntry(row.entry, row.entry.currency);
+}
+
+function toCountedEntry(
+  entry: Pick<EntryView, "amount" | "reportAmount" | "excludeFromReports"> & { type: string },
+  currency: CurrencyCode,
+): CountedRow {
+  const isTrade = entry.type === "buy" || entry.type === "sell";
+  const isOut = entry.type === "expense" || entry.type === "transfer_out";
+  const amount = entry.reportAmount ?? entry.amount;
+  const included = entry.reportAmount === undefined ? !entry.excludeFromReports : entry.reportAmount > 0;
   return {
-    currency: e.currency,
-    signedAmount: isOut ? -e.amount : e.amount,
-    counted: !e.excludeFromReports && !isTrade,
+    currency,
+    signedAmount: isOut ? -amount : amount,
+    counted: included && !isTrade,
   };
 }
 
@@ -290,8 +304,10 @@ export function listRoutes(): Hono<AppBindings> {
           source: personalTransactions.source,
           externalRef: personalTransactions.externalRef,
           createdAt: personalTransactions.createdAt,
+          allocation: personalLoanPaymentAllocations,
         })
         .from(personalTransactions)
+        .leftJoin(personalLoanPaymentAllocations, loanAllocationJoin)
         .where(and(...conditions))
         .orderBy(desc(personalTransactions.createdAt))
         .limit(recent ?? -1)
@@ -366,11 +382,15 @@ export function listRoutes(): Hono<AppBindings> {
             ? r.externalRef.split(":")[0] || null
             : null;
         const fx = fxByTx.get(r.id);
+        const excludeFromReports = Boolean(r.excludeFromReports);
         const entry: EntryView = {
           id: r.id,
           walletId: r.walletId,
           type: r.type as PersonalEntryType,
           amount: r.amount,
+          ...(r.allocation ? {
+            reportAmount: reportableAmount({ amount: r.amount, excludeFromReports }, [r.allocation]),
+          } : {}),
           currency: wallet.currency,
           categoryId: r.categoryId ?? null,
           assetId: r.assetId ?? null,
@@ -381,7 +401,7 @@ export function listRoutes(): Hono<AppBindings> {
           time: r.time ?? null,
           note: r.note ?? null,
           tags: tagsByTx.get(r.id) ?? [],
-          excludeFromReports: Boolean(r.excludeFromReports),
+          excludeFromReports,
           source: entrySource,
           ...(ruleId ? { ruleId } : {}),
           ...(fx ? { fx } : {}),
@@ -575,8 +595,10 @@ export function listRoutes(): Hono<AppBindings> {
           type: personalTransactions.type,
           amount: personalTransactions.amount,
           excludeFromReports: personalTransactions.excludeFromReports,
+          allocation: personalLoanPaymentAllocations,
         })
         .from(personalTransactions)
+        .leftJoin(personalLoanPaymentAllocations, loanAllocationJoin)
         .where(
           and(
             eq(personalTransactions.userId, user.id),
@@ -603,13 +625,11 @@ export function listRoutes(): Hono<AppBindings> {
       if (excludedWalletIds.has(e.walletId)) continue;
       const currency = walletCurrency.get(e.walletId);
       if (!currency) continue;
-      const isTrade = e.type === "buy" || e.type === "sell";
-      const isOut = e.type === "expense" || e.type === "transfer_out";
-      counted.push({
-        currency,
-        signedAmount: isOut ? -e.amount : e.amount,
-        counted: !e.excludeFromReports && !isTrade,
-      });
+      const excludeFromReports = Boolean(e.excludeFromReports);
+      const reportAmount = e.allocation
+        ? reportableAmount({ amount: e.amount, excludeFromReports }, [e.allocation])
+        : undefined;
+      counted.push(toCountedEntry({ type: e.type, amount: e.amount, excludeFromReports, reportAmount }, currency));
     }
     for (const p of personRows) {
       counted.push({

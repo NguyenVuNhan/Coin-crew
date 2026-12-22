@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalCategories,
+  personalLoanPaymentAllocations,
   personalTags,
   personalTransactions,
   personalTransactionTags,
@@ -19,12 +20,13 @@ import { requestToday } from '@cc/api-util/today';
 import {
   buildCategoryDrilldown,
   buildReport,
-  type CalcEntry,
+  reportableAmount,
   type CategoryView,
   type CurrencyCode,
   type GroupRow,
   type GroupSettingsView,
   type PersonalEntryType,
+  type ReportEntry,
   type ReportPeriodMode,
   type ReportQuery,
   type TagView,
@@ -46,7 +48,7 @@ function starterKeyOf(userId: string, id: string): string | null {
 
 export interface LoadedReportInput {
   wallets: WalletDetailView[];
-  entries: Array<CalcEntry & { categoryId: string | null; tagIds: string[]; source?: string }>;
+  entries: ReportEntry[];
   categories: CategoryView[];
   tags: TagView[];
   groupRows: GroupRow[];
@@ -96,8 +98,13 @@ export async function loadReportInput(db: Db, userId: string): Promise<LoadedRep
           excludeFromReports: personalTransactions.excludeFromReports,
           source: personalTransactions.source,
           createdAt: personalTransactions.createdAt,
+          allocation: personalLoanPaymentAllocations,
         })
         .from(personalTransactions)
+        .leftJoin(personalLoanPaymentAllocations, and(
+          eq(personalLoanPaymentAllocations.userId, personalTransactions.userId),
+          eq(personalLoanPaymentAllocations.transactionId, personalTransactions.id),
+        ))
         .where(eq(personalTransactions.userId, userId))
         .all(),
 
@@ -185,6 +192,12 @@ export async function loadReportInput(db: Db, userId: string): Promise<LoadedRep
     categoryId: e.categoryId ?? null,
     source: e.source,
     tagIds: tagIdsByTxId.get(e.id) ?? [],
+    ...(e.allocation ? {
+      reportAmount: reportableAmount({
+        amount: e.amount,
+        excludeFromReports: Boolean(e.excludeFromReports),
+      }, [e.allocation]),
+    } : {}),
   }));
 
   const categories: CategoryView[] = categoryRows.map((r) => ({

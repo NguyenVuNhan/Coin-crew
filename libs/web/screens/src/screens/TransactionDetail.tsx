@@ -20,6 +20,7 @@ import {
   useAssets,
   useCategories,
   useDeleteEntry,
+  useDeleteLoanExpense,
   usePersonalEntry,
   usePersonalList,
   useRestoreEntries,
@@ -27,6 +28,7 @@ import {
   useUpdateEntry,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
+import { useLoanHistory } from '@cc/web-data-access/contractLoans';
 import { hydrateEntryView } from '@cc/web-data-access/reports';
 import { useTxCopy } from '@cc/web-data-access/txCopy/hooks';
 import {
@@ -59,6 +61,7 @@ import { formatFullCalendarDate } from '../components/transactions/rowHelpers';
 import { showUndo } from '../components/UndoSnackbarHost';
 import { useBack } from '../lib/navHistory';
 import { scheduleInWords } from '../lib/scheduleWords';
+import { BaselineField, loanBaseline, parseLoanAmount } from '../components/loans/ManualLoanFields';
 
 export interface TransactionDetailContentProps {
   entry: EntryView;
@@ -89,10 +92,26 @@ export function TransactionDetailContent({
   const t = useT();
   const navigate = useNavigate();
   const deleteEntry = useDeleteEntry();
+  const deleteLoanExpense = useDeleteLoanExpense();
+  // Book and sync rows carry reportAmount only for allocated payments, including zero.
+  // Keep ordinary cached expenses readable without another transaction request.
+  const fundingQuery = usePersonalEntry(entry.id, {
+    enabled: entry.type === 'expense' && entry.currency === 'VND' && !entry.fx &&
+      (entry.reportAmount !== undefined || !!entry.loanAllocation),
+  });
+  const allocation = fundingQuery.data ? fundingQuery.data.entry.loanAllocation : entry.loanAllocation;
+  const fundingLoading = fundingQuery.isLoading && !entry.loanAllocation;
   const restoreEntries = useRestoreEntries();
   const updateEntry = useUpdateEntry();
   const ruleFromTx = useRuleFromTransaction();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [baselineText, setBaselineText] = useState('');
+  const changesPrincipal = Boolean(allocation && (allocation.principal || allocation.extraPrincipal));
+  const loanHistory = useLoanHistory(confirmOpen && changesPrincipal ? allocation?.loanId : null);
+  const loanAnchor = loanHistory.data && loanBaseline(loanHistory.data);
+  const baseline = loanAnchor && entry.date <= loanAnchor.date ? loanAnchor : null;
+  const baselineAmount = baseline ? parseLoanAmount(baselineText) : undefined;
+  const deletingEntry = deleteEntry.isPending || deleteLoanExpense.isPending;
   const [expanded, setExpanded] = useState<ExpandedEntryField>(null);
   const [localCategoryId, setLocalCategoryId] = useState<string | null>(entry.categoryId);
   const [localWalletId, setLocalWalletId] = useState<string>(entry.walletId);
@@ -327,6 +346,7 @@ export function TransactionDetailContent({
       state: {
         entry: {
           ...entry,
+          ...(fundingQuery.data?.entry ?? {}),
           categoryId: localCategoryId,
           walletId: localWalletId,
           date: localDate,
@@ -338,23 +358,33 @@ export function TransactionDetailContent({
     });
   };
 
-  const handleDelete = () => {
-    deleteEntry.mutate(entry.id, {
-      onSuccess: (deleted) => {
-        setConfirmOpen(false);
-        onDone();
-        showUndo(
-          {
-            message: t('transactions.deleted'),
-            actionLabel: t('common.undo'),
-            onAction: () => {
-              restoreEntries.mutate(deleted);
-            },
+  const handleDelete = async () => {
+    if (deletingEntry || fundingLoading || baselineAmount === null || (changesPrincipal && !loanHistory.data)) return;
+    try {
+      const deleted = allocation
+        ? await deleteLoanExpense.mutateAsync({
+            id: entry.id,
+            previousLoanRevision: loanHistory.data?.revision ?? allocation.revision,
+            ...(baselineAmount === undefined ? {} : { previousBaselinePrincipal: baselineAmount }),
+          })
+        : await deleteEntry.mutateAsync(entry.id);
+      setConfirmOpen(false);
+      onDone();
+      showUndo(
+        {
+          message: t('transactions.deleted'),
+          actionLabel: t('common.undo'),
+          onAction: () => {
+            void restoreEntries.mutateAsync(deleted).catch(() => {
+              if (allocation) showUndo({ message: t('loanExpense.undoFailed') });
+            });
           },
-          5000,
-        );
-      },
-    });
+        },
+        5000,
+      );
+    } catch {
+      // Keep the confirmation open so the mutation error can be shown there.
+    }
   };
 
   const categoriesById = useMemo(
@@ -416,9 +446,10 @@ export function TransactionDetailContent({
         type="button"
         data-testid="entry-row-field-datetime"
         aria-expanded={expanded === 'datetime'}
-        onClick={() =>
-          setExpanded((curr) => (curr === 'datetime' ? null : 'datetime'))
-        }
+        onClick={() => {
+          if (allocation) handleEdit();
+          else setExpanded((curr) => (curr === 'datetime' ? null : 'datetime'));
+        }}
         className={FIELD_ROW_CLASS}
       >
         <span className="shrink-0 text-muted-foreground">
@@ -589,9 +620,10 @@ export function TransactionDetailContent({
               type="button"
               data-testid="entry-row-field-wallet"
               aria-expanded={expanded === 'wallet'}
-              onClick={() =>
-                setExpanded((curr) => (curr === 'wallet' ? null : 'wallet'))
-              }
+              onClick={() => {
+                if (allocation) handleEdit();
+                else setExpanded((curr) => (curr === 'wallet' ? null : 'wallet'));
+              }}
               className={FIELD_ROW_CLASS}
             >
               <span className="shrink-0 text-muted-foreground">
@@ -845,7 +877,25 @@ export function TransactionDetailContent({
 
       {repeatError !== null && <InlineError error={repeatError} />}
       {saveError !== null && <InlineError error={saveError} />}
-      {deleteEntry.error && <InlineError error={deleteEntry.error} />}
+      {allocation && (
+        <section className="grid gap-1 rounded-xl bg-card px-4 py-3 text-sm" data-testid="tx-detail-loan-payment">
+          <h2 className="font-semibold">{t('loanExpense.paymentDetails')}</h2>
+          <dl className="m-0 grid gap-1">
+            {([
+              ['loanManual.principal', allocation.principal],
+              ['loanManual.extraPrincipal', allocation.extraPrincipal],
+              ['loanManual.interest', allocation.interest],
+              ['loanManual.fee', allocation.fee],
+            ] as const).filter(([, amount]) => amount > 0).map(([label, amount]) => (
+              <div key={label} className="flex justify-between gap-2">
+                <dt>{t(label)}</dt>
+                <dd>{formatMoney(amount, 'VND')}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {(deleteEntry.error || deleteLoanExpense.error) && <InlineError error={deleteLoanExpense.error ?? deleteEntry.error} />}
 
       {!linkedDeposit && (
       <div className="flex items-center gap-2 pt-1">
@@ -889,8 +939,11 @@ export function TransactionDetailContent({
           <p className="m-0 text-sm text-muted-foreground">
             {isTransfer
               ? t('transactions.deleteTransferBody')
-              : t('transactions.deleteConfirmBody')}
+              : t(allocation ? 'loanExpense.deleteBody' : 'transactions.deleteConfirmBody')}
           </p>
+          {loanHistory.error && <InlineError error={loanHistory.error} />}
+          {(deleteLoanExpense.error || deleteEntry.error) && <InlineError error={deleteLoanExpense.error ?? deleteEntry.error} />}
+          {baseline && <BaselineField date={baseline.date} value={baselineText} onChange={setBaselineText} />}
           <div className="flex justify-end gap-2">
             <Button
               type="button"
@@ -903,8 +956,9 @@ export function TransactionDetailContent({
               type="button"
               variant="danger"
               data-testid="tx-delete-confirm"
-              loading={deleteEntry.isPending}
-              onClick={handleDelete}
+              loading={deletingEntry}
+              disabled={fundingLoading || baselineAmount === null || (changesPrincipal && !loanHistory.data)}
+              onClick={() => void handleDelete()}
             >
               {t('transactions.delete')}
             </Button>

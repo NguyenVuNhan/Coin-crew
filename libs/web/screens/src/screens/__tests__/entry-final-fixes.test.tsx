@@ -645,7 +645,7 @@ describe('EntryPage — final critique & audit fixes', () => {
     // Clicking Continue restores the saved draft and dismisses the banner
     await user.click(continueBtn);
     expect(screen.queryByTestId('entry-draft-banner')).not.toBeInTheDocument();
-    expect(screen.getByTestId('amount-input')).toHaveValue('99000');
+    expect(screen.getByTestId('amount-input')).toHaveValue('99.000');
   });
 
   // Item 16: Amount error text linked with aria-describedby

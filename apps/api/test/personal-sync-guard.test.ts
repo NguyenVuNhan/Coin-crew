@@ -26,10 +26,27 @@ describe('personal sync write guards', () => {
   it('personalTransactions writes use commitPersonalWrite', () => {
     const pattern = /(insert|update|delete)\(personalTransactions\b/;
     const offenders = Object.entries(files)
-      .filter(([, text]) => pattern.test(text) && !text.includes('commitPersonalWrite'))
+      .filter(([path, text]) => {
+        if (!pattern.test(text)) return false;
+        if (path === '../src/personal/entries.ts') {
+          // Entry writes use both receipt-backed and ordinary personal batches.
+          return !/await commitEntryResult\(/.test(text) || /\bdb\.batch\(/.test(text);
+        }
+        return !text.includes('commitPersonalWrite');
+      })
       .map(([path]) => path);
 
     expect(offenders).toEqual([]);
+  });
+
+  it('entry receipts and ordinary reservation writes both reach the personal version bump', () => {
+    const entry = files['../src/personal/entryReceipt.ts'];
+    const reservations = files['../src/personal/reservations.ts'];
+    expect(entry).toMatch(/await commitWithReservationReceipt\(/);
+    expect(entry).toMatch(/await commitReservationAwareWrite\(/);
+    expect(reservations).toMatch(/function commitWithReservationReceipt[\s\S]*?await commitReservationAwareWrite\(/);
+    expect(reservations).toMatch(/function commitReservationAwareWrite[\s\S]*?await commitPersonalWrite\(/);
+    for (const source of [entry, reservations]) expect(source).not.toMatch(/\bdb\.batch\(\s*\[\s*db\.(insert|update|delete)\(/);
   });
 
   it('transactions and transactionShares writes use commitTripWrite or guardedTripWrite', () => {

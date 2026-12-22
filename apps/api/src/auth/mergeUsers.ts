@@ -36,6 +36,7 @@ import { nowIso } from '@cc/api-util/ids';
 import { mergeParticipants } from '../participants/merge';
 import type { UserRow } from '@cc/api-auth/session';
 import { safeError } from '@cc/api-util/logSafe';
+import { purgeLoanLedgerStatements } from './purgeLoanLedger';
 
 export type MergeRequestRow = typeof accountMergeRequests.$inferSelect;
 
@@ -213,6 +214,8 @@ export async function mergeUsers(
         ),
       ),
     db.delete(userNotificationSettings).where(eq(userNotificationSettings.userId, bId)),
+    // The merged account's Book is erased. Remove restricted children before its Book cascades.
+    ...purgeLoanLedgerStatements(db, [bId]),
     // 1. B first, so its identities free the unique indexes A takes next.
     db.delete(users).where(eq(users.id, bId)),
     // 2. A: identities, profile and consent.

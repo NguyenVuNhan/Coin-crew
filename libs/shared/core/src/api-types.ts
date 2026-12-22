@@ -954,6 +954,10 @@ export type EntryInput =
       tags?: string[];
       excludeFromReports?: boolean;
       fx?: EntryFx | null;
+      requestId?: string;
+      loanAllocation?: import('./loanExpense').LoanExpenseAllocation | null;
+      previousLoanRevision?: number;
+      previousBaselinePrincipal?: number;
     }
   | {
       type: 'transfer';
@@ -961,6 +965,7 @@ export type EntryInput =
       toWalletId: string;
       amountSent: number;
       amountReceived?: number;
+      requestId?: string;
       date: string;
       time?: string | null;
       note?: string | null;
@@ -984,6 +989,8 @@ export interface EntryView {
   walletId: string;
   type: PersonalEntryType;
   amount: number;
+  /** Reportable portion of a linked loan expense in VND, including zero. */
+  reportAmount?: number;
   currency: CurrencyCode;
   categoryId: string | null;
   assetId?: string | null;
@@ -1000,10 +1007,15 @@ export interface EntryView {
   beforeStart: boolean;
   createdAt: string;
   fx?: EntryFx;
+  loanAllocation?: import('./loanExpense').LoanExpenseAllocationView;
+  /** Cash originally paid directly from a reservation. It survives unlinking and reassignment. */
+  reservationPayments?: import('./reservationCommands').ReservationFunding[];
 }
 
 export interface EntriesResponse {
   entries: EntryView[];
+  /** Deletion can return a token to restore the original loan allocation and funding. */
+  restoreToken?: string;
 }
 
 export interface PersonRow {
@@ -1081,6 +1093,8 @@ export interface SyncEntryRow {
   walletId: string;
   type: PersonalEntryType;
   amount: number;
+  /** Reportable portion of a linked loan expense in VND, including zero. */
+  reportAmount?: number;
   categoryId: string | null;
   assetId: string | null;
   quantity: number | null;
@@ -1621,6 +1635,8 @@ export interface AllocPlanInput {
     amount?: number | null;
     bps?: number | null;
   }[];
+  /** Explicitly clear retired loan allocation lines once the owner has reviewed the plan. */
+  clearLoanReview?: boolean;
 }
 
 export interface DistributionRowView {
@@ -1818,6 +1834,7 @@ export interface ContractLoanInput {
 
 export interface ContractLoanBase {
   id: string;
+  reservationId?: string | null;
   name: string;
   lender: string;
   principal: number;
@@ -2206,10 +2223,24 @@ export interface TermDepositInput {
   startDate: string;
   endDate: string;
   note?: string | null;
+  /** The whole deposit's purpose. In a patch, null releases it and omission preserves it. */
+  reservationId?: string | null;
+  /** Previously tracked cash to roll into the deposit. Unfunded principal is fresh cash. */
+  fundingLots?: readonly import('./reservations').ReservationLotSelection[];
+  requestId?: string;
 }
 
-export interface TermDepositView extends TermDepositInput {
+export interface TermDepositCloseInput {
+  date?: string;
+  /** Actual interest paid by the bank, defaulting to zero. */
+  interest?: number;
+  requestId?: string;
+}
+
+export interface TermDepositView extends Omit<TermDepositInput, 'reservationId' | 'fundingLots' | 'requestId'> {
   id: string;
+  /** The API returns this field. Older cached deposits can omit it. */
+  reservationId?: string | null;
   status: TermDepositStatus;
   interest: number;
   returnAmount: number;

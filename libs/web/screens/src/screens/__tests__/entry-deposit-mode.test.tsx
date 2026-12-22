@@ -126,6 +126,7 @@ function directTripView(): TripView {
 
 function baseRoutes(extra: Record<string, unknown> = {}) {
   return mockApi({
+    'GET /api/me': { user: { id: 'owner', consentAt: '2026-12-11' } },
     'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
     'GET /api/me/personal/wallets': { wallets: [everydayWallet, savingWallet] },
     'GET /api/me/personal/categories': categoriesResp,

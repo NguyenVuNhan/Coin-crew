@@ -128,6 +128,7 @@ export function hydrateEntryView(
     walletId: r.walletId,
     type: r.type,
     amount: r.amount,
+    ...(r.reportAmount !== undefined ? { reportAmount: r.reportAmount } : {}),
     currency: wallet?.currency ?? 'VND',
     categoryId: r.categoryId,
     assetId: r.assetId,

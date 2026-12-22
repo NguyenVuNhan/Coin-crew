@@ -76,6 +76,33 @@ function createFakeFetch(steps: Array<SyncResponse | Error>) {
 }
 
 describe('txCopy/sync', () => {
+  it('keeps the old copy readable offline and refreshes report amounts on reconnect', async () => {
+    const store = (await openTxCopyStore(nextUserId()))!;
+    const expense = makeEntry('principal');
+    await store.apply({ entries: [expense], removedIds: [] });
+    await store.saveState(makeState({ format: 1 }));
+    const offline = createFakeFetch([new Error('offline')]);
+
+    await expect(syncTxCopy(store, offline.fetchSync)).rejects.toThrow('offline');
+    expect((await store.load())?.entries).toEqual([expense]);
+
+    const correctedExpense = { ...expense, reportAmount: 0 };
+    const online = createFakeFetch([{
+      status: 'reset',
+      epoch: 'epoch-1',
+      version: 1,
+      entries: [correctedExpense],
+      removedIds: [],
+      cursor: null,
+      ledger: { version: 1, rows: [] },
+    }]);
+    await syncTxCopy(store, online.fetchSync);
+
+    expect(online.calls).toEqual([{}]);
+    expect((await store.load())?.entries).toEqual([correctedExpense]);
+    expect((await store.load())?.state.format).toBe(TX_COPY_FORMAT);
+  });
+
   it('first run downloads all pages and becomes ready', async () => {
     const store = await openTxCopyStore(nextUserId());
     expect(store).not.toBeNull();

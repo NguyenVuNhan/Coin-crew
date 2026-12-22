@@ -235,7 +235,7 @@ describe('EntryPage — capture confirm & dismissed match', () => {
 
     const amountInput = await screen.findByTestId('amount-input');
     await waitFor(() => {
-      expect(amountInput).toHaveValue('85000');
+      expect(amountInput).toHaveValue('85.000');
     });
 
     expect(screen.getByTestId('entry-note-input')).toHaveValue('GRAB*FOOD 8821 HCM');

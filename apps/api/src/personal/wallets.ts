@@ -5,7 +5,9 @@ import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalContractLoans,
+  personalReservationHoldings,
   personalSavingGoals,
+  personalTermDeposits,
   personalTransactions,
   personalWalletBalances,
   personalWalletOptions,
@@ -33,9 +35,11 @@ import {
   type CurrencyCode,
   type Holding,
   type PersonalEntryType,
+  type ReservationWalletView,
   type VndTotal,
   type WalletDetailView,
   type WalletKind,
+  type WalletReservationTotals,
   type WalletSavingGoal,
   CLIENT_DATE_HEADER,
 } from '@cc/core';
@@ -47,6 +51,7 @@ import {
 } from './tripCache';
 import { initWalletBalanceStmt, signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { name1to40, parseJson, requireDate } from './validate';
+import { commitReservationAwareWrite, prepareWalletReservationUpdate, walletReservedCash } from './reservations';
 
 export interface LoadedCalcWallet extends CalcWallet {
   userId: string;
@@ -194,6 +199,7 @@ export async function loadCalc(
 
 export interface CachedWalletCalc extends LoadedCalcWallet {
   entryCount: number;
+  reservationTotals?: Omit<WalletReservationTotals, 'walletId'>;
 }
 
 export interface CachedWalletsSummary {
@@ -207,7 +213,15 @@ export interface CachedWalletsSummary {
 export async function loadCachedWalletsSummary(
   db: Db,
   userId: string,
+  includeReservations = false,
 ): Promise<CachedWalletsSummary> {
+  const totalsColumns = {
+    reservedMinor: includeReservations ? walletReservedCash(sql`${personalWallets.id}`, userId) : sql<number>`0`,
+    lockedMinor: includeReservations ? sql<number>`coalesce((
+      SELECT sum(d.amount) FROM ${personalTermDeposits} d WHERE d.user_id = ${userId}
+        AND d.wallet_id = ${personalWallets.id} AND d.status = 'active'
+    ), 0)` : sql<number>`0`,
+  };
   const [walletRows, rawGroupDeltas] = await Promise.all([
     db
       .select({
@@ -236,6 +250,7 @@ export async function loadCachedWalletsSummary(
         cachedCashVnd: personalWalletBalances.cashVnd,
         holdingsJson: personalWalletBalances.holdingsJson,
         needsReplay: personalWalletBalances.needsReplay,
+        ...totalsColumns,
       })
       .from(personalWallets)
       .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
@@ -270,6 +285,12 @@ export async function loadCachedWalletsSummary(
     entryCount: Number(r.entryCount ?? 0),
   }));
 
+  const setReservationTotals = (wallet: CachedWalletCalc, index: number, personalNet: number): void => {
+    if (!includeReservations) return;
+    const { reservedMinor, lockedMinor } = walletRows[index]!;
+    const liquidMinor = wallet.startAmount + personalNet;
+    wallet.reservationTotals = { liquidMinor, availableMinor: liquidMinor - reservedMinor, reservedMinor, lockedMinor };
+  };
   const needsFullReplay = walletRows.some(
     (r) =>
       r.balWalletId === null ||
@@ -342,9 +363,10 @@ export async function loadCachedWalletsSummary(
       rates: rateRows,
     });
     const walletBalances = new Map<string, number>();
-    for (const w of wallets) {
+    for (const [index, w] of wallets.entries()) {
       w.entryCount = countByWallet.get(w.id) ?? 0;
       walletBalances.set(w.id, walletBalance(w, entries));
+      setReservationTotals(w, index, netByWallet.get(w.id) ?? 0);
     }
 
     const now = nowIso();
@@ -408,6 +430,7 @@ export async function loadCachedWalletsSummary(
     const w = wallets[i]!;
     const r = walletRows[i]!;
     const personalNet = Number(r.personalNet ?? 0);
+    setReservationTotals(w, i, personalNet);
     const groupDelta = w.currency === 'VND' ? (resolvedGroupDeltas.get(w.id) ?? 0) : 0;
     const balance = w.startAmount + personalNet + groupDelta;
     walletBalances.set(w.id, balance);
@@ -539,12 +562,13 @@ function toWalletView(
   entries: CalcEntry[],
   vndValues: Map<string, number | null>,
   entryCount: number,
-): WalletDetailView {
+): ReservationWalletView {
+  const balance = walletBalance(w, entries);
   return {
     id: w.id,
     name: w.name,
     currency: w.currency,
-    balance: walletBalance(w, entries),
+    balance,
     isDefault: w.isDefault,
     kind: w.kind,
     startAmount: w.startAmount,
@@ -558,6 +582,10 @@ function toWalletView(
     excludeFromReports: Boolean(w.excludeFromReports),
     linkedBankCode: w.linkedBankCode,
     savingGoal: w.savingGoal,
+    liquidMinor: balance,
+    availableMinor: balance,
+    reservedMinor: 0,
+    lockedMinor: 0,
   };
 }
 
@@ -571,6 +599,7 @@ export function walletRoutes(): Hono<AppBindings> {
     const { wallets: calcWallets, walletBalances, vndValues } = await loadCachedWalletsSummary(
       db,
       user.id,
+      true,
     );
 
     const wallets: WalletDetailView[] = calcWallets.map((w) => ({
@@ -591,6 +620,7 @@ export function walletRoutes(): Hono<AppBindings> {
       excludeFromReports: Boolean(w.excludeFromReports),
       linkedBankCode: w.linkedBankCode,
       savingGoal: w.savingGoal,
+      ...w.reservationTotals,
     }));
 
     return c.json({ wallets }, 200);
@@ -1216,7 +1246,16 @@ export function walletRoutes(): Hono<AppBindings> {
     }
 
     try {
-      await db.batch([stmts[0]!, ...stmts.slice(1)]);
+      if (nextCurrency !== currentCurrency || nextStartAmount !== currentStartAmount) {
+        const guard = await prepareWalletReservationUpdate(
+          db, user.id, walletId,
+          { startAmount: currentStartAmount, currency: currentCurrency },
+          { startAmount: nextStartAmount, currency: nextCurrency },
+        );
+        await commitReservationAwareWrite(db, user.id, () => [guard, ...stmts]);
+      } else {
+        await db.batch([stmts[0]!, ...stmts.slice(1)]);
+      }
     } catch (err) {
       if (isDbError(err, 'UNIQUE constraint failed') || isDbError(err, 'UNIQUE')) {
         throw new ApiError('ALREADY_HANDLED', 409, 'You already have a default wallet.');
@@ -1227,6 +1266,7 @@ export function walletRoutes(): Hono<AppBindings> {
     const { wallets: calcWallets, walletBalances, vndValues } = await loadCachedWalletsSummary(
       db,
       user.id,
+      true,
     );
     const updated = calcWallets.find((w) => w.id === walletId)!;
     const wallet: WalletDetailView = {
@@ -1249,7 +1289,7 @@ export function walletRoutes(): Hono<AppBindings> {
       savingGoal: updated.savingGoal,
     };
 
-    return c.json({ wallet }, 200);
+    return c.json({ wallet: { ...wallet, ...updated.reservationTotals } }, 200);
   });
 
   app.delete('/me/personal/wallets/:id', requirePersonal, async (c) => {
@@ -1280,6 +1320,12 @@ export function walletRoutes(): Hono<AppBindings> {
       throw new ApiError('IN_USE', 409, 'Wallet has entries.');
     }
 
+    const reservationReference = await db.select({ id: personalReservationHoldings.id })
+      .from(personalReservationHoldings).where(and(
+        eq(personalReservationHoldings.userId, user.id), eq(personalReservationHoldings.walletId, walletId),
+      )).get();
+    if (reservationReference) throw new ApiError('IN_USE', 409, 'Wallet has reservation history.');
+
     if (existing.isDefault === 1) {
       const other = await db
         .select({ id: personalWallets.id })
@@ -1292,14 +1338,21 @@ export function walletRoutes(): Hono<AppBindings> {
       }
     }
 
-    await db.batch([
-      db.delete(personalSavingGoals).where(eq(personalSavingGoals.walletId, walletId)),
-      db.delete(personalWalletOptions).where(eq(personalWalletOptions.walletId, walletId)),
-      db.delete(personalWalletSettings).where(eq(personalWalletSettings.walletId, walletId)),
-      db
-        .delete(personalWallets)
-        .where(and(eq(personalWallets.id, walletId), eq(personalWallets.userId, user.id))),
-    ]);
+    try {
+      await db.batch([
+        db.delete(personalSavingGoals).where(eq(personalSavingGoals.walletId, walletId)),
+        db.delete(personalWalletOptions).where(eq(personalWalletOptions.walletId, walletId)),
+        db.delete(personalWalletSettings).where(eq(personalWalletSettings.walletId, walletId)),
+        db
+          .delete(personalWallets)
+          .where(and(eq(personalWallets.id, walletId), eq(personalWallets.userId, user.id))),
+      ]);
+    } catch (err) {
+      if (isDbError(err, 'FOREIGN KEY constraint failed')) {
+        throw new ApiError('IN_USE', 409, 'Wallet is referenced by financial records.');
+      }
+      throw err;
+    }
 
     return c.json({ ok: true }, 200);
   });

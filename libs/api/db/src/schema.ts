@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { foreignKey, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { check } from 'drizzle-orm/sqlite-core/checks';
 
 export const users = sqliteTable(
@@ -490,6 +490,7 @@ export const personalWallets = sqliteTable(
   },
   (t) => [
     index('personal_wallets_user_idx').on(t.userId),
+    uniqueIndex('personal_wallets_owner_id_uq').on(t.userId, t.id),
     uniqueIndex('personal_wallets_default_uq')
       .on(t.userId)
       .where(sql`${t.isDefault} = 1`),
@@ -595,6 +596,7 @@ export const personalTransactions = sqliteTable(
   },
   (t) => [
     index('personal_tx_user_date_idx').on(t.userId, t.date),
+    uniqueIndex('personal_tx_owner_id_uq').on(t.userId, t.id),
     index('personal_tx_wallet_cat_amount_idx').on(t.walletId, t.categoryId, t.amount, t.date),
     index('personal_tx_user_sync_idx').on(t.userId, t.syncVersion, t.id),
     index('personal_tx_wallet_date_idx').on(t.walletId, t.date),
@@ -1718,6 +1720,7 @@ export const personalContractLoans = sqliteTable(
   },
   (t) => [
     index('personal_contract_loans_user_idx').on(t.userId),
+    uniqueIndex('personal_contract_loans_owner_id_uq').on(t.userId, t.id),
     check(
       'personal_contract_loans_principal_mode_check',
       sql`${t.principalMode} IN ('free', 'equal', 'annuity')`,
@@ -2003,6 +2006,7 @@ export const personalTermDeposits = sqliteTable(
   (t) => [
     index('personal_term_deposits_user_status_end_idx').on(t.userId, t.status, t.endDate),
     index('personal_term_deposits_status_end_idx').on(t.status, t.endDate),
+    uniqueIndex('personal_term_deposits_owner_wallet_id_uq').on(t.userId, t.walletId, t.id),
     check('personal_term_deposits_amount_check', sql`${t.amount} > 0`),
     check('personal_term_deposits_rate_bps_check', sql`${t.rateBps} BETWEEN 0 AND 10000`),
     check(
@@ -2010,5 +2014,248 @@ export const personalTermDeposits = sqliteTable(
       sql`${t.status} IN ('active', 'matured', 'closed_early')`,
     ),
     check('personal_term_deposits_end_after_start_check', sql`${t.endDate} > ${t.startDate}`),
+  ],
+);
+
+// SQLite INTEGER affinity also accepts fractional values, so enforce the stored type and range.
+function wholeVnd(column: AnySQLiteColumn) {
+  return sql`typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND 9007199254740991`;
+}
+
+export const personalReservations = sqliteTable(
+  'personal_reservations',
+  {
+    id: text('id').primaryKey().notNull(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    revision: integer('revision').notNull().default(0),
+    archivedAt: text('archived_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('personal_reservations_owner_id_uq').on(t.userId, t.id),
+    check('personal_reservations_revision_check', sql`${t.revision} >= 0`),
+  ],
+);
+
+export const personalReservationHoldings = sqliteTable(
+  'personal_reservation_holdings',
+  {
+    id: text('id').primaryKey().notNull(),
+    userId: text('user_id').notNull(),
+    reservationId: text('reservation_id'),
+    walletId: text('wallet_id').notNull(),
+    kind: text('kind', { enum: ['cash', 'deposit'] }).notNull(),
+    depositId: text('deposit_id'),
+    releasedAt: text('released_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.userId, t.reservationId], foreignColumns: [personalReservations.userId, personalReservations.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.walletId], foreignColumns: [personalWallets.userId, personalWallets.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.walletId, t.depositId], foreignColumns: [personalTermDeposits.userId, personalTermDeposits.walletId, personalTermDeposits.id] }).onDelete('restrict'),
+    uniqueIndex('personal_reservation_holdings_owner_id_uq').on(t.userId, t.id),
+    index('personal_reservation_holdings_purpose_idx').on(t.userId, t.reservationId, t.releasedAt),
+    index('personal_reservation_holdings_wallet_idx').on(t.userId, t.walletId, t.depositId),
+    uniqueIndex('personal_reservation_holdings_active_deposit_uq')
+      .on(t.depositId)
+      .where(sql`${t.depositId} IS NOT NULL AND ${t.releasedAt} IS NULL`),
+    uniqueIndex('personal_reservation_holdings_active_cash_uq')
+      .on(t.userId, t.walletId, t.reservationId)
+      .where(sql`${t.kind} = 'cash' AND ${t.reservationId} IS NOT NULL AND ${t.releasedAt} IS NULL`),
+    // A cash holding without a purpose tracks released lots available for reuse.
+    uniqueIndex('personal_reservation_holdings_active_free_uq')
+      .on(t.userId, t.walletId)
+      .where(sql`${t.kind} = 'cash' AND ${t.reservationId} IS NULL AND ${t.releasedAt} IS NULL`),
+    check('personal_reservation_holdings_kind_check', sql`
+      (${t.kind} = 'cash' AND ${t.depositId} IS NULL) OR
+      (${t.kind} = 'deposit' AND (${t.depositId} IS NOT NULL OR ${t.releasedAt} IS NOT NULL))
+    `),
+  ],
+);
+
+export const personalReservationMovements = sqliteTable(
+  'personal_reservation_movements',
+  {
+    sequence: integer('sequence').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull().unique(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    reservationId: text('reservation_id'),
+    fromHoldingId: text('from_holding_id'),
+    toHoldingId: text('to_holding_id'),
+    kind: text('kind', { enum: ['contribution', 'earnings', 'move', 'release', 'payment', 'spend', 'reversal'] }).notNull(),
+    amount: integer('amount').notNull(),
+    date: text('date').notNull(),
+    originMovementId: text('origin_movement_id'),
+    reversesMovementId: text('reverses_movement_id'),
+    transactionId: text('transaction_id'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.userId, t.reservationId], foreignColumns: [personalReservations.userId, personalReservations.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.fromHoldingId], foreignColumns: [personalReservationHoldings.userId, personalReservationHoldings.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.toHoldingId], foreignColumns: [personalReservationHoldings.userId, personalReservationHoldings.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [personalTransactions.userId, personalTransactions.id] }).onDelete('restrict'),
+    // Check self-references at statement end so a complete history can be purged together.
+    foreignKey({ columns: [t.userId, t.originMovementId], foreignColumns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.reversesMovementId], foreignColumns: [t.userId, t.id] }),
+    uniqueIndex('personal_reservation_movements_owner_id_uq').on(t.userId, t.id),
+    uniqueIndex('personal_reservation_movements_reverse_uq').on(t.userId, t.reversesMovementId),
+    index('personal_reservation_movements_origin_idx').on(t.userId, t.originMovementId),
+    index('personal_reservation_movements_date_idx').on(t.userId, t.date, t.sequence),
+    index('personal_reservation_movements_purpose_idx').on(t.userId, t.reservationId, t.date, t.sequence),
+    index('personal_reservation_movements_from_idx').on(t.userId, t.fromHoldingId),
+    index('personal_reservation_movements_to_idx').on(t.userId, t.toHoldingId),
+    index('personal_reservation_movements_tx_idx').on(t.userId, t.transactionId),
+    check('personal_reservation_movements_amount_check', sql`${wholeVnd(t.amount)} AND ${t.amount} > 0`),
+    check('personal_reservation_movements_kind_check', sql`${t.kind} IN ('contribution', 'earnings', 'move', 'release', 'payment', 'spend', 'reversal')`),
+    check('personal_reservation_movements_holding_check', sql`
+      (${t.kind} IN ('contribution', 'earnings') AND ${t.fromHoldingId} IS NULL AND
+       ${t.toHoldingId} IS NOT NULL AND ${t.originMovementId} IS NULL) OR
+      (${t.kind} IN ('move', 'release') AND ${t.fromHoldingId} IS NOT NULL AND ${t.toHoldingId} IS NOT NULL) OR
+      (${t.kind} IN ('payment', 'spend') AND ${t.fromHoldingId} IS NOT NULL AND ${t.toHoldingId} IS NULL) OR
+      (${t.kind} = 'reversal' AND ${t.fromHoldingId} IS NULL AND ${t.toHoldingId} IS NULL AND ${t.originMovementId} IS NULL)
+    `),
+    check('personal_reservation_movements_origin_check', sql`${t.originMovementId} IS NULL OR ${t.originMovementId} <> ${t.id}`),
+    check('personal_reservation_movements_reversal_check', sql`
+      (${t.kind} = 'reversal' AND ${t.reversesMovementId} IS NOT NULL AND ${t.reversesMovementId} <> ${t.id}) OR
+      (${t.kind} <> 'reversal' AND ${t.reversesMovementId} IS NULL)
+    `),
+  ],
+);
+
+export const personalLoanSettings = sqliteTable(
+  'personal_loan_settings',
+  {
+    loanId: text('loan_id').primaryKey().notNull(),
+    userId: text('user_id').notNull(),
+    reservationId: text('reservation_id'),
+    monthlyTarget: integer('monthly_target'),
+    scheduledEndDate: text('scheduled_end_date'),
+    cutoverDate: text('cutover_date'),
+    cutoverVersion: integer('cutover_version'),
+    needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
+    revision: integer('revision').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.userId, t.loanId], foreignColumns: [personalContractLoans.userId, personalContractLoans.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.reservationId], foreignColumns: [personalReservations.userId, personalReservations.id] }).onDelete('restrict'),
+    index('personal_loan_settings_owner_idx').on(t.userId, t.loanId),
+    uniqueIndex('personal_loan_settings_reservation_uq').on(t.userId, t.reservationId),
+    check('personal_loan_settings_target_check', sql`${t.monthlyTarget} IS NULL OR (${wholeVnd(t.monthlyTarget)})`),
+    check('personal_loan_settings_revision_check', sql`${t.revision} >= 0`),
+    check('personal_loan_settings_review_check', sql`${t.needsReview} IN (0, 1)`),
+    check('personal_loan_settings_cutover_check', sql`
+      (${t.cutoverDate} IS NULL AND ${t.cutoverVersion} IS NULL) OR
+      (${t.cutoverDate} IS NOT NULL AND ${t.cutoverVersion} IS NOT NULL AND ${t.cutoverVersion} > 0)
+    `),
+  ],
+);
+
+export const personalLoanObligations = sqliteTable(
+  'personal_loan_obligations',
+  {
+    id: text('id').primaryKey().notNull(),
+    userId: text('user_id').notNull(),
+    loanId: text('loan_id').notNull(),
+    type: text('type', { enum: ['monthly', 'annual'] }).notNull(),
+    date: text('date').notNull(),
+    principal: integer('principal').notNull().default(0),
+    interest: integer('interest').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.userId, t.loanId], foreignColumns: [personalContractLoans.userId, personalContractLoans.id] }).onDelete('restrict'),
+    uniqueIndex('personal_loan_obligations_owner_loan_id_uq').on(t.userId, t.loanId, t.id),
+    uniqueIndex('personal_loan_obligations_type_date_uq').on(t.userId, t.loanId, t.type, t.date),
+    index('personal_loan_obligations_date_idx').on(t.userId, t.date),
+    check('personal_loan_obligations_principal_check', sql`${wholeVnd(t.principal)}`),
+    check('personal_loan_obligations_interest_check', sql`${wholeVnd(t.interest)}`),
+    check('personal_loan_obligations_type_check', sql`${t.type} = 'annual' OR (${t.type} = 'monthly' AND ${t.principal} = 0)`),
+  ],
+);
+
+export const personalLoanPaymentAllocations = sqliteTable(
+  'personal_loan_payment_allocations',
+  {
+    id: text('id').primaryKey().notNull(),
+    userId: text('user_id').notNull(),
+    loanId: text('loan_id').notNull(),
+    transactionId: text('transaction_id'),
+    obligationId: text('obligation_id'),
+    date: text('date').notNull(),
+    principal: integer('principal').notNull().default(0),
+    extraPrincipal: integer('extra_principal').notNull().default(0),
+    interest: integer('interest').notNull().default(0),
+    fee: integer('fee').notNull().default(0),
+    source: text('source', { enum: ['wallet', 'other'] }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.userId, t.loanId], foreignColumns: [personalContractLoans.userId, personalContractLoans.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.loanId, t.obligationId], foreignColumns: [personalLoanObligations.userId, personalLoanObligations.loanId, personalLoanObligations.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [personalTransactions.userId, personalTransactions.id] }).onDelete('restrict'),
+    uniqueIndex('personal_loan_payment_allocations_tx_uq').on(t.userId, t.transactionId),
+    index('personal_loan_payment_allocations_date_idx').on(t.userId, t.loanId, t.date),
+    index('personal_loan_payment_allocations_due_idx').on(t.userId, t.loanId, t.obligationId),
+    check('personal_loan_payment_allocations_principal_check', sql`${wholeVnd(t.principal)}`),
+    check('personal_loan_payment_allocations_extra_principal_check', sql`${wholeVnd(t.extraPrincipal)}`),
+    check('personal_loan_payment_allocations_interest_check', sql`${wholeVnd(t.interest)}`),
+    check('personal_loan_payment_allocations_fee_check', sql`${wholeVnd(t.fee)}`),
+    check('personal_loan_payment_allocations_total_check', sql`${t.principal} + ${t.extraPrincipal} + ${t.interest} + ${t.fee} BETWEEN 1 AND 9007199254740991`),
+    check('personal_loan_payment_allocations_source_check', sql`
+      (${t.source} = 'wallet' AND ${t.transactionId} IS NOT NULL) OR
+      (${t.source} = 'other' AND ${t.transactionId} IS NULL)
+    `),
+  ],
+);
+
+export const personalLoanPrincipalAnchors = sqliteTable(
+  'personal_loan_principal_anchors',
+  {
+    id: text('id').primaryKey().notNull(),
+    userId: text('user_id').notNull(),
+    loanId: text('loan_id').notNull(),
+    date: text('date').notNull(),
+    principal: integer('principal').notNull(),
+    kind: text('kind', { enum: ['opening', 'cutover', 'correction'] }).notNull(),
+    supersedesAnchorId: text('supersedes_anchor_id'),
+    reversedAt: text('reversed_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.userId, t.loanId], foreignColumns: [personalContractLoans.userId, personalContractLoans.id] }).onDelete('restrict'),
+    foreignKey({ columns: [t.userId, t.loanId, t.supersedesAnchorId], foreignColumns: [t.userId, t.loanId, t.id] }),
+    uniqueIndex('personal_loan_principal_anchors_owner_loan_id_uq').on(t.userId, t.loanId, t.id),
+    uniqueIndex('personal_loan_principal_anchors_baseline_uq')
+      .on(t.userId, t.loanId)
+      .where(sql`${t.kind} IN ('opening', 'cutover') AND ${t.reversedAt} IS NULL`),
+    index('personal_loan_principal_anchors_date_idx').on(t.userId, t.loanId, t.date, t.createdAt),
+    index('personal_loan_principal_anchors_supersedes_idx').on(t.userId, t.loanId, t.supersedesAnchorId),
+    check('personal_loan_principal_anchors_principal_check', sql`${wholeVnd(t.principal)}`),
+    check('personal_loan_principal_anchors_kind_check', sql`${t.kind} IN ('opening', 'cutover', 'correction')`),
+    check('personal_loan_principal_anchors_supersedes_check', sql`${t.supersedesAnchorId} IS NULL OR ${t.supersedesAnchorId} <> ${t.id}`),
+  ],
+);
+
+export const personalWriteReceipts = sqliteTable(
+  'personal_write_receipts',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    requestId: text('request_id').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    resultJson: text('result_json').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.requestId] }),
+    check('personal_write_receipts_request_check', sql`length(${t.requestId}) > 0`),
+    check('personal_write_receipts_fingerprint_check', sql`length(${t.fingerprint}) > 0`),
+    check('personal_write_receipts_result_check', sql`json_valid(${t.resultJson})`),
   ],
 );

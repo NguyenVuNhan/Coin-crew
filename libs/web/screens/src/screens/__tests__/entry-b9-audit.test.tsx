@@ -200,6 +200,7 @@ function directTripView(): TripView {
 
 function setupApi(overrides: Record<string, unknown> = {}) {
   return mockApi({
+    'GET /api/me': { user: { id: 'u-1', name: 'Owner', consentAt: MOCK_TODAY }, personalArea: true },
     'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
     'GET /api/trips/t-led': directTripView(),
     'GET /api/me/people/candidates': [],
@@ -334,21 +335,21 @@ describe('EntryPage — B9 audit fixes (A1)', () => {
     expect(choAiRow).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('item 2: clearing transfer loan moves focus to entry-to-wallet-row', async () => {
+  it('returns focus to the restored wallet row after clearing a transfer disbursement', async () => {
     const user = userEvent.setup();
     setupApi();
     renderEntryPage('/entries/new?type=transfer');
 
     await finishAmount(user, '5000000');
-    await user.click(await screen.findByTestId('entry-to-wallet-row'));
+    await user.click(await screen.findByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('loan-option-loan-main'));
 
-    const clearBtn = await screen.findByTestId('entry-transfer-loan-clear');
+    const clearBtn = await screen.findByTestId('entry-transfer-loan-from-clear');
     await user.click(clearBtn);
 
-    const toWalletRow = await screen.findByTestId('entry-to-wallet-row');
+    const fromWalletRow = await screen.findByTestId('entry-from-wallet-row');
     await waitFor(() => {
-      expect(toWalletRow).toHaveFocus();
+      expect(fromWalletRow).toHaveFocus();
     });
   });
 

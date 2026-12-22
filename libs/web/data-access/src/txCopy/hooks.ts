@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { onTxCopySync, txCopySyncListeners } from './syncEvents';
 import {
   listFromCopy,
@@ -7,7 +8,10 @@ import {
   type SyncResponse,
 } from '@cc/core';
 import { todayLocal } from '@cc/web-util/localDate';
+import { sessionStore } from '@cc/web-platform/session';
 import { apiFetch } from '../client';
+import { currentFinancialOwner } from '../financialCommands';
+import { invalidateFinancialQueries } from '../financialQueries';
 import { useMe } from '../hooks';
 import { useCategories, useTags, useWalletDetails } from '../personalMoney';
 import {
@@ -66,7 +70,11 @@ class TxCopyController {
     }
   };
 
-  constructor(userId: string) {
+  private readonly onOnline = () => {
+    void this.sync();
+  };
+
+  constructor(userId: string, private readonly queryClient: QueryClient) {
     this.userId = userId;
   }
 
@@ -77,8 +85,9 @@ class TxCopyController {
   subscribe(listener: () => void): () => void {
     if (this.disposed) return () => {};
     this.listeners.add(listener);
-    if (this.listeners.size === 1 && typeof document !== 'undefined') {
+    if (this.listeners.size === 1) {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
+      window.addEventListener('online', this.onOnline);
     }
     if (!this.started) {
       this.started = true;
@@ -90,8 +99,9 @@ class TxCopyController {
     }
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0 && typeof document !== 'undefined') {
+      if (this.listeners.size === 0) {
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
+        window.removeEventListener('online', this.onOnline);
       }
     };
   }
@@ -125,6 +135,7 @@ class TxCopyController {
     this.disposed = true;
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      window.removeEventListener('online', this.onOnline);
     }
     this.listeners.clear();
   }
@@ -182,13 +193,23 @@ class TxCopyController {
 
   private async runSingleSync(store: TxCopyStore): Promise<void> {
     try {
-      await syncTxCopy(store, fetchSync);
-      if (this.disposed) return;
+      const token = sessionStore.token();
+      const stillActive = () => !this.disposed && currentFinancialOwner(this.queryClient) === this.userId &&
+        token === sessionStore.token();
+      if (!stillActive()) return;
+      const status = await syncTxCopy(store, async (params) => {
+        if (!stillActive()) throw new Error('The signed-in account changed.');
+        const result = await fetchSync(params);
+        if (!stillActive()) throw new Error('The signed-in account changed.');
+        return result;
+      });
+      if (!stillActive()) return;
       const snapshot = await store.load();
-      if (this.disposed) return;
+      if (!stillActive()) return;
       if (snapshot && snapshot.state.ready) {
         this.publish({ status: 'ready', snapshot });
       }
+      if (status !== 'current') void invalidateFinancialQueries(this.queryClient);
     } catch (err) {
       console.warn('txCopy sync failed:', err);
     }
@@ -200,10 +221,10 @@ let activeUserId: string | null = null;
 
 export { onTxCopySync };
 
-function getOrCreateController(userId: string): TxCopyController {
+function getOrCreateController(userId: string, queryClient: QueryClient): TxCopyController {
   let controller = controllers.get(userId);
   if (!controller) {
-    controller = new TxCopyController(userId);
+    controller = new TxCopyController(userId, queryClient);
     controllers.set(userId, controller);
   }
   activeUserId = userId;
@@ -217,18 +238,19 @@ function getActiveController(): TxCopyController | null {
 
 /**
  * Subscribes to the signed-in user's local IndexedDB copy of `/transactions`.
- * Opens the store on first use, syncs on first mount and when the tab becomes visible,
+ * Opens the store on first use, syncs on first mount, on reconnect and when the tab becomes visible,
  * and falls back to `'unavailable'` when signed out or when IndexedDB cannot be used.
  */
 export function useTxCopy(opts?: {
   enabled?: boolean;
 }): { status: TxCopyStatus; snapshot: TxCopySnapshot | null } {
   const enabled = opts?.enabled ?? true;
+  const queryClient = useQueryClient();
   const { data, isPending: meLoading } = useMe();
   const userId = enabled ? data?.user?.id : undefined;
   // Until we know who is signed in, the copy may still be there: say "opening", not "unavailable".
   const noUserState = enabled && meLoading ? OPENING_STATE : UNAVAILABLE_STATE;
-  const controller = userId ? getOrCreateController(userId) : null;
+  const controller = userId ? getOrCreateController(userId, queryClient) : null;
 
   useEffect(() => {
     if (userId) {
@@ -304,8 +326,8 @@ export function useCopyList(
  * Requests a single-flight sync of the active user's local transaction copy and resolves
  * once the copy is up to date. Resolves immediately when no user copy is active or available.
  */
-export function requestTxCopySync(): Promise<void> {
-  const controller = getActiveController();
+export function requestTxCopySync(userId?: string): Promise<void> {
+  const controller = userId ? controllers.get(userId) : getActiveController();
   const tasks: Promise<void>[] = [];
   if (controller) {
     tasks.push(controller.sync());

@@ -503,7 +503,7 @@ describe('EntryPage foreign currency (FX)', () => {
       expect(screen.queryByTestId('amount-currency-trigger')).not.toBeInTheDocument();
     });
     expect(screen.queryByTestId('fx-rate-strip')).not.toBeInTheDocument();
-    expect(screen.getByTestId('amount-input')).toHaveValue('432000');
+    expect(screen.getByTestId('amount-input')).toHaveValue('432.000');
   });
 
   it('hides currency button in transfer mode', async () => {

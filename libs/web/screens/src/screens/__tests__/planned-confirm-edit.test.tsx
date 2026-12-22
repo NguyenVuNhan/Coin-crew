@@ -241,7 +241,7 @@ describe('EntryPage — planned item confirm mode', () => {
     expect(screen.queryByTestId('repeat-field-row')).not.toBeInTheDocument();
 
     const amountInput = await screen.findByTestId('amount-input');
-    expect(amountInput).toHaveValue('5000000');
+    expect(amountInput).toHaveValue('5.000.000');
 
     const qtyInput = await screen.findByTestId('entry-quantity');
     expect(qtyInput).toHaveValue('');
@@ -298,7 +298,7 @@ describe('EntryPage — planned item confirm mode', () => {
 
     const amountInput = await screen.findByTestId('amount-input');
     await waitFor(() => {
-      expect(amountInput).toHaveValue('6000000');
+      expect(amountInput).toHaveValue('6.000.000');
     });
 
     await user.clear(amountInput);
@@ -339,7 +339,7 @@ describe('EntryPage — planned item confirm mode', () => {
 
     const amountInput = await screen.findByTestId('amount-input');
     await waitFor(() => {
-      expect(amountInput).toHaveValue('6000000');
+      expect(amountInput).toHaveValue('6.000.000');
     });
 
     await user.click(screen.getByTestId('entry-save-btn'));

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, like, ne, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, like, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
@@ -12,7 +12,7 @@ import {
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
-import { commitPersonalWrite } from '@cc/api-db/personalSync';
+import { commitPersonalWrite, personalVersionExpr } from '@cc/api-db/personalSync';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import {
@@ -27,6 +27,7 @@ import {
 } from '@cc/core';
 import { prepareEntryWrite } from './entryWrite';
 import { maybeQueueAllocSuggestion } from './allocationRun';
+import { commitReservationAwareWrite, EntryReservationBatch } from './reservations';
 
 const MAX_OCCURRENCES_PER_RUN = 31;
 
@@ -301,7 +302,7 @@ export async function applyRule(
     return 'over_budget';
   }
 
-  const plan = planRuleRun({
+  const planInput = {
     rule: {
       schedule,
       askMe,
@@ -313,7 +314,8 @@ export async function applyRule(
     waitingOccurrences,
     openCheckIn,
     maxOccurrences,
-  });
+  };
+  let plan = planRuleRun(planInput);
 
   if (
     plan.record.length === 0 &&
@@ -331,18 +333,42 @@ export async function applyRule(
   }
 
   // Prepare occurrence writes (read-only; no writes until commitPersonalWrite)
-  const entryBuilders: Array<(v: SQL) => BatchItem<'sqlite'>[]> = [];
+  const reservations = new EntryReservationBatch(db, userId, now, walletIds);
+  const version = personalVersionExpr(userId);
+  const entryStmts: BatchItem<'sqlite'>[] = [];
   const recordedIncomeEntries: EntryView[] = [];
+  const readsForEntry = readsPerRecord(draft);
+  let entryReads = 0;
+  let recorded = 0;
+  let cash = reservations.statements();
   for (const date of plan.record) {
-    const prepared = await prepareEntryWrite(db, userId, draftToEntryInput(draft, date), {
+    const acceptedCost = readsSoFar + entryReads + cash.reads + cash.before.length +
+      cash.after.length + entryStmts.length + fixedWrites;
+    if (cash.reads && acceptedCost + readsForEntry > statementBudget) break;
+
+    const prepared = await prepareEntryWrite(reservations.entriesDb, userId, draftToEntryInput(draft, date), {
       source: 'recurring',
       externalRef: `${ruleId}:${date}`,
       now,
     });
-    entryBuilders.push(prepared.items);
+    entryReads += readsForEntry;
+    const items = prepared.items(version);
+    const candidateCash = reservations.statements();
+    const candidateCost = readsSoFar + entryReads + candidateCash.reads + candidateCash.before.length +
+      candidateCash.after.length + entryStmts.length + items.length + fixedWrites;
+    if (candidateCash.reads && candidateCost > statementBudget) break;
+
+    // Save the accepted prefix's SQL before planning the next occurrence.
+    cash = candidateCash;
+    entryStmts.push(...items);
+    recorded += 1;
     if (draft.type === 'income') {
       recordedIncomeEntries.push(...prepared.entries);
     }
+  }
+  if (recorded < plan.record.length) {
+    if (recorded === 0) return 'over_budget';
+    plan = { ...planRuleRun({ ...planInput, maxOccurrences: recorded }), pause: null };
   }
 
   const extraStmts: BatchItem<'sqlite'>[] = [];
@@ -449,16 +475,10 @@ export async function applyRule(
       ) as unknown as BatchItem<'sqlite'>,
   );
 
-  let used = 0;
-  await commitPersonalWrite(db, userId, (v) => {
-    const all: BatchItem<'sqlite'>[] = [];
-    for (const build of entryBuilders) {
-      all.push(...build(v));
-    }
-    all.push(...extraStmts);
-    used = readsSoFar + plan.record.length * readsPerRecord(draft) + 1 + all.length;
-    return all;
-  });
+  const stmts = [...cash.before, ...entryStmts, ...cash.after, ...extraStmts];
+  const used = readsSoFar + cash.reads + entryReads + 1 + stmts.length;
+  if (used > statementBudget) return 'over_budget';
+  await commitReservationAwareWrite(db, userId, () => stmts);
 
   if (recordedIncomeEntries.length > 0) {
     for (const entry of recordedIncomeEntries) {

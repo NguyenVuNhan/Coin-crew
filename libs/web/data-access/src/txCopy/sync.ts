@@ -23,7 +23,7 @@ export async function syncTxCopy(
   const state = snapshot?.state ?? null;
 
   const firstParams =
-    state && state.ready
+    state?.ready && state.format === TX_COPY_FORMAT
       ? { epoch: state.epoch, since: state.version, ledgerVersion: state.ledgerVersion }
       : {};
 

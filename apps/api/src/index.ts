@@ -7,6 +7,7 @@ import { sendMonthlyNotices } from './notifications/cron/monthlyNotice';
 import { sendDueReminders } from './notifications/push/cron';
 import { runRecurring } from './personal/recurringJob';
 import { runTermDeposits } from './personal/termDepositJob';
+import { runObligationReminders } from './personal/obligationReminders';
 import { runAllocDayTriggers } from './personal/allocationDayTrigger';
 import { purgeSyncDeletions } from './personal/syncPurge';
 import { purgeDeletedGroups } from './trips/purge';
@@ -25,6 +26,7 @@ export default {
       ctx.waitUntil(runRecurring(env, now));
       ctx.waitUntil(runAllocDayTriggers(env, now));
       ctx.waitUntil(runTermDeposits(env, now));
+      ctx.waitUntil(runObligationReminders(env, now));
       return;
     }
     if (controller.cron === '30 * * * *') {

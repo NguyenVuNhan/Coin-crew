@@ -8,12 +8,19 @@ import {
   type TermDepositView,
   type WalletDetailView,
 } from '@cc/core';
-import { mockApi, renderAt } from '../../test/render';
+import { mockApi as mockUnauthenticatedApi, renderAt } from '../../test/render';
 import { App } from '../../App';
 import { WalletScreen } from '../WalletScreen';
 import { TransactionDetailContent } from '../TransactionDetail';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
 import { todayLocal } from '@cc/web-util/localDate';
+
+function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {
+  return mockUnauthenticatedApi({
+    'GET /api/me': { user: { id: 'deposit-owner', name: 'Owner', consentAt: '2026-01-01' }, personalArea: true },
+    ...routes,
+  });
+}
 
 beforeEach(() => {
   localStorage.clear();
@@ -179,7 +186,7 @@ describe('WalletScreen — term deposits', () => {
         calls.find(
           (c) => c.method === 'POST' && c.path === '/api/me/personal/deposits/d-soon/close',
         )?.body,
-      ).toEqual({ date: today }),
+      ).toEqual({ date: today, requestId: expect.any(String) }),
     );
     expect(
       await screen.findByText(`Closed · 50.000.000₫ back in the wallet ${ddmmyyyy(today)}`),
@@ -208,7 +215,7 @@ describe('WalletScreen — term deposits', () => {
     await waitFor(() =>
       expect(
         calls.find((c) => c.method === 'POST' && c.path.endsWith('/d-soon/close'))?.body,
-      ).toEqual({ date: '2026-09-01' }),
+      ).toEqual({ date: '2026-09-01', requestId: expect.any(String) }),
     );
   });
 

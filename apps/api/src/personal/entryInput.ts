@@ -1,7 +1,8 @@
 import { ApiError } from '@cc/api-util/errors';
-import { isValidQuantity, type EntryInput } from '@cc/core';
+import { isValidQuantity, type EntryInput, type LoanExpenseAllocation } from '@cc/core';
 import { parseEntryFx } from './entryFx';
 import { optionalTime, requireDate } from './validate';
+import { loanAmount } from './loanHistory';
 
 export function parseNote(v: unknown): string | null {
   if (v === undefined || v === null) return null;
@@ -53,7 +54,34 @@ function requirePositiveInt(v: unknown, message: string): number {
   return v;
 }
 
-export function parseEntryInput(body: unknown): EntryInput {
+export function parseEntryRequestId(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !value.trim() || value.length > 128) {
+    throw new ApiError('VALIDATION', 422, 'Invalid requestId');
+  }
+  return value;
+}
+
+function parseLoanAllocation(value: unknown): LoanExpenseAllocation | null | undefined {
+  if (value == null) return value;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError('VALIDATION', 422, 'Invalid loan allocation');
+  }
+  const allocation = value as Record<string, unknown>;
+  return {
+    loanId: requireId(allocation.loanId, 'Invalid loanId'),
+    dueId: allocation.dueId == null ? null : requireId(allocation.dueId, 'Invalid dueId'),
+    principal: loanAmount(allocation.principal ?? 0),
+    extraPrincipal: loanAmount(allocation.extraPrincipal ?? 0),
+    interest: loanAmount(allocation.interest ?? 0),
+    fee: loanAmount(allocation.fee ?? 0),
+    revision: loanAmount(allocation.revision),
+    baselinePrincipal: allocation.baselinePrincipal === undefined ? undefined : loanAmount(allocation.baselinePrincipal),
+    reservedAmount: allocation.reservedAmount === undefined ? undefined : loanAmount(allocation.reservedAmount),
+  };
+}
+
+export function parseEntryInput(body: unknown, allowLoanAllocation = false): EntryInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new ApiError('VALIDATION', 422, 'Invalid request');
   }
@@ -63,6 +91,12 @@ export function parseEntryInput(body: unknown): EntryInput {
   const time = optionalTime(input.time);
   const note = parseNote(input.note);
   const tags = parseTags(input.tags);
+  const requestId = parseEntryRequestId(input.requestId);
+  const hasLoanCommand = input.loanAllocation !== undefined ||
+    input.previousLoanRevision !== undefined || input.previousBaselinePrincipal !== undefined;
+  if (hasLoanCommand && (!allowLoanAllocation || input.type !== 'expense' || !requestId)) {
+    throw new ApiError('VALIDATION', 422, 'Loan allocation requires an expense and requestId');
+  }
 
   if (input.excludeFromReports !== undefined && typeof input.excludeFromReports !== 'boolean') {
     throw new ApiError('VALIDATION', 422, 'Invalid excludeFromReports');
@@ -83,9 +117,15 @@ export function parseEntryInput(body: unknown): EntryInput {
       date,
       time,
       note,
-      tags,
+      ...(hasLoanCommand && input.tags === undefined ? {} : { tags }),
       excludeFromReports,
       ...(fx ? { fx } : {}),
+      ...(requestId ? { requestId } : {}),
+      ...(hasLoanCommand ? {
+        loanAllocation: parseLoanAllocation(input.loanAllocation),
+        previousLoanRevision: input.previousLoanRevision === undefined ? undefined : loanAmount(input.previousLoanRevision),
+        previousBaselinePrincipal: input.previousBaselinePrincipal === undefined ? undefined : loanAmount(input.previousBaselinePrincipal),
+      } : {}),
     };
   }
 
@@ -111,6 +151,7 @@ export function parseEntryInput(body: unknown): EntryInput {
       toWalletId,
       amountSent,
       ...(amountReceived !== undefined ? { amountReceived } : {}),
+      ...(requestId ? { requestId } : {}),
       date,
       time,
       note,

@@ -86,6 +86,7 @@ import {
 } from '@cc/api-db/schema';
 import { isDbError } from '@cc/api-util/errors';
 import { tripPurgeStatements } from '../trips/purge';
+import { purgeLoanLedgerStatements } from './purgeLoanLedger';
 
 /** Accounts removed per run; every statement covers the whole set, so the batch size stays fixed. */
 export const USER_PURGE_BATCH_LIMIT = 10;
@@ -343,6 +344,7 @@ export async function purgeDeletedUsers(env: Env, now: Date): Promise<void> {
           ),
         ),
 
+      ...purgeLoanLedgerStatements(db, ids),
       ...PERSONAL_TABLES.map((table) => db.delete(table).where(inArray(table.userId, ids))),
 
       db.delete(sessions).where(inArray(sessions.userId, ids)),

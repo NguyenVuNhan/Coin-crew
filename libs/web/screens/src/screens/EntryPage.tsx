@@ -20,11 +20,11 @@ import {
   type AssetView,
   type BudgetDraft,
   type CategoryView,
-  type ContractLoanPaymentInput,
-  type ContractLoanPaymentPart,
-  type ContractLoanPaymentSource,
   type CurrencyCode,
   type EntryInput,
+  type EntryReservationInput,
+  type ReservationFunding,
+  type ReservationLotSelection,
   type EntryView,
   type EventMatch,
   type ListResponse,
@@ -40,6 +40,7 @@ import { usePlatform } from '@cc/web-platform';
 import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { useIsMousePointer, useIsWide } from '@cc/web-util/media';
 import { Button } from '@cc/web-ui/components/Button';
+import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { fetchPairRate } from '@cc/web-data-access/exchangeRate';
 import { useMyGroups } from '@cc/web-data-access/groups';
@@ -48,15 +49,16 @@ import { useLedger } from '@cc/web-data-access/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
 import { useBudgetImpacts } from '@cc/web-data-access/budgets';
 import {
-  useDeleteLoanDisbursement,
-  useLoan,
+  useLoanHistory,
   useLoanPartDefaults,
   useLoans,
-  useRecordLoanDisbursement,
-  useRecordLoanPayment,
+  useRecordManualLoanDraw,
+  useRecordManualLoanPayment,
+  useReverseLoanAction,
 } from '@cc/web-data-access/contractLoans';
 import { useEvents } from '@cc/web-data-access/events';
-import { useCreateDeposit, useDeleteDeposit } from '@cc/web-data-access/termDeposits';
+import { useCreateDeposit, useDeleteDeposit, type CreateDepositInput } from '@cc/web-data-access/termDeposits';
+import { useReservations } from '@cc/web-data-access/reservations';
 import {
   useConfirmPlanned,
   useCreateRule,
@@ -77,6 +79,9 @@ import {
   useCategories,
   useCreateEntry,
   useDeleteEntry,
+  useDeleteLoanExpense,
+  usePersonalEntry,
+  useSaveLoanExpense,
   useFxLastRates,
   useGroupSettings,
   useHoldings,
@@ -102,6 +107,9 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
+import { EntryReservationReview, type ReserveEntryReview } from '../components/EntryReservationReview';
+import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '../components/ReservationFunding';
+import { DepositReservation } from '../components/deposits/DepositReservation';
 import { AssetPicker } from '../components/AssetPicker';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { categoryIconName } from '../components/categoryIcon';
@@ -159,11 +167,7 @@ import {
   showBudgetSaved,
 } from '../components/budgets/BudgetWarning';
 import { EntryEventRow } from '../components/events/EntryEventRow';
-import {
-  EntryLoanRow,
-  computeLoanInstallmentSplit,
-  type LoanPayKind,
-} from '../components/loans/EntryLoanRow';
+import { EntryLoanRow, useEntryLoan } from '../components/loans/EntryLoanRow';
 import {
   DepositFields,
   depositAlreadyEnded,
@@ -567,7 +571,6 @@ export function EntryPage(): JSX.Element {
   // Reading group settings is what creates the "Cho vay" / "Đi vay" starters on a new account.
   const groupSettingsQuery = useGroupSettings({ enabled: isLoanMode || isDirectEdit });
   const [isTransferMode, setIsTransferMode] = useState<boolean>(initial.transfer);
-  const [isLoanTransfer, setIsLoanTransfer] = useState<boolean>(false);
   const [transferFromLoanId, setTransferFromLoanId] = useState<string | null>(null);
   const [borrowLoanId, setBorrowLoanId] = useState<string | null>(null);
   const [borrowLoanSheetOpen, setBorrowLoanSheetOpen] = useState<boolean>(false);
@@ -656,7 +659,7 @@ export function EntryPage(): JSX.Element {
   const quantityInitializedRef = useRef(false);
   const saveBarRef = useRef<HTMLDivElement>(null);
   const categoryRowRef = useRef<HTMLButtonElement>(null);
-  const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'save' | null>(null);
+  const pendingFocusTargetRef = useRef<'category' | 'secondary' | 'asset' | 'quantity' | 'reservation' | 'save' | null>(null);
   const pendingAssetPickFocusRef = useRef(false);
   const wasKeypadOpenBeforeGuardRef = useRef(false);
   const didAutoFocusRef = useRef(false);
@@ -694,6 +697,8 @@ export function EntryPage(): JSX.Element {
     if (target === 'category') {
       categoryRowRef.current?.focus();
       categoryRowRef.current?.scrollIntoView?.({ block: 'nearest' });
+    } else if (target === 'reservation') {
+      document.querySelector<HTMLElement>('[data-testid="reservation-picker"]')?.focus();
     } else if (target === 'secondary') {
       secondaryButtonRef.current?.focus();
     } else if (target === 'asset') {
@@ -1075,6 +1080,18 @@ export function EntryPage(): JSX.Element {
   const [depositStartDate, setDepositStartDate] = useState<string>(() => todayLocal());
   const [depositEndDate, setDepositEndDate] = useState<string | null>(null);
   const [depositRateText, setDepositRateText] = useState('');
+  const [depositPurpose, setDepositPurpose] = useState(() => searchParams.get('reservation'));
+  const [depositFunding, setDepositFunding] = useState<{ walletId: string; purposeId: string; lots: ReservationLotSelection[] } | null>(null);
+  const [reviewDepositFunding, setReviewDepositFunding] = useState(false);
+  const [carryReservation, setCarryReservation] = useState(() => Boolean(searchParams.get('reservation')));
+  const [reservationReview, setReservationReview] = useState<ReserveEntryReview | null>(null);
+  const reservationConflictKey = useRef<string | null>(null);
+  const pendingReservationSave = useRef<{
+    entryKey: string;
+    funding: ReservationFunding[];
+    requestId: string;
+  } | null>(null);
+  const reservationQuery = useReservations({ enabled: selectedWallet?.currency === 'VND' || isTransferMode });
   // A server balance error, kept with the amount and wallet it was about: a new amount or wallet drops it.
   const [depositErrorFor, setDepositErrorFor] = useState<{
     text: string;
@@ -1162,7 +1179,6 @@ export function EntryPage(): JSX.Element {
 
   const isDiffCurrencyTransfer =
     isTransferMode &&
-    !isLoanTransfer &&
     !transferFromLoanId &&
     Boolean(fromWallet && toWallet && fromWallet.currency !== toWallet.currency);
 
@@ -1557,14 +1573,11 @@ export function EntryPage(): JSX.Element {
       ) ?? null,
     [categoriesQuery.data?.categories],
   );
-  const supportsContractLoan =
-    !isEdit &&
-    !isPlannedConfirm &&
-    !isActiveSplit &&
-    !isTradeMode &&
-    !isDepositMode &&
-    ((!isTransferMode && activeTab === 'expense' && entryType === 'expense') ||
-      (isTransferMode && isLoanTransfer));
+  const isExpenseForLoan =
+    !isPlannedConfirm && !isRuleEdit && !isDirectEdit && !isRecurringSave &&
+    !isActiveSplit && !isTradeMode && !isDepositMode && !isTransferMode &&
+    activeTab === 'expense' && entryType === 'expense';
+  const supportsContractLoan = isExpenseForLoan && walletCurrency === 'VND' && !isForeignEntry;
   const isBorrowEligibleContext =
     !isTransferMode &&
     !isTradeMode &&
@@ -1899,29 +1912,6 @@ export function EntryPage(): JSX.Element {
   const supportsEventTags = !isTransferMode && !isTradeMode && !isDepositMode;
   const entryDate = dateTime.split('T')[0] || todayLocal();
 
-  // Contract loan payment row (expense tab only, never on Vay/nợ, transfer, trade, edit, or planned confirm)
-  const urlLoanId = !isEdit && !isPlannedConfirm ? searchParams.get('loan') : null;
-  const rawUrlLoanPart = !isEdit && !isPlannedConfirm ? searchParams.get('part') : null;
-  const initialLoanKind: LoanPayKind =
-    rawUrlLoanPart === 'interest'
-      ? 'interest'
-      : rawUrlLoanPart === 'fee'
-        ? 'fee'
-        : rawUrlLoanPart === 'principal'
-          ? 'prepay'
-          : 'installment';
-  const [contractLoanId, setContractLoanId] = useState<string | null>(urlLoanId || null);
-  const [contractLoanKind, setContractLoanKind] = useState<LoanPayKind>(initialLoanKind);
-  const [contractLoanSource, setContractLoanSource] =
-    useState<ContractLoanPaymentSource>('wallet');
-  const appliedLoanPartKeyRef = useRef<string | null>(null);
-  const loanRecordedRef = useRef<{ key: string; parts: Set<ContractLoanPaymentPart> }>({
-    key: '',
-    parts: new Set(),
-  });
-  const appliedLoanWalletRef = useRef<string | null>(null);
-  const appliedLoanSourceRef = useRef<string | null>(null);
-
   const transferPickerLoans = useMemo(
     () =>
       activeLoans.map((l) => ({
@@ -1966,8 +1956,11 @@ export function EntryPage(): JSX.Element {
   );
   const activeDisbursementLoan = isLoanDisburseTransfer ? transferFromLoan : selectedBorrowLoan;
   const isLoanDisbursementLinked = Boolean(activeDisbursementLoan);
-  const recordLoanDisbursement = useRecordLoanDisbursement(activeDisbursementLoan?.id ?? '');
-  const deleteLoanDisbursement = useDeleteLoanDisbursement(activeDisbursementLoan?.id ?? '');
+  const disbursementLoanHistory = useLoanHistory(activeDisbursementLoan?.id, {
+    enabled: Boolean(activeDisbursementLoan),
+  });
+  const recordLoanDisbursement = useRecordManualLoanDraw(activeDisbursementLoan?.id ?? '');
+  const reverseLoanDisbursement = useReverseLoanAction(activeDisbursementLoan?.id ?? '');
   const borrowLoanAutoSelectedRef = useRef(false);
 
   useEffect(() => {
@@ -1984,106 +1977,82 @@ export function EntryPage(): JSX.Element {
       setBorrowLoanId(activeLoans[0]!.id);
     }
   }, [showBorrowLoanRow, activeLoans, borrowLoanId]);
-  const selectedContractLoan = useMemo(
-    () =>
-      supportsContractLoan && contractLoanId
-        ? (activeLoans.find((l) => l.id === contractLoanId) ?? null)
-        : null,
-    [supportsContractLoan, contractLoanId, activeLoans],
-  );
-  const isContractLoanActive = supportsContractLoan && Boolean(selectedContractLoan);
-  const isContractLoanOtherPayer = isContractLoanActive && contractLoanSource === 'other';
-  const loanDetailQuery = useLoan(selectedContractLoan?.id ?? null, {
-    enabled: isContractLoanActive,
+  const loanEditQuery = usePersonalEntry(id, { enabled: isEdit && !isDirectEdit && entry?.type === 'expense' && entry.currency === 'VND' });
+  const loanEntry: (EntryView & EntryReservationInput) | null = loanEditQuery.data?.entry ?? entry;
+  const loanChoices = (loansQuery.data?.loans ?? []).filter((loan) => !loan.archivedAt || loan.id === loanEntry?.loanAllocation?.loanId);
+  const urlLoanId = isEdit ? null : searchParams.get('loanId') ?? searchParams.get('loan');
+  const loanPayment = useEntryLoan({
+    enabled: supportsContractLoan,
+    loans: loanChoices,
+    entry: loanEntry,
+    initialLoanId: urlLoanId,
+    initialDueId: searchParams.get('dueId'),
+    initialPart: searchParams.get('part'),
+    amount: activeMinor,
+    date: entryDate,
+    walletId: selectedWallet?.id,
+    fx: isForeignEntry,
+    editing: isEdit,
+    reservationLots: reservationQuery.data?.lots,
   });
-  const loanPartDefaultsQuery = useLoanPartDefaults(selectedContractLoan?.id ?? null, {
-    enabled: isContractLoanActive,
-  });
-  const currentLoanPart: ContractLoanPaymentPart =
-    contractLoanKind === 'interest'
-      ? 'interest'
-      : contractLoanKind === 'fee'
-        ? 'fee'
-        : 'principal';
-  const hasLoanDefaultCategory = Boolean(
-    isContractLoanActive && loanPartDefaultsQuery.data?.[currentLoanPart]?.categoryId,
-  );
-  const recordLoanPayment = useRecordLoanPayment(selectedContractLoan?.id ?? '');
-  const contractLoanInterestEstimate = useMemo(() => {
-    if (!isContractLoanActive) return null;
-    const st = loanDetailQuery.data?.loan.state ?? selectedContractLoan?.state ?? null;
-    if (!st) return null;
-    if (st.nextInterestEstimate > 0) return st.nextInterestEstimate;
-    if (st.interestAccrued > 0) return st.interestAccrued;
-    return null;
-  }, [isContractLoanActive, loanDetailQuery.data?.loan.state, selectedContractLoan?.state]);
-
+  const isContractLoanActive = isExpenseForLoan && Boolean(loanPayment.loanId);
+  const isContractLoanOtherPayer = loanPayment.isOther;
+  const saveLoanExpense = useSaveLoanExpense();
+  const deleteLoanExpense = useDeleteLoanExpense();
+  const recordOtherLoanPayment = useRecordManualLoanPayment(loanPayment.loanId ?? '');
+  const reverseOtherLoanPayment = useReverseLoanAction(loanPayment.loanId ?? '');
+  const loanConflict = [saveLoanExpense.error, recordOtherLoanPayment.error].find((error) => error?.status === 409);
+  const [acceptedLoanConflict, setAcceptedLoanConflict] = useState<ApiClientError>();
+  const mustReviewLoan = Boolean(loanConflict && loanConflict !== acceptedLoanConflict);
+  const loanPartDefaults = useLoanPartDefaults(urlLoanId, { enabled: isContractLoanActive && Boolean(urlLoanId) });
+  const appliedLoanDefaults = useRef<string | null>(null);
+  const appliedLoanWallet = useRef(false);
   useEffect(() => {
-    if (!isContractLoanActive || !selectedContractLoan || !walletDefaultsApplied) return;
-    if (appliedLoanWalletRef.current === selectedContractLoan.id) return;
-    appliedLoanWalletRef.current = selectedContractLoan.id;
-    if (
-      selectedContractLoan.fundWalletId &&
-      activeWallets.some((w) => w.id === selectedContractLoan.fundWalletId)
-    ) {
-      setWalletId(selectedContractLoan.fundWalletId);
+    if (!urlLoanId || activeTab !== 'expense' || !walletDefaultsApplied || appliedLoanWallet.current) return;
+    appliedLoanWallet.current = true;
+    if (selectedWallet?.currency === 'VND' && selectedWallet.kind !== 'saving') return;
+    const vndWallet = activeWallets.find((wallet) => wallet.currency === 'VND' && wallet.kind !== 'saving');
+    if (vndWallet) setWalletId(vndWallet.id);
+  }, [activeTab, activeWallets, selectedWallet, urlLoanId, walletDefaultsApplied]);
+  const loanDefaultPart = loanPayment.purpose === 'fee' ? 'fee'
+    : loanPayment.due?.type === 'monthly' || searchParams.get('part') === 'interest' ? 'interest' : 'principal';
+  const loanDefaultCategory = loanPartDefaults.data?.[loanDefaultPart]?.categoryId;
+  const initialDueAmount = loanPayment.limits
+    ? loanPayment.limits.principal + loanPayment.limits.interest : 0;
+  const appliedLoanAmount = useRef(false);
+  useEffect(() => {
+    if (!urlLoanId || !searchParams.get('dueId') || !loanPayment.ready || !initialDueAmount ||
+      appliedLoanAmount.current || loanPayment.loanId !== urlLoanId) return;
+    appliedLoanAmount.current = true;
+    if (!primaryExpr.trim()) {
+      setPrimaryExpr(formatKeypadValue(initialDueAmount, 'VND'));
+      setKeypadOpen(false);
     }
-  }, [isContractLoanActive, selectedContractLoan, walletDefaultsApplied, activeWallets]);
+  }, [urlLoanId, searchParams, loanPayment.ready, loanPayment.loanId, initialDueAmount, primaryExpr]);
 
   useEffect(() => {
-    if (!isContractLoanActive || !selectedContractLoan) return;
-    if (appliedLoanSourceRef.current === selectedContractLoan.id) return;
-    appliedLoanSourceRef.current = selectedContractLoan.id;
-    setContractLoanSource(selectedContractLoan.paidBy === 'other' ? 'other' : 'wallet');
-  }, [isContractLoanActive, selectedContractLoan]);
+    if (!loanDefaultCategory || !urlLoanId || appliedLoanDefaults.current === urlLoanId ||
+      !isContractLoanActive || categoryPicked || loanPayment.loanId !== urlLoanId) return;
+    appliedLoanDefaults.current = urlLoanId;
+    setCategoryId(loanDefaultCategory);
+    setCategoryPicked(true);
+  }, [loanDefaultCategory, urlLoanId, loanPayment.loanId, isContractLoanActive, categoryPicked]);
 
-  useEffect(() => {
-    if (!isContractLoanActive || !selectedContractLoan || !loanPartDefaultsQuery.data) return;
-    const key = `${selectedContractLoan.id}:${contractLoanKind}`;
-    if (appliedLoanPartKeyRef.current === key) return;
-    appliedLoanPartKeyRef.current = key;
-    const defaultPart: ContractLoanPaymentPart =
-      contractLoanKind === 'interest'
-        ? 'interest'
-        : contractLoanKind === 'fee'
-          ? 'fee'
-          : 'principal';
-    const partDef = loanPartDefaultsQuery.data[defaultPart];
-    if (!partDef) return;
-    setCategoryId(partDef.categoryId);
-    setCategoryPicked(Boolean(partDef.categoryId));
-    setExcludeFromReports(partDef.excludeFromReports);
-    setExcludeTouched(true);
-    setTags(partDef.tags);
-  }, [isContractLoanActive, selectedContractLoan, contractLoanKind, loanPartDefaultsQuery.data]);
-
-  const handleSelectContractLoan = (nextLoanId: string | null) => {
-    setContractLoanId(nextLoanId);
-    if (!nextLoanId) {
-      setIsLoanTransfer(false);
-      setContractLoanSource('wallet');
-      appliedLoanPartKeyRef.current = null;
-      appliedLoanWalletRef.current = null;
-      appliedLoanSourceRef.current = null;
-    } else {
-      const nextLoan = activeLoans.find((l) => l.id === nextLoanId);
-      if (contractLoanKind === 'fee' && nextLoan && nextLoan.fees.length === 0) {
-        setContractLoanKind('installment');
-      }
-    }
-  };
+  const loanWalletCash = reservationQuery.data?.wallets.find(({ walletId }) => walletId === selectedWallet?.id);
+  const sameDebitWallet = loanEntry?.walletId === selectedWallet?.id;
+  const priorLoanCash = sameDebitWallet ? loanEntry?.reservationPayments?.reduce((total, funding) => total + funding.amount, 0) ?? 0 : 0;
+  const loanFundingShortfall = isContractLoanActive && !isContractLoanOtherPayer && loanWalletCash
+    ? Math.max(0, (activeMinor ?? 0) - loanWalletCash.availableMinor -
+        (sameDebitWallet ? (loanEntry?.amount ?? 0) - priorLoanCash : 0) - loanPayment.reservedAmount)
+    : 0;
   const otherWalletRowRef = useRef<HTMLButtonElement>(null);
   const focusOtherWalletRowRef = useRef(false);
   useEffect(() => {
-    if (
-      focusOtherWalletRowRef.current &&
-      !(isLoanTransfer && selectedContractLoan) &&
-      !isLoanDisburseTransfer
-    ) {
+    if (focusOtherWalletRowRef.current && !isLoanDisburseTransfer) {
       focusOtherWalletRowRef.current = false;
       otherWalletRowRef.current?.focus();
     }
-  }, [isLoanTransfer, selectedContractLoan, isLoanDisburseTransfer]);
+  }, [isLoanDisburseTransfer]);
   const eventsQuery = useEvents({ enabled: supportsEventTags });
   const eventMatches = useMemo(
     () => (supportsEventTags ? eventsForDate(eventsQuery.data?.events ?? [], entryDate) : []),
@@ -2380,7 +2349,6 @@ export function EntryPage(): JSX.Element {
       setActiveTab('transfer');
       setEntryType('expense');
       setIsTransferMode(true);
-      setIsLoanTransfer(false);
       setIsTradeMode(false);
       if (isNewEntryForm && primaryExpr.trim().length === 0) {
         setPendingDraft(readEntryDraft('transfer'));
@@ -2406,10 +2374,6 @@ export function EntryPage(): JSX.Element {
         setPickedGroupId(null);
         setGroupMembersInitKey(null);
         setGroupChosenIds(new Set());
-      }
-      if (isLoanTransfer) {
-        setIsLoanTransfer(false);
-        setContractLoanId(null);
       }
       if (transferFromLoanId) {
         setTransferFromLoanId(null);
@@ -2482,10 +2446,6 @@ export function EntryPage(): JSX.Element {
       pickerCategories.some((c) => c.id === suggestion.categoryId && c.type === entryType)
     ) {
       if (isEdit && isTradeMode) return;
-      if (isLoanTransfer) {
-        setIsLoanTransfer(false);
-        setContractLoanId(null);
-      }
       if (transferFromLoanId) {
         setTransferFromLoanId(null);
       }
@@ -2551,7 +2511,9 @@ export function EntryPage(): JSX.Element {
   };
 
   const setPendingFocusAfterAmount = (waitingForSecondary: boolean) => {
-    if (isTradeMode) {
+    if (isDepositMode && !depositNeedsVnd) {
+      pendingFocusTargetRef.current = 'reservation';
+    } else if (isTradeMode) {
       if (!assetId) {
         pendingFocusTargetRef.current = 'asset';
       } else if (!quantityText.trim()) {
@@ -2604,7 +2566,8 @@ export function EntryPage(): JSX.Element {
     createRule.isPending ||
     updateRule.isPending ||
     confirmPlanned.isPending ||
-    recordLoanPayment.isPending ||
+    saveLoanExpense.isPending ||
+    recordOtherLoanPayment.isPending ||
     recordLoanDisbursement.isPending ||
     createDeposit.isPending;
 
@@ -2661,14 +2624,46 @@ export function EntryPage(): JSX.Element {
       : null;
   // A deposit that has already ended comes straight back, so today's balance doesn't limit it.
   const depositEnded = depositAlreadyEnded(depositEndDate);
+  const depositAmount = activeMinor ?? 0;
+  const purposeRows = reservationQuery.data?.reservations ?? [];
+  const availableDepositCash = reservationQuery.data?.wallets.find(({ walletId }) => walletId === selectedWallet?.id)?.availableMinor ??
+    selectedWallet?.balance ?? 0;
+  const eligibleDepositLots = cashLots(reservationQuery.data?.lots, selectedWallet?.id, depositStartDate);
+  const reservedDepositLots = depositPurpose === null ? [] : eligibleDepositLots.filter(
+    ({ location }) => location.purposeId === depositPurpose,
+  );
+  const selectedDepositLots = depositPurpose && depositFunding?.walletId === selectedWallet?.id && depositFunding?.purposeId === depositPurpose
+    ? depositFunding.lots : undefined;
+  const depositSelection = selectedDepositLots ?? selectCashLots(reservedDepositLots, depositAmount);
+  const depositReservedUsed = selectionTotal(depositSelection);
+  const depositEarningsUsed = selectedEarnings(reservedDepositLots, depositSelection);
+  const depositUnreservedUsed = Math.max(0, depositAmount - depositReservedUsed);
+  const depositReleasedUsed = selectionTotal(selectCashLots(
+    eligibleDepositLots.filter(({ location }) => location.purposeId === null), depositUnreservedUsed,
+  ));
+  const depositSelectionInvalid = !validSelection(reservedDepositLots, depositSelection, depositAmount);
   const depositExceeds =
     isDepositMode &&
     !depositEnded &&
     activeMinor !== null &&
     selectedWallet !== undefined &&
-    activeMinor > selectedWallet.balance;
-  // A non-VND wallet already says why under the tab; don't repeat it above Save.
-  const depositDisabledReason = !isDepositMode || depositNeedsVnd
+    depositUnreservedUsed > availableDepositCash;
+  const depositInput = selectedWallet && depositRateBps !== null && depositEndDate && depositAmount > 0 ? {
+    walletId: selectedWallet.id,
+    amount: depositAmount,
+    rateBps: depositRateBps,
+    startDate: depositStartDate,
+    endDate: depositEndDate,
+    ...(depositPurpose ? { reservationId: depositPurpose } : {}),
+    ...(selectedDepositLots || depositSelection.length ? { fundingLots: depositSelection } : {}),
+    ...(note.trim() ? { note: note.trim() } : {}),
+  } : null;
+  const renewalCandidate: CreateDepositInput | null = depositInput && depositPurpose ? {
+    ...depositInput, renewalFunding: selectedDepositLots ? 'selected' : 'automatic',
+  } : null;
+  const replayDeposit = renewalCandidate !== null && createDeposit.hasPendingCommand(renewalCandidate);
+  const depositCommand = replayDeposit || selectedDepositLots || depositSelection.length ? renewalCandidate ?? depositInput : depositInput;
+  const depositDisabledReason = !isDepositMode || depositNeedsVnd || replayDeposit
     ? null
     : depositRateBps === null
       ? t('deposit.needRate')
@@ -2676,47 +2671,35 @@ export function EntryPage(): JSX.Element {
         ? t('deposit.needEndDate')
         : depositEndDate <= depositStartDate
           ? t('deposit.endAfterStart')
+          : depositSelectionInvalid
+            ? t('reservation.fundingLimit')
           : depositExceeds && selectedWallet
-            ? t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') })
+            ? t('deposit.onlyHave', { balance: formatMoney(availableDepositCash + depositReservedUsed, 'VND') })
             : null;
-  const depositInvalid =
-    depositNeedsVnd ||
-    depositExceeds ||
-    depositRateBps === null ||
-    depositEndDate === null ||
-    depositEndDate <= depositStartDate ||
-    activeMinor === null ||
-    activeMinor <= 0;
+  const depositInvalid = !depositCommand || depositNeedsVnd ||
+    (!replayDeposit && (depositExceeds || depositSelectionInvalid || reviewDepositFunding || depositCommand.endDate <= depositStartDate));
 
 
   const saveDeposit = async (doneMinor: number) => {
-    if (!selectedWallet || depositInvalid || depositRateBps === null || depositEndDate === null) return;
+    if (depositInvalid || !depositCommand || doneMinor !== depositCommand.amount) return;
     setDepositErrorFor(null);
     savingRef.current = true;
     try {
-      const trimmedNote = note.trim();
-      const created = await createDeposit.mutateAsync({
-        walletId: selectedWallet.id,
-        amount: doneMinor,
-        rateBps: depositRateBps,
-        startDate: depositStartDate,
-        endDate: depositEndDate,
-        ...(trimmedNote ? { note: trimmedNote } : {}),
-      });
+      const created = await createDeposit.mutateAsync(depositCommand);
       // No writeLastWallet: the next "+" should open on the everyday wallet, not the saving one.
       const createdId = created?.deposit?.id;
       showBudgetSaved({
         impact: null,
-        fallbackMessage: depositAlreadyEnded(depositEndDate)
+        fallbackMessage: depositAlreadyEnded(depositCommand.endDate)
           ? t('deposit.savedEndedSnack', {
               interest: formatMoney(
-                depositInterest(doneMinor, depositRateBps, depositStartDate, depositEndDate),
+                depositInterest(doneMinor, depositCommand.rateBps, depositStartDate, depositCommand.endDate),
                 'VND',
               ),
             })
           : t('deposit.savedSnack', {
               amount: formatMoney(doneMinor, 'VND'),
-              date: formatDayMonthYear(depositEndDate),
+              date: formatDayMonthYear(depositCommand.endDate),
             }),
         t,
         navigate,
@@ -2729,11 +2712,15 @@ export function EntryPage(): JSX.Element {
       });
       goBack();
     } catch (err) {
-      if (validationReason(err) === 'depositExceedsBalance') {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setDepositFunding(null);
+        setReviewDepositFunding(true);
+        setValidationError(err);
+      } else if (validationReason(err) === 'depositExceedsBalance') {
         setDepositErrorFor({
-          text: t('deposit.onlyHave', { balance: formatMoney(selectedWallet.balance, 'VND') }),
+          text: t('deposit.onlyHave', { balance: formatMoney(availableDepositCash + depositReservedUsed, 'VND') }),
           minor: doneMinor,
-          walletId: selectedWallet.id,
+          walletId: depositCommand.walletId,
         });
       } else {
         setValidationError(err);
@@ -2746,8 +2733,10 @@ export function EntryPage(): JSX.Element {
   const handleSave = async (
     doneMinor: number,
     confirmedOverride?: { target: 'primary' | 'secondary'; minor: number },
+    confirmedFunding?: ReservationFunding[],
   ) => {
     if (isSaving || savingRef.current || hasArchivedWallet) return;
+    if (loanSaveBlocked) return;
     setValidationError(null);
     if (isDepositMode) {
       await saveDeposit(doneMinor);
@@ -2762,7 +2751,7 @@ export function EntryPage(): JSX.Element {
         ? t('entry.savedOnDay', { message, day: formatHeldDayLabel(date, t) })
         : message;
 
-    let input: EntryInput | null = null;
+    let input: (EntryInput & EntryReservationInput) | null = null;
     let ruleDraft: RecurringDraft | null = null;
     let lastUsedWalletId: string | null;
     let savedMessage: string;
@@ -2794,7 +2783,8 @@ export function EntryPage(): JSX.Element {
     if (activeDisbursementLoan) {
       const amountToSave =
         confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
-      if (amountToSave <= 0 || !selectedWallet) return;
+      const revision = disbursementLoanHistory.data?.revision;
+      if (amountToSave <= 0 || !selectedWallet || revision === undefined) return;
       if (
         !confirmedOverride &&
         selectedWallet.currency === 'VND' &&
@@ -2808,24 +2798,26 @@ export function EntryPage(): JSX.Element {
       savingRef.current = true;
       try {
         const created = await recordLoanDisbursement.mutateAsync({
+          revision,
           date,
           amount: amountToSave,
           walletId: selectedWallet.id,
           ...(note.trim() ? { note: note.trim() } : {}),
         });
         const createdDisbursementId = created?.disbursement?.id;
-        const disbursedLoanId = activeDisbursementLoan.id;
+        const undoRevision = created?.history?.revision;
         if (isNewEntryForm) clearEntryDraft(currentDraftTab);
         writeLastWallet(selectedWallet.id);
         showUndo({
           message: withSavedDay(t('loans.disbursementSaved')),
-          ...(createdDisbursementId
+          ...(createdDisbursementId && undoRevision !== undefined
             ? {
                 actionLabel: t('common.undo'),
                 onAction: () => {
-                  deleteLoanDisbursement.mutate({
-                    loanId: disbursedLoanId,
-                    disbursementId: createdDisbursementId,
+                  reverseLoanDisbursement.mutate({
+                    kind: 'disbursements',
+                    actionId: createdDisbursementId,
+                    revision: undoRevision,
                   });
                 },
               }
@@ -2844,84 +2836,26 @@ export function EntryPage(): JSX.Element {
       return;
     }
 
-    if (isContractLoanActive && selectedContractLoan) {
-      const amountToSave =
-        confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
-      if (amountToSave <= 0) return;
-
-      if (contractLoanSource === 'wallet') {
-        if (!selectedWallet) return;
-        if (!effectiveCategoryId) {
-          triggerCategoryError();
-          return;
-        }
-        if (
-          !confirmedOverride &&
-          selectedWallet.currency === 'VND' &&
-          amountToSave >= 1 &&
-          amountToSave <= 999
-        ) {
-          setSmallAmountConfirm({ minor: amountToSave, target: 'primary' });
-          return;
-        }
-      } else if (!confirmedOverride && amountToSave >= 1 && amountToSave <= 999) {
-        setSmallAmountConfirm({ minor: amountToSave, target: 'primary' });
-        return;
-      }
-
-      const basePayment = {
-        date,
-        source: contractLoanSource,
-        ...(contractLoanSource === 'wallet'
-          ? {
-              walletId: selectedWallet!.id,
-              categoryId: effectiveCategoryId!,
-              excludeFromReports,
-              tags,
-            }
-          : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      };
-
-      const paymentsToRecord: ContractLoanPaymentInput[] = [];
-      if (contractLoanKind === 'installment') {
-        const split = computeLoanInstallmentSplit(amountToSave, contractLoanInterestEstimate);
-        if (split.interest > 0) {
-          paymentsToRecord.push({ ...basePayment, part: 'interest', amount: split.interest });
-        }
-        if (split.principal > 0) {
-          paymentsToRecord.push({ ...basePayment, part: 'principal', amount: split.principal });
-        }
-      } else {
-        const part: ContractLoanPaymentPart =
-          contractLoanKind === 'prepay' ? 'principal' : contractLoanKind;
-        paymentsToRecord.push({ ...basePayment, part, amount: amountToSave });
-      }
-
-      if (paymentsToRecord.length === 0) return;
-
-      // An instalment is two payments: if the second fails, a retry of the same payment skips the part already recorded.
-      const attemptKey = `${selectedContractLoan?.id ?? ''}:${contractLoanKind}:${amountToSave}:${date}`;
-      if (loanRecordedRef.current.key !== attemptKey) {
-        loanRecordedRef.current = { key: attemptKey, parts: new Set() };
-      }
+    if (isContractLoanOtherPayer && loanPayment.allocation) {
+      const { dueId, principal, extraPrincipal, interest, fee, revision, baselinePrincipal } = loanPayment.allocation;
       savingRef.current = true;
       try {
-        for (const paymentInput of paymentsToRecord) {
-          if (loanRecordedRef.current.parts.has(paymentInput.part)) continue;
-          await recordLoanPayment.mutateAsync(paymentInput);
-          loanRecordedRef.current.parts.add(paymentInput.part);
-        }
-        loanRecordedRef.current = { key: '', parts: new Set() };
-        if (contractLoanSource === 'wallet' && selectedWallet) {
-          writeLastWallet(selectedWallet.id);
-        }
+        const saved = await recordOtherLoanPayment.mutateAsync({
+          date, revision, source: 'other', obligationId: dueId ?? null, principal, extraPrincipal, interest, fee,
+          ...(baselinePrincipal !== undefined ? { baselinePrincipal } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        });
         showUndo({
           message: withSavedDay(t('loans.entrySavedSnack')),
-          actionLabel: t('common.close'),
-          onAction: () => {},
+          actionLabel: t('common.undo'),
+          onAction: () => reverseOtherLoanPayment.mutate({
+            kind: 'payments', actionId: saved.payment.id, revision: saved.history.revision,
+            ...(loanPayment.undoBaselinePrincipal !== undefined ? { baselinePrincipal: loanPayment.undoBaselinePrincipal } : {}),
+          }),
         });
-        goBack();
+        clearDraftTimer();
+        clearEntryDraft(currentDraftTab);
+        finishSave();
       } catch (err) {
         setValidationError(err);
       } finally {
@@ -3130,7 +3064,7 @@ export function EntryPage(): JSX.Element {
         amountToSave = converted;
         fxInput = fx.toInput(rawPrimaryMinor);
       }
-      if (!confirmedOverride && !isForeignEntry && selectedWallet.currency === 'VND' && amountToSave >= 1 && amountToSave <= 999) {
+      if (!isContractLoanActive && !loanPayment.original && !confirmedOverride && !isForeignEntry && selectedWallet.currency === 'VND' && amountToSave >= 1 && amountToSave <= 999) {
         setSmallAmountConfirm({ minor: amountToSave, target: 'primary' });
         return;
       }
@@ -3415,6 +3349,62 @@ export function EntryPage(): JSX.Element {
       lastUsedWalletId = selectedWallet.id;
     }
 
+    const hasLoanCommand = input?.type === 'expense' && (isContractLoanActive || Boolean(loanPayment.original));
+    let reservationAttemptKey: string | undefined;
+    if (input && !hasLoanCommand && (input.type === 'expense' || input.type === 'transfer')) {
+      const transfer = input.type === 'transfer';
+      const debitWallet = input.type === 'transfer' ? fromWallet : selectedWallet;
+      const debitAmount = input.type === 'transfer' ? input.amountSent : input.amount;
+      const existingDebit = entry?.type === 'transfer_in' ? counterpartEntry : entry;
+      const original = existingDebit as (EntryView & EntryReservationInput) | null;
+      const originalFunding = input.type === 'transfer' ? original?.reservationTransfers : original?.reservationReleases;
+      const walletTotals = reservationQuery.data?.wallets.find(({ walletId }) => walletId === debitWallet?.id);
+      const restoringDebit = original?.walletId === debitWallet?.id && (original?.type === 'expense' || original?.type === 'transfer_out')
+        ? original.amount : 0;
+      const entryKey = JSON.stringify([id, plannedId, input]);
+      reservationAttemptKey = entryKey;
+      const needsFundingReview = reservationConflictKey.current === entryKey;
+      const pending = pendingReservationSave.current?.entryKey === entryKey ? pendingReservationSave.current : null;
+      const funding = confirmedFunding ?? pending?.funding;
+      if (funding !== undefined) {
+        const requestId = pending?.requestId ?? (crypto.randomUUID?.() ??
+          Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join(''));
+        pendingReservationSave.current = { entryKey, funding, requestId };
+        input.requestId = requestId;
+        if (input.type === 'transfer') input.reservationTransfers = funding;
+        else input.reservationReleases = funding;
+      } else if (
+        debitWallet?.currency === 'VND' && walletTotals &&
+        (needsFundingReview || (walletTotals.reservedMinor > 0 && !originalFunding?.length)) &&
+        !isDirectEdit && !isActiveLoan
+      ) {
+        const required = Math.max(0, debitAmount - walletTotals.availableMinor - restoringDebit);
+        const lots = cashLots(reservationQuery.data?.lots, debitWallet.id, date)
+          .filter(({ location }) => purposeRows.some(({ id, archivedAt }) => id === location.purposeId && !archivedAt));
+        const eligible = lots.reduce((sum, lot) => sum + lot.amount, 0);
+        const transferSupported = !transfer || toWallet?.currency === 'VND';
+        if (required > Math.min(eligible, debitAmount) || (!transferSupported && required > 0)) {
+          setValidationError(ownError(t(transferSupported ? 'reservation.fundingUnavailable' : 'reservation.transferUnsupported')));
+          return;
+        }
+        if (transferSupported && (needsFundingReview || required > 0 || (transfer && carryReservation && eligible > 0))) {
+          setReservationReview({
+            kind: transfer ? 'transfer' : 'release',
+            amount: debitAmount,
+            required,
+            lots,
+            purposes: purposeRows,
+            ...(transfer && { preferredPurpose: searchParams.get('reservation') }),
+            onConfirm: (funding) => {
+              setReservationReview(null);
+              void handleSave(doneMinor, confirmedOverride, funding);
+            },
+          });
+          return;
+        }
+      }
+    }
+
     savingRef.current = true;
     try {
       if (isRecurringSave && ruleDraft && repeatValue) {
@@ -3452,6 +3442,65 @@ export function EntryPage(): JSX.Element {
         return;
       }
       if (!input) return;
+      if (hasLoanCommand && input.type === 'expense') {
+        const saved = await saveLoanExpense.mutateAsync({
+          id: isEdit ? id : undefined,
+          input: {
+            ...input,
+            type: 'expense',
+            loanAllocation: loanPayment.allocation,
+            ...(!loanPayment.loanId && loanPayment.unlinkReleases ? { reservationReleases: loanPayment.unlinkReleases } : {}),
+            ...(loanPayment.previousLoanRevision !== undefined ? { previousLoanRevision: loanPayment.previousLoanRevision } : {}),
+            ...(loanPayment.previousBaselinePrincipal != null ? { previousBaselinePrincipal: loanPayment.previousBaselinePrincipal } : {}),
+          },
+        });
+        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        clearDraftTimer();
+        if (isNewEntryForm) clearEntryDraft(currentDraftTab);
+        const recorded = saved.entries[0];
+        const savedAllocation = recorded?.loanAllocation;
+        const originalExpense = isEdit && loanEntry?.type === 'expense' ? loanEntry : null;
+        const originalCategoryId = originalExpense?.categoryId;
+        const undo = originalExpense && originalCategoryId ? async () => {
+          const original = originalExpense.loanAllocation;
+          const sameLoan = original && original.loanId === savedAllocation?.loanId;
+          const revision = sameLoan ? savedAllocation.revision
+            : loanPayment.previousLoanRevision === undefined ? undefined : loanPayment.previousLoanRevision + 1;
+          const baselinePrincipal = sameLoan ? loanPayment.undoBaselinePrincipal : loanPayment.undoPreviousBaselinePrincipal;
+          const undoAllocation = original && revision !== undefined ? {
+            loanId: original.loanId, dueId: original.dueId, principal: original.principal, extraPrincipal: original.extraPrincipal,
+            interest: original.interest, fee: original.fee, revision, baselinePrincipal,
+            reservedAmount: originalExpense.reservationPayments?.[0]?.amount ?? 0,
+          } : null;
+          await saveLoanExpense.mutateAsync({
+            id: originalExpense.id,
+            input: {
+              type: 'expense', walletId: originalExpense.walletId, amount: originalExpense.amount, categoryId: originalCategoryId,
+              date: originalExpense.date, time: originalExpense.time, note: originalExpense.note, tags: originalExpense.tags,
+              excludeFromReports: originalExpense.excludeFromReports, fx: originalExpense.fx,
+              reservationReleases: originalExpense.reservationReleases ?? [], loanAllocation: undoAllocation,
+              ...(!sameLoan && savedAllocation ? {
+                previousLoanRevision: savedAllocation.revision,
+                previousBaselinePrincipal: loanPayment.undoBaselinePrincipal,
+              } : {}),
+            },
+          }).catch(() => showUndo({ message: t('loanExpense.undoFailed') }));
+        } : !isEdit && savedAllocation ? () => deleteLoanExpense.mutate({
+          id: recorded.id,
+          previousLoanRevision: savedAllocation.revision,
+          ...(loanPayment.undoBaselinePrincipal !== undefined ? { previousBaselinePrincipal: loanPayment.undoBaselinePrincipal } : {}),
+        }) : undefined;
+        showBudgetSaved({
+          impact: null,
+          currency: savedBudgetCurrency,
+          fallbackMessage: withSavedDay(t('loans.entrySavedSnack')),
+          t,
+          navigate,
+          undo,
+        });
+        finishSave();
+        return;
+      }
       if (isPlannedConfirm && (plannedItem || captureItem)) {
         const targetId = plannedItem?.id ?? captureItem!.id;
         await confirmPlanned.mutateAsync({
@@ -3537,6 +3586,13 @@ export function EntryPage(): JSX.Element {
           : err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: unknown }).status)
             : undefined;
+      if (status === 409 && reservationAttemptKey && (
+        pendingReservationSave.current?.entryKey === reservationAttemptKey ||
+        (err instanceof ApiClientError && typeof err.details.shortfall === 'number')
+      )) {
+        reservationConflictKey.current = reservationAttemptKey;
+      }
+      if (status && status < 500) pendingReservationSave.current = null;
       if (isPlannedConfirm && (code === 'ALREADY_RESOLVED' || status === 409)) {
         setPlannedAlreadyResolved(true);
       } else if (code === 'OVERSELL') {
@@ -3778,11 +3834,9 @@ export function EntryPage(): JSX.Element {
     if (payingWalletId) {
       setWalletId(payingWalletId);
     }
-    appliedLoanWalletRef.current = loanId;
-    appliedLoanSourceRef.current = loanId;
-    appliedLoanPartKeyRef.current = null;
     setEntryType('expense');
-    setIsLoanTransfer(true);
+    setIsTransferMode(false);
+    setActiveTab('expense');
     setActiveTransferField('primary');
     setCategoryId(null);
     setCategoryPicked(false);
@@ -3790,14 +3844,12 @@ export function EntryPage(): JSX.Element {
     setServerOversellError(null);
     setValidationError(null);
     clearCategoryError();
-    setContractLoanId(loanId);
-    setContractLoanKind('installment');
-    setContractLoanSource('wallet');
+    loanPayment.selectLoan(loanId);
   };
 
   const handlePickFromLoanTransfer = (loanId: string) => {
     setWalletSheetTarget(null);
-    handleSelectContractLoan(null);
+    loanPayment.selectLoan(null);
     const receivingWalletId = toWallet?.id ?? selectedWallet?.id ?? null;
     if (receivingWalletId) {
       if (
@@ -3883,7 +3935,7 @@ export function EntryPage(): JSX.Element {
   ]);
 
   const transferDisabledReason =
-    !isTransferMode || isLoanTransfer || isLoanDisburseTransfer
+    !isTransferMode || isLoanDisburseTransfer
       ? null
       : !fromWallet || !toWallet || fromWallet.id === toWallet.id
       ? t('personalEntry.chooseDifferentWallets')
@@ -3932,16 +3984,19 @@ export function EntryPage(): JSX.Element {
               name: splitNoteTargetName,
             })
           : null;
-  const saveDisabled = isDepositMode
+  const loanSaveBlocked = loanPayment.blocked || loanFundingShortfall > 0 ||
+    (mustReviewLoan && (isContractLoanActive || Boolean(loanPayment.original))) ||
+    (isContractLoanActive && (!supportsContractLoan || loanEditQuery.isLoading));
+  const saveDisabled = loanSaveBlocked || (isDepositMode
     ? depositInvalid || isSaving || hasArchivedWallet
-    : isTransferMode && !isLoanTransfer && !isLoanDisburseTransfer
+    : isTransferMode && !isLoanDisburseTransfer
       ? transferDisabledReason !== null || isSaving || hasArchivedWallet
     : isTradeMode
       ? tradeDisabledReason !== null || isSaving || hasArchivedWallet
-      : activeMinor === null ||
+      : (!isContractLoanOtherPayer && activeMinor === null) ||
         isSaving ||
         hasArchivedWallet ||
-        splitDisabledReason !== null;
+        splitDisabledReason !== null);
 
   const saveSection = (() => {
     const needsCategoryPrompt =
@@ -3957,11 +4012,9 @@ export function EntryPage(): JSX.Element {
     const saveWhat = isMousePointer
       ? null
       : isTransferMode
-        ? isLoanTransfer
-          ? (selectedContractLoan?.name ?? null)
-          : isLoanDisburseTransfer
-            ? (transferFromLoan?.name ?? null)
-            : t(
+        ? isLoanDisburseTransfer
+          ? (transferFromLoan?.name ?? null)
+          : t(
                 entryType === 'expense'
                   ? 'personalEntry.transferToWallet'
                   : 'personalEntry.transferFromWallet',
@@ -4041,7 +4094,7 @@ export function EntryPage(): JSX.Element {
     );
     const showTradeReason = Boolean(tradeDisabledReason && !isSaving && !hasArchivedWallet);
     const showSaveAmountReason = Boolean(
-      (!isTransferMode || isLoanTransfer || isLoanDisburseTransfer) &&
+      (!isTransferMode || isLoanDisburseTransfer) &&
         !isTradeMode &&
         !splitDisabledReason &&
         activeMinor === null &&
@@ -4121,7 +4174,7 @@ export function EntryPage(): JSX.Element {
             aria-describedby={saveDescribedBy}
             onClick={() => {
               addAnotherRef.current = false;
-              if (activeMinor !== null) void handleSave(activeMinor);
+              if (activeMinor !== null || isContractLoanOtherPayer) void handleSave(activeMinor ?? 0);
             }}
           >
             {groupSaveLabel ? (
@@ -4141,7 +4194,7 @@ export function EntryPage(): JSX.Element {
               title={t('personalEntry.saveAndAddHint')}
               onClick={() => {
                 addAnotherRef.current = true;
-                if (activeMinor !== null) void handleSave(activeMinor);
+                if (activeMinor !== null || isContractLoanOtherPayer) void handleSave(activeMinor ?? 0);
               }}
             >
               <Icon name="plus" size={18} />
@@ -4160,9 +4213,9 @@ export function EntryPage(): JSX.Element {
         platform.kind === 'zmp' && 'fsl-screen--zmp',
       )}
       onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !saveDisabled && activeMinor !== null) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !saveDisabled && (activeMinor !== null || isContractLoanOtherPayer)) {
           e.preventDefault();
-          void handleSave(activeMinor);
+          void handleSave(activeMinor ?? 0);
         }
       }}
     >
@@ -4635,6 +4688,19 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
+            {showFormLists && isTransferMode && !isRecurringSave && !transferFromLoanId &&
+              fromWallet?.currency === 'VND' && toWallet?.currency === 'VND' &&
+              (reservationQuery.data?.wallets.find(({ walletId }) => walletId === fromWallet.id)?.reservedMinor ?? 0) > 0 && (
+                <Label htmlFor={`${transferReasonId}-carry`} className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-4 py-2 text-sm font-medium">
+                  <Checkbox
+                    id={`${transferReasonId}-carry`}
+                    checked={carryReservation}
+                    onCheckedChange={(checked) => setCarryReservation(checked === true)}
+                  />
+                  {t('reservation.carryFunding')}
+                </Label>
+              )}
+
             {dateHeld && effectiveKeypadOpen && (
               <button
                 type="button"
@@ -4763,22 +4829,6 @@ export function EntryPage(): JSX.Element {
               </div>
             )}
 
-            {supportsContractLoan &&
-              activeLoans.length > 0 &&
-              (Boolean(selectedContractLoan) || (!effectiveKeypadOpen && !categoryPicked)) && (
-                <EntryLoanRow
-                loans={activeLoans}
-                selectedLoan={selectedContractLoan}
-                kind={contractLoanKind}
-                source={contractLoanSource}
-                amount={activeMinor ?? 0}
-                interestEstimate={contractLoanInterestEstimate}
-                onSelectLoan={handleSelectContractLoan}
-                onKindChange={setContractLoanKind}
-                onSourceChange={setContractLoanSource}
-              />
-            )}
-
             {depositNeedsVnd && (
               <p
                 data-testid="deposit-needs-vnd"
@@ -4789,16 +4839,55 @@ export function EntryPage(): JSX.Element {
             )}
 
             {isDepositMode && !depositNeedsVnd && selectedWallet && (
-              <DepositFields
-                amount={activeMinor ?? 0}
-                startDate={depositStartDate}
-                onStartDate={setDepositStartDate}
-                endDate={depositEndDate}
-                onEndDate={setDepositEndDate}
-                rateText={depositRateText}
-                onRateText={setDepositRateText}
-                error={null}
-              />
+              <>
+                <DepositReservation
+                  value={depositPurpose}
+                  onChange={(value) => {
+                    setDepositPurpose(value);
+                    setDepositFunding(null);
+                  }}
+                  startDate={depositStartDate}
+                  endDate={depositEndDate}
+                  proposedDeposit={depositSelectionInvalid ? undefined : { walletId: selectedWallet.id, amount: depositAmount, fundingLots: depositSelection }}
+                />
+                {depositPurpose && depositAmount > 0 && (reservedDepositLots.length > 0 || depositReleasedUsed > 0) && (
+                  <div className="flex flex-col gap-2 rounded-xl bg-card px-4 py-3">
+                    <h2 className="m-0 text-sm font-semibold">{t('reservation.renewalFunding')}</h2>
+                    <dl className="m-0 flex flex-col gap-2">
+                      <FundingLine label={t('reservation.reservedFunds')} amount={depositReservedUsed} />
+                      {depositEarningsUsed > 0 && <FundingLine label={t('reservation.earnings')} amount={depositEarningsUsed} />}
+                      {depositReleasedUsed > 0 && <FundingLine label={t('reservation.previouslyReleased')} amount={depositReleasedUsed} />}
+                      <FundingLine label={t('reservation.newContribution')} amount={depositUnreservedUsed - depositReleasedUsed} />
+                      <FundingLine label={t('reservation.remainingReserved')} amount={Math.max(0, reservedDepositLots.reduce((sum, lot) => sum + lot.amount, 0) - depositReservedUsed)} />
+                    </dl>
+                    {reservedDepositLots.length > 0 && (
+                      <ReservationLotEditor
+                        lots={reservedDepositLots}
+                        selection={depositSelection}
+                        onChange={(lots) => setDepositFunding({ walletId: selectedWallet.id, purposeId: depositPurpose, lots })}
+                      />
+                    )}
+                  </div>
+                )}
+                {reviewDepositFunding && (
+                  <Button type="button" variant="secondary" onClick={() => {
+                    setReviewDepositFunding(false);
+                    setValidationError(null);
+                  }}>
+                    {t('reservation.reviewUpdatedFunding')}
+                  </Button>
+                )}
+                <DepositFields
+                  amount={depositAmount}
+                  startDate={depositStartDate}
+                  onStartDate={(value) => { setDepositStartDate(value); setDepositFunding(null); }}
+                  endDate={depositEndDate}
+                  onEndDate={setDepositEndDate}
+                  rateText={depositRateText}
+                  onRateText={setDepositRateText}
+                  error={null}
+                />
+              </>
             )}
 
             {/* Transfer wallet rows & trade rows in left column */}
@@ -4829,36 +4918,7 @@ export function EntryPage(): JSX.Element {
 
               const otherWalletRow =
                 isTransferMode &&
-                (isLoanTransfer && selectedContractLoan ? (
-                  <div
-                    data-testid="entry-transfer-loan"
-                    className="w-full min-h-11 px-4 py-2 flex items-center justify-between gap-2"
-                  >
-                    <span className="flex items-center gap-2 min-w-0 text-base font-medium text-foreground">
-                      <Icon name="house" size={18} className="text-primary shrink-0" />
-                      <span className="truncate">
-                        {t('loans.payTo', { loan: selectedContractLoan.name })}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={t('loans.entryClearLoan')}
-                      data-testid="entry-transfer-loan-clear"
-                      onClick={() => {
-                        focusOtherWalletRowRef.current = true;
-                        handleSelectContractLoan(null);
-                      }}
-                      className="size-11 -mr-1.5 inline-flex items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0 cursor-pointer border-0 bg-transparent"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-8 rounded-full bg-muted grid place-items-center"
-                      >
-                        <Icon name="x" size={16} />
-                      </span>
-                    </button>
-                  </div>
-                ) : isLoanDisburseTransfer && transferFromLoan ? (
+                (isLoanDisburseTransfer && transferFromLoan ? (
                   <div
                     data-testid="entry-transfer-loan-from"
                     className="w-full min-h-11 flex items-center"
@@ -5099,8 +5159,7 @@ export function EntryPage(): JSX.Element {
 
                   {!isTransferMode &&
                     !isContractLoanOtherPayer &&
-                    !isDepositMode &&
-                    !hasLoanDefaultCategory && (
+                    !isDepositMode && (
                     isActiveLoan ? (
                       <div
                         data-testid="entry-loan-category-row"
@@ -5440,8 +5499,10 @@ export function EntryPage(): JSX.Element {
                 const showRepeat = canRepeat && !isActiveSplit;
                 const showTags = !isDirectEdit && !isActiveSplit;
                 const showEvents = supportsEventTags && eventMatches.length > 0;
+                const showLoan = (supportsContractLoan || isContractLoanActive || Boolean(loanPayment.original)) &&
+                  (loanChoices.length > 0 || Boolean(loanPayment.original) || Boolean(loanPayment.loanId));
                 const showExclude = !isTradeMode && !isActiveSplit;
-                if (!showRepeat && !showTags && !showEvents && !showExclude) return null;
+                if (!showRepeat && !showTags && !showEvents && !showLoan && !showExclude) return null;
                 return (
                   <>
                     <div
@@ -5527,6 +5588,24 @@ export function EntryPage(): JSX.Element {
                             />
                           ))}
                         </div>
+                      )}
+
+                      {showLoan && (
+                        <EntryLoanRow
+                          loans={loanChoices}
+                          payment={loanPayment}
+                          editing={isEdit}
+                          eligible={supportsContractLoan}
+                          reservationNames={new Map(purposeRows.map(({ id, name }) => [id, name]))}
+                          fundingShortfall={loanFundingShortfall}
+                          reconfirm={mustReviewLoan && loanConflict ? () => setAcceptedLoanConflict(loanConflict) : undefined}
+                          onUseTotal={(amount) => {
+                            if (Number.isSafeInteger(amount) && amount > 0) {
+                              setPrimaryExpr(formatKeypadValue(amount, 'VND'));
+                              setKeypadOpen(false);
+                            }
+                          }}
+                        />
                       )}
 
                       {showExclude && excludeRow}
@@ -5713,6 +5792,7 @@ export function EntryPage(): JSX.Element {
         const transferReceiveWallet = toWallet ?? selectedWallet;
         const canOfferFromLoans =
           isTransferFromPicker && transferReceiveWallet?.currency === 'VND';
+        const canOfferToLoans = isTransferToPicker && fromWallet?.currency === 'VND' && fromWallet.kind !== 'saving';
         return (
           <WalletPickerSheet
             open={walletSheetTarget !== null}
@@ -5727,14 +5807,14 @@ export function EntryPage(): JSX.Element {
             }
             onPick={handleWalletPick}
             loans={
-              isTransferToPicker
+              canOfferToLoans
                 ? transferPickerLoans
                 : canOfferFromLoans
                   ? transferPickerLoans
                   : undefined
             }
             onPickLoan={
-              isTransferToPicker
+              canOfferToLoans
                 ? handlePickLoanFromTransfer
                 : canOfferFromLoans
                   ? handlePickFromLoanTransfer
@@ -5778,6 +5858,8 @@ export function EntryPage(): JSX.Element {
           setKeypadOpen(false);
         }}
       />
+
+      {reservationReview && <EntryReservationReview review={reservationReview} onClose={() => setReservationReview(null)} />}
 
       {/* Small-amount guard Modal */}
       <SmallAmountModal

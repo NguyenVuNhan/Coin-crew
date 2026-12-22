@@ -29,6 +29,7 @@ import { ensureFixedCategories } from './fixedCategories';
 import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
+import { commitReservationAwareWrite, prepareEntryReservationWrite } from './reservations';
 import { loadUserEvents } from './events';
 import { parseTags } from './entryInput';
 import { resolveTags } from './entryWrite';
@@ -576,7 +577,12 @@ export function groupLinkRoutes(): Hono<AppBindings> {
     const type = diff > 0 ? 'income' : 'expense';
     const amount = Math.abs(diff);
 
-    await commitPersonalWrite(db, user.id, (v) => [
+    const cash = type === 'expense' && wallet.currency === 'VND' ? await prepareEntryReservationWrite(db, user.id, now, {
+      deltas: [{ walletId: wallet.id, netDelta: -amount }],
+      debit: { walletId: wallet.id, amount, transactionId: entryId, date: today },
+    }) : undefined;
+    await commitReservationAwareWrite(db, user.id, (v) => [
+      ...(cash?.before ?? []),
       db.insert(personalTransactions).values({
         id: entryId,
         userId: user.id,
@@ -610,6 +616,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
         ],
         now,
       ),
+      ...(cash?.after ?? []),
     ]);
 
     return c.json({ entryId }, 200);
