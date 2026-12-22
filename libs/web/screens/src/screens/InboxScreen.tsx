@@ -27,7 +27,7 @@ import {
   useRestoreInboxItem,
   type DismissInboxReason,
 } from '@cc/web-data-access/inbox';
-import { useConfirmPlanned, useSkipPlanned } from '@cc/web-data-access/recurring';
+import { useConfirmPlanned, useRecurringRules, useSkipPlanned } from '@cc/web-data-access/recurring';
 import { ActionSheet } from '@cc/web-ui/components/ActionSheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
@@ -49,6 +49,7 @@ import {
   isInboxItemFine,
   itemAgeDays,
 } from '../components/inbox/InboxRow';
+import { needsPlannedReview } from '../components/inbox/plannedReview';
 import { canQuickConfirm } from '../components/inbox/quickConfirm';
 import { formatDayMonth } from '../lib/scheduleWords';
 
@@ -158,6 +159,17 @@ export function InboxScreen(): JSX.Element {
   const waitingFlat = useMemo(
     () => days.flatMap((d) => d.items),
     [days],
+  );
+  const selectableItems = useMemo(
+    () => waitingFlat.filter((item) => !needsPlannedReview(item)),
+    [waitingFlat],
+  );
+  const rulesQuery = useRecurringRules({
+    enabled: waitingFlat.some((item) => item.kind === 'recurring_checkin' && Boolean(item.ruleId)),
+  });
+  const rulesById = useMemo(
+    () => new Map(rulesQuery.data?.rules.map((rule) => [rule.id, rule])),
+    [rulesQuery.data?.rules],
   );
 
   const oldestWaitingDays = useMemo(
@@ -580,8 +592,8 @@ export function InboxScreen(): JSX.Element {
 
   const toggleSelectAll = () => {
     setSelectedIds((prev) => {
-      if (prev.size === waitingFlat.length) return new Set();
-      return new Set(waitingFlat.map((it) => it.id));
+      if (selectableItems.every((item) => prev.has(item.id))) return new Set();
+      return new Set(selectableItems.map((item) => item.id));
     });
   };
 
@@ -667,7 +679,7 @@ export function InboxScreen(): JSX.Element {
         });
 
   const selectBottomBar =
-    selectMode && totalWaiting > 0 ? (
+    selectMode && selectableItems.length > 0 ? (
       <div className="flex items-center justify-between gap-2 w-full">
         <Button
           variant="ghost"
@@ -807,6 +819,7 @@ export function InboxScreen(): JSX.Element {
                   walletsById={walletsById}
                   categoriesById={categoriesById}
                   assetsById={assetsById}
+                  rule={item.ruleId ? rulesById.get(item.ruleId) : undefined}
                   selected={isWide && selectedPanelItem?.id === item.id}
                   selectMode={selectMode}
                   checked={selectedIds.has(item.id)}
@@ -1033,6 +1046,7 @@ export function InboxScreen(): JSX.Element {
           variant="ghost"
           data-testid="inbox-select-toggle"
           onClick={toggleSelectMode}
+          disabled={selectableItems.length === 0}
           className="min-h-11 px-2 text-primary text-sm whitespace-nowrap"
         >
           {t('inbox.select')}
@@ -1043,6 +1057,7 @@ export function InboxScreen(): JSX.Element {
         variant="ghost"
         data-testid="inbox-select-toggle"
         onClick={toggleSelectMode}
+        disabled={!selectMode && selectableItems.length === 0}
         className="min-h-11 px-3 text-primary"
       >
         {selectMode ? t('inbox.cancelSelect') : t('inbox.select')}
@@ -1108,6 +1123,7 @@ export function InboxScreen(): JSX.Element {
             <InboxCardReview
               waitingItems={waitingFlat}
               walletsById={walletsById}
+              rulesById={rulesById}
               importGroup={activeImportGroup}
               sessionConfirmed={sessionConfirmed}
               skippedIds={skippedIds}
@@ -1124,6 +1140,11 @@ export function InboxScreen(): JSX.Element {
               onLaterItem={(item) => {
                 setSkippedIds((prev) => new Set(prev).add(item.id));
                 setPassCompleted((n) => n + 1);
+              }}
+              onPlannedResolved={(item, message) => {
+                setPassCompleted((n) => n + 1);
+                setResolvedIds((prev) => new Set(prev).add(item.id));
+                setToast(message);
               }}
               onDismissItem={handleRequestDismiss}
               onDuplicateResolved={(item, same, replaced) => {
@@ -1156,6 +1177,11 @@ export function InboxScreen(): JSX.Element {
               {selectedPanelItem ? (
                 <InboxItemPanel
                   item={selectedPanelItem}
+                  rule={selectedPanelItem.ruleId ? rulesById.get(selectedPanelItem.ruleId) : undefined}
+                  onPlannedResolved={(message) => {
+                    advanceSelectionAfter(selectedPanelItem.id);
+                    setToast(message);
+                  }}
                   onConfirmed={() => {
                     setSessionConfirmed((n) => n + 1);
                     setResolvedIds((prev) => new Set(prev).add(selectedPanelItem.id));
@@ -1191,6 +1217,8 @@ export function InboxScreen(): JSX.Element {
 
       <InboxItemSheet
         item={sheetItem}
+        rule={sheetItem?.ruleId ? rulesById.get(sheetItem.ruleId) : undefined}
+        walletsById={walletsById}
         progress={sheetProgress}
         onClose={() => {
           setSheetItemId(null);
@@ -1204,6 +1232,13 @@ export function InboxScreen(): JSX.Element {
             setSheetItemId(nextWaitingIdAfter(sheetItem.id));
           }
           setToast(t('inbox.toastConfirmed'));
+        }}
+        onPlannedResolved={(message) => {
+          if (sheetItem) {
+            setSheetCompleted((n) => n + 1);
+            setSheetItemId(nextWaitingIdAfter(sheetItem.id));
+          }
+          setToast(message);
         }}
         onDismiss={
           sheetItem ? () => handleRequestDismiss(sheetItem) : undefined

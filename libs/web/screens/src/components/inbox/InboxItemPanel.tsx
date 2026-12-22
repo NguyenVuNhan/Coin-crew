@@ -13,6 +13,7 @@ import {
   type CurrencyCode,
   type EntryInput,
   type InboxItemView,
+  type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -47,6 +48,8 @@ import {
 import { AssetIcon } from '../AssetIcon';
 import { AssetPicker } from '../AssetPicker';
 import { CategoryPicker } from '../CategoryPicker';
+import { PlannedItemCard } from '../PlannedItemCard';
+import { allocGroupKey } from '../allocation/allocTransferGroups';
 import { categoryIconName } from '../categoryIcon';
 import { WalletIcon } from '../WalletIcon';
 import { WalletPickerSheet } from '../WalletPickerSheet';
@@ -62,13 +65,16 @@ import {
 } from './CaptureClue';
 import { DuplicateCompare } from './DuplicateCompare';
 import { formatInboxAppSource, formatInboxVnTime } from './InboxRow';
+import { needsPlannedReview } from './plannedReview';
 
 export interface InboxItemPanelProps {
   item: InboxItemView;
+  rule?: RecurringRuleView;
   variant?: 'panel' | 'card';
   waitingItems?: InboxItemView[];
   onDone?: () => void;
   onConfirmed?: () => void;
+  onPlannedResolved?: (message: string) => void;
   onDismiss?: () => void;
   onLater?: () => void;
   onOpenDuplicate?: () => void;
@@ -95,7 +101,48 @@ interface PendingAssignPrompt {
   count: number;
 }
 
-export function InboxItemPanel({
+function InboxPlannedItemPanel({ item, rule, onPlannedResolved, onLater }: InboxItemPanelProps): JSX.Element {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const wallets = useWalletDetails().data?.wallets ?? [];
+  const categories = useCategories().data?.categories ?? [];
+  const assets = useAssets().data?.assets ?? [];
+  const batchHref = item.kind === 'alloc_transfer'
+    ? `/allocation/confirm/${encodeURIComponent(allocGroupKey(item))}`
+    : undefined;
+
+  return (
+    <>
+      <PlannedItemCard
+        item={item}
+        rule={rule}
+        categoriesById={new Map(categories.map((category) => [category.id, category]))}
+        walletsById={new Map(wallets.map((wallet) => [wallet.id, wallet]))}
+        assetsById={new Map(assets.map((asset) => [asset.id, asset]))}
+        transferBatchHref={batchHref}
+        onFeedback={(message) => {
+          void queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
+          onPlannedResolved?.(message);
+        }}
+      />
+      {onLater && (
+        <Button variant="ghost" block onClick={onLater} className="min-h-11">
+          {t('inbox.later')}
+        </Button>
+      )}
+    </>
+  );
+}
+
+export function InboxItemPanel(props: InboxItemPanelProps): JSX.Element {
+  return needsPlannedReview(props.item) ? (
+    <InboxPlannedItemPanel key={props.item.id} {...props} />
+  ) : (
+    <InboxEntryPanel {...props} />
+  );
+}
+
+function InboxEntryPanel({
   item,
   variant = 'panel',
   waitingItems,

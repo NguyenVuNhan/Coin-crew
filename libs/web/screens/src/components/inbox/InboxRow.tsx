@@ -10,6 +10,7 @@ import {
   type CurrencyCode,
   type InboxFlagView,
   type InboxItemView,
+  type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
@@ -21,6 +22,7 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { categoryIconName } from '../categoryIcon';
 import { draftCurrency, draftIcon, draftTitle } from '../PlannedItemCard';
 import { isoToVnDateTime } from './CaptureClue';
+import { plannedReviewHeading } from './plannedReview';
 import { canQuickConfirm } from './quickConfirm';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -112,6 +114,7 @@ export interface InboxRowProps {
   walletsById: Map<string, WalletDetailView>;
   categoriesById: Map<string, CategoryView>;
   assetsById: Map<string, AssetView>;
+  rule?: RecurringRuleView;
   selected?: boolean;
   selectMode?: boolean;
   checked?: boolean;
@@ -130,6 +133,7 @@ export function InboxRow({
   walletsById,
   categoriesById,
   assetsById,
+  rule,
   selected = false,
   selectMode = false,
   checked = false,
@@ -145,6 +149,8 @@ export function InboxRow({
   const t = useT();
   const capture = item.capture;
   const fine = isInboxItemFine(item);
+  const plannedHeading = plannedReviewHeading(item, { rule, categoriesById, assetsById, walletsById }, t);
+  const selecting = selectMode && !plannedHeading;
 
   let title: string;
   let icon: IconName;
@@ -206,6 +212,13 @@ export function InboxRow({
       icon = categoryIconName(category?.icon, isIncome ? 'income' : 'expense');
       subLine = [time, src, wallet?.name, category?.name].filter(Boolean).join(' · ');
     }
+  } else if (plannedHeading) {
+    ({ title, icon } = plannedHeading);
+    amount = item.kind === 'alloc_transfer' ? (item.draft?.amount ?? null) : null;
+    currency = draftCurrency(item.draft, walletsById);
+    isIncome = false;
+    isTransfer = item.kind === 'alloc_transfer';
+    subLine = '';
   } else {
     title = draftTitle(item.draft, categoriesById, assetsById, t);
     icon = draftIcon(item.draft, categoriesById);
@@ -243,7 +256,7 @@ export function InboxRow({
   const hasWarningState = !isTest && (flags.length > 0 || isForeign || needsAmount);
 
   const quickConfirmable = canQuickConfirm(item, walletsById);
-  const actions: RowAction[] = selectMode
+  const actions: RowAction[] = selectMode || plannedHeading
     ? []
     : [
         ...(quickConfirmable && !capture?.meta.test
@@ -278,7 +291,7 @@ export function InboxRow({
   const hasFlagBar =
     isTest || flags.length > 0 || isForeign || needsAmount || isUnfamiliar || ageDays > 3;
 
-  const leadingCheck = selectMode ? (
+  const leadingCheck = selecting ? (
     <span className="size-11 -ml-2 grid place-items-center shrink-0">
       <Checkbox
         checked={checked}
@@ -307,7 +320,7 @@ export function InboxRow({
         openTestId={`inbox-row-open-${item.id}`}
         hintable={hintable}
         onOpen={() => {
-          if (selectMode) {
+          if (selecting) {
             onToggleCheck?.(item.id);
           } else {
             onOpen(item);
@@ -336,20 +349,22 @@ export function InboxRow({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className={cn(
-              'text-sm font-semibold tabular-nums whitespace-nowrap',
-              amount === null
-                ? 'text-muted-foreground'
-                : isTransfer
-                  ? 'text-foreground'
-                  : isIncome
-                    ? 'text-success'
-                    : 'text-danger',
-            )}
-          >
-            {amountText}
-          </span>
+          {(!plannedHeading || amount !== null) && (
+            <span
+              className={cn(
+                'text-sm font-semibold tabular-nums whitespace-nowrap',
+                amount === null
+                  ? 'text-muted-foreground'
+                  : isTransfer
+                    ? 'text-foreground'
+                    : isIncome
+                      ? 'text-success'
+                      : 'text-danger',
+              )}
+            >
+              {amountText}
+            </span>
+          )}
           {fine && !selectMode && (
             <span
               data-testid={`inbox-row-tick-${item.id}`}
@@ -361,7 +376,7 @@ export function InboxRow({
               <Icon name="circleCheck" size={16} />
             </span>
           )}
-          {!selectMode && (
+          {!selecting && (
             <Icon
               name="chevronRight"
               size={16}

@@ -1,9 +1,11 @@
 import type { InboxItemView, WalletDetailView } from '@cc/core';
+import { needsPlannedReview } from './plannedReview';
 
 export function canQuickConfirm(
   item: InboxItemView,
   walletsById: Map<string, WalletDetailView>,
 ): boolean {
+  if (needsPlannedReview(item)) return false;
   if (item.capture != null) {
     const { draft, meta, flags } = item.capture;
     if (draft.type === null) return false;

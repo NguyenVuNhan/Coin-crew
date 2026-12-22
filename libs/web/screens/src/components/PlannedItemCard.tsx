@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import {
   formatMoney,
@@ -150,6 +150,22 @@ interface SuggestionPattern {
   count?: number;
 }
 
+export function ruleSuggestionTitle(
+  item: PlannedItemView,
+  categoriesById: Map<string, CategoryView>,
+  assetsById: Map<string, AssetView>,
+  t: TranslateFn,
+): string {
+  const pattern = item.meta?.pattern as SuggestionPattern | undefined;
+  const categoryId = pattern?.categoryId ?? item.draft?.categoryId;
+  const category = (categoryId ? categoriesById.get(categoryId)?.name : undefined)
+    ?? draftTitle(item.draft, categoriesById, assetsById, t);
+  return t(
+    pattern?.schedule?.unit === 'week' ? 'recurring.suggestionTitleWeek' : 'recurring.suggestionTitleMonth',
+    { category },
+  );
+}
+
 export interface PlannedItemCardProps {
   item: PlannedItemView;
   rule?: RecurringRuleView;
@@ -157,6 +173,7 @@ export interface PlannedItemCardProps {
   walletsById: Map<string, WalletDetailView>;
   assetsById: Map<string, AssetView>;
   onFeedback: (message: string) => void;
+  transferBatchHref?: string;
 }
 
 export function PlannedItemCard({
@@ -166,12 +183,14 @@ export function PlannedItemCard({
   walletsById,
   assetsById,
   onFeedback,
+  transferBatchHref,
 }: PlannedItemCardProps): JSX.Element | null {
   const t = useT();
   const confirmPlanned = useConfirmPlanned();
   const skipPlanned = useSkipPlanned();
   const createRule = useCreateRule();
   const [error, setError] = useState<unknown>(null);
+  const createdSuggestionId = useRef<string | null>(null);
 
   if (!isKnownPlannedKind(item.kind)) {
     return null;
@@ -315,7 +334,16 @@ export function PlannedItemCard({
         </div>
         {error !== null && <InlineError error={error} />}
         <div className="flex flex-wrap items-center gap-2 pl-12">
-          {isCrossCurrency ? (
+          {transferBatchHref ? (
+            <Button
+              variant="primary"
+              href={transferBatchHref}
+              data-testid="inbox-open-alloc-batch"
+              className="flex-1 min-h-11 px-3"
+            >
+              {t('inbox.reviewAllocBatch')}
+            </Button>
+          ) : isCrossCurrency ? (
             <>
               <Button
                 variant="primary"
@@ -543,7 +571,7 @@ export function PlannedItemCard({
         </span>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold text-foreground leading-snug">
-            {t('recurring.checkinTitle', { name })}
+            {draft ? t('recurring.checkinTitle', { name }) : t('inbox.recurringCheckin')}
           </div>
           <div className="text-xs text-muted-foreground leading-snug tabular-nums">{meta}</div>
         </div>
@@ -558,7 +586,7 @@ export function PlannedItemCard({
         {item.ruleId ? (
           <Link
             to={`/recurring/${encodeURIComponent(item.ruleId)}`}
-            className="flex items-center gap-3 no-underline text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            className="flex min-h-11 items-center gap-3 no-underline text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
           >
             {headerBody}
           </Link>
@@ -566,7 +594,7 @@ export function PlannedItemCard({
           <div className="flex items-center gap-3">{headerBody}</div>
         )}
         {error !== null && <InlineError error={error} />}
-        <div className="flex items-center gap-2 pl-12">
+        <div className="flex flex-wrap items-center gap-2 pl-12">
           <Button
             variant="primary"
             onClick={handleStillUsing}
@@ -670,17 +698,12 @@ export function PlannedItemCard({
   // kind === 'rule_suggestion'
   const pattern = (item.meta?.pattern as SuggestionPattern | undefined) ?? undefined;
   const draft = item.draft;
-  const categoryId = pattern?.categoryId ?? draft?.categoryId;
-  const category = categoryId ? categoriesById.get(categoryId) : undefined;
-  const categoryName = category?.name ?? draftTitle(draft, categoriesById, assetsById, t);
   const currency = draftCurrency(draft, walletsById);
   const amount = formatMoney(pattern?.amount ?? draft?.amount ?? 0, currency);
   const schedule = pattern?.schedule;
   const isWeekly = schedule?.unit === 'week';
   const count = pattern?.count ?? (isWeekly ? 4 : 3);
-  const title = isWeekly
-    ? t('recurring.suggestionTitleWeek', { category: categoryName })
-    : t('recurring.suggestionTitleMonth', { category: categoryName });
+  const title = ruleSuggestionTitle(item, categoriesById, assetsById, t);
 
   let meta: string;
   if (isWeekly) {
@@ -700,14 +723,16 @@ export function PlannedItemCard({
   }
 
   const handleCreateRule = async () => {
+    if (!draft || !schedule) return;
     setError(null);
     try {
-      if (draft && schedule) {
+      if (createdSuggestionId.current !== item.id) {
         await createRule.mutateAsync({
           draft,
           schedule,
           askMe: false,
         });
+        createdSuggestionId.current = item.id;
       }
       await confirmPlanned.mutateAsync({ id: item.id });
       onFeedback(t('recurring.toastRuleCreated'));
@@ -744,11 +769,11 @@ export function PlannedItemCard({
         </div>
       </div>
       {error !== null && <InlineError error={error} />}
-      <div className="flex items-center gap-2 pl-12">
+      <div className="flex flex-wrap items-center gap-2 pl-12">
         <Button
           variant="secondary"
           onClick={handleCreateRule}
-          disabled={busy}
+          disabled={busy || !draft || !schedule}
           loading={createRule.isPending || confirmPlanned.isPending}
           data-testid="planned-confirm"
           className="flex-1 min-h-11 px-3"
