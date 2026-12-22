@@ -30,7 +30,7 @@ it('records one revisioned draw with the wallet credit, refreshes its history, a
 
   const entry = await screen.findByRole('link', { name: 'View linked transaction' });
   expect(entry).toHaveAttribute('href', '/entries/draw-income');
-  expect(screen.getByText('Outstanding principal').parentElement).toHaveTextContent('780.000.000');
+  expect(screen.getByText('Outstanding principal').closest('section')).toHaveTextContent('780.000.000');
   expect(section('Monthly savings target').getByRole('progressbar')).toHaveAttribute('value', '30000000');
   expect(api.calls.filter(({ method }) => method === 'POST')).toEqual([{
     method: 'POST', path: `${housePath}/disbursements`,
@@ -43,7 +43,7 @@ it('records one revisioned draw with the wallet credit, refreshes its history, a
   expect(api.calls.some(({ method }) => method === 'DELETE')).toBe(false);
   fireEvent.click(within(confirm).getByRole('button', { name: 'Reverse' }));
   await waitFor(() => expect(entry).not.toBeInTheDocument());
-  expect(screen.getByText('Outstanding principal').parentElement).toHaveTextContent('580.000.000');
+  expect(screen.getByText('Outstanding principal').closest('section')).toHaveTextContent('580.000.000');
   expect(api.calls.filter(({ method }) => method === 'DELETE')).toEqual([{
     method: 'DELETE', path: `${housePath}/disbursements/${draw.id}`, body: { revision: 8, requestId: expect.any(String) },
   }]);
