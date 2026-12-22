@@ -304,7 +304,9 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     await openCategorySheet(user);
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
-    // Single loan preselected → extras & cho-ai hidden, hint visible.
+    // Link the loan to hide extras and cho-ai and show the hint.
+    await user.click(await screen.findByTestId('entry-borrow-loan-row'));
+    await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
     const hint = await screen.findByTestId('entry-loan-link-hint');
     expect(hint).toHaveTextContent('Tiền vay không dùng lặp lại, thẻ hay cài đặt báo cáo');
     expect(screen.queryByTestId('entry-extras')).not.toBeInTheDocument();
@@ -380,8 +382,9 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     await openCategorySheet(user);
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
-    // Single loan is preselected.
-    await screen.findByTestId('entry-borrow-loan-row');
+    // Link the loan to save an additional disbursement.
+    await user.click(await screen.findByTestId('entry-borrow-loan-row'));
+    await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
