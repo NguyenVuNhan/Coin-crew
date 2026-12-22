@@ -1961,7 +1961,6 @@ export function EntryPage(): JSX.Element {
   });
   const recordLoanDisbursement = useRecordManualLoanDraw(activeDisbursementLoan?.id ?? '');
   const reverseLoanDisbursement = useReverseLoanAction(activeDisbursementLoan?.id ?? '');
-  const borrowLoanAutoSelectedRef = useRef(false);
 
   useEffect(() => {
     if (borrowLoanId && selectedWallet && selectedWallet.currency !== 'VND') {
@@ -1969,14 +1968,6 @@ export function EntryPage(): JSX.Element {
     }
   }, [borrowLoanId, selectedWallet]);
 
-  useEffect(() => {
-    if (borrowLoanAutoSelectedRef.current) return;
-    if (!showBorrowLoanRow || activeLoans.length !== 1) return;
-    borrowLoanAutoSelectedRef.current = true;
-    if (!borrowLoanId) {
-      setBorrowLoanId(activeLoans[0]!.id);
-    }
-  }, [showBorrowLoanRow, activeLoans, borrowLoanId]);
   const loanEditQuery = usePersonalEntry(id, { enabled: isEdit && !isDirectEdit && entry?.type === 'expense' && entry.currency === 'VND' });
   const loanEntry: (EntryView & EntryReservationInput) | null = loanEditQuery.data?.entry ?? entry;
   const loanChoices = (loansQuery.data?.loans ?? []).filter((loan) => !loan.archivedAt || loan.id === loanEntry?.loanAllocation?.loanId);
@@ -5265,30 +5256,29 @@ export function EntryPage(): JSX.Element {
                   )}
 
                   {showBorrowLoanRow && (
-                    <button
-                      type="button"
-                      data-testid="entry-borrow-loan-row"
-                      aria-haspopup="dialog"
-                      aria-expanded={borrowLoanSheetOpen}
-                      onClick={() => setBorrowLoanSheetOpen(true)}
-                      className="min-h-11 px-4 py-2 w-full flex items-center justify-between gap-3 text-left bg-transparent border-x-0 border-t-0 cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="text-sm font-medium text-muted-foreground shrink-0">
-                        {t('loans.linkLoan')}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 min-w-0">
-                        <span className="text-base font-medium text-foreground truncate">
-                          {selectedBorrowLoan
-                            ? selectedBorrowLoan.name
-                            : t('loans.linkLoanNone')}
+                    <div>
+                      <button
+                        type="button"
+                        data-testid="entry-borrow-loan-row"
+                        aria-haspopup="dialog"
+                        aria-expanded={borrowLoanSheetOpen}
+                        onClick={() => setBorrowLoanSheetOpen(true)}
+                        className="min-h-11 px-4 py-2 w-full flex flex-wrap items-center justify-between gap-x-3 gap-y-0 text-left bg-transparent border-0 cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="text-sm font-medium text-muted-foreground">
+                          {t('loanManual.draw')}
                         </span>
-                        <Icon
-                          name="chevronRight"
-                          size={18}
-                          className="text-muted-foreground shrink-0"
-                        />
-                      </span>
-                    </button>
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span className="text-base font-medium text-foreground truncate">
+                            {selectedBorrowLoan ? selectedBorrowLoan.name : t('loans.linkLoanNone')}
+                          </span>
+                          <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
+                        </span>
+                      </button>
+                      <p className="m-0 px-4 pb-2 text-sm text-muted-foreground">
+                        {t('loanManual.borrowLinkHelp')}
+                      </p>
+                    </div>
                   )}
 
                   {!isDepositMode && (
@@ -5736,7 +5726,7 @@ export function EntryPage(): JSX.Element {
         <Sheet
           open={borrowLoanSheetOpen}
           onClose={() => setBorrowLoanSheetOpen(false)}
-          title={t('loans.linkLoan')}
+          title={t('loanManual.draw')}
         >
           <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
             <button

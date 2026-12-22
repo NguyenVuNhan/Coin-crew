@@ -1,10 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router';
-import { vnDate, type LoanHistoryView, type LoanObligationView, type ObligationInput } from '@cc/core';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { isValidAmount, vnDate, type LoanHistoryView, type LoanObligationView, type ObligationInput } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import {
   useCreateManualLoan, useLoan, useLoanHistory, useLoanReadiness, useSaveLoanObligations, useUpdateManualLoan,
 } from '@cc/web-data-access/contractLoans';
+import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -12,6 +13,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../components/AmountField';
 import { Screen } from '../components/Screen';
 import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
@@ -100,6 +102,9 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   const t = useT();
   const reviewId = useId();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const fromTransfer = !loan && params.get('disburse') === '1';
+  const wallets = useWalletDetails({ enabled: !loan });
   const create = useCreateManualLoan();
   const update = useUpdateManualLoan(loan?.id ?? '');
   const saveSchedule = useSaveLoanObligations(loan?.id ?? '');
@@ -108,8 +113,18 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   const review = useLoanReconfirmation(revision, update.error ?? saveSchedule.error);
   const opening = loan ? loanBaseline(loan.history) : undefined;
   const [editedName, setName] = useState<string>();
-  const [editedStartDate, setStartDate] = useState<string>();
-  const [principal, setPrincipal] = useState(opening ? String(opening.principal) : '');
+  const [editedStartDate, setStartDate] = useState<string | undefined>(() => {
+    const date = fromTransfer ? params.get('date') : null;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+    const parsed = new Date(date);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : undefined;
+  });
+  const [principal, setPrincipal] = useState(() => {
+    if (opening) return String(opening.principal);
+    const amount = fromTransfer ? params.get('amount') : null;
+    return amount && /^\d+$/.test(amount) && isValidAmount(Number(amount), 'VND') ? amount : '';
+  });
+  const [walletId, setWalletId] = useState(() => loan ? '' : params.get('wallet') ?? '');
   const [editedTarget, setTarget] = useState<string>();
   const [reviewedRevision, setReviewedRevision] = useState<number>();
   const [editedRows, setEditedRows] = useState<{ base: ScheduleSnapshot; rows: ObligationInput[] }>();
@@ -135,13 +150,20 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   );
 
   const openingPrincipal = parseLoanAmount(principal);
+  const availableWallets = wallets.data?.wallets.filter((wallet) => !wallet.archived && wallet.currency === 'VND') ?? [];
+  const openingWalletId = availableWallets.find((wallet) => wallet.id === walletId)?.id;
   const monthlyTarget = parseLoanAmount(target);
   const pending = create.isPending || update.isPending || saveSchedule.isPending;
   const scheduleOk = validSchedule(rows, loan?.obligations ?? []);
   const valid = !previewPending && !refreshError && !refreshing && (!review.required || review.confirmed) &&
     Boolean(name.trim() && name.trim().length <= 40 && startDate) &&
     monthlyTarget !== null && monthlyTarget >= 0 && scheduleOk &&
-    (Boolean(loan) || (openingPrincipal !== null && openingPrincipal >= 0));
+    (Boolean(loan) || (
+      openingPrincipal !== null && openingPrincipal >= 0 &&
+      (!walletId || !wallets.isPending) &&
+      (!fromTransfer || Boolean(openingWalletId)) &&
+      (!openingWalletId || openingPrincipal > 0)
+    ));
   const saved = (id: string) => navigate(`/loans/${encodeURIComponent(id)}`, { replace: true });
 
   async function submit(event: FormEvent) {
@@ -172,7 +194,10 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
       }
     } else if (!loan && openingPrincipal !== null) {
       create.mutate(
-        { name: name.trim(), monthlyTarget, scheduledEndDate: null, openingDate: startDate, openingPrincipal, rows },
+        {
+          name: name.trim(), monthlyTarget, scheduledEndDate: null, openingDate: startDate, openingPrincipal, rows,
+          ...(openingWalletId ? { openingWalletId } : {}),
+        },
         { onSuccess: (result) => saved(result.loan.id) },
       );
     }
@@ -201,7 +226,18 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
             />
           </Label>
           {!loan && (
-            <AmountField stacked currency="VND" label={t('loanManual.openingPrincipal')} value={principal} onChange={setPrincipal} parseValue={parseLoanAmount} required />
+            <>
+              <AmountField stacked currency="VND" label={t('loanManual.openingPrincipal')} value={principal} onChange={setPrincipal} parseValue={parseLoanAmount} required />
+              <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+                {t('loanManual.openingWallet')}
+                <NativeSelect value={openingWalletId ?? ''} onChange={(event) => setWalletId(event.target.value)}
+                  required={fromTransfer} disabled={wallets.isPending}>
+                  <NativeSelectOption value="">{t(fromTransfer ? 'loanManual.chooseWallet' : 'loanManual.openingWalletNone')}</NativeSelectOption>
+                  {availableWallets.map((wallet) => <NativeSelectOption key={wallet.id} value={wallet.id}>{wallet.name}</NativeSelectOption>)}
+                </NativeSelect>
+              </Label>
+              {wallets.error && <InlineError error={wallets.error} onRetry={() => { void wallets.refetch(); }} />}
+            </>
           )}
           <AmountField stacked currency="VND" label={t('loanManual.target')} value={target} onChange={setTarget} parseValue={parseLoanAmount} required />
           {loan?.needsReview && (
