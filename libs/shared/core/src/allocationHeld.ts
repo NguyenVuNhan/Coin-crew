@@ -37,7 +37,11 @@ export interface HeldTarget extends AllocTarget {
 }
 
 /** A recorded entry, with the category it was recorded in (expenses and income). */
-export type HeldEntry = CalcEntry & { categoryId?: string | null };
+export type HeldEntry = CalcEntry & {
+  categoryId?: string | null;
+  /** On a linked leg: the parent buy's assetId, or null for a deposit/sale leg. Undefined for ordinary entries. */
+  linkedAssetId?: string | null;
+};
 
 export interface HeldInput {
   wallets: {
@@ -214,14 +218,24 @@ export function heldByKindAndWallet(input: HeldInput): {
   for (const e of [...input.entries].sort(compareEntries)) {
     if (e.type === 'transfer_out') {
       if (e.transferId === null) continue;
+      if (e.linkedAssetId === null) continue;
       const srcMap = walletEarmarks.get(e.walletId);
       if (!srcMap || srcMap.size === 0) continue;
       const movedVnd = input.entryVnd.get(e.id) ?? null;
       if (movedVnd === null || movedVnd <= 0) continue;
-      let totalSrc = 0;
-      for (const v of srcMap.values()) totalSrc += v;
-      if (totalSrc <= 0) continue;
-      const carried = splitProportionally(srcMap, totalSrc, Math.min(movedVnd, totalSrc));
+      let carried: Map<string, number>;
+      if (e.linkedAssetId !== undefined) {
+        const assetKey = allocTargetKey({ type: 'asset', id: e.linkedAssetId });
+        const avail = srcMap.get(assetKey) ?? 0;
+        const carry = Math.min(avail, movedVnd);
+        carried = carry > 0 ? new Map([[assetKey, carry]]) : new Map();
+      } else {
+        let totalSrc = 0;
+        for (const v of srcMap.values()) totalSrc += v;
+        if (totalSrc <= 0) continue;
+        carried = splitProportionally(srcMap, totalSrc, Math.min(movedVnd, totalSrc));
+      }
+      if (carried.size === 0) continue;
       const destCarry = getOrCreateKindMap(carriedByTransferId, e.transferId);
       for (const [kindId, vnd] of carried.entries()) {
         addToKindMap(destCarry, kindId, vnd);
