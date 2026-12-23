@@ -29,6 +29,7 @@ import {
   CURRENCIES,
   convertForeignToVnd,
   FIXED_CATEGORIES,
+  INVESTMENT_ONLY_CATEGORY_KEYS,
   fixedCategory,
   formatMoneyCode,
   formatVnd,
@@ -1220,7 +1221,7 @@ function ExpenseFormContent({
     if (picked.length < 3) {
       for (const fc of FIXED_CATEGORIES) {
         if (picked.length >= 3) break;
-        if (fc.type !== 'expense' || seen.has(fc.key)) continue;
+        if (fc.type !== 'expense' || INVESTMENT_ONLY_CATEGORY_KEYS.has(fc.key) || seen.has(fc.key)) continue;
         seen.add(fc.key);
         picked.push({
           id: fc.key,

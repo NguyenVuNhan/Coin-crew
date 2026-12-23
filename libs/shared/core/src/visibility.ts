@@ -1,4 +1,5 @@
 import type { AssetView, CategoryView, WalletKind } from './api-types';
+import { INVESTMENT_ONLY_CATEGORY_KEYS } from './fixedCategories';
 
 export interface WalletOverride {
   walletId: string;
@@ -37,6 +38,9 @@ export function categoryDefaultVisible(
   all: CategoryView[],
   kind: WalletKind,
 ): boolean {
+  if (cat.systemKey && INVESTMENT_ONLY_CATEGORY_KEYS.has(cat.systemKey)) {
+    return kind === 'investment';
+  }
   if (kind !== 'investment') return true;
   if (cat.type === 'income') return true;
   const root = categoryRoot(cat, all);

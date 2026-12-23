@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
-import { FIXED_CATEGORIES, type CategoryView } from '@cc/core';
+import { FIXED_CATEGORIES, INVESTMENT_ONLY_CATEGORY_KEYS, type CategoryView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -76,7 +76,10 @@ export function DanhMucSheet({
     }
 
     const fixedExpense = FIXED_CATEGORIES.filter(
-      (c) => c.type === 'expense' && (!personal || !hiddenFixedKeys.has(c.key)),
+      (c) =>
+        c.type === 'expense' &&
+        !INVESTMENT_ONLY_CATEGORY_KEYS.has(c.key) &&
+        (!personal || !hiddenFixedKeys.has(c.key)),
     );
 
     const fixedGroupMap = new Map<string, PickerGroup>();

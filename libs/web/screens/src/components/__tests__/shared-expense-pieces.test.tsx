@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FIXED_CATEGORIES, GENERAL_CATEGORY_KEY, fixedCategory, type CategoryView } from '@cc/core';
+import { FIXED_CATEGORIES, GENERAL_CATEGORY_KEY, INVESTMENT_ONLY_CATEGORY_KEYS, fixedCategory, type CategoryView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import {
   TitleWithCategory,
@@ -109,7 +109,7 @@ describe('DanhMucSheet', () => {
 
     const list = screen.getByTestId('danh-muc-list');
     for (const cat of FIXED_CATEGORIES) {
-      if (cat.type === 'expense') {
+      if (cat.type === 'expense' && !INVESTMENT_ONLY_CATEGORY_KEYS.has(cat.key)) {
         expect(within(list).getByTestId(`danh-muc-option-${cat.key}`)).toBeInTheDocument();
       } else {
         expect(within(list).queryByTestId(`danh-muc-option-${cat.key}`)).toBeNull();
