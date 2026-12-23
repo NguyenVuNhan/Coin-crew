@@ -239,7 +239,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
     // This income points to the opening anchor through the transaction's existing external reference.
     const openingIncome = openingWalletId ? await prepareLoanBorrowIncome(db, userId, {
       walletId: openingWalletId, amount: opening.principal, date: opening.date, loanName: details.name,
-    }, now, `loan-opening:${opening.id}`) : undefined;
+    }, now, `loan-opening:${opening.id}`, { origin: 'loan', device: c.get('deviceHash') ?? null }) : undefined;
     const result: ManualLoanResponse = {
       loan: { id: loanId, reservationId, ...details },
       schedule: scheduleResponse(0, dues.map((row) => dueView(row)), today,

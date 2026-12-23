@@ -57,6 +57,8 @@ import {
   type MemoryRow,
   type WalletKind,
 } from '@cc/core';
+import { personalBatchActivityStmt } from '@cc/api-db/personalActivity';
+import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
 import { loadGroupRows } from './groupShares';
 import {
   allowanceLeft,
@@ -1672,6 +1674,7 @@ export function importRoutes(): Hono<AppBindings> {
     const plannedInserts: ImportPlannedItemInsert[] = [];
     const linkInserts: ImportItemLinkInsert[] = [];
     const flagInserts: ImportCaptureFlagInsert[] = [];
+    const batchItems: BatchPreviewItem[] = [];
     let skippedSeen = 0;
 
     for (let i = 0; i < input.rows.length; i++) {
@@ -1817,6 +1820,13 @@ export function importRoutes(): Hono<AppBindings> {
         userId: user.id,
       });
 
+      batchItems.push({
+        transactionId: itemId,
+        note: trimmedDesc,
+        amount: row.amount,
+        currency: row.currency as CurrencyCode,
+      });
+
       // Add to waitingItems so subsequent rows in this same part detect within-file likely duplicates
       ctx.waitingItems.push({ id: itemId, draft });
     }
@@ -1841,6 +1851,19 @@ export function importRoutes(): Hono<AppBindings> {
         .where(
           and(eq(personalImports.id, importRow.id), eq(personalImports.userId, user.id)),
         ) as unknown as BatchItem<'sqlite'>,
+      ...(sent > 0
+        ? [
+            personalBatchActivityStmt(db, {
+              userId: user.id,
+              action: 'batch_added',
+              origin: 'import',
+              batchRef: `import:${importRow.id}`,
+              details: { batch: buildBatchSnapshot(batchItems, importRow.provider) },
+              device: c.get('deviceHash') ?? null,
+              now: nowIsoStr,
+            }),
+          ]
+        : []),
     ];
 
     await db.batch(writeStmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
@@ -2106,7 +2129,9 @@ export function importRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const importId = c.req.param('id');
     const db = getDb(c.env);
-    const result = await undoImportStep(db, user.id, importId);
+    const result = await undoImportStep(db, user.id, importId, {
+      device: c.get('deviceHash') ?? null,
+    });
     return c.json(result, 200);
   });
 

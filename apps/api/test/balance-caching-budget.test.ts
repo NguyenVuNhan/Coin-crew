@@ -435,7 +435,8 @@ describe('heavy-account D1 budget and chunked backfill (#109)', () => {
     expect(ptxPost.res.status).toBe(201);
     expect(ptxPost.counter.queries).toBeLessThanOrEqual(10);
     expect(ptxPost.counter.rowsRead).toBeLessThanOrEqual(20);
-    expect(ptxPost.counter.rowsWritten).toBeLessThanOrEqual(15);
+    // +3 since B4: the Book activity log row (table + primary key + user/created index).
+    expect(ptxPost.counter.rowsWritten).toBeLessThanOrEqual(18);
 
     // Next GET /api/me/personal/wallets after VND write
     const w2 = await measure(

@@ -19,11 +19,13 @@ import {
   vnDate,
   type ConfirmPlannedInput,
   type EntryView,
+  type PersonalActivityOrigin,
   type PlannedItemsResponse,
   type PlannedItemView,
   type RecurringDraft,
   type RecurringSchedule,
 } from '@cc/core';
+import type { ActivityLogOption } from './activityLog';
 import { parseEntryInput } from './entryInput';
 import { prepareEntryWrite } from './entryWrite';
 import { resumeRuleStmts } from './recurring';
@@ -32,6 +34,11 @@ import { captureKindHandler } from './inbox';
 
 export type PlannedItemRow = typeof personalPlannedItems.$inferSelect;
 
+export interface PlannedConfirmOptions {
+  activity?: ActivityLogOption | false;
+  device?: string | null;
+}
+
 export interface PlannedKindHandler {
   confirm(
     db: Db,
@@ -39,12 +46,13 @@ export interface PlannedKindHandler {
     item: PlannedItemRow,
     body: ConfirmPlannedInput,
     now: string,
-  ): Promise<{ transactionId: string | null; extra: BatchItem<'sqlite'>[] }>;
+    opts?: PlannedConfirmOptions,
+  ): Promise<{ transactionId: string | null; extra: BatchItem<'sqlite'>[]; entries?: EntryView[] }>;
 }
 
 export const plannedKinds: Record<string, PlannedKindHandler> = {
   recurring_occurrence: {
-    async confirm(db, userId, item, body, now) {
+    async confirm(db, userId, item, body, now, opts) {
       let entryInput = body.entry;
       if (!entryInput) {
         if (!item.draft) {
@@ -54,10 +62,14 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
         entryInput = draftToEntryInput(draft, item.dueOn);
       }
 
+      const origin: PersonalActivityOrigin =
+        entryInput.type === 'expense' && entryInput.loanAllocation ? 'loan' : 'recurring';
+
       const prepared = await prepareEntryWrite(db, userId, entryInput, {
         source: 'recurring',
         externalRef: item.refKey,
         now,
+        activity: opts?.activity ?? { origin, device: opts?.device ?? null },
       });
 
       const today = vnDate(new Date(now));
@@ -80,7 +92,7 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
         );
       }
 
-      return { transactionId: prepared.entries[0]!.id, extra };
+      return { transactionId: prepared.entries[0]!.id, extra, entries: prepared.entries };
     },
   },
 
@@ -146,7 +158,7 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
   },
 
   alloc_transfer: {
-    async confirm(db, userId, item, body, now) {
+    async confirm(db, userId, item, body, now, opts) {
       let entryInput = body.entry;
       if (!entryInput) {
         if (!item.draft) {
@@ -178,6 +190,7 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
         source: 'allocation',
         externalRef: item.refKey,
         now,
+        activity: opts?.activity ?? { origin: 'allocation', device: opts?.device ?? null },
       });
 
       const extra: BatchItem<'sqlite'>[] = [
@@ -186,7 +199,11 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
       ];
 
       const inEntry = prepared.entries.find((e) => e.type === 'transfer_in');
-      return { transactionId: inEntry?.id ?? prepared.entries[0]!.id, extra };
+      return {
+        transactionId: inEntry?.id ?? prepared.entries[0]!.id,
+        extra,
+        entries: prepared.entries,
+      };
     },
   },
 };
@@ -273,7 +290,9 @@ export function plannedRoutes(): Hono<AppBindings> {
     }
 
     const now = new Date().toISOString();
-    const { transactionId, extra } = await handler.confirm(db, user.id, item, body, now);
+    const { transactionId, extra } = await handler.confirm(db, user.id, item, body, now, {
+      device: c.get('deviceHash') ?? null,
+    });
 
     const updateItemStmt = db
       .update(personalPlannedItems)

@@ -14,6 +14,7 @@ import {
   notificationLogs,
   participants,
   personLinks,
+  personalActivity,
   personalAllocPlanDayTriggers,
   personalAllocPlanLines,
   personalAllocPlanLoans,
@@ -98,6 +99,7 @@ const MS_PER_DAY = 86_400_000;
  * (transactions and group links before wallets and categories; tags, categories and wallets last).
  */
 const PERSONAL_TABLES = [
+  personalActivity,
   personalGroupLinkTags,
   personalGroupLinks,
   personalEventShareMarks,

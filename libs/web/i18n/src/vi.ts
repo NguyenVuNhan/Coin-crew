@@ -3620,4 +3620,38 @@ export const vi: Record<MessageKey, string> = {
   'choAi.otherPerson': 'Người khác…', // REVIEW
   'choAi.turnOnBook': 'Muốn ghi chi tiêu riêng? Bật Sổ chi tiêu trong tài khoản.', // REVIEW
   'choAi.empty': 'Chưa có nhóm hay người nào', // REVIEW
+  'activity.book.added': 'Bạn đã thêm {name} · {amount}', // REVIEW
+  'activity.book.edited': 'Bạn đã sửa {name} · {amount}', // REVIEW
+  'activity.book.deleted': 'Bạn đã xóa {name} · {amount}', // REVIEW
+  'activity.book.deletedMany': 'Bạn đã xóa {count} mục · {total}', // REVIEW
+  'activity.book.restored': 'Bạn đã khôi phục {name}', // REVIEW
+  'activity.book.imported': 'Bạn đã nhập {count} mục · {total}', // REVIEW
+  'activity.book.batchAdded': 'Bạn đã thêm {count} mục · {total}', // REVIEW
+  'activity.book.undone': 'Bạn đã hoàn tác nhập {count} mục', // REVIEW
+  'activity.book.auto': '{name} · {amount}', // REVIEW
+  'activity.book.autoTag': 'Tự động', // REVIEW
+  'activity.book.deletedTag': 'Đã xóa', // REVIEW
+  'activity.book.book': 'Sổ chi tiêu', // REVIEW
+  'activity.book.seeAll': 'Xem cả {count} mục trong Sổ', // REVIEW
+  'activity.book.showEntries': 'Xem các mục', // REVIEW
+  'activity.book.emptyBook': 'Những gì bạn thêm, sửa hay xóa trong Sổ chi tiêu từ nay sẽ hiện ở đây.', // REVIEW
+  'activity.book.entryFallback': 'Mục không có ghi chú', // REVIEW
+  'activity.book.srBefore': 'trước:', // REVIEW
+  'activity.book.srAfter': 'sau:', // REVIEW
+  'activity.book.entryDate': 'ngày {date}', // REVIEW
+  'activity.book.filter.label': 'Lọc hoạt động', // REVIEW
+  'activity.book.filter.all': 'Tất cả', // REVIEW
+  'activity.book.filter.book': 'Sổ chi tiêu', // REVIEW
+  'activity.book.filter.group': 'Nhóm', // REVIEW
+  'activity.book.filter.mine': 'Của tôi', // REVIEW
+  'activity.book.field.amount': 'Số tiền', // REVIEW
+  'activity.book.field.wallet': 'Ví', // REVIEW
+  'activity.book.field.counterpartWallet': 'Ví nhận', // REVIEW
+  'activity.book.field.category': 'Danh mục', // REVIEW
+  'activity.book.field.date': 'Ngày', // REVIEW
+  'activity.book.field.time': 'Giờ', // REVIEW
+  'activity.book.field.note': 'Ghi chú', // REVIEW
+  'activity.book.field.type': 'Loại', // REVIEW
+  'activity.book.field.tags': 'Thẻ', // REVIEW
+  'activity.book.field.quantity': 'Số lượng', // REVIEW
 };

@@ -17,6 +17,7 @@ import {
   personalWalletSettings,
 } from '@cc/api-db/schema';
 import { commitPersonalWrite, recordDeletions } from '@cc/api-db/personalSync';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
@@ -41,6 +42,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
+import { snapshotWithDbTags, type ActivityLogOption } from './activityLog';
 import { assertNoLegacyLoanWrite, buildLoanView, loadLoanBundle, type LoadedLoanBundle } from './contractLoans';
 import { parseNote, parseTags } from './entryInput';
 import { prepareTransactionDelete } from './entryDelete';
@@ -190,14 +192,14 @@ async function requireVndLoanWallet(db: Db, userId: string, walletId: string): P
 
 export async function prepareLoanBorrowIncome(db: Db, userId: string, input: {
   walletId: string; amount: number; date: string; loanName: string; note?: string | null;
-}, now: string, externalRef: string | null) {
+}, now: string, externalRef: string | null, activity?: ActivityLogOption | false) {
   await requireVndLoanWallet(db, userId, input.walletId);
   await ensureFixedCategories(db, userId);
   return prepareEntryWrite(db, userId, {
     type: 'income', walletId: input.walletId, amount: input.amount, date: input.date,
     categoryId: fixedCategoryId(userId, 'borrow'), time: null, note: input.note ?? input.loanName,
     tags: [contractTagName(input.loanName)], excludeFromReports: true,
-  }, { source: 'manual', externalRef, now });
+  }, { source: 'manual', externalRef, now, activity });
 }
 
 const ownedPaymentRef = (id: string) => `loan-payment:${id}`;
@@ -207,7 +209,13 @@ function touchLoanExpense(db: Db, userId: string, id: string, now: string, versi
     .where(and(eq(personalTransactions.userId, userId), eq(personalTransactions.id, id)));
 }
 
-async function saveManualPayment(db: Db, userId: string, loanId: string, body: Record<string, unknown>) {
+async function saveManualPayment(
+  db: Db,
+  userId: string,
+  loanId: string,
+  body: Record<string, unknown>,
+  device: string | null,
+) {
   const command = loanOperationInput(body);
   const parts = paymentParts(body, requireDate(body.date));
   const source = body.source;
@@ -287,6 +295,7 @@ async function saveManualPayment(db: Db, userId: string, loanId: string, body: R
       }, {
         source: 'manual', externalRef: ownedPaymentRef(id), now,
         reservations: parseEntryReservations(body, 'expense'), loanReservationPayment,
+        activity: { origin: 'loan', device },
       });
       entry = prepared.entries[0]!;
       saved.transactionId = entry.id;
@@ -306,7 +315,13 @@ async function saveManualPayment(db: Db, userId: string, loanId: string, body: R
   });
 }
 
-async function saveManualDraw(db: Db, userId: string, loanId: string, body: Record<string, unknown>) {
+async function saveManualDraw(
+  db: Db,
+  userId: string,
+  loanId: string,
+  body: Record<string, unknown>,
+  device: string | null,
+) {
   const command = loanOperationInput(body);
   const date = requireDate(body.date);
   const amount = loanAmount(body.amount);
@@ -318,7 +333,7 @@ async function saveManualDraw(db: Db, userId: string, loanId: string, body: Reco
     const anchor = prepareBaselineConfirmation(state, date, command, now);
     const prepared = await prepareLoanBorrowIncome(db, userId, {
       walletId, amount, date, loanName: state.loan.name, note,
-    }, now, null);
+    }, now, null, { origin: 'loan', device });
     const entry = prepared.entries[0]!;
     const draw: DisbursementRow = { id: newId(), userId, loanId, date, amount, transactionId: entry.id, createdAt: now };
     const next = {
@@ -338,7 +353,13 @@ async function saveManualDraw(db: Db, userId: string, loanId: string, body: Reco
 }
 
 async function reverseManualPaymentOrDraw(
-  db: Db, userId: string, loanId: string, kind: 'payment' | 'draw', id: string, command: LoanOperationInput,
+  db: Db,
+  userId: string,
+  loanId: string,
+  kind: 'payment' | 'draw',
+  id: string,
+  command: LoanOperationInput,
+  device: string | null,
 ) {
   return runLoanOperation(db, userId, loanId, command, ['reverse', kind, id], async (state, now) => {
     const directLegacy = kind === 'payment' ? state.legacyPayments.find((row) => row.id === id) : undefined;
@@ -380,7 +401,13 @@ async function reverseManualPaymentOrDraw(
       const transaction = await db.select({ externalRef: personalTransactions.externalRef }).from(personalTransactions)
         .where(and(eq(personalTransactions.id, transactionId), eq(personalTransactions.userId, userId))).get();
       if (transaction && (draw || legacy || transaction.externalRef === ownedPaymentRef(id))) {
-        transactionItems = (await prepareTransactionDelete(db, userId, transactionId, { now, loanHistoryReversal: true })).stmts;
+        transactionItems = (
+          await prepareTransactionDelete(db, userId, transactionId, {
+            now,
+            loanHistoryReversal: true,
+            activity: { origin: 'loan', device },
+          })
+        ).stmts;
       } else {
         touchTransaction = Boolean(transaction);
       }
@@ -500,8 +527,9 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     if (await findLoanSettings(db, user.id, loanId)) {
-      return c.json(await saveManualPayment(db, user.id, loanId, rawBody), 201);
+      return c.json(await saveManualPayment(db, user.id, loanId, rawBody, device), 201);
     }
     await assertNoLegacyLoanWrite(db, user.id, loanId);
 
@@ -635,6 +663,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
         source: 'manual',
         externalRef: null,
         now,
+        activity: { origin: 'loan', device },
       });
       entry = prepared.entries[0]!;
 
@@ -704,10 +733,11 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const paymentId = c.req.param('paymentId');
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     if (await findLoanSettings(db, user.id, loanId)) {
       const body = await parseJson(c);
       if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
-      return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'payment', paymentId, loanOperationInput(body)), 200);
+      return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'payment', paymentId, loanOperationInput(body), device), 200);
     }
     await assertNoLegacyLoanWrite(db, user.id, loanId);
 
@@ -731,6 +761,13 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
             walletId: personalTransactions.walletId,
             type: personalTransactions.type,
             amount: personalTransactions.amount,
+            categoryId: personalTransactions.categoryId,
+            assetId: personalTransactions.assetId,
+            quantity: personalTransactions.quantity,
+            transferId: personalTransactions.transferId,
+            date: personalTransactions.date,
+            time: personalTransactions.time,
+            note: personalTransactions.note,
             currency: personalWallets.currency,
             kind: personalWalletSettings.kind,
           })
@@ -749,6 +786,25 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const deletePayment = deleteLoanPaymentStmt(db, payment.id, user.id);
 
     if (tx) {
+      const snapshots = await snapshotWithDbTags(db, user.id, [
+        {
+          id: tx.id,
+          walletId: tx.walletId,
+          type: tx.type as PersonalEntryType,
+          amount: tx.amount,
+          currency: tx.currency as CurrencyCode,
+          categoryId: tx.categoryId ?? null,
+          assetId: tx.assetId ?? null,
+          quantity: tx.quantity ?? null,
+          transferId: tx.transferId ?? null,
+          counterpartWalletId: null,
+          date: tx.date,
+          time: tx.time ?? null,
+          note: tx.note ?? null,
+          tags: [],
+        },
+      ]);
+      const snapshot = snapshots.get(tx.id);
       await commitPersonalWrite(db, user.id, () => [
         recordDeletions(db, user.id, eq(personalTransactions.id, tx.id)),
         db.delete(personalTransactionTags).where(eq(personalTransactionTags.transactionId, tx.id)),
@@ -772,6 +828,19 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
           ],
           now,
         ),
+        ...(snapshot
+          ? [
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_deleted',
+                origin: 'loan',
+                transactionId: tx.id,
+                details: { entry: snapshot },
+                device,
+                now,
+              }),
+            ]
+          : []),
       ]);
     } else {
       await commitPersonalWrite(db, user.id, () => [deletePayment]);
@@ -797,8 +866,9 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid request');
     }
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     if (await findLoanSettings(db, user.id, loanId)) {
-      return c.json(await saveManualDraw(db, user.id, loanId, rawBody), 201);
+      return c.json(await saveManualDraw(db, user.id, loanId, rawBody, device), 201);
     }
     await assertNoLegacyLoanWrite(db, user.id, loanId);
 
@@ -845,6 +915,7 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       source: 'manual',
       externalRef: null,
       now,
+      activity: { origin: 'loan', device },
     });
     const entry = prepared.entries[0]!;
 
@@ -893,10 +964,11 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const disbursementId = c.req.param('disbursementId');
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     if (await findLoanSettings(db, user.id, loanId)) {
       const body = await parseJson(c);
       if (!isPlainObject(body)) throw new ApiError('VALIDATION', 422, 'Invalid request');
-      return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'draw', disbursementId, loanOperationInput(body)), 200);
+      return c.json(await reverseManualPaymentOrDraw(db, user.id, loanId, 'draw', disbursementId, loanOperationInput(body), device), 200);
     }
     await assertNoLegacyLoanWrite(db, user.id, loanId);
 
@@ -920,6 +992,13 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
             walletId: personalTransactions.walletId,
             type: personalTransactions.type,
             amount: personalTransactions.amount,
+            categoryId: personalTransactions.categoryId,
+            assetId: personalTransactions.assetId,
+            quantity: personalTransactions.quantity,
+            transferId: personalTransactions.transferId,
+            date: personalTransactions.date,
+            time: personalTransactions.time,
+            note: personalTransactions.note,
             currency: personalWallets.currency,
             kind: personalWalletSettings.kind,
           })
@@ -945,6 +1024,25 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
       ) as unknown as BatchItem<'sqlite'>;
 
     if (tx) {
+      const snapshots = await snapshotWithDbTags(db, user.id, [
+        {
+          id: tx.id,
+          walletId: tx.walletId,
+          type: tx.type as PersonalEntryType,
+          amount: tx.amount,
+          currency: tx.currency as CurrencyCode,
+          categoryId: tx.categoryId ?? null,
+          assetId: tx.assetId ?? null,
+          quantity: tx.quantity ?? null,
+          transferId: tx.transferId ?? null,
+          counterpartWalletId: null,
+          date: tx.date,
+          time: tx.time ?? null,
+          note: tx.note ?? null,
+          tags: [],
+        },
+      ]);
+      const snapshot = snapshots.get(tx.id);
       await commitPersonalWrite(db, user.id, () => [
         recordDeletions(db, user.id, eq(personalTransactions.id, tx.id)),
         db.delete(personalTransactionTags).where(eq(personalTransactionTags.transactionId, tx.id)),
@@ -968,6 +1066,19 @@ export function contractLoanPaymentRoutes(): Hono<AppBindings> {
           ],
           now,
         ),
+        ...(snapshot
+          ? [
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_deleted',
+                origin: 'loan',
+                transactionId: tx.id,
+                details: { entry: snapshot },
+                device,
+                now,
+              }),
+            ]
+          : []),
       ]);
     } else {
       await commitPersonalWrite(db, user.id, () => [deleteDisbursement]);

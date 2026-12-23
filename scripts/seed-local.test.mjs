@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildActivitySeedSql, buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -430,6 +430,93 @@ test('buildCaptureSeedSql: a MacroDroid test arrival and an unreadable VCB item,
   assert.ok(raws.every((r) => r.expires_at === '2027-01-11T10:00:00.000Z'));
 
   assert.equal(rows(buildCaptureSeedSql([owner('abcdef1234')], NOW, { hasCaptureRaw: false }), 'personal_capture_raw').length, 0);
+});
+
+test('buildActivitySeedSql: seeds 8 personal_activity rows with seed-act- ids, valid details_json, and idempotent output', () => {
+  const personalSql = buildPersonalSeedSql([owner('abcdef1234')], NOW);
+  const personalIds = new Set(rows(personalSql, 'personal_transactions').map((e) => e.id));
+
+  const sql = buildActivitySeedSql([owner('abcdef1234')], NOW);
+  const items = rows(sql, 'personal_activity');
+  assert.equal(items.length, 8);
+  assert.ok(sql.every((s) => s.startsWith('INSERT OR IGNORE INTO ')));
+
+  const nowMs = Date.parse(NOW);
+  for (const it of items) {
+    assert.ok(it.id.startsWith('seed-act-'), it.id);
+    assert.equal(it.user_id, 'abcdef1234');
+    assert.equal(it.actor_device, null);
+    const createdMs = Date.parse(it.created_at);
+    assert.ok(createdMs <= nowMs && createdMs >= nowMs - 2 * 86400000, `${it.id} created_at out of 2-day window: ${it.created_at}`);
+    const details = JSON.parse(it.details_json);
+    assert.ok(details && typeof details === 'object');
+  }
+
+  const addedExp = items.find((i) => i.action === 'entry_added' && i.origin === 'manual' && i.details_json.includes('"type":"expense"'));
+  assert.ok(addedExp);
+  assert.ok(personalIds.has(addedExp.transaction_id), `expected linked tx ${addedExp.transaction_id} in personal seed`);
+
+  const edited = items.find((i) => i.action === 'entry_edited');
+  assert.ok(edited);
+  assert.ok(personalIds.has(edited.transaction_id), `expected edited tx ${edited.transaction_id} in personal seed`);
+  const editedChanges = JSON.parse(edited.details_json).changes;
+  assert.equal(editedChanges.length, 2);
+  assert.deepEqual(editedChanges.map((c) => c.field), ['amount', 'wallet']);
+
+  const deleted = items.find((i) => i.action === 'entry_deleted');
+  assert.ok(deleted);
+  assert.ok(deleted.transaction_id && !personalIds.has(deleted.transaction_id), 'deleted entry should reference a missing transaction_id');
+  assert.ok(JSON.parse(deleted.details_json).entry);
+
+  const income = items.find((i) => i.action === 'entry_added' && JSON.parse(i.details_json).entry?.type === 'income');
+  assert.ok(income);
+
+  const transfer = items.find((i) => i.action === 'entry_added' && JSON.parse(i.details_json).entry?.counterpartWalletName);
+  assert.ok(transfer);
+
+  const batchAdded = items.find((i) => i.action === 'batch_added' && i.origin === 'import');
+  assert.ok(batchAdded);
+  assert.ok(batchAdded.batch_ref);
+  const batch = JSON.parse(batchAdded.details_json).batch;
+  assert.equal(batch.count, 120);
+  assert.ok(batch.totals.length > 0);
+  assert.equal(batch.preview.length, 3);
+  assert.ok(batch.label);
+
+  const batchUndone = items.find((i) => i.action === 'batch_undone' && i.origin === 'import');
+  assert.ok(batchUndone);
+  assert.equal(JSON.parse(batchUndone.details_json).batch.count, 12);
+
+  const autoAdded = items.find((i) => i.action === 'entry_auto_added' && i.origin === 'recurring');
+  assert.ok(autoAdded);
+  assert.ok(JSON.parse(autoAdded.details_json).entry);
+
+  // Idempotent: deterministic SQL and running twice in SQLite adds no duplicates.
+  assert.deepEqual(buildActivitySeedSql([owner('abcdef1234')], NOW), sql);
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE personal_activity (
+        id text PRIMARY KEY NOT NULL,
+        user_id text NOT NULL,
+        action text NOT NULL,
+        origin text NOT NULL,
+        transaction_id text,
+        batch_ref text,
+        details_json text NOT NULL,
+        actor_device text,
+        created_at text NOT NULL
+      );
+      CREATE UNIQUE INDEX personal_activity_batch_uq
+        ON personal_activity (user_id, batch_ref)
+        WHERE batch_ref IS NOT NULL AND action = 'batch_added';
+    `);
+    for (const stmt of sql) db.exec(stmt);
+    for (const stmt of sql) db.exec(stmt);
+    assert.equal(db.prepare('SELECT count(*) c FROM personal_activity').get().c, 8);
+  } finally {
+    db.close();
+  }
 });
 
 test('buildInboxPlanSeedSql: gives each Book owner three actionable waiting decisions', (t) => {
