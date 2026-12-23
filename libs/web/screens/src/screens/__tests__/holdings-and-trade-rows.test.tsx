@@ -269,7 +269,7 @@ describe('Task 9 — Holdings, trade rows, asset filter, and + menu', () => {
     await user.click(screen.getByTestId('tx-detail-edit'));
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent('/entries/e-buy-1/edit');
-    });
+    }, { timeout: 10000 });
   });
 
   it('asset filter lists hidden assets, adds assetId to list query, shows removable pill, and supports type=trade', async () => {

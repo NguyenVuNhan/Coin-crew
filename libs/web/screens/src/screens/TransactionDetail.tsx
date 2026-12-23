@@ -81,7 +81,47 @@ type ExpandedEntryField = 'category' | 'wallet' | 'datetime' | 'tags' | null;
 const FIELD_ROW_CLASS =
   'flex w-full min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer bg-transparent border-0';
 
-export function TransactionDetailContent({
+/** Resolves a linked movement leg to its parent entry before rendering detail content. */
+export function TransactionDetailContent(
+  props: TransactionDetailContentProps,
+): JSX.Element {
+  const t = useT();
+  const linked = props.entry.linkedEntry;
+  const parentQuery = usePersonalEntry(linked?.id, { enabled: Boolean(linked) });
+  const parentEntry = parentQuery.data?.entry;
+  const needAssets = Boolean(
+    parentEntry &&
+      (parentEntry.type === 'buy' || parentEntry.type === 'sell') &&
+      parentEntry.assetId &&
+      !props.assets?.some((a) => a.id === parentEntry.assetId),
+  );
+  const assetsQuery = useAssets({ enabled: needAssets });
+
+  if (linked) {
+    if (parentQuery.isPending) {
+      return <SkeletonList rows={4} />;
+    }
+    if (parentQuery.error || !parentEntry) {
+      return (
+        <InlineError
+          error={parentQuery.error ?? ownLoadError(t('personalEntry.notFound'))}
+          onRetry={() => void parentQuery.refetch()}
+        />
+      );
+    }
+    return (
+      <TransactionDetailBody
+        {...props}
+        entry={parentEntry}
+        assets={assetsQuery.data?.assets ?? props.assets ?? []}
+      />
+    );
+  }
+
+  return <TransactionDetailBody {...props} />;
+}
+
+function TransactionDetailBody({
   entry,
   wallets,
   categories,
@@ -223,12 +263,20 @@ export function TransactionDetailContent({
   const counterpartName = entry.counterpartWalletId
     ? walletMap.get(entry.counterpartWalletId) ?? entry.counterpartWalletId
     : '';
+  const cashWalletName = entry.cashWalletId
+    ? walletMap.get(entry.cashWalletId) ?? entry.cashWalletId
+    : '';
 
-  const walletLine = isTransfer && counterpartName
-    ? entry.type === 'transfer_out'
-      ? `${walletName} \u2192 ${counterpartName}`
-      : `${counterpartName} \u2192 ${walletName}`
-    : walletName;
+  const walletLine =
+    isTransfer && counterpartName
+      ? entry.type === 'transfer_out'
+        ? `${walletName} \u2192 ${counterpartName}`
+        : `${counterpartName} \u2192 ${walletName}`
+      : cashWalletName
+        ? entry.type === 'sell'
+          ? `${walletName} \u2192 ${cashWalletName}`
+          : `${cashWalletName} \u2192 ${walletName}`
+        : walletName;
 
   const sameCurrencyWallets = useMemo(
     () => wallets.filter((w) => w.currency === entry.currency && !w.archived),

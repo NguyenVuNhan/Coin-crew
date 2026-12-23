@@ -69,7 +69,6 @@ export function WalletScreen(): JSX.Element {
   const categoriesQuery = useCategories();
   const wallet = walletsQuery.data?.wallets.find((w) => w.id === id);
   const isInvestment = wallet?.kind === 'investment';
-  const assetsQuery = useAssets({ enabled: isInvestment });
   const holdingsQuery = useHoldings(id, { enabled: Boolean(isInvestment && id) });
   const isSaving = wallet?.kind === 'saving';
   const reservations = useReservations({ enabled: wallet?.currency === 'VND' });
@@ -83,6 +82,14 @@ export function WalletScreen(): JSX.Element {
     { month: currentMonth, walletId: id },
     { enabled: Boolean(wallet && id), groups: true },
   );
+  const hasLinkedAsset = useMemo(
+    () =>
+      (listQuery.data?.rows ?? []).some(
+        (r) => r.kind === 'entry' && Boolean(r.entry.linkedEntry?.assetId),
+      ),
+    [listQuery.data?.rows],
+  );
+  const assetsQuery = useAssets({ enabled: isInvestment || hasLinkedAsset });
   const groupSettingsQuery = useGroupSettings({ enabled: Boolean(wallet && id) });
   const groupSettings = groupSettingsQuery.data?.settings ?? DEFAULT_GROUP_SETTINGS;
 

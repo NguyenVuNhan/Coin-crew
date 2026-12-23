@@ -95,6 +95,7 @@ interface MonthBlockProps {
   onOpenGroup?: (row: GroupRow) => void;
   onGroupRows?: (rows: GroupRow[]) => void;
   onLoaded?: (month: string, isEmpty: boolean, hasPreStart: boolean) => void;
+  onNeedAssets?: () => void;
 }
 
 function MonthBlock({
@@ -116,6 +117,7 @@ function MonthBlock({
   onOpenGroup,
   onGroupRows,
   onLoaded,
+  onNeedAssets,
 }: MonthBlockProps): JSX.Element | null {
   const t = useT();
   const lang = getLang();
@@ -156,6 +158,15 @@ function MonthBlock({
       onGroupRows(extraGroupRows);
     }
   }, [extraGroupRows, onGroupRows]);
+
+  useEffect(() => {
+    if (
+      onNeedAssets &&
+      rows?.some((r) => r.kind === 'entry' && Boolean(r.entry.linkedEntry?.assetId))
+    ) {
+      onNeedAssets();
+    }
+  }, [rows, onNeedAssets]);
 
   const grouped = useMemo(
     () => (rows ? groupRows(rows, viewMode, categories, lang, t, undefined, settings) : []),
@@ -309,8 +320,10 @@ export function TransactionsScreen(): JSX.Element {
   const walletsQuery = useWalletDetails();
   const hasInvestmentWallet =
     walletsQuery.data?.wallets.some((w) => w.kind === 'investment') ?? false;
+  const [hasLinkedAsset, setHasLinkedAsset] = useState(false);
+  const handleNeedAssets = useCallback(() => setHasLinkedAsset(true), []);
   const categoriesQuery = useCategories();
-  const assetsQuery = useAssets({ enabled: hasInvestmentWallet });
+  const assetsQuery = useAssets({ enabled: hasInvestmentWallet || hasLinkedAsset });
   const tagsQuery = useTags();
   const groupSettingsQuery = useGroupSettings();
 
@@ -497,6 +510,7 @@ export function TransactionsScreen(): JSX.Element {
               onOpenEntry={onOpenEntry}
               onOpenGroup={setSelectedGroupRow}
               onGroupRows={handleGroupRows}
+              onNeedAssets={handleNeedAssets}
             />
           ) : (
             loadedMonths.map((month, idx) => (
@@ -518,6 +532,7 @@ export function TransactionsScreen(): JSX.Element {
                 onOpenEntry={onOpenEntry}
                 onOpenGroup={setSelectedGroupRow}
                 onGroupRows={handleGroupRows}
+                onNeedAssets={handleNeedAssets}
                 onLoaded={(m, isEmpty, hasPreStart) => {
                   setEmptyMonths((prev) => (prev[m] === isEmpty ? prev : { ...prev, [m]: isEmpty }));
                   setPreStartMonths((prev) =>
