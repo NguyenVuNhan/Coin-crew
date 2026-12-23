@@ -2416,6 +2416,7 @@ export const en = {
   'inbox.allocTransfer': 'Payday transfer',
   'inbox.allocTransferTo': 'Payday transfer to {wallet}',
   'inbox.reviewAllocBatch': 'Review transfers',
+  'inbox.needsOwnDecision': 'Needs its own decision',
   'inbox.unknownMerchant': 'Unnamed transaction',
   'inbox.looksFine': 'Looks fine',
   'inbox.flagDup': 'Possible duplicate',

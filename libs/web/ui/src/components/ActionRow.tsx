@@ -39,6 +39,7 @@ export function ActionRow({
   actions,
   onOpen,
   openTestId,
+  openDisabled = false,
   selected,
   expanded,
   controls,
@@ -54,6 +55,8 @@ export function ActionRow({
   onOpen?: () => void;
   /** Optional `data-testid` for the main `<button>` (ignored for `href` rows). */
   openTestId?: string;
+  /** Disables the main button while keeping its content visible. */
+  openDisabled?: boolean;
   /** For a row that goes to another page: the main area becomes an in-app link (`onOpen`, `expanded` and `controls` are ignored). */
   href?: string;
   hrefTestId?: string;
@@ -185,7 +188,8 @@ export function ActionRow({
         <div
           className={cn(
             'fsl-action-row__surface relative flex items-center will-change-transform',
-            selected ? 'bg-accent' : 'bg-card hover:bg-accent',
+            selected ? 'bg-accent' : 'bg-card',
+            !selected && !openDisabled && 'hover:bg-accent',
             peek && 'fsl-action-row__surface--peek',
           )}
           style={{
@@ -225,13 +229,15 @@ export function ActionRow({
             ) : (
               <button
                 type="button"
-                className={cn(MAIN_CLASS, hoverPadClass)}
+                className={cn(MAIN_CLASS, hoverPadClass, openDisabled && 'cursor-default')}
                 aria-label={label}
+                aria-disabled={openDisabled || undefined}
                 aria-current={selected || undefined}
                 aria-expanded={expanded}
                 aria-controls={controls}
                 data-testid={openTestId}
-                onClick={() => (swipe.open ? swipe.close() : onOpen?.())}
+                disabled={openDisabled}
+                onClick={openDisabled ? undefined : () => (swipe.open ? swipe.close() : onOpen?.())}
               >
                 {children}
               </button>

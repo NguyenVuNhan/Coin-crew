@@ -2416,6 +2416,7 @@ export const vi: Record<MessageKey, string> = {
   'inbox.allocTransfer': 'Chuyển tiền phân bổ', // REVIEW
   'inbox.allocTransferTo': 'Chuyển tiền phân bổ vào {wallet}', // REVIEW
   'inbox.reviewAllocBatch': 'Xem các khoản chuyển', // REVIEW
+  'inbox.needsOwnDecision': 'Cần quyết định riêng', // REVIEW
   'inbox.unknownMerchant': 'Giao dịch chưa rõ tên', // REVIEW
   'inbox.looksFine': 'Khoản ổn', // REVIEW
   'inbox.flagDup': 'Có thể trùng', // REVIEW

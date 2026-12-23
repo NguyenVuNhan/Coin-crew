@@ -104,9 +104,21 @@ interface PendingAssignPrompt {
 function InboxPlannedItemPanel({ item, rule, onPlannedResolved, onLater }: InboxItemPanelProps): JSX.Element {
   const t = useT();
   const queryClient = useQueryClient();
-  const wallets = useWalletDetails().data?.wallets ?? [];
-  const categories = useCategories().data?.categories ?? [];
-  const assets = useAssets().data?.assets ?? [];
+  const wallets = useWalletDetails().data?.wallets;
+  const categories = useCategories().data?.categories;
+  const assets = useAssets().data?.assets;
+  const walletsById = useMemo(
+    () => new Map(wallets?.map((wallet) => [wallet.id, wallet])),
+    [wallets],
+  );
+  const categoriesById = useMemo(
+    () => new Map(categories?.map((category) => [category.id, category])),
+    [categories],
+  );
+  const assetsById = useMemo(
+    () => new Map(assets?.map((asset) => [asset.id, asset])),
+    [assets],
+  );
   const batchHref = item.kind === 'alloc_transfer'
     ? `/allocation/confirm/${encodeURIComponent(allocGroupKey(item))}`
     : undefined;
@@ -116,9 +128,9 @@ function InboxPlannedItemPanel({ item, rule, onPlannedResolved, onLater }: Inbox
       <PlannedItemCard
         item={item}
         rule={rule}
-        categoriesById={new Map(categories.map((category) => [category.id, category]))}
-        walletsById={new Map(wallets.map((wallet) => [wallet.id, wallet]))}
-        assetsById={new Map(assets.map((asset) => [asset.id, asset]))}
+        categoriesById={categoriesById}
+        walletsById={walletsById}
+        assetsById={assetsById}
         transferBatchHref={batchHref}
         onFeedback={(message) => {
           void queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });

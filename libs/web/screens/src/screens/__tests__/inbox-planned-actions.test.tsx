@@ -157,4 +157,24 @@ describe('planned decisions in the inbox', () => {
     await waitFor(() => expect(api.calls.find(({ path }) => path.endsWith('/confirm-batch'))?.body)
       .toEqual({ ids: [ordinary.id] }));
   });
+
+  it('disables planned-review rows during selection and re-enables them when selection ends', async () => {
+    const ordinary = item('recurring_occurrence', { id: 'ordinary', draft });
+    renderInbox([ordinary, payday], false);
+    const row = await screen.findByTestId(`inbox-row-${payday.id}`);
+    const open = within(row).getByTestId(`inbox-row-open-${payday.id}`);
+    fireEvent.click(screen.getByTestId('inbox-select-toggle'));
+    expect(row).toHaveClass('opacity-60');
+    expect(within(row).getByText('Cần quyết định riêng')).toBeVisible();
+    expect(open).toHaveAttribute('aria-disabled', 'true');
+    expect(open).toBeDisabled();
+    fireEvent.click(open);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('inbox-select-toggle'));
+    expect(within(row).queryByText('Cần quyết định riêng')).not.toBeInTheDocument();
+    expect(open).toBeEnabled();
+    fireEvent.click(open);
+    expect(await screen.findByRole('dialog', { name: /Gợi ý phân bổ/ })).toBeVisible();
+  });
 });

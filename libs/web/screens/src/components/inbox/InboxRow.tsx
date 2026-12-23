@@ -151,6 +151,8 @@ export function InboxRow({
   const fine = isInboxItemFine(item);
   const plannedHeading = plannedReviewHeading(item, { rule, categoriesById, assetsById, walletsById }, t);
   const selecting = selectMode && !plannedHeading;
+  const openDisabled = selectMode && Boolean(plannedHeading);
+  const isSelected = selected && !openDisabled;
 
   let title: string;
   let icon: IconName;
@@ -218,7 +220,7 @@ export function InboxRow({
     currency = draftCurrency(item.draft, walletsById);
     isIncome = false;
     isTransfer = item.kind === 'alloc_transfer';
-    subLine = '';
+    subLine = openDisabled ? t('inbox.needsOwnDecision') : '';
   } else {
     title = draftTitle(item.draft, categoriesById, assetsById, t);
     icon = draftIcon(item.draft, categoriesById);
@@ -306,18 +308,20 @@ export function InboxRow({
   return (
     <div
       data-testid={`inbox-row-${item.id}`}
-      onFocus={() => onFocus?.(item)}
+      onFocus={openDisabled ? undefined : () => onFocus?.(item)}
       className={cn(
         'fsl-inbox-row flex flex-col [content-visibility:auto] [contain-intrinsic-size:auto_72px]',
-        selected && 'fsl-inbox-row--selected bg-accent',
+        isSelected && 'fsl-inbox-row--selected bg-accent',
+        openDisabled && 'opacity-60',
       )}
     >
       <ActionRow
-        label={title}
+        label={openDisabled ? `${title}. ${subLine}` : title}
         actions={actions}
-        selected={selected}
+        selected={isSelected}
         leading={leadingCheck}
         openTestId={`inbox-row-open-${item.id}`}
+        openDisabled={openDisabled}
         hintable={hintable}
         onOpen={() => {
           if (selecting) {
@@ -376,7 +380,7 @@ export function InboxRow({
               <Icon name="circleCheck" size={16} />
             </span>
           )}
-          {!selecting && (
+          {!selectMode && (
             <Icon
               name="chevronRight"
               size={16}
