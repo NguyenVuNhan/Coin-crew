@@ -2412,6 +2412,11 @@ export const vi: Record<MessageKey, string> = {
   'inbox.confirmNotPayment': 'Đúng, không phải', // REVIEW
   'inbox.editMore': 'Sửa thêm', // REVIEW
   'inbox.sourceRecurring': 'Lặp lại', // REVIEW
+  'inbox.recurringCheckin': 'Kiểm tra khoản lặp lại', // REVIEW
+  'inbox.allocTransfer': 'Chuyển tiền phân bổ', // REVIEW
+  'inbox.allocTransferTo': 'Chuyển tiền phân bổ vào {wallet}', // REVIEW
+  'inbox.reviewAllocBatch': 'Xem các khoản chuyển', // REVIEW
+  'inbox.needsOwnDecision': 'Cần quyết định riêng', // REVIEW
   'inbox.unknownMerchant': 'Giao dịch chưa rõ tên', // REVIEW
   'inbox.looksFine': 'Khoản ổn', // REVIEW
   'inbox.flagDup': 'Có thể trùng', // REVIEW

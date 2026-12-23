@@ -124,6 +124,10 @@ export function ownerTag(ownerId) {
   return String(ownerId).replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
 }
 
+function seedPaydayPlanId(ownerId) {
+  return `seed-${ownerTag(ownerId)}-loan-plan-salary`;
+}
+
 /** The seeded ids an owner's checklist needs (S16 URL, S17 group link, S18 token). */
 export function seedRefs(ownerId) {
   const o = ownerTag(ownerId);
@@ -1104,7 +1108,7 @@ export function buildLoanSeedSql(owners, now) {
     }));
 
     // --- Current distribution plan ("Lương tháng") with a fixed day trigger (day 26).
-    const planId = lid('plan-salary');
+    const planId = seedPaydayPlanId(uid);
     out.push(personalInsert('personal_alloc_plans', {
       id: planId, user_id: uid, name: 'Lương tháng', is_current: 0, lean_preset: 'normal',
       round_step: 10000, priority_cap_pct: 50, trigger_rule_id: null, trigger_category_id: null,
@@ -1370,6 +1374,51 @@ export function buildCaptureSeedSql(owners, now, { hasCaptureRaw = true } = {}) 
   return out;
 }
 
+/** Waiting decisions for the Inbox, using the Book wallets and the seeded payday plan. */
+export function buildInboxPlanSeedSql(owners, now, { hasPaydayPlan = true } = {}) {
+  const nowIso = new Date(now).toISOString();
+  const vnTime = new Date(Date.parse(now) + 7 * 3600000);
+  const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const today = dayStr(vnTime);
+  const nextMonth = (day) => dayStr(Date.UTC(vnTime.getUTCFullYear(), vnTime.getUTCMonth() + 1, day));
+  const monthly = (day) => ({ unit: 'month', every: 1, monthDay: day, startDate: nextMonth(day), end: { kind: 'never' } });
+  const out = [];
+
+  for (const { id: uid } of owners) {
+    const prefix = `seed-${ownerTag(uid)}`;
+    const ruleId = `${prefix}-inbox-internet-rule`;
+    const walletId = `${prefix}-p-w-bank`;
+    const categoryId = `${uid}:bills`;
+    const expense = (note, amount) => ({ type: 'expense', walletId, categoryId, amount, tags: [], note });
+    const waiting = (kind, { ruleId = null, draft = null, meta }) => personalInsert('personal_planned_items', {
+      id: `${prefix}-inbox-${kind}`, user_id: uid, kind, ref_key: `seed:inbox:${kind}`,
+      rule_id: ruleId, due_on: today, draft: draft && JSON.stringify(draft), meta: JSON.stringify(meta),
+      status: 'waiting', transaction_id: null, created_on: today, resolved_at: null,
+    });
+
+    out.push(personalInsert('personal_recurring_rules', {
+      id: ruleId, user_id: uid, type: 'expense', draft: JSON.stringify(expense('Internet FPT', 220000)),
+      schedule: JSON.stringify(monthly(12)), ask_me: 0, status: 'active', paused_reason: null,
+      next_due_on: nextMonth(12), last_confirmed_on: dayStr(vnTime.getTime() - 183 * DAY),
+      created_at: nowIso, updated_at: nowIso,
+    }));
+    out.push(waiting('recurring_checkin', { ruleId, meta: { pausesAfter: { occurrences: 3 } } }));
+
+    const draft = expense('Tiền điện', 880000);
+    out.push(waiting('rule_suggestion', {
+      draft,
+      meta: { pattern: { schedule: monthly(10), amount: draft.amount, categoryId, walletId, type: draft.type, count: 3 } },
+    }));
+
+    if (hasPaydayPlan) {
+      out.push(waiting('alloc_suggestion', {
+        meta: { planId: seedPaydayPlanId(uid), amount: 45000000, sourceWalletId: walletId, name: 'Lương tháng' },
+      }));
+    }
+  }
+  return out;
+}
+
 // Rows that hang off seeded trips or mock users; deleted by --reset when the table exists.
 const RESET_SQL = [
   ['personal_capture_raw', "DELETE FROM personal_capture_raw WHERE item_id LIKE 'seed-%';"],
@@ -1380,6 +1429,7 @@ const RESET_SQL = [
   ['personal_alloc_plan_services', "DELETE FROM personal_alloc_plan_services WHERE plan_id LIKE 'seed-%';"],
   ['personal_alloc_plan_lines', "DELETE FROM personal_alloc_plan_lines WHERE id LIKE 'seed-%' OR plan_id LIKE 'seed-%';"],
   ['personal_alloc_plans', "DELETE FROM personal_alloc_plans WHERE id LIKE 'seed-%';"],
+  ['personal_recurring_rules', "DELETE FROM personal_recurring_rules WHERE id LIKE 'seed-%';"],
   ['personal_alloc_wallets', "DELETE FROM personal_alloc_wallets WHERE wallet_id LIKE 'seed-%';"],
   ['personal_saving_goals', "DELETE FROM personal_saving_goals WHERE wallet_id LIKE 'seed-%';"],
   ['personal_loan_fund_settings', "DELETE FROM personal_loan_fund_settings WHERE wallet_id LIKE 'seed-%';"],
@@ -1487,6 +1537,8 @@ function main() {
   const captureSql = tables.has('personal_planned_items') && tables.has('personal_sync_state')
     ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
+  const inboxPlanSql = personalSql.length > 0 && tables.has('personal_recurring_rules') && tables.has('personal_planned_items')
+    ? buildInboxPlanSeedSql(owners, now, { hasPaydayPlan: loanSql.length > 0 }) : [];
   const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
@@ -1496,6 +1548,7 @@ function main() {
     ...buildClaimSeedSql(owners, now),
     ...personalSql,
     ...loanSql,
+    ...inboxPlanSql,
     ...depositSql,
     ...captureSql,
   ];
