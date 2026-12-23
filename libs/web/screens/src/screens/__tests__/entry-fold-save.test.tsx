@@ -226,19 +226,19 @@ describe('EntryPage — save button names what it saves (Task 5)', () => {
     );
   });
 
-  it('reads "Lưu 1.000,00 USDT · Mua BTC" for trade in touch mode when an asset is picked', async () => {
+  it('reads "Mua · 1.000,00 USDT" for trade in touch mode when an asset is picked', async () => {
     const user = userEvent.setup();
     mockEntryApi([usdtWallet], [btcAsset]);
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '1000');
 
-    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu');
+    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Mua · 1.000,00 USDT');
 
     await user.click(await screen.findByTestId('entry-asset-row'));
     await user.click(await screen.findByTestId('asset-option-asset-btc'));
 
-    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu 1.000,00 USDT · Mua BTC');
+    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Mua · 1.000,00 USDT');
   });
 
   it('always reads "Lưu" in mouse mode even with amount and category chosen', async () => {

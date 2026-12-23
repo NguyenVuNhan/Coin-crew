@@ -1556,6 +1556,18 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.chooseAsset': 'Chọn tài sản', // REVIEW
   'personalEntry.enterQuantity': 'Nhập số lượng', // REVIEW
   'personalEntry.fixQuantity': 'Sửa số lượng để lưu', // REVIEW
+  'personalEntry.paidFrom': 'Trả từ', // REVIEW
+  'personalEntry.moneyGoesTo': 'Tiền về', // REVIEW
+  'personalEntry.cashInWallet': 'Tiền trong ví {wallet}', // REVIEW
+  'personalEntry.cashLeft': 'còn {amount}', // REVIEW
+  'personalEntry.cashWalletReason': '{wallet} chỉ còn {amount}, nên trả từ {payer}', // REVIEW
+  'personalEntry.cashWalletShortfall': '{wallet} thiếu {amount}', // REVIEW
+  'personalEntry.cashWalletReservedBlocked': 'Khoản này sẽ dùng tới tiền đã dành riêng trong {wallet}', // REVIEW
+  'personalEntry.tradeBuySummary': '{payer} −{amount} → ví {wallet} thêm {qty}', // REVIEW
+  'personalEntry.tradeSellSummary': 'ví {wallet} −{qty} → {receiver} +{amount}', // REVIEW
+  'personalEntry.tradeUnitPrice': '{price} / {unit}', // REVIEW
+  'personalEntry.saveBuyAmount': 'Mua · {amount}', // REVIEW
+  'personalEntry.saveSellAmount': 'Bán · {amount}', // REVIEW
   'personalEntry.newExpenseTitle': 'Khoản chi mới',
   'personalEntry.newIncomeTitle': 'Khoản thu mới',
   'personalEntry.newTransferTitle': 'Chuyển tiền mới',

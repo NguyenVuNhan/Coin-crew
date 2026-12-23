@@ -118,6 +118,8 @@ import { categoryIconName } from '../components/categoryIcon';
 import { categoryLabel } from '../lib/categoryLabel';
 import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { InvestmentKindPills } from '../components/entry/InvestmentKindPills';
+import { CashWalletRow } from '../components/entry/CashWalletRow';
+import { useCashWallet } from './entry/useCashWallet';
 import { remembersAsLast, startingFormKind, tabLabelKey } from './entry/walletForm';
 import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '../components/EntryDateRow';
 import {
@@ -1335,6 +1337,145 @@ export function EntryPage(): JSX.Element {
   const isSellMode = isTradeMode && entryType === 'income';
   const canRepeat = !isSellMode && !isPlannedConfirm && (!isEdit || isRuleEdit);
   const isRecurringSave = canRepeat && (isRuleEdit || repeatValue !== null);
+
+  const tradeRequestRef = useRef<{ key: string; requestId: string } | null>(null);
+  const cashWalletBlockedId = useId();
+  const lastUsedWalletIdForCash = useMemo(() => readLastWallet(), [walletId, entryType]);
+
+  const walletAvailableMap = useMemo(() => {
+    const map = new Map<string, { available: number; reserved: number }>();
+    for (const rw of reservationQuery.data?.wallets ?? []) {
+      map.set(rw.walletId, { available: rw.availableMinor, reserved: rw.reservedMinor });
+    }
+    return map;
+  }, [reservationQuery.data?.wallets]);
+
+  const ownWalletCashInfo = useMemo(() => {
+    if (!selectedWallet) return { available: 0, reserved: 0 };
+    return walletAvailableMap.get(selectedWallet.id) ?? { available: selectedWallet.balance, reserved: 0 };
+  }, [selectedWallet, walletAvailableMap]);
+
+  const everydayCashWalletOptions = useMemo(() => {
+    if (!selectedWallet) return [];
+    return activeWallets
+      .filter(
+        (w) =>
+          w.kind === 'everyday' &&
+          w.currency === selectedWallet.currency &&
+          w.id !== selectedWallet.id,
+      )
+      .map((wallet) => ({
+        wallet,
+        available: walletAvailableMap.get(wallet.id)?.available ?? wallet.balance,
+      }));
+  }, [activeWallets, selectedWallet, walletAvailableMap]);
+
+  const everydayCashCandidates = useMemo(
+    () => everydayCashWalletOptions.map((o) => ({ id: o.wallet.id, isDefault: o.wallet.isDefault })),
+    [everydayCashWalletOptions],
+  );
+
+  const tradeCashDirection: 'from' | 'to' = entryType === 'income' ? 'to' : 'from';
+  const tradeCashResetKey = isEdit
+    ? `edit:${entry?.id ?? ''}`
+    : `${selectedWallet?.id ?? ''}:${activeTab}`;
+  const tradeCashWallet = useCashWallet({
+    direction: tradeCashDirection,
+    ownWallet: selectedWallet,
+    ownCash: ownWalletCashInfo.available,
+    everyday: everydayCashCandidates,
+    lastUsedId: lastUsedWalletIdForCash,
+    amount: primaryMinor ?? 0,
+    resetKey: tradeCashResetKey,
+    fixed: isEdit,
+    initialValue: isEdit ? (entry?.cashWalletId ?? null) : null,
+  });
+
+  const savedCashWallet = useMemo(() => {
+    if (!isEdit || !entry?.cashWalletId) return null;
+    return allWallets.find((w) => w.id === entry.cashWalletId) ?? null;
+  }, [isEdit, entry?.cashWalletId, allWallets]);
+
+  const showTradeCashWalletRow =
+    isTradeMode &&
+    !isPlannedConfirm &&
+    !isCaptureConfirm &&
+    !isRecurringSave &&
+    !isRuleEdit &&
+    Boolean(selectedWallet) &&
+    (everydayCashWalletOptions.length > 0 || (isEdit && Boolean(entry?.cashWalletId)));
+
+  const tradePayerWallet = useMemo(() => {
+    if (!selectedWallet) return undefined;
+    if (tradeCashWallet.value === null) return selectedWallet;
+    return (
+      everydayCashWalletOptions.find((o) => o.wallet.id === tradeCashWallet.value)?.wallet ??
+      (savedCashWallet?.id === tradeCashWallet.value ? savedCashWallet : undefined) ??
+      selectedWallet
+    );
+  }, [selectedWallet, tradeCashWallet.value, everydayCashWalletOptions, savedCashWallet]);
+
+  const tradePayerCashInfo = useMemo(() => {
+    if (!tradePayerWallet) return { available: 0, reserved: 0 };
+    const base = walletAvailableMap.get(tradePayerWallet.id) ?? {
+      available: tradePayerWallet.balance,
+      reserved: 0,
+    };
+    const restoring =
+      isEdit &&
+      entry?.type === 'buy' &&
+      (entry.cashWalletId ?? null) === tradeCashWallet.value
+        ? entry.amount
+        : 0;
+    return {
+      available: base.available + restoring,
+      reserved: base.reserved,
+    };
+  }, [tradePayerWallet, walletAvailableMap, isEdit, entry, tradeCashWallet.value]);
+
+  const tradeCashBlocked = Boolean(
+    isBuyMode &&
+      !isPlannedConfirm &&
+      !isCaptureConfirm &&
+      !isRecurringSave &&
+      !isRuleEdit &&
+      primaryMinor !== null &&
+      primaryMinor > 0 &&
+      tradePayerCashInfo.reserved > 0 &&
+      primaryMinor > tradePayerCashInfo.available,
+  );
+
+  const tradeCashBlockedText =
+    tradeCashBlocked && tradePayerWallet
+      ? t('personalEntry.cashWalletReservedBlocked', { wallet: tradePayerWallet.name })
+      : null;
+
+  const tradeCashShortfallText =
+    !tradeCashBlocked &&
+    isBuyMode &&
+    showTradeCashWalletRow &&
+    primaryMinor !== null &&
+    primaryMinor > 0 &&
+    tradePayerWallet &&
+    primaryMinor > tradePayerCashInfo.available
+      ? t('personalEntry.cashWalletShortfall', {
+          wallet: tradePayerWallet.name,
+          amount: formatMoney(primaryMinor - tradePayerCashInfo.available, tradePayerWallet.currency),
+        })
+      : null;
+
+  const tradeCashReasonText =
+    tradeCashWallet.movedOffOwn &&
+    showTradeCashWalletRow &&
+    selectedWallet &&
+    tradePayerWallet &&
+    tradePayerWallet.id !== selectedWallet.id
+      ? t('personalEntry.cashWalletReason', {
+          wallet: selectedWallet.name,
+          amount: formatMoney(ownWalletCashInfo.available, selectedWallet.currency),
+          payer: tradePayerWallet.name,
+        })
+      : null;
 
   const canShare =
     !isRuleEdit &&
@@ -3067,6 +3208,7 @@ export function EntryPage(): JSX.Element {
     } else if (isTradeMode) {
       const isBuyRule = isBuyMode && isRecurringSave;
       if (!selectedWallet || !selectedAsset || (!isBuyRule && (parsedQuantity === null || isClientOversell))) return;
+      if (tradeCashBlocked) return;
       const amountToSave =
         confirmedOverride?.target === 'primary' ? confirmedOverride.minor : doneMinor;
       if (!confirmedOverride && selectedWallet.currency === 'VND' && amountToSave >= 1 && amountToSave <= 999) {
@@ -3100,17 +3242,34 @@ export function EntryPage(): JSX.Element {
         lastUsedWalletId = selectedWallet.id;
         savedMessage = t('recurring.toastRuleCreated');
       } else {
-        input = {
-          type: entryType === 'expense' ? 'buy' : 'sell',
+        const sendCashWalletId =
+          !isPlannedConfirm && !isCaptureConfirm && (!isEdit || tradeCashWallet.picked);
+        const tradePayload = {
+          type: entryType === 'expense' ? ('buy' as const) : ('sell' as const),
           walletId: selectedWallet.id,
           assetId: selectedAsset.id,
           quantity: parsedQuantity!,
           amount: amountToSave,
+          ...(sendCashWalletId ? { cashWalletId: tradeCashWallet.value } : {}),
           date,
           time,
           note: note.trim() ? note.trim() : null,
           tags,
         };
+        let requestId: string | undefined;
+        if (!isPlannedConfirm && !isCaptureConfirm && !isEdit) {
+          const tradeKey = JSON.stringify(tradePayload);
+          if (tradeRequestRef.current && tradeRequestRef.current.key === tradeKey) {
+            requestId = tradeRequestRef.current.requestId;
+          } else {
+            requestId =
+              typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                ? crypto.randomUUID()
+                : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+            tradeRequestRef.current = { key: tradeKey, requestId };
+          }
+        }
+        input = requestId ? { ...tradePayload, requestId } : tradePayload;
         lastUsedWalletId = selectedWallet.id;
         savedMessage = t(
           entryType === 'expense' ? 'personalEntry.savedBuy' : 'personalEntry.savedSell',
@@ -3641,6 +3800,7 @@ export function EntryPage(): JSX.Element {
         });
       } else {
         const created = await createEntry.mutateAsync(input);
+        tradeRequestRef.current = null;
         const createdId = created?.entries?.[0]?.id;
         rememberLastWallet(lastUsedWalletId);
         clearDraftTimer();
@@ -3681,6 +3841,11 @@ export function EntryPage(): JSX.Element {
       if (status && status < 500) pendingReservationSave.current = null;
       if (isPlannedConfirm && (code === 'ALREADY_RESOLVED' || status === 409)) {
         setPlannedAlreadyResolved(true);
+      } else if (isTradeMode && status === 409) {
+        const blockedWalletName = tradePayerWallet?.name ?? selectedWallet?.name ?? '';
+        setValidationError(
+          ownError(t('personalEntry.cashWalletReservedBlocked', { wallet: blockedWalletName })),
+        );
       } else if (code === 'OVERSELL') {
         setServerOversellError(err);
       } else {
@@ -4082,7 +4247,9 @@ export function EntryPage(): JSX.Element {
           ? t('personalEntry.fixQuantity')
           : primaryMinor === null
             ? t('loanDebt.enterAmount')
-            : null;
+            : tradeCashBlocked && !showTradeCashWalletRow
+              ? tradeCashBlockedText
+              : null;
   const groupDisabledReason = !activeGroup
     ? null
     : pickedGroupViewLoading || (!pickedGroupView && !pickedGroupViewError)
@@ -4116,7 +4283,7 @@ export function EntryPage(): JSX.Element {
     : isTransferMode && !isLoanDisburseTransfer
       ? transferDisabledReason !== null || isSaving || hasArchivedWallet
     : isTradeMode
-      ? tradeDisabledReason !== null || isSaving || hasArchivedWallet
+      ? tradeDisabledReason !== null || tradeCashBlocked || isSaving || hasArchivedWallet
       : (!isContractLoanOtherPayer && activeMinor === null) ||
         isSaving ||
         hasArchivedWallet ||
@@ -4187,6 +4354,59 @@ export function EntryPage(): JSX.Element {
               : null;
           })()
         : null;
+    const tradeSaveLabel =
+      isTradeMode &&
+      !isRecurringSave &&
+      !isCaptureConfirm &&
+      !isPlannedConfirm &&
+      activeMinor !== null &&
+      activeMinor > 0
+        ? t(
+            entryType === 'expense'
+              ? 'personalEntry.saveBuyAmount'
+              : 'personalEntry.saveSellAmount',
+            { amount: formatMoney(activeMinor, activeCurrency) },
+          )
+        : null;
+    const tradeSummary =
+      isTradeMode &&
+      !isRecurringSave &&
+      !isPlannedConfirm &&
+      !isCaptureConfirm &&
+      selectedWallet &&
+      selectedAsset &&
+      activeMinor !== null &&
+      activeMinor > 0 &&
+      parsedQuantity !== null &&
+      parsedQuantity > 0
+        ? (() => {
+            const amountStr = formatMoney(activeMinor, activeCurrency);
+            const qtyStr = assetQuantityLabel(parsedQuantity, selectedAsset);
+            const otherName = tradePayerWallet?.name ?? selectedWallet.name;
+            const line =
+              entryType === 'expense'
+                ? t('personalEntry.tradeBuySummary', {
+                    payer: otherName,
+                    amount: amountStr,
+                    wallet: selectedWallet.name,
+                    qty: qtyStr,
+                  })
+                : t('personalEntry.tradeSellSummary', {
+                    wallet: selectedWallet.name,
+                    qty: qtyStr,
+                    receiver: otherName,
+                    amount: amountStr,
+                  });
+            const unitPriceMinor = Math.round(
+              (activeMinor * 10 ** selectedAsset.decimals) / parsedQuantity,
+            );
+            const unitPrice = t('personalEntry.tradeUnitPrice', {
+              price: formatMoney(unitPriceMinor, activeCurrency),
+              unit: selectedAsset.unit || selectedAsset.name,
+            });
+            return { line, unitPrice };
+          })()
+        : null;
     // Recording several in a row: save and land on a fresh form, without a trip back through the list.
     const canSaveAndAdd =
       isNewEntryForm && !isTransferMode && !isTradeMode && !isDepositMode && !isCaptureConfirm;
@@ -4194,6 +4414,8 @@ export function EntryPage(): JSX.Element {
       ? t('deposit.save')
       : isCaptureConfirm
       ? t('inbox.confirmOne')
+      : tradeSaveLabel
+        ? tradeSaveLabel
       : groupSaveLabel
         ? groupSaveLabel
         : oweSaveLabel
@@ -4233,6 +4455,7 @@ export function EntryPage(): JSX.Element {
       showTransferReason ? transferReasonId : null,
       showSplitReason ? splitReasonId : null,
       showTradeReason ? tradeReasonId : null,
+      tradeCashBlocked && showTradeCashWalletRow ? cashWalletBlockedId : null,
       showSaveAmountReason ? saveAmountReasonId : null,
       showNoteRequiredHint ? 'entry-note-required-hint' : null,
     ].filter((id): id is string => id !== null);
@@ -4240,6 +4463,15 @@ export function EntryPage(): JSX.Element {
 
     return (
       <>
+        {tradeSummary && (
+          <div
+            data-testid="entry-trade-summary"
+            className="flex flex-col items-center gap-0.5 text-center tabular-nums"
+          >
+            <p className="m-0 text-sm text-foreground">{tradeSummary.line}</p>
+            <p className="m-0 text-xs text-muted-foreground">{tradeSummary.unitPrice}</p>
+          </div>
+        )}
         {showDepositReason && (
           <p
             id={depositReasonId}
@@ -5223,6 +5455,25 @@ export function EntryPage(): JSX.Element {
                         </div>
                       )}
                     </div>
+                  )}
+
+                  {showTradeCashWalletRow && selectedWallet && (
+                    <CashWalletRow
+                      direction={tradeCashDirection}
+                      ownWallet={selectedWallet}
+                      ownCash={ownWalletCashInfo.available}
+                      wallets={everydayCashWalletOptions}
+                      value={tradeCashWallet.value}
+                      onPick={(next) => {
+                        tradeCashWallet.pick(next);
+                        setValidationError(null);
+                      }}
+                      reason={tradeCashReasonText}
+                      savedWallet={savedCashWallet}
+                      shortfall={tradeCashShortfallText}
+                      blocked={tradeCashBlockedText}
+                      blockedId={cashWalletBlockedId}
+                    />
                   )}
                 </>
               );
