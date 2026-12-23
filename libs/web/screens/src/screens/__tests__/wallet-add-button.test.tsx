@@ -282,8 +282,8 @@ describe('last wallet stays everyday', () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
       ...entryRoutes(),
-      'POST /api/me/personal/transactions': (req) => {
-        const body = req.body as Record<string, unknown>;
+      'POST /api/me/personal/transactions': (init: RequestInit | undefined) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         const entry: EntryView = {
           id: 'tx-trade',
           type: 'buy',
@@ -298,7 +298,11 @@ describe('last wallet stays everyday', () => {
           assetId: String(body.assetId),
           quantity: Number(body.quantity),
           createdAt: '2026-12-23T10:00:00Z',
-          updatedAt: '2026-12-23T10:00:00Z',
+          currency: 'VND',
+          transferId: null,
+          counterpartWalletId: null,
+          source: 'manual',
+          beforeStart: false,
         };
         return Response.json({ entries: [entry] }, { status: 201 });
       },
@@ -323,8 +327,8 @@ describe('last wallet stays everyday', () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
       ...entryRoutes(),
-      'POST /api/me/personal/transactions': (req) => {
-        const body = req.body as Record<string, unknown>;
+      'POST /api/me/personal/transactions': (init: RequestInit | undefined) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         const entry: EntryView = {
           id: 'tx-fee',
           type: 'expense',
@@ -337,7 +341,11 @@ describe('last wallet stays everyday', () => {
           tags: [],
           excludeFromReports: false,
           createdAt: '2026-12-23T10:00:00Z',
-          updatedAt: '2026-12-23T10:00:00Z',
+          currency: 'VND',
+          transferId: null,
+          counterpartWalletId: null,
+          source: 'manual',
+          beforeStart: false,
         };
         return Response.json({ entries: [entry] }, { status: 201 });
       },
@@ -360,8 +368,8 @@ describe('last wallet stays everyday', () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
       ...entryRoutes(),
-      'POST /api/me/personal/transactions': (req) => {
-        const body = req.body as Record<string, unknown>;
+      'POST /api/me/personal/transactions': (init: RequestInit | undefined) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         const entry: EntryView = {
           id: 'tx-div',
           type: 'income',
@@ -374,7 +382,11 @@ describe('last wallet stays everyday', () => {
           tags: [],
           excludeFromReports: false,
           createdAt: '2026-12-23T10:00:00Z',
-          updatedAt: '2026-12-23T10:00:00Z',
+          currency: 'VND',
+          transferId: null,
+          counterpartWalletId: null,
+          source: 'manual',
+          beforeStart: false,
         };
         return Response.json({ entries: [entry] }, { status: 201 });
       },
@@ -397,8 +409,8 @@ describe('last wallet stays everyday', () => {
     const user = userEvent.setup();
     const { calls } = mockApi({
       ...entryRoutes(),
-      'POST /api/me/personal/transactions': (req) => {
-        const body = req.body as Record<string, unknown>;
+      'POST /api/me/personal/transactions': (init: RequestInit | undefined) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         const entry: EntryView = {
           id: 'tx-sav-inc',
           type: 'income',
@@ -411,7 +423,11 @@ describe('last wallet stays everyday', () => {
           tags: [],
           excludeFromReports: false,
           createdAt: '2026-12-23T10:00:00Z',
-          updatedAt: '2026-12-23T10:00:00Z',
+          currency: 'VND',
+          transferId: null,
+          counterpartWalletId: null,
+          source: 'manual',
+          beforeStart: false,
         };
         return Response.json({ entries: [entry] }, { status: 201 });
       },
