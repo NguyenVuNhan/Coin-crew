@@ -860,4 +860,45 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
     expect(body2.amount).toBe(500_000);
     expect(body2.requestId).not.toBe(body1.requestId);
   });
+
+  it('keeps the payer and requestId after a lost reply, even when refreshed balances no longer cover it', async () => {
+    const user = userEvent.setup();
+    const spent: WalletDetailView = { ...fmarketWallet, balance: 1_000_000 };
+    let sent = false;
+    const { calls } = mockApi({
+      'GET /api/me': meResp,
+      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
+      'GET /api/me/personal/wallets': { wallets: [bankWallet, fmarketWallet] },
+      'GET /api/me/personal/categories': categoriesResp,
+      'GET /api/me/personal/assets': { assets: [goldAsset] },
+      'GET /api/me/personal/holdings': { holdings: [goldHolding] },
+      'GET /api/me/personal/reservations': () =>
+        Response.json(emptyReservations([bankWallet, sent ? spent : fmarketWallet])),
+      'GET /api/trips/t-led': directTripView(),
+      'POST /api/me/personal/transactions': () => {
+        sent = true;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const posts = () => calls.filter((c) => c.method === 'POST');
+
+    renderEntryPage('/entries/new?type=expense&wallet=w-fm');
+    await finishAmount(user, '4000000');
+    await pickGoldAsset(user);
+    await user.type(screen.getByTestId('entry-quantity'), '1');
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+
+    // Coming back to the tab refreshes the balances.
+    window.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(
+      () => expect(screen.getByTestId('entry-cash-wallet-row')).toHaveTextContent('còn 1.000.000'),
+      { timeout: 10000 },
+    );
+    expect(screen.getByTestId('entry-cash-wallet-row')).toHaveTextContent('Tiền trong ví Fmarket');
+
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1]!.body).toEqual(posts()[0]!.body);
+  });
 });

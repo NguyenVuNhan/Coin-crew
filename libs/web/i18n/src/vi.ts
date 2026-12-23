@@ -3549,6 +3549,9 @@ export const vi: Record<MessageKey, string> = {
   'deposit.interestEstimate': 'Lãi (ước tính)',
   'deposit.notCounted': 'Trước ngày đó, khoản này chưa tính vào số dư ví.', // REVIEW
   'deposit.save': 'Lưu khoản tiết kiệm',
+  'deposit.saveAmount': 'Gửi tiết kiệm · {amount}', // REVIEW
+  'deposit.entrySummary': '{payer} −{amount} → ví {wallet}', // REVIEW
+  'deposit.entrySummaryTerm': '{term} · lãi ước tính +{interest}', // REVIEW
   'wallet.lockedLine': '{amount} đang gửi có kỳ hạn, chưa tính vào số dư', // REVIEW
   'wallet.depositsTitle': 'Đang gửi · {n} khoản',
   'wallet.depositEnds': 'Đáo hạn {date}',
@@ -3563,11 +3566,13 @@ export const vi: Record<MessageKey, string> = {
   'deposit.days': '{n} ngày', // REVIEW
   'deposit.savedSnack': 'Đã gửi tiết kiệm {amount} · đáo hạn {date}', // REVIEW
   'deposit.deleteBodyActive': 'Khoản gửi và giao dịch gửi tiền sẽ bị xóa; {amount} tính lại vào số dư ví.', // REVIEW
+  'deposit.deleteBodyActivePaidFrom': 'Khoản gửi và giao dịch gửi tiền sẽ bị xóa; {amount} trả lại {wallet}.', // REVIEW
   'deposit.deleteBodyDone': 'Khoản gửi và các giao dịch gửi, về ví, tiền lãi sẽ bị xóa.', // REVIEW
   'deposit.rateFormat': 'Nhập lãi suất dạng 5,2', // REVIEW
   'deposit.needRate': 'Nhập lãi suất', // REVIEW
   'deposit.needEndDate': 'Chọn ngày đáo hạn', // REVIEW
   'deposit.onlyHave': 'Ví chỉ còn {balance}.', // REVIEW
+  'deposit.payerOnlyHave': '{wallet} chỉ còn {balance}.', // REVIEW
   'deposit.startWay': 'Gửi tiết kiệm có kỳ hạn', // REVIEW
   'deposit.loadError': 'Chưa tải được các khoản gửi.', // REVIEW
   'deposit.note': 'Ghi chú', // REVIEW

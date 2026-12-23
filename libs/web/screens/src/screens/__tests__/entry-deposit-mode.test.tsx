@@ -188,7 +188,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(screen.queryByTestId('category-picker')).toBeNull();
     expect(screen.queryByTestId('entry-category-row')).toBeNull();
     expect(screen.getByTestId('deposit-rate')).toHaveAttribute('inputmode', 'decimal');
-    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu khoản tiết kiệm');
+    expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Gửi tiết kiệm · 50.000.000₫');
   });
 
   it('fills the end date from a term chip and shows the summary, then saves the deposit', async () => {
@@ -225,6 +225,9 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     });
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '90000000');
+    // The everyday wallet could cover it, so pay from the savings wallet by hand.
+    await user.click(await screen.findByTestId('entry-cash-wallet-row'));
+    await user.click(await screen.findByTestId('cash-wallet-option-own'));
 
     await user.type(await screen.findByTestId('deposit-rate'), '5');
     await user.click(screen.getByTestId('deposit-term-3'));
@@ -340,6 +343,9 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     baseRoutes();
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '90000000');
+    // The everyday wallet could cover it, so pay from the savings wallet by hand.
+    await user.click(await screen.findByTestId('entry-cash-wallet-row'));
+    await user.click(await screen.findByTestId('cash-wallet-option-own'));
 
     const reason = await screen.findByTestId('deposit-disabled-reason');
     expect(reason).toHaveTextContent('Nhập lãi suất');
