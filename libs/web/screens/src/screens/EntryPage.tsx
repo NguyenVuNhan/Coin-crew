@@ -1480,7 +1480,6 @@ export function EntryPage(): JSX.Element {
         })
       : null;
 
-  const depositCashBlockedId = useId();
   const depositOwnCash = ownWalletCashInfo.available + ownWalletCashInfo.reserved;
   const depositLockedToReservation = Boolean(urlReservationId && depositPurpose === urlReservationId);
   const depositCashWallet = useCashWallet({
@@ -4468,17 +4467,18 @@ export function EntryPage(): JSX.Element {
       parsedQuantity > 0
         ? (() => {
             const amountStr = formatMoney(activeMinor, activeCurrency);
-            const qtyStr = assetQuantityLabel(parsedQuantity, selectedAsset);
+            const qtyStr = assetQuantityLabel(parsedQuantity, selectedAsset).replace(/ /g, '\u00a0');
+            const ownCashTrade = tradePayerWallet?.id === selectedWallet.id;
             const otherName = tradePayerWallet?.name ?? selectedWallet.name;
             const line =
               entryType === 'expense'
-                ? t('personalEntry.tradeBuySummary', {
+                ? t(ownCashTrade ? 'personalEntry.tradeBuyOwnSummary' : 'personalEntry.tradeBuySummary', {
                     payer: otherName,
                     amount: amountStr,
                     wallet: selectedWallet.name,
                     qty: qtyStr,
                   })
-                : t('personalEntry.tradeSellSummary', {
+                : t(ownCashTrade ? 'personalEntry.tradeSellOwnSummary' : 'personalEntry.tradeSellSummary', {
                     wallet: selectedWallet.name,
                     qty: qtyStr,
                     receiver: otherName,
@@ -4564,9 +4564,16 @@ export function EntryPage(): JSX.Element {
     const showNoteRequiredHint = Boolean(
       showFormLists && isActiveSplit && note.trim().length === 0 && !isSaving && !hasArchivedWallet,
     );
+    // Shown next to Save: on a phone the payer row has scrolled away by the time Save is reached.
+    const cashWalletBlockedText =
+      showTradeCashWalletRow && tradeCashBlocked
+        ? tradeCashBlockedText
+        : showDepositCashWalletRow
+          ? depositCashBlockedText
+          : null;
     const saveDescribedByIds = [
       showDepositReason ? depositReasonId : null,
-      depositCashBlockedText && showDepositCashWalletRow ? depositCashBlockedId : null,
+      depositCashBlockedText && showDepositCashWalletRow ? cashWalletBlockedId : null,
       showTransferReason ? transferReasonId : null,
       showSplitReason ? splitReasonId : null,
       showTradeReason ? tradeReasonId : null,
@@ -4578,21 +4585,31 @@ export function EntryPage(): JSX.Element {
 
     return (
       <>
-        {tradeSummary && (
+        {cashWalletBlockedText && (
+          <p
+            id={cashWalletBlockedId}
+            data-testid="entry-cash-wallet-blocked"
+            role="alert"
+            className="m-0 text-sm text-danger text-center tabular-nums"
+          >
+            {cashWalletBlockedText}
+          </p>
+        )}
+        {!cashWalletBlockedText && tradeSummary && (
           <div
             data-testid="entry-trade-summary"
             className="flex flex-col items-center gap-0.5 text-center tabular-nums"
           >
-            <p className="m-0 text-sm text-foreground">{tradeSummary.line}</p>
+            <p className="m-0 text-sm text-foreground text-balance">{tradeSummary.line}</p>
             <p className="m-0 text-xs text-muted-foreground">{tradeSummary.unitPrice}</p>
           </div>
         )}
-        {depositSummary && (
+        {!cashWalletBlockedText && depositSummary && (
           <div
             data-testid="entry-deposit-summary"
             className="flex flex-col items-center gap-0.5 text-center tabular-nums"
           >
-            <p className="m-0 text-sm text-foreground">{depositSummary.line}</p>
+            <p className="m-0 text-sm text-foreground text-balance">{depositSummary.line}</p>
             <p className="m-0 text-xs text-muted-foreground">{depositSummary.subline}</p>
           </div>
         )}
@@ -4757,7 +4774,7 @@ export function EntryPage(): JSX.Element {
                   value="expense"
                   disabled={editLockedTransfer || (editLockedTrade && entryType !== 'expense')}
                   data-testid="entry-tab-expense"
-                  className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
+                  className={cn(isSavingWalletNew ? 'flex-[1.4]' : 'flex-1', 'min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold')}
                 >
                   {t(tabLabelKey(walletDecides ? selectedWallet?.kind : isSavingWalletNew ? 'saving' : 'everyday', 'expense'))}
                 </TabsTrigger>
@@ -5337,8 +5354,7 @@ export function EntryPage(): JSX.Element {
                         setValidationError(null);
                       }}
                       reason={depositCashReasonText}
-                      blocked={depositCashBlockedText}
-                      blockedId={depositCashBlockedId}
+                      blocked={depositCashBlockedText !== null}
                     />
                   </div>
                 )}
@@ -5613,8 +5629,7 @@ export function EntryPage(): JSX.Element {
                       reason={tradeCashReasonText}
                       savedWallet={savedCashWallet}
                       shortfall={tradeCashShortfallText}
-                      blocked={tradeCashBlockedText}
-                      blockedId={cashWalletBlockedId}
+                      blocked={tradeCashBlocked}
                     />
                   )}
                 </>

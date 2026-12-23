@@ -1564,7 +1564,9 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.cashWalletShortfall': '{wallet} thiếu {amount}', // REVIEW
   'personalEntry.cashWalletReservedBlocked': 'Khoản này sẽ dùng tới tiền đã dành riêng trong {wallet}', // REVIEW
   'personalEntry.tradeBuySummary': '{payer} −{amount} → ví {wallet} thêm {qty}', // REVIEW
-  'personalEntry.tradeSellSummary': 'ví {wallet} −{qty} → {receiver} +{amount}', // REVIEW
+  'personalEntry.tradeBuyOwnSummary': 'Ví {wallet}: −{amount}, thêm {qty}', // REVIEW
+  'personalEntry.tradeSellSummary': 'Ví {wallet} −{qty} → {receiver} +{amount}', // REVIEW
+  'personalEntry.tradeSellOwnSummary': 'Ví {wallet}: −{qty}, +{amount} tiền mặt', // REVIEW
   'personalEntry.tradeUnitPrice': '{price} / {unit}', // REVIEW
   'personalEntry.saveBuyAmount': 'Mua · {amount}', // REVIEW
   'personalEntry.saveSellAmount': 'Bán · {amount}', // REVIEW

@@ -294,4 +294,22 @@ describe('TransactionRow linked moves', () => {
     const row = screen.getByTestId('tx-row-leg-no-asset');
     expect(within(row).getByText(/Mua/)).toBeInTheDocument();
   });
+
+  it('does not repeat an automatic deposit note that equals the title', () => {
+    renderRow(
+      makeEntry({
+        id: 'dep-note',
+        type: 'expense',
+        walletId: 'w-sav',
+        cashWalletId: 'w-tcb',
+        categoryId: 'cat-dep',
+        assetId: null,
+        quantity: null,
+        note: 'Gửi tiết kiệm',
+      }),
+    );
+    const row = screen.getByTestId('tx-row-dep-note');
+    expect(within(row).getAllByText(/Gửi tiết kiệm/)).toHaveLength(1);
+    expect(row).toHaveTextContent('Techcombank → Tiết kiệm');
+  });
 });

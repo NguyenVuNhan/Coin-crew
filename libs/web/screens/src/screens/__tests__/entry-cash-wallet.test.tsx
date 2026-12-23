@@ -901,4 +901,26 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(posts()[1]!.body).toEqual(posts()[0]!.body);
   });
+
+  it('a buy from own cash names the wallet once in the summary', async () => {
+    const user = userEvent.setup();
+    const wallets = [bankWallet, fmarketWallet];
+    mockApi({
+      'GET /api/me': meResp,
+      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
+      'GET /api/me/personal/wallets': { wallets },
+      'GET /api/me/personal/categories': categoriesResp,
+      'GET /api/me/personal/assets': { assets: [goldAsset] },
+      'GET /api/me/personal/holdings': { holdings: [goldHolding] },
+      'GET /api/me/personal/reservations': emptyReservations(wallets),
+      'GET /api/trips/t-led': directTripView(),
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-fm');
+    await finishAmount(user, '2000000');
+    await pickGoldAsset(user);
+    await user.type(screen.getByTestId('entry-quantity'), '1');
+    expect(screen.getByTestId('entry-trade-summary')).toHaveTextContent(
+      `Ví Fmarket: −${formatMoney(2_000_000, 'VND')}, thêm 1 chỉ`,
+    );
+  });
 });

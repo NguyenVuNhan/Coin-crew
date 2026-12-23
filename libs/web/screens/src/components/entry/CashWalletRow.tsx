@@ -1,7 +1,6 @@
 import { useState, type JSX } from 'react';
 import { formatMoney, type WalletDetailView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { cn } from '@cc/web-ui/lib/utils';
@@ -20,10 +19,8 @@ export interface CashWalletRowProps {
   savedWallet?: WalletDetailView | null;
   /** Unreserved shortfall warning text (does not block saving). */
   shortfall?: string | null;
-  /** Reserved-money block message (blocks saving). */
-  blocked?: string | null;
-  /** Optional id for the blocked message so Save can reference it via aria-describedby. */
-  blockedId?: string;
+  /** The payer can't cover it, so saving is off; the reason is shown next to Save. */
+  blocked?: boolean;
 }
 
 /** Row + bottom-sheet picker for choosing which wallet pays for or receives cash from a trade/deposit. */
@@ -37,8 +34,7 @@ export function CashWalletRow({
   reason,
   savedWallet,
   shortfall,
-  blocked,
-  blockedId,
+  blocked = false,
 }: CashWalletRowProps): JSX.Element {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -85,7 +81,9 @@ export function CashWalletRow({
               {displayName}
             </span>
             {direction === 'from' && (
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span
+                className={cn('text-xs tabular-nums', blocked ? 'text-danger' : 'text-muted-foreground')}
+              >
                 {t('personalEntry.cashLeft', {
                   amount: formatMoney(displayAvailable, displayWallet.currency),
                 })}
@@ -102,16 +100,6 @@ export function CashWalletRow({
           className="m-0 px-4 pb-2.5 text-sm text-muted-foreground tabular-nums"
         >
           {reason}
-        </p>
-      )}
-      {blocked && (
-        <p
-          id={blockedId}
-          data-testid="entry-cash-wallet-blocked"
-          role="alert"
-          className="m-0 px-4 pb-2.5 text-sm text-danger tabular-nums"
-        >
-          {blocked}
         </p>
       )}
       {!blocked && shortfall && (
@@ -141,13 +129,12 @@ export function CashWalletRow({
                 <span className="text-base font-medium text-foreground truncate">
                   {t('personalEntry.cashInWallet', { wallet: ownWallet.name })}
                 </span>
-                <span className="text-xs text-muted-foreground">{ownWallet.currency}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t('personalEntry.cashLeft', { amount: formatMoney(ownCash, ownWallet.currency) })}
+                </span>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Amount value={ownCash} currency={ownWallet.currency} size="sm" tone="neutral" />
-              {value === null && <Icon name="check" size={18} className="text-primary" />}
-            </div>
+            {value === null && <Icon name="check" size={18} className="text-primary shrink-0" />}
           </button>
 
           {wallets.map(({ wallet: w, available }) => {
@@ -168,13 +155,12 @@ export function CashWalletRow({
                   <WalletIcon icon={w.icon} size="sm" />
                   <div className="flex flex-col min-w-0">
                     <span className="text-base font-medium text-foreground truncate">{w.name}</span>
-                    <span className="text-xs text-muted-foreground">{w.currency}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {t('personalEntry.cashLeft', { amount: formatMoney(available, w.currency) })}
+                    </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Amount value={available} currency={w.currency} size="sm" tone="neutral" />
-                  {isSelected && <Icon name="check" size={18} className="text-primary" />}
-                </div>
+                {isSelected && <Icon name="check" size={18} className="text-primary shrink-0" />}
               </button>
             );
           })}

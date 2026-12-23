@@ -245,7 +245,8 @@ export function TransactionRow({
       ].filter(Boolean)
     : [
         datePart,
-        noteUsedAsTitle ? '' : (entry.note ?? ''),
+        // A direct deposit's automatic note only repeats its title.
+        noteUsedAsTitle || (hasCashWalletPair && trimmedNote === title) ? '' : (entry.note ?? ''),
         showWallet && !walletUsedAsTitle ? walletLabel : '',
         tagText,
         beforeStartPart,
@@ -330,7 +331,12 @@ export function TransactionRow({
         </span>
         {(metaParts.length > 0 || isRecurring) && (
           <span className="text-xs text-muted-foreground truncate flex items-center gap-1">
-            {metaParts.length > 0 && <span className="truncate">{metaParts.join(' · ')}</span>}
+            {metaParts.length > 0 && (
+              // Both wallets of a direct buy, sale or deposit must stay readable on a phone.
+              <span className={hasCashWalletPair && showWallet ? 'whitespace-normal line-clamp-2' : 'truncate'}>
+                {metaParts.join(' · ')}
+              </span>
+            )}
             {metaParts.length > 0 && isRecurring && <span aria-hidden="true">·</span>}
             {isRecurring && (
               <span
