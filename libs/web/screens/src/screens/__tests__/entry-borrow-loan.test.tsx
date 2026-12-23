@@ -243,8 +243,6 @@ describe('EntryPage — loan disbursements on Thu and Chuyển', () => {
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
     const loanRow = await screen.findByTestId('entry-borrow-loan-row');
-    // A single active loan is preselected.
-    expect(loanRow).toHaveTextContent('Techcombank – HĐ chính');
     await user.click(loanRow);
 
     await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
@@ -269,6 +267,25 @@ describe('EntryPage — loan disbursements on Thu and Chuyển', () => {
       );
       expect(txPosts).toHaveLength(0);
     });
+  });
+
+  it('saves Đi vay as ordinary income when the single active loan is left unlinked', async () => {
+    const user = userEvent.setup();
+    const api = setupApi();
+    renderEntry('/entries/new?type=income');
+
+    await finishAmount(user, '10000000');
+    await openCategorySheet(user);
+    await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
+    expect(await screen.findByTestId('entry-borrow-loan-row')).toHaveTextContent('Không gắn khoản vay');
+    await user.click(screen.getByTestId('entry-save-btn'));
+
+    await waitFor(() => expect(api.calls.filter((call) => call.method === 'POST')).toEqual([
+      expect.objectContaining({
+        path: '/api/me/personal/transactions',
+        body: expect.objectContaining({ categoryId: 'u-1:borrow', amount: 10_000_000 }),
+      }),
+    ]));
   });
 
   it('Chuyển from-side loan posts a disbursement into the receiving wallet', async () => {

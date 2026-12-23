@@ -33,6 +33,7 @@ export interface ManualLoanInput {
   name: string;
   openingDate: string;
   openingPrincipal: number;
+  openingWalletId?: string;
   monthlyTarget: number;
   scheduledEndDate?: string | null;
   rows?: readonly ObligationInput[];

@@ -188,6 +188,18 @@ async function requireVndLoanWallet(db: Db, userId: string, walletId: string): P
   if (wallet.currency !== 'VND') throw new ApiError('VALIDATION', 422, 'Loan wallet must use VND');
 }
 
+export async function prepareLoanBorrowIncome(db: Db, userId: string, input: {
+  walletId: string; amount: number; date: string; loanName: string; note?: string | null;
+}, now: string, externalRef: string | null) {
+  await requireVndLoanWallet(db, userId, input.walletId);
+  await ensureFixedCategories(db, userId);
+  return prepareEntryWrite(db, userId, {
+    type: 'income', walletId: input.walletId, amount: input.amount, date: input.date,
+    categoryId: fixedCategoryId(userId, 'borrow'), time: null, note: input.note ?? input.loanName,
+    tags: [contractTagName(input.loanName)], excludeFromReports: true,
+  }, { source: 'manual', externalRef, now });
+}
+
 const ownedPaymentRef = (id: string) => `loan-payment:${id}`;
 
 function touchLoanExpense(db: Db, userId: string, id: string, now: string, version: SQL): BatchItem<'sqlite'> {
@@ -304,12 +316,9 @@ async function saveManualDraw(db: Db, userId: string, loanId: string, body: Reco
   return runLoanOperation(db, userId, loanId, command, ['draw', date, amount, walletId, note], async (state, now) => {
     if (state.loan.archivedAt) throw new ApiError('VALIDATION', 422, 'Loan is archived');
     const anchor = prepareBaselineConfirmation(state, date, command, now);
-    await requireVndLoanWallet(db, userId, walletId);
-    await ensureFixedCategories(db, userId);
-    const prepared = await prepareEntryWrite(db, userId, {
-      type: 'income', walletId, amount, date, categoryId: fixedCategoryId(userId, 'borrow'),
-      time: null, note: note ?? state.loan.name, tags: [contractTagName(state.loan.name)], excludeFromReports: true,
-    }, { source: 'manual', externalRef: null, now });
+    const prepared = await prepareLoanBorrowIncome(db, userId, {
+      walletId, amount, date, loanName: state.loan.name, note,
+    }, now, null);
     const entry = prepared.entries[0]!;
     const draw: DisbursementRow = { id: newId(), userId, loanId, date, amount, transactionId: entry.id, createdAt: now };
     const next = {
