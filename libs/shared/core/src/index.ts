@@ -21,6 +21,7 @@ export * from './attendance';
 export * from './wallets';
 export * from './assets';
 export * from './listFilter';
+export * from './linkedMove';
 export * from './copyRows';
 export * from './groupShares';
 export * from './quickEntry';

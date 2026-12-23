@@ -1126,6 +1126,8 @@ export interface SyncEntryRow {
   /** Set only on rows a recurring rule recorded. */
   ruleId?: string | null;
   fx?: EntryFx;
+  /** Set on a hidden transfer leg: the id of the buy, sale or deposit it belongs to. */
+  parentId?: string;
 }
 
 export interface SyncLedgerRow {
