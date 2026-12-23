@@ -3567,7 +3567,6 @@ export const vi: Record<MessageKey, string> = {
   'deposit.days_one': '1 ngày', // REVIEW
   'wallet.daysLeft_one': 'còn 1 ngày', // REVIEW
   'wallet.interestEstimateLine': '~+{amount} lãi', // REVIEW
-  'wallet.addDeposit': 'Gửi tiết kiệm', // REVIEW
   'deposit.ratePlaceholder': '5,2', // REVIEW
   'deposit.endAfterStart': 'Ngày đáo hạn phải sau ngày gửi', // REVIEW
   'deposit.alreadyEnded': 'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày {date}).', // REVIEW

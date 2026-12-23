@@ -118,7 +118,7 @@ import { categoryIconName } from '../components/categoryIcon';
 import { categoryLabel } from '../lib/categoryLabel';
 import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { InvestmentKindPills } from '../components/entry/InvestmentKindPills';
-import { startingFormKind, tabLabelKey } from './entry/walletForm';
+import { remembersAsLast, startingFormKind, tabLabelKey } from './entry/walletForm';
 import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '../components/EntryDateRow';
 import {
   getHeldDateTime,
@@ -255,9 +255,14 @@ function formatImpliedRate(
 
 function pickDefaultWallet(activeWallets: WalletDetailView[]): string {
   const lastId = readLastWallet();
-  if (lastId && activeWallets.some((w) => w.id === lastId)) {
-    return lastId;
+  const last = lastId ? activeWallets.find((w) => w.id === lastId) : undefined;
+  if (last && remembersAsLast(last.kind)) {
+    return last.id;
   }
+  const defaultRemembered = activeWallets.find((w) => w.isDefault && remembersAsLast(w.kind));
+  if (defaultRemembered) return defaultRemembered.id;
+  const firstRemembered = activeWallets.find((w) => remembersAsLast(w.kind));
+  if (firstRemembered) return firstRemembered.id;
   return (activeWallets.find((w) => w.isDefault) ?? activeWallets[0])?.id ?? '';
 }
 
@@ -544,6 +549,16 @@ export function EntryPage(): JSX.Element {
   const allWallets = useMemo(
     () => walletsQuery.data?.wallets ?? [],
     [walletsQuery.data?.wallets],
+  );
+  const rememberLastWallet = useCallback(
+    (targetWalletId: string | null | undefined) => {
+      if (!targetWalletId) return;
+      const target = allWallets.find((w) => w.id === targetWalletId);
+      if (target && remembersAsLast(target.kind)) {
+        writeLastWallet(target.id);
+      }
+    },
+    [allWallets],
   );
   const activeWallets = useMemo(
     () => allWallets.filter((w) => !w.archived),
@@ -2650,7 +2665,7 @@ export function EntryPage(): JSX.Element {
       await quickShare.retryLink();
       const lastSaved = lastQuickShareMetaRef.current;
       if (lastSaved) {
-        if (lastSaved.walletId) writeLastWallet(lastSaved.walletId);
+        rememberLastWallet(lastSaved.walletId);
         showUndo({
           message: lastSaved.savedMessage,
           actionLabel: t('common.close'),
@@ -2878,7 +2893,7 @@ export function EntryPage(): JSX.Element {
         const createdDisbursementId = created?.disbursement?.id;
         const undoRevision = created?.history?.revision;
         if (isNewEntryForm) clearEntryDraft(currentDraftTab);
-        writeLastWallet(selectedWallet.id);
+        rememberLastWallet(selectedWallet.id);
         showUndo({
           message: withSavedDay(t('loans.disbursementSaved')),
           ...(createdDisbursementId && undoRevision !== undefined
@@ -3238,7 +3253,7 @@ export function EntryPage(): JSX.Element {
             walletId: selectedWallet.id,
             savedMessage: finalSavedMessage,
           };
-          writeLastWallet(selectedWallet.id);
+          rememberLastWallet(selectedWallet.id);
           clearDraftTimer();
           if (isNewEntryForm) clearEntryDraft(currentDraftTab);
           if (isPendingApproval) {
@@ -3355,7 +3370,7 @@ export function EntryPage(): JSX.Element {
           if (isEdit && !isDirectEdit && id) {
             await deleteEntry.mutateAsync(id);
           }
-          writeLastWallet(selectedWallet.id);
+          rememberLastWallet(selectedWallet.id);
           clearDraftTimer();
           if (isNewEntryForm) clearEntryDraft(currentDraftTab);
           showBudgetSaved({
@@ -3500,7 +3515,7 @@ export function EntryPage(): JSX.Element {
             schedule,
             askMe,
           });
-          if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+          rememberLastWallet(lastUsedWalletId);
           clearDraftTimer();
           if (isNewEntryForm) clearEntryDraft(currentDraftTab);
           showUndo({
@@ -3525,7 +3540,7 @@ export function EntryPage(): JSX.Element {
             ...(loanPayment.previousBaselinePrincipal != null ? { previousBaselinePrincipal: loanPayment.previousBaselinePrincipal } : {}),
           },
         });
-        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        rememberLastWallet(lastUsedWalletId);
         clearDraftTimer();
         if (isNewEntryForm) clearEntryDraft(currentDraftTab);
         const recorded = saved.entries[0];
@@ -3578,7 +3593,7 @@ export function EntryPage(): JSX.Element {
           id: targetId,
           input: { entry: input },
         });
-        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        rememberLastWallet(lastUsedWalletId);
         if (captureItem) {
           await queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY });
           showUndo({
@@ -3606,7 +3621,7 @@ export function EntryPage(): JSX.Element {
           tripId: ledger.tripId,
           expenseId: directExpense.id,
         });
-        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        rememberLastWallet(lastUsedWalletId);
         showBudgetSaved({
           impact: savedBudgetImpact,
           currency: savedBudgetCurrency,
@@ -3616,7 +3631,7 @@ export function EntryPage(): JSX.Element {
         });
       } else if (isEdit && id) {
         await updateEntry.mutateAsync({ id, input });
-        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        rememberLastWallet(lastUsedWalletId);
         showBudgetSaved({
           impact: savedBudgetImpact,
           currency: savedBudgetCurrency,
@@ -3627,7 +3642,7 @@ export function EntryPage(): JSX.Element {
       } else {
         const created = await createEntry.mutateAsync(input);
         const createdId = created?.entries?.[0]?.id;
-        if (lastUsedWalletId) writeLastWallet(lastUsedWalletId);
+        rememberLastWallet(lastUsedWalletId);
         clearDraftTimer();
         if (isNewEntryForm) clearEntryDraft(currentDraftTab);
         showBudgetSaved({

@@ -97,7 +97,7 @@ test.describe('Wallets & Term Deposits (PM-15)', () => {
       await page.getByTestId(`wallet-row-${saving!.id}`).click();
       await expect(page).toHaveURL(new RegExp(`/wallets/${saving!.id}$`));
 
-      await page.getByTestId('wallet-add-expense').click();
+      await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
       await expect(page).toHaveURL(new RegExp(`/entries/new\\?type=expense&wallet=${saving!.id}`));
       await expect(page.getByTestId('amount-input').or(page.getByTestId('amount-keypad'))).toBeVisible();
 

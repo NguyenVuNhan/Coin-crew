@@ -26,3 +26,8 @@ export function tabLabelKey(
   }
   return tab === 'expense' ? 'personalEntry.expense' : 'personalEntry.income';
 }
+
+/** Whether saving in this wallet should be remembered as the default for the next +. */
+export function remembersAsLast(kind: WalletKind | undefined): boolean {
+  return kind !== 'saving' && kind !== 'investment';
+}

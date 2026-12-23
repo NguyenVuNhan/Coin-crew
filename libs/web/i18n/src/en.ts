@@ -3567,7 +3567,6 @@ export const en = {
   'deposit.days_one': '1 day',
   'wallet.daysLeft_one': '1 day left',
   'wallet.interestEstimateLine': '~+{amount} interest',
-  'wallet.addDeposit': 'Term deposit',
   'deposit.ratePlaceholder': '5.2',
   'deposit.endAfterStart': 'The end date must be after the start date',
   'deposit.alreadyEnded': 'Already ended: once saved, principal + interest go back to the wallet at once (dated {date}).',

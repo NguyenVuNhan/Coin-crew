@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { startingFormKind, tabLabelKey } from '../walletForm';
+import { remembersAsLast, startingFormKind, tabLabelKey } from '../walletForm';
 
 describe('startingFormKind', () => {
   it('picks trade for investment wallets on expense and income tabs', () => {
@@ -42,5 +42,17 @@ describe('tabLabelKey', () => {
     expect(tabLabelKey('everyday', 'income')).toBe('personalEntry.income');
     expect(tabLabelKey(undefined, 'expense')).toBe('personalEntry.expense');
     expect(tabLabelKey(undefined, 'income')).toBe('personalEntry.income');
+  });
+});
+
+describe('remembersAsLast', () => {
+  it('excludes saving and investment wallets', () => {
+    expect(remembersAsLast('saving')).toBe(false);
+    expect(remembersAsLast('investment')).toBe(false);
+  });
+
+  it('includes everyday and unknown wallet kinds', () => {
+    expect(remembersAsLast('everyday')).toBe(true);
+    expect(remembersAsLast(undefined)).toBe(true);
   });
 });

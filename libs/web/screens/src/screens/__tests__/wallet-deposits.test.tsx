@@ -159,7 +159,7 @@ describe('WalletScreen — term deposits', () => {
 
   it('no active deposits: no section and no locked line', async () => {
     renderWallet([]);
-    await screen.findByTestId('wallet-quick-add');
+    await screen.findByTestId('wallet-see-all');
     await waitFor(() => expect(screen.queryByTestId('wallet-deposits')).not.toBeInTheDocument());
     expect(screen.queryByTestId('wallet-locked-line')).not.toBeInTheDocument();
   });
@@ -318,11 +318,12 @@ describe('WalletScreen — term deposits', () => {
     );
   });
 
-  it('no active deposits: the quick-add "+ Term deposit" opens the new entry, with no second start row', async () => {
+  it('no active deposits: the + opens the new entry for this wallet, with no start row', async () => {
     const user = userEvent.setup();
     renderWallet([]);
-    const add = await screen.findByTestId('wallet-add-expense');
-    expect(add).toHaveTextContent('+ Term deposit');
+    await screen.findByTestId('wallet-see-all');
+    const add = screen.getAllByTestId('nav-add')[0]!;
+    expect(add.getAttribute('href')).toMatch(/^\/entries\/new\?type=expense&wallet=/);
     await waitFor(() => expect(depositsSettled()).toBe(true));
     expect(screen.queryByTestId('deposit-start-row')).not.toBeInTheDocument();
     await user.click(add);

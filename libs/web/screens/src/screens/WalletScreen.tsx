@@ -189,7 +189,13 @@ export function WalletScreen(): JSX.Element {
           </button>
         ) : undefined
       }
-      nav={{ section: 'home', addHref: '/entries/new?type=expense' }}
+      nav={{
+        section: 'home',
+        addHref:
+          wallet && !wallet.archived
+            ? `/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`
+            : '/entries/new?type=expense',
+      }}
     >
       <div className="fsl-wallet flex flex-col gap-4 py-4">
         {walletsQuery.isPending ? (
@@ -210,27 +216,6 @@ export function WalletScreen(): JSX.Element {
             )}
             <SavingGoalCard wallet={wallet} />
 
-            {!wallet.archived && (
-              <div data-testid="wallet-quick-add" className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="secondary"
-                  block
-                  href={`/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`}
-                  data-testid="wallet-add-expense"
-                >
-                  + {isSaving ? t('wallet.addDeposit') : t('addMenu.expense')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  block
-                  href={`/entries/new?type=income&wallet=${encodeURIComponent(wallet.id)}`}
-                  data-testid="wallet-add-income"
-                >
-                  + {t('addMenu.income')}
-                </Button>
-              </div>
-            )}
-
             {mutationError && <InlineError error={mutationError} />}
 
             {isSaving && (
@@ -241,7 +226,7 @@ export function WalletScreen(): JSX.Element {
                 loading={depositsQuery.isPending}
                 error={depositsQuery.error}
                 onRetry={() => void depositsQuery.refetch()}
-                // The quick-add "+ Gửi tiết kiệm" already offers a new deposit whenever the wallet isn't archived,
+                // The + button already opens a new deposit whenever the wallet isn't archived,
                 // and an archived wallet takes no new ones: the empty "start" row is never needed here.
                 canStart={false}
                 onOpen={setSelectedDeposit}
