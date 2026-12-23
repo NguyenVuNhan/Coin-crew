@@ -8,14 +8,15 @@ import {
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
+import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { AmountField } from '../components/AmountField';
 import { Screen } from '../components/Screen';
+import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
 import { LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from '../components/loans/ManualLoanFields';
 import { loanDateLabel } from '../components/loans/LoanReadinessCards';
@@ -125,6 +126,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
     return amount && /^\d+$/.test(amount) && isValidAmount(Number(amount), 'VND') ? amount : '';
   });
   const [walletId, setWalletId] = useState(() => loan ? '' : params.get('wallet') ?? '');
+  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const [editedTarget, setTarget] = useState<string>();
   const [reviewedRevision, setReviewedRevision] = useState<number>();
   const [editedRows, setEditedRows] = useState<{ base: ScheduleSnapshot; rows: ObligationInput[] }>();
@@ -151,7 +153,8 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
 
   const openingPrincipal = parseLoanAmount(principal);
   const availableWallets = wallets.data?.wallets.filter((wallet) => !wallet.archived && wallet.currency === 'VND') ?? [];
-  const openingWalletId = availableWallets.find((wallet) => wallet.id === walletId)?.id;
+  const openingWallet = availableWallets.find((wallet) => wallet.id === walletId);
+  const openingWalletId = openingWallet?.id;
   const monthlyTarget = parseLoanAmount(target);
   const pending = create.isPending || update.isPending || saveSchedule.isPending;
   const scheduleOk = validSchedule(rows, loan?.obligations ?? []);
@@ -165,6 +168,11 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
       (!openingWalletId || openingPrincipal > 0)
     ));
   const saved = (id: string) => navigate(`/loans/${encodeURIComponent(id)}`, { replace: true });
+
+  function pickOpeningWallet(id: string) {
+    setWalletId(id);
+    setWalletPickerOpen(false);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -228,14 +236,21 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
           {!loan && (
             <>
               <AmountField stacked currency="VND" label={t('loanManual.openingPrincipal')} value={principal} onChange={setPrincipal} parseValue={parseLoanAmount} required />
-              <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-                {t('loanManual.openingWallet')}
-                <NativeSelect value={openingWalletId ?? ''} onChange={(event) => setWalletId(event.target.value)}
-                  required={fromTransfer} disabled={wallets.isPending}>
-                  <NativeSelectOption value="">{t(fromTransfer ? 'loanManual.chooseWallet' : 'loanManual.openingWalletNone')}</NativeSelectOption>
-                  {availableWallets.map((wallet) => <NativeSelectOption key={wallet.id} value={wallet.id}>{wallet.name}</NativeSelectOption>)}
-                </NativeSelect>
-              </Label>
+              <button
+                type="button"
+                data-testid="loan-opening-wallet-row"
+                aria-haspopup="dialog"
+                aria-expanded={walletPickerOpen}
+                disabled={wallets.isPending}
+                onClick={() => setWalletPickerOpen(true)}
+                className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-0 bg-transparent px-4 py-2 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="text-sm font-medium text-muted-foreground">{t('loanManual.openingWallet')}</span>
+                <span className="flex min-w-0 items-center gap-2 text-base font-medium text-foreground">
+                  <span className="truncate">{openingWallet?.name ?? t(fromTransfer ? 'personalEntry.pickWallet' : 'loanManual.openingWalletNone')}</span>
+                  <Icon name="chevronRight" size={18} className="shrink-0 text-muted-foreground" />
+                </span>
+              </button>
               {wallets.error && <InlineError error={wallets.error} onRetry={() => { void wallets.refetch(); }} />}
             </>
           )}
@@ -271,6 +286,20 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
         {refreshError && <InlineError error={refreshError} onRetry={refresh} />}
         <LoanReconfirmation review={review} disabled={Boolean(refreshError || refreshing || pending)} />
       </form>
+      {!loan && (
+        <WalletPickerSheet
+          open={walletPickerOpen}
+          onClose={() => setWalletPickerOpen(false)}
+          wallets={availableWallets}
+          selectedId={openingWalletId ?? null}
+          onPick={pickOpeningWallet}
+          noneOption={fromTransfer ? undefined : {
+            label: t('loanManual.openingWalletNone'),
+            selected: !openingWalletId,
+            onPick: () => pickOpeningWallet(''),
+          }}
+        />
+      )}
     </Screen>
   );
 }
