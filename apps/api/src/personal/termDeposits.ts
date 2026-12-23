@@ -21,13 +21,18 @@ import {
   depositInterest,
   validateDepositInput,
   vnDate,
+  type CurrencyCode,
   type TermDepositInput,
   type TermDepositCloseInput,
   type TermDepositView,
   type TermDepositsResponse,
+  type WalletKind,
 } from '@cc/core';
+import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
+import type { WalletInfo } from './entryWrite';
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseNote } from './entryInput';
+import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec } from './linkedMove';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
 import { DepositReservations, loadDepositReservations } from './depositReservations';
@@ -49,13 +54,16 @@ function asItem(q: unknown): BatchItem<'sqlite'> {
   return q as BatchItem<'sqlite'>;
 }
 
-export function toDepositView(d: DepositRow & { reservationId?: string | null; actualInterest?: number | null }): TermDepositView {
+export function toDepositView(
+  d: DepositRow & { reservationId?: string | null; actualInterest?: number | null; cashWalletId?: string | null },
+): TermDepositView {
   const interest =
     d.status === 'closed_early' ? d.actualInterest ?? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
   return {
     id: d.id,
     reservationId: d.reservationId ?? null,
     walletId: d.walletId,
+    cashWalletId: d.cashWalletId ?? null,
     amount: d.amount,
     rateBps: d.rateBps,
     startDate: d.startDate,
@@ -192,12 +200,44 @@ export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: str
   }
 }
 
-async function requireDepositWallet(db: Db, userId: string, walletId: string): Promise<void> {
+async function loadWalletInfoAllowArchived(db: Db, userId: string, walletId: string): Promise<WalletInfo> {
   const w = await db
     .select({
       id: personalWallets.id,
       currency: personalWallets.currency,
+      startAmount: personalWallets.startAmount,
+      startDate: personalWallets.startDate,
       kind: personalWalletSettings.kind,
+      startCostVnd: personalWalletSettings.startCostVnd,
+      archivedAt: personalWalletSettings.archivedAt,
+    })
+    .from(personalWallets)
+    .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
+    .where(and(eq(personalWallets.id, walletId), eq(personalWallets.userId, userId)))
+    .get();
+  if (!w) {
+    throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+  }
+  return {
+    id: w.id,
+    currency: w.currency as CurrencyCode,
+    kind: (w.kind ?? 'everyday') as WalletKind,
+    startAmount: w.startAmount,
+    startDate: w.startDate,
+    startCostVnd: w.startCostVnd ?? null,
+    archived: (w.archivedAt ?? null) !== null,
+  };
+}
+
+async function requireDepositWallet(db: Db, userId: string, walletId: string): Promise<WalletInfo> {
+  const w = await db
+    .select({
+      id: personalWallets.id,
+      currency: personalWallets.currency,
+      startAmount: personalWallets.startAmount,
+      startDate: personalWallets.startDate,
+      kind: personalWalletSettings.kind,
+      startCostVnd: personalWalletSettings.startCostVnd,
       archivedAt: personalWalletSettings.archivedAt,
     })
     .from(personalWallets)
@@ -207,6 +247,15 @@ async function requireDepositWallet(db: Db, userId: string, walletId: string): P
   if (!w || w.kind !== 'saving' || w.currency !== 'VND' || (w.archivedAt ?? null) !== null) {
     throw validationError('depositNeedsVnd', WALLET_ERROR);
   }
+  return {
+    id: w.id,
+    currency: w.currency as CurrencyCode,
+    kind: 'saving',
+    startAmount: w.startAmount,
+    startDate: w.startDate,
+    startCostVnd: w.startCostVnd ?? null,
+    archived: false,
+  };
 }
 
 /** The wallet's balance today, from the same cached source the wallet screen shows. */
@@ -274,6 +323,15 @@ function parseReservationInput(b: Record<string, unknown>) {
   return { reservationId, fundingLots, requestId: optionalId(b.requestId, 'requestId') };
 }
 
+function parseCashWalletId(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'string' || !value.trim() || value.length > 128) {
+    throw new ApiError('VALIDATION', 422, 'Invalid cashWalletId');
+  }
+  return value;
+}
+
 function parseDepositInput(raw: unknown): TermDepositInput {
   const b = requireObject(raw);
   if (typeof b.walletId !== 'string' || b.walletId.length === 0) {
@@ -281,6 +339,7 @@ function parseDepositInput(raw: unknown): TermDepositInput {
   }
   return {
     walletId: b.walletId,
+    cashWalletId: parseCashWalletId(b.cashWalletId),
     amount: requireInt(b.amount, 'Invalid amount'),
     rateBps: requireInt(b.rateBps, 'Invalid rate'),
     startDate: requireDate(b.startDate),
@@ -327,6 +386,13 @@ export function termDepositRoutes(): Hono<AppBindings> {
         deposit: personalTermDeposits,
         reservationId: personalReservationHoldings.reservationId,
         actualInterest: personalTransactions.amount,
+        cashWalletId: sql<string | null>`(
+          SELECT pt.wallet_id FROM personal_transactions pt
+          WHERE pt.user_id = ${personalTermDeposits.userId}
+            AND pt.parent_tx_id = ${personalTermDeposits.depositTxId}
+            AND pt.type = 'transfer_out'
+          LIMIT 1
+        )`,
       })
       .from(personalTermDeposits)
       .leftJoin(personalReservationHoldings, and(
@@ -349,8 +415,8 @@ export function termDepositRoutes(): Hono<AppBindings> {
       .all();
 
     const body: TermDepositsResponse = {
-      deposits: rows.map(({ deposit, reservationId, actualInterest }) =>
-        toDepositView({ ...deposit, reservationId, actualInterest })),
+      deposits: rows.map(({ deposit, reservationId, actualInterest, cashWalletId }) =>
+        toDepositView({ ...deposit, reservationId, actualInterest, cashWalletId })),
     };
     return c.json(body, 200);
   });
@@ -364,13 +430,34 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
     const result = await writeDeposit(db, user.id, now, input.requestId, ['open-deposit', input], async () => {
       assertValid(input, today);
-      const reservations = await loadDepositReservations(db, user.id, input.walletId, now);
-      await requireDepositWallet(db, user.id, input.walletId);
+      const cashWalletId =
+        input.cashWalletId && input.cashWalletId !== input.walletId ? input.cashWalletId : null;
+      if (cashWalletId && input.fundingLots?.length) {
+        throw new ApiError('VALIDATION', 422, 'Funding lots cannot be used with a cash wallet.');
+      }
+      const reservations = await loadDepositReservations(
+        db,
+        user.id,
+        input.walletId,
+        now,
+        cashWalletId ? [cashWalletId] : [],
+      );
+      const parentWallet = await requireDepositWallet(db, user.id, input.walletId);
+      const cashWallet = cashWalletId
+        ? await loadWalletInfoAllowArchived(db, user.id, cashWalletId)
+        : null;
+      if (cashWallet) {
+        requireCashWallet(parentWallet, cashWallet);
+      }
       const reservationId = input.reservationId ?? null;
       if (reservationId) await requireReservationPurpose(db, user.id, reservationId);
       const endedAlready = input.endDate <= today;
-      // A historical, already returned deposit nets only the interest into today's balance.
-      if (!endedAlready && input.amount > await walletBalanceToday(db, user.id, input.walletId)) {
+      if (cashWallet) {
+        if (input.amount > reservations.availableCash(cashWallet.id)) {
+          throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
+        }
+      } else if (!endedAlready && input.amount > await walletBalanceToday(db, user.id, input.walletId)) {
+        // A historical, already returned deposit from own cash nets only the interest into today's balance.
         throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
       }
       await ensureFixedCategories(db, user.id);
@@ -382,9 +469,33 @@ export function termDepositRoutes(): Hono<AppBindings> {
         remindedDayFor: endedAlready ? input.endDate : null, note: input.note ?? null, closedAt: null,
         createdAt: now, updatedAt: now,
       };
-      reservations.open(row, reservationId, input.fundingLots);
+      const legIds = cashWallet ? { transferId: newId(), outId: newId(), inId: newId() } : null;
+      reservations.open(row, reservationId, input.fundingLots, row.startDate, Boolean(cashWallet));
+      if (cashWallet && legIds) {
+        reservations.spendFromCashWallet(cashWallet.id, row.amount, row.startDate, legIds.outId);
+      }
       const maturity = endedAlready ? maturityStmts(db, user.id, row, now, reservations) : null;
-      reservations.checkCash(maturity ? maturity.interest : -row.amount);
+      if (cashWallet) {
+        reservations.checkCash(-row.amount, cashWallet.id);
+        if (maturity) reservations.checkCash(row.amount + maturity.interest, row.walletId);
+      } else {
+        reservations.checkCash(maturity ? maturity.interest : -row.amount);
+      }
+      const v = personalVersionExpr(user.id);
+      const linkedSpec: LinkedMoveSpec | null =
+        cashWallet && legIds
+          ? {
+              parentId: row.depositTxId,
+              parentCreatedAt: now,
+              direction: 'to_parent',
+              parentWallet,
+              cashWallet,
+              amount: row.amount,
+              date: row.startDate,
+              time: null,
+              ids: legIds,
+            }
+          : null;
       return {
         items: [
           reservations.guard(db, true),
@@ -392,13 +503,14 @@ export function termDepositRoutes(): Hono<AppBindings> {
             id: row.depositTxId, userId: user.id, walletId: row.walletId, type: 'expense', amount: row.amount,
             categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_CATEGORY_KEY), transferId: null,
             date: row.startDate, time: null, note: DEPOSIT_NOTE, excludeFromReports: 1, source: 'manual',
-            externalRef: null, createdAt: now, updatedAt: now, syncVersion: personalVersionExpr(user.id),
+            externalRef: null, createdAt: now, updatedAt: now, syncVersion: v,
           }),
           db.insert(personalTermDeposits).values(row),
+          ...(linkedSpec ? linkedMoveStmts(db, user.id, null, linkedSpec, v, now) : []),
           ...(maturity?.stmts ?? []),
           ...reservations.statements(db),
         ],
-        result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId }) },
+        result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId, cashWalletId }) },
       };
     });
     return c.json(result, 201);
@@ -414,6 +526,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
     const patch = {
       walletId: b.walletId,
+      cashWalletId: parseCashWalletId(b.cashWalletId),
       amount: b.amount === undefined ? undefined : requireInt(b.amount, 'Invalid amount'),
       rateBps: b.rateBps === undefined ? undefined : requireInt(b.rateBps, 'Invalid rate'),
       startDate: b.startDate === undefined ? undefined : requireDate(b.startDate),
@@ -422,22 +535,67 @@ export function termDepositRoutes(): Hono<AppBindings> {
       ...parseReservationInput(b),
     };
     const result = await writeDeposit(db, user.id, now, patch.requestId, ['edit-deposit', id, patch], async () => {
-      const { walletId } = await loadDeposit(db, user.id, id);
-      const reservations = await loadDepositReservations(db, user.id, walletId, now);
+      const initial = await loadDeposit(db, user.id, id);
+      const walletId = initial.walletId;
+      const currentLinked = await loadLinkedMove(db, user.id, initial.depositTxId);
+      const currentCashWalletId = currentLinked?.outWalletId ?? null;
+      const rawNextCashWalletId =
+        patch.cashWalletId === undefined ? currentCashWalletId : patch.cashWalletId;
+      const nextCashWalletId =
+        rawNextCashWalletId && rawNextCashWalletId !== walletId ? rawNextCashWalletId : null;
+      const extraWallets = [currentCashWalletId, nextCashWalletId].filter(
+        (w): w is string => w !== null,
+      );
+      const reservations = await loadDepositReservations(db, user.id, walletId, now, extraWallets);
       const current = await loadDeposit(db, user.id, id);
       requireActive(current);
       if (patch.walletId !== undefined && patch.walletId !== walletId) {
         throw new ApiError('VALIDATION', 422, 'walletId cannot change');
       }
+      if (nextCashWalletId && patch.fundingLots?.length) {
+        throw new ApiError('VALIDATION', 422, 'Funding lots cannot be used with a cash wallet.');
+      }
       const next: TermDepositInput = {
-        ...patch, walletId, amount: patch.amount ?? current.amount, rateBps: patch.rateBps ?? current.rateBps,
+        ...patch, walletId, cashWalletId: nextCashWalletId,
+        amount: patch.amount ?? current.amount, rateBps: patch.rateBps ?? current.rateBps,
         startDate: patch.startDate ?? current.startDate, endDate: patch.endDate ?? current.endDate,
         note: patch.note === undefined ? current.note : patch.note,
       };
       assertValid(next, today);
       if (next.reservationId) await requireReservationPurpose(db, user.id, next.reservationId);
-      if (next.amount !== current.amount
-        && next.amount > (await walletBalanceToday(db, user.id, walletId)) + current.amount) {
+
+      const parentWallet = await loadWalletInfoAllowArchived(db, user.id, walletId);
+      const nextCashWallet = nextCashWalletId
+        ? await loadWalletInfoAllowArchived(db, user.id, nextCashWalletId)
+        : null;
+      if (nextCashWallet) {
+        if (nextCashWallet.id !== currentCashWalletId) {
+          requireCashWallet(parentWallet, nextCashWallet);
+        } else if (nextCashWallet.currency !== parentWallet.currency) {
+          throw new ApiError('VALIDATION', 422, 'Cash wallet currency must match');
+        }
+      }
+
+      const endedAlready = next.endDate <= today;
+      if (nextCashWallet) {
+        if (nextCashWallet.id === currentCashWalletId) {
+          if (
+            next.amount !== current.amount &&
+            next.amount > reservations.availableCash(nextCashWallet.id) + current.amount
+          ) {
+            throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
+          }
+        } else if (next.amount > reservations.availableCash(nextCashWallet.id)) {
+          throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
+        }
+      } else if (currentCashWalletId !== null) {
+        if (!endedAlready && next.amount > await walletBalanceToday(db, user.id, walletId)) {
+          throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
+        }
+      } else if (
+        next.amount !== current.amount &&
+        next.amount > (await walletBalanceToday(db, user.id, walletId)) + current.amount
+      ) {
         throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
       }
 
@@ -445,20 +603,74 @@ export function termDepositRoutes(): Hono<AppBindings> {
         ...current, amount: next.amount, rateBps: next.rateBps, startDate: next.startDate, endDate: next.endDate,
         note: next.note ?? null, updatedAt: now,
       };
-      if (updated.amount !== current.amount || updated.startDate !== current.startDate || next.fundingLots !== undefined) {
-        reservations.correct(current, updated, next, today);
+      const payerModeChanged = Boolean(nextCashWalletId) !== Boolean(currentCashWalletId);
+      if (
+        updated.amount !== current.amount ||
+        updated.startDate !== current.startDate ||
+        next.fundingLots !== undefined ||
+        payerModeChanged
+      ) {
+        reservations.correct(current, updated, next, today, Boolean(nextCashWallet));
       }
       if (next.reservationId !== undefined) reservations.assign(updated, next.reservationId, today);
       const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
-      const endedAlready = updated.endDate <= today;
+
+      const legIds = nextCashWallet
+        ? currentLinked
+          ? { transferId: currentLinked.transferId, outId: currentLinked.outId, inId: currentLinked.inId }
+          : { transferId: newId(), outId: newId(), inId: newId() }
+        : null;
+      const legsChanged =
+        nextCashWalletId !== currentCashWalletId ||
+        updated.amount !== current.amount ||
+        updated.startDate !== current.startDate;
+      if (currentLinked && legsChanged) {
+        reservations.reverseCashWalletSpend(currentLinked.outId, !nextCashWallet);
+      }
+      if (nextCashWallet && legIds && (!currentLinked || legsChanged)) {
+        reservations.spendFromCashWallet(nextCashWallet.id, updated.amount, updated.startDate, legIds.outId);
+      }
+
       if (endedAlready) await ensureFixedCategories(db, user.id);
       const maturity = endedAlready ? maturityStmts(db, user.id, updated, now, reservations) : null;
-      reservations.checkCash(maturity ? current.amount + maturity.interest : current.amount - updated.amount);
+
+      const cashDeltas = new Map<string, number>();
+      const addDelta = (wid: string, d: number) => cashDeltas.set(wid, (cashDeltas.get(wid) ?? 0) + d);
+      addDelta(currentCashWalletId ?? walletId, current.amount);
+      addDelta(nextCashWalletId ?? walletId, -updated.amount);
+      if (maturity) {
+        addDelta(walletId, updated.amount + maturity.interest);
+      }
+      for (const [wid, delta] of cashDeltas) {
+        reservations.checkCash(delta, wid);
+      }
+
+      const v = personalVersionExpr(user.id);
+      const linkedSpec: LinkedMoveSpec | null =
+        nextCashWallet && legIds
+          ? {
+              parentId: current.depositTxId,
+              parentCreatedAt: current.createdAt,
+              direction: 'to_parent',
+              parentWallet,
+              cashWallet: nextCashWallet,
+              amount: updated.amount,
+              date: updated.startDate,
+              time: null,
+              ids: legIds,
+            }
+          : null;
+      const removingLegs = Boolean(currentLinked && !linkedSpec);
+      const linkedStmts = linkedMoveStmts(db, user.id, currentLinked, linkedSpec, v, now);
+      const reservationStmts = removingLegs
+        ? reservations.statements(db, undefined, [currentLinked!.outId, currentLinked!.inId])
+        : reservations.statements(db);
+
       return {
         items: [
           reservations.guard(db, true),
           db.update(personalTransactions)
-            .set({ amount: updated.amount, date: updated.startDate, syncVersion: personalVersionExpr(user.id), updatedAt: now })
+            .set({ amount: updated.amount, date: updated.startDate, syncVersion: v, updatedAt: now })
             .where(and(eq(personalTransactions.id, current.depositTxId), eq(personalTransactions.userId, user.id))),
           db.update(personalTermDeposits)
             .set({
@@ -467,10 +679,18 @@ export function termDepositRoutes(): Hono<AppBindings> {
               ...(endedAlready ? { remindedBeforeFor: updated.endDate, remindedDayFor: updated.endDate } : {}),
             })
             .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
+          ...(removingLegs ? [] : linkedStmts),
           ...(maturity?.stmts ?? []),
-          ...reservations.statements(db),
+          ...reservationStmts,
+          ...(removingLegs ? linkedStmts : []),
         ],
-        result: { deposit: toDepositView({ ...(maturity?.row ?? updated), reservationId }) },
+        result: {
+          deposit: toDepositView({
+            ...(maturity?.row ?? updated),
+            reservationId,
+            cashWalletId: nextCashWalletId,
+          }),
+        },
       };
     });
     return c.json(result, 200);
@@ -503,12 +723,19 @@ export function termDepositRoutes(): Hono<AppBindings> {
         throw new ApiError('VALIDATION', 422, 'Close date must be on or after the start date, before the end date and not in the future');
       }
       await ensureFixedCategories(db, user.id);
+      const currentLinked = await loadLinkedMove(db, user.id, current.depositTxId);
       const closing = depositReturnStmts(db, user.id, current, now, reservations, { date, interest, status: 'closed_early' });
       reservations.checkCash(current.amount + interest);
       const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
       return {
         items: [reservations.guard(db, true), ...closing.stmts, ...reservations.statements(db)],
-        result: { deposit: toDepositView({ ...closing.row, reservationId }) },
+        result: {
+          deposit: toDepositView({
+            ...closing.row,
+            reservationId,
+            cashWalletId: currentLinked?.outWalletId ?? null,
+          }),
+        },
       };
     });
     return c.json(result, 200);
@@ -524,9 +751,14 @@ export function termDepositRoutes(): Hono<AppBindings> {
       ['delete-deposit', id], async () => {
         const expectedVersion = await reservationWriteVersion(db, user.id);
         const current = await loadDeposit(db, user.id, id);
-        const txIds = [current.depositTxId, current.principalTxId, current.interestTxId].filter(
-          (v): v is string => v !== null,
-        );
+        const currentLinked = await loadLinkedMove(db, user.id, current.depositTxId);
+        const legIds = currentLinked ? [currentLinked.outId, currentLinked.inId] : [];
+        const txIds = [
+          current.depositTxId,
+          current.principalTxId,
+          current.interestTxId,
+          ...legIds,
+        ].filter((v): v is string => v !== null);
         const postings = await db.select({
           walletId: personalTransactions.walletId, amount: personalTransactions.amount, type: personalTransactions.type,
         })
@@ -534,7 +766,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
           .where(and(eq(personalTransactions.userId, user.id), inArray(personalTransactions.id, txIds)));
         const cashDeltas = new Map<string, number>();
         for (const { walletId, amount, type } of postings) {
-          cashDeltas.set(walletId, (cashDeltas.get(walletId) ?? 0) + (type === 'expense' ? amount : -amount));
+          cashDeltas.set(
+            walletId,
+            (cashDeltas.get(walletId) ?? 0) + (type === 'expense' || type === 'transfer_out' ? amount : -amount),
+          );
         }
         const ledger = await loadReservationLedger(db, user.id, [...cashDeltas.keys()]);
         if (ledger.version !== expectedVersion) {
@@ -552,6 +787,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
               .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
             db.delete(personalTransactions)
               .where(and(inArray(personalTransactions.id, txIds), eq(personalTransactions.userId, user.id))),
+            ...(currentLinked ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)] : []),
           ],
           result: true,
         };

@@ -18,6 +18,7 @@ import {
   personalMerchantMemory,
   personalPlannedItems,
   personalTags,
+  personalTermDeposits,
   personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
@@ -3215,6 +3216,19 @@ export function inboxRoutes(): Hono<AppBindings> {
           422,
           'replace is only allowed when matched transaction is expense or income',
         );
+      }
+      const linkedDeposit = await db
+        .select({ id: personalTermDeposits.id })
+        .from(personalTermDeposits)
+        .where(
+          and(
+            eq(personalTermDeposits.userId, user.id),
+            eq(personalTermDeposits.depositTxId, tx.id),
+          ),
+        )
+        .get();
+      if (linkedDeposit) {
+        throw new ApiError('VALIDATION', 422, 'replace is not allowed for deposit transactions');
       }
 
       const [oldTagRows, oldFxMap, importLink] = await Promise.all([

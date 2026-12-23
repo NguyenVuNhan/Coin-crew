@@ -2234,6 +2234,8 @@ export type TermDepositStatus = 'active' | 'matured' | 'closed_early';
 
 export interface TermDepositInput {
   walletId: string;
+  /** Wallet the cash comes from. null = this wallet's own cash; omitted = own cash on create, unchanged on edit. */
+  cashWalletId?: string | null;
   amount: number;
   rateBps: number;
   startDate: string;
