@@ -19,12 +19,21 @@ import {
   trips,
 } from '@cc/api-db/schema';
 import { commitPersonalWrite } from '@cc/api-db/personalSync';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { requestToday } from '@cc/api-util/today';
-import { CLIENT_DATE_HEADER, eventsForShare, type EventDef, type GroupLinkView, type GroupSettingsView } from '@cc/core';
+import {
+  CLIENT_DATE_HEADER,
+  eventsForShare,
+  type CurrencyCode,
+  type EntrySnapshot,
+  type EventDef,
+  type GroupLinkView,
+  type GroupSettingsView,
+} from '@cc/core';
 import { ensureFixedCategories } from './fixedCategories';
 import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
@@ -576,6 +585,21 @@ export function groupLinkRoutes(): Hono<AppBindings> {
     const today = requestToday(c.req.header(CLIENT_DATE_HEADER));
     const type = diff > 0 ? 'income' : 'expense';
     const amount = Math.abs(diff);
+    const device = c.get('deviceHash') ?? null;
+    const snapshot: EntrySnapshot = {
+      type,
+      amount,
+      currency: wallet.currency as CurrencyCode,
+      note: 'Điều chỉnh số dư',
+      date: today,
+      time: null,
+      walletName: wallet.name,
+      counterpartWalletName: null,
+      categoryName: null,
+      tags: [],
+      assetName: null,
+      quantity: null,
+    };
 
     const cash = type === 'expense' && wallet.currency === 'VND' ? await prepareEntryReservationWrite(db, user.id, now, {
       deltas: [{ walletId: wallet.id, netDelta: -amount }],
@@ -617,6 +641,15 @@ export function groupLinkRoutes(): Hono<AppBindings> {
         now,
       ),
       ...(cash?.after ?? []),
+      personalActivityStmt(db, {
+        userId: user.id,
+        action: 'entry_added',
+        origin: 'other',
+        transactionId: entryId,
+        details: { entry: snapshot },
+        device,
+        now,
+      }),
     ]);
 
     return c.json({ entryId }, 200);

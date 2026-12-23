@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { MyActivityPage } from '@cc/core';
+import type { GroupActivityItem, MyActivityPage } from '@cc/core';
+
+/** This file seeds group activity only, so every item is a group item. */
+type GroupPage = Omit<MyActivityPage, 'items'> & { items: GroupActivityItem[] };
 import { call, json, memberSid, seedUser, U } from './helpers';
 
 const NOW = '2026-10-20T00:00:00.000Z';
@@ -25,9 +28,9 @@ function act(id: string, tripId: string, createdAt: string, actorParticipantId: 
 
 const at = (minute: number) => `2026-10-20T10:${String(minute).padStart(2, '0')}:00.000Z`;
 
-async function page(sid: string, before?: string): Promise<MyActivityPage> {
+async function page(sid: string, before?: string): Promise<GroupPage> {
   const q = before ? `?before=${encodeURIComponent(before)}` : '';
-  return json<MyActivityPage>(call(`/api/me/activity${q}`, { headers: { Cookie: `sid=${sid}` } }));
+  return json<GroupPage>(call(`/api/me/activity${q}`, { headers: { Cookie: `sid=${sid}` } }));
 }
 
 describe('GET /api/me/activity', () => {

@@ -88,6 +88,9 @@ export function seedCounts(sqlitePath) {
       ...(hasTable(db, 'personal_transactions')
         ? { personal_entries: count("SELECT count(*) c FROM personal_transactions WHERE id LIKE 'seed-%'") }
         : {}),
+      ...(hasTable(db, 'personal_activity')
+        ? { personal_activity: count("SELECT count(*) c FROM personal_activity WHERE id LIKE 'seed-%'") }
+        : {}),
       ...(hasTable(db, 'personal_contract_loans')
         ? { loans: count("SELECT count(*) c FROM personal_contract_loans WHERE id LIKE 'seed-%'") }
         : {}),
@@ -1370,8 +1373,235 @@ export function buildCaptureSeedSql(owners, now, { hasCaptureRaw = true } = {}) 
   return out;
 }
 
+/**
+ * Pure: B4 "One activity feed" fixtures per owner, spread over the last 2 days of `now`.
+ * Covers manual add (linked to seeded expense), edit with 2 changes, deleted snapshot,
+ * income add, transfer add, import batch (120 items, 3 preview entries), import undo (12),
+ * and automatic recurring post.
+ */
+export function buildActivitySeedSql(owners, now) {
+  const VN = 7 * 3600000;
+  const end = Date.parse(now);
+  const todayMs = end + VN;
+  const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const ago = (days) => dayStr(todayMs - days * DAY);
+  const at = (hoursAgo) => new Date(end - hoursAgo * 3600000).toISOString();
+  const out = [];
+
+  for (const owner of owners) {
+    const o = ownerTag(owner.id);
+    const uid = owner.id;
+    const pid = (s) => `seed-${o}-p-${s}`;
+    const aid = (s) => `seed-act-${o}-${s}`;
+
+    const rows = [
+      {
+        id: aid('added-exp'),
+        action: 'entry_added',
+        origin: 'manual',
+        transaction_id: pid('fx-hotpot'),
+        batch_ref: null,
+        details: {
+          entry: {
+            type: 'expense',
+            amount: 432000,
+            currency: 'VND',
+            note: 'Lẩu Haidilao',
+            date: ago(2),
+            time: '19:30',
+            walletName: 'Techcombank (seed)',
+            counterpartWalletName: null,
+            categoryName: 'Ăn uống',
+            tags: [],
+            assetName: null,
+            quantity: null,
+          },
+        },
+        created_at: at(2),
+      },
+      {
+        id: aid('edited-exp'),
+        action: 'entry_edited',
+        origin: 'manual',
+        transaction_id: pid('fx-tea'),
+        batch_ref: null,
+        details: {
+          entry: {
+            type: 'expense',
+            amount: 2017000,
+            currency: 'VND',
+            note: 'Trà sữa + quà',
+            date: ago(3),
+            time: '15:15',
+            walletName: 'Techcombank (seed)',
+            counterpartWalletName: null,
+            categoryName: 'Ăn uống',
+            tags: [],
+            assetName: null,
+            quantity: null,
+          },
+          changes: [
+            { field: 'amount', from: '1.950.000₫', to: '2.017.000₫' },
+            { field: 'wallet', from: 'Tiền mặt (seed)', to: 'Techcombank (seed)' },
+          ],
+        },
+        created_at: at(5),
+      },
+      {
+        id: aid('deleted-exp'),
+        action: 'entry_deleted',
+        origin: 'manual',
+        transaction_id: aid('gone'),
+        batch_ref: null,
+        details: {
+          entry: {
+            type: 'expense',
+            amount: 55000,
+            currency: 'VND',
+            note: 'Cà phê chiều',
+            date: ago(1),
+            time: '15:00',
+            walletName: 'Tiền mặt (seed)',
+            counterpartWalletName: null,
+            categoryName: 'Cà phê',
+            tags: [],
+            assetName: null,
+            quantity: null,
+          },
+        },
+        created_at: at(9),
+      },
+      {
+        id: aid('added-inc'),
+        action: 'entry_added',
+        origin: 'manual',
+        transaction_id: null,
+        batch_ref: null,
+        details: {
+          entry: {
+            type: 'income',
+            amount: 250000,
+            currency: 'VND',
+            note: 'Hoàn tiền Shopee',
+            date: ago(1),
+            time: '10:15',
+            walletName: 'Techcombank (seed)',
+            counterpartWalletName: null,
+            categoryName: 'Thu nhập khác',
+            tags: ['hoàn-tiền'],
+            assetName: null,
+            quantity: null,
+          },
+        },
+        created_at: at(14),
+      },
+      {
+        id: aid('added-xfer'),
+        action: 'entry_added',
+        origin: 'manual',
+        transaction_id: null,
+        batch_ref: null,
+        details: {
+          entry: {
+            type: 'transfer_out',
+            amount: 3000000,
+            currency: 'VND',
+            note: 'Rút tiền mặt',
+            date: ago(1),
+            time: '08:30',
+            walletName: 'Techcombank (seed)',
+            counterpartWalletName: 'Tiền mặt (seed)',
+            categoryName: null,
+            tags: [],
+            assetName: null,
+            quantity: null,
+          },
+        },
+        created_at: at(20),
+      },
+      {
+        id: aid('batch-imp'),
+        action: 'batch_added',
+        origin: 'import',
+        transaction_id: null,
+        batch_ref: aid('imp-120'),
+        details: {
+          batch: {
+            count: 120,
+            totals: [{ currency: 'VND', amount: 18450000 }],
+            preview: [
+              { transactionId: pid('fx-hotpot'), note: 'Lẩu Haidilao', amount: 432000, currency: 'VND' },
+              { transactionId: pid('fx-tea'), note: 'Trà sữa + quà', amount: 2017000, currency: 'VND' },
+              { transactionId: aid('imp-preview-3'), note: 'Bún chả Hà Nội', amount: 55000, currency: 'VND' },
+            ],
+            label: 'sao-ke-thang-12.csv',
+          },
+        },
+        created_at: at(28),
+      },
+      {
+        id: aid('batch-undo'),
+        action: 'batch_undone',
+        origin: 'import',
+        transaction_id: null,
+        batch_ref: aid('imp-12'),
+        details: {
+          batch: {
+            count: 12,
+            totals: [{ currency: 'VND', amount: 1450000 }],
+            preview: [],
+            label: 'sao-ke-cu.csv',
+          },
+        },
+        created_at: at(36),
+      },
+      {
+        id: aid('auto-rec'),
+        action: 'entry_auto_added',
+        origin: 'recurring',
+        transaction_id: null,
+        batch_ref: null,
+        details: {
+          entry: {
+            type: 'expense',
+            amount: 220000,
+            currency: 'VND',
+            note: 'Internet FPT',
+            date: ago(2),
+            time: '09:00',
+            walletName: 'Techcombank (seed)',
+            counterpartWalletName: null,
+            categoryName: 'Hóa đơn',
+            tags: [],
+            assetName: null,
+            quantity: null,
+          },
+        },
+        created_at: at(44),
+      },
+    ];
+
+    for (const r of rows) {
+      out.push(personalInsert('personal_activity', {
+        id: r.id,
+        user_id: uid,
+        action: r.action,
+        origin: r.origin,
+        transaction_id: r.transaction_id,
+        batch_ref: r.batch_ref,
+        details_json: JSON.stringify(r.details),
+        actor_device: null,
+        created_at: r.created_at,
+      }));
+    }
+  }
+
+  return out;
+}
+
 // Rows that hang off seeded trips or mock users; deleted by --reset when the table exists.
 const RESET_SQL = [
+  ['personal_activity', "DELETE FROM personal_activity WHERE id LIKE 'seed-%';"],
   ['personal_capture_raw', "DELETE FROM personal_capture_raw WHERE item_id LIKE 'seed-%';"],
   ['personal_term_deposits', "DELETE FROM personal_term_deposits WHERE id LIKE 'seed-%' OR wallet_id LIKE 'seed-%';"],
   ['personal_planned_items', "DELETE FROM personal_planned_items WHERE id LIKE 'seed-%';"],
@@ -1488,6 +1718,7 @@ function main() {
     ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
   const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now) : [];
+  const activitySql = tables.has('personal_activity') ? buildActivitySeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
     ...buildSeedSql(owners, now),
@@ -1498,6 +1729,7 @@ function main() {
     ...loanSql,
     ...depositSql,
     ...captureSql,
+    ...activitySql,
   ];
 
   if (args.dryRun) {

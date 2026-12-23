@@ -5,6 +5,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { commitPersonalWrite } from '@cc/api-db/personalSync';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import {
   personalPlannedItems,
   personalTransactions,
@@ -15,7 +16,7 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
-import { isValidAmount, vnDate, type CurrencyCode } from '@cc/core';
+import { isValidAmount, vnDate, type CurrencyCode, type EntrySnapshot } from '@cc/core';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { parseJson } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
@@ -214,6 +215,21 @@ export function walletCreditRoutes(): Hono<AppBindings> {
     const today = vnDate(nowDate);
     const type = diff > 0 ? 'income' : 'expense';
     const amount = Math.abs(diff);
+    const device = c.get('deviceHash') ?? null;
+    const snapshot: EntrySnapshot = {
+      type,
+      amount,
+      currency: wallet.currency as CurrencyCode,
+      note: 'Điều chỉnh số dư',
+      date: today,
+      time: null,
+      walletName: wallet.name,
+      counterpartWalletName: null,
+      categoryName: null,
+      tags: [],
+      assetName: null,
+      quantity: null,
+    };
 
     await commitPersonalWrite(db, user.id, (v) => [
       db.insert(personalTransactions).values({
@@ -249,6 +265,15 @@ export function walletCreditRoutes(): Hono<AppBindings> {
         ],
         now,
       ),
+      personalActivityStmt(db, {
+        userId: user.id,
+        action: 'entry_added',
+        origin: 'other',
+        transactionId: entryId,
+        details: { entry: snapshot },
+        device,
+        now,
+      }),
     ]);
 
     return c.json({ entryId }, 200);

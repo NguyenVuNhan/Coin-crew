@@ -134,6 +134,14 @@ Full checklist: [android-capture.md](./android-capture.md)
 
 ---
 
+## Activity feed (B4)
+
+Full checklist: [activity-feed.md](./activity-feed.md)
+
+`npm run seed:local` also seeds 8 `personal_activity` rows per owner (`seed-act-<o>-…`) spread over the last 2 days when migration `0054_personal_activity.sql` is applied: linked expense add, edit with **Số tiền** + **Ví** changes, deleted snapshot (**Đã xóa**), income (`+`), transfer (both wallets), import batch (`120` items, 3 preview entries), import undo (`12`), and recurring auto post (**Tự động**).
+
+---
+
 ## Sổ chi tiêu — Ngoại tệ (wallet multi-currency)
 
 Full checklist: [wallet-multi-currency.md](./wallet-multi-currency.md)

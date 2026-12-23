@@ -36,7 +36,7 @@ type MissingRefReason = 'missing_wallet' | 'missing_category' | 'missing_asset';
 /**
  * Estimates the number of D1 batch statements required to apply `plan` for a rule:
  * 1 (sync bump)
- * + per recorded entry (1 insert, +1 for transfers, +tags per row, +balance delta statements: 1 per wallet touched, +1 if a non-VND transfer)
+ * + per recorded entry (1 insert, +1 for transfers, +tags per row, +balance delta statements: 1 per wallet touched, +1 if a non-VND transfer, +1 activity log)
  * + 1 per waiting/check-in/paused item
  * + 1 rule update.
  */
@@ -44,8 +44,8 @@ export function estimateStatements(plan: RunPlan, draft: RecurringDraft): number
   const tagCount = draft.tags.length;
   const perRecord =
     draft.type === 'transfer'
-      ? 2 + tagCount * 2 + 2 + 1
-      : 1 + tagCount + 1;
+      ? 2 + tagCount * 2 + 2 + 1 + 1
+      : 1 + tagCount + 1 + 1;
 
   return (
     1 +
@@ -350,6 +350,7 @@ export async function applyRule(
       source: 'recurring',
       externalRef: `${ruleId}:${date}`,
       now,
+      activity: { origin: 'recurring', device: null, action: 'entry_auto_added' },
     });
     entryReads += readsForEntry;
     const items = prepared.items(version);

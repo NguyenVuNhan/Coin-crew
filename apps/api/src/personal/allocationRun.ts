@@ -68,6 +68,12 @@ import {
   type Suggestion,
   type WalletKind,
 } from '@cc/core';
+import { personalActivityStmt, personalBatchActivityStmt } from '@cc/api-db/personalActivity';
+import {
+  buildBatchSnapshot,
+  snapshotEntries,
+  type BatchPreviewItem,
+} from './activityLog';
 import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
 import { parseJson, requireDate } from './validate';
 import { chunk } from './importWrite';
@@ -1596,6 +1602,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     const skipped: string[] = [];
     const failed: string[] = [];
     const seen = new Set<string>();
+    const confirmedEntryGroups: EntryView[][] = [];
 
     const confirmHandler = plannedKinds.alloc_transfer!;
 
@@ -1613,7 +1620,14 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       }
 
       try {
-        const { transactionId, extra } = await confirmHandler.confirm(db, user.id, item, {}, now);
+        const { transactionId, extra, entries } = await confirmHandler.confirm(
+          db,
+          user.id,
+          item,
+          {},
+          now,
+          { activity: false },
+        );
         const updateItemStmt = db
           .update(personalPlannedItems)
           .set({
@@ -1634,11 +1648,56 @@ export function allocationRunRoutes(): Hono<AppBindings> {
           ...BatchItem<'sqlite'>[],
         ]);
         confirmed.push(id);
+        if (entries && entries.length > 0) {
+          confirmedEntryGroups.push(entries);
+        }
       } catch (err) {
         // One item that fails (already handled, lock, a bad wallet) must not stop the rest.
         console.warn('alloc confirm-batch item failed', id, err);
         failed.push(id);
       }
+    }
+
+    const device = c.get('deviceHash') ?? null;
+    if (confirmedEntryGroups.length === 1) {
+      const group = confirmedEntryGroups[0]!;
+      const snapMap = await snapshotEntries(db, user.id, group);
+      const primary = group.find((e) => e.type === 'transfer_out') ?? group[0]!;
+      const snapshot = snapMap.get(primary.id);
+      if (snapshot) {
+        await db.batch([
+          personalActivityStmt(db, {
+            userId: user.id,
+            action: 'entry_added',
+            origin: 'allocation',
+            transactionId: primary.id,
+            details: { entry: snapshot },
+            device,
+            now,
+          }),
+        ]);
+      }
+    } else if (confirmedEntryGroups.length > 1) {
+      const previewItems: BatchPreviewItem[] = confirmedEntryGroups.map((group) => {
+        const primary = group.find((e) => e.type === 'transfer_out') ?? group[0]!;
+        return {
+          transactionId: primary.id,
+          note: primary.note,
+          amount: primary.amount,
+          currency: primary.currency,
+        };
+      });
+      await db.batch([
+        personalBatchActivityStmt(db, {
+          userId: user.id,
+          action: 'batch_added',
+          origin: 'allocation',
+          batchRef: `allocation:${newId()}`,
+          details: { batch: buildBatchSnapshot(previewItems, null) },
+          device,
+          now,
+        }),
+      ]);
     }
 
     const skipOps: { id: string; stmt: BatchItem<'sqlite'> }[] = [];

@@ -13,12 +13,14 @@ import {
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { clearDeletions } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import {
+  entryChanges,
   isBeforeStart,
   isValidAmount,
   isValidQuantity,
@@ -34,6 +36,7 @@ import {
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
+import { snapshotBeforeAfter, snapshotEntries } from './activityLog';
 import { prepareTransactionDelete, type DeleteTransactionOptions } from './entryDelete';
 import { assertEntryFx, fxInsertStmt, loadEntryFxMap, parseEntryFx } from './entryFx';
 import { parseEntryInput, parseEntryRequestId, parseNote, parseTags } from './entryInput';
@@ -352,6 +355,7 @@ export function entryRoutes(): Hono<AppBindings> {
       now,
       rejectSavingExpense: true,
       reservations: parseEntryReservations(rawBody, input.type),
+      activity: { origin: 'manual', device: c.get('deviceHash') ?? null },
     });
     const entry = entries[0];
     if (entry && (entry.type === 'expense' || entry.type === 'income')) {
@@ -380,15 +384,16 @@ export function entryRoutes(): Hono<AppBindings> {
     const reservations = parseEntryReservations(rawBody, input.type);
     const now = nowIso();
     const requestId = 'requestId' in input ? input.requestId : undefined;
+    const device = c.get('deviceHash') ?? null;
     const result = await commitEntryResult(db, user.id, requestId, ['entry', 'edit', id, input, reservations], now,
-      () => prepareEdit(db, user, id, input, reservations, now, requestId),
+      () => prepareEdit(db, user, id, input, reservations, now, device, requestId),
     );
     return c.json(result, 200);
   });
 
   async function prepareEdit(
     db: Db, user: { id: string }, id: string,
-    input: EntryInput, reservations: EntryReservationInput, now: string, requestId?: string,
+    input: EntryInput, reservations: EntryReservationInput, now: string, device: string | null, requestId?: string,
   ) {
     const expectedVersion = await reservationWriteVersion(db, user.id);
     await assertNotLinkedDepositTx(db, user.id, id);
@@ -401,8 +406,11 @@ export function entryRoutes(): Hono<AppBindings> {
         type: personalTransactions.type,
         amount: personalTransactions.amount,
         date: personalTransactions.date,
+        time: personalTransactions.time,
+        note: personalTransactions.note,
         categoryId: personalTransactions.categoryId,
         assetId: personalTransactions.assetId,
+        quantity: personalTransactions.quantity,
         transferId: personalTransactions.transferId,
         source: personalTransactions.source,
         externalRef: personalTransactions.externalRef,
@@ -512,6 +520,64 @@ export function entryRoutes(): Hono<AppBindings> {
         reverseTransactionIds: [target.id],
         debit: input.type === 'buy' ? { walletId: newWallet.id, amount: input.amount, transactionId: target.id, date: input.date } : undefined,
       });
+      const entry = buildEntryView({
+        id: target.id,
+        wallet: newWallet,
+        type: input.type,
+        amount: input.amount,
+        categoryId: null,
+        assetId: input.assetId,
+        quantity: input.quantity,
+        transferId: null,
+        counterpartWalletId: null,
+        date: input.date,
+        time: input.time ?? null,
+        note: input.note ?? null,
+        tags: resolvedTags.map((t) => t.name),
+        excludeFromReports: false,
+        createdAt: target.createdAt,
+      });
+
+      const { before, after } = await snapshotBeforeAfter(
+        db,
+        user.id,
+        [
+          {
+            id: target.id,
+            walletId: target.walletId,
+            type: target.type as PersonalEntryType,
+            amount: target.amount,
+            currency: oldWallet.currency,
+            categoryId: null,
+            assetId: target.assetId ?? null,
+            quantity: target.quantity ?? null,
+            transferId: null,
+            counterpartWalletId: null,
+            date: target.date,
+            time: target.time ?? null,
+            note: target.note ?? null,
+            tags: [],
+          },
+        ],
+        [entry],
+        { loadBeforeTagsForTxId: target.id },
+      );
+      const changes = entryChanges(before, after);
+      const activityStmts: BatchItem<'sqlite'>[] =
+        changes.length > 0
+          ? [
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_edited',
+                origin: 'manual',
+                transactionId: target.id,
+                details: { entry: after, changes },
+                device,
+                now,
+              }),
+            ]
+          : [];
+
       const items = (v: SQL): BatchItem<'sqlite'>[] => [
         ...cash.before,
         ...tagStmts,
@@ -566,25 +632,8 @@ export function entryRoutes(): Hono<AppBindings> {
         ]),
         ...r14Stmts,
         ...cash.after,
+        ...activityStmts,
       ];
-
-      const entry = buildEntryView({
-        id: target.id,
-        wallet: newWallet,
-        type: input.type,
-        amount: input.amount,
-        categoryId: null,
-        assetId: input.assetId,
-        quantity: input.quantity,
-        transferId: null,
-        counterpartWalletId: null,
-        date: input.date,
-        time: input.time ?? null,
-        note: input.note ?? null,
-        tags: resolvedTags.map((t) => t.name),
-        excludeFromReports: false,
-        createdAt: target.createdAt,
-      });
 
       return { items, result: { entries: [entry] } };
     }
@@ -672,6 +721,64 @@ export function entryRoutes(): Hono<AppBindings> {
           loanPayment,
         } : undefined,
       });
+      const entry = buildEntryView({
+        id: target.id,
+        wallet,
+        type: input.type,
+        amount: input.amount,
+        categoryId: input.categoryId,
+        transferId: null,
+        counterpartWalletId: null,
+        date: input.date,
+        time: input.time ?? null,
+        note: input.note ?? null,
+        tags: resolvedTags.map((t) => t.name),
+        excludeFromReports: Boolean(input.excludeFromReports),
+        createdAt: target.createdAt,
+        ...(fx ? { fx } : {}),
+      });
+
+      const oldCurrency = oldFlagsMap ? oldFlagsMap.get(target.walletId)!.currency : wallet.currency;
+      const { before, after } = await snapshotBeforeAfter(
+        db,
+        user.id,
+        [
+          {
+            id: target.id,
+            walletId: target.walletId,
+            type: target.type as PersonalEntryType,
+            amount: target.amount,
+            currency: oldCurrency,
+            categoryId: target.categoryId ?? null,
+            assetId: null,
+            quantity: null,
+            transferId: null,
+            counterpartWalletId: null,
+            date: target.date,
+            time: target.time ?? null,
+            note: target.note ?? null,
+            tags: existingTags ? existingTags.map((t) => t.name) : [],
+          },
+        ],
+        [entry],
+        existingTags ? undefined : { loadBeforeTagsForTxId: target.id },
+      );
+      const changes = entryChanges(before, after);
+      const activityStmts: BatchItem<'sqlite'>[] =
+        changes.length > 0
+          ? [
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_edited',
+                origin: 'manual',
+                transactionId: target.id,
+                details: { entry: after, changes },
+                device,
+                now,
+              }),
+            ]
+          : [];
+
       const items = (v: SQL): BatchItem<'sqlite'>[] => [
         ...(loan?.before ?? []),
         ...cash.before,
@@ -723,24 +830,8 @@ export function entryRoutes(): Hono<AppBindings> {
         ...r14Stmts,
         ...cash.after,
         ...(loan?.after ?? []),
+        ...activityStmts,
       ];
-
-      const entry = buildEntryView({
-        id: target.id,
-        wallet,
-        type: input.type,
-        amount: input.amount,
-        categoryId: input.categoryId,
-        transferId: null,
-        counterpartWalletId: null,
-        date: input.date,
-        time: input.time ?? null,
-        note: input.note ?? null,
-        tags: resolvedTags.map((t) => t.name),
-        excludeFromReports: Boolean(input.excludeFromReports),
-        createdAt: target.createdAt,
-        ...(fx ? { fx } : {}),
-      });
 
       const loanAllocation = loan ? loan.view : existing && loanExpenseView(existing.row, existing.revision);
       return { items, result: { entries: [loanAllocation ? { ...entry, loanAllocation } : entry] } };
@@ -824,6 +915,94 @@ export function entryRoutes(): Hono<AppBindings> {
         date: input.date, funding: reservations.reservationTransfers,
       },
     });
+    const tagNames = resolvedTags.map((t) => t.name);
+    const outEntry = buildEntryView({
+      id: outRow.id,
+      wallet: fromWallet,
+      type: 'transfer_out',
+      amount: input.amountSent,
+      categoryId: null,
+      transferId: target.transferId,
+      counterpartWalletId: toWallet.id,
+      date: input.date,
+      time: input.time ?? null,
+      note: input.note ?? null,
+      tags: tagNames,
+      excludeFromReports: Boolean(input.excludeFromReports),
+      createdAt: outRow.createdAt,
+    });
+    const inEntry = buildEntryView({
+      id: inRow.id,
+      wallet: toWallet,
+      type: 'transfer_in',
+      amount: amountReceived,
+      categoryId: null,
+      transferId: target.transferId,
+      counterpartWalletId: fromWallet.id,
+      date: input.date,
+      time: input.time ?? null,
+      note: input.note ?? null,
+      tags: tagNames,
+      excludeFromReports: Boolean(input.excludeFromReports),
+      createdAt: inRow.createdAt,
+    });
+
+    const { before, after } = await snapshotBeforeAfter(
+      db,
+      user.id,
+      [
+        {
+          id: outRow.id,
+          walletId: outRow.walletId,
+          type: 'transfer_out',
+          amount: outRow.amount,
+          currency: oldOutFlags.currency,
+          categoryId: null,
+          assetId: null,
+          quantity: null,
+          transferId: target.transferId,
+          counterpartWalletId: inRow.walletId,
+          date: target.date,
+          time: target.time ?? null,
+          note: target.note ?? null,
+          tags: [],
+        },
+        {
+          id: inRow.id,
+          walletId: inRow.walletId,
+          type: 'transfer_in',
+          amount: inRow.amount,
+          currency: oldInFlags.currency,
+          categoryId: null,
+          assetId: null,
+          quantity: null,
+          transferId: target.transferId,
+          counterpartWalletId: outRow.walletId,
+          date: target.date,
+          time: target.time ?? null,
+          note: target.note ?? null,
+          tags: [],
+        },
+      ],
+      [outEntry, inEntry],
+      { loadBeforeTagsForTxId: outRow.id },
+    );
+    const changes = entryChanges(before, after);
+    const activityStmts: BatchItem<'sqlite'>[] =
+      changes.length > 0
+        ? [
+            personalActivityStmt(db, {
+              userId: user.id,
+              action: 'entry_edited',
+              origin: 'manual',
+              transactionId: outRow.id,
+              details: { entry: after, changes },
+              device,
+              now,
+            }),
+          ]
+        : [];
+
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
       ...cash.before,
       ...tagStmts,
@@ -902,39 +1081,8 @@ export function entryRoutes(): Hono<AppBindings> {
       ...(touchesNonVnd ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)] : []),
       ...r14Stmts,
       ...cash.after,
+      ...activityStmts,
     ];
-
-    const tagNames = resolvedTags.map((t) => t.name);
-    const outEntry = buildEntryView({
-      id: outRow.id,
-      wallet: fromWallet,
-      type: 'transfer_out',
-      amount: input.amountSent,
-      categoryId: null,
-      transferId: target.transferId,
-      counterpartWalletId: toWallet.id,
-      date: input.date,
-      time: input.time ?? null,
-      note: input.note ?? null,
-      tags: tagNames,
-      excludeFromReports: Boolean(input.excludeFromReports),
-      createdAt: outRow.createdAt,
-    });
-    const inEntry = buildEntryView({
-      id: inRow.id,
-      wallet: toWallet,
-      type: 'transfer_in',
-      amount: amountReceived,
-      categoryId: null,
-      transferId: target.transferId,
-      counterpartWalletId: fromWallet.id,
-      date: input.date,
-      time: input.time ?? null,
-      note: input.note ?? null,
-      tags: tagNames,
-      excludeFromReports: Boolean(input.excludeFromReports),
-      createdAt: inRow.createdAt,
-    });
 
     return { items, result: { entries: [outEntry, inEntry] } };
   }
@@ -955,15 +1103,16 @@ export function entryRoutes(): Hono<AppBindings> {
     const previousLoanRevision = command.previousLoanRevision === undefined ? undefined : loanAmount(command.previousLoanRevision);
     const previousBaselinePrincipal = command.previousBaselinePrincipal === undefined ? undefined : loanAmount(command.previousBaselinePrincipal);
     const now = nowIso();
+    const device = c.get('deviceHash') ?? null;
     const result = await commitEntryResult(db, user.id, requestId, ['entry', 'delete', id, previousLoanRevision, previousBaselinePrincipal], now,
-      () => prepareDelete(db, user, id, now, { requestId, previousLoanRevision, previousBaselinePrincipal }),
+      () => prepareDelete(db, user, id, now, device, { requestId, previousLoanRevision, previousBaselinePrincipal }),
     );
     return c.json(result, 200);
   });
 
   async function prepareDelete(
     db: Db, user: { id: string }, id: string,
-    now: string, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
+    now: string, device: string | null, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
   ): Promise<{ items: (version: SQL) => BatchItem<'sqlite'>[]; result: EntriesResponse }> {
     await assertNotLinkedDepositTx(db, user.id, id);
 
@@ -971,7 +1120,7 @@ export function entryRoutes(): Hono<AppBindings> {
       db,
       user.id,
       id,
-      { now, loanExpense },
+      { now, loanExpense, activity: { origin: 'manual', device } },
     );
 
     const tagRows = await db
@@ -1005,6 +1154,7 @@ export function entryRoutes(): Hono<AppBindings> {
         id: r.id,
         wallet: {
           id: r.walletId,
+          name: '',
           currency: r.currency as CurrencyCode,
           kind: 'everyday',
           startAmount: 0,
@@ -1098,9 +1248,10 @@ export function entryRoutes(): Hono<AppBindings> {
     const requestId = parseEntryRequestId(rawBody.requestId) ??
       (restoreToken && `entry-restore:${'/'.repeat(128)}${restoreToken}`);
     const funding = parseEntryReservations(rawBody.entries[0], items.length === 2 ? 'transfer' : items[0]!.type);
+    const device = c.get('deviceHash') ?? null;
     try {
       const result = await commitEntryResult(db, user.id, requestId, ['entry', 'restore', items, funding, restoreToken], now,
-        () => prepareRestore(db, user, items, funding, now, restoreToken),
+        () => prepareRestore(db, user, items, funding, now, device, restoreToken),
       );
       return c.json(result, 200);
     } catch (err) {
@@ -1113,7 +1264,7 @@ export function entryRoutes(): Hono<AppBindings> {
 
   async function prepareRestore(
     db: Db, user: { id: string }, items: ParsedRestoreItem[], funding: EntryReservationInput, now: string,
-    restoreToken?: string,
+    device: string | null, restoreToken?: string,
   ) {
     const itemIds = items.map((i) => i.id);
     const transferId = items.length === 2 ? items[0]!.transferId : null;
@@ -1249,6 +1400,47 @@ export function entryRoutes(): Hono<AppBindings> {
       } : undefined,
     });
 
+    const entries: EntryView[] = items.map((item) => {
+      const other = items.length === 2 ? items.find((o) => o.id !== item.id) ?? null : null;
+      const wallet = wallets.get(item.walletId)!;
+      const canonicalTags = item.tags.map((t) => resolvedByLower.get(t.toLowerCase())!.name);
+      return buildEntryView({
+        id: item.id,
+        wallet,
+        type: item.type,
+        amount: item.amount,
+        categoryId: item.categoryId,
+        assetId: item.assetId,
+        quantity: item.quantity,
+        transferId: item.transferId,
+        counterpartWalletId: other ? other.walletId : null,
+        date: item.date,
+        time: item.time,
+        note: item.note,
+        tags: canonicalTags,
+        excludeFromReports: item.excludeFromReports,
+        createdAt: item.createdAt,
+        ...(item.fx ? { fx: item.fx } : {}),
+      });
+    });
+
+    const primaryId = entries[0]!.id;
+    const snapshots = await snapshotEntries(db, user.id, entries);
+    const restoredSnapshot = snapshots.get(primaryId);
+    const activityStmts: BatchItem<'sqlite'>[] = restoredSnapshot
+      ? [
+          personalActivityStmt(db, {
+            userId: user.id,
+            action: 'entry_restored',
+            origin: 'manual',
+            transactionId: primaryId,
+            details: { entry: restoredSnapshot },
+            device,
+            now,
+          }),
+        ]
+      : [];
+
     const writeItems = (v: SQL): BatchItem<'sqlite'>[] => [
       ...(loan?.before ?? []),
       ...cash.before,
@@ -1312,31 +1504,8 @@ export function entryRoutes(): Hono<AppBindings> {
       ...cash.after,
       ...(loan?.after ?? []),
       ...(snapshot ? [clearExpenseUndo(db, user.id, first.id)] : []),
+      ...activityStmts,
     ];
-
-    const entries: EntryView[] = items.map((item) => {
-      const other = items.length === 2 ? items.find((o) => o.id !== item.id) ?? null : null;
-      const wallet = wallets.get(item.walletId)!;
-      const canonicalTags = item.tags.map((t) => resolvedByLower.get(t.toLowerCase())!.name);
-      return buildEntryView({
-        id: item.id,
-        wallet,
-        type: item.type,
-        amount: item.amount,
-        categoryId: item.categoryId,
-        assetId: item.assetId,
-        quantity: item.quantity,
-        transferId: item.transferId,
-        counterpartWalletId: other ? other.walletId : null,
-        date: item.date,
-        time: item.time,
-        note: item.note,
-        tags: canonicalTags,
-        excludeFromReports: item.excludeFromReports,
-        createdAt: item.createdAt,
-        ...(item.fx ? { fx: item.fx } : {}),
-      });
-    });
 
     if (snapshot) entries[0] = { ...entries[0]!, ...snapshot.funding, ...(loan?.view ? { loanAllocation: loan.view } : {}) };
     return { items: writeItems, result: { entries } };
