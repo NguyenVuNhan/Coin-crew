@@ -7,7 +7,7 @@ import type { CategoriesResponse, CategoryView, WalletDetailView } from '@cc/cor
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails, clickCategoryTile, openCategorySheet } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -141,7 +141,7 @@ describe('EntryPage critique step 5 — polish', () => {
     expect(card.querySelector('[aria-hidden="true"]')).toHaveTextContent('Số tiền');
   });
 
-  it('tiles follow the wallet: everyday offers Đầu tư, investment hides it, and the pick survives a switch (#130)', async () => {
+  it('tiles follow the wallet: everyday offers Đầu tư, investment hides it and drops the pick (#130)', async () => {
     const user = userEvent.setup();
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense');
@@ -155,14 +155,15 @@ describe('EntryPage critique step 5 — polish', () => {
     await openDetails(user);
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-inv'));
-    await user.click(screen.getByTestId('entry-category-row'));
-    // Investment wallet default hides every expense category outside Phí & lệ phí,
-    // but the category already picked stays as a tile.
-    expect(await screen.findByTestId('category-tile-cat-food')).toBeInTheDocument();
+    // The investment wallet opens on Mua; its other entries hide every expense category outside Phí & lệ phí.
+    await user.click(await screen.findByTestId('invest-pill-other'));
+    await openCategorySheet(user);
+    expect(await screen.findByTestId('category-grid')).toBeInTheDocument();
+    expect(screen.queryByTestId('category-tile-cat-food')).toBeNull();
     expect(screen.queryByTestId('category-tile-cat-stock')).toBeNull();
     expect(screen.queryByTestId('category-tile-cat-invest')).toBeNull();
+    await closeSheet(user);
 
-    await clickCategoryTile(user, 'category-tile-cat-food');
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-vnd'));
     await user.click(screen.getByTestId('entry-category-row'));

@@ -232,7 +232,6 @@ describe('EntryPage — save button names what it saves (Task 5)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await enterAmountAndFold(user, '1000');
-    await clickCategoryTile(user, 'category-tile-buy');
 
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Lưu');
 

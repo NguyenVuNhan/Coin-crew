@@ -3,6 +3,8 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CURRENCIES,
+  DIVIDEND_CATEGORY_KEY,
+  INVESTMENT_FEE_CATEGORY_KEY,
   computeShares,
   owedLines,
   isCategoryVisibleIn,
@@ -115,6 +117,8 @@ import { CategoryPicker } from '../components/CategoryPicker';
 import { categoryIconName } from '../components/categoryIcon';
 import { categoryLabel } from '../lib/categoryLabel';
 import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
+import { InvestmentKindPills } from '../components/entry/InvestmentKindPills';
+import { startingFormKind, tabLabelKey } from './entry/walletForm';
 import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '../components/EntryDateRow';
 import {
   getHeldDateTime,
@@ -752,11 +756,13 @@ export function EntryPage(): JSX.Element {
     setWalletId(defId);
     setOtherWalletId(otherId);
     const defWallet = activeWallets.find((w) => w.id === defId);
-    if (defWallet && defWallet.kind !== 'investment') {
+    if (isHoldableNewEntry) {
+      setIsTradeMode(startingFormKind(defWallet?.kind, activeTab) === 'trade');
+    } else if (defWallet && defWallet.kind !== 'investment') {
       setIsTradeMode(false);
     }
     setWalletDefaultsApplied(true);
-  }, [isEdit, isPlannedConfirm, walletDefaultsApplied, activeWallets, searchParams]);
+  }, [isEdit, isPlannedConfirm, isHoldableNewEntry, activeTab, walletDefaultsApplied, activeWallets, searchParams]);
 
   // Initialize form from loaded entry in edit mode
   useEffect(() => {
@@ -1064,6 +1070,8 @@ export function EntryPage(): JSX.Element {
   );
 
   const isInvestmentWallet = selectedWallet?.kind === 'investment';
+  const walletDecides = isHoldableNewEntry;
+  const isInvestmentWalletNew = walletDecides && isInvestmentWallet;
   // A saving wallet's tab 1 records a term deposit (new entries only); Thu and Chuyển stay as they are.
   const isSavingWalletNew =
     selectedWallet?.kind === 'saving' && !isEdit && !isPlannedConfirm && !isRuleEdit;
@@ -2328,6 +2336,74 @@ export function EntryPage(): JSX.Element {
     }, 1500);
   };
 
+  const resetSplit = () => {
+    setPickedGroupId(null);
+    setGroupMembersInitKey(null);
+    setGroupChosenIds(new Set());
+    setPayerOverride(null);
+    groupQuickSplitReset();
+    quickSplit.setChosen(new Set());
+  };
+
+  const enterWalletForm = (wallet: WalletDetailView | undefined, tab: TabValue) => {
+    if (!walletDecides) return;
+    const formKind = startingFormKind(wallet?.kind, tab);
+    if (tab === 'transfer') {
+      setIsTransferMode(true);
+      setIsTradeMode(false);
+      return;
+    }
+    setIsTransferMode(false);
+    setIsTradeMode(formKind === 'trade');
+    if (formKind === 'trade') {
+      fx.reset();
+    }
+    if (formKind !== 'standard') {
+      setCategoryId(null);
+      setCategoryPicked(false);
+      setCategoryFromNote(false);
+      clearCategoryError();
+      resetSplit();
+      setServerOversellError(null);
+      setValidationError(null);
+    }
+  };
+
+  const handleInvestmentKindChange = (next: 'trade' | 'other') => {
+    if (next === 'trade') {
+      setIsTradeMode(true);
+      setIsTransferMode(false);
+      fx.reset();
+      setActiveTransferField('primary');
+      setCategoryId(null);
+      setCategoryPicked(false);
+      setCategoryFromNote(false);
+      setServerOversellError(null);
+      setValidationError(null);
+      clearCategoryError();
+      return;
+    }
+    setIsTradeMode(false);
+    setIsTransferMode(false);
+    setActiveTransferField('primary');
+    const targetKey =
+      entryType === 'expense' ? INVESTMENT_FEE_CATEGORY_KEY : DIVIDEND_CATEGORY_KEY;
+    const preselected = (categoriesQuery.data?.categories ?? []).find(
+      (c) => c.systemKey === targetKey && c.type === entryType && !c.hidden,
+    );
+    if (preselected) {
+      setCategoryId(preselected.id);
+      setCategoryPicked(true);
+    } else {
+      setCategoryId(null);
+      setCategoryPicked(false);
+    }
+    setCategoryFromNote(false);
+    setServerOversellError(null);
+    setValidationError(null);
+    clearCategoryError();
+  };
+
   const handleTabChange = (next: TabValue) => {
     const currentTab: TabValue = isTransferMode
       ? 'transfer'
@@ -2372,8 +2448,6 @@ export function EntryPage(): JSX.Element {
       if (borrowLoanId) {
         setBorrowLoanId(null);
       }
-      setIsTransferMode(false);
-      setIsTradeMode(false);
       setActiveTransferField('primary');
       setCategoryId(null);
       setCategoryPicked(false);
@@ -2381,6 +2455,12 @@ export function EntryPage(): JSX.Element {
       setServerOversellError(null);
       setValidationError(null);
       clearCategoryError();
+      if (walletDecides) {
+        enterWalletForm(selectedWallet, next);
+      } else {
+        setIsTransferMode(false);
+        setIsTradeMode(false);
+      }
       if (!excludeTouched) {
         setExcludeFromReports(false);
       }
@@ -3648,11 +3728,28 @@ export function EntryPage(): JSX.Element {
   const handleContinueDraft = () => {
     if (!pendingDraft) return;
     setPrimaryExpr(pendingDraft.primaryExpr);
-    setCategoryId(pendingDraft.categoryId);
-    setCategoryPicked(Boolean(pendingDraft.categoryId));
     setNote(pendingDraft.note);
     if (pendingDraft.dateTime) setDateTime(pendingDraft.dateTime);
-    if (pendingDraft.walletId) setWalletId(pendingDraft.walletId);
+    const draftWalletId = pendingDraft.walletId;
+    const draftWallet = draftWalletId
+      ? allWallets.find((w) => w.id === draftWalletId)
+      : selectedWallet;
+    if (draftWalletId) setWalletId(draftWalletId);
+    if (walletDecides) {
+      const tab = isTransferMode ? 'transfer' : activeTab;
+      enterWalletForm(draftWallet, tab);
+      if (draftWallet?.kind !== 'investment') {
+        setAssetId(null);
+        setPickedAsset(null);
+        setQuantityText('');
+      }
+      if (draftWallet?.kind === 'investment' && tab !== 'transfer' && pendingDraft.categoryId) {
+        setIsTradeMode(false);
+      }
+    }
+    setCategoryId(pendingDraft.categoryId);
+    setCategoryPicked(Boolean(pendingDraft.categoryId));
+    setCategoryFromNote(false);
     quickSplit.setChosen(new Set(pendingDraft.chosenPeopleIds));
     setIAmPartOfThis(pendingDraft.iAmPartOfThis);
     setPickedGroupId(pendingDraft.pickedGroupId);
@@ -3771,8 +3868,29 @@ export function EntryPage(): JSX.Element {
       if (borrowLoanId && pickedWallet && pickedWallet.currency !== 'VND') {
         setBorrowLoanId(null);
       }
-      if (pickedWallet && pickedWallet.kind !== 'investment') {
-        setIsTradeMode(false);
+      if (pickedWallet && pickedWallet.id !== selectedWallet?.id) {
+        if (walletDecides) {
+          const tab = isTransferMode ? 'transfer' : activeTab;
+          const nextKind = startingFormKind(pickedWallet.kind, tab);
+          enterWalletForm(pickedWallet, tab);
+          if (pickedWallet.kind !== 'investment') {
+            setAssetId(null);
+            setPickedAsset(null);
+            setQuantityText('');
+          }
+          if (nextKind === 'standard' && categoryId) {
+            const allCats = categoriesQuery.data?.categories ?? [];
+            const currentCat = allCats.find((c) => c.id === categoryId);
+            if (!currentCat || !isCategoryVisibleIn(currentCat, allCats, pickedWallet)) {
+              setCategoryId(null);
+              setCategoryPicked(false);
+              setCategoryFromNote(false);
+              clearCategoryError();
+            }
+          }
+        } else if (pickedWallet.kind !== 'investment') {
+          setIsTradeMode(false);
+        }
       }
       if (canUseFx && fx.currency !== null && pickedWallet && pickedWallet.currency !== walletCurrency) {
         fx.onWalletCurrencyChange(pickedWallet.currency);
@@ -4245,9 +4363,13 @@ export function EntryPage(): JSX.Element {
                   {t(
                     isTransferMode
                       ? 'personalEntry.newTransferTitle'
-                      : activeTab === 'income'
-                        ? 'personalEntry.newIncomeTitle'
-                        : 'personalEntry.newExpenseTitle',
+                      : isInvestmentWalletNew
+                        ? activeTab === 'income'
+                          ? 'personalEntry.sellTab'
+                          : 'personalEntry.buyTab'
+                        : activeTab === 'income'
+                          ? 'personalEntry.newIncomeTitle'
+                          : 'personalEntry.newExpenseTitle',
                   )}
                 </h1>
               )}
@@ -4266,7 +4388,7 @@ export function EntryPage(): JSX.Element {
                   data-testid="entry-tab-expense"
                   className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
                 >
-                  {isSavingWalletNew ? t('personalEntry.depositTab') : t('personalEntry.expense')}
+                  {t(tabLabelKey(walletDecides ? selectedWallet?.kind : isSavingWalletNew ? 'saving' : 'everyday', 'expense'))}
                 </TabsTrigger>
                 <TabsTrigger
                   value="income"
@@ -4274,7 +4396,7 @@ export function EntryPage(): JSX.Element {
                   data-testid="entry-tab-income"
                   className="flex-1 min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold"
                 >
-                  {t('personalEntry.income')}
+                  {t(tabLabelKey(walletDecides ? selectedWallet?.kind : 'everyday', 'income'))}
                 </TabsTrigger>
                 <TabsTrigger
                   value="transfer"
@@ -4881,6 +5003,14 @@ export function EntryPage(): JSX.Element {
               </>
             )}
 
+            {showFormLists && isInvestmentWalletNew && !isTransferMode && (
+              <InvestmentKindPills
+                tab={entryType}
+                value={isTradeMode ? 'trade' : 'other'}
+                onChange={handleInvestmentKindChange}
+              />
+            )}
+
             {/* Transfer wallet rows & trade rows in left column */}
             {(() => {
               const walletRow = (
@@ -5150,7 +5280,8 @@ export function EntryPage(): JSX.Element {
 
                   {!isTransferMode &&
                     !isContractLoanOtherPayer &&
-                    !isDepositMode && (
+                    !isDepositMode &&
+                    !(walletDecides && isTradeMode) && (
                     isActiveLoan ? (
                       <div
                         data-testid="entry-loan-category-row"
@@ -5711,7 +5842,7 @@ export function EntryPage(): JSX.Element {
             onChange={handleSelectCategory}
             tradeSelected={isTradeMode}
             onTradeSelect={handleSelectTrade}
-            showTrade={isInvestmentWallet && !(isEdit && !isTradeMode)}
+            showTrade={!walletDecides && isInvestmentWallet && !(isEdit && !isTradeMode)}
             disableNonTrade={editLockedTrade}
             error={categoryError ? t('personalEntry.pickCategoryError') : null}
             highlightError={categoryRingActive}

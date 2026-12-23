@@ -201,16 +201,17 @@ describe('EntryPage — the "Danh mục" row and its sheet (B9)', () => {
     expect(screen.getByTestId('entry-to-wallet-row')).toBeInTheDocument();
   });
 
-  it('"Mua tài sản" shows in the row with the asset row and quantity', async () => {
+  it('an investment wallet shows "Mua tài sản" with the asset row and quantity, and no category row', async () => {
     const user = userEvent.setup();
     mockEntryApi([binanceWallet]);
     renderEntryPage('/entries/new?type=expense&wallet=w-inv');
-    await enterAmountAndClose(user);
-
-    await clickCategoryTile(user, 'category-tile-buy');
+    await screen.findByTestId('amount-keypad');
+    for (const ch of '120000') await user.click(screen.getByTestId(`key-${ch}`));
+    await user.keyboard('{Escape}');
 
     expect(screen.queryByTestId('category-grid')).toBeNull();
-    expect(await screen.findByTestId('entry-category-row')).toHaveTextContent('Mua tài sản');
+    expect(screen.queryByTestId('entry-category-row')).toBeNull();
+    expect(await screen.findByTestId('invest-pill-trade')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('entry-asset-row')).toBeInTheDocument();
     expect(screen.getByTestId('entry-quantity')).toBeInTheDocument();
   });
@@ -248,15 +249,13 @@ describe('EntryPage — the "Danh mục" row and its sheet (B9)', () => {
     expect(screen.getByTestId('category-error')).toHaveTextContent('Hãy chọn một danh mục.');
   });
 
-  it('"Mua tài sản" picked after Escape shows the asset row', async () => {
+  it('an investment wallet shows the asset row after Escape', async () => {
     const user = userEvent.setup();
     mockEntryApi([binanceWallet]);
     renderEntryPage('/entries/new?type=expense&wallet=w-inv');
     await screen.findByTestId('amount-keypad');
     for (const ch of '120000') await user.click(screen.getByTestId(`key-${ch}`));
     await user.keyboard('{Escape}');
-
-    await clickCategoryTile(user, 'category-tile-buy');
 
     expect(await screen.findByTestId('entry-asset-row')).toBeVisible();
   });

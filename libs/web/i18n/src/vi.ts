@@ -1539,6 +1539,10 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.discardKeepEditing': 'Tiếp tục nhập', // REVIEW
   'personalEntry.buyAsset': 'Mua tài sản', // REVIEW
   'personalEntry.sellAsset': 'Bán tài sản', // REVIEW
+  'personalEntry.buyTab': 'Mua', // REVIEW
+  'personalEntry.sellTab': 'Bán', // REVIEW
+  'personalEntry.feePill': 'Phí', // REVIEW
+  'personalEntry.dividendPill': 'Cổ tức', // REVIEW
   'personalEntry.asset': 'Tài sản', // REVIEW
   'personalEntry.pickAsset': 'Chọn tài sản', // REVIEW
   'personalEntry.quantity': 'Số lượng', // REVIEW
@@ -3471,6 +3475,8 @@ export const vi: Record<MessageKey, string> = {
   'category.bonus': 'Thưởng',
   'category.interest': 'Lãi',
   'category.other-income': 'Thu nhập khác',
+  'category.investment-fee': 'Phí đầu tư', // REVIEW
+  'category.dividend': 'Cổ tức', // REVIEW
   'personalEntry.depositTab': 'Gửi tiết kiệm',
   'personalEntry.depositOnlyHint': 'Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.', // REVIEW
   'reservation.reserveFor': 'Dành tiền cho',
