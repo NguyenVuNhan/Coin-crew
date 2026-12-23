@@ -173,6 +173,15 @@ export function parseEntryInput(body: unknown, allowLoanAllocation = false): Ent
       throw new ApiError('VALIDATION', 422, 'Invalid quantity');
     }
     const amount = requirePositiveInt(input.amount, 'Invalid amount');
+    let cashWalletId: string | null | undefined;
+    if (input.cashWalletId !== undefined) {
+      if (input.cashWalletId === null) {
+        cashWalletId = null;
+      } else {
+        const parsed = requireId(input.cashWalletId, 'Invalid cashWalletId');
+        cashWalletId = parsed === walletId ? null : parsed;
+      }
+    }
 
     return {
       type: input.type,
@@ -180,6 +189,8 @@ export function parseEntryInput(body: unknown, allowLoanAllocation = false): Ent
       assetId,
       quantity: input.quantity,
       amount,
+      ...(cashWalletId !== undefined ? { cashWalletId } : {}),
+      ...(requestId ? { requestId } : {}),
       date,
       time,
       note,

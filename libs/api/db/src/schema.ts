@@ -593,6 +593,7 @@ export const personalTransactions = sqliteTable(
     updatedAt: text('updated_at').notNull(),
     /** `personal_sync_state.version` of the write that last changed this row (0029). */
     syncVersion: integer('sync_version').notNull().default(0),
+    parentTxId: text('parent_tx_id'),
   },
   (t) => [
     index('personal_tx_user_date_idx').on(t.userId, t.date),
@@ -602,6 +603,9 @@ export const personalTransactions = sqliteTable(
     index('personal_tx_wallet_date_idx').on(t.walletId, t.date),
     index('personal_tx_transfer_idx').on(t.transferId),
     index('personal_tx_asset_idx').on(t.assetId),
+    index('personal_tx_parent_idx')
+      .on(t.parentTxId)
+      .where(sql`${t.parentTxId} IS NOT NULL`),
     uniqueIndex('personal_tx_external_uq')
       .on(t.userId, t.source, t.externalRef)
       .where(sql`${t.externalRef} IS NOT NULL`),

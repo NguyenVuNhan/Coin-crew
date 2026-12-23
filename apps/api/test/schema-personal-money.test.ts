@@ -78,6 +78,7 @@ describe('personal money tables (0027)', () => {
       'created_at',
       'updated_at',
       'sync_version',
+      'parent_tx_id',
     ]);
 
     expect(await colsOf('personal_transaction_tags')).toEqual(['transaction_id', 'tag_id']);
