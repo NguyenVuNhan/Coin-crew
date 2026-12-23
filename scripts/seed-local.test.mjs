@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildDepositSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -490,4 +490,119 @@ test('buildInboxPlanSeedSql: gives each Book owner three actionable waiting deci
     assert.equal(meta.amount, 45_000_000);
   }
   assert.deepEqual(buildInboxPlanSeedSql(owners, NOW), sql);
+});
+
+test('buildPersonalSeedSql: seeds a direct gold buy linked to Techcombank', () => {
+  const sql = buildPersonalSeedSql([owner('abcdef1234')], NOW);
+  const wallets = rows(sql, 'personal_wallets');
+  const txs = rows(sql, 'personal_transactions');
+  const bank = wallets.find((w) => w.name === 'Techcombank (seed)');
+  const invest = wallets.find((w) => w.name === 'Ví đầu tư (seed)');
+  assert.ok(bank && invest);
+
+  const parent = txs.find((t) => t.id === 'seed-abcdef12-p-direct-gold');
+  assert.ok(parent, 'expected direct gold buy parent row');
+  assert.equal(parent.type, 'buy');
+  assert.equal(parent.wallet_id, invest.id);
+  assert.equal(parent.amount, 15_000_000);
+  assert.equal(parent.quantity, 10);
+  assert.equal(parent.transfer_id, null);
+  assert.equal(parent.exclude_from_reports, 0);
+
+  const legs = txs.filter((t) => t.parent_tx_id === parent.id);
+  assert.equal(legs.length, 2);
+  const outLeg = legs.find((t) => t.type === 'transfer_out');
+  const inLeg = legs.find((t) => t.type === 'transfer_in');
+  assert.ok(outLeg && inLeg);
+  assert.equal(outLeg.wallet_id, bank.id);
+  assert.equal(inLeg.wallet_id, invest.id);
+  assert.equal(outLeg.transfer_id, inLeg.transfer_id);
+  assert.ok(outLeg.transfer_id);
+  for (const leg of legs) {
+    assert.equal(leg.amount, parent.amount);
+    assert.equal(leg.date, parent.date);
+    assert.equal(leg.time, parent.time);
+    assert.equal(leg.created_at, parent.created_at);
+    assert.equal(leg.note, null);
+    assert.equal(leg.exclude_from_reports, 1);
+    assert.equal(leg.source, 'manual');
+    assert.equal(leg.category_id, null);
+    assert.equal(leg.asset_id, null);
+    assert.equal(leg.quantity, null);
+    assert.equal(leg.external_ref, null);
+  }
+
+  const unmigrated = buildPersonalSeedSql([owner('abcdef1234')], NOW, { hasParentTxId: false });
+  assert.equal(rows(unmigrated, 'personal_transactions').some((t) => t.id === 'seed-abcdef12-p-direct-gold'), false);
+  assert.equal(rows(unmigrated, 'personal_transactions').some((t) => t.parent_tx_id), false);
+});
+
+test('buildDepositSeedSql: seeds a direct term deposit paid from Techcombank', (t) => {
+  const owners = [owner('abcdef1234')];
+  const personalSql = buildPersonalSeedSql(owners, NOW);
+  const loanSql = buildLoanSeedSql(owners, NOW);
+  const depositSql = buildDepositSeedSql(owners, NOW);
+
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec('PRAGMA foreign_keys = ON;');
+  const migrationsDir = path.join(import.meta.dirname, '..', 'apps', 'api', 'migrations');
+  for (const file of fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
+  }
+  db.prepare('INSERT INTO users (id, google_sub, name, created_at) VALUES (?, ?, ?, ?)').run(
+    owners[0].id, owners[0].google_sub, owners[0].name, NOW,
+  );
+  db.exec(personalSql.join('\n'));
+  db.exec(loanSql.join('\n'));
+  db.exec(depositSql.join('\n'));
+  // Re-running must be idempotent.
+  db.exec(depositSql.join('\n'));
+
+  const deposits = rows(depositSql, 'personal_term_deposits');
+  const direct = deposits.find((d) => d.id === 'seed-abcdef12-dep-direct');
+  assert.ok(direct, 'expected direct term deposit row');
+  assert.equal(direct.status, 'active');
+  assert.equal(direct.amount, 20_000_000);
+  assert.equal(direct.wallet_id, 'seed-abcdef12-loan-w-house-fund');
+
+  const txs = rows(depositSql, 'personal_transactions');
+  const parent = txs.find((r) => r.id === direct.deposit_tx_id);
+  assert.ok(parent, 'expected direct deposit parent row');
+  assert.equal(parent.type, 'expense');
+  assert.equal(parent.wallet_id, direct.wallet_id);
+  assert.equal(parent.amount, direct.amount);
+  assert.equal(parent.exclude_from_reports, 1);
+
+  const legs = txs.filter((r) => r.parent_tx_id === parent.id);
+  assert.equal(legs.length, 2);
+  const outLeg = legs.find((r) => r.type === 'transfer_out');
+  const inLeg = legs.find((r) => r.type === 'transfer_in');
+  assert.ok(outLeg && inLeg);
+  assert.equal(outLeg.wallet_id, 'seed-abcdef12-p-w-bank');
+  assert.equal(inLeg.wallet_id, direct.wallet_id);
+  assert.equal(outLeg.transfer_id, inLeg.transfer_id);
+  assert.ok(outLeg.transfer_id);
+  for (const leg of legs) {
+    assert.equal(leg.amount, direct.amount);
+    assert.equal(leg.date, parent.date);
+    assert.equal(leg.time, parent.time);
+    assert.equal(leg.created_at, parent.created_at);
+    assert.equal(leg.note, null);
+    assert.equal(leg.exclude_from_reports, 1);
+    assert.equal(leg.source, 'manual');
+    assert.equal(leg.category_id, null);
+    assert.equal(leg.asset_id, null);
+    assert.equal(leg.quantity, null);
+    assert.equal(leg.external_ref, null);
+  }
+
+  const dbLegs = db.prepare('SELECT * FROM personal_transactions WHERE parent_tx_id = ?').all(parent.id);
+  assert.equal(dbLegs.length, 2);
+
+  assert.deepEqual(buildDepositSeedSql(owners, NOW), depositSql);
+
+  const unmigrated = buildDepositSeedSql(owners, NOW, { hasParentTxId: false });
+  assert.equal(rows(unmigrated, 'personal_term_deposits').some((d) => d.id === 'seed-abcdef12-dep-direct'), false);
+  assert.equal(rows(unmigrated, 'personal_transactions').some((r) => r.parent_tx_id), false);
 });

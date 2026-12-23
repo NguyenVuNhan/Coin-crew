@@ -669,7 +669,7 @@ function rng(seedText) {
  * 3 assets and ~18 months of entries (with 3 empty months 8–10 months back and one entry 26
  * months back), then bumps the owner's sync epoch so every browser copy downloads afresh.
  */
-export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptions = true } = {}) {
+export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptions = true, hasParentTxId = true } = {}) {
   const VN = 7 * 3600000;
   const todayMs = Date.parse(now) + VN;
   const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -785,7 +785,9 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
       const stamp = new Date(Math.min(rawMs, Date.parse(now))).toISOString();
       out.push(personalInsert('personal_transactions', {
         id, user_id: uid, wallet_id: walletId, type, amount, category_id: fields.category ?? null,
-        transfer_id: fields.transferId ?? null, asset_id: fields.asset ?? null, quantity: fields.quantity ?? null,
+        transfer_id: fields.transferId ?? null,
+        ...(hasParentTxId && fields.parentTxId ? { parent_tx_id: fields.parentTxId } : {}),
+        asset_id: fields.asset ?? null, quantity: fields.quantity ?? null,
         date, time, note: fields.note ?? null, exclude_from_reports: fields.exclude ? 1 : 0, source: 'manual',
         external_ref: null, created_at: stamp, updated_at: stamp, sync_version: 0,
       }));
@@ -869,6 +871,22 @@ export function buildPersonalSeedSql(owners, now, { hasFx = true, hasWalletOptio
     entry(ago(33), 'expense', bank, 3000000, { note: 'Cho Minh mượn', exclude: true });
     entry(ago(95), 'sell', invest, 3200000, { asset: assetRef('FPT'), quantity: 25, note: 'Bán FPT chốt lời' });
     entry(ago(120), 'buy', invest, 8500000, { asset: assetRef('Vàng SJC'), quantity: 10, note: 'Mua 1 chỉ vàng' });
+    if (hasParentTxId) {
+      // Direct gold buy: parent in the investment wallet plus linked transfer legs from Techcombank (matching linkedMoveStmts).
+      const directGoldDate = ago(15);
+      const directGoldId = entry(directGoldDate, 'buy', invest, 15000000, {
+        id: pid('direct-gold'), asset: assetRef('Vàng SJC'), quantity: 10, note: 'Mua trực tiếp 1 chỉ vàng SJC',
+      });
+      if (directGoldId) {
+        const directGoldXfer = pid('direct-gold-xfer');
+        entry(directGoldDate, 'transfer_out', bank, 15000000, {
+          id: pid('direct-gold-out'), transferId: directGoldXfer, parentTxId: directGoldId, exclude: true,
+        });
+        entry(directGoldDate, 'transfer_in', invest, 15000000, {
+          id: pid('direct-gold-in'), transferId: directGoldXfer, parentTxId: directGoldId, exclude: true,
+        });
+      }
+    }
     entry(ago(18), 'income', bank, 250000, { category: cat('other-income'), note: 'Hoàn tiền Shopee', tags: ['hoàn-tiền'] });
     entry(ago(790), 'expense', bank, 12000000, { category: cat('shopping'), note: 'Mua laptop cũ' });
 
@@ -1237,7 +1255,7 @@ export function buildLoanSeedSql(owners, now) {
  * - "after-bill": ends 5 days after the next 25/12 bill (the planner shows the locked note),
  * - "matured": 01/03 → 01/09/2026, already back in the wallet with its principal and interest rows.
  */
-export function buildDepositSeedSql(owners, now) {
+export function buildDepositSeedSql(owners, now, { hasParentTxId = true } = {}) {
   const VN = 7 * 3600000;
   const todayMs = Date.parse(now) + VN;
   const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -1264,8 +1282,10 @@ export function buildDepositSeedSql(owners, now) {
     const uid = owner.id;
     const lid = (s) => `seed-${o}-loan-${s}`;
     const did = (s) => `seed-${o}-dep-${s}`;
+    const pid = (s) => `seed-${o}-p-${s}`;
     const cat = (key) => `${uid}:${key}`;
     const wallet = lid('w-house-fund');
+    const bankWallet = pid('w-bank');
 
     // The fixed categories the deposit rows use (the server makes them lazily; same ids it would use).
     for (const [key, type, name] of [
@@ -1289,10 +1309,12 @@ export function buildDepositSeedSql(owners, now) {
       source: 'manual', external_ref: null, created_at: setup, updated_at: setup, sync_version: 0,
     }));
 
+    const directStart = addDays(today, -20);
     const deposits = [
       { slug: 'soon', amount: 100000000, bps: 480, start: addMonths(addDays(today, 5), -6), end: addDays(today, 5), matured: false },
       { slug: 'after-bill', amount: 60000000, bps: 450, start: addMonths(addDays(nextBill, 5), -3), end: addDays(nextBill, 5), matured: false },
       { slug: 'matured', amount: 50000000, bps: 500, start: `${year}-03-01`, end: `${year}-09-01`, matured: true },
+      ...(hasParentTxId ? [{ slug: 'direct', amount: 20000000, bps: 520, start: directStart, end: addMonths(directStart, 6), matured: false, paidFrom: bankWallet }] : []),
     ];
     for (const d of deposits) {
       const stamp = new Date(Date.parse(`${d.start}T09:00:00.000Z`) - VN).toISOString();
@@ -1304,6 +1326,19 @@ export function buildDepositSeedSql(owners, now) {
           source: 'manual', external_ref: externalRef, created_at: stamp, updated_at: stamp, sync_version: 0,
         });
       out.push(tx(depositTx, 'expense', d.amount, 'term-deposit', d.start, 'Gửi tiết kiệm', 1, null));
+      if (d.paidFrom) {
+        // Direct deposit: linked transfer legs moving cash from the everyday wallet into the saving wallet (matching linkedMoveStmts).
+        const transferId = did(`xfer-${d.slug}`);
+        const leg = (legId, legType, legWallet) =>
+          personalInsert('personal_transactions', {
+            id: legId, user_id: uid, wallet_id: legWallet, type: legType, amount: d.amount, category_id: null,
+            transfer_id: transferId, parent_tx_id: depositTx, asset_id: null, quantity: null, date: d.start,
+            time: null, note: null, exclude_from_reports: 1, source: 'manual', external_ref: null,
+            created_at: stamp, updated_at: stamp, sync_version: 0,
+          });
+        out.push(leg(did(`tx-${d.slug}-leg-out`), 'transfer_out', d.paidFrom));
+        out.push(leg(did(`tx-${d.slug}-leg-in`), 'transfer_in', wallet));
+      }
       let principalTx = null;
       let interestTx = null;
       if (d.matured) {
@@ -1533,13 +1568,15 @@ function main() {
   const resetSql = args.reset ? RESET_SQL.filter(([t]) => tables.has(t)).map(([, s]) => s) : [];
   const hasFx = tables.has('personal_transaction_fx');
   const hasWalletOptions = tables.has('personal_wallet_options');
-  const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now, { hasFx, hasWalletOptions }) : [];
+  const hasParentTxId = tables.has('personal_transactions')
+    && new Set(tableColumns(target, 'personal_transactions')).has('parent_tx_id');
+  const personalSql = tables.has('personal_sync_state') ? buildPersonalSeedSql(owners, now, { hasFx, hasWalletOptions, hasParentTxId }) : [];
   const captureSql = tables.has('personal_planned_items') && tables.has('personal_sync_state')
     ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
   const inboxPlanSql = personalSql.length > 0 && tables.has('personal_recurring_rules') && tables.has('personal_planned_items')
     ? buildInboxPlanSeedSql(owners, now, { hasPaydayPlan: loanSql.length > 0 }) : [];
-  const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now) : [];
+  const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now, { hasParentTxId }) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
     ...buildSeedSql(owners, now),
