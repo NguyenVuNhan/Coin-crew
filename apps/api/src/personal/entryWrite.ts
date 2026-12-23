@@ -445,6 +445,61 @@ export function buildEntryView(params: {
   };
 }
 
+export function buildLinkedLegViews(params: {
+  ids: { transferId: string; outId: string; inId: string };
+  direction: 'to_parent' | 'from_parent';
+  parentWallet: WalletInfo;
+  cashWallet: WalletInfo;
+  amount: number;
+  date: string;
+  time: string | null;
+  parentCreatedAt: string;
+  linkedEntry: LinkedEntryRef;
+}): [EntryView, EntryView] {
+  const outWallet = params.direction === 'to_parent' ? params.cashWallet : params.parentWallet;
+  const inWallet = params.direction === 'to_parent' ? params.parentWallet : params.cashWallet;
+  const legCreatedAt = linkedLegCreatedAt(params.parentCreatedAt, params.direction);
+
+  return [
+    buildEntryView({
+      id: params.ids.outId,
+      wallet: outWallet,
+      type: 'transfer_out',
+      amount: params.amount,
+      categoryId: null,
+      transferId: params.ids.transferId,
+      counterpartWalletId: inWallet.id,
+      date: params.date,
+      time: params.time,
+      note: null,
+      tags: [],
+      excludeFromReports: true,
+      source: 'manual',
+      externalRef: null,
+      createdAt: legCreatedAt,
+      linkedEntry: params.linkedEntry,
+    }),
+    buildEntryView({
+      id: params.ids.inId,
+      wallet: inWallet,
+      type: 'transfer_in',
+      amount: params.amount,
+      categoryId: null,
+      transferId: params.ids.transferId,
+      counterpartWalletId: outWallet.id,
+      date: params.date,
+      time: params.time,
+      note: null,
+      tags: [],
+      excludeFromReports: true,
+      source: 'manual',
+      externalRef: null,
+      createdAt: legCreatedAt,
+      linkedEntry: params.linkedEntry,
+    }),
+  ];
+}
+
 /** Validates (wallet, category, asset, oversell, amounts) exactly as POST /me/personal/transactions does, and returns the batch items without running them. */
 export async function prepareEntryWrite(
   db: Db,
@@ -561,51 +616,22 @@ export async function prepareEntryWrite(
         time: input.time ?? null,
         ids,
       };
-      const outWallet = direction === 'to_parent' ? cashWallet : wallet;
-      const inWallet = direction === 'to_parent' ? wallet : cashWallet;
-      const legCreatedAt = linkedLegCreatedAt(now, direction);
-      const linkedEntry: LinkedEntryRef = {
-        id: txId,
-        walletId: wallet.id,
-        type: input.type,
-        assetId: input.assetId,
-      };
       entries.push(
-        buildEntryView({
-          id: ids.outId,
-          wallet: outWallet,
-          type: 'transfer_out',
+        ...buildLinkedLegViews({
+          ids,
+          direction,
+          parentWallet: wallet,
+          cashWallet,
           amount: input.amount,
-          categoryId: null,
-          transferId: ids.transferId,
-          counterpartWalletId: inWallet.id,
           date: input.date,
           time: input.time ?? null,
-          note: null,
-          tags: [],
-          excludeFromReports: true,
-          source: 'manual',
-          externalRef: null,
-          createdAt: legCreatedAt,
-          linkedEntry,
-        }),
-        buildEntryView({
-          id: ids.inId,
-          wallet: inWallet,
-          type: 'transfer_in',
-          amount: input.amount,
-          categoryId: null,
-          transferId: ids.transferId,
-          counterpartWalletId: outWallet.id,
-          date: input.date,
-          time: input.time ?? null,
-          note: null,
-          tags: [],
-          excludeFromReports: true,
-          source: 'manual',
-          externalRef: null,
-          createdAt: legCreatedAt,
-          linkedEntry,
+          parentCreatedAt: now,
+          linkedEntry: {
+            id: txId,
+            walletId: wallet.id,
+            type: input.type,
+            assetId: input.assetId,
+          },
         }),
       );
     }
