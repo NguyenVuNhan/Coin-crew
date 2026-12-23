@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -430,4 +430,64 @@ test('buildCaptureSeedSql: a MacroDroid test arrival and an unreadable VCB item,
   assert.ok(raws.every((r) => r.expires_at === '2027-01-11T10:00:00.000Z'));
 
   assert.equal(rows(buildCaptureSeedSql([owner('abcdef1234')], NOW, { hasCaptureRaw: false }), 'personal_capture_raw').length, 0);
+});
+
+test('buildInboxPlanSeedSql: gives each Book owner three actionable waiting decisions', (t) => {
+  const owners = [owner('abcdef1234'), owner('zzzzzz9999')];
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec('PRAGMA foreign_keys = ON;');
+  const migrationsDir = path.join(import.meta.dirname, '..', 'apps', 'api', 'migrations');
+  for (const file of fs.readdirSync(migrationsDir).filter((file) => file.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
+  }
+  const addUser = db.prepare('INSERT INTO users (id, google_sub, name, created_at) VALUES (?, ?, ?, ?)');
+  for (const { id, google_sub, name } of owners) addUser.run(id, google_sub, name, NOW);
+
+  db.exec(buildPersonalSeedSql(owners, NOW).join('\n'));
+  db.exec(buildLoanSeedSql(owners, NOW).join('\n'));
+  const sql = buildInboxPlanSeedSql(owners, NOW);
+  db.exec(sql.join('\n'));
+  db.exec(sql.join('\n'));
+  const rules = db.prepare('SELECT * FROM personal_recurring_rules').all();
+  const items = db.prepare("SELECT * FROM personal_planned_items WHERE kind <> 'alloc_transfer'").all();
+  const plans = db.prepare('SELECT * FROM personal_alloc_plans').all();
+  const wallets = db.prepare('SELECT * FROM personal_wallets').all();
+  const categories = db.prepare('SELECT * FROM personal_categories').all();
+
+  assert.equal(new Set(items.map((item) => item.id)).size, 6);
+  for (const { id } of owners) {
+    const own = items.filter((item) => item.user_id === id);
+    assert.deepEqual(own.map((item) => item.kind).sort(), ['alloc_suggestion', 'recurring_checkin', 'rule_suggestion']);
+    for (const item of own) {
+      assert.match(item.id, /^seed-/);
+      assert.equal(item.status, 'waiting');
+      assert.equal(item.due_on, '2026-11-12');
+      assert.equal(item.resolved_at, null);
+    }
+
+    const checkin = own.find((item) => item.kind === 'recurring_checkin');
+    const rule = rules.find((rule) => rule.id === checkin.rule_id && rule.user_id === id);
+    assert.equal(rule.status, 'active');
+    assert.equal(JSON.parse(rule.draft).note, 'Internet FPT');
+    assert.ok(rule.next_due_on > checkin.due_on);
+
+    const suggestion = own.find((item) => item.kind === 'rule_suggestion');
+    const draft = JSON.parse(suggestion.draft);
+    const { pattern } = JSON.parse(suggestion.meta);
+    assert.deepEqual(pattern.schedule, {
+      unit: 'month', every: 1, monthDay: 10, startDate: '2026-12-10', end: { kind: 'never' },
+    });
+    assert.equal(pattern.categoryId, draft.categoryId);
+    assert.ok(categories.some((category) => category.id === draft.categoryId && category.user_id === id && category.type === draft.type));
+    assert.ok(wallets.some((wallet) => wallet.id === draft.walletId && wallet.user_id === id));
+
+    const payday = own.find((item) => item.kind === 'alloc_suggestion');
+    const meta = JSON.parse(payday.meta);
+    const plan = plans.find((plan) => plan.id === meta.planId && plan.user_id === id);
+    assert.equal(plan.name, 'Lương tháng');
+    assert.equal(meta.sourceWalletId, plan.trigger_wallet_id);
+    assert.equal(meta.amount, 45_000_000);
+  }
+  assert.deepEqual(buildInboxPlanSeedSql(owners, NOW), sql);
 });
