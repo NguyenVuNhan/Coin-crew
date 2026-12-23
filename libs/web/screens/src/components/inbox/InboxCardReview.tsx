@@ -4,6 +4,7 @@ import {
   type CurrencyCode,
   type InboxImportGroup,
   type InboxItemView,
+  type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -21,6 +22,7 @@ export interface InboxCardReviewProps {
   /** Waiting items in list order (newest first); reversed internally to oldest first. */
   waitingItems: InboxItemView[];
   walletsById: Map<string, WalletDetailView>;
+  rulesById?: Map<string, RecurringRuleView>;
   importGroup?: InboxImportGroup | null;
   sessionConfirmed: number;
   skippedIds: ReadonlySet<string>;
@@ -29,6 +31,7 @@ export interface InboxCardReviewProps {
   batchPending?: boolean;
   onViewList?: () => void;
   onConfirmedItem: (item: InboxItemView) => void;
+  onPlannedResolved?: (item: InboxItemView, message: string) => void;
   onLaterItem: (item: InboxItemView) => void;
   onDismissItem: (item: InboxItemView) => void;
   onDuplicateResolved: (
@@ -43,6 +46,7 @@ export interface InboxCardReviewProps {
 export function InboxCardReview({
   waitingItems,
   walletsById,
+  rulesById,
   importGroup = null,
   sessionConfirmed,
   skippedIds,
@@ -51,6 +55,7 @@ export function InboxCardReview({
   batchPending = false,
   onViewList,
   onConfirmedItem,
+  onPlannedResolved,
   onLaterItem,
   onDismissItem,
   onDuplicateResolved,
@@ -313,9 +318,11 @@ export function InboxCardReview({
       ) : (
         <InboxItemPanel
           item={currentItem}
+          rule={currentItem.ruleId ? rulesById?.get(currentItem.ruleId) : undefined}
           variant="card"
           waitingItems={waitingItems}
           onConfirmed={() => onConfirmedItem(currentItem)}
+          onPlannedResolved={(message) => onPlannedResolved?.(currentItem, message)}
           onLater={() => onLaterItem(currentItem)}
           onDismiss={() => onDismissItem(currentItem)}
           onDuplicateResolved={(same) => onDuplicateResolved(currentItem, same)}

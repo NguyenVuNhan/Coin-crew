@@ -35,6 +35,13 @@ before exporting the migrated D1 directory. A mismatch aborts the export.
 The export contains D1 only. Keep the original if you point a separate local
 worker's persistence directory at the result.
 
+## Loans converted by migration 0054
+
+`0054_convert_legacy_loans.sql` converts existing loans that have no payments,
+draws or bank figures, and marks them for review. Loans with activity are left
+unconverted and still need the reconciliation above. Until then their detail and
+edit pages answer 404.
+
 ## API behavior during cutover
 
 - Use `PATCH /api/me/personal/loans/:id/manual` for revisioned edits and

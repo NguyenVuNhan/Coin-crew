@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -26,6 +26,7 @@ import type {
   ObligationInput,
 } from '@cc/core';
 import { loadLoanHistory, loanPrincipalAt, requireActiveLoan, requireLoanHistory } from './loanHistory';
+import { prepareLoanBorrowIncome } from './contractLoanPayments';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type DueRow = typeof personalLoanObligations.$inferSelect;
@@ -79,9 +80,16 @@ function parseRows(value: unknown): ObligationInput[] {
   }).sort((a, b) => dueKey(a).localeCompare(dueKey(b)));
 }
 
-function parseManualLoan(value: unknown): Required<ManualLoanInput> {
+function parseManualLoan(value: unknown): Required<Omit<ManualLoanInput, 'openingWalletId'>> & Pick<ManualLoanInput, 'openingWalletId'> {
   const body = requireObject(value);
   const openingDate = requireDate(body.openingDate);
+  const openingPrincipal = wholeNonnegative(body.openingPrincipal, 'opening principal');
+  const openingWalletId = body.openingWalletId;
+  if (openingWalletId !== undefined && (
+    typeof openingWalletId !== 'string' || !openingWalletId.trim() || openingPrincipal === 0
+  )) {
+    throw new ApiError('VALIDATION', 422, 'Opening money requires a wallet and a positive principal');
+  }
   const scheduledEndDate = body.scheduledEndDate == null ? null : requireDate(body.scheduledEndDate);
   if (scheduledEndDate && scheduledEndDate < openingDate) {
     throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
@@ -90,9 +98,10 @@ function parseManualLoan(value: unknown): Required<ManualLoanInput> {
     requestId: requestIdFrom(body.requestId),
     name: name1to40(body.name),
     openingDate,
-    openingPrincipal: wholeNonnegative(body.openingPrincipal, 'opening principal'),
+    openingPrincipal,
     monthlyTarget: wholeNonnegative(body.monthlyTarget, 'monthly target'),
     scheduledEndDate,
+    ...(openingWalletId !== undefined ? { openingWalletId: openingWalletId.trim() } : {}),
     rows: body.rows === undefined ? [] : parseRows(body.rows),
   };
 }
@@ -172,12 +181,12 @@ async function takeReceipt<T>(db: Db, userId: string, requestId: string, fingerp
 
 async function commitWithReceipt<T>(
   db: Db, userId: string, requestId: string, fingerprint: string, now: string, result: T,
-  statements: BatchItem<'sqlite'>[],
+  statements: (version: SQL) => BatchItem<'sqlite'>[],
   expected?: { loanId: string; revision: number },
 ): Promise<T> {
   const resultJson = JSON.stringify(result);
   try {
-    await commitPersonalWrite(db, userId, () => [
+    await commitPersonalWrite(db, userId, (version) => [
       db.insert(personalWriteReceipts).values({
         userId, requestId, fingerprint, createdAt: now,
         // The receipt's NOT NULL constraint rolls back the batch if the revision moved or vanished.
@@ -188,7 +197,7 @@ async function commitWithReceipt<T>(
             AND l.archived_at IS NULL
         ) THEN ${resultJson} ELSE NULL END` : resultJson,
       }),
-      ...statements,
+      ...statements(version),
     ]);
     return result;
   } catch (err) {
@@ -208,8 +217,9 @@ export function loanObligationRoutes(): Hono<AppBindings> {
   app.post('/me/personal/loans/manual', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
-    const { requestId, rows, ...details } = parseManualLoan(await parseJson(c));
-    const fingerprint = await sha256Hex(JSON.stringify(['manual-loan', details, rows]));
+    const { requestId, rows, openingWalletId, ...details } = parseManualLoan(await parseJson(c));
+    const fingerprint = await sha256Hex(JSON.stringify(['manual-loan',
+      openingWalletId ? { ...details, openingWalletId } : details, rows]));
     const replay = await takeReceipt<ManualLoanResponse>(db, user.id, requestId, fingerprint);
     if (replay) return c.json(replay, 201);
 
@@ -223,6 +233,13 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       id: newId(), loanId, userId, date: details.openingDate, principal: details.openingPrincipal,
       kind: 'opening' as const, createdAt: now,
     };
+    if (openingWalletId && opening.date > today) {
+      throw new ApiError('VALIDATION', 422, 'Opening money cannot be dated in the future');
+    }
+    // This income points to the opening anchor through the transaction's existing external reference.
+    const openingIncome = openingWalletId ? await prepareLoanBorrowIncome(db, userId, {
+      walletId: openingWalletId, amount: opening.principal, date: opening.date, loanName: details.name,
+    }, now, `loan-opening:${opening.id}`, { origin: 'loan', device: c.get('deviceHash') ?? null }) : undefined;
     const result: ManualLoanResponse = {
       loan: { id: loanId, reservationId, ...details },
       schedule: scheduleResponse(0, dues.map((row) => dueView(row)), today,
@@ -243,7 +260,8 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       db.insert(personalLoanPrincipalAnchors).values(opening),
     ];
     if (dues.length) statements.push(dueInsert(db, userId, loanId, now, dues));
-    return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result, statements), 201);
+    return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result,
+      (version) => [...statements, ...(openingIncome?.items(version) ?? [])]), 201);
   });
 
   app.get('/me/personal/loans/:id/obligations', requirePersonal, async (c) => {
@@ -306,7 +324,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       )));
     }
     if (changed.length) statements.push(dueInsert(db, userId, loanId, now, changed));
-    return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result, statements, { loanId, revision }));
+    return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result, () => statements, { loanId, revision }));
   });
 
   return app;

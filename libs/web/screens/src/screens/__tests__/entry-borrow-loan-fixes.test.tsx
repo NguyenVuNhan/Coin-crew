@@ -265,9 +265,10 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     await openCategorySheet(user);
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
-    // Single active loan is preselected on the VND wallet.
     const loanRow = await screen.findByTestId('entry-borrow-loan-row');
-    expect(loanRow).toHaveTextContent('Techcombank – HĐ chính');
+    expect(loanRow).toHaveTextContent('Không gắn khoản vay');
+    await user.click(loanRow);
+    await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
 
     // Switch to a USD wallet: borrow-loan row disappears and borrowLoanId is cleared.
     await user.click(screen.getByTestId('entry-wallet-row'));
@@ -303,7 +304,9 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     await openCategorySheet(user);
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
-    // Single loan preselected → extras & cho-ai hidden, hint visible.
+    // Link the loan to hide extras and cho-ai and show the hint.
+    await user.click(await screen.findByTestId('entry-borrow-loan-row'));
+    await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
     const hint = await screen.findByTestId('entry-loan-link-hint');
     expect(hint).toHaveTextContent('Tiền vay không dùng lặp lại, thẻ hay cài đặt báo cáo');
     expect(screen.queryByTestId('entry-extras')).not.toBeInTheDocument();
@@ -333,7 +336,7 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     expect(screen.queryByTestId('entry-extras')).not.toBeInTheDocument();
   });
 
-  it('Fix 3: preselects the single active VND loan once per visit, still allowing Không gắn khoản vay', async () => {
+  it('Fix 3: leaves the single active VND loan unselected and supports linking and unlinking', async () => {
     const user = userEvent.setup();
     setupApi({ loans: [sampleLoan] });
     renderEntry('/entries/new?type=income');
@@ -343,6 +346,9 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
     const loanRow = await screen.findByTestId('entry-borrow-loan-row');
+    expect(loanRow).toHaveTextContent('Không gắn khoản vay');
+    await user.click(loanRow);
+    await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
     expect(loanRow).toHaveTextContent('Techcombank – HĐ chính');
 
     // User can still choose "Không gắn khoản vay" and it stays cleared.
@@ -376,8 +382,9 @@ describe('EntryPage — B9 loan-disbursement fixes', () => {
     await openCategorySheet(user);
     await user.click(await screen.findByTestId('category-tile-u-1:borrow'));
 
-    // Single loan is preselected.
-    await screen.findByTestId('entry-borrow-loan-row');
+    // Link the loan to save an additional disbursement.
+    await user.click(await screen.findByTestId('entry-borrow-loan-row'));
+    await user.click(await screen.findByTestId('borrow-loan-option-loan-main'));
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {

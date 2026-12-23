@@ -23,6 +23,7 @@ import type {
 import { apiFetch, apiSend, type ApiClientError } from './client';
 import { useFinancialQuery } from './financialCommands';
 import { WALLETS_KEY } from './personal';
+import { PERSONAL_INBOX_KEY } from './inbox';
 import {
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_PLANNED_KEY,
@@ -64,6 +65,7 @@ async function invalidateAllocationCore(queryClient: QueryClient): Promise<void>
     queryClient.invalidateQueries({ queryKey: ALLOC_PLANS_KEY }),
     queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_PLANNED_KEY }),
+    queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY }),
   ]);
 }
 

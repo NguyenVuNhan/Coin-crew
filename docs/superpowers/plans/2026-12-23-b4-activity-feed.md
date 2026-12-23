@@ -22,7 +22,7 @@
 - Copy is Vietnamese first. New `vi.ts` lines get `// REVIEW`. No jargon ("audit", "diff", "sync").
 - Money uses `tabular-nums` and existing formatters (`formatMoneyCode` / `formatVnd`).
 - Touch targets are ≥44px (`min-h-11`). Theme colours only (no raw hex). Keep the existing `fsl-activity__*` classes and the `activity-load-more` test id.
-- Migration `apps/api/migrations/0054_personal_activity.sql` is hand-written SQL. Apply it with `--local` for the tunnel.
+- Migration `apps/api/migrations/0055_personal_activity.sql` is hand-written SQL. Apply it with `--local` for the tunnel.
 - Gemini workers add new test files and never edit or delete existing tests. The planner runs all tests.
 - Commit steps run only once the owner has OK'd commits on `feat/b4-activity-feed`. Until then, leave the changes staged in the worktree.
 
@@ -91,7 +91,7 @@
 ### Task 2: Table, migration, write helper, account purge (`@cc/api-db`)
 
 **Files:**
-- Create: `apps/api/migrations/0054_personal_activity.sql`
+- Create: `apps/api/migrations/0055_personal_activity.sql`
 - Modify: `libs/api/db/src/schema.ts` (add `personalActivity` after `activity`)
 - Create: `libs/api/db/src/personalActivity.ts`
 - Modify: `apps/api/src/auth/purgeUsers.ts` (`PERSONAL_TABLES`: add `personalActivity` first)
@@ -121,7 +121,7 @@
   - `personalBatchActivityStmt merges a second call with the same batch_ref`: count 2 + 3 → 5, totals summed per currency, preview concatenated and capped at 20, `created_at` unchanged.
   - `account purge removes personal_activity rows`: follow the existing pattern in `account-delete.test.ts`.
 - [ ] **Step 2: Run** `npm run test -w @cc/api -- test/schema-personal-activity.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** the migration (match `0053`'s style: `CREATE TABLE IF NOT EXISTS`, `--> statement-breakpoint` between statements), the schema, the helpers and the purge entry. Check how the test pool applies migrations (`apps/api` vitest config) and register 0054 the same way 0053 is.
+- [ ] **Step 3: Implement** the migration (match `0053`'s style: `CREATE TABLE IF NOT EXISTS`, `--> statement-breakpoint` between statements), the schema, the helpers and the purge entry. Check how the test pool applies migrations (`apps/api` vitest config) and register 0055 the same way 0053 is.
 - [ ] **Step 4: Run** the test, then `npx wrangler d1 migrations apply DB --local` in `apps/api` (or the repo's documented local-apply command). Expected: PASS, and the migration applies cleanly.
 - [ ] **Step 5: Commit** `feat(activity): personal_activity table and write helpers`.
 
@@ -344,4 +344,4 @@
 - [ ] **Step 2: Run** `npm run e2e -- e2e/activity-feed.spec.ts` (this builds web first). Expected: PASS.
 - [ ] **Step 3: Full checks:** `npm test`, `npx nx run-many -t typecheck --skip-nx-cache`, `npm run lint`. Expected: all green. Report any failure with its output; don't paper over it.
 - [ ] **Step 4: UI gate:** run the impeccable critique, then the audit, on the Activity screen, and fix the findings (owner rule: fix before hand-off).
-- [ ] **Step 5: Hand-off:** apply migration 0054 `--local` in the main worktree, start the tunnel from the latest build per the owner's tunnel routine, browser-check `/activity`, and wait for the owner's manual test before any push or PR into `main`.
+- [ ] **Step 5: Hand-off:** apply migration 0055 `--local` in the main worktree, start the tunnel from the latest build per the owner's tunnel routine, browser-check `/activity`, and wait for the owner's manual test before any push or PR into `main`.

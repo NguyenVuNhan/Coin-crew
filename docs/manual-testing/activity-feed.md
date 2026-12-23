@@ -1,6 +1,6 @@
 # Activity feed (B4): manual checklist
 
-Seeded by `npm run seed:local` (`scripts/seed-local.mjs`), once per signed-in user ("O", the owner), when migration `0054_personal_activity.sql` is applied. Ids are `seed-act-<first 8 of your user id>-…`, spread across the last 2 days.
+Seeded by `npm run seed:local` (`scripts/seed-local.mjs`), once per signed-in user ("O", the owner), when migration `0055_personal_activity.sql` is applied. Ids are `seed-act-<first 8 of your user id>-…`, spread across the last 2 days.
 
 **Book lines start on ship day (no backfill).** Existing entries written before this ships do not appear in the feed; only actions from ship day onward (plus the seeded `seed-act-…` rows locally) are logged.
 

@@ -64,7 +64,7 @@ New table `personal_activity`, one row per user action, written in the same D1 b
 
 ## The design
 
-### Data: `personal_activity` (hand-written migration `0054_personal_activity.sql`)
+### Data: `personal_activity` (hand-written migration `0055_personal_activity.sql`)
 
 One row per **user action**, not per entry. Suggested columns (the builder may adjust names):
 
