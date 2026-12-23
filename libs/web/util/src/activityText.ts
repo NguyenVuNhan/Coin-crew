@@ -1,4 +1,14 @@
-import { formatMoneyCode, formatVnd, isForeignCurrencyCode, type ActivityItem, type TripView } from '@cc/core';
+import {
+  formatMoneyCode,
+  formatVnd,
+  isForeignCurrencyCode,
+  type ActivityItem,
+  type BatchSnapshot,
+  type BookActivityItem,
+  type EntryChangeField,
+  type EntrySnapshot,
+  type TripView,
+} from '@cc/core';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { t as translate } from '@cc/web-i18n';
 import { formatDay } from './time';
@@ -171,7 +181,7 @@ export function timeOf(iso: string): string {
  * Items under "Today", "Yesterday" or their date (in the current language), one group per calendar day in the
  * viewer's time zone. Groups and the items in them keep the order they come in (newest first from the server).
  */
-export function groupByDay<T extends ActivityItem = ActivityItem>(items: T[], now: Date): { label: string; items: T[] }[] {
+export function groupByDay<T extends { createdAt: string } = ActivityItem>(items: T[], now: Date): { label: string; items: T[] }[] {
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const todayKey = ymdOf(now);
   const yesterdayKey = ymdOf(yesterday);
@@ -188,4 +198,126 @@ export function groupByDay<T extends ActivityItem = ActivityItem>(items: T[], no
     label: key === todayKey ? translate('activity.today') : key === yesterdayKey ? translate('activity.yesterday') : formatDay(key),
     items: dayItems,
   }));
+}
+
+const CHANGE_FIELD_KEY = {
+  amount: 'activity.book.field.amount',
+  wallet: 'activity.book.field.wallet',
+  counterpartWallet: 'activity.book.field.counterpartWallet',
+  cashWallet: 'activity.book.field.cashWallet',
+  category: 'activity.book.field.category',
+  date: 'activity.book.field.date',
+  time: 'activity.book.field.time',
+  note: 'activity.book.field.note',
+  type: 'activity.book.field.type',
+  tags: 'activity.book.field.tags',
+  quantity: 'activity.book.field.quantity',
+} as const satisfies Record<EntryChangeField, MessageKey>;
+
+function entryTypeLabel(type: string | null, t: T): string {
+  switch (type) {
+    case 'expense':
+      return t('addMenu.expense');
+    case 'income':
+      return t('addMenu.income');
+    case 'transfer_out':
+    case 'transfer_in':
+    case 'transfer':
+      return t('addMenu.transfer');
+    case 'buy':
+      return t('import.buyLabel');
+    case 'sell':
+      return t('import.sellLabel');
+    default:
+      return t('addMenu.expense');
+  }
+}
+
+function entryName(entry: EntrySnapshot | undefined, t: T): string {
+  return text(entry?.note) ?? text(entry?.categoryName) ?? entryTypeLabel(entry?.type ?? null, t);
+}
+
+function formatBatchTotals(totals: BatchSnapshot['totals']): string {
+  return totals.map((total) => formatMoneyCode(total.amount, total.currency)).join(' + ');
+}
+
+function shortDayMonth(ymd: string): string {
+  const [, m, d] = ymd.split('-').map(Number);
+  if (!m || !d) return ymd;
+  return `${d}/${m}`;
+}
+
+function formatEntryAmount(entry: EntrySnapshot): string {
+  const formatted = formatMoneyCode(entry.amount, entry.currency);
+  return entry.type === 'income' || entry.type === 'transfer_in' ? `+${formatted}` : formatted;
+}
+
+/** Main sentence for a Book activity row ("Bạn đã thêm Cà phê · 55.000₫"). */
+export function bookActivityLine(item: BookActivityItem, t: T): string {
+  const entry = item.details.entry;
+  const batch = item.details.batch;
+  const name = entryName(entry, t);
+  const amount = entry ? formatEntryAmount(entry) : '';
+  const count = batch?.count ?? 0;
+  const total = batch ? formatBatchTotals(batch.totals) : '';
+
+  switch (item.action) {
+    case 'entry_added':
+      return t('activity.book.added', { name, amount });
+    case 'entry_edited':
+      return t('activity.book.edited', { name, amount });
+    case 'entry_deleted':
+      return batch && !entry
+        ? t('activity.book.deletedMany', { count, total })
+        : t('activity.book.deleted', { name, amount });
+    case 'entry_restored':
+      return t('activity.book.restored', { name });
+    case 'batch_added':
+      return item.origin === 'import'
+        ? t('activity.book.imported', { count, total })
+        : t('activity.book.batchAdded', { count, total });
+    case 'batch_undone':
+      return t('activity.book.undone', { count });
+    case 'entry_auto_added':
+      return t('activity.book.auto', { name, amount });
+  }
+}
+
+/** Field-by-field change lines shown under an `entry_edited` row. */
+export function bookChangeLines(
+  item: BookActivityItem,
+  t: T,
+): { label: string; from: string | null; to: string | null }[] {
+  return (item.details.changes ?? []).map((change) => ({
+    label: t(CHANGE_FIELD_KEY[change.field]),
+    from: change.field === 'type' && change.from !== null ? entryTypeLabel(change.from, t) : change.from,
+    to: change.field === 'type' && change.to !== null ? entryTypeLabel(change.to, t) : change.to,
+  }));
+}
+
+/** Meta line for a Book row: "Sổ chi tiêu · Ví · HH:mm", plus "ngày d/M" when entry.date differs from the action's local day. */
+export function bookActivityMeta(item: BookActivityItem, t: T, today: string): string {
+  void today;
+  const parts: string[] = [t('activity.book.book')];
+  const entry = item.details.entry;
+  const batch = item.details.batch;
+
+  if (entry) {
+    const wallet = text(entry.walletName);
+    const counterpart = text(entry.counterpartWalletName);
+    if (wallet && counterpart) parts.push(`${wallet} → ${counterpart}`);
+    else if (wallet) parts.push(wallet);
+    else if (counterpart) parts.push(counterpart);
+  } else if (batch) {
+    const label = text(batch.label);
+    if (label) parts.push(label);
+  }
+
+  parts.push(timeOf(item.createdAt));
+
+  if (entry?.date && entry.date !== ymdOf(new Date(item.createdAt))) {
+    parts.push(t('activity.book.entryDate', { date: shortDayMonth(entry.date) }));
+  }
+
+  return parts.join(' · ');
 }

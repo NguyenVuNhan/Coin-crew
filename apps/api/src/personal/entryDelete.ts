@@ -10,10 +10,12 @@ import {
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { personalVersionExpr, recordDeletions } from '@cc/api-db/personalSync';
 import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import type { CurrencyCode, PersonalEntryType, WalletKind } from '@cc/core';
+import { snapshotWithDbTags, type ActivityLogOption } from './activityLog';
 import {
   assetCountDeltaStmts,
   markAllNonVndOrInvestmentReplayStmt,
@@ -31,6 +33,7 @@ export interface DeleteTransactionOptions {
   loanExpense?: { requestId?: string; previousLoanRevision?: number; previousBaselinePrincipal?: number };
   /** The loan reversal batch already owns the linked loan rows and their revision. */
   loanHistoryReversal?: boolean;
+  activity?: ActivityLogOption | false;
 }
 
 export interface DeletedTransactionRow {
@@ -191,6 +194,48 @@ export async function prepareTransactionDelete(
     deleteTransactions: true,
   }) : null;
 
+  let activityStmts: BatchItem<'sqlite'>[] = [];
+  if (opts?.activity !== false) {
+    const primaryId = sortedRows[0]!.id;
+    const snapshots = await snapshotWithDbTags(
+      db,
+      userId,
+      sortedRows.map((r) => {
+        const other = sortedRows.length === 2 ? sortedRows.find((o) => o.id !== r.id) ?? null : null;
+        return {
+          id: r.id,
+          walletId: r.walletId,
+          type: r.type as PersonalEntryType,
+          amount: r.amount,
+          currency: r.currency as CurrencyCode,
+          categoryId: r.categoryId ?? null,
+          assetId: r.assetId ?? null,
+          quantity: r.quantity ?? null,
+          transferId: r.transferId ?? null,
+          counterpartWalletId: other ? other.walletId : null,
+          date: r.date,
+          time: r.time ?? null,
+          note: r.note ?? null,
+          tags: [],
+        };
+      }),
+    );
+    const snapshot = snapshots.get(primaryId);
+    if (snapshot) {
+      activityStmts = [
+        personalActivityStmt(db, {
+          userId,
+          action: 'entry_deleted',
+          origin: opts?.activity?.origin ?? 'manual',
+          transactionId: primaryId,
+          details: { entry: snapshot },
+          device: opts?.activity?.device ?? null,
+          now,
+        }),
+      ];
+    }
+  }
+
   const stmts: BatchItem<'sqlite'>[] = [
     ...loanStmts,
     ...(cash ? [...cash.before, ...cash.after, recordDeletions(db, userId, inArray(personalTransactions.id, txIds))]
@@ -236,6 +281,7 @@ export async function prepareTransactionDelete(
     ...(deleteTouchesNonVndTransfer
       ? [markAllNonVndOrInvestmentReplayStmt(db, userId, now)]
       : []),
+    ...activityStmts,
   ];
 
   return { stmts, deletedIds: txIds, rows: sortedRows, removedLoan };

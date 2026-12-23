@@ -11,6 +11,7 @@ import {
   personalWalletSettings,
 } from '@cc/api-db/schema';
 import { personalVersionExpr, recordDeletions } from '@cc/api-db/personalSync';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, validationError } from '@cc/api-util/errors';
@@ -19,9 +20,11 @@ import {
   TERM_DEPOSIT_CATEGORY_KEY,
   TERM_DEPOSIT_RETURN_CATEGORY_KEY,
   depositInterest,
+  entryChanges,
   validateDepositInput,
   vnDate,
   type CurrencyCode,
+  type PersonalEntryType,
   type TermDepositInput,
   type TermDepositCloseInput,
   type TermDepositView,
@@ -30,6 +33,7 @@ import {
 } from '@cc/core';
 import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
 import type { WalletInfo } from './entryWrite';
+import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from './activityLog';
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseNote } from './entryInput';
 import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec } from './linkedMove';
@@ -204,6 +208,7 @@ async function loadWalletInfoAllowArchived(db: Db, userId: string, walletId: str
   const w = await db
     .select({
       id: personalWallets.id,
+      name: personalWallets.name,
       currency: personalWallets.currency,
       startAmount: personalWallets.startAmount,
       startDate: personalWallets.startDate,
@@ -220,6 +225,7 @@ async function loadWalletInfoAllowArchived(db: Db, userId: string, walletId: str
   }
   return {
     id: w.id,
+    name: w.name,
     currency: w.currency as CurrencyCode,
     kind: (w.kind ?? 'everyday') as WalletKind,
     startAmount: w.startAmount,
@@ -233,6 +239,7 @@ async function requireDepositWallet(db: Db, userId: string, walletId: string): P
   const w = await db
     .select({
       id: personalWallets.id,
+      name: personalWallets.name,
       currency: personalWallets.currency,
       startAmount: personalWallets.startAmount,
       startDate: personalWallets.startDate,
@@ -249,6 +256,7 @@ async function requireDepositWallet(db: Db, userId: string, walletId: string): P
   }
   return {
     id: w.id,
+    name: w.name,
     currency: w.currency as CurrencyCode,
     kind: 'saving',
     startAmount: w.startAmount,
@@ -425,6 +433,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const input = parseDepositInput(await parseJson(c));
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     const now = nowIso();
     const today = vnDate(new Date());
 
@@ -496,6 +505,60 @@ export function termDepositRoutes(): Hono<AppBindings> {
               ids: legIds,
             }
           : null;
+
+      const activityStmts: BatchItem<'sqlite'>[] = [];
+      if (maturity) {
+        const batchItems: BatchPreviewItem[] = [
+          { transactionId: row.depositTxId, note: DEPOSIT_NOTE, amount: row.amount, currency: 'VND' },
+          { transactionId: maturity.row.principalTxId!, note: PRINCIPAL_NOTE, amount: row.amount, currency: 'VND' },
+          ...(maturity.row.interestTxId
+            ? [{ transactionId: maturity.row.interestTxId, note: INTEREST_NOTE, amount: maturity.interest, currency: 'VND' as const }]
+            : []),
+        ];
+        activityStmts.push(
+          personalActivityStmt(db, {
+            userId: user.id,
+            action: 'batch_added',
+            origin: 'deposit',
+            batchRef: `deposit:${newId()}`,
+            details: { batch: buildBatchSnapshot(batchItems, row.note ?? DEPOSIT_NOTE) },
+            device,
+            now,
+          }),
+        );
+      } else {
+        const snapshots = await snapshotWithDbTags(db, user.id, [
+          {
+            id: row.depositTxId,
+            walletId: row.walletId,
+            type: 'expense',
+            amount: row.amount,
+            currency: 'VND',
+            categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_CATEGORY_KEY),
+            transferId: null,
+            counterpartWalletId: null,
+            date: row.startDate,
+            time: null,
+            note: DEPOSIT_NOTE,
+            tags: [],
+          },
+        ]);
+        const snapshot = snapshots.get(row.depositTxId);
+        if (snapshot) {
+          activityStmts.push(
+            personalActivityStmt(db, {
+              userId: user.id,
+              action: 'entry_added',
+              origin: 'deposit',
+              transactionId: row.depositTxId,
+              details: { entry: snapshot },
+              device,
+              now,
+            }),
+          );
+        }
+      }
+
       return {
         items: [
           reservations.guard(db, true),
@@ -509,6 +572,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
           ...(linkedSpec ? linkedMoveStmts(db, user.id, null, linkedSpec, v, now) : []),
           ...(maturity?.stmts ?? []),
           ...reservations.statements(db),
+          ...activityStmts,
         ],
         result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId, cashWalletId }) },
       };
@@ -521,6 +585,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const id = c.req.param('id');
     const b = requireObject(await parseJson(c));
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     const now = nowIso();
     const today = vnDate(new Date());
 
@@ -666,6 +731,99 @@ export function termDepositRoutes(): Hono<AppBindings> {
         ? reservations.statements(db, undefined, [currentLinked!.outId, currentLinked!.inId])
         : reservations.statements(db);
 
+      const activityStmts: BatchItem<'sqlite'>[] = [];
+      if (maturity) {
+        if (maturity.row.interestTxId) {
+          const batchItems: BatchPreviewItem[] = [
+            { transactionId: maturity.row.principalTxId!, note: PRINCIPAL_NOTE, amount: updated.amount, currency: 'VND' },
+            { transactionId: maturity.row.interestTxId, note: INTEREST_NOTE, amount: maturity.interest, currency: 'VND' },
+          ];
+          activityStmts.push(
+            personalActivityStmt(db, {
+              userId: user.id,
+              action: 'batch_added',
+              origin: 'deposit',
+              batchRef: `deposit:${newId()}`,
+              details: { batch: buildBatchSnapshot(batchItems, updated.note ?? DEPOSIT_NOTE) },
+              device,
+              now,
+            }),
+          );
+        } else {
+          const snapshots = await snapshotWithDbTags(db, user.id, [
+            {
+              id: maturity.row.principalTxId!,
+              walletId: updated.walletId,
+              type: 'income',
+              amount: updated.amount,
+              currency: 'VND',
+              categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_RETURN_CATEGORY_KEY),
+              transferId: null,
+              counterpartWalletId: null,
+              date: updated.endDate,
+              time: null,
+              note: PRINCIPAL_NOTE,
+              tags: [],
+            },
+          ]);
+          const snapshot = snapshots.get(maturity.row.principalTxId!);
+          if (snapshot) {
+            activityStmts.push(
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_added',
+                origin: 'deposit',
+                transactionId: maturity.row.principalTxId!,
+                details: { entry: snapshot },
+                device,
+                now,
+              }),
+            );
+          }
+        }
+      } else if (legsChanged) {
+        const snapshots = await snapshotWithDbTags(db, user.id, [
+          {
+            id: current.depositTxId,
+            walletId: current.walletId,
+            type: 'expense',
+            amount: current.amount,
+            currency: 'VND',
+            categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_CATEGORY_KEY),
+            transferId: null,
+            counterpartWalletId: null,
+            date: current.startDate,
+            time: null,
+            note: DEPOSIT_NOTE,
+            tags: [],
+          },
+        ]);
+        const before = snapshots.get(current.depositTxId);
+        if (before) {
+          const after = { ...before, amount: updated.amount, date: updated.startDate };
+          const changes = entryChanges(before, after);
+          if (nextCashWalletId !== currentCashWalletId) {
+            const previous = currentCashWalletId
+              ? await loadWalletInfoAllowArchived(db, user.id, currentCashWalletId)
+              : parentWallet;
+            changes.push({ field: 'cashWallet', from: previous.name, to: (nextCashWallet ?? parentWallet).name });
+          }
+          if (changes.length > 0) {
+            activityStmts.push(
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_edited',
+                origin: 'deposit',
+                transactionId: current.depositTxId,
+                details: { entry: after, changes },
+                device,
+                now,
+              }),
+            );
+          }
+        }
+      }
+
       return {
         items: [
           reservations.guard(db, true),
@@ -683,6 +841,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
           ...(maturity?.stmts ?? []),
           ...reservationStmts,
           ...(removingLegs ? linkedStmts : []),
+            ...activityStmts,
         ],
         result: {
           deposit: toDepositView({
@@ -700,6 +859,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const id = c.req.param('id');
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
     const now = nowIso();
     const today = vnDate(new Date());
 
@@ -727,8 +887,59 @@ export function termDepositRoutes(): Hono<AppBindings> {
       const closing = depositReturnStmts(db, user.id, current, now, reservations, { date, interest, status: 'closed_early' });
       reservations.checkCash(current.amount + interest);
       const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
+
+      const activityStmts: BatchItem<'sqlite'>[] = [];
+      if (closing.row.interestTxId) {
+        const batchItems: BatchPreviewItem[] = [
+          { transactionId: closing.row.principalTxId!, note: CLOSE_EARLY_NOTE, amount: current.amount, currency: 'VND' },
+          { transactionId: closing.row.interestTxId, note: INTEREST_NOTE, amount: interest, currency: 'VND' },
+        ];
+        activityStmts.push(
+          personalActivityStmt(db, {
+            userId: user.id,
+            action: 'batch_added',
+            origin: 'deposit',
+            batchRef: `deposit:${newId()}`,
+            details: { batch: buildBatchSnapshot(batchItems, current.note ?? CLOSE_EARLY_NOTE) },
+            device,
+            now,
+          }),
+        );
+      } else {
+        const snapshots = await snapshotWithDbTags(db, user.id, [
+          {
+            id: closing.row.principalTxId!,
+            walletId: current.walletId,
+            type: 'income',
+            amount: current.amount,
+            currency: 'VND',
+            categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_RETURN_CATEGORY_KEY),
+            transferId: null,
+            counterpartWalletId: null,
+            date,
+            time: null,
+            note: CLOSE_EARLY_NOTE,
+            tags: [],
+          },
+        ]);
+        const snapshot = snapshots.get(closing.row.principalTxId!);
+        if (snapshot) {
+          activityStmts.push(
+            personalActivityStmt(db, {
+              userId: user.id,
+              action: 'entry_added',
+              origin: 'deposit',
+              transactionId: closing.row.principalTxId!,
+              details: { entry: snapshot },
+              device,
+              now,
+            }),
+          );
+        }
+      }
+
       return {
-        items: [reservations.guard(db, true), ...closing.stmts, ...reservations.statements(db)],
+        items: [reservations.guard(db, true), ...closing.stmts, ...reservations.statements(db), ...activityStmts],
         result: {
           deposit: toDepositView({
             ...closing.row,
@@ -745,6 +956,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const id = c.req.param('id');
     const db = getDb(c.env);
+    const device = c.get('deviceHash') ?? null;
 
     const now = nowIso();
     await writeDeposit(db, user.id, now, optionalId(c.req.query('requestId'), 'requestId'),
@@ -760,7 +972,17 @@ export function termDepositRoutes(): Hono<AppBindings> {
           ...legIds,
         ].filter((v): v is string => v !== null);
         const postings = await db.select({
-          walletId: personalTransactions.walletId, amount: personalTransactions.amount, type: personalTransactions.type,
+          id: personalTransactions.id,
+          walletId: personalTransactions.walletId,
+          amount: personalTransactions.amount,
+          type: personalTransactions.type,
+          categoryId: personalTransactions.categoryId,
+          assetId: personalTransactions.assetId,
+          quantity: personalTransactions.quantity,
+          transferId: personalTransactions.transferId,
+          date: personalTransactions.date,
+          time: personalTransactions.time,
+          note: personalTransactions.note,
         })
           .from(personalTransactions)
           .where(and(eq(personalTransactions.userId, user.id), inArray(personalTransactions.id, txIds)));
@@ -778,6 +1000,64 @@ export function termDepositRoutes(): Hono<AppBindings> {
         const reservations = new DepositReservations(ledger, user.id, current.walletId, now);
         reservations.remove(current, txIds);
         for (const [walletId, delta] of cashDeltas) reservations.checkCash(delta, walletId);
+
+        const activityStmts: BatchItem<'sqlite'>[] = [];
+        // The money moved for a direct deposit belongs to it, so it isn't logged as entries of its own.
+        const ownPostings = postings.filter((p) => !legIds.includes(p.id));
+        if (ownPostings.length === 1) {
+          const p = ownPostings[0]!;
+          const snapshots = await snapshotWithDbTags(db, user.id, [
+            {
+              id: p.id,
+              walletId: p.walletId,
+              type: p.type as PersonalEntryType,
+              amount: p.amount,
+              currency: 'VND',
+              categoryId: p.categoryId ?? null,
+              assetId: p.assetId ?? null,
+              quantity: p.quantity ?? null,
+              transferId: p.transferId ?? null,
+              counterpartWalletId: null,
+              date: p.date,
+              time: p.time ?? null,
+              note: p.note ?? null,
+              tags: [],
+            },
+          ]);
+          const snapshot = snapshots.get(p.id);
+          if (snapshot) {
+            activityStmts.push(
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_deleted',
+                origin: 'deposit',
+                transactionId: p.id,
+                details: { entry: snapshot },
+                device,
+                now,
+              }),
+            );
+          }
+        } else if (ownPostings.length > 1) {
+          const batchItems: BatchPreviewItem[] = ownPostings.map((p) => ({
+            transactionId: p.id,
+            note: p.note ?? null,
+            amount: p.amount,
+            currency: 'VND',
+          }));
+          activityStmts.push(
+            personalActivityStmt(db, {
+              userId: user.id,
+              action: 'entry_deleted',
+              origin: 'deposit',
+              transactionId: null,
+              details: { batch: buildBatchSnapshot(batchItems, current.note ?? DEPOSIT_NOTE) },
+              device,
+              now,
+            }),
+          );
+        }
+
         return {
           items: [
             reservations.guard(db, true),
@@ -788,6 +1068,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
             db.delete(personalTransactions)
               .where(and(inArray(personalTransactions.id, txIds), eq(personalTransactions.userId, user.id))),
             ...(currentLinked ? [markAllNonVndOrInvestmentReplayStmt(db, user.id, now)] : []),
+            ...activityStmts,
           ],
           result: true,
         };

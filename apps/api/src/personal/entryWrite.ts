@@ -30,12 +30,14 @@ import {
   type ReservationFunding,
   type WalletKind,
 } from '@cc/core';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import {
   assetCountDeltaStmts,
   markAllNonVndOrInvestmentReplayStmt,
   signedPersonalAmount,
   walletBalanceDeltaStmts,
 } from './balanceCache';
+import { originFromSource, snapshotFromNames, type ActivityLogOption } from './activityLog';
 import { assertEntryFx, fxInsertStmt } from './entryFx';
 import { commitEntryResult } from './entryReceipt';
 import {
@@ -55,10 +57,12 @@ export interface EntryWriteOptions {
   rejectSavingExpense?: boolean;
   reservations?: EntryReservationInput;
   loanReservationPayment?: ReservationFunding;
+  activity?: ActivityLogOption | false;
 }
 
 export interface WalletInfo {
   id: string;
+  name: string;
   currency: CurrencyCode;
   kind: WalletKind;
   startAmount: number;
@@ -81,6 +85,7 @@ export async function loadWalletsMap(
   const rows = await db
     .select({
       id: personalWallets.id,
+      name: personalWallets.name,
       currency: personalWallets.currency,
       startAmount: personalWallets.startAmount,
       startDate: personalWallets.startDate,
@@ -98,6 +103,7 @@ export async function loadWalletsMap(
   for (const r of rows) {
     map.set(r.id, {
       id: r.id,
+      name: r.name,
       currency: r.currency as CurrencyCode,
       kind: (r.kind ?? 'everyday') as WalletKind,
       startAmount: r.startAmount,
@@ -133,10 +139,11 @@ export async function requireCategory(
   categoryId: string,
   expectedType: 'expense' | 'income',
   allowHidden = false,
-): Promise<void> {
+): Promise<{ name: string }> {
   const cat = await db
     .select({
       id: personalCategories.id,
+      name: personalCategories.name,
       type: personalCategories.type,
       hidden: personalCategories.hidden,
     })
@@ -150,6 +157,7 @@ export async function requireCategory(
   if (cat.type !== expectedType || (!allowHidden && Boolean(cat.hidden))) {
     throw new ApiError('VALIDATION', 422, 'Invalid category');
   }
+  return { name: cat.name };
 }
 
 export async function requireAsset(
@@ -157,10 +165,11 @@ export async function requireAsset(
   userId: string,
   assetId: string,
   allowHidden = false,
-): Promise<void> {
+): Promise<{ name: string }> {
   const asset = await db
     .select({
       id: personalAssets.id,
+      name: personalAssets.name,
       hidden: personalAssets.hidden,
     })
     .from(personalAssets)
@@ -173,6 +182,7 @@ export async function requireAsset(
   if (!allowHidden && Boolean(asset.hidden)) {
     throw new ApiError('VALIDATION', 422, 'Asset is hidden');
   }
+  return { name: asset.name };
 }
 
 export async function loadWalletTrades(
@@ -500,6 +510,35 @@ export function buildLinkedLegViews(params: {
   ];
 }
 
+function buildWriteActivityStmts(
+  db: Db,
+  userId: string,
+  entries: EntryView[],
+  opts: EntryWriteOptions,
+  names: { wallets: Map<string, string>; category?: string | null; asset?: string | null },
+): BatchItem<'sqlite'>[] {
+  if (opts.activity === false) return [];
+  const primaryId = entries[0]?.id;
+  if (!primaryId) return [];
+  const snapshots = snapshotFromNames(entries, names);
+  const snapshot = snapshots.get(primaryId);
+  if (!snapshot) return [];
+  const action = opts.activity?.action ?? 'entry_added';
+  const origin = opts.activity?.origin ?? originFromSource(opts.source);
+  const device = opts.activity?.device ?? null;
+  return [
+    personalActivityStmt(db, {
+      userId,
+      action,
+      origin,
+      transactionId: primaryId,
+      details: { entry: snapshot },
+      device,
+      now: opts.now,
+    }),
+  ];
+}
+
 /** Validates (wallet, category, asset, oversell, amounts) exactly as POST /me/personal/transactions does, and returns the batch items without running them. */
 export async function prepareEntryWrite(
   db: Db,
@@ -538,7 +577,7 @@ export async function prepareEntryWrite(
       throw new ApiError('VALIDATION', 422, 'Invalid amount');
     }
 
-    await requireAsset(db, userId, input.assetId, false);
+    const asset = await requireAsset(db, userId, input.assetId, false);
 
     const txId = newId();
     const existingTrades = await loadWalletTrades(db, userId, wallet.id);
@@ -636,6 +675,11 @@ export async function prepareEntryWrite(
       );
     }
 
+    const activityStmts = buildWriteActivityStmts(db, userId, [entry], opts, {
+      wallets: new Map([[wallet.id, wallet.name]]),
+      asset: asset.name,
+    });
+
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
       ...(cash?.before ?? []),
       ...tagPlan.insertStmts,
@@ -682,6 +726,7 @@ export async function prepareEntryWrite(
       ),
       ...assetCountDeltaStmts(db, userId, [{ assetId: input.assetId, delta: 1 }]),
       ...(cash?.after ?? []),
+      ...activityStmts,
     ];
 
     return { items, entries };
@@ -707,7 +752,7 @@ export async function prepareEntryWrite(
     }
 
     const allowHidden = false;
-    await requireCategory(db, userId, input.categoryId, input.type, allowHidden);
+    const category = await requireCategory(db, userId, input.categoryId, input.type, allowHidden);
 
     const tagPlan = await planTags(db, userId, input.tags ?? [], now);
     const txId = newId();
@@ -747,6 +792,11 @@ export async function prepareEntryWrite(
       externalRef,
       createdAt: now,
       ...(fx ? { fx } : {}),
+    });
+
+    const activityStmts = buildWriteActivityStmts(db, userId, [entry], opts, {
+      wallets: new Map([[wallet.id, wallet.name]]),
+      category: category.name,
     });
 
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
@@ -796,7 +846,7 @@ export async function prepareEntryWrite(
     ];
 
     return {
-      items: (v) => [...items(v), ...(loan?.after ?? [])],
+      items: (v) => [...items(v), ...(loan?.after ?? []), ...activityStmts],
       entries: [loan?.view ? { ...entry, loanAllocation: loan.view } : entry],
     };
   }
@@ -876,6 +926,13 @@ export async function prepareEntryWrite(
     createdAt: now,
   });
 
+  const activityStmts = buildWriteActivityStmts(db, userId, [outEntry, inEntry], opts, {
+    wallets: new Map([
+      [fromWallet.id, fromWallet.name],
+      [toWallet.id, toWallet.name],
+    ]),
+  });
+
   const items = (v: SQL): BatchItem<'sqlite'>[] => [
     ...(cash?.before ?? []),
     ...tagPlan.insertStmts,
@@ -952,6 +1009,7 @@ export async function prepareEntryWrite(
       ? [markAllNonVndOrInvestmentReplayStmt(db, userId, now)]
       : []),
     ...(cash?.after ?? []),
+    ...activityStmts,
   ];
 
   return { items, entries: [outEntry, inEntry] };

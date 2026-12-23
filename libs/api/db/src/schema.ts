@@ -324,6 +324,29 @@ export const activity = sqliteTable(
   (t) => [index('activity_trip_id_idx').on(t.tripId)],
 );
 
+export const personalActivity = sqliteTable(
+  'personal_activity',
+  {
+    id: text('id').primaryKey().notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    origin: text('origin').notNull(),
+    transactionId: text('transaction_id'),
+    batchRef: text('batch_ref'),
+    detailsJson: text('details_json').notNull(),
+    actorDevice: text('actor_device'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('personal_activity_user_created_idx').on(t.userId, t.createdAt, t.id),
+    uniqueIndex('personal_activity_batch_uq')
+      .on(t.userId, t.batchRef)
+      .where(sql`${t.batchRef} IS NOT NULL AND ${t.action} = 'batch_added'`),
+  ],
+);
+
 export const tripViews = sqliteTable('trip_views', {
   tripId: text('trip_id').primaryKey(),
   version: integer('version').notNull(),

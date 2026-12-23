@@ -29,6 +29,7 @@ import {
   type ImportView,
   type PersonalEntryType,
 } from '@cc/core';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { deleteTransactionStmts } from './entryDelete';
 import { prepareEntryWrite, type EntryWriteOptions } from './entryWrite';
 import { loadImportItemCounts, toImportView } from './importWrite';
@@ -367,6 +368,7 @@ export async function undoImportStep(
   db: Db,
   userId: string,
   importId: string,
+  opts?: { device?: string | null },
 ): Promise<ImportUndoResult> {
   const importRow = await db
     .select()
@@ -432,6 +434,7 @@ export async function undoImportStep(
         const res = await deleteTransactionStmts(reservations.entriesDb, userId, row.transactionId, {
           now,
           skipOversellCheck: true,
+          activity: false,
         });
         for (const id of res.deletedIds) {
           seenDeletedTxIds.add(id);
@@ -507,6 +510,7 @@ export async function undoImportStep(
         source: snap.source,
         externalRef: snap.externalRef ?? null,
         now,
+        activity: false,
       }));
     }
 
@@ -636,6 +640,22 @@ export async function undoImportStep(
         updatedAt: now,
       })
       .where(and(eq(personalImports.id, importId), eq(personalImports.userId, userId))),
+    personalActivityStmt(db, {
+      userId,
+      action: 'batch_undone',
+      origin: 'import',
+      batchRef: `import:${importId}`,
+      details: {
+        batch: {
+          count: importRow.sentCount || removedWaiting,
+          totals: [],
+          preview: [],
+          label: importRow.provider,
+        },
+      },
+      device: opts?.device ?? null,
+      now,
+    }),
   ]);
 
   return {

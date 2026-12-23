@@ -16,6 +16,11 @@ import type {
   PlannerSetting,
 } from './contractLoanMonthly';
 import type { DepositBill, DepositPairing } from './depositBills';
+import type {
+  PersonalActivityAction,
+  PersonalActivityDetails,
+  PersonalActivityOrigin,
+} from './personalActivity';
 
 export type ApiErrorCode =
   | 'UNAUTHENTICATED'
@@ -570,14 +575,33 @@ export interface ActivityItem {
   details: Record<string, unknown>; createdAt: string;
 }
 
-/** One line of `GET /api/me/activity`: an activity row from any of my groups or my own ledger. */
-export interface MyActivityItem extends ActivityItem {
+export interface GroupActivityItem extends ActivityItem {
   tripId: string;
   tripName: string;
   /** 'direct' is my personal quick-expense ledger. */
   kind: 'group' | 'direct';
   /** Names for the participant ids in `details` (`fromId`, `toId`, `participantId`). */
   names: Record<string, string>;
+}
+
+export interface BookActivityItem {
+  id: string;
+  kind: 'book';
+  action: PersonalActivityAction;
+  origin: PersonalActivityOrigin;
+  transactionId: string | null;
+  batchRef: string | null;
+  details: PersonalActivityDetails;
+  deviceShort: string | null;
+  createdAt: string;
+  exists: boolean;
+}
+
+/** One line of `GET /api/me/activity`: an activity row from any of my groups, my quick ledger, or my Spending Book. */
+export type MyActivityItem = GroupActivityItem | BookActivityItem;
+
+export function isBookActivity(item: MyActivityItem): item is BookActivityItem {
+  return item.kind === 'book';
 }
 
 export interface MyActivityPage {

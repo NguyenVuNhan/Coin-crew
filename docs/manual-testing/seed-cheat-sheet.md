@@ -40,6 +40,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 - **S17 — Guest group link (Đà Lạt, pick Hà in private window):** `/j/seed-<o>-dalat-g`
 - **S18 — Public request link (An, open in private window):** `/r/seed-r-<o>-an00000000000000`
 - **Thượng Hải (multi-currency):** `/t/seed-<o>-shanghai` (guest link: `/j/seed-<o>-mc-g`)
+- **Direct gold buy and direct deposit (paid from Techcombank):** `/transactions` and the wallet pages; checklist `docs/manual-testing/wallet-decides.md`
 - **Nhận tên (claim a name while signed in):** `/j/seed-<o>-claim-g` (you are not in it; checklist `docs/manual-testing/claim-identity.md`)
 
 ---
@@ -131,6 +132,14 @@ Full checklist: [android-capture.md](./android-capture.md)
 | --- | --- | --- |
 | `seed:capture-test` (source `cc.test`, "Thử CoinCrew") | **Chờ xác nhận** | "Thử" pill, dismiss only, no amount box |
 | `seed:capture-vcb-unknown` (source `com.VCB`) | **Chờ xác nhận** | Unreadable VCB message shown as needing details |
+
+---
+
+## Activity feed (B4)
+
+Full checklist: [activity-feed.md](./activity-feed.md)
+
+`npm run seed:local` also seeds 8 `personal_activity` rows per owner (`seed-act-<o>-…`) spread over the last 2 days when migration `0055_personal_activity.sql` is applied: linked expense add, edit with **Số tiền** + **Ví** changes, deleted snapshot (**Đã xóa**), income (`+`), transfer (both wallets), import batch (`120` items, 3 preview entries), import undo (`12`), and recurring auto post (**Tự động**).
 
 ---
 

@@ -28,6 +28,7 @@ import {
   transactions,
   trips,
 } from '@cc/api-db/schema';
+import { personalActivityStmt, personalBatchActivityStmt } from '@cc/api-db/personalActivity';
 import { commitPersonalWrite, personalBumpStatement, personalVersionExpr } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
@@ -35,6 +36,7 @@ import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
 import {
   TRUST_STREAK,
+  entryChanges,
   fingerprintOf,
   isLikelyDuplicate,
   isValidAmount,
@@ -62,6 +64,7 @@ import {
   type CurrencyCode,
   type DupCandidate,
   type EntryInput,
+  type EntrySnapshot,
   type InboxFlagSummary,
   type InboxFlagView,
   type InboxImportGroup,
@@ -77,6 +80,11 @@ import {
 import { parseOccurredAt } from '../capture/ingest';
 import { readSamplesConsent } from '../capture/consent';
 import { sampleInsertStmt } from '../capture/samples';
+import {
+  buildBatchSnapshot,
+  snapshotWithDbTags,
+  type BatchPreviewItem,
+} from './activityLog';
 import {
   assetCountDeltaStmts,
   markAllNonVndOrInvestmentReplayStmt,
@@ -478,7 +486,7 @@ function buildLearningAndCleanupStmts(args: {
  * Registered in `plannedKinds` so `POST /me/personal/planned/:id/confirm` confirms capture items.
  */
 export const captureKindHandler: PlannedKindHandler = {
-  async confirm(db, userId, item, body, now) {
+  async confirm(db, userId, item, body, now, opts) {
     const draft = item.draft ? (JSON.parse(item.draft) as CaptureDraft) : null;
     const meta = item.meta ? (JSON.parse(item.meta) as CaptureMeta) : null;
     if (meta?.test) throw new ApiError('TEST_ITEM', 409, 'Khoản thử chỉ có thể bỏ qua.');
@@ -494,6 +502,7 @@ export const captureKindHandler: PlannedKindHandler = {
       source: txSource,
       externalRef: item.refKey,
       now,
+      activity: opts?.activity ?? { origin: 'inbox', device: opts?.device ?? null },
     });
 
     const primaryEntry = prepared.entries[0]!;
@@ -641,7 +650,7 @@ export const captureKindHandler: PlannedKindHandler = {
       );
     }
 
-    return { transactionId: primaryEntry.id, extra };
+    return { transactionId: primaryEntry.id, extra, entries: prepared.entries };
   },
 };
 
@@ -1729,6 +1738,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       db
         .select({
           id: personalWallets.id,
+          name: personalWallets.name,
           currency: personalWallets.currency,
           startAmount: personalWallets.startAmount,
           startDate: personalWallets.startDate,
@@ -1746,6 +1756,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       db
         .select({
           id: personalCategories.id,
+          name: personalCategories.name,
           type: personalCategories.type,
           hidden: personalCategories.hidden,
         })
@@ -1755,6 +1766,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       db
         .select({
           id: personalAssets.id,
+          name: personalAssets.name,
           hidden: personalAssets.hidden,
         })
         .from(personalAssets)
@@ -1811,6 +1823,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       string,
       {
         id: string;
+        name: string;
         currency: CurrencyCode;
         kind: WalletKind;
         startAmount: number;
@@ -1822,6 +1835,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     for (const w of walletRows) {
       walletsById.set(w.id, {
         id: w.id,
+        name: w.name,
         currency: w.currency as CurrencyCode,
         kind: (w.kind ?? 'everyday') as WalletKind,
         startAmount: w.startAmount,
@@ -1833,19 +1847,20 @@ export function inboxRoutes(): Hono<AppBindings> {
 
     const categoriesById = new Map<
       string,
-      { id: string; type: string; hidden: boolean }
+      { id: string; name: string; type: string; hidden: boolean }
     >();
     for (const cat of categoryRows) {
       categoriesById.set(cat.id, {
         id: cat.id,
+        name: cat.name,
         type: cat.type,
         hidden: Boolean(cat.hidden),
       });
     }
 
-    const assetsById = new Map<string, { id: string; hidden: boolean }>();
+    const assetsById = new Map<string, { id: string; name: string; hidden: boolean }>();
     for (const a of assetRows) {
-      assetsById.set(a.id, { id: a.id, hidden: Boolean(a.hidden) });
+      assetsById.set(a.id, { id: a.id, name: a.name, hidden: Boolean(a.hidden) });
     }
 
     const tagsByLower = new Map<string, { id: string; name: string }>();
@@ -1922,6 +1937,11 @@ export function inboxRoutes(): Hono<AppBindings> {
     }
 
     const results: BatchConfirmResult['results'] = [];
+    const confirmedEntries: Array<{
+      transactionId: string;
+      snapshot: EntrySnapshot;
+      preview: BatchPreviewItem;
+    }> = [];
 
     for (const id of body.ids) {
       const item = itemsById.get(id);
@@ -1973,6 +1993,8 @@ export function inboxRoutes(): Hono<AppBindings> {
           let primaryWalletCurrency: CurrencyCode;
           let primaryWalletId: string;
           let writeStmts: BatchItem<'sqlite'>[];
+          let entrySnapshot: EntrySnapshot;
+          let previewItem: BatchPreviewItem;
 
           if (entryInput.type === 'transfer') {
             if (entryInput.fromWalletId === entryInput.toWalletId) {
@@ -2003,6 +2025,26 @@ export function inboxRoutes(): Hono<AppBindings> {
             primaryWalletCurrency = fromWallet.currency;
             primaryWalletId = fromWallet.id;
             const excludeInt = (entryInput.excludeFromReports ?? true) ? 1 : 0;
+            entrySnapshot = {
+              type: 'transfer_out',
+              amount: entryInput.amountSent,
+              currency: fromWallet.currency,
+              note: entryInput.note ?? null,
+              date: entryInput.date,
+              time: entryInput.time ?? null,
+              walletName: fromWallet.name,
+              counterpartWalletName: toWallet.name,
+              categoryName: null,
+              tags: tagPlan.tags.map((t) => t.name),
+              assetName: null,
+              quantity: null,
+            };
+            previewItem = {
+              transactionId: outId,
+              note: entryInput.note ?? null,
+              amount: entryInput.amountSent,
+              currency: fromWallet.currency,
+            };
 
             writeStmts = [
               ...tagPlan.insertStmts,
@@ -2111,6 +2153,26 @@ export function inboxRoutes(): Hono<AppBindings> {
             primaryTxId = txId;
             primaryWalletCurrency = wallet.currency;
             primaryWalletId = wallet.id;
+            entrySnapshot = {
+              type: entryInput.type,
+              amount: entryInput.amount,
+              currency: wallet.currency,
+              note: entryInput.note ?? null,
+              date: entryInput.date,
+              time: entryInput.time ?? null,
+              walletName: wallet.name,
+              counterpartWalletName: null,
+              categoryName: null,
+              tags: tagPlan.tags.map((t) => t.name),
+              assetName: asset.name,
+              quantity: entryInput.quantity,
+            };
+            previewItem = {
+              transactionId: txId,
+              note: entryInput.note ?? null,
+              amount: entryInput.amount,
+              currency: wallet.currency,
+            };
 
             const existingTrades = await loadWalletTrades(db, user.id, wallet.id);
             const nextTrades: CalcEntry[] = [
@@ -2204,6 +2266,26 @@ export function inboxRoutes(): Hono<AppBindings> {
             primaryTxId = txId;
             primaryWalletCurrency = wallet.currency;
             primaryWalletId = wallet.id;
+            entrySnapshot = {
+              type: entryInput.type,
+              amount: entryInput.amount,
+              currency: wallet.currency,
+              note: entryInput.note ?? null,
+              date: entryInput.date,
+              time: entryInput.time ?? null,
+              walletName: wallet.name,
+              counterpartWalletName: null,
+              categoryName: category.name,
+              tags: tagPlan.tags.map((t) => t.name),
+              assetName: null,
+              quantity: null,
+            };
+            previewItem = {
+              transactionId: txId,
+              note: entryInput.note ?? null,
+              amount: entryInput.amount,
+              currency: wallet.currency,
+            };
 
             writeStmts = [
               ...tagPlan.insertStmts,
@@ -2326,6 +2408,11 @@ export function inboxRoutes(): Hono<AppBindings> {
             );
           }
 
+          confirmedEntries.push({
+            transactionId: primaryTxId,
+            snapshot: entrySnapshot,
+            preview: previewItem,
+          });
           results.push({ id, ok: true });
         } catch (err) {
           if (err instanceof ApiError) {
@@ -2347,12 +2434,13 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
 
       try {
-        const { transactionId, extra } = await handler.confirm(
+        const { transactionId, extra, entries } = await handler.confirm(
           db,
           user.id,
           item,
           {},
           now,
+          { activity: false },
         );
         const updateItemStmt = db
           .update(personalPlannedItems)
@@ -2374,6 +2462,39 @@ export function inboxRoutes(): Hono<AppBindings> {
           ...BatchItem<'sqlite'>[],
         ]);
         item.status = 'confirmed';
+        if (entries && entries.length > 0) {
+          const primary =
+            entries.find((e) => e.type === 'transfer_out') ?? entries[0]!;
+          const other = entries.find((e) => e.id !== primary.id);
+          const w = walletsById.get(primary.walletId);
+          const cpWalletId = primary.counterpartWalletId ?? other?.walletId ?? null;
+          const cpW = cpWalletId ? walletsById.get(cpWalletId) : undefined;
+          const cat = primary.categoryId ? categoriesById.get(primary.categoryId) : undefined;
+          const ast = primary.assetId ? assetsById.get(primary.assetId) : undefined;
+          confirmedEntries.push({
+            transactionId: primary.id,
+            snapshot: {
+              type: primary.type,
+              amount: primary.amount,
+              currency: primary.currency,
+              note: primary.note,
+              date: primary.date,
+              time: primary.time,
+              walletName: w?.name ?? '',
+              counterpartWalletName: cpW?.name ?? null,
+              categoryName: cat?.name ?? null,
+              tags: [...primary.tags],
+              assetName: ast?.name ?? null,
+              quantity: primary.quantity ?? null,
+            },
+            preview: {
+              transactionId: primary.id,
+              note: primary.note,
+              amount: primary.amount,
+              currency: primary.currency,
+            },
+          });
+        }
         results.push({ id, ok: true });
       } catch (err) {
         if (err instanceof ApiError) {
@@ -2384,6 +2505,39 @@ export function inboxRoutes(): Hono<AppBindings> {
           results.push({ id, ok: false, code: 'INTERNAL' });
         }
       }
+    }
+
+    const device = c.get('deviceHash') ?? null;
+    if (confirmedEntries.length === 1) {
+      const only = confirmedEntries[0]!;
+      await db.batch([
+        personalActivityStmt(db, {
+          userId: user.id,
+          action: 'entry_added',
+          origin: 'inbox',
+          transactionId: only.transactionId,
+          details: { entry: only.snapshot },
+          device,
+          now,
+        }),
+      ]);
+    } else if (confirmedEntries.length > 1) {
+      await db.batch([
+        personalBatchActivityStmt(db, {
+          userId: user.id,
+          action: 'batch_added',
+          origin: 'inbox',
+          batchRef: `inbox:${newId()}`,
+          details: {
+            batch: buildBatchSnapshot(
+              confirmedEntries.map((e) => e.preview),
+              null,
+            ),
+          },
+          device,
+          now,
+        }),
+      ]);
     }
 
     const response: BatchConfirmResult = { results };
@@ -3275,6 +3429,7 @@ export function inboxRoutes(): Hono<AppBindings> {
 
       const { stmts: deleteStmts } = await deleteTransactionStmts(db, user.id, tx.id, {
         now,
+        activity: false,
       });
 
       const baseEntry: EntryInput =
@@ -3320,6 +3475,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         source: txSource,
         externalRef: item.refKey,
         now,
+        activity: { origin: 'inbox', device: c.get('deviceHash') ?? null },
       });
 
       const primaryEntry = prepared.entries[0]!;
@@ -3398,6 +3554,10 @@ export function inboxRoutes(): Hono<AppBindings> {
           walletId: personalTransactions.walletId,
           type: personalTransactions.type,
           amount: personalTransactions.amount,
+          categoryId: personalTransactions.categoryId,
+          assetId: personalTransactions.assetId,
+          quantity: personalTransactions.quantity,
+          transferId: personalTransactions.transferId,
           date: personalTransactions.date,
           version: sql<number>`coalesce(${personalVersionExpr(user.id)}, 0)`,
           time: personalTransactions.time,
@@ -3424,6 +3584,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       const walletRows = await db
         .select({
           id: personalWallets.id,
+          name: personalWallets.name,
           currency: personalWallets.currency,
           isDefault: personalWallets.isDefault,
           kind: personalWalletSettings.kind,
@@ -3556,6 +3717,48 @@ export function inboxRoutes(): Hono<AppBindings> {
             ),
             ...cash.after,
           );
+        }
+
+        const beforeMap = await snapshotWithDbTags(db, user.id, [
+          {
+            id: tx.id,
+            walletId: tx.walletId,
+            type: tx.type as PersonalEntryType,
+            amount: tx.amount,
+            currency: (oldWallet?.currency ?? 'VND') as CurrencyCode,
+            categoryId: tx.categoryId ?? null,
+            assetId: tx.assetId ?? null,
+            quantity: tx.quantity ?? null,
+            transferId: tx.transferId ?? null,
+            counterpartWalletId: null,
+            date: tx.date,
+            time: tx.time ?? null,
+            note: tx.note ?? null,
+            tags: [],
+          },
+        ]);
+        const beforeSnap = beforeMap.get(tx.id);
+        if (beforeSnap) {
+          const afterSnap: EntrySnapshot = {
+            ...beforeSnap,
+            time: nextTime ?? null,
+            note: nextNote ?? null,
+            walletName: walletById.get(nextWalletId)?.name ?? beforeSnap.walletName,
+          };
+          const changes = entryChanges(beforeSnap, afterSnap);
+          if (changes.length > 0) {
+            stmts.push(
+              personalActivityStmt(db, {
+                userId: user.id,
+                action: 'entry_edited',
+                origin: 'inbox',
+                transactionId: tx.id,
+                details: { entry: afterSnap, changes },
+                device: c.get('deviceHash') ?? null,
+                now,
+              }),
+            );
+          }
         }
       }
 

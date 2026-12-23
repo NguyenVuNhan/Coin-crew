@@ -7,11 +7,21 @@ import {
   userNotificationSettings,
   userPersonalSettings,
 } from '@cc/api-db/schema';
+import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { ApiError } from '@cc/api-util/errors';
-import { addDays, depositDays, depositInterest, vnDate } from '@cc/core';
+import { newId } from '@cc/api-util/ids';
+import {
+  FIXED_CATEGORIES,
+  TERM_DEPOSIT_RETURN_CATEGORY_KEY,
+  addDays,
+  depositDays,
+  depositInterest,
+  vnDate,
+} from '@cc/core';
 import { sendToSubscriptions } from '../notifications/push/dispatch';
 import { allSubscriptionsForUser } from '../notifications/push/store';
 import { depositBeforeMessage, depositDayMessage } from '../notifications/push/depositMessages';
+import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
 import { ensureFixedCategories } from './fixedCategories';
 import { findDeposit, maturityStmts } from './termDeposits';
 import { loadDepositReservations } from './depositReservations';
@@ -31,6 +41,11 @@ const ENSURE_COST = 2;
 const MATURITY_READ_COST = 5;
 /** Devices read + `reminded_*_for` update. */
 const REMINDER_COST = 2;
+
+const PRINCIPAL_NOTE = 'Tiết kiệm đáo hạn · tiền gốc';
+const INTEREST_NOTE = 'Lãi tiết kiệm';
+const RETURN_CATEGORY_NAME =
+  FIXED_CATEGORIES.find((c) => c.key === TERM_DEPOSIT_RETURN_CATEGORY_KEY)?.name ?? null;
 
 export interface TermDepositJobDeps {
   send?: typeof sendToSubscriptions;
@@ -59,9 +74,10 @@ export async function runTermDeposits(
 
   // Maturity (1 statement for the pick).
   const due = await db
-    .select({ deposit: personalTermDeposits })
+    .select({ deposit: personalTermDeposits, walletName: personalWallets.name })
     .from(personalTermDeposits)
     .innerJoin(userPersonalSettings, eq(userPersonalSettings.userId, personalTermDeposits.userId))
+    .innerJoin(personalWallets, eq(personalWallets.id, personalTermDeposits.walletId))
     .where(
       and(
         eq(personalTermDeposits.status, 'active'),
@@ -76,8 +92,9 @@ export async function runTermDeposits(
 
   let matured = 0;
   for (let i = 0; i < due.length; i++) {
-    const { id, userId, walletId } = due[i]!.deposit;
-    if (statements + MATURITY_READ_COST + ENSURE_COST + 4 > TERM_DEPOSIT_STATEMENT_BUDGET) {
+    const { deposit: dueDeposit, walletName } = due[i]!;
+    const { id, userId, walletId } = dueDeposit;
+    if (statements + MATURITY_READ_COST + ENSURE_COST + 5 > TERM_DEPOSIT_STATEMENT_BUDGET) {
       console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
       break;
     }
@@ -86,8 +103,50 @@ export async function runTermDeposits(
       const reservations = await loadDepositReservations(db, userId, walletId, nowStr);
       const d = await findDeposit(db, userId, id);
       if (!d || d.status !== 'active' || d.endDate > today) continue;
-      const { stmts } = maturityStmts(db, userId, d, nowStr, reservations);
-      const items = [reservations.guard(db), ...stmts, ...reservations.statements(db)];
+      const { stmts, row, interest } = maturityStmts(db, userId, d, nowStr, reservations);
+      const activityStmt = row.interestTxId
+        ? personalActivityStmt(db, {
+            userId,
+            action: 'batch_added',
+            origin: 'deposit',
+            batchRef: `deposit:${newId()}`,
+            details: {
+              batch: buildBatchSnapshot(
+                [
+                  { transactionId: row.principalTxId!, note: PRINCIPAL_NOTE, amount: d.amount, currency: 'VND' },
+                  { transactionId: row.interestTxId, note: INTEREST_NOTE, amount: interest, currency: 'VND' },
+                ] satisfies BatchPreviewItem[],
+                d.note ?? PRINCIPAL_NOTE,
+              ),
+            },
+            device: null,
+            now: nowStr,
+          })
+        : personalActivityStmt(db, {
+            userId,
+            action: 'entry_auto_added',
+            origin: 'deposit',
+            transactionId: row.principalTxId!,
+            details: {
+              entry: {
+                type: 'income',
+                amount: d.amount,
+                currency: 'VND',
+                note: PRINCIPAL_NOTE,
+                date: d.endDate,
+                time: null,
+                walletName,
+                counterpartWalletName: null,
+                categoryName: RETURN_CATEGORY_NAME,
+                tags: [],
+                assetName: null,
+                quantity: null,
+              },
+            },
+            device: null,
+            now: nowStr,
+          });
+      const items = [reservations.guard(db), ...stmts, ...reservations.statements(db), activityStmt];
       const cost = ENSURE_COST + 1 + items.length;
       if (statements + cost > TERM_DEPOSIT_STATEMENT_BUDGET) {
         console.log(`term deposits: budget hit, ${due.length - i} deposits left`);

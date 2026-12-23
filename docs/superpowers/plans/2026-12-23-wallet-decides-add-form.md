@@ -18,7 +18,7 @@
 - Money moved for a buy, sale or deposit never counts as spending or income.
 - Requests without `cashWalletId` behave exactly as they do now.
 - Parent and legs are written in one `commitPersonalWrite` batch. Never two requests.
-- D1 migrations are hand-written SQL. The next number is `0055`.
+- D1 migrations are hand-written SQL. The next number is `0056`.
 - New copy goes in both `libs/web/i18n/src/vi.ts` and `en.ts`; new Vietnamese lines end with `// REVIEW`.
 - UI: read `DESIGN.md` and `PRODUCT.md` first. Use the app wrappers, theme colours only, touch targets of at least 44px, and existing `data-testid`s kept on the same elements.
 - Across libraries import by package name; inside a library use relative imports.
@@ -48,7 +48,7 @@ Test commands, from the repo root: `npm test -w <package> -- <file>` with `@cc/c
 
 | New file | Responsibility |
 |---|---|
-| `apps/api/migrations/0055_linked_moves.sql` | `parent_tx_id` column and index |
+| `apps/api/migrations/0056_linked_moves.sql` | `parent_tx_id` column and index |
 | `A/linkedMove.ts` | Load, insert, update and remove the legs of a parent |
 | `C/linkedMove.ts` | Which legs a list shows; building `linkedEntry` / `cashWalletId` from rows |
 | `C/cashWallet.ts` | The starting payer rule |
@@ -179,7 +179,7 @@ for (const kind of ['investment', 'saving', 'everyday'] as const) {
 ### Task 4: Store and create linked movements
 
 **Files:**
-- Create: `apps/api/migrations/0055_linked_moves.sql`, `A/linkedMove.ts`
+- Create: `apps/api/migrations/0056_linked_moves.sql`, `A/linkedMove.ts`
 - Modify: `libs/api/db/src/schema.ts`, `C/api-types.ts`, `A/entryInput.ts`, `A/entryWrite.ts` (trade branch of `prepareEntryWrite`)
 - Test: `apps/api/test/personal-linked-trades.test.ts`
 
@@ -495,5 +495,5 @@ expect(start(6_000_000, 0, null, [])).toBeNull();
 - [ ] **Step 2: Run** `npm run e2e -- e2e/wallet-decides.spec.ts`. Expected: PASS.
 - [ ] **Step 3: Run the full check**: `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint`. Expected: all PASS.
 - [ ] **Step 4: Review the UI**: impeccable critique, then audit, on the buy, sell and deposit forms at 360px and 1280px. Fix what they find.
-- [ ] **Step 5: Hand off**: apply `0055` with `--local`, seed, build and start the tunnel from the main worktree, and check the first e2e flow there in a browser. Note that the Mini App needs a redeploy.
+- [ ] **Step 5: Hand off**: apply `0056` with `--local`, seed, build and start the tunnel from the main worktree, and check the first e2e flow there in a browser. Note that the Mini App needs a redeploy.
 - [ ] **Step 6: Commit** `test(e2e): wallet decides the add form`. After the owner's manual test and approval, push and open a PR into `main`.
