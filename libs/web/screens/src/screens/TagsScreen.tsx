@@ -13,6 +13,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '../components/Screen';
 
 export function TagsScreen(): JSX.Element {
@@ -80,7 +81,7 @@ export function TagsScreen(): JSX.Element {
           />
         ) : (
           <SwipeGroupProvider>
-            <div className="fsl-tags__list bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
+            <GroupedList bordered className="fsl-tags__list">
               {sortedTags.map((tag) => {
                 const actions: RowAction[] = [
                   {
@@ -116,7 +117,7 @@ export function TagsScreen(): JSX.Element {
                   </div>
                 );
               })}
-            </div>
+            </GroupedList>
           </SwipeGroupProvider>
         )}
       </div>

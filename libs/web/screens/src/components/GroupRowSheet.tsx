@@ -26,6 +26,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { ledgerDetailsPath, type HomeDetailKind } from '../lib/detailsNav';
 import { CategoryPicker } from './CategoryPicker';
@@ -438,7 +439,7 @@ export function GroupRowSheet({
             </p>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+          <GroupedList bordered>
             {!isNonSpendingPayment && (
               <div>
                 <button
@@ -597,7 +598,7 @@ export function GroupRowSheet({
                 />
               </div>
             )}
-          </div>
+          </GroupedList>
 
           {saveError !== null && <InlineError error={saveError} />}
 

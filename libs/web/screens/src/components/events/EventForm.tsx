@@ -32,12 +32,14 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CurrencyBadge } from '../CurrencyBadge';
-import { parseYmd } from '../budgets/budgetLabels';
+import { parseYmd } from '@cc/core';
 import { formatEventDate } from './eventDates';
 import { EventDateRow } from './EventDateRow';
 import { EventGroupPicker } from './EventGroupPicker';
+import { formatMinorInput } from '@cc/web-util/amountInput';
 
 export interface EventFormProps {
   open: boolean;
@@ -47,15 +49,6 @@ export interface EventFormProps {
 }
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function formatMinorInput(minor: number, currency: CurrencyCode): string {
-  const abs = Math.abs(Math.trunc(minor));
-  if (abs === 0) return '';
-  if (CURRENCIES[currency].decimals === 0) return String(abs);
-  const whole = Math.floor(abs / 100);
-  const frac = abs % 100;
-  return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, '0')}`;
-}
 
 export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JSX.Element {
   const t = useT();
@@ -384,7 +377,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
 
           {/* Dates */}
           <div className="fsl-field flex flex-col gap-2">
-            <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+            <GroupedList bordered>
               <EventDateRow
                 id={startId}
                 label={t('events.startLabel')}
@@ -434,7 +427,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                   {t('events.limitNeedsEnd')}
                 </p>
               )}
-            </div>
+            </GroupedList>
 
             {showRangeError && (
               <div
@@ -578,10 +571,9 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                   <Label id={currencyLabelId} className="text-sm font-semibold text-muted-foreground">
                     {t('budgets.formCurrency')}
                   </Label>
-                  <div
+                  <GroupedList bordered
                     role="group"
                     aria-labelledby={currencyLabelId}
-                    className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden"
                   >
                     {availableCurrencies.map((code) => {
                       const info = CURRENCIES[code];
@@ -617,7 +609,7 @@ export function EventForm({ open, onClose, event, onSaved }: EventFormProps): JS
                         </button>
                       );
                     })}
-                  </div>
+                  </GroupedList>
                 </div>
               )}
             </>

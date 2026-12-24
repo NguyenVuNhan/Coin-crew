@@ -7,6 +7,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export interface EventGroupPickerProps {
   open: boolean;
@@ -52,7 +53,7 @@ export function EventGroupPicker({
         ) : groups.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">{t('events.groupsHint')}</p>
         ) : (
-          <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+          <GroupedList bordered>
             {groups.map((g) => {
               const checkboxId = `${groupIdPrefix}-${g.id}`;
               const checked = selectedSet.has(g.id);
@@ -75,7 +76,7 @@ export function EventGroupPicker({
                 </Label>
               );
             })}
-          </div>
+          </GroupedList>
         )}
 
         <Button

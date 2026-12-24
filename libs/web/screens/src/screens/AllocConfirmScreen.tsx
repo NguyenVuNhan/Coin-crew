@@ -22,6 +22,7 @@ import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { groupAllocTransfers } from '../components/allocation/allocTransferGroups';
 import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
@@ -451,7 +452,7 @@ export function AllocConfirmScreen(): JSX.Element {
                   selected: checkedItems.length,
                 })}
               </h2>
-              <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              <GroupedList>
                 {group.items.map((item) => {
                   const checked = !uncheckedIds.has(item.id);
                   const syntheticRow = buildSyntheticTransferRow(item, walletsById);
@@ -504,7 +505,7 @@ export function AllocConfirmScreen(): JSX.Element {
                     </div>
                   );
                 })}
-              </div>
+              </GroupedList>
               <p className="m-0 px-1 text-xs text-muted-foreground leading-relaxed">
                 {t('alloc.confirmRowHint')}
               </p>

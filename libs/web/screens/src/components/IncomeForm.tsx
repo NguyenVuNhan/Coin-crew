@@ -11,14 +11,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-
-function getTodayLocalDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+import { todayLocal } from '@cc/web-util/localDate';
 
 export function IncomeForm({
   view,
@@ -37,7 +30,7 @@ export function IncomeForm({
   const queryClient = useQueryClient();
 
   const [amountText, setAmountText] = useState(() => (income ? fromEntryValue('amounts', income.amount) : ''));
-  const [spentOn, setSpentOn] = useState(() => (income ? income.spentOn : getTodayLocalDate()));
+  const [spentOn, setSpentOn] = useState(() => (income ? income.spentOn : todayLocal()));
   const [description, setDescription] = useState(() => (income ? income.description : ''));
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);

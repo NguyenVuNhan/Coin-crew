@@ -4,6 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { resolveCategoryIcon } from '../TransactionRow';
 
 export interface EventCategoryRow {
@@ -99,7 +100,7 @@ export function EventCategoryBreakdown({
         )}
       </div>
 
-      <div className="rounded-xl bg-card border border-border divide-y divide-border overflow-hidden">
+      <GroupedList bordered>
         {items.length === 0 ? (
           <div className="px-4 py-4 text-sm text-muted-foreground">
             {effectiveTab === 'income'
@@ -148,7 +149,7 @@ export function EventCategoryBreakdown({
             );
           })
         )}
-      </div>
+      </GroupedList>
     </section>
   );
 }

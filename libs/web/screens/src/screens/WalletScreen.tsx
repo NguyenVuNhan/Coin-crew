@@ -34,6 +34,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { GroupRowSheet } from '../components/GroupRowSheet';
 import { Screen } from '../components/Screen';
 import { TransactionRow } from '../components/TransactionRow';
@@ -281,9 +282,8 @@ export function WalletScreen(): JSX.Element {
               ) : rows.length === 0 ? (
                 <p className="m-0 px-1 text-sm text-muted-foreground">{t('wallet.noEntries')}</p>
               ) : (
-                <div
+                <GroupedList
                   data-testid="wallet-entries"
-                  className="bg-card rounded-xl divide-y divide-border overflow-hidden"
                 >
                   {rows.map((row) => (
                     <TransactionRow
@@ -305,7 +305,7 @@ export function WalletScreen(): JSX.Element {
                       onOpenGroup={setSelectedGroupRow}
                     />
                   ))}
-                </div>
+                </GroupedList>
               )}
             </section>
 

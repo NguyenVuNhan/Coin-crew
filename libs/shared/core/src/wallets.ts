@@ -1,4 +1,5 @@
 import { CURRENCY_CODES, type CurrencyCode } from './currency';
+import { addDaysUtc } from './ymd';
 
 export type PersonalEntryType =
   | 'expense'
@@ -418,15 +419,6 @@ export function replayEntryVndAmounts(
 ): EntryVndReplayResult {
   const { entryVnd, unratedWalletIds } = replayWalletsInternal(wallets, entries, opts);
   return { entryVnd, unratedWalletIds };
-}
-
-function addDaysUtc(ymd: string, days: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d! + days));
-  const ry = dt.getUTCFullYear();
-  const rm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const rd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${ry}-${rm}-${rd}`;
 }
 
 function entryDelta(e: CalcEntry): number {

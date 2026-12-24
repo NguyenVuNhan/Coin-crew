@@ -1,5 +1,6 @@
 import type { RecurringSchedule } from '@cc/core';
 import type { t as translateFn } from '@cc/web-i18n';
+import { parseYmd } from '@cc/core';
 
 export type TranslateFn = typeof translateFn;
 
@@ -40,11 +41,6 @@ const SHORT_WEEKDAY_KEYS: Record<number, WeekdayShortKey> = {
   6: 'recurring.weekday.short.6',
   7: 'recurring.weekday.short.7',
 };
-
-function parseYmd(ymd: string): [number, number, number] {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return [y ?? 1970, m ?? 1, d ?? 1];
-}
 
 /** Returns the 1-based day of month for a YYYY-MM-DD date. */
 export function dayOfMonth(ymd: string): number {

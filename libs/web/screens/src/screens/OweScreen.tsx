@@ -15,6 +15,7 @@ import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export function OweScreen() {
   const { tripId, base, viaLink, href } = useTrip();
@@ -130,7 +131,7 @@ export function OweScreen() {
           </div>
         )}
         {(transfers.length > 0 || waiting.length > 0) && (
-          <div className="overflow-hidden rounded-xl bg-card divide-y divide-border">
+          <GroupedList>
             {transfers.map((transfer, index) => {
               const toName = nameOf(view, transfer.toId);
               const toPerson = view.people.find((p) => p.id === transfer.toId);
@@ -185,7 +186,7 @@ export function OweScreen() {
                 </div>
               );
             })}
-          </div>
+          </GroupedList>
         )}
 
         {transfers.length === 0 && waiting.length === 0 && (

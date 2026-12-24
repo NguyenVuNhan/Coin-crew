@@ -31,6 +31,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
 import { allocGroupKey } from '../components/allocation/allocTransferGroups';
@@ -714,7 +715,7 @@ export function AllocSuggestScreen(): JSX.Element {
                     {formatMoney(topSubtotal, 'VND')}
                   </span>
                 </div>
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                <GroupedList>
                   {fixedLines.length > 0 && (
                     <div data-testid="alloc-section-fixed" className="divide-y divide-border">
                       {fixedLines.map((line) => {
@@ -793,7 +794,7 @@ export function AllocSuggestScreen(): JSX.Element {
                       })}
                     </div>
                   )}
-                </div>
+                </GroupedList>
               </section>
             )}
 
@@ -808,9 +809,8 @@ export function AllocSuggestScreen(): JSX.Element {
                     {formatMoney(splitSubtotal, 'VND')}
                   </span>
                 </div>
-                <div
+                <GroupedList
                   data-testid="alloc-section-split"
-                  className="rounded-xl bg-card divide-y divide-border overflow-hidden"
                 >
                   {splitGroups.map((group) => {
                     if (group.kind === 'merged_wallet') {
@@ -984,7 +984,7 @@ export function AllocSuggestScreen(): JSX.Element {
                       </div>
                     );
                   })}
-                </div>
+                </GroupedList>
               </section>
             )}
 
@@ -1040,7 +1040,7 @@ export function AllocSuggestScreen(): JSX.Element {
         onClose={() => setPlanSheetOpen(false)}
         title={t('alloc.plansTitle')}
       >
-        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+        <GroupedList>
           {plans.map((p) => {
             const isSelected = p.id === activePlan?.id;
             return (
@@ -1060,7 +1060,7 @@ export function AllocSuggestScreen(): JSX.Element {
               </button>
             );
           })}
-        </div>
+        </GroupedList>
       </Sheet>
     </Screen>
   );

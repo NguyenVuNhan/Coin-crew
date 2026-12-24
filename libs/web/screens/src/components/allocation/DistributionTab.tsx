@@ -16,6 +16,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { KindBars } from './KindBars';
 import { BreakdownSheet } from './BreakdownSheet';
@@ -228,7 +229,7 @@ export function DistributionTab(): JSX.Element {
 
       {/* Unrated wallets notice rows */}
       {dist.unrated.length > 0 && (
-        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+        <GroupedList>
           {dist.unrated.map((u) => (
             <div
               key={u.walletId}
@@ -255,7 +256,7 @@ export function DistributionTab(): JSX.Element {
               </Button>
             </div>
           ))}
-        </div>
+        </GroupedList>
       )}
 
       <BreakdownSheet

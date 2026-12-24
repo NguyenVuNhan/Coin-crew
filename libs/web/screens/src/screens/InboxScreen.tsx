@@ -35,6 +35,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '../components/Screen';
 import { UndoImportSheet } from '../components/import/UndoImportSheet';
 import { DuplicateSheet } from '../components/inbox/DuplicateSheet';
@@ -811,7 +812,7 @@ export function InboxScreen(): JSX.Element {
               )}
             </div>
 
-            <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+            <GroupedList>
               {day.items.map((item, rowIndex) => (
                 <InboxRow
                   key={item.id}
@@ -840,7 +841,7 @@ export function InboxScreen(): JSX.Element {
                   todayYmd={today}
                 />
               ))}
-            </div>
+            </GroupedList>
           </section>
         );
       })}
@@ -861,7 +862,7 @@ export function InboxScreen(): JSX.Element {
             <Icon name={notPaymentOpen ? 'chevronUp' : 'chevronDown'} size={18} />
           </button>
           {notPaymentOpen && (
-            <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+            <GroupedList>
               {notPayment.map((item) => {
                 const capture = item.capture;
                 const amount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
@@ -933,7 +934,7 @@ export function InboxScreen(): JSX.Element {
                   </div>
                 );
               })}
-            </div>
+            </GroupedList>
           )}
         </section>
       )}
@@ -954,7 +955,7 @@ export function InboxScreen(): JSX.Element {
             <Icon name={dismissedOpen ? 'chevronUp' : 'chevronDown'} size={18} />
           </button>
           {dismissedOpen && (
-            <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+            <GroupedList>
               {dismissed.map((item) => {
                 const capture = item.capture;
                 const amount = capture ? capture.draft.amount : (item.draft?.amount ?? null);
@@ -1004,7 +1005,7 @@ export function InboxScreen(): JSX.Element {
                   </div>
                 );
               })}
-            </div>
+            </GroupedList>
           )}
         </section>
       )}

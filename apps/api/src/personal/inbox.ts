@@ -76,6 +76,7 @@ import {
   type RecurringDraft,
   type TimeBucket,
   type WalletKind,
+  addDaysUtc,
 } from '@cc/core';
 import { parseOccurredAt } from '../capture/ingest';
 import { readSamplesConsent } from '../capture/consent';
@@ -117,15 +118,6 @@ const DISMISS_STMT_BATCH_SIZE = 50;
 function vnTimeHHMM(d: Date): string {
   const vn = new Date(d.getTime() + VN_OFFSET_MS);
   return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
-}
-
-function addDaysYmd(ymd: string, delta: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d! + delta));
-  const yy = String(dt.getUTCFullYear()).padStart(4, '0');
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
 }
 
 function daysBetweenYmd(fromYmd: string, toYmd: string): number {
@@ -805,8 +797,8 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
     }
 
-    const d3From = minDueOn !== null ? addDaysYmd(minDueOn, -2) : null;
-    const d3To = maxDueOn !== null ? addDaysYmd(maxDueOn, 2) : null;
+    const d3From = minDueOn !== null ? addDaysUtc(minDueOn, -2) : null;
+    const d3To = maxDueOn !== null ? addDaysUtc(maxDueOn, 2) : null;
 
     const [
       walletRows,
@@ -2749,10 +2741,10 @@ export function inboxRoutes(): Hono<AppBindings> {
     ).toISOString();
 
     const targetDate = vnDate(parsedAt.date);
-    const sqlFrom = addDaysYmd(targetDate, -2);
-    const sqlTo = addDaysYmd(targetDate, 2);
-    const dayFrom = addDaysYmd(targetDate, -1);
-    const dayTo = addDaysYmd(targetDate, 1);
+    const sqlFrom = addDaysUtc(targetDate, -2);
+    const sqlTo = addDaysUtc(targetDate, 2);
+    const dayFrom = addDaysUtc(targetDate, -1);
+    const dayTo = addDaysUtc(targetDate, 1);
     const atMs = parsedAt.date.getTime();
 
     const rows = await db

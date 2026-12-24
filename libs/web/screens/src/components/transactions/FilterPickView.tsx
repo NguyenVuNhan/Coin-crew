@@ -3,6 +3,7 @@ import { foldForSearch } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 
 export interface FilterPickViewProps<T extends { id: string; name: string }> {
@@ -118,7 +119,7 @@ export function FilterPickView<T extends { id: string; name: string }>({
         />
       )}
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+      <GroupedList bordered>
         <button
           type="button"
           onClick={() => onPick(undefined)}
@@ -149,7 +150,7 @@ export function FilterPickView<T extends { id: string; name: string }>({
               </Fragment>
             ))
           : filteredItems.map(renderItem)}
-      </div>
+      </GroupedList>
     </div>
   );
 }

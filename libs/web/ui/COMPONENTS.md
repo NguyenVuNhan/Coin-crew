@@ -1,0 +1,68 @@
+# What to use
+
+Look here before writing any UI. Work down this order and stop at the first match:
+
+1. An app wrapper or shadcn part below, imported from `@cc/web-ui/components/<name>`.
+2. A CoinCrew component in `libs/web/screens/src/components/` (common ones at the end).
+3. A shadcn part we haven't installed: look it up, then add it (see "Adding a shadcn part").
+4. Only then something new, and say in the PR why 1-3 didn't fit.
+
+`libs/web/screens/src/test/reuse-guard.test.ts` and `ui-components-guard.test.ts` fail on hand-made copies.
+
+## By need
+
+| You need | Use | Not |
+|---|---|---|
+| White block of rows | `GroupedList` (`bordered` for the hairline) | `rounded-xl bg-card divide-y` |
+| A row: icon, title, meta, amount | `ui/item` (`Item`, `ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`) | a hand-built flex row |
+| A row with swipe or hover actions | `ActionRow` | |
+| Pick one, dot beside a label | `ui/radio-group` | `role="radio"` |
+| Pick one, whole tile or row | `ChoiceGroup` | `role="radio"` |
+| Filter chips | `ui/toggle-group`, `ui/toggle` | |
+| Switch views | `ui/tabs` | `role="tab"` |
+| On/off, tick | `ui/switch`, `ui/checkbox` | |
+| Short dropdown | `ui/native-select` | `<select>`; `ui/select` only for rich options |
+| Searchable list | `ui/command` | |
+| Text field | `ui/input`, `ui/textarea`, `ui/input-group`, `ui/label` | `<input>`, `<label>` |
+| Money typed in | `AmountField` in screens, `AmountKeypad` | |
+| Money shown | `Amount` | |
+| Button or link button | `Button` | `ui/button`, unless an icon-only size is needed |
+| Sheet or dialog | `Sheet`, `Modal`, `ActionSheet` | `ui/drawer`, `ui/dialog`, `ui/responsive-sheet` directly |
+| Menu, small pop-up | `ui/dropdown-menu`, `ui/popover` | |
+| Status or count | `Pill`; `ListModeChip` for "Show all / mine" | `ui/badge` |
+| Person | `Avatar`, `AvatarCropModal` | `ui/avatar` |
+| Nothing to show | `EmptyState` | |
+| Loading | `Skeleton` | `ui/skeleton` |
+| Error, notice | `InlineError`, `ui/alert` | |
+| Undo or confirm message | `Snackbar` | `ui/sonner` |
+| Sticky bottom action | `BottomBar` | |
+| Icon | `icons` (`Icon`) | |
+| Summary card, line, chart | `ui/card`, `ui/separator`, `ui/chart` | |
+| App plumbing | `FocusWatch`, `LanguageButton` | |
+
+## Common CoinCrew components (`@cc/web-screens`, relative imports)
+
+`Screen`, `AmountField`, `EntryDateRow`, `WalletPickerSheet`, `WalletIcon`, `CategoryPicker`, `AssetIcon`, `CurrencyBadge`, `TransactionRow`, `UndoSnackbarHost`.
+
+## Helpers
+
+| You need | Use |
+|---|---|
+| Date arithmetic on `YYYY-MM-DD` | `@cc/core`: `parseYmd`, `formatYmd`, `addDaysUtc`, `diffDaysUtc`, `daysInMonthUtc`, `shiftYearMonth` |
+| Today, `dd/MM/yyyy` | `@cc/web-util/localDate`: `todayLocal`, `formatDayMonthYear` |
+| Money text in a field | `@cc/web-util/amountInput` |
+| Search without accents | `@cc/core`: `foldForSearch` |
+
+## Adding a shadcn part
+
+Look it up with the shadcn MCP. If the MCP isn't available, the CLI does the same job. Run it in `libs/web/ui`:
+
+```bash
+npx shadcn search @shadcn -q "<need>"
+npx shadcn view <name>
+yes n | npx shadcn add <name> --yes
+```
+
+- `yes n` matters: `add` asks before overwriting a part we already have and would otherwise wait forever. Ours are themed, so the answer is no.
+- `add` puts an npm package called `cn` in `package.json` and `package-lock.json`. Undo that, and import `cn` from `../../lib/utils`.
+- Make the new file's other imports relative, then add it to the table above.

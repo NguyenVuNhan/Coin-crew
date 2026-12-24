@@ -1,4 +1,5 @@
 import type { RecurringRuleView } from './api-types';
+import { addDaysUtc, daysInMonthUtc, diffDaysUtc, formatYmd, parseYmd, shiftYearMonth } from './ymd';
 export type { RecurringRuleView, PlannedKind, PlannedItemView } from './api-types';
 
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year';
@@ -68,43 +69,6 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const MAX_WAITING_BEFORE_PAUSE = 3;
 
 // --- Pure UTC Date Helpers ---
-
-function parseYmd(ymd: string): [number, number, number] {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return [y ?? 1970, m ?? 1, d ?? 1];
-}
-
-function formatYmd(year: number, month: number, day: number): string {
-  const y = String(year).padStart(4, '0');
-  const m = String(month).padStart(2, '0');
-  const d = String(day).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function daysInMonthUtc(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-function shiftYearMonth(year: number, month: number, deltaMonths: number): [number, number] {
-  const total = year * 12 + (month - 1) + deltaMonths;
-  const ry = Math.floor(total / 12);
-  const rm = (((total % 12) + 12) % 12) + 1;
-  return [ry, rm];
-}
-
-function addDaysUtc(ymd: string, days: number): string {
-  const [y, m, d] = parseYmd(ymd);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return formatYmd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
-}
-
-function diffDaysUtc(from: string, to: string): number {
-  const [y1, m1, d1] = parseYmd(from);
-  const [y2, m2, d2] = parseYmd(to);
-  const t1 = Date.UTC(y1, m1 - 1, d1);
-  const t2 = Date.UTC(y2, m2 - 1, d2);
-  return Math.round((t2 - t1) / 86_400_000);
-}
 
 /** ISO weekday: 1 = Mon ... 7 = Sun. */
 function isoWeekdayUtc(ymd: string): number {

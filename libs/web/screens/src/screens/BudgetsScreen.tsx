@@ -9,6 +9,7 @@ import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '../components/Screen';
 import { categoryIconName } from '../components/categoryIcon';
 import { BudgetForm } from '../components/budgets/BudgetForm';
@@ -111,7 +112,7 @@ function BudgetGroupSection({
       <div className="flex items-center justify-between px-1">
         <h2 className="m-0 text-sm font-semibold text-muted-foreground">{heading}</h2>
       </div>
-      <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+      <GroupedList>
         {items.map((progress) => {
           const def = defById.get(progress.budgetId);
           if (!def) return null;
@@ -127,7 +128,7 @@ function BudgetGroupSection({
             />
           );
         })}
-      </div>
+      </GroupedList>
       {footer}
     </section>
   );
@@ -355,7 +356,7 @@ export function BudgetsScreen(): JSX.Element {
                   <Icon name={endedOpen ? 'chevronUp' : 'chevronDown'} size={18} />
                 </button>
                 {endedOpen && (
-                  <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                  <GroupedList>
                     {displayGroups.ended.map((progress) => {
                       const def = defById.get(progress.budgetId);
                       if (!def) return null;
@@ -370,7 +371,7 @@ export function BudgetsScreen(): JSX.Element {
                         />
                       );
                     })}
-                  </div>
+                  </GroupedList>
                 )}
               </section>
             )}

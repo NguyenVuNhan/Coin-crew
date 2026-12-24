@@ -7,6 +7,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { BudgetBar } from './BudgetBar';
 import { budgetStateWords, type BudgetStateWordsResult } from './budgetWords';
 
@@ -70,7 +71,7 @@ export function BookBudgets({ show = true }: { show?: boolean }): JSX.Element | 
           <Icon name="chevronRight" size={16} />
         </Link>
       </div>
-      <div className="bg-card rounded-xl overflow-hidden divide-y divide-border">
+      <GroupedList>
         {error ? <InlineError error={error} onRetry={retry} /> : top.length === 0 ? (
           <div
             data-testid="book-budgets-empty"
@@ -133,7 +134,7 @@ export function BookBudgets({ show = true }: { show?: boolean }): JSX.Element | 
           );
           })
         )}
-      </div>
+      </GroupedList>
     </section>
   );
 }

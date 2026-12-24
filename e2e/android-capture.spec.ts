@@ -16,6 +16,8 @@ test('android capture: apps, consent, macro download, test arrival, inbox test i
   await page.goto('/trips');
   await page.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Quick expenses' })).toBeVisible();
   const on = await page.request.patch('/api/me/personal', { data: { enabled: true } });
   expect(on.ok()).toBe(true);

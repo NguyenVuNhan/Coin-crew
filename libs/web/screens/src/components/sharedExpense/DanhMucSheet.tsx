@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
-import { FIXED_CATEGORIES, INVESTMENT_ONLY_CATEGORY_KEYS, type CategoryView } from '@cc/core';
+import { FIXED_CATEGORIES, INVESTMENT_ONLY_CATEGORY_KEYS, type CategoryView, foldForSearch } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -32,15 +32,6 @@ interface PickerItem {
 interface PickerGroup {
   parent: PickerItem;
   children: PickerItem[];
-}
-
-function foldVietnamese(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
 }
 
 function isSameValue(a: DanhMucValue, b: Exclude<DanhMucValue, null>): boolean {
@@ -155,23 +146,23 @@ export function DanhMucSheet({
     return { groups: nextGroups, orphans: nextOrphans };
   }, [personal]);
 
-  const foldedQuery = foldVietnamese(query.trim());
+  const foldedQuery = foldForSearch(query.trim());
 
   const filtered = useMemo(() => {
     if (!foldedQuery) return { searching: false, groups, orphans, flat: [] as PickerItem[] };
     const flat: PickerItem[] = [];
     for (const group of groups) {
-      if (foldVietnamese(group.parent.name).includes(foldedQuery)) {
+      if (foldForSearch(group.parent.name).includes(foldedQuery)) {
         flat.push(group.parent);
       }
       for (const child of group.children) {
-        if (foldVietnamese(child.name).includes(foldedQuery)) {
+        if (foldForSearch(child.name).includes(foldedQuery)) {
           flat.push(child);
         }
       }
     }
     for (const orphan of orphans) {
-      if (foldVietnamese(orphan.name).includes(foldedQuery)) {
+      if (foldForSearch(orphan.name).includes(foldedQuery)) {
         flat.push(orphan);
       }
     }

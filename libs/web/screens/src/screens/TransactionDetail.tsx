@@ -46,6 +46,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { useDepositReminderDays } from '@cc/web-data-access/notifications';
@@ -612,7 +613,7 @@ function TransactionDetailBody({
           </div>
         </div>
       ) : isStandardEntry ? (
-        <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+        <GroupedList bordered>
           <div>
             <button
               type="button"
@@ -774,9 +775,9 @@ function TransactionDetailBody({
               aria-label={t('personalEntry.excludeFromReports')}
             />
           </div>
-        </div>
+        </GroupedList>
       ) : (
-        <div className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden">
+        <GroupedList bordered>
           {isTrade && assetName && (
             <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <span className="text-muted-foreground">{t('personalEntry.asset')}</span>
@@ -868,7 +869,7 @@ function TransactionDetailBody({
               <Icon name="check" size={16} className="text-foreground" />
             </div>
           )}
-        </div>
+        </GroupedList>
       )}
 
       {isRecurring &&

@@ -56,6 +56,7 @@ import {
   type ImportWalletCreate,
   type MemoryRow,
   type WalletKind,
+  addDaysUtc,
 } from '@cc/core';
 import { personalBatchActivityStmt } from '@cc/api-db/personalActivity';
 import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
@@ -89,15 +90,6 @@ const MAX_CHECK_ROWS = 200;
 const MAX_SEND_ROWS = 50;
 const IN_CHUNK_SIZE = 85;
 const VALID_ROW_TYPES = new Set<ImportRowType>(['expense', 'income', 'transfer', 'buy', 'sell']);
-
-function addDaysYmd(ymd: string, delta: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d! + delta));
-  const yy = String(dt.getUTCFullYear()).padStart(4, '0');
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
-}
 
 function normaliseTimeSec(time: string | null): string | null {
   if (!time) return null;
@@ -485,8 +477,8 @@ async function loadImportContext(
         if (mk) merchantKeys.add(mk);
       }
     }
-    fromDate = addDaysYmd(minDate, -2);
-    toDate = addDaysYmd(maxDate, 2);
+    fromDate = addDaysUtc(minDate, -2);
+    toDate = addDaysUtc(maxDate, 2);
   }
 
   const merchantKeyChunks = opts.loadMerchantMemory

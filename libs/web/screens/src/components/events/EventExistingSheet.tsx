@@ -5,6 +5,7 @@ import { useApplyEventExisting } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export interface EventExistingSheetProps {
   eventId: string | null;
@@ -80,7 +81,7 @@ export function EventExistingSheet({
           className="fsl-event-existing flex flex-col gap-4"
           data-testid="event-existing-sheet"
         >
-          <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+          <GroupedList bordered>
             {existing.own.count > 0 && (
               <div className="min-h-11 px-4 py-3 flex items-center justify-between gap-3">
                 <span className="text-sm text-foreground">
@@ -102,7 +103,7 @@ export function EventExistingSheet({
                 </span>
               </div>
             )}
-          </div>
+          </GroupedList>
 
           <p className="m-0 text-xs text-muted-foreground">{t('events.existingNote')}</p>
 

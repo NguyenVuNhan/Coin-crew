@@ -12,7 +12,8 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { diffDaysUtc, formatReportPeriodHeading, stepReportPeriod } from './reportUrl';
+import { diffDaysUtc } from '@cc/core';
+import { formatReportPeriodHeading, stepReportPeriod } from './reportUrl';
 
 export interface ReportPeriodBarProps {
   query: ReportQuery;

@@ -107,6 +107,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
 import { EntryReservationReview, type ReserveEntryReview } from '../components/EntryReservationReview';
@@ -5662,7 +5663,7 @@ export function EntryPage(): JSX.Element {
               if (!showTransferCard && !showTradeCard) return null;
 
               return (
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                <GroupedList>
                   {showTransferCard &&
                     (isLoanDisburseTransfer ? (
                       <>
@@ -5676,7 +5677,7 @@ export function EntryPage(): JSX.Element {
                       </>
                     ))}
                   {showTradeCard && tradeRows}
-                </div>
+                </GroupedList>
               );
             })()}
 
@@ -5922,9 +5923,8 @@ export function EntryPage(): JSX.Element {
                 quickSplit.chosen.size > 0 ||
                 activeGroup !== null) && (
                 <section data-testid="entry-cho-ai" className="flex flex-col gap-2">
-                  <div
+                  <GroupedList
                     data-testid="entry-cho-ai-list"
-                    className="rounded-xl bg-card divide-y divide-border overflow-hidden"
                   >
                     <button
                       type="button"
@@ -6028,7 +6028,7 @@ export function EntryPage(): JSX.Element {
                         )}
                       </div>
                     )}
-                  </div>
+                  </GroupedList>
 
                   {choAiMounted && <ChoAiPicker
                     open={choAiOpen}
@@ -6071,9 +6071,8 @@ export function EntryPage(): JSX.Element {
                 if (!showRepeat && !showTags && !showEvents && !showLoan && !showExclude) return null;
                 return (
                   <>
-                    <div
+                    <GroupedList
                       data-testid="entry-extras"
-                      className="rounded-xl bg-card divide-y divide-border overflow-hidden"
                     >
                       {showRepeat && (
                         <RepeatField
@@ -6175,7 +6174,7 @@ export function EntryPage(): JSX.Element {
                       )}
 
                       {showExclude && excludeRow}
-                    </div>
+                    </GroupedList>
 
                     {isRuleEdit && (
                       <p
@@ -6304,7 +6303,7 @@ export function EntryPage(): JSX.Element {
           onClose={() => setBorrowLoanSheetOpen(false)}
           title={t('loanManual.draw')}
         >
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             <button
               type="button"
               data-testid="borrow-loan-option-none"
@@ -6349,7 +6348,7 @@ export function EntryPage(): JSX.Element {
                 </button>
               );
             })}
-          </div>
+          </GroupedList>
         </Sheet>
       )}
 

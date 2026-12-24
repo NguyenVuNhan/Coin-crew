@@ -1,6 +1,7 @@
 import type { JSX, ReactNode } from 'react';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { EntryDateRow } from '../EntryDateRow';
 
 export interface SharedDetailsCardProps {
@@ -26,9 +27,8 @@ export function SharedDetailsCard({
   const t = useT();
 
   return (
-    <div
+    <GroupedList
       data-testid="shared-details-card"
-      className="rounded-xl bg-card divide-y divide-border overflow-hidden"
     >
       {payerControl ?? (
       <button
@@ -55,6 +55,6 @@ export function SharedDetailsCard({
         />
       )}
       {walletRow}
-    </div>
+    </GroupedList>
   );
 }

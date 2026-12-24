@@ -26,6 +26,7 @@ import {
   type GroupRow,
   type MemoryRow,
   type TimeBucket,
+  addDaysUtc,
 } from '@cc/core';
 import { loadGroupRows } from '../personal/groupShares';
 
@@ -104,15 +105,6 @@ interface TxDupRow {
 export function vnTimeHHMM(d: Date): string {
   const vn = new Date(d.getTime() + VN_OFFSET_MS);
   return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
-}
-
-export function addDaysYmd(ymd: string, delta: number): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d! + delta));
-  const yy = String(dt.getUTCFullYear()).padStart(4, '0');
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
 }
 
 function bankCodeFromSource(source: string): string | null {
@@ -472,8 +464,8 @@ export async function findCaptureDuplicates(
     return [];
   }
 
-  const dupFrom = addDaysYmd(dueOn, -2);
-  const dupTo = addDaysYmd(dueOn, 2);
+  const dupFrom = addDaysUtc(dueOn, -2);
+  const dupTo = addDaysUtc(dueOn, 2);
   const txType = direction === 'out' ? 'expense' : 'income';
   const needWaitingQuery =
     !preloadedWaiting || dupFrom < preloadedWaiting.from || dupTo > preloadedWaiting.to;
@@ -737,14 +729,14 @@ export async function reguessAndFlagCaptureBatch<TMeta extends CaptureMeta>(
     }));
   }
 
-  let minDupFrom = addDaysYmd(dupEligible[0]!.dueOn, -2);
-  let maxDupTo = addDaysYmd(dupEligible[0]!.dueOn, 2);
+  let minDupFrom = addDaysUtc(dupEligible[0]!.dueOn, -2);
+  let maxDupTo = addDaysUtc(dupEligible[0]!.dueOn, 2);
   const amountSet = new Set<number>();
   const fxCurrencies = new Set<string>();
 
   for (const p of dupEligible) {
-    const from = addDaysYmd(p.dueOn, -2);
-    const to = addDaysYmd(p.dueOn, 2);
+    const from = addDaysUtc(p.dueOn, -2);
+    const to = addDaysUtc(p.dueOn, 2);
     if (from < minDupFrom) minDupFrom = from;
     if (to > maxDupTo) maxDupTo = to;
     amountSet.add(p.draft.amount!);
@@ -851,8 +843,8 @@ export async function reguessAndFlagCaptureBatch<TMeta extends CaptureMeta>(
       direction,
       walletId: p.draft.walletId,
       occurredAtIso: p.draft.occurredAt,
-      dupFrom: addDaysYmd(p.dueOn, -2),
-      dupTo: addDaysYmd(p.dueOn, 2),
+      dupFrom: addDaysUtc(p.dueOn, -2),
+      dupTo: addDaysUtc(p.dueOn, 2),
       itemVnTime: p.itemVnTime,
       hasTime: p.hasTime,
       txCandidates,

@@ -28,6 +28,7 @@ import { ZaloSignIn } from '../components/ZaloSignIn';
 import { browserUrl } from '@cc/web-util/openInBrowser';
 import { usePlatform } from '@cc/web-platform';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 
 const REJOIN = 'rejoin';
@@ -610,10 +611,10 @@ export function WhoAreYou() {
           )}
 
           {(selectablePeople.length > 0 || showRejoin) && (
-            <div
+            <GroupedList bordered
               role="radiogroup"
               aria-label={t('who.title')}
-              className="fsl-who__list flex flex-col bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
+              className="fsl-who__list"
             >
               {showRejoin && myLeft && (
                 <button
@@ -692,11 +693,11 @@ export function WhoAreYou() {
                   </button>
                 );
               })}
-            </div>
+            </GroupedList>
           )}
 
           {memberPeople.length > 0 && (
-            <div className="fsl-who__list fsl-who__members flex flex-col bg-card rounded-xl border border-border divide-y divide-border overflow-hidden">
+            <GroupedList bordered className="fsl-who__list fsl-who__members">
               {memberPeople.map((person) => {
                 if (signedIn) {
                   return (
@@ -746,7 +747,7 @@ export function WhoAreYou() {
                   </a>
                 );
               })}
-            </div>
+            </GroupedList>
           )}
 
           {account && !myLeft && (

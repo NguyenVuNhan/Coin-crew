@@ -6,6 +6,7 @@ import { useT, useLang } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiSend } from '@cc/web-data-access/client';
 import { Screen } from '../components/Screen';
+import { ChoiceGroup, ChoiceItem } from '@cc/web-ui/components/ChoiceGroup';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { BankFields, type BankFieldsValue } from '../components/BankFields';
@@ -191,42 +192,37 @@ export function CreateTrip() {
           !!submitError && 'fsl-create-trip__form--bar-error max-lg:pb-24',
         )}
       >
-        <div
-          role="radiogroup"
+        <ChoiceGroup
+          value={preset}
+          onValueChange={(next) => setPreset(next as 'trip' | 'sport')}
           aria-label={t('create.presetLabel')}
           className={cn('fsl-create-trip__preset grid grid-cols-2 gap-2 p-1 bg-muted rounded-xl border border-border')}
         >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={preset === 'trip'}
+          <ChoiceItem
+            value="trip"
             className={cn(
               'fsl-create-trip__preset-btn inline-flex items-center justify-center gap-2 min-h-11 px-3 py-2 rounded-lg border text-base cursor-pointer select-none transition-[color,background-color,border-color,box-shadow,transform] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               preset === 'trip'
                 ? 'fsl-create-trip__preset-btn--selected bg-card text-foreground font-semibold border-border shadow-xs'
                 : 'border-transparent bg-transparent text-muted-foreground font-medium hover:text-foreground',
             )}
-            onClick={() => setPreset('trip')}
           >
             <Icon name="suitcase" size={18} />
             <span>{t('create.presetTrip')}</span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={preset === 'sport'}
+          </ChoiceItem>
+          <ChoiceItem
+            value="sport"
             className={cn(
               'fsl-create-trip__preset-btn inline-flex items-center justify-center gap-2 min-h-11 px-3 py-2 rounded-lg border text-base cursor-pointer select-none transition-[color,background-color,border-color,box-shadow,transform] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               preset === 'sport'
                 ? 'fsl-create-trip__preset-btn--selected bg-card text-foreground font-semibold border-border shadow-xs'
                 : 'border-transparent bg-transparent text-muted-foreground font-medium hover:text-foreground',
             )}
-            onClick={() => setPreset('sport')}
           >
             <Icon name="trophy" size={18} />
             <span>{t('create.presetSport')}</span>
-          </button>
-        </div>
+          </ChoiceItem>
+        </ChoiceGroup>
 
         <div className={cn('fsl-form-group flex flex-col gap-1.5')}>
           <Label htmlFor="fsl-trip-name" className={cn('fsl-form-label text-foreground')}>

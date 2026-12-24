@@ -8,6 +8,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export function formatLoanMonthYear(ymd: string | null | undefined): string {
   if (!ymd) return '—';
@@ -78,7 +79,7 @@ export function LoansSection({
           {t('loans.addLoan')}
         </Link>
       ) : (
-        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+        <GroupedList>
           {loans.map((loan) => (
               <Link
                 key={loan.id}
@@ -105,7 +106,7 @@ export function LoansSection({
                 </div>
               </Link>
           ))}
-        </div>
+        </GroupedList>
       )}
     </section>
   );

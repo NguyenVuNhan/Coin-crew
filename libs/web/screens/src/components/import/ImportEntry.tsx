@@ -9,6 +9,7 @@ import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
 
 export interface ImportEntryProps {
@@ -163,7 +164,7 @@ export function ImportEntry({
               className="text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none shrink-0"
             />
           </summary>
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             {imports.map((imp) => {
               const range = formatImportDateRange(imp.firstDate, imp.lastDate);
               const providerLabel =
@@ -230,7 +231,7 @@ export function ImportEntry({
                 </Link>
               );
             })}
-          </div>
+          </GroupedList>
         </details>
       )}
     </div>

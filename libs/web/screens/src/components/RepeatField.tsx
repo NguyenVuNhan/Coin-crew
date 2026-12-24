@@ -12,6 +12,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import {
   dayOfMonth,
@@ -271,7 +272,7 @@ export function RepeatField({
       >
         {view === 'presets' ? (
           <div className="flex flex-col gap-3 pb-2">
-            <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+            <GroupedList bordered>
               {allowNone && (
                 <button
                   type="button"
@@ -374,7 +375,7 @@ export function RepeatField({
                   <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
                 </span>
               </button>
-            </div>
+            </GroupedList>
 
             <p data-testid="repeat-sheet-hint" className="m-0 px-1 text-xs text-muted-foreground">
               {nextDate
@@ -499,7 +500,7 @@ export function RepeatField({
               <span className="px-1 text-sm font-semibold text-muted-foreground">
                 {t('recurring.endLabel')}
               </span>
-              <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+              <GroupedList bordered>
                 <button
                   type="button"
                   data-testid="repeat-end-never"
@@ -574,7 +575,7 @@ export function RepeatField({
                     )}
                   </div>
                 </div>
-              </div>
+              </GroupedList>
             </div>
 
             {/* Ask me switch */}

@@ -37,6 +37,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import {
   AllocTargetIcon,
@@ -1098,16 +1099,15 @@ export function AllocPlansScreen(): JSX.Element {
                 })}
               </span>
             </div>
-            <div
+            <GroupedList
               data-testid="alloc-fixed-section"
-              className="rounded-xl bg-card divide-y divide-border overflow-hidden"
             >
               <FixedLinesRow
                 items={fixedDisplayItems}
                 addLabel={t('alloc.addFixedRow')}
                 onClick={() => setFixedSheetOpen(true)}
               />
-            </div>
+            </GroupedList>
           </div>
         )}
 
@@ -1134,7 +1134,7 @@ export function AllocPlansScreen(): JSX.Element {
           </div>
 
           {/* Kinds grouped list */}
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             {kindsDraft.map((item) => {
               const kindName = allocTargetName(item.key, targetLookup);
               const diff = splitDifference(item);
@@ -1201,7 +1201,7 @@ export function AllocPlansScreen(): JSX.Element {
               <Icon name="plus" size={16} />
               <span>{t('alloc.addKindToPlan')}</span>
             </button>
-          </div>
+          </GroupedList>
 
           {excludedAssets.length > 0 && (
             <p
@@ -1230,7 +1230,7 @@ export function AllocPlansScreen(): JSX.Element {
           <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
             {t('alloc.advancedSection')}
           </h2>
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             <button
               type="button"
               data-testid="alloc-adv-lean"
@@ -1281,7 +1281,7 @@ export function AllocPlansScreen(): JSX.Element {
               </div>
               <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" />
             </button>
-          </div>
+          </GroupedList>
         </div>
 
         {savePlan.error && <InlineError error={savePlan.error} />}

@@ -1,20 +1,8 @@
 import type { BudgetDef, BudgetPeriod } from '@cc/core';
 import type { useT } from '@cc/web-i18n';
+import { parseYmd } from '@cc/core';
 
 export type BudgetPeriodLabelStyle = 'full' | 'short' | 'row';
-
-export function parseYmd(ymd: string): [number, number, number] {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return [y ?? 1970, m ?? 1, d ?? 1];
-}
-
-export function diffDaysUtc(from: string, to: string): number {
-  const [y1, m1, d1] = parseYmd(from);
-  const [y2, m2, d2] = parseYmd(to);
-  return Math.round(
-    (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000,
-  );
-}
 
 export function formatDayMonth(ymd: string): string {
   const [, m, d] = parseYmd(ymd);

@@ -5,7 +5,8 @@ import { useT } from '@cc/web-i18n';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 import { BudgetBar } from './BudgetBar';
-import { formatDayMonth, parseYmd } from './budgetLabels';
+import { parseYmd } from '@cc/core';
+import { formatDayMonth } from './budgetLabels';
 import { budgetStateWords, budgetTimeLeft } from './budgetWords';
 
 function nextDayYmd(ymd: string): string {

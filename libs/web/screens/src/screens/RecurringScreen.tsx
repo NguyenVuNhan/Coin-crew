@@ -30,6 +30,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '../components/Screen';
 import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { LoansSection } from '../components/loans/LoansSection';
@@ -315,7 +316,7 @@ export function RecurringScreen(): JSX.Element {
                       <div className="px-1 text-xs font-semibold text-muted-foreground">
                         {formatWeekdayDayMonth(group.date, t)}
                       </div>
-                      <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                      <GroupedList>
                         {group.items.map((occ) => {
                           const name = draftTitle(
                             occ.draft,
@@ -365,7 +366,7 @@ export function RecurringScreen(): JSX.Element {
                             </Link>
                           );
                         })}
-                      </div>
+                      </GroupedList>
                     </div>
                   ))}
                 </div>
@@ -393,7 +394,7 @@ export function RecurringScreen(): JSX.Element {
                   </Link>
                 </div>
               ) : (
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                <GroupedList>
                   {rules.map((rule) => {
                     const name = draftTitle(rule.draft, categoriesById, assetsById, t);
                     const icon = draftIcon(rule.draft, categoriesById);
@@ -485,7 +486,7 @@ export function RecurringScreen(): JSX.Element {
                       </div>
                     );
                   })}
-                </div>
+                </GroupedList>
               )}
             </section>
 
@@ -523,7 +524,7 @@ export function RecurringScreen(): JSX.Element {
                   </Link>
                 </div>
               ) : (
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                <GroupedList>
                   {plans.map((plan) => {
                     const meta = planTriggerMeta(
                       plan,
@@ -572,7 +573,7 @@ export function RecurringScreen(): JSX.Element {
                       </Link>
                     );
                   })}
-                </div>
+                </GroupedList>
               )}
             </section>
 

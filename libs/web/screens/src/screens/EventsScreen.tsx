@@ -20,6 +20,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
 import { BudgetBar } from '../components/budgets/BudgetBar';
@@ -138,11 +139,11 @@ function EventSection({
       <div className="flex items-center justify-between px-1">
         <h2 className="m-0 text-sm font-semibold text-muted-foreground">{heading}</h2>
       </div>
-      <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+      <GroupedList>
         {items.map((item) => (
           <EventRow key={item.event.id} {...item} isPending={isPending} today={today} />
         ))}
-      </div>
+      </GroupedList>
     </section>
   );
 }

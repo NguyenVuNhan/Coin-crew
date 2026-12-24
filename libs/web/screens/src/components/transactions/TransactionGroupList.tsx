@@ -11,6 +11,7 @@ import { useT } from '@cc/web-i18n';
 import { TransactionRow } from '../TransactionRow';
 import { CurrencyNetList, rowKey, type RowGroup } from './groupRows';
 import { formatShortCalendarDate, resolveSingleBoundaryWallet } from './rowHelpers';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 const DEFAULT_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -96,7 +97,7 @@ export function TransactionGroupList({
                   hasExcludedMovements={group.hasExcludedMovements}
                 />
               </div>
-              <div className="bg-card rounded-xl overflow-hidden divide-y divide-border">
+              <GroupedList>
                 {group.rows.map((row) => (
                   <TransactionRow
                     key={rowKey(row)}
@@ -112,7 +113,7 @@ export function TransactionGroupList({
                     onOpenGroup={onOpenGroup}
                   />
                 ))}
-              </div>
+              </GroupedList>
             </section>
           </div>
         );

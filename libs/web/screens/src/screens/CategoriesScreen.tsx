@@ -13,6 +13,7 @@ import {
 } from '@cc/web-data-access/personalMoney';
 import { useIsCoarsePointer } from '@cc/web-util/media';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';
+import { ChoiceGroup, ChoiceItem } from '@cc/web-ui/components/ChoiceGroup';
 import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
@@ -28,6 +29,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
 import { categoryIconName, filterCategoryIcons } from '../components/categoryIcon';
@@ -891,7 +893,7 @@ export function CategoriesScreen(): JSX.Element {
         ) : (
           <SwipeGroupProvider>
             {visibleParents.length > 0 && (
-              <div className="fsl-categories__list bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
+              <GroupedList bordered className="fsl-categories__list">
                 {visibleParents.map((parent) => {
                   const subs = childrenByParent.get(parent.id) ?? [];
                   return (
@@ -901,14 +903,14 @@ export function CategoriesScreen(): JSX.Element {
                     </div>
                   );
                 })}
-              </div>
+              </GroupedList>
             )}
             {(hiddenParents.length > 0 || hiddenSubs.length > 0) && (
               <section data-testid="categories-hidden-section" className="flex flex-col gap-2">
                 <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
                   {t('categories.hiddenSection')}
                 </h2>
-                <div className="bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
+                <GroupedList bordered>
                   {hiddenParents.map((parent) => (
                     <div key={parent.id} className="divide-y divide-border">
                       {renderRow(parent, false)}
@@ -916,7 +918,7 @@ export function CategoriesScreen(): JSX.Element {
                     </div>
                   ))}
                   {hiddenSubs.map((cat) => renderRow(cat, false))}
-                </div>
+                </GroupedList>
               </section>
             )}
           </SwipeGroupProvider>
@@ -1026,23 +1028,28 @@ export function CategoriesScreen(): JSX.Element {
               </div>
             )}
 
-            <div
-              role="radiogroup"
+            <ChoiceGroup
+              value={deleteParentState.mode}
+              onValueChange={(next) =>
+                setDeleteParentState((prev) => {
+                  if (!prev) return null;
+                  if (next !== 'move') return { ...prev, mode: 'promote', error: null };
+                  return {
+                    ...prev,
+                    mode: 'move',
+                    targetParentId: prev.targetParentId || deleteParentOtherParents[0]?.id || '',
+                    error: null,
+                  };
+                })
+              }
               aria-label={t('categories.deleteParentBody', {
                 count: deleteParentState.children.length,
               })}
-              className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden"
+              className="gap-0 bg-card border border-border rounded-xl divide-y divide-border overflow-hidden"
             >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={deleteParentState.mode === 'promote'}
+              <ChoiceItem
+                value="promote"
                 data-testid="delete-parent-mode-promote"
-                onClick={() =>
-                  setDeleteParentState((prev) =>
-                    prev ? { ...prev, mode: 'promote', error: null } : null,
-                  )
-                }
                 className="min-h-11 w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer bg-transparent border-0 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="min-w-0 flex flex-col gap-0.5">
@@ -1061,27 +1068,12 @@ export function CategoriesScreen(): JSX.Element {
                 {deleteParentState.mode === 'promote' && (
                   <Icon name="check" size={18} className="text-primary shrink-0" />
                 )}
-              </button>
+              </ChoiceItem>
 
               {deleteParentOtherParents.length > 0 && (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={deleteParentState.mode === 'move'}
+                <ChoiceItem
+                  value="move"
                   data-testid="delete-parent-mode-move"
-                  onClick={() =>
-                    setDeleteParentState((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            mode: 'move',
-                            targetParentId:
-                              prev.targetParentId || deleteParentOtherParents[0]?.id || '',
-                            error: null,
-                          }
-                        : null,
-                    )
-                  }
                   className="min-h-11 w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer bg-transparent border-0 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span
@@ -1095,9 +1087,9 @@ export function CategoriesScreen(): JSX.Element {
                   {deleteParentState.mode === 'move' && (
                     <Icon name="check" size={18} className="text-primary shrink-0" />
                   )}
-                </button>
+                </ChoiceItem>
               )}
-            </div>
+            </ChoiceGroup>
 
             {deleteParentState.mode === 'move' && deleteParentOtherParents.length > 0 && (
               <div className="flex flex-col gap-1.5">

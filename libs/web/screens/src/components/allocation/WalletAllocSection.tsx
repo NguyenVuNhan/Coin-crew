@@ -28,6 +28,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export interface WalletAllocSectionProps {
   walletId: string;
@@ -282,7 +283,7 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
       </div>
 
       {/* Is a fund */}
-      <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+      <GroupedList bordered>
         <div className="px-3.5 py-3 flex items-center justify-between gap-3 min-h-12">
           <Label htmlFor={isFundId} className="text-sm font-semibold text-foreground cursor-pointer">
             {t('alloc.walletIsFundLabel')}
@@ -294,7 +295,7 @@ export function WalletAllocSection({ walletId }: WalletAllocSectionProps): JSX.E
             onCheckedChange={handleToggleFund}
           />
         </div>
-      </div>
+      </GroupedList>
 
       {/* Fund configuration block */}
       {isFund && (
