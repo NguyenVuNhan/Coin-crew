@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { decodeIdToken, generateCodeVerifier, generateState } from 'arctic';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { UpdateProfileInput } from '@cc/core';
+import type { UpdateProfileInput } from '@cc/api-domain';
 import { isThemeId, normalizeName } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';

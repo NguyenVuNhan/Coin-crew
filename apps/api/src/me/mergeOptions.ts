@@ -3,15 +3,13 @@ import { Hono } from 'hono';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   findSimilarNames,
-  planMerge,
   type MergeCandidate,
   type MergeGroupRef,
   type MergeOptionsResponse,
   type MergePlan,
-  type MergePlanContext,
-  type MergeSide,
   type PersonKey,
 } from '@cc/core';
+import { planMerge, type MergePlanContext, type MergeSide } from '@cc/api-domain';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { personLinks } from '@cc/api-db/schema';

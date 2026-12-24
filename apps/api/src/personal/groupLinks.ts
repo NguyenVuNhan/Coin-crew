@@ -27,13 +27,13 @@ import { newId, nowIso } from '@cc/api-util/ids';
 import { requestToday } from '@cc/api-util/today';
 import {
   CLIENT_DATE_HEADER,
-  eventsForShare,
   type CurrencyCode,
   type EntrySnapshot,
   type EventDef,
   type GroupLinkView,
   type GroupSettingsView,
 } from '@cc/core';
+import { eventsForShare } from '@cc/api-domain';
 import { ensureFixedCategories } from './fixedCategories';
 import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';

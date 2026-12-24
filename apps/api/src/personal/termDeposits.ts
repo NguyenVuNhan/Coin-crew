@@ -20,7 +20,6 @@ import {
   TERM_DEPOSIT_CATEGORY_KEY,
   TERM_DEPOSIT_RETURN_CATEGORY_KEY,
   depositInterest,
-  entryChanges,
   validateDepositInput,
   vnDate,
   type CurrencyCode,
@@ -31,6 +30,7 @@ import {
   type TermDepositsResponse,
   type WalletKind,
 } from '@cc/core';
+import { entryChanges } from '@cc/api-domain';
 import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
 import type { WalletInfo } from './entryWrite';
 import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from './activityLog';

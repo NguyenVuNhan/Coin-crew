@@ -17,9 +17,8 @@ import {
 } from '@cc/api-db/schema';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso, sha256Hex } from '@cc/api-util/ids';
+import { adaptReservationMovement, replayReservations } from '@cc/api-domain';
 import {
-  adaptReservationMovement,
-  replayReservations,
   type EntryReservationInput,
   type EntryView,
   type Movement,

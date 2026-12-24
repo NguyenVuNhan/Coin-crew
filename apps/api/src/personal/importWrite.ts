@@ -18,8 +18,8 @@ import {
 } from '@cc/api-db/schema';
 import { personalBumpStatement } from '@cc/api-db/personalSync';
 import { sha256Hex } from '@cc/api-util/ids';
+import { importRefSeed } from '@cc/api-domain';
 import {
-  importRefSeed,
   isValidQuantity,
   type CurrencyCode,
   type DupCandidate,

@@ -5,13 +5,13 @@ import { personalTransactionFx } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import {
   isCurrencyCode,
-  isFxConsistent,
   roundSig8,
   type CurrencyCode,
   type EntryFx,
   type FxRateMode,
   type FxRateSource,
 } from '@cc/core';
+import { isFxConsistent } from '@cc/api-domain';
 
 const FX_CHUNK = 90;
 

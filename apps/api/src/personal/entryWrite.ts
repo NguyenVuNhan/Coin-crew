@@ -12,8 +12,8 @@ import {
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
+import { findOversell } from '@cc/api-domain';
 import {
-  findOversell,
   isBeforeStart,
   isValidAmount,
   isValidQuantity,

@@ -1,5 +1,6 @@
 import { and, eq, inArray, like } from 'drizzle-orm';
-import type { AttendanceSession, ExpenseMeta } from '@cc/core';
+import type { AttendanceSession } from '@cc/api-domain';
+import type { ExpenseMeta } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import { participants, transactions } from '@cc/api-db/schema';
 

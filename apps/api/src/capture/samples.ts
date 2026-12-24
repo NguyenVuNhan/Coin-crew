@@ -5,13 +5,7 @@ import { getDb, type Db } from '@cc/api-db/client';
 import { captureSamples } from '@cc/api-db/schema';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { safeError } from '@cc/api-util/logSafe';
-import {
-  fingerprintOf,
-  maskCaptureText,
-  normaliseCaptureText,
-  skeletonOf,
-  tokenizeCapture,
-} from '@cc/core';
+import { fingerprintOf, maskCaptureText, normaliseCaptureText, skeletonOf, tokenizeCapture } from '@cc/api-domain';
 
 const RETRY_BATCH = 50;
 const DELIVERED_TTL_MS = 30 * 24 * 60 * 60 * 1000;

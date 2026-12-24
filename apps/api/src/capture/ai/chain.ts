@@ -1,5 +1,5 @@
 import type { Env } from '@cc/api-db/env';
-import { parseAiCaptureResults, type AiCaptureResult } from '@cc/core';
+import { parseAiCaptureResults, type AiCaptureResult } from '@cc/api-domain';
 import { callProvider, providerConfigured, type AiErrorCode, type AiProviderId } from './providers';
 
 const CHAIN: AiProviderId[] = ['gemini', 'groq'];

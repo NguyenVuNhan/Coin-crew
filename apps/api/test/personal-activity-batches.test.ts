@@ -7,7 +7,6 @@ import {
   templateMapping,
   type AllocConfirmBatchResult,
   type BatchConfirmResult,
-  type CaptureItemResult,
   type CaptureKeyCreated,
   type CategoriesResponse,
   type EntriesResponse,
@@ -19,6 +18,7 @@ import {
   type PlannedItemsResponse,
   type WalletDetailResponse,
 } from '@cc/core';
+import { type CaptureItemResult } from '@cc/api-domain';
 import geminiCsv from './fixtures/gemini-sheet.csv?raw';
 import type { ImportUndoResult } from '../src/personal/importUndo';
 import { runRecurring } from '../src/personal/recurringJob';

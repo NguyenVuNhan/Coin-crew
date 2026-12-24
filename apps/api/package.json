@@ -19,7 +19,8 @@
     "arctic": "3.7.0",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.13",
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "@cc/api-domain": "*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.4.0",

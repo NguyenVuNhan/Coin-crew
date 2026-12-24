@@ -2,12 +2,8 @@ import { Hono } from 'hono';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { ApiError } from '@cc/api-util/errors';
-import {
-  CAPTURE_LINE_MAGIC,
-  parseAmountField,
-  parseCaptureLineBody,
-  type CaptureItemInput,
-} from '@cc/core';
+import { CAPTURE_LINE_MAGIC } from '@cc/core';
+import { parseAmountField, parseCaptureLineBody, type CaptureItemInput } from '@cc/api-domain';
 import { authenticateCaptureKey } from '../personal/captureKeys';
 import { isUnpickedCaptureApp } from './consent';
 import { ingestCapture, parseOccurredAt } from './ingest';

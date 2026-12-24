@@ -16,18 +16,16 @@ import {
   BANK_APPS,
   BANKS,
   foldVi,
-  guessFromMemory,
-  isLikelyDuplicate,
   timeBucket,
   vnDate,
   type CaptureDraft,
   type CaptureMeta,
   type DupCandidate,
   type GroupRow,
-  type MemoryRow,
   type TimeBucket,
   addDaysUtc,
 } from '@cc/core';
+import { guessFromMemory, isLikelyDuplicate, type MemoryRow } from '@cc/api-domain';
 import { loadGroupRows } from '../personal/groupShares';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;

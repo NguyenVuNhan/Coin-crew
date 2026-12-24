@@ -6,8 +6,6 @@ import type {
   IncomeHistoryItem,
   IncomeStatus,
   IncomeView,
-  LedgerExpense,
-  LedgerPayment,
   PaymentStatus,
   PaymentView,
   PersonView,
@@ -20,16 +18,9 @@ import type {
   TripLocationView,
   TripView,
 } from '@cc/core';
-import {
-  computeBalances,
-  fundSummary,
-  isFundPaid,
-  isPlanningExpense,
-  isThemeId,
-  maxStarsForGroup,
-  pairwiseTransfers,
-  suggestTransfers,
-} from '@cc/core';
+import type { LedgerExpense, LedgerPayment } from '@cc/api-domain';
+import { computeBalances, pairwiseTransfers, suggestTransfers } from '@cc/api-domain';
+import { fundSummary, isFundPaid, isPlanningExpense, isThemeId, maxStarsForGroup } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import type { TripRow } from '@cc/api-auth/actor';
 import {

@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, sql } from 'drizzle-orm';
-import type { TripLocationInput, TripLocationView } from '@cc/core';
+import type { TripLocationInput } from '@cc/api-domain';
+import type { TripLocationView } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { tripLocations, trips } from '@cc/api-db/schema';

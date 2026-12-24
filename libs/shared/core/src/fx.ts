@@ -1,4 +1,4 @@
-import type { ExpenseFxShare, ForeignCurrencyCode, FxRateMode } from './api-types';
+import type { ExpenseFxShare, ForeignCurrencyCode } from './api-types';
 import { CURRENCIES, type CurrencyCode, isCurrencyCode, isValidAmount } from './currency';
 import { MAX_AMOUNT, parseVnd } from './money';
 import { computeShares, distributeWeighted, type SplitEntry, type SplitError, type SplitMode } from './split';
@@ -95,11 +95,11 @@ export function isForeignCurrencyCode(x: unknown): x is ForeignCurrencyCode {
   return isCurrencyCode(x) && x !== 'VND';
 }
 
-function isValidRate(rate: number): boolean {
+export function isValidRate(rate: number): boolean {
   return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 && rate <= MAX_EXCHANGE_RATE;
 }
 
-function isValidTargetAmount(amount: number): boolean {
+export function isValidTargetAmount(amount: number): boolean {
   return typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 1 && amount <= MAX_AMOUNT;
 }
 
@@ -114,7 +114,7 @@ export function roundSig8(x: number): number {
   return Number(x.toPrecision(8));
 }
 
-function toMajor(minor: number, code: CurrencyCode): number {
+export function toMajor(minor: number, code: CurrencyCode): number {
   return minor / 10 ** CURRENCIES[code].decimals;
 }
 
@@ -158,32 +158,6 @@ export function deriveFxRate(
   if (raw === null) return null;
   const rate = roundSig8(raw);
   return isValidRate(rate) ? rate : null;
-}
-
-/**
- * Check whether exact target/paid minor amounts and `rate` match according to `rateMode`.
- */
-export function isFxConsistent(
-  targetMinor: number,
-  paidMinor: number,
-  from: CurrencyCode,
-  to: CurrencyCode,
-  rate: number,
-  rateMode: FxRateMode,
-): boolean {
-  if (!isCurrencyCode(from) || !isCurrencyCode(to) || from === to) return false;
-  if (!isValidTargetAmount(targetMinor) || !isValidAmount(paidMinor, from) || !isValidRate(rate)) {
-    return false;
-  }
-  if (rateMode === 'rate') {
-    const computed = Math.round(toMajor(paidMinor, from) * rate * 10 ** CURRENCIES[to].decimals);
-    return Math.abs(targetMinor - computed) <= 1;
-  }
-  const derived = deriveFxRate(targetMinor, paidMinor, from, to);
-  return (
-    derived !== null &&
-    (roundSig8(rate) === derived || Math.abs(rate - derived) <= derived * 1e-6)
-  );
 }
 
 export interface FxRateDisplay {
@@ -268,26 +242,6 @@ export function deriveRateFromVndTotal(
   if (raw === null) return null;
   const rate = Math.round(raw * 1_000_000) / 1_000_000;
   return isValidRate(rate) ? rate : null;
-}
-
-/**
- * Check whether an exact VND total, foreign minor amount, and rate match within rounding tolerance.
- */
-export function isFxTotalConsistent(
-  vndTotal: number,
-  foreignMinor: number,
-  currency: ForeignCurrencyCode,
-  rate: number,
-  rateMode: FxRateMode,
-): boolean {
-  if (!isForeignCurrencyCode(currency)) return false;
-  if (rateMode === 'rate') {
-    return isFxConsistent(vndTotal, foreignMinor, currency, 'VND', rate, 'rate');
-  }
-  if (!isValidRate(rate)) return false;
-  const derivedRate = deriveRateFromVndTotal(vndTotal, foreignMinor, currency);
-  if (derivedRate === null) return false;
-  return Math.abs(rate - derivedRate) <= Math.max(0.01, derivedRate * 0.01);
 }
 
 export type FxSplitResult =

@@ -32,6 +32,7 @@ An [Nx](https://nx.dev) workspace on npm workspaces. Libraries are split by kind
 | `libs/web/util` | `@cc/web-util` | Helpers with no UI and no API calls (time, names, QR, text) |
 | `libs/api/auth` | `@cc/api-auth` | Sign-in and access: sessions, Google/Zalo identity, actors, guards, CORS |
 | `libs/api/db` | `@cc/api-db` | Drizzle schema and client, the Worker's env types, write helpers |
+| `libs/api/domain` | `@cc/api-domain` | Rules only the API runs: payday split maths, loan schedules, transfer suggestions, reading bank notifications |
 | `libs/api/util` | `@cc/api-util` | Server helpers: errors, ids |
 | `e2e` | | Playwright golden path at 375px |
 

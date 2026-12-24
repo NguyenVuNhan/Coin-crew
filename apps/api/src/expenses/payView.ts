@@ -9,11 +9,11 @@ import {
   isFundPaid,
   isPlanningExpense,
   linkedPaid,
-  pairwiseTransfers,
   rowSlots,
   slotTiles,
   statusForNewPayment,
 } from '@cc/core';
+import { pairwiseTransfers } from '@cc/api-domain';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { accountMergeRequests, participants, paymentKeys, transactions, transactionShares, trips } from '@cc/api-db/schema';

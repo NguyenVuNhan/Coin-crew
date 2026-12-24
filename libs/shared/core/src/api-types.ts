@@ -10,13 +10,6 @@ import type {
 } from './contractLoan';
 import type { LoanEndLump, ScheduleRow } from './contractLoanSchedule';
 import type {
-  AlreadySaved,
-  PlannerMode,
-  PlannerResult,
-  PlannerSetting,
-} from './contractLoanMonthly';
-import type { DepositBill, DepositPairing } from './depositBills';
-import type {
   PersonalActivityAction,
   PersonalActivityDetails,
   PersonalActivityOrigin,
@@ -231,13 +224,6 @@ export interface MeResponse {
   personalArea?: boolean;
 }
 
-export interface UpdateProfileInput {
-  name?: string;
-  gender?: Gender | null;
-  avatarUrl?: string | null;
-  theme?: ThemeId | null;
-}
-
 export interface ExpenseHistoryItem {
   id: string;
   description: string;
@@ -324,14 +310,6 @@ export interface TripLocationView {
   phone: string | null;
   mapUrl: string | null;
   notes: string | null;
-}
-
-export interface TripLocationInput {
-  name: string;
-  address: string;
-  phone?: string | null;
-  mapUrl?: string | null;
-  notes?: string | null;
 }
 
 export interface ExtractedSportBooking {
@@ -452,15 +430,6 @@ export interface ExpenseView {
   /** Nội dung, separate from the title (`description`). Always sent by the server. */
   note?: string | null;
 }
-export interface IncomeInput {
-  amount: number;
-  /** YYYY-MM-DD */
-  spentOn: string;
-  /** 1–80 characters. */
-  description: string;
-  /** Reserved for categories; v1 accepts only null or leaving it out. */
-  category?: null;
-}
 
 export interface IncomeHistoryItem {
   id: string; amount: number; spentOn: string; description: string;
@@ -484,7 +453,6 @@ export interface IncomeView {
 }
 
 export type PaidBy = 'self' | 'friend';
-export interface PaymentMeta { expenseId: string; paidBy: PaidBy }
 export interface SlotTile { gender: 'F' | 'M'; amount: number }
 /** No row to pay. `claim` is set when a Zalo account waiting to join someone opened it: they owe nothing here. */
 export interface ExpensePayNoRow {
@@ -621,8 +589,6 @@ export interface PickerView {
   expense?: { id: string; payerId: string } | null;
   tripTheme?: ThemeId | null;
 }
-
-export interface JoinResponse { participantId: string; rejoined: boolean }
 
 /** `GET /api/links/:token`: resolves a shared group or view-only link and the caller's actor status for routing. */
 export interface LinkResponse {
@@ -796,10 +762,6 @@ export interface ProposalView {
 /** `GET /api/me/proposals`. Outgoing: pending ones, plus ones decided in the last 7 days. */
 export interface ProposalsResponse { incoming: ProposalView[]; outgoing: ProposalView[] }
 
-export type ZaloChatLookup =
-  | { linked: false }
-  | { linked: true; tripId: string; tripName: string; joinToken: string; isMember: boolean };
-
 export type FeedbackType = 'bug' | 'idea' | 'other';
 
 /** `POST /api/feedback`. Anonymous unless `contactMe`; `contactText` is only read for guests. */
@@ -836,8 +798,6 @@ export interface PushSubscriptionInput {
   endpoint: string;
   keys: { p256dh: string; auth: string };
 }
-
-export type NotificationLogType = 'transaction_crud' | 'loan_reminder' | 'monthly_notice';
 
 export interface AttendancePerson {
   participantId: string;
@@ -1364,31 +1324,6 @@ export interface CaptureSetupView {
   apps: string[];
   lastTestAt: string | null;
 }
-
-export interface CaptureItemInput {
-  source: string;
-  rawText?: string;
-  externalRef?: string;
-  amount?: string | number;
-  currency?: string;
-  occurredAt?: string;
-  merchant?: string;
-  walletHint?: string;
-  direction?: 'out' | 'in';
-}
-
-export interface CaptureItemResult {
-  id: string;
-  duplicate: boolean;
-}
-
-export interface CaptureIgnoredResult {
-  id: null;
-  duplicate: false;
-  ignored: true;
-}
-
-export type CaptureItemResponse = CaptureItemResult | CaptureIgnoredResult;
 
 export interface CaptureDraft {
   type: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
@@ -1940,9 +1875,6 @@ export interface ContractLoanFigureResponse {
   change: LoanChange;
 }
 
-
-
-
 import type { DateOrder } from './import/dates';
 
 export type ImportRowType = 'expense' | 'income' | 'transfer' | 'buy' | 'sell';
@@ -2123,12 +2055,6 @@ export interface ImportAssignResult {
   updated: number;
 }
 
-export interface ImportRowsInput {
-  rows: ImportRow[];
-  answers?: ImportAnswers;
-  last: boolean;
-}
-
 export interface ImportRowsResult {
   sent: number;
   skippedSeen: number;
@@ -2222,38 +2148,6 @@ export interface ContractLoanPartDefaultsResponse {
   fee: ContractLoanPartDefault;
 }
 
-export interface ContractLoanPlannerLoanView {
-  nextInterestBill?: { date: string; estimate: number } | null;
-  id: string;
-  name: string;
-  rateMicro: number;
-  principalLeft: number;
-  minPrincipalPerYear: number;
-  fundWalletId: string | null;
-  saved: number;
-  lockedAfterNextBill?: { amount: number; endDate: string } | null;
-  planLine: {
-    planId: string;
-    planName: string;
-    mode: AllocPlanLoanMode;
-    amount: number | null;
-    bps: number | null;
-    perPayday: number;
-  } | null;
-  result: PlannerResult | null;
-}
-
-export interface ContractLoanPlannerResponse {
-  incomeEstimate: { amount: number; months: string[] };
-  paydayDay: number;
-  loans: ContractLoanPlannerLoanView[];
-  upcomingReturns?: DepositReturnView[];
-  /** One per upcomingReturns entry, same order: the bill each deposit pays into. */
-  depositPairings?: DepositPairing[];
-  /** Interest bills that receive deposit money, by date. */
-  depositBills?: DepositBill[];
-}
-
 export type TermDepositStatus = 'active' | 'matured' | 'closed_early';
 
 export interface TermDepositInput {
@@ -2295,26 +2189,3 @@ export interface TermDepositView extends Omit<TermDepositInput, 'reservationId' 
 export interface TermDepositsResponse {
   deposits: TermDepositView[];
 }
-
-export interface DepositReturnView {
-  depositId: string;
-  walletId: string;
-  endDate: string;
-  returnAmount: number;
-  termMonths: number | null;
-}
-
-export interface ContractLoanFundView {
-  coverMonths: number;
-  stressMicro: number;
-  cover: number;
-  target: number;
-  have: number;
-  nextBill: { date: string; amount: number; depositBefore: string } | null;
-}
-
-export interface ContractLoanFundInput {
-  coverMonths?: number;
-  stressMicro?: number;
-}
-

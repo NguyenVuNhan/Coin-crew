@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
+import { addDays } from '@cc/api-domain';
 import {
-  addDays,
   addMonthsClamped,
   depositInterest,
   vnDate,

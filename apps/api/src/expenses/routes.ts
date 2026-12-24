@@ -25,12 +25,12 @@ import {
   isFixedExpenseKey,
   isFundPaid,
   isForeignCurrencyCode,
-  isFxTotalConsistent,
   isPlanningExpense,
   isValidAmount,
   MAX_AMOUNT,
   MAX_EXCHANGE_RATE,
 } from '@cc/core';
+import { isFxTotalConsistent } from '@cc/api-domain';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { participants, transactions, transactionShares } from '@cc/api-db/schema';

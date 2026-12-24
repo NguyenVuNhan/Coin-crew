@@ -15,15 +15,13 @@ import {
 import { commitPersonalWrite, personalVersionExpr } from '@cc/api-db/personalSync';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
+import { checkInPolicy, planRuleRun, type RunPlan } from '@cc/api-domain';
 import {
-  checkInPolicy,
-  planRuleRun,
   type EntryInput,
   type EntryView,
   type RecurringDraft,
   type RecurringRuleView,
   type RecurringSchedule,
-  type RunPlan,
 } from '@cc/core';
 import { prepareEntryWrite } from './entryWrite';
 import { maybeQueueAllocSuggestion } from './allocationRun';

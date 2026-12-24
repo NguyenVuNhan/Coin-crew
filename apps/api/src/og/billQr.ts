@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { ExpenseView } from '@cc/core';
-import { buildVietQrPayload, equalBillShare, isFundPaid, isPlanningExpense, buildTransferNote } from '@cc/core';
+import { buildVietQrPayload, buildTransferNote } from '@cc/api-domain';
+import { equalBillShare, isFundPaid, isPlanningExpense } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import { bankDetails, participants } from '@cc/api-db/schema';
 import type { TripSnapshot } from '../trips/snapshot';
