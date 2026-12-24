@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from 'react';
-import { useParams, useNavigate, useSearchParams, useLocation, Link } from 'react-router';
+import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   TripView,
@@ -27,7 +27,6 @@ import {
   formatMoneyCode,
   formatVnd,
   isForeignCurrencyCode,
-  parseMoney,
   GENERAL_CATEGORY_KEY,
   isFundPaid,
   isPlanningExpense,
@@ -59,7 +58,7 @@ import { IncomeForm } from '../components/IncomeForm';
 import { FundPaidPanel } from '../components/FundPaidPanel';
 import { SplitModePicker } from '../components/SplitModePicker';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
+import { AmountField, formatKeypadValue } from '@cc/web-shared/components/AmountField';
 import { DockedAmountKeypad } from '@cc/web-shared/components/AmountKeypadDock';
 import { SmallAmountModal } from '@cc/web-shared/components/SmallAmountModal';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
@@ -78,9 +77,7 @@ import {
   NoteField,
   type DanhMucValue,
 } from '../components/sharedExpense';
-import { EntryDateRow } from '@cc/web-shared/components/EntryDateRow';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
-import { NoteCombobox } from '@cc/web-shared/components/NoteCombobox';
 import { RecentCategoryStrip, type RecentCategoryChip } from '@cc/web-shared/components/RecentCategoryStrip';
 import { ChoAiPicker, type ChoAiDestination, type ChoAiGroupOption } from '@cc/web-shared/components/ChoAiPicker';
 import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
@@ -88,226 +85,36 @@ import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
 import { useNoteSuggestions } from '@cc/web-shared/lib/useNoteSuggestions';
 import { addCarryState, readAddCarry, type AddCarry } from '@cc/web-shared/lib/addCarry';
 import { writeLastDestination } from '@cc/web-shared/lib/lastDestination';
-import { ChoiceGroup, ChoiceItem } from '@cc/web-ui/components/ChoiceGroup';
 import { AmountSuggestionChips } from '@cc/web-ui/components/AmountKeypad';
-import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
-import { Avatar } from '@cc/web-ui/components/Avatar';
-import { Pill } from '@cc/web-ui/components/Pill';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
-import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { todayLocal } from '@cc/web-util/localDate';
+import { calculateSlotsDuration, extractRecentStartTimes, formatSlotsRange } from '../lib/courtTime';
+import { splitCaption } from '../lib/splitCaption';
+import { parseForeignAmount, parseGroupAmount, sanitizeForeignAmount, sanitizeGroupAmount } from '../lib/groupAmount';
+import type { ShuttleRow, SportGuestState } from '../components/expenseForm/sportInputs';
+import { BookingImageField } from '../components/expenseForm/BookingImageField';
+import { SportLocationFields } from '../components/expenseForm/SportLocationFields';
+import { CourtSlotsField } from '../components/expenseForm/CourtSlotsField';
+import { SportCostFields } from '../components/expenseForm/SportCostFields';
+import { ExpenseSaveActions } from '../components/expenseForm/ExpenseSaveActions';
+import { ExpenseEssentials } from '../components/expenseForm/ExpenseEssentials';
+import { SharedDetailsList } from '../components/expenseForm/SharedDetailsList';
+import { SportRuleFields } from '../components/expenseForm/SportRuleFields';
+import { SportPersonRow } from '../components/expenseForm/SportPersonRow';
+import { SplitInputRow } from '../components/expenseForm/SplitInputRow';
+import { FUND_PAYER } from '../lib/fundPayer';
 
 function focusAndScroll(el: HTMLElement | null | undefined) {
   if (!el) return;
   el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   el.focus?.({ preventScroll: true });
-}
-
-function parseTimeToMinutes(t: string): number | null {
-  const clean = t.trim().toLowerCase();
-  const colonMatch = clean.match(/^(\d{1,2})[:.](\d{2})$/);
-  if (colonMatch && colonMatch[1] && colonMatch[2]) {
-    const h = parseInt(colonMatch[1], 10);
-    const m = parseInt(colonMatch[2], 10);
-    return h * 60 + m;
-  }
-  const hMatch = clean.match(/^(\d{1,2})h(\d{1,2})?$/);
-  if (hMatch && hMatch[1]) {
-    const h = parseInt(hMatch[1], 10);
-    const m = hMatch[2] ? parseInt(hMatch[2], 10) : 0;
-    return h * 60 + m;
-  }
-  const numMatch = clean.match(/^(\d{1,2})$/);
-  if (numMatch && numMatch[1]) {
-    const h = parseInt(numMatch[1], 10);
-    return h * 60;
-  }
-  return null;
-}
-
-export function parseStartAndDuration(timeRange: string): { startTime: string; durationHours: number } | null {
-  if (!timeRange || typeof timeRange !== 'string') return null;
-  const parts = timeRange.split(/[-–—~]|\s+(?:to|đến|tới)\s+/i);
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
-  const startMins = parseTimeToMinutes(parts[0]);
-  const endMins = parseTimeToMinutes(parts[1]);
-  if (startMins === null || endMins === null) return null;
-
-  let adjustedEnd = endMins;
-  if (adjustedEnd < startMins) {
-    adjustedEnd += 24 * 60;
-  }
-  const diffMinutes = adjustedEnd - startMins;
-  if (diffMinutes <= 0) return null;
-
-  const durationHours = diffMinutes / 60;
-  const startH = Math.floor(startMins / 60);
-  const startM = startMins % 60;
-  const startTime = `${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}`;
-
-  return { startTime, durationHours };
-}
-
-export function formatTimeRange(startTime: string, durationHours: number): string {
-  const mins = parseTimeToMinutes(startTime);
-  if (mins === null) return startTime;
-  const endMins = Math.round(mins + durationHours * 60);
-  const startH = Math.floor(mins / 60) % 24;
-  const startM = mins % 60;
-  const endH = Math.floor(endMins / 60) % 24;
-  const endM = endMins % 60;
-  const startStr = `${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}`;
-  const endStr = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
-  return `${startStr} - ${endStr}`;
-}
-
-export function extractRecentStartTimes(expenses: ExpenseView[] | undefined | null, maxCount = 3): string[] {
-  if (!expenses || expenses.length === 0) return [];
-
-  const sorted = [...expenses].sort((a, b) => {
-    const dateA = a.spentOn || a.createdAt || '';
-    const dateB = b.spentOn || b.createdAt || '';
-    return dateB.localeCompare(dateA);
-  });
-
-  const uniqueTimes = new Set<string>();
-  for (const exp of sorted) {
-    const slots = exp.meta?.sport?.courtSlots;
-    if (!slots || !Array.isArray(slots)) continue;
-    for (const slot of slots) {
-      if (!slot.timeRange) continue;
-      const parsed = parseStartAndDuration(slot.timeRange);
-      if (parsed) {
-        uniqueTimes.add(parsed.startTime);
-        if (uniqueTimes.size >= maxCount) {
-          return Array.from(uniqueTimes);
-        }
-      }
-    }
-  }
-
-  return Array.from(uniqueTimes);
-}
-
-/**
- * Overall span of the parseable slots, in minutes. Starts are placed on the
- * same night as the first slot (within ±12h), so 23:00–01:00 plus 00:00–02:00
- * spans 3h rather than 25h.
- */
-export function slotsSpan(slots: { timeRange: string }[]): { start: number; end: number } | null {
-  let anchor: number | null = null;
-  let start = Infinity;
-  let end = -Infinity;
-  for (const slot of slots) {
-    const parsed = parseStartAndDuration(slot.timeRange);
-    if (!parsed) continue;
-    let s = parseTimeToMinutes(parsed.startTime);
-    if (s === null) continue;
-    if (anchor === null) anchor = s;
-    else if (s < anchor - 12 * 60) s += 24 * 60;
-    else if (s > anchor + 12 * 60) s -= 24 * 60;
-    start = Math.min(start, s);
-    end = Math.max(end, s + parsed.durationHours * 60);
-  }
-  return anchor === null ? null : { start, end };
-}
-
-function formatClock(mins: number): string {
-  const m = ((Math.round(mins) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
-
-export function formatSlotsRange(slots: { timeRange: string }[]): string {
-  const span = slotsSpan(slots);
-  return span ? `${formatClock(span.start)} – ${formatClock(span.end)}` : '';
-}
-
-export function calculateSlotsDuration(slots: { courtName: string; timeRange: string }[]): string | null {
-  const span = slotsSpan(slots ?? []);
-  if (!span) return null;
-
-  const diff = span.end - span.start;
-  if (diff <= 0) return null;
-  const hours = Math.floor(diff / 60);
-  const mins = Math.round(diff % 60);
-  if (hours === 0) return `${mins}p`;
-  if (mins === 0) return `${hours}h`;
-  return `${hours}h${mins}p`;
-}
-
-type T = ReturnType<typeof useT>;
-
-/**
- * The line under the split picker: the mode in words, how many people it counts and the result so far. An equal
- * split says what each pays; exact amounts and percentages say what is left (or over), and with blank boxes how many
- * share what is left, naming the person when only one does.
- * `total` is the amount being split (null until it is typed); `assigned` is the sum of the typed values (hundredths of a
- * percent for percentages, dong for exact amounts); `autoCount` and `autoName` describe the blank boxes.
- */
-function splitCaption(
-  t: T,
-  mode: SplitMode,
-  people: number,
-  result: SplitResult | null,
-  total: number | null,
-  assigned: number,
-  autoCount: number,
-  autoName: string,
-  fmt: (amount: number) => string = formatVnd,
-): string {
-  switch (mode) {
-    case 'equal': {
-      if (!result || !result.ok) return t('split.captionEqualNone', { n: people });
-      // The few dong that do not divide evenly make some shares one more than the rest: the line gives the smallest.
-      const each = Math.min(...result.shares.map((s) => s.amount));
-      const allEqual = result.shares.every((s) => s.amount === each);
-      return t(allEqual ? 'split.captionEqual' : 'split.captionEqualAbout', { n: people, each: fmt(each) });
-    }
-    case 'amounts': {
-      if (total === null) return t('split.captionExact', { n: people });
-      const left = total - assigned;
-      if (left < 0) return t('split.captionExactOver', { n: people, amount: fmt(-left) });
-      if (autoCount === 0) {
-        return left === 0 ? t('split.captionExact', { n: people }) : t('split.captionExactLeft', { n: people, amount: fmt(left) });
-      }
-      if (left === 0) {
-        return autoCount === 1
-          ? t('split.captionExactNothingOne', { n: people, name: autoName })
-          : t('split.captionExactNothing', { n: people, k: autoCount });
-      }
-      return autoCount === 1
-        ? t('split.captionExactLeftFor', { n: people, amount: fmt(left), name: autoName })
-        : t('split.captionExactShare', { n: people, k: autoCount, amount: fmt(left) });
-    }
-    case 'percent': {
-      const left = 10000 - assigned;
-      const pct = fromEntryValue('percent', Math.abs(left));
-      if (left < 0) return t('split.captionPercentOver', { n: people, pct });
-      if (autoCount === 0) {
-        return left === 0 ? t('split.captionPercent', { n: people }) : t('split.captionPercentLeft', { n: people, pct });
-      }
-      if (left === 0) {
-        return autoCount === 1
-          ? t('split.captionPercentNothingOne', { n: people, name: autoName })
-          : t('split.captionPercentNothing', { n: people, k: autoCount });
-      }
-      return autoCount === 1
-        ? t('split.captionPercentLeftFor', { n: people, pct, name: autoName })
-        : t('split.captionPercentShare', { n: people, k: autoCount, pct });
-    }
-    case 'shares':
-      return t('split.captionShares', { n: people });
-    case 'adjust':
-      return t('split.captionAdjust', { n: people });
-  }
 }
 
 const SPLIT_ERRORS = new Set<string>([
@@ -318,9 +125,6 @@ const SPLIT_ERRORS = new Set<string>([
   'SHARES_NOT_POSITIVE',
   'NEGATIVE_SHARE',
 ]);
-
-/** The Paid by choice for the group fund. It only lives in the form: a fund-paid expense is sent with its recorder as payer. */
-const FUND_PAYER = '__fund__';
 
 interface ExpenseFormContentProps {
   view: TripView;
@@ -333,35 +137,6 @@ interface ExpenseFormContentProps {
   isPlanningMode?: boolean;
   isCompleteMode?: boolean;
   leave: () => void;
-}
-
-interface ShuttleRow {
-  qty: string;
-  unitPrice: string;
-}
-
-interface SportGuestState {
-  guestFemaleSlots: number;
-  guestMaleSlots: number;
-  fixedText: string;
-}
-
-/** Group amounts keep the "180k" / "1,5tr" shorthand on top of the keypad's sums ("120000+35000"). */
-function parseGroupAmount(text: string): number | null {
-  return parseVnd(text) ?? evaluateAmountExpression(text, 'VND');
-}
-
-function sanitizeGroupAmount(raw: string): string {
-  return raw.replace(/[^0-9.,+\-− kKtTrR]/g, '');
-}
-
-/** A foreign amount: "185", "61,67" or a keypad sum ("120+35"), in the currency's minor units. */
-function parseForeignAmount(text: string, currency: CurrencyCode): number | null {
-  return parseMoney(text, currency) ?? evaluateAmountExpression(text, currency);
-}
-
-function sanitizeForeignAmount(raw: string, currency: CurrencyCode): string {
-  return raw.replace(CURRENCIES[currency].decimals > 0 ? /[^0-9.,+\-−]/g : /[^0-9.+\-−]/g, '');
 }
 
 function ExpenseFormContent({
@@ -1811,46 +1586,14 @@ function ExpenseFormContent({
   const sportCards = (
     <>
         {isPlanningMode && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(ev) => void handleBookingImageSelect(ev)}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              loading={isExtracting}
-              disabled={isExtracting}
-              onClick={() => fileInputRef.current?.click()}
-              className="rounded-xl"
-            >
-              <Icon name="camera" size={18} />
-              <span>
-                {isExtracting
-                  ? t('sport.extracting')
-                  : view.aiBookingExtract
-                    ? t('sport.extractFromImage')
-                    : t('sport.includeProofImage')}
-              </span>
-            </Button>
-            {bookingImageDataUrl && (
-              <div className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-xl bg-secondary text-secondary-foreground text-sm font-medium">
-                <Icon name="check" size={16} />
-                <span>{t('sport.includeProofImage')}</span>
-                <button
-                  type="button"
-                  aria-label={t('common.cancel')}
-                  className="inline-flex items-center justify-center size-11 min-h-11 min-w-11 rounded-full bg-transparent border-0 text-secondary-foreground hover:opacity-80 cursor-pointer p-0"
-                  onClick={() => setBookingImageDataUrl(null)}
-                >
-                  <Icon name="x" size={14} />
-                </button>
-              </div>
-            )}
-          </div>
+          <BookingImageField
+            fileInputRef={fileInputRef}
+            handleBookingImageSelect={handleBookingImageSelect}
+            isExtracting={isExtracting}
+            view={view}
+            bookingImageDataUrl={bookingImageDataUrl}
+            setBookingImageDataUrl={setBookingImageDataUrl}
+          />
         )}
 
         {(isPlanningMode || isCompleteMode) && sportShown && (
@@ -1876,215 +1619,25 @@ function ExpenseFormContent({
             </div>
 
             {locationChoice === '__new__' && (
-              <div className="flex flex-col gap-3 pt-1 border-t border-border">
-                <div className="fsl-field flex flex-col gap-1.5">
-                  <Label htmlFor="sport-loc-name" className="fsl-field-label text-foreground">
-                    {t('sport.locationName')}
-                  </Label>
-                  <Input
-                    ref={sportLocNameRef}
-                    id="sport-loc-name"
-                    type="text"
-                    className="fsl-input"
-                    maxLength={120}
-                    value={locName}
-                    onChange={(e) => setLocName(e.target.value)}
-                  />
-                </div>
-                <div className="fsl-field flex flex-col gap-1.5">
-                  <Label htmlFor="sport-loc-address" className="fsl-field-label text-foreground">
-                    {t('sport.locationAddress')}
-                  </Label>
-                  <Input
-                    ref={sportLocAddressRef}
-                    id="sport-loc-address"
-                    type="text"
-                    className="fsl-input"
-                    maxLength={200}
-                    value={locAddress}
-                    onChange={(e) => setLocAddress(e.target.value)}
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="fsl-field flex flex-col gap-1.5">
-                    <Label htmlFor="sport-loc-phone" className="fsl-field-label text-foreground">
-                      {t('sport.locationPhone')}
-                    </Label>
-                    <Input
-                      id="sport-loc-phone"
-                      type="tel"
-                      className="fsl-input"
-                      maxLength={30}
-                      value={locPhone}
-                      onChange={(e) => setLocPhone(e.target.value)}
-                    />
-                  </div>
-                  <div className="fsl-field flex flex-col gap-1.5">
-                    <Label htmlFor="sport-loc-map" className="fsl-field-label text-foreground">
-                      {t('sport.locationMapUrl')}
-                    </Label>
-                    <Input
-                      id="sport-loc-map"
-                      type="url"
-                      className="fsl-input"
-                      maxLength={500}
-                      value={locMapUrl}
-                      onChange={(e) => setLocMapUrl(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
+              <SportLocationFields
+                sportLocNameRef={sportLocNameRef}
+                locName={locName}
+                setLocName={setLocName}
+                sportLocAddressRef={sportLocAddressRef}
+                locAddress={locAddress}
+                setLocAddress={setLocAddress}
+                locPhone={locPhone}
+                setLocPhone={setLocPhone}
+                locMapUrl={locMapUrl}
+                setLocMapUrl={setLocMapUrl}
+              />
             )}
 
-            <div className="fsl-field flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="fsl-field-label text-sm font-medium text-foreground">{t('sport.courtSlotsLabel')}</span>
-                {courtSlots.length > 0 && (
-                  <span className="text-xs font-semibold text-primary">
-                    {t('sport.courtCount', { count: courtSlots.length })}
-                  </span>
-                )}
-              </div>
-
-              {courtSlots.map((slot, idx) => {
-                const parsed = parseStartAndDuration(slot.timeRange);
-                const currentStart = parsed?.startTime ?? (recentStartTimes[0] || '18:00');
-                const currentDuration = parsed?.durationHours ?? 2;
-                const formattedRange = formatTimeRange(currentStart, currentDuration);
-
-                const handleUpdateSlot = (newStart: string, newDuration: number) => {
-                  const updatedRange = formatTimeRange(newStart, newDuration);
-                  setCourtSlots((rows) =>
-                    rows.map((r, i) => (i === idx ? { ...r, timeRange: updatedRange } : r)),
-                  );
-                };
-
-                return (
-                  <div key={idx} className="flex flex-col gap-2 p-3 rounded-xl border border-border bg-background">
-                    <div className="flex items-center justify-between gap-2">
-                      <Input
-                        type="text"
-                        className="fsl-input max-w-[140px]"
-                        placeholder={t('sport.courtNamePlaceholder')}
-                        aria-label={t('sport.courtNameIndex', { index: idx + 1 })}
-                        maxLength={40}
-                        value={slot.courtName}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setCourtSlots((rows) =>
-                            rows.map((r, i) => (i === idx ? { ...r, courtName: val } : r)),
-                          );
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.preventDefault();
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="inline-flex items-center justify-center size-11 shrink-0 rounded-full bg-transparent p-0 text-muted-foreground hover:text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                        aria-label={t('sport.removeCourtIndex', { index: idx + 1 })}
-                        onClick={() => setCourtSlots((rows) => rows.filter((_, i) => i !== idx))}
-                      >
-                        <Icon name="x" size={16} />
-                      </button>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                        <span>{t('sport.startTimeLabel')}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Input
-                          type="time"
-                          className="fsl-input w-[110px] text-center font-semibold"
-                          value={currentStart}
-                          aria-label={t('sport.timeRangeIndex', { index: idx + 1 })}
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              handleUpdateSlot(e.target.value, currentDuration);
-                            }
-                          }}
-                        />
-                        {recentStartTimes.map((time) => {
-                          const isSelected = currentStart === time;
-                          return (
-                            <button
-                              key={time}
-                              type="button"
-                              className={cn(
-                                'inline-flex items-center justify-center min-h-11 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                                isSelected
-                                  ? 'bg-primary text-primary-foreground border-primary'
-                                  : 'bg-card text-foreground border-border hover:bg-muted',
-                              )}
-                              onClick={() => handleUpdateSlot(time, currentDuration)}
-                            >
-                              {time}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <div className="text-xs font-medium text-muted-foreground">
-                        <span>{t('sport.durationLabel')}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {[1, 1.5, 2, 2.5, 3].map((dur) => {
-                          const isSelected = Math.abs(currentDuration - dur) < 0.01;
-                          const durLabel = `${dur}h`;
-                          return (
-                            <button
-                              key={dur}
-                              type="button"
-                              className={cn(
-                                'inline-flex items-center justify-center min-h-11 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                                isSelected
-                                  ? 'bg-primary text-primary-foreground border-primary'
-                                  : 'bg-card text-foreground border-border hover:bg-muted',
-                              )}
-                              onClick={() => handleUpdateSlot(currentStart, dur)}
-                            >
-                              {durLabel}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="text-xs text-muted-foreground pt-0.5">
-                      {t('sport.calculatedRange', { range: formattedRange })}
-                    </div>
-                  </div>
-                );
-              })}
-
-              <div>
-                <button
-                  type="button"
-                  className="fsl-sport-add-btn self-start inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-xl border border-dashed border-border bg-transparent text-sm font-semibold text-primary hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                  onClick={() => {
-                    setCourtSlots((rows) => {
-                      const lastRow = rows[rows.length - 1];
-                      let nextTime = '';
-                      if (lastRow && lastRow.timeRange.trim()) {
-                        nextTime = lastRow.timeRange.trim();
-                      } else {
-                        const defaultStart = recentStartTimes[0] || '18:00';
-                        nextTime = formatTimeRange(defaultStart, 2);
-                      }
-                      return [
-                        ...rows,
-                        { courtName: t('sport.defaultCourtName', { index: rows.length + 1 }), timeRange: nextTime },
-                      ];
-                    });
-                  }}
-                >
-                  {t('sport.addCourtSlot')}
-                </button>
-              </div>
-            </div>
+            <CourtSlotsField
+              courtSlots={courtSlots}
+              recentStartTimes={recentStartTimes}
+              setCourtSlots={setCourtSlots}
+            />
 
             <div className="fsl-field flex flex-col gap-1.5">
               <Label htmlFor="sport-booking-code" className="fsl-field-label text-foreground">
@@ -2119,179 +1672,25 @@ function ExpenseFormContent({
         {isPlanningMode && sportShown && <TurnoutCard tripId={tripId} entries={sportEntries} people={formPeople} />}
 
         {sportShown ? (
-          <div className={cn('fsl-sport-costs-card rounded-xl border border-border bg-card p-3 flex flex-col gap-3')}>
-            <h3 className={cn('fsl-sport-costs-title m-0 text-base font-semibold text-foreground')}>{t('sport.costsTitle')}</h3>
-
-            <div className={cn('fsl-field flex flex-col gap-1.5')}>
-              <Label htmlFor="sport-court" className={cn('fsl-field-label text-foreground')}>
-                {t('sport.court')}
-              </Label>
-              <Input
-                ref={sportCourtInputRef}
-                id="sport-court"
-                type="text"
-                inputMode="decimal"
-                className="fsl-input fsl-input--amount font-semibold tabular-nums"
-                placeholder="0"
-                value={courtText}
-                onChange={(e) => setCourtText(e.target.value)}
-              />
-              {parsedCourt > 0 && (
-                <div className={cn('fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground')}>
-                  {formatVnd(parsedCourt)}
-                </div>
-              )}
-              {hasAttemptedSubmit && !isPlanningMode && !isSportAmountValid && (
-                <div id="sport-court-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
-                  {t('expenseForm.amountInvalid')}
-                </div>
-              )}
-            </div>
-
-            {!isPlanningMode && shuttleRows.length > 0 && (
-              <div className={cn('fsl-sport-shuttle-section flex flex-col gap-2')}>
-                <span className={cn('fsl-field-label text-sm font-medium text-foreground')}>{t('sport.shuttlecocks')}</span>
-                {shuttleRows.map((row, idx) => {
-                  const qty = parseInt(row.qty, 10) || 0;
-                  const unitPrice = parseVnd(row.unitPrice) || 0;
-                  const subtotal = qty * unitPrice;
-
-                  return (
-                    <div key={idx} className={cn('fsl-shuttle-row flex items-center gap-2')}>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        className="fsl-input fsl-input--qty w-16 px-2 text-center"
-                        aria-label={t('sport.qty')}
-                        placeholder="1"
-                        value={row.qty}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setShuttleRows((rows) =>
-                            rows.map((r, i) => (i === idx ? { ...r, qty: val } : r)),
-                          );
-                        }}
-                      />
-                      <span className={cn('fsl-shuttle-times text-base text-muted-foreground select-none')} aria-hidden="true">×</span>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        className="fsl-input fsl-input--unit-price flex-1 tabular-nums"
-                        aria-label={t('sport.unitPrice')}
-                        placeholder="26.67k"
-                        value={row.unitPrice}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setShuttleRows((rows) =>
-                            rows.map((r, i) => (i === idx ? { ...r, unitPrice: val } : r)),
-                          );
-                        }}
-                      />
-                      <span className={cn('fsl-shuttle-subtotal text-sm font-semibold tabular-nums text-foreground min-w-[70px] text-right whitespace-nowrap')}>
-                        {formatVnd(subtotal)}
-                      </span>
-                      <button
-                        type="button"
-                        className={cn(
-                          'fsl-shuttle-remove inline-flex items-center justify-center size-11 shrink-0 rounded-lg bg-transparent p-0 text-muted-foreground hover:text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                        )}
-                        aria-label={t('sport.removeShuttleRow', { n: idx + 1 })}
-                        onClick={() => {
-                          setShuttleRows((rows) => rows.filter((_, i) => i !== idx));
-                        }}
-                      >
-                        <Icon name="x" size={16} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {!isPlanningMode && showExtra && (
-              <div className={cn('fsl-field flex flex-col gap-1.5')}>
-                <Label htmlFor="sport-extra" className={cn('fsl-field-label text-foreground')}>
-                  {t('sport.extra')}
-                </Label>
-                <div className={cn('fsl-extra-row flex items-center gap-2')}>
-                  <Input
-                    id="sport-extra"
-                    type="text"
-                    inputMode="decimal"
-                    className="fsl-input flex-1 tabular-nums"
-                    aria-label={t('sport.extra')}
-                    placeholder="0"
-                    value={extraText}
-                    onChange={(e) => setExtraText(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className={cn(
-                      'fsl-extra-remove inline-flex items-center justify-center size-11 shrink-0 rounded-lg bg-transparent p-0 text-muted-foreground hover:text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                    )}
-                    aria-label={t('sport.removeExtraFee')}
-                    onClick={() => {
-                      setShowExtra(false);
-                      setExtraText('');
-                    }}
-                  >
-                    <Icon name="x" size={16} />
-                  </button>
-                </div>
-                {parsedExtra > 0 && (
-                  <div className={cn('fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground')}>
-                    {formatVnd(parsedExtra)}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {!isPlanningMode && (
-              <div className={cn('fsl-sport-actions-row flex items-center gap-2 flex-wrap')}>
-                {shuttleRows.length < 3 && (
-                  <button
-                    type="button"
-                    className={cn(
-                      'fsl-sport-add-btn self-start inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-xl border border-dashed border-border bg-transparent text-sm font-semibold text-primary hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                    )}
-                    onClick={() => {
-                      setShuttleRows((rows) => [...rows, { qty: '1', unitPrice: '' }]);
-                    }}
-                  >
-                    + {t('sport.addShuttlecock')}
-                  </button>
-                )}
-                {!showExtra && (
-                  <button
-                    type="button"
-                    className={cn(
-                      'fsl-sport-add-btn self-start inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-xl border border-dashed border-border bg-transparent text-sm font-semibold text-primary hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                    )}
-                    onClick={() => setShowExtra(true)}
-                  >
-                    + {t('sport.addExtraFee')}
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className={cn('fsl-sport-total-bar flex items-center justify-between px-3 py-2 bg-muted rounded-xl mt-1 text-sm text-foreground')}>
-              <span className={cn('fsl-sport-total-bar__slots text-muted-foreground')}>
-                {t('sport.totalBar', {
-                  slots: totalMaleSlots + totalFemaleSlots,
-                  f: totalFemaleSlots,
-                  m: totalMaleSlots,
-                })}
-              </span>
-              {(!isPlanningMode || sportTotal > 0) && (
-                <span className={cn('fsl-sport-total-bar__total tabular-nums text-foreground font-semibold whitespace-nowrap')}>
-                  <span className={cn('fsl-sport-total-bar__label font-normal text-muted-foreground')}>{t('sport.totalLabel')}:</span>{' '}
-                  <strong>{formatVnd(sportTotal)}</strong>
-                </span>
-              )}
-            </div>
-          </div>
+          <SportCostFields
+            sportCourtInputRef={sportCourtInputRef}
+            courtText={courtText}
+            setCourtText={setCourtText}
+            parsedCourt={parsedCourt}
+            hasAttemptedSubmit={hasAttemptedSubmit}
+            isPlanningMode={isPlanningMode}
+            isSportAmountValid={isSportAmountValid}
+            shuttleRows={shuttleRows}
+            setShuttleRows={setShuttleRows}
+            showExtra={showExtra}
+            extraText={extraText}
+            setExtraText={setExtraText}
+            setShowExtra={setShowExtra}
+            parsedExtra={parsedExtra}
+            totalMaleSlots={totalMaleSlots}
+            totalFemaleSlots={totalFemaleSlots}
+            sportTotal={sportTotal}
+          />
         ) : null}
     </>
   );
@@ -2333,64 +1732,20 @@ function ExpenseFormContent({
         onBack={leave}
         bottomBar={
           effectiveKeypadOpen ? undefined : (
-            <>
-              {submitError ? <InlineError error={formatSubmitError(submitError)} /> : null}
-              {goneNames.length > 0 && (
-                <p className={cn('fsl-expense-form__gone m-0 mb-2 text-center text-sm leading-snug text-muted-foreground')} role="status">
-                  {t('expenseForm.peopleLeft', { names: goneNames.join(', ') })}
-                </p>
-              )}
-              {showSaveTitleReason && (
-                <p
-                  id={saveReasonId}
-                  data-testid="group-save-reason"
-                  className="m-0 mb-2 text-center text-sm leading-snug text-muted-foreground"
-                >
-                  {t('entry.groupNoteRequired')}
-                </p>
-              )}
-              <div className="flex items-stretch gap-2">
-                <Button
-                  type="submit"
-                  form="expense-form"
-                  variant="primary"
-                  block
-                  className="min-w-0 flex-1"
-                  loading={isSubmitting && !addAnotherRef.current}
-                  disabled={isSubmitting || blockedByMessage}
-                  aria-describedby={showSaveTitleReason ? saveReasonId : undefined}
-                  onClick={() => {
-                    addAnotherRef.current = false;
-                  }}
-                >
-                  {submitText}
-                </Button>
-                {canSaveAndAdd && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="h-auto min-h-11 shrink-0"
-                      loading={isSubmitting && addAnotherRef.current}
-                      disabled={isSubmitting || blockedByMessage}
-                      data-testid="expense-save-and-add"
-                      title={t('expense.saveAndAddHint')}
-                      aria-describedby={saveAndAddHintId}
-                      onClick={() => {
-                        addAnotherRef.current = true;
-                        void submitExpense();
-                      }}
-                    >
-                      <Icon name="plus" size={18} />
-                      {t('expense.saveAndAdd')}
-                    </Button>
-                    <span id={saveAndAddHintId} className="sr-only">
-                      {t('expense.saveAndAddHint')}
-                    </span>
-                  </>
-                )}
-              </div>
-            </>
+            <ExpenseSaveActions
+              submitError={submitError}
+              formatSubmitError={formatSubmitError}
+              goneNames={goneNames}
+              showSaveTitleReason={showSaveTitleReason}
+              saveReasonId={saveReasonId}
+              isSubmitting={isSubmitting}
+              addAnotherRef={addAnotherRef}
+              blockedByMessage={blockedByMessage}
+              submitText={submitText}
+              canSaveAndAdd={canSaveAndAdd}
+              saveAndAddHintId={saveAndAddHintId}
+              submitExpense={submitExpense}
+            />
           )
         }
       >
@@ -2528,166 +1883,44 @@ function ExpenseFormContent({
             </div>
           )}
 
-          <div className="flex flex-col gap-1.5">
-            <div
-              data-testid="group-essentials"
-              className="rounded-xl bg-card divide-y divide-border"
-            >
-              <div className="min-h-11 px-4 flex items-center gap-2">
-                <Label
-                  htmlFor="expense-what-for"
-                  className="text-sm font-medium text-muted-foreground shrink-0"
-                >
-                  {t('entry.whatFor')}
-                </Label>
-                {description.trim() === '' && (
-                  <span aria-hidden="true" className="shrink-0">
-                    <Pill tone="warning">{t('entry.required')}</Pill>
-                  </span>
-                )}
-                <NoteCombobox
-                  id="expense-what-for"
-                  inputRef={titleInputRef}
-                  testId="shared-title-input"
-                  value={description}
-                  onChange={(v) => {
-                    setDescription(v);
-                    if (titleError) setTitleError(null);
-                  }}
-                  placeholder={t('entry.noteRequiredPlaceholder')}
-                  suggestions={noteSuggestions}
-                  heading={noteSuggestionsHeading}
-                  categoryInfo={noteCategoryInfo}
-                  onPick={handlePickNoteSuggestion}
-                  required
-                  describedBy={titleError ? 'expense-what-for-error' : undefined}
-                  invalid={Boolean(titleError)}
-                  maxLength={80}
-                  className="fsl-input truncate"
-                />
-              </div>
-
-              <button
-                type="button"
-                data-testid="group-category-row"
-                onClick={() => setCategorySheetOpen(true)}
-                className="w-full min-h-11 px-4 flex items-center gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <span className="text-sm font-medium text-muted-foreground flex-1">
-                  {t('personalEntry.categoryLine')}
-                </span>
-                {categoryFromNote && (
-                  <span
-                    data-testid="group-category-from-note"
-                    className="text-xs rounded-full px-2 py-0.5 bg-muted text-muted-foreground shrink-0"
-                  >
-                    {t('entry.categoryFromNote')}
-                  </span>
-                )}
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <Icon
-                    name={categoryIconName(categoryIcon, 'expense')}
-                    size={18}
-                    className="text-muted-foreground shrink-0"
-                  />
-                  <span className="text-base font-medium text-foreground truncate">
-                    {categoryLabel}
-                  </span>
-                  <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
-                </span>
-              </button>
-
-              <EntryDateRow
-                date={spentOn}
-                time={null}
-                onChange={(next) => setSpentOn(next.date)}
-                showTime={false}
-              />
-            </div>
-            {titleError && (
-              <p id="expense-what-for-error" role="alert" className="fsl-field-error text-sm text-danger m-0 px-1">
-                {titleError}
-              </p>
-            )}
-          </div>
+          <ExpenseEssentials
+            description={description}
+            titleInputRef={titleInputRef}
+            setDescription={setDescription}
+            titleError={titleError}
+            setTitleError={setTitleError}
+            noteSuggestions={noteSuggestions}
+            noteSuggestionsHeading={noteSuggestionsHeading}
+            noteCategoryInfo={noteCategoryInfo}
+            handlePickNoteSuggestion={handlePickNoteSuggestion}
+            setCategorySheetOpen={setCategorySheetOpen}
+            categoryFromNote={categoryFromNote}
+            categoryIcon={categoryIcon}
+            categoryLabel={categoryLabel}
+            spentOn={spentOn}
+            setSpentOn={setSpentOn}
+          />
 
           <section
             data-testid="group-cho-ai"
             aria-label={t('entry.choAi')}
             className="flex flex-col gap-2"
           >
-            <GroupedList
-              data-testid="shared-details-card"
-            >
-              {canSwitchGroup ? (
-                <button
-                  type="button"
-                  data-testid="group-cho-ai-group"
-                  aria-haspopup="dialog"
-                  aria-expanded={choAiOpen}
-                  onClick={() => setChoAiOpen(true)}
-                  className="w-full min-h-11 px-4 flex items-center justify-between gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                >
-                  <span className="text-sm font-medium text-muted-foreground shrink-0">
-                    {t('entry.groupRow')}
-                  </span>
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-base font-semibold text-foreground truncate">
-                      {view.trip.name}
-                    </span>
-                    <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
-                  </span>
-                </button>
-              ) : (
-                <div
-                  data-testid="group-cho-ai-group"
-                  className="min-h-11 px-4 flex items-center justify-between gap-3"
-                >
-                  <span className="text-sm font-medium text-muted-foreground shrink-0">
-                    {t('entry.groupRow')}
-                  </span>
-                  <span className="text-base font-semibold text-foreground truncate">
-                    {view.trip.name}
-                  </span>
-                </div>
-              )}
-              <div className="min-h-11 px-4 flex items-center justify-between gap-3">
-                <Label htmlFor="expense-paid-by" className="fsl-field-label text-sm font-medium text-muted-foreground shrink-0">
-                  {t('expenseForm.paidBy')}
-                </Label>
-                <div className="relative flex items-center min-w-0">
-                  <NativeSelect
-                    id="expense-paid-by"
-                    data-testid="shared-payer-row"
-                    className="fsl-select w-auto min-w-0 [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:font-semibold [&>select]:pl-0 [&>select]:pr-6 [&>[data-slot=native-select-icon]]:hidden"
-                    value={payer}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      // The sport cost card turns into the plain Amount field: a total typed there carries over.
-                      if (next === FUND_PAYER && sportSelected && sportTotal > 0) {
-                        setAmountText(fromEntryValue('amounts', sportTotal));
-                      }
-                      setPayerId(next);
-                    }}
-                  >
-                    {payer === '' && (
-                      <NativeSelectOption value="" disabled>
-                        {t('expenseForm.choosePayer')}
-                      </NativeSelectOption>
-                    )}
-                    {offerFund && (
-                      <NativeSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</NativeSelectOption>
-                    )}
-                    {formPeople.map((person) => (
-                      <NativeSelectOption key={person.id} value={person.id}>
-                        {person.id === me ? t('expenseForm.me', { name: person.name }) : person.name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <Icon name="chevronRight" size={18} className="pointer-events-none absolute right-0 text-muted-foreground shrink-0" />
-                </div>
-              </div>
-            </GroupedList>
+            <SharedDetailsList
+              canSwitchGroup={canSwitchGroup}
+              choAiOpen={choAiOpen}
+              setChoAiOpen={setChoAiOpen}
+              view={view}
+              payer={payer}
+              sportSelected={sportSelected}
+              sportTotal={sportTotal}
+              setAmountText={setAmountText}
+              setPayerId={setPayerId}
+              offerFund={offerFund}
+              available={available}
+              formPeople={formPeople}
+              me={me}
+            />
             {hasAttemptedSubmit && !isPayerValid && (
               <div id="expense-payer-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
                 {t('expenseForm.choosePayer')}
@@ -2716,100 +1949,17 @@ function ExpenseFormContent({
               )}
 
               {sportSelected && !isPlanningMode ? (
-                <div className={cn('fsl-sport-rule-section flex flex-col gap-2 mt-2')}>
-                  <ChoiceGroup
-                    value={ruleKind}
-                    onValueChange={(next) => setRuleKind(next as typeof ruleKind)}
-                    aria-label={t('sport.ruleTitle')}
-                    className={cn('fsl-sport-rule-picker flex bg-muted rounded-xl p-1 gap-1')}
-                  >
-                    <ChoiceItem
-                      value="equal"
-                      className={cn(
-                        'fsl-sport-rule-btn flex-1 min-w-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                        ruleKind === 'equal'
-                          ? 'fsl-sport-rule-btn--active bg-card text-foreground font-semibold shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      <span aria-hidden="true">=</span>
-                      <span>{t('sport.ruleEqual')}</span>
-                    </ChoiceItem>
-                    <ChoiceItem
-                      value="discount"
-                      className={cn(
-                        'fsl-sport-rule-btn flex-1 min-w-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                        ruleKind === 'discount'
-                          ? 'fsl-sport-rule-btn--active bg-card text-foreground font-semibold shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      <span aria-hidden="true">+/−</span>
-                      <span>{t('sport.ruleDiscount')}</span>
-                    </ChoiceItem>
-                    <ChoiceItem
-                      value="ratio"
-                      className={cn(
-                        'fsl-sport-rule-btn flex-1 min-w-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                        ruleKind === 'ratio'
-                          ? 'fsl-sport-rule-btn--active bg-card text-foreground font-semibold shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      <Icon name="pie" size={16} />
-                      <span>{t('sport.ruleRatio')}</span>
-                    </ChoiceItem>
-                  </ChoiceGroup>
-
-                  {ruleKind === 'discount' && (
-                    <div className={cn('fsl-sport-rule-input-row flex items-center gap-2 mt-1')}>
-                      <Icon name="venus" size={16} className={cn('fsl-sport-rule-icon--female text-muted-foreground shrink-0')} />
-                      <Label htmlFor="sport-female-discount" className={cn('fsl-sport-rule-label text-foreground')}>
-                        {t('sport.femaleDiscountLabel')}
-                      </Label>
-                      <Input
-                        id="sport-female-discount"
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="15k"
-                        className="fsl-input fsl-input--discount w-[120px] tabular-nums"
-                        value={discountText}
-                        onChange={(e) => setDiscountText(e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  {ruleKind === 'ratio' && (
-                    <div className={cn('fsl-sport-rule-input-row flex items-center gap-2 mt-1')}>
-                      <Icon name="mars" size={16} className={cn('fsl-sport-rule-icon--male text-muted-foreground shrink-0')} />
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={t('sport.maleWeightLabel')}
-                        className="fsl-input fsl-input--ratio w-20 px-2 text-center tabular-nums"
-                        value={maleWeightText}
-                        onChange={(e) => setMaleWeightText(e.target.value)}
-                      />
-                      <span aria-hidden="true">:</span>
-                      <Icon name="venus" size={16} className={cn('fsl-sport-rule-icon--female text-muted-foreground shrink-0')} />
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={t('sport.femaleWeightLabel')}
-                        className="fsl-input fsl-input--ratio w-20 px-2 text-center tabular-nums"
-                        value={femaleWeightText}
-                        onChange={(e) => setFemaleWeightText(e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  <div className={cn('fsl-sport-slot-summary text-sm text-muted-foreground tabular-nums mt-1')}>
-                    {t('sport.slotSummary', {
-                      m: formatVnd(sportResult?.ok ? sportResult.maleSlotRate : 0),
-                      f: formatVnd(sportResult?.ok ? sportResult.femaleSlotRate : 0),
-                    })}
-                  </div>
-                </div>
+                <SportRuleFields
+                  ruleKind={ruleKind}
+                  setRuleKind={setRuleKind}
+                  discountText={discountText}
+                  setDiscountText={setDiscountText}
+                  maleWeightText={maleWeightText}
+                  setMaleWeightText={setMaleWeightText}
+                  femaleWeightText={femaleWeightText}
+                  setFemaleWeightText={setFemaleWeightText}
+                  sportResult={sportResult}
+                />
               ) : !isPlanningMode ? (
                 <>
                   <p className={cn('fsl-split-caption m-0 text-sm leading-snug text-muted-foreground tabular-nums')}>{caption}</p>
@@ -2859,383 +2009,49 @@ function ExpenseFormContent({
                     }
 
                     return (
-                      <div
+                      <SportPersonRow
                         key={person.id}
-                        className={cn(
-                          'fsl-split-row fsl-split-row--sport flex flex-col items-stretch gap-3 px-4 py-2 border-b border-border last:border-b-0 min-h-[52px]',
-                        )}
-                        data-testid={`split-row-${person.name}`}
-                      >
-                        <div className={cn('fsl-split-row__main flex items-center gap-3 min-h-[52px] w-full')}>
-                          <Avatar name={person.name} avatarUrl={person.avatarUrl} size="sm" />
-                          <span className={cn('fsl-split-row__name flex-1 min-w-0 font-semibold text-base text-foreground truncate')}>
-                            {person.id === me
-                              ? t('expenseForm.me', { name: person.name })
-                              : person.name}
-                          </span>
-                          {person.status === 'left' && <Pill tone="neutral">{t('people.leftBadge')}</Pill>}
-                          {isPlanningMode && backIds.has(person.id) && (
-                            <Link
-                              to={href('/awards')}
-                              className="fsl-back-pill inline-flex min-h-11 items-center shrink-0 animate-[fsl-tap-pop_260ms_ease-out] motion-reduce:animate-none"
-                              data-testid={`back-pill-${person.id}`}
-                            >
-                              <Pill tone="success">{t('turnout.back')}</Pill>
-                            </Link>
-                          )}
-
-                          {isAdminOrOrganiser ? (
-                            <Popover
-                              open={genderPopoverId === person.id}
-                              onOpenChange={(open) => setGenderPopoverId(open ? person.id : null)}
-                            >
-                              {/* Gender pill look (DESIGN.md); the label leads with the visible slots so a screen reader says them too. */}
-                              <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                className={cn(
-                                  // The gender pill's look (DESIGN.md): a 28px Muted Fill pill whose invisible ::after makes the tap area 44px.
-                                  'fsl-sport-badge fsl-sport-badge--interactive relative inline-flex items-center h-7 px-2.5 rounded-full border-0 bg-muted text-foreground text-sm font-semibold tabular-nums shrink-0 cursor-pointer select-none after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[\'\'] outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                )}
-                                data-testid={`gender-badge-${person.id}`}
-                                aria-label={`${badgeText} · ${t('sport.editGender')}`}
-                              >
-                                {badgeText}
-                              </button>
-                              </PopoverTrigger>
-                                <PopoverContent
-                                  align="start"
-                                  collisionPadding={8}
-                                  className={cn('fsl-gender-popover w-auto flex-row gap-1 p-1 rounded-xl')}
-                                  aria-label={t('sport.editGender')}
-                                >
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'fsl-gender-popover__btn inline-flex items-center gap-1.5 px-3 py-1 min-h-11 bg-transparent border border-border rounded-lg text-sm font-medium text-foreground cursor-pointer hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                    )}
-                                    onClick={() => handleUpdateGender(person.id, 'M')}
-                                  >
-                                    <Icon name="mars" size={14} />
-                                    <span>{t('people.genderMale')}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'fsl-gender-popover__btn inline-flex items-center gap-1.5 px-3 py-1 min-h-11 bg-transparent border border-border rounded-lg text-sm font-medium text-foreground cursor-pointer hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                    )}
-                                    onClick={() => handleUpdateGender(person.id, 'F')}
-                                  >
-                                    <Icon name="venus" size={14} />
-                                    <span>{t('people.genderFemale')}</span>
-                                  </button>
-                                </PopoverContent>
-                            </Popover>
-                          ) : (
-                            <span className={cn('fsl-sport-badge inline-flex items-center px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-xs font-medium tabular-nums shrink-0')}>{badgeText}</span>
-                          )}
-
-                          <button
-                            type="button"
-                            className={cn(
-                              'fsl-sport-share-btn inline-flex items-center gap-1.5 min-h-11 px-3 py-1 bg-transparent border border-border rounded-xl text-base font-semibold tabular-nums text-foreground cursor-pointer shrink-0 hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            )}
-                            data-testid={`sport-share-btn-${person.id}`}
-                            aria-expanded={openDrawerId === person.id}
-                            onClick={() =>
-                              setOpenDrawerId(openDrawerId === person.id ? null : person.id)
-                            }
-                          >
-                            {!isPlanningMode && <span>{displayShare(shareAmount ?? 0)}</span>}
-                            <Icon name="edit" size={14} />
-                          </button>
-                        </div>
-
-                        {openDrawerId === person.id && (
-                          <div className={cn('fsl-sport-drawer flex flex-col gap-3 p-3 bg-muted rounded-xl mt-2 w-full')}>
-                            <div className={cn('fsl-sport-drawer__guest-section flex flex-col gap-2', !isPlanningMode && 'pb-2 border-b border-border')}>
-                              <div className={cn('fsl-sport-drawer__title text-sm font-semibold text-foreground mb-1')}>{t('sport.bringsGuest')}</div>
-                              <div className={cn('fsl-sport-drawer__stepper-row flex items-center justify-between gap-2')}>
-                                <div className={cn('fsl-sport-drawer__stepper-label flex items-center gap-2 text-sm text-foreground')}>
-                                  <Icon name="venus" size={16} className={cn('fsl-sport-rule-icon--female text-muted-foreground shrink-0')} />
-                                  <span>{t('sport.femaleGuest')}</span>
-                                </div>
-                                <div className={cn('fsl-sport-drawer__stepper inline-flex items-center gap-2')}>
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'fsl-stepper-btn flex items-center justify-center size-11 border border-border bg-card rounded-xl text-base font-semibold text-foreground cursor-pointer p-0 disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-ring hover:not-disabled:bg-accent transition-colors',
-                                    )}
-                                    aria-label={`Decrease female guest for ${person.name}`}
-                                    disabled={guest.guestFemaleSlots <= 0}
-                                    onClick={() => {
-                                      setSportGuests((prev) => ({
-                                        ...prev,
-                                        [person.id]: {
-                                          ...prev[person.id]!,
-                                          guestFemaleSlots: Math.max(0, prev[person.id]!.guestFemaleSlots - 1),
-                                        },
-                                      }));
-                                    }}
-                                  >
-                                    −
-                                  </button>
-                                  <span className={cn('fsl-stepper-count text-base font-semibold tabular-nums min-w-6 text-center text-foreground')} data-testid={`guest-f-${person.id}`}>
-                                    {guest.guestFemaleSlots}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'fsl-stepper-btn flex items-center justify-center size-11 border border-border bg-card rounded-xl text-base font-semibold text-foreground cursor-pointer p-0 disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-ring hover:not-disabled:bg-accent transition-colors',
-                                    )}
-                                    aria-label={`Increase female guest for ${person.name}`}
-                                    disabled={guest.guestFemaleSlots >= 20}
-                                    onClick={() => {
-                                      setSportGuests((prev) => ({
-                                        ...prev,
-                                        [person.id]: {
-                                          ...prev[person.id]!,
-                                          guestFemaleSlots: Math.min(20, prev[person.id]!.guestFemaleSlots + 1),
-                                        },
-                                      }));
-                                    }}
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              </div>
-
-                              <div className={cn('fsl-sport-drawer__stepper-row flex items-center justify-between gap-2')}>
-                                <div className={cn('fsl-sport-drawer__stepper-label flex items-center gap-2 text-sm text-foreground')}>
-                                  <Icon name="mars" size={16} className={cn('fsl-sport-rule-icon--male text-muted-foreground shrink-0')} />
-                                  <span>{t('sport.maleGuest')}</span>
-                                </div>
-                                <div className={cn('fsl-sport-drawer__stepper inline-flex items-center gap-2')}>
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'fsl-stepper-btn flex items-center justify-center size-11 border border-border bg-card rounded-xl text-base font-semibold text-foreground cursor-pointer p-0 disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-ring hover:not-disabled:bg-accent transition-colors',
-                                    )}
-                                    aria-label={`Decrease male guest for ${person.name}`}
-                                    disabled={guest.guestMaleSlots <= 0}
-                                    onClick={() => {
-                                      setSportGuests((prev) => ({
-                                        ...prev,
-                                        [person.id]: {
-                                          ...prev[person.id]!,
-                                          guestMaleSlots: Math.max(0, prev[person.id]!.guestMaleSlots - 1),
-                                        },
-                                      }));
-                                    }}
-                                  >
-                                    −
-                                  </button>
-                                  <span className={cn('fsl-stepper-count text-base font-semibold tabular-nums min-w-6 text-center text-foreground')} data-testid={`guest-m-${person.id}`}>
-                                    {guest.guestMaleSlots}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'fsl-stepper-btn flex items-center justify-center size-11 border border-border bg-card rounded-xl text-base font-semibold text-foreground cursor-pointer p-0 disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-ring hover:not-disabled:bg-accent transition-colors',
-                                    )}
-                                    aria-label={`Increase male guest for ${person.name}`}
-                                    disabled={guest.guestMaleSlots >= 20}
-                                    onClick={() => {
-                                      setSportGuests((prev) => ({
-                                        ...prev,
-                                        [person.id]: {
-                                          ...prev[person.id]!,
-                                          guestMaleSlots: Math.min(20, prev[person.id]!.guestMaleSlots + 1),
-                                        },
-                                      }));
-                                    }}
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-
-                            {!isPlanningMode && (
-                              <div className={cn('fsl-sport-drawer__fixed-section flex flex-col gap-1')}>
-                                <Label htmlFor={`sport-fixed-${person.id}`} className={cn('fsl-sport-drawer__subtitle block text-xs font-semibold text-muted-foreground mb-1')}>
-                                  {t('sport.orFixedAmount', { name: person.name })}
-                                </Label>
-                                <div className={cn('fsl-sport-drawer__fixed-row flex items-center gap-2')}>
-                                  <Input
-                                    id={`sport-fixed-${person.id}`}
-                                    type="text"
-                                    inputMode="decimal"
-                                    aria-label={t('sport.orFixedAmount', { name: person.name })}
-                                    placeholder={t('sport.fixedFor', { name: person.name })}
-                                    className="fsl-input fsl-input--fixed flex-1 tabular-nums"
-                                    value={guest.fixedText}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setSportGuests((prev) => ({
-                                        ...prev,
-                                        [person.id]: { ...prev[person.id]!, fixedText: val },
-                                      }));
-                                    }}
-                                  />
-                                  {guest.fixedText !== '' && (
-                                    <button
-                                      type="button"
-                                      className={cn(
-                                        'fsl-sport-drawer__clear-btn flex items-center justify-center size-11 bg-transparent border-0 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors',
-                                      )}
-                                      aria-label={t('sport.clearFixed', { name: person.name })}
-                                      onClick={() => {
-                                        setSportGuests((prev) => ({
-                                          ...prev,
-                                          [person.id]: { ...prev[person.id]!, fixedText: '' },
-                                        }));
-                                      }}
-                                    >
-                                      <Icon name="x" size={16} />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                        person={person}
+                        me={me}
+                        isPlanningMode={isPlanningMode}
+                        backIds={backIds}
+                        href={href}
+                        isAdminOrOrganiser={isAdminOrOrganiser}
+                        genderPopoverId={genderPopoverId}
+                        setGenderPopoverId={setGenderPopoverId}
+                        badgeText={badgeText}
+                        handleUpdateGender={handleUpdateGender}
+                        openDrawerId={openDrawerId}
+                        setOpenDrawerId={setOpenDrawerId}
+                        displayShare={displayShare}
+                        shareAmount={shareAmount}
+                        guest={guest}
+                        setSportGuests={setSportGuests}
+                      />
                     );
                   }
 
                   return (
-                    <div
+                    <SplitInputRow
                       key={person.id}
-                      className={cn('fsl-split-row flex items-center gap-3 px-4 py-2 border-b border-border last:border-b-0 min-h-[52px]')}
-                      data-testid={`split-row-${person.name}`}
-                    >
-                      <Avatar name={person.name} avatarUrl={person.avatarUrl} size="sm" />
-
-                      <span className={cn('fsl-split-row__name flex-1 min-w-0 font-semibold text-base text-foreground truncate')}>
-                        {person.id === me
-                          ? t('expenseForm.me', { name: person.name })
-                          : person.name}
-                      </span>
-                      {person.status === 'left' && <Pill tone="neutral">{t('people.leftBadge')}</Pill>}
-
-                      {mode === 'adjust' && (
-                        <div className={cn('fsl-split-row__control flex flex-col items-end gap-1')}>
-                          <Input
-                            type="text"
-                            inputMode="decimal"
-                            className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
-                            aria-label={t('expenseForm.adjustFor', { name: person.name })}
-                            aria-invalid={isInputInvalid || undefined}
-                            value={adjustInputs[person.id] ?? ''}
-                            placeholder={placeholderFor(person.id)}
-                            onChange={(e) =>
-                              setAdjustInputs((prev) => ({
-                                ...prev,
-                                [person.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          {isInputInvalid && (
-                            <span role="alert" className={cn('fsl-field-error text-xs text-danger')}>
-                              {t('expenseForm.amountInvalid')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {mode === 'amounts' && (
-                        <div className={cn('fsl-split-row__control flex flex-col items-end gap-1')}>
-                          <Input
-                            type="text"
-                            inputMode="decimal"
-                            className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
-                            aria-label={t('expenseForm.amountFor', { name: person.name })}
-                            aria-invalid={isInputInvalid || undefined}
-                            value={amountsInputs[person.id] ?? ''}
-                            placeholder={placeholderFor(person.id)}
-                            onChange={(e) =>
-                              setAmountsInputs((prev) => ({
-                                ...prev,
-                                [person.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          {isInputInvalid && (
-                            <span role="alert" className={cn('fsl-field-error text-xs text-danger')}>
-                              {t('expenseForm.amountInvalid')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {mode === 'percent' && (
-                        <div className={cn('fsl-split-row__control flex flex-col items-end gap-1')}>
-                          <Input
-                            type="text"
-                            inputMode="decimal"
-                            className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
-                            aria-label={t('expenseForm.percentFor', { name: person.name })}
-                            aria-invalid={isInputInvalid || undefined}
-                            value={percentInputs[person.id] ?? ''}
-                            placeholder={placeholderFor(person.id)}
-                            onChange={(e) =>
-                              setPercentInputs((prev) => ({
-                                ...prev,
-                                [person.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          {isInputInvalid && (
-                            <span role="alert" className={cn('fsl-field-error text-xs text-danger')}>
-                              {t('expenseForm.amountInvalid')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {mode === 'shares' && (
-                        <div className={cn('fsl-split-row__control flex flex-col items-end gap-1')}>
-                          <Input
-                            type="text"
-                            inputMode="decimal"
-                            className="fsl-input fsl-split-row__input w-24 px-2 text-right tabular-nums"
-                            aria-label={t('expenseForm.sharesFor', { name: person.name })}
-                            aria-invalid={isInputInvalid || undefined}
-                            value={sharesInputs[person.id] ?? ''}
-                            placeholder={placeholderFor(person.id)}
-                            onChange={(e) =>
-                              setSharesInputs((prev) => ({
-                                ...prev,
-                                [person.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          {isInputInvalid && (
-                            <span role="alert" className={cn('fsl-field-error text-xs text-danger')}>
-                              {t('expenseForm.amountInvalid')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {fxCurrency ? (
-                        fxShareAmount !== undefined && (
-                          <span className={cn('fsl-split-row__share flex flex-col items-end tabular-nums text-right whitespace-nowrap min-w-16')}>
-                            <span className="font-semibold text-base text-foreground">{formatMoneyCode(fxShareAmount, fxCurrency)}</span>
-                            {shareAmount !== undefined && (
-                              <span className="text-xs font-medium text-muted-foreground">{`≈ ${displayShare(shareAmount)}`}</span>
-                            )}
-                          </span>
-                        )
-                      ) : (
-                        shareAmount !== undefined && (
-                          <span className={cn('fsl-split-row__share font-semibold tabular-nums text-right whitespace-nowrap text-base text-foreground min-w-16')}>
-                            {displayShare(shareAmount)}
-                          </span>
-                        )
-                      )}
-                    </div>
+                      person={person}
+                      me={me}
+                      mode={mode}
+                      isInputInvalid={isInputInvalid}
+                      adjustInputs={adjustInputs}
+                      placeholderFor={placeholderFor}
+                      setAdjustInputs={setAdjustInputs}
+                      amountsInputs={amountsInputs}
+                      setAmountsInputs={setAmountsInputs}
+                      percentInputs={percentInputs}
+                      setPercentInputs={setPercentInputs}
+                      sharesInputs={sharesInputs}
+                      setSharesInputs={setSharesInputs}
+                      fxCurrency={fxCurrency}
+                      fxShareAmount={fxShareAmount}
+                      shareAmount={shareAmount}
+                      displayShare={displayShare}
+                    />
                   );
                 })}
               </div>

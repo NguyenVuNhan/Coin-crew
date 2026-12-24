@@ -7,14 +7,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SportBillTable } from '../components/SportBillTable';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { ExpenseDetails } from '../components/ExpenseDetails';
+import { ExpenseForm } from '../screens/ExpenseForm';
 import {
-  ExpenseForm,
   calculateSlotsDuration,
   extractRecentStartTimes,
   parseStartAndDuration,
   formatTimeRange,
   formatSlotsRange,
-} from '../screens/ExpenseForm';
+} from '../lib/courtTime';
 import { AppNav } from '@cc/web-shared/components/AppNav';
 import * as qrUtil from '@cc/web-util/qr';
 import type { ExpenseView, TripView } from '@cc/core';
