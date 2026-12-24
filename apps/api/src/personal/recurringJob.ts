@@ -18,7 +18,7 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * Hourly recurring job (`15 * * * *`).
+ * Hourly recurring job (see ../schedule.ts).
  * Picks up to 50 due active rules for users with the personal area enabled,
  * applies each within RECURRING_STATEMENT_BUDGET (including the pick query),
  * and stops early when the budget would be exceeded.
