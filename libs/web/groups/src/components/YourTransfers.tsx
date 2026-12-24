@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type JSX } from 'react';
 import { formatVnd, type PaymentView, type Transfer, type TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT, getLang } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { nameOf } from '@cc/web-util/tripText';
 import { canManageBankOf } from '../lib/rowActions';
 import { groupLink, payLink, remind, remindText } from '../lib/remind';

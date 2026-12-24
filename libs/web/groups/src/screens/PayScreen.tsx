@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatVnd, pairHistory, type PayInfo, type TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '@cc/web-data-access/people';
 import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';

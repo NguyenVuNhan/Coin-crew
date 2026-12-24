@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Icon } from '@cc/web-ui/components/icons';
 import { usePlatform } from '@cc/web-platform';
 import { installStore } from '@cc/web-platform/install';

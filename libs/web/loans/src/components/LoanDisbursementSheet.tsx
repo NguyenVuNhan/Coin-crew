@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type RefObject } from 'react';
 import { formatMoney, vnDate, type LoanHistoryView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useRecordManualLoanDraw } from '@cc/web-data-access/contractLoans';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';

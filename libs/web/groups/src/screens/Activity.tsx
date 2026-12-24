@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ActivityItem } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { apiFetch, type ApiClientError } from '@cc/web-data-access/client';
 import { useTripView } from '@cc/web-data-access/hooks';

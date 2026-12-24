@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatMoney, type BudgetImpact, type BudgetState, type CurrencyCode } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { t, useT } from '../copy';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 import type { SnackbarStatus } from '@cc/web-ui/components/Snackbar';
@@ -95,14 +95,12 @@ export function formatBudgetSavedStatus(impact: BudgetImpact, t: TranslateFn, sa
 export function showBudgetSaved({
   impact,
   fallbackMessage,
-  t,
   navigate,
   undo,
 }: {
   impact: BudgetImpact | null;
   currency?: CurrencyCode;
   fallbackMessage: string;
-  t: TranslateFn;
   navigate: (to: string) => void;
   undo?: () => void;
 }): void {

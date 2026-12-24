@@ -1,7 +1,7 @@
 import { useId, useState, type JSX } from 'react';
 import { formatVnd, type ReservationLotSelection, type ReservationsResponse, type WalletDetailView } from '@cc/core';
 import { useReservationMove } from '@cc/web-data-access/reservations';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';

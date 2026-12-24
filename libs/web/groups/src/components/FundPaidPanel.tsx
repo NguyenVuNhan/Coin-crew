@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatVnd } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Icon } from '@cc/web-ui/components/icons';
 
 /**

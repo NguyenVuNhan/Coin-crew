@@ -14,7 +14,7 @@ import {
   type ImportRow,
   type ImportUnreadable,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { copyText } from '@cc/web-util/clipboard';
 import {

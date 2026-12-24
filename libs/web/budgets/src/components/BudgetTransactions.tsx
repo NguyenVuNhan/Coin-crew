@@ -15,7 +15,7 @@ import {
   type TagView,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { usePersonalList } from '@cc/web-data-access/personalMoney';
 import { hydrateEntryView } from '@cc/web-data-access/reports';
 import { useGroupCopy } from '@cc/web-data-access/txCopy/groupCopy';

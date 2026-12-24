@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { useQueryClient } from '@tanstack/react-query';

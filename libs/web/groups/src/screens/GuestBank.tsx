@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { useParams, Link, Navigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { BankInput } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { apiSend } from '@cc/web-data-access/client';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { useTrip } from '@cc/web-shared/lib/tripBase';

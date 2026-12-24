@@ -8,7 +8,8 @@ import {
   type TermDepositView,
 } from '@cc/core';
 import { useDepositReminderDays } from '@cc/web-data-access/notifications';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { t as translate, useT } from '../copy';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownLoadError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
@@ -26,16 +27,15 @@ export function depositDaysLeft(endDate: string, now: Date = new Date()): number
 /** "6 tháng" for a whole number of months, else "{n} ngày". */
 export function depositTermLabel(
   d: Pick<TermDepositView, 'startDate' | 'endDate'>,
-  t: ReturnType<typeof useT>,
 ): string {
   const [sy, sm] = d.startDate.split('-').map(Number);
   const [ey, em] = d.endDate.split('-').map(Number);
   const months = (ey! - sy!) * 12 + (em! - sm!);
   if (months > 0 && addMonthsClamped(d.startDate, months) === d.endDate) {
-    return depositMonthsLabel(months, t);
+    return depositMonthsLabel(months, translate);
   }
   const days = depositDays(d.startDate, d.endDate);
-  return days === 1 ? t('deposit.days_one') : t('deposit.days', { n: days });
+  return days === 1 ? translate('deposit.days_one') : translate('deposit.days', { n: days });
 }
 
 /** "còn 1 ngày" / "còn {n} ngày", or "Hôm nay đáo hạn" once it has arrived. */
@@ -109,7 +109,7 @@ export function DepositRow({
   const inWindow = daysLeft <= reminderDays;
   const title = t('wallet.depositEnds', { date: formatDayMonthYear(deposit.endDate) });
   const meta = t('wallet.depositMeta', {
-    term: depositTermLabel(deposit, t),
+    term: depositTermLabel(deposit),
     rate: depositRateText(deposit.rateBps, lang),
     start: formatDayMonthYear(deposit.startDate),
   });

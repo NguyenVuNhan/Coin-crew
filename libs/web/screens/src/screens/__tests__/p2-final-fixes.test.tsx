@@ -12,7 +12,8 @@ import type {
   ListRow,
   WalletDetailView,
 } from '@cc/core';
-import { setLang, t } from '@cc/web-i18n';
+import { setLang } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { ApiClientError } from '@cc/web-data-access/client';

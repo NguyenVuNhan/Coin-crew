@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActivityItem, ExpenseFxMeta, ExpenseHistoryItem, ExpensePayView, ExpenseView, TripView } from '@cc/core';
-import { t } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { activityLine } from '@cc/web-util/activityText';
 import { mockApi, renderAt } from '@cc/web-shared/test/render';

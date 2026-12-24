@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { formatVnd, type PaymentView, type TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { nameOf } from '@cc/web-util/tripText';
 import { useTripAction } from '../lib/useTripAction';
 import { paymentActions } from '../lib/rowActions';

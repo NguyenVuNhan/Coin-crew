@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type JSX, type ReactNode } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { useCaptureSetup, useSetCaptureConsent } from '@cc/web-data-access/captureSetup';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';

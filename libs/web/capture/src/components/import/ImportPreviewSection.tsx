@@ -4,7 +4,8 @@ import {
   type BookRow,
   type ImportRow,
 } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';

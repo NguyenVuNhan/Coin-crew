@@ -1,7 +1,8 @@
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { formatMoney, parseVnd } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';

@@ -1,5 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
-import { getLang, useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import {
   matchQuickRange,
   quickRangeDates,

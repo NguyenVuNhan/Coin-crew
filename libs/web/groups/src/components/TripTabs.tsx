@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 
 export interface TripTabsProps {
   activeTab: 'expenses' | 'payments';

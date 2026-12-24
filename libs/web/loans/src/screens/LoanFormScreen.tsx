@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { isValidAmount, vnDate, type LoanHistoryView, type LoanObligationView, type ObligationInput } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import {
   useCreateManualLoan, useLoan, useLoanHistory, useLoanReadiness, useSaveLoanObligations, useUpdateManualLoan,
 } from '@cc/web-data-access/contractLoans';

@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatMoney, type ReportData } from '@cc/core';
-import { useT, type t as translateFn } from '@cc/web-i18n';
+import { useT, type t as translateFn } from '../copy';
 import { Card } from '@cc/web-ui/components/ui/card';
 import { cn } from '@cc/web-ui/lib/utils';
 

@@ -41,8 +41,7 @@ import {
   parseVnd,
   roundToThousand,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
-import type { MessageKey } from '@cc/web-i18n/en';
+import { useT, type MessageKey } from '../copy';
 import { useTripView, usePersonalArea, useMe } from '@cc/web-data-access/hooks';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';

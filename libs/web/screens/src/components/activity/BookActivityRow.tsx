@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { formatMoneyCode, type BookActivityItem } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { bookActivityLine, bookActivityMeta, bookChangeLines } from '@cc/web-util/activityText';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';

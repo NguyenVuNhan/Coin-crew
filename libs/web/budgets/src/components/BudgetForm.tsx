@@ -15,7 +15,8 @@ import {
   type TagView,
   type WalletDetailView,
 } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import {
   useBudgets,

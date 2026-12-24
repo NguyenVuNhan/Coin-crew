@@ -8,7 +8,7 @@ import {
   type InboxItemView,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { useResolveDuplicate } from '@cc/web-data-access/inbox';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';

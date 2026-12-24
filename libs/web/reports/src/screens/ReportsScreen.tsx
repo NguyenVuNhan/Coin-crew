@@ -1,7 +1,7 @@
 import { useMemo, type JSX, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { formatMoney, type ReportQuery } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import { usePersonalReport } from '@cc/web-data-access/reports';
 import { useEvents } from '@cc/web-data-access/events';

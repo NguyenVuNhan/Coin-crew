@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';

@@ -10,7 +10,8 @@ import {
   type ListQuery,
   type WalletDetailView,
 } from '@cc/core';
-import { getLang, useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { useCopyList } from '@cc/web-data-access/txCopy/hooks';
 import { todayLocal } from '@cc/web-util/localDate';
 import { Button } from '@cc/web-ui/components/Button';

@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, useState } from 'react';
 import { parseVnd, vnDate, type LoanHistoryView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';

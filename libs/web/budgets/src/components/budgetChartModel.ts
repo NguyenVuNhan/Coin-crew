@@ -4,7 +4,7 @@ import {
   type BudgetPeriod,
   type CountedSpendRow,
 } from '@cc/core';
-import type { useT } from '@cc/web-i18n';
+import type { useT } from '../copy';
 import type { BudgetHistoryBar } from './BudgetHistoryChart';
 import { diffDaysUtc } from '@cc/core';
 import { formatBudgetPeriodLabel } from './budgetLabels';

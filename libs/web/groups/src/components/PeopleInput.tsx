@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useEffect } from 'react';
 import { UserCheck, X } from 'lucide-react';
 import { normalizeName, type Gender } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { newPersonEntry, type PersonEntry } from '@cc/web-util/recentPeople';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { AddPeopleBar, type NewPerson } from './AddPeopleBar';

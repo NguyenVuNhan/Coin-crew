@@ -8,6 +8,7 @@
     "./components/TagBarsCard": "./src/components/TagBarsCard.tsx",
     "./components/WalletPie": "./src/components/WalletPie.tsx",
     "./components/reportUrl": "./src/components/reportUrl.ts",
+    "./copy": "./src/copy/index.ts",
     "./screens/ReportCategoryScreen": "./src/screens/ReportCategoryScreen.tsx",
     "./screens/ReportsScreen": "./src/screens/ReportsScreen.tsx"
   },

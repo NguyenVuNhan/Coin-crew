@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { Link } from 'react-router';
 import { vnDate } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { InlineError } from '@cc/web-ui/components/InlineError';

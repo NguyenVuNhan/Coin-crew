@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type RefObject } from 'react';
 import { vnDate, type LoanHistoryView, type LoanObligationView, type ObligationInput } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import {
   useLoanHistory, useLoanObligations, useRecordManualLoanPayment, useSaveLoanObligations,
   useSettleManualLoan,

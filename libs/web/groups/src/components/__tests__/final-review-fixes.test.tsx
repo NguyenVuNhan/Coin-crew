@@ -8,7 +8,7 @@ import { browserPlatform } from '@cc/web-platform';
 import { sessionStore } from '@cc/web-platform/session';
 import { signOut } from '@cc/web-data-access/signOut';
 import { useSetMyTheme } from '@cc/web-data-access/theme';
-import { en } from '@cc/web-i18n/en';
+import { en } from '../../copy';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { tripView } from '@cc/web-shared/test/fixtures';
 import { GroupThemeScope, useGroupTheme } from '../../lib/groupTheme';

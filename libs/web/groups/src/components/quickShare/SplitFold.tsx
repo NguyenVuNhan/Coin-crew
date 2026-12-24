@@ -1,7 +1,6 @@
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import { formatMoney, type PersonView, type SplitMode } from '@cc/core';
-import { useT } from '@cc/web-i18n';
-import type { MessageKey } from '@cc/web-i18n/en';
+import { useT, type MessageKey } from '../../copy';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';

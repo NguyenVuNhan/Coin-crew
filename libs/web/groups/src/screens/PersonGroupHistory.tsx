@@ -1,6 +1,6 @@
 import { useEffect, type JSX } from 'react';
 import { useNavigate } from 'react-router';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useGroupPersonHistory, useLedger } from '@cc/web-data-access/people';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';

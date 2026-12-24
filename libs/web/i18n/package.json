@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./copy": "./src/copy.ts",
     "./en": "./src/en.ts",
     "./vi": "./src/vi.ts"
   },
@@ -16,6 +17,9 @@
     "react": "19.3.0"
   },
   "nx": {
-    "tags": ["scope:web", "type:i18n"]
+    "tags": [
+      "scope:web",
+      "type:i18n"
+    ]
   }
 }

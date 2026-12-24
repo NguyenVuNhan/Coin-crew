@@ -11,7 +11,7 @@ import {
   type EventSavedResponse,
   type ReportQuery,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import { useBudgets } from '@cc/web-data-access/budgets';
 import { useMyGroups } from '@cc/web-data-access/groups';

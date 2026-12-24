@@ -1,6 +1,6 @@
 import { useEffect, useRef, type JSX } from 'react';
 import { formatMoney, type EventExisting } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useApplyEventExisting } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

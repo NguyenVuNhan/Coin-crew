@@ -8,7 +8,7 @@ import {
   type PlannedItemView,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import {
   useAssets,

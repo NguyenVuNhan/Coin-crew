@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 
 /** The person screen's hero: "Owes you" / "You owe" with the amount, or "All settled". */

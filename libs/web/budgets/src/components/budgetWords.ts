@@ -1,5 +1,6 @@
 import { formatMoney, type BudgetProgress, type CurrencyCode } from '@cc/core';
-import { getLang, type useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import type { useT } from '../copy';
 import type { IconName } from '@cc/web-ui/components/icons';
 
 export type BudgetTranslateFn = ReturnType<typeof useT>;

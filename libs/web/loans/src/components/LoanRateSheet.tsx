@@ -1,7 +1,8 @@
 import { formatLoanDate } from './loanDate';
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react';
 import { vnDate, type ContractLoanRateResponse } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useAddLoanRate } from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

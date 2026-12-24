@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useRenameGroup } from '@cc/web-data-access/groupName';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';

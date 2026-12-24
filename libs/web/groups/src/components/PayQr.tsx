@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react';
 import { ArrowLeftRight, Download } from 'lucide-react';
 import { formatVnd, type BankApp, type PayInfo } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { qrPngBlob, qrSrc, shareQr, useQrSvg } from '@cc/web-util/qr';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
 import { useIsCoarsePointer } from '@cc/web-util/media';

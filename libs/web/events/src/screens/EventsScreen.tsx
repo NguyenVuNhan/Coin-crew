@@ -12,7 +12,7 @@ import {
   type EventSummary,
   type EventView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import { useBudgetsProgress } from '@cc/web-data-access/budgets';
 import { useEvents, useEventSummaries } from '@cc/web-data-access/events';

@@ -5,7 +5,7 @@ import {
   isBookActivity,
   type ActivityFilter,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
 import { useIsWide } from '@cc/web-util/media';
 import { homeDetailsHref } from '@cc/web-shared/lib/detailsNav';

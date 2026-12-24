@@ -14,7 +14,7 @@ import {
   type WalletDetailView,
 } from '@cc/core';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';

@@ -7,6 +7,7 @@
     "./components/AllocPlanLoanReview": "./src/components/AllocPlanLoanReview.tsx",
     "./components/DistributionTab": "./src/components/DistributionTab.tsx",
     "./components/WalletAllocSection": "./src/components/WalletAllocSection.tsx",
+    "./copy": "./src/copy/index.ts",
     "./screens/AllocConfirmScreen": "./src/screens/AllocConfirmScreen.tsx",
     "./screens/AllocPlansScreen": "./src/screens/AllocPlansScreen.tsx",
     "./screens/AllocSuggestScreen": "./src/screens/AllocSuggestScreen.tsx"

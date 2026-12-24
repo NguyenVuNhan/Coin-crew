@@ -13,7 +13,7 @@ import {
   type SuggestResponse,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT, type TranslateFn } from '../copy';
 import {
   useAcceptSuggestion,
   useAllocPlans,
@@ -37,7 +37,7 @@ import { allocTargetName, type AllocTargetLookup } from '@cc/web-shared/componen
 import { allocGroupKey } from '@cc/web-shared/lib/allocTransferGroups';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { formatDayMonth, type TranslateFn } from '@cc/web-shared/lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 
 function leanPresetLabel(preset: LeanPreset, t: TranslateFn): string {
   switch (preset) {

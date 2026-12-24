@@ -7,7 +7,7 @@ import { usePlatform } from '@cc/web-platform';
 import { bankAppLogo } from '@cc/web-shared/lib/bankApps';
 import { isIosDevice } from '@cc/web-platform/browser';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 
 export interface BankHandoffSheetProps {
   open: boolean;

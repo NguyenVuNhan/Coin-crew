@@ -7,7 +7,7 @@ import type { PayInfo, TripView } from '@cc/core';
 import { renderAt } from '@cc/web-shared/test/render';
 import { mockMedia } from '@cc/web-shared/test/media';
 import { setLang } from '@cc/web-i18n';
-import { en } from '@cc/web-i18n/en';
+import { en } from '../../copy';
 import { PayQr } from '../PayQr';
 import { fakePlatform } from '@cc/web-shared/test/fakePlatform';
 import { TripRoute } from '../../screens/TripRoute';

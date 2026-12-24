@@ -14,7 +14,8 @@ import {
 import { cn } from '@cc/web-ui/lib/utils';
 import { apiSend } from '@cc/web-data-access/client';
 import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
-import { useT, getLang } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { expenseLink, remind, remindText } from '../lib/remind';
 import { nameOf } from '@cc/web-util/tripText';
 import { formatDay } from '@cc/web-util/time';

@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { formatVnd, planReadiness, type LoanOverview, type ReservationLotSelection } from '@cc/core';
 import { useLoanReadiness, useLoans } from '@cc/web-data-access/contractLoans';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { ReservationPicker, type ReservationPickerProps } from './ReservationPicker';

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { en } from '../en';
-import { vi } from '../vi';
+import { en, vi } from './allCopy';
 
 describe('Loan planner v3 i18n keys', () => {
   const requiredKeys = [

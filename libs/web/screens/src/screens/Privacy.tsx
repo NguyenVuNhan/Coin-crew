@@ -1,4 +1,4 @@
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';
 import { PrivacyNotice } from '@cc/web-shared/components/PrivacyNotice';

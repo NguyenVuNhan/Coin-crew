@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PickerView, Gender } from '@cc/core';
 import { normalizeName, findSimilarNames } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { acceptProposal } from '@cc/web-data-access/people';

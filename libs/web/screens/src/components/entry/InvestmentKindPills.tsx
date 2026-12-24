@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { cn } from '@cc/web-ui/lib/utils';
 
 export interface InvestmentKindPillsProps {

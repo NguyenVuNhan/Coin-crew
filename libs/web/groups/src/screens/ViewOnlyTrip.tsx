@@ -1,7 +1,7 @@
 import { useEntryState } from '@cc/web-shared/lib/navHistory';
 import type { TripView } from '@cc/core';
 import { formatVnd } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
 import { useIsWide } from '@cc/web-util/media';

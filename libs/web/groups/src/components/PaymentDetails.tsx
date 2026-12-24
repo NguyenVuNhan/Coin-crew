@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router';
 import type { PaymentView, TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
-import type { MessageKey } from '@cc/web-i18n/en';
+import { useT, type MessageKey } from '../copy';
 import { nameOf } from '@cc/web-util/tripText';
 import { formatWhen } from '@cc/web-util/time';
 import { useTripAction } from '../lib/useTripAction';

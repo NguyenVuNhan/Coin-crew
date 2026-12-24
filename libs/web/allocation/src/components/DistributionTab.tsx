@@ -6,7 +6,7 @@ import {
   type DistributionRowView,
   type DistributionUnratedWalletView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useDistribution } from '@cc/web-data-access/allocation';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { usePlannedItems } from '@cc/web-data-access/recurring';

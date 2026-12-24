@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Gender } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Icon } from '@cc/web-ui/components/icons';
 import { ActionSheet } from '@cc/web-ui/components/ActionSheet';

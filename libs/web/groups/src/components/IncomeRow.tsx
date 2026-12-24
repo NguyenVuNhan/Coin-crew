@@ -1,5 +1,5 @@
 import { formatVnd, type IncomeView, type TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { nameOf } from '@cc/web-util/tripText';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Icon } from '@cc/web-ui/components/icons';

@@ -1,5 +1,5 @@
 import { formatVnd, type HistoryGap, type HistoryLine } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';

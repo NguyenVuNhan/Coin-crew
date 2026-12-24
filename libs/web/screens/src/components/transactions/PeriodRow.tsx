@@ -1,5 +1,6 @@
 import type { JSX, ReactNode } from 'react';
-import { getLang, useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { formatRangeLabel, matchQuickRange, type QuickRange } from '@cc/web-util/dateRanges';
 import { Icon } from '@cc/web-ui/components/icons';
 

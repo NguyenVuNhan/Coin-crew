@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type JSX } from 'react';
 import { CURRENCIES, formatMoney, parseMoney, type CurrencyCode, type WalletDetailView } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useAnswerBalanceCheck, useBalanceChecks, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

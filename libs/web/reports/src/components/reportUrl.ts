@@ -1,5 +1,6 @@
 import type { ReportPeriodMode, ReportPeriodWindow, ReportQuery } from '@cc/core';
-import { getLang, type useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import type { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import { addDaysUtc, diffDaysUtc } from '@cc/core';
 

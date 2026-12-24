@@ -118,6 +118,17 @@ describe('reuse guard', () => {
     expect(found).toEqual([]);
   });
 
+  it('a library with its own copy uses that t and useT, and never another library\'s', () => {
+    const withCopy = sources.map(({ file }) => /^([\w-]+)\/src\/copy\/index\.ts$/.exec(file)?.[1]).filter(Boolean);
+    expect(withCopy.length).toBeGreaterThan(5);
+    const common = sources
+      .filter(({ file }) => withCopy.includes(file.split('/')[0]) && !file.includes('/src/copy/'))
+      .filter(({ text }) => /import (type )?\{[^}]*\b(t|useT|MessageKey)\b[^}]*\} from '@cc\/web-i18n(\/\w+)?'/.test(text))
+      .map(({ file }) => file);
+    expect(common, "Import t, useT and MessageKey from the library's own src/copy.").toEqual([]);
+    expect(sources.filter(({ text }) => /from '@cc\/web-[\w-]+\/copy'/.test(text.replace(/@cc\/web-i18n\/copy/g, ''))).map(({ file }) => file)).toEqual([]);
+  });
+
   it('COMPONENTS.md lists every design system component', () => {
     const index = readFileSync(join(web, 'ui/COMPONENTS.md'), 'utf8');
     const missing = readdirSync(join(web, 'ui/src/components'), { recursive: true, encoding: 'utf8' })

@@ -1,4 +1,4 @@
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { SignInButtons } from '@cc/web-shared/components/SignInButtons';
 

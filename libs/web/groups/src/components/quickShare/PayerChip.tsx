@@ -1,5 +1,5 @@
 import { useRef, useState, type JSX } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';

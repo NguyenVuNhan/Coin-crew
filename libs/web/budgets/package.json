@@ -8,6 +8,7 @@
     "./components/BudgetHistoryChart": "./src/components/BudgetHistoryChart.tsx",
     "./components/BudgetWarning": "./src/components/BudgetWarning.tsx",
     "./components/budgetOverlap": "./src/components/budgetOverlap.ts",
+    "./copy": "./src/copy/index.ts",
     "./screens/BudgetDetailScreen": "./src/screens/BudgetDetailScreen.tsx",
     "./screens/BudgetsScreen": "./src/screens/BudgetsScreen.tsx"
   },

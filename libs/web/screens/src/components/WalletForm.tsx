@@ -11,7 +11,8 @@ import {
   type WalletDetailView,
   type WalletKind,
 } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useSetWalletCredit } from '@cc/web-data-access/captureKeys';
 import { useAddWallet, useUpdateWallet } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';

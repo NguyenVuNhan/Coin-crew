@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
-import { useT, useLang } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { deleteDaysLeft, formatDeleteDate } from '@cc/web-util/time';
 import { useCancelTripDelete } from '@cc/web-data-access/tripDelete';
 import { Button } from '@cc/web-ui/components/Button';

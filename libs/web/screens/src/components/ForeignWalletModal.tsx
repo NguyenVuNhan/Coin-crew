@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatMoney, type CurrencyCode } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Modal } from '@cc/web-ui/components/Modal';
 

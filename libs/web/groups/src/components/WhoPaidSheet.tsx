@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatVnd, type ExpensePayView, type PaidBy } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

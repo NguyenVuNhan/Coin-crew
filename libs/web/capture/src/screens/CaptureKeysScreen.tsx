@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type JSX } from 'react';
 import { Link } from 'react-router';
 import type { CaptureKeyView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import {
   useCaptureKeys,

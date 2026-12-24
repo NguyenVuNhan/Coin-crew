@@ -1,5 +1,5 @@
 import { useEffect, type JSX } from 'react';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useStopEvent } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

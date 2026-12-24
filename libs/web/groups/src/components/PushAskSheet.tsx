@@ -1,7 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
 import type { PushLeadMinutes } from '@cc/core';
-import { useT } from '@cc/web-i18n';
-import type { MessageKey } from '@cc/web-i18n/en';
+import { useT, type MessageKey } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { usePushState } from '@cc/web-platform/push';
 import { useMe } from '@cc/web-data-access/hooks';

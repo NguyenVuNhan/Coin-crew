@@ -16,7 +16,7 @@ import {
   type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import {
   PERSONAL_INBOX_KEY,
   useDismissInboxItem,

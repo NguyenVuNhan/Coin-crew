@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { BudgetDef, CountedSpendRow } from '@cc/core';
-import { t as translate, setLang } from '@cc/web-i18n';
+import { setLang } from '@cc/web-i18n';
+import { t as translate } from '../../copy';
 import {
   buildBudgetChartModel,
   type BudgetHistoryEntry,

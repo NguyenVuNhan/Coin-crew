@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { fixedCategory, formatMoneyCode, formatVnd, isFundPaid, isPlanningExpense, roundToThousand, type ExpenseView, type TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { nameOf, splitText } from '@cc/web-util/tripText';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Amount } from '@cc/web-ui/components/Amount';

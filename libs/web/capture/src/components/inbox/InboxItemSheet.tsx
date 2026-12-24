@@ -1,6 +1,6 @@
 import { useMemo, type JSX } from 'react';
 import type { AssetView, CategoryView, InboxItemView, RecurringRuleView, WalletDetailView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { useAssets, useCategories } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { draftTitle } from '@cc/web-shared/components/PlannedItemCard';

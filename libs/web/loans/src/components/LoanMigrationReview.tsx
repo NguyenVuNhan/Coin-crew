@@ -1,5 +1,5 @@
 import type { LoanHistoryView, LoanMigrationReviewReason } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';
 
 const reviewLabels = {
