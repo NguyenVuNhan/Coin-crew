@@ -6,7 +6,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { guestChiView, picker, PIDS } from '../../test/fixtures';
 import { App } from '../../App';
-import { WhoAreYou } from '../WhoAreYou';
+import { WhoAreYou } from '@cc/web-groups/screens/WhoAreYou';
 
 afterEach(() => {
   vi.unstubAllGlobals();

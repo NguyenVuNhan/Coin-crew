@@ -4,35 +4,35 @@ import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Landing } from './screens/Landing';
 import { MainScreen } from './screens/SpendingBook';
-import { Groups } from './screens/Groups';
+import { Groups } from '@cc/web-groups/screens/Groups';
 import { MyActivity } from './screens/MyActivity';
-import { PersonScreen } from './screens/PersonScreen';
-import { RequestPage } from './screens/RequestPage';
-import { CreateTrip } from './screens/CreateTrip';
-import { AddRoute } from './screens/AddRoute';
+import { PersonScreen } from '@cc/web-groups/screens/PersonScreen';
+import { RequestPage } from '@cc/web-groups/screens/RequestPage';
+import { CreateTrip } from '@cc/web-groups/screens/CreateTrip';
+import { AddRoute } from '@cc/web-groups/screens/AddRoute';
 import { Privacy } from './screens/Privacy';
-import { Join, OldExpenseLink } from './screens/Join';
-import { TripRoute } from './screens/TripRoute';
-import { WhoAreYou } from './screens/WhoAreYou';
-import { People } from './screens/People';
-import { Activity } from './screens/Activity';
-import { PayScreen } from './screens/PayScreen';
-import { OweScreen } from './screens/OweScreen';
-import { ExpensePay } from './screens/ExpensePay';
-import { BankDetails } from './screens/BankDetails';
-import { GuestBank } from './screens/GuestBank';
+import { Join, OldExpenseLink } from '@cc/web-groups/screens/Join';
+import { TripRoute } from '@cc/web-groups/screens/TripRoute';
+import { WhoAreYou } from '@cc/web-groups/screens/WhoAreYou';
+import { People } from '@cc/web-groups/screens/People';
+import { Activity } from '@cc/web-groups/screens/Activity';
+import { PayScreen } from '@cc/web-groups/screens/PayScreen';
+import { OweScreen } from '@cc/web-groups/screens/OweScreen';
+import { ExpensePay } from '@cc/web-groups/screens/ExpensePay';
+import { BankDetails } from '@cc/web-groups/screens/BankDetails';
+import { GuestBank } from '@cc/web-groups/screens/GuestBank';
 import { NotFound } from './screens/NotFound';
 import { AuthNotice } from './components/AuthNotice';
 import { ConsentSheet } from './components/ConsentSheet';
 import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 import { ThemeController } from './components/ThemeController';
-import { GroupThemeScope } from './lib/groupTheme';
-import { GuestGate } from './components/GuestGate';
+import { GroupThemeScope } from '@cc/web-groups/lib/groupTheme';
+import { GuestGate } from '@cc/web-groups/components/GuestGate';
 
 /** The entry sheet that budgets and reports show: feature libraries get it from here, never import it. */
 const loadEntryDetail = () => import('./screens/TransactionDetail').then((module) => module.TransactionDetailContent);
 
-const PeopleOwed = lazy(() => import('./screens/PeopleOwed').then((module) => ({ default: module.PeopleOwed })));
+const PeopleOwed = lazy(() => import('@cc/web-groups/screens/PeopleOwed').then((module) => ({ default: module.PeopleOwed })));
 const WalletsScreen = lazy(() => import('./screens/WalletsScreen').then((module) => ({ default: module.WalletsScreen })));
 const WalletScreen = lazy(() => import('./screens/WalletScreen').then((module) => ({ default: module.WalletScreen })));
 const TransactionsScreen = lazy(() => import('./screens/TransactionsScreen').then((module) => ({ default: module.TransactionsScreen })));
@@ -42,7 +42,7 @@ const EventsScreen = lazy(() => import('@cc/web-events/screens/EventsScreen').th
 const RecurringScreen = lazy(() => import('./screens/RecurringScreen').then((module) => ({ default: module.RecurringScreen })));
 const CaptureKeysScreen = lazy(() => import('@cc/web-capture/screens/CaptureKeysScreen').then((module) => ({ default: module.CaptureKeysScreen })));
 const LoanScreen = lazy(() => import('@cc/web-loans/screens/LoanScreen').then((module) => ({ default: module.LoanScreen })));
-const CrewAwards = lazy(() => import('./screens/CrewAwards').then((module) => ({ default: module.CrewAwards })));
+const CrewAwards = lazy(() => import('@cc/web-groups/screens/CrewAwards').then((module) => ({ default: module.CrewAwards })));
 
 const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
 const TransactionDetail = lazy(() => import('./screens/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
@@ -66,8 +66,8 @@ const ReportCategoryScreen = lazy(async () => {
   const [{ ReportCategoryScreen: ReportCategory }, EntryDetail] = await Promise.all([import('@cc/web-reports/screens/ReportCategoryScreen'), loadEntryDetail()]);
   return { default: () => <ReportCategory EntryDetail={EntryDetail} /> };
 });
-const ExpenseForm = lazy(() => import('./screens/ExpenseForm').then((module) => ({ default: module.ExpenseForm })));
-const Settings = lazy(() => import('./screens/Settings').then((module) => ({ default: module.Settings })));
+const ExpenseForm = lazy(() => import('@cc/web-groups/screens/ExpenseForm').then((module) => ({ default: module.ExpenseForm })));
+const Settings = lazy(() => import('@cc/web-groups/screens/Settings').then((module) => ({ default: module.Settings })));
 const BudgetDetailScreen = lazy(async () => {
   const [{ BudgetDetailScreen: BudgetDetail }, EntryDetail] = await Promise.all([import('@cc/web-budgets/screens/BudgetDetailScreen'), loadEntryDetail()]);
   return { default: () => <BudgetDetail EntryDetail={EntryDetail} /> };

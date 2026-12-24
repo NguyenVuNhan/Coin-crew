@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { AssetView, CategoryView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
-import { ActiveFilterPills } from '../../TransactionFilters';
+import { ActiveFilterPills } from '@cc/web-shared/components/TransactionFilters';
 import { NoMatch } from '../NoMatch';
 
 function makeWallet(id: string, name: string): WalletDetailView {

@@ -32,45 +32,45 @@ export function handmadeLists(text: string): number {
  * This list only shrinks: after moving one, lower or remove its line. Never add a line or raise a number.
  */
 const LISTS_LEFT: Record<string, number> = {
-  'screens/src/components/ExpenseDetails.tsx': 2,
-  'screens/src/components/ExpenseHistoryList.tsx': 1,
-  'screens/src/components/ExpenseList.tsx': 1,
-  'screens/src/components/HistoryList.tsx': 1,
-  'screens/src/components/IncomeDetails.tsx': 1,
+  'groups/src/components/ExpenseDetails.tsx': 2,
+  'groups/src/components/ExpenseHistoryList.tsx': 1,
+  'groups/src/components/ExpenseList.tsx': 1,
+  'groups/src/components/HistoryList.tsx': 1,
+  'groups/src/components/IncomeDetails.tsx': 1,
   'shared/src/components/LinkedAccounts.tsx': 1,
   'shared/src/components/NotificationSettingsModal.tsx': 2,
-  'screens/src/components/PaymentDetails.tsx': 1,
-  'screens/src/components/PaymentsList.tsx': 1,
-  'screens/src/components/PeopleInput.tsx': 1,
-  'screens/src/components/PersonLedger.tsx': 1,
+  'groups/src/components/PaymentDetails.tsx': 1,
+  'groups/src/components/PaymentsList.tsx': 1,
+  'groups/src/components/PeopleInput.tsx': 1,
+  'groups/src/components/PersonLedger.tsx': 1,
   'screens/src/components/PersonalSettingsMenu.tsx': 1,
-  'screens/src/components/PrivacyNotice.tsx': 1,
+  'shared/src/components/PrivacyNotice.tsx': 1,
   'shared/src/components/PushSettingsGroup.tsx': 1,
-  'screens/src/components/YourTransfers.tsx': 1,
+  'groups/src/components/YourTransfers.tsx': 1,
   'loans/src/components/DepositFields.tsx': 1,
   'loans/src/components/DepositSheet.tsx': 1,
   'loans/src/components/EntryLoanRow.tsx': 3,
   'screens/src/components/transactions/TransactionSearchBar.tsx': 1,
-  'screens/src/screens/Activity.tsx': 1,
+  'groups/src/screens/Activity.tsx': 1,
   'capture/src/screens/AndroidSetupScreen.tsx': 1,
   'capture/src/screens/CaptureKeysScreen.tsx': 1,
   'screens/src/screens/CategoriesScreen.tsx': 1,
   'screens/src/screens/EntryPage.tsx': 1,
-  'screens/src/screens/ExpenseForm.tsx': 1,
+  'groups/src/screens/ExpenseForm.tsx': 1,
   'capture/src/screens/IphoneSetupScreen.tsx': 1,
   'screens/src/screens/Landing.tsx': 1,
   'screens/src/screens/MyActivity.tsx': 1,
-  'screens/src/screens/People.tsx': 2,
-  'screens/src/screens/Settings.tsx': 1,
+  'groups/src/screens/People.tsx': 2,
+  'groups/src/screens/Settings.tsx': 1,
   'ui/src/components/ActionSheet.tsx': 1,
 };
 
 /** Custom choices whose keyboard or un-pick behaviour Radix radios don't have. Don't add to this list. */
 const RADIOS_LEFT = [
   'shared/src/components/AccountMenu.tsx', // tapping the picked gender clears it
-  'screens/src/components/SplitModePicker.tsx', // one group over two values (sport, split mode)
+  'groups/src/components/SplitModePicker.tsx', // one group over two values (sport, split mode)
   'shared/src/components/ThemePicker.tsx', // arrows move without applying a theme
-  'screens/src/screens/WhoAreYou.tsx', // Enter picks, and the parent moves focus
+  'groups/src/screens/WhoAreYou.tsx', // Enter picks, and the parent moves focus
 ];
 
 const HELPER_HOMES = ['core/ymd.ts', 'util/src/amountInput.ts'];

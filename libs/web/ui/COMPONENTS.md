@@ -47,9 +47,16 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Page with a title bar and navigation | `Screen` |
 | A transaction in a list | `TransactionRow`, `GroupTxRow`; `GroupRowSheet` opens a group's row |
 | Spent against a limit | `BudgetBar` |
-| Pick a wallet, category or currency | `WalletPickerSheet`, `CategoryPicker`, `CurrencyPickerSheet` |
+| Pick a wallet, category, currency, bank or asset | `WalletPickerSheet`, `CategoryPicker`, `CurrencyPickerSheet`, `BankPickerSheet`, `AssetPicker` |
+| Create or edit a category or asset | `CategoryFormSheet`, `AssetForm` |
+| Choose which wallets show an item | `ItemWalletsRow` |
+| Who it's for, note, recent categories, type of entry | `ChoAiPicker`, `NoteCombobox`, `RecentCategoryStrip`, `EntryTypeSwitch` |
+| Which wallet the money comes from | `CashWalletRow` with `lib/useCashWallet` |
+| A planned or suggested entry | `PlannedItemCard` |
+| Filter a transaction list | `TransactionFilters`, `FilterPickView` |
 | Amount, date or tags in a form | `AmountField` with `AmountKeypadDock`, `EntryDateRow`, `TagInput` |
-| Exchange rate, currency mark | `FxRateStrip`, `CurrencyBadge` |
+| Exchange rate, currency mark | `FxRateStrip`, `CurrencyRateSheet`, `CurrencyBadge` |
+| Send feedback | `FeedbackButton` |
 | Wallet or asset picture | `WalletIcon`, `AssetIcon` |
 | Undo after an action | `UndoSnackbarHost` |
 | Sign in, save a picture | `SignInSheet`, `SignInButtons`, `SaveImageSheet` |

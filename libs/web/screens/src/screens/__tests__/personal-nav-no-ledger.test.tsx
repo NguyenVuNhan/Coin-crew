@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import type { WalletDetailView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
-import { Home } from '../Home';
+import { Home } from '@cc/web-groups/screens/Home';
 import { WalletsScreen } from '../WalletsScreen';
 import { WalletScreen } from '../WalletScreen';
 import { TagsScreen } from '../TagsScreen';

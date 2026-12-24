@@ -1,0 +1,82 @@
+{
+  "name": "@cc/web-groups",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/ApprovalsCard": "./src/components/ApprovalsCard.tsx",
+    "./components/GuestGate": "./src/components/GuestGate.tsx",
+    "./components/PeopleSummary": "./src/components/PeopleSummary.tsx",
+    "./components/SplitBetween": "./src/components/SplitBetween.tsx",
+    "./components/SportBillTable": "./src/components/SportBillTable.tsx",
+    "./components/quickShare/OutcomeSentence": "./src/components/quickShare/OutcomeSentence.tsx",
+    "./components/quickShare/PayerChip": "./src/components/quickShare/PayerChip.tsx",
+    "./components/quickShare/SplitFold": "./src/components/quickShare/SplitFold.tsx",
+    "./components/quickShare/SplitWithPeople": "./src/components/quickShare/SplitWithPeople.tsx",
+    "./components/quickShare/useCategoryGuess": "./src/components/quickShare/useCategoryGuess.ts",
+    "./components/quickShare/useQuickSplit": "./src/components/quickShare/useQuickSplit.ts",
+    "./lib/groupTheme": "./src/lib/groupTheme.tsx",
+    "./lib/remind": "./src/lib/remind.ts",
+    "./lib/sportBill": "./src/lib/sportBill.ts",
+    "./screens/Activity": "./src/screens/Activity.tsx",
+    "./screens/AddRoute": "./src/screens/AddRoute.tsx",
+    "./screens/BankDetails": "./src/screens/BankDetails.tsx",
+    "./screens/CreateTrip": "./src/screens/CreateTrip.tsx",
+    "./screens/CrewAwards": "./src/screens/CrewAwards.tsx",
+    "./screens/ExpenseForm": "./src/screens/ExpenseForm.tsx",
+    "./screens/ExpensePay": "./src/screens/ExpensePay.tsx",
+    "./screens/Groups": "./src/screens/Groups.tsx",
+    "./screens/GuestBank": "./src/screens/GuestBank.tsx",
+    "./screens/Home": "./src/screens/Home.tsx",
+    "./screens/Join": "./src/screens/Join.tsx",
+    "./screens/MyTrips": "./src/screens/MyTrips.tsx",
+    "./screens/OweScreen": "./src/screens/OweScreen.tsx",
+    "./screens/PayScreen": "./src/screens/PayScreen.tsx",
+    "./screens/People": "./src/screens/People.tsx",
+    "./screens/PeopleOwed": "./src/screens/PeopleOwed.tsx",
+    "./screens/PersonScreen": "./src/screens/PersonScreen.tsx",
+    "./screens/RatingsScreen": "./src/screens/RatingsScreen.tsx",
+    "./screens/RequestPage": "./src/screens/RequestPage.tsx",
+    "./screens/Settings": "./src/screens/Settings.tsx",
+    "./screens/TripRoute": "./src/screens/TripRoute.tsx",
+    "./screens/WhoAreYou": "./src/screens/WhoAreYou.tsx"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cc/core": "*",
+    "@cc/web-data-access": "*",
+    "@cc/web-i18n": "*",
+    "@cc/web-platform": "*",
+    "@cc/web-shared": "*",
+    "@cc/web-ui": "*",
+    "@cc/web-util": "*",
+    "@fontsource/alfa-slab-one": "5.3.0",
+    "@fontsource/be-vietnam-pro": "5.3.0",
+    "@fontsource/bungee": "5.3.0",
+    "@fontsource/playfair-display": "5.3.0",
+    "@tanstack/react-query": "5.104.2",
+    "lucide-react": "1.63.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "8.4.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.7",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "jsdom": "29.1.1",
+    "vite": "8.3.4"
+  },
+  "nx": {
+    "tags": [
+      "scope:web",
+      "type:feature"
+    ]
+  }
+}

@@ -5,7 +5,7 @@ import type { AssetView, BookRow, CategoryView, EntryView, WalletDetailView } fr
 import { setLang } from '@cc/web-i18n';
 import { renderAt } from '../../test/render';
 import { TransactionDetailContent } from '../../screens/TransactionDetail';
-import { TransactionFilters } from '../TransactionFilters';
+import { TransactionFilters } from '@cc/web-shared/components/TransactionFilters';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { formatFullCalendarDate } from '@cc/web-shared/lib/rowHelpers';
 

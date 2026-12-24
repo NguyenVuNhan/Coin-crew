@@ -3,7 +3,7 @@ import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { isThemeId, resolveTheme } from '@cc/core';
 import { useMe } from '@cc/web-data-access/hooks';
 import { applyTheme, cacheTheme, readCachedTheme } from '@cc/web-ui/lib/theme';
-import { useGroupTheme } from '../lib/groupTheme';
+import { useGroupTheme } from '@cc/web-groups/lib/groupTheme';
 
 /**
  * Puts the theme in view on `<html>` (so sheets and other portals follow): the group's colours inside a group,

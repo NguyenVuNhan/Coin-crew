@@ -118,7 +118,7 @@ import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { categoryLabel } from '@cc/web-shared/lib/categoryLabel';
-import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
+import { RecentCategoryStrip, type RecentCategoryChip } from '@cc/web-shared/components/RecentCategoryStrip';
 import { InvestmentKindPills } from '../components/entry/InvestmentKindPills';
 import { CashWalletRow } from '@cc/web-shared/components/CashWalletRow';
 import { useCashWallet } from '@cc/web-shared/lib/useCashWallet';
@@ -143,18 +143,18 @@ import {
   CurrencyRateSheet,
   type CurrencyRateProvider,
   type CurrencyRateResult,
-} from '../components/CurrencyRateSheet';
+} from '@cc/web-shared/components/CurrencyRateSheet';
 import { FxRateStrip } from '@cc/web-shared/components/FxRateStrip';
 import { useEntryFx } from './entry/useEntryFx';
-import { useNoteSuggestions } from './entry/useNoteSuggestions';
-import { NoteCombobox } from '../components/entry/NoteCombobox';
+import { useNoteSuggestions } from '@cc/web-shared/lib/useNoteSuggestions';
+import { NoteCombobox } from '@cc/web-shared/components/NoteCombobox';
 import {
   ChoAiPicker,
   type ChoAiDestination,
   type ChoAiGroupOption,
   type ChoAiPersonOption,
-} from '../components/entry/ChoAiPicker';
-import { addCarryState, readAddCarry, type AddCarry } from './entry/addCarry';
+} from '@cc/web-shared/components/ChoAiPicker';
+import { addCarryState, readAddCarry, type AddCarry } from '@cc/web-shared/lib/addCarry';
 import {
   ENTRY_DRAFT_DEBOUNCE_MS,
   clearEntryDraft,
@@ -165,7 +165,7 @@ import {
 } from './entry/entryDraft';
 import { useEntryFold } from '../components/entryFold';
 import { DockedAmountKeypad, useLiveAnnouncer } from '@cc/web-shared/components/AmountKeypadDock';
-import { SmallAmountModal } from '../components/SmallAmountModal';
+import { SmallAmountModal } from '@cc/web-shared/components/SmallAmountModal';
 import { ForeignWalletModal, type ForeignWalletConfirm } from '../components/ForeignWalletModal';
 import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
@@ -181,12 +181,12 @@ import {
   depositAlreadyEnded,
   parseRateBps,
 } from '@cc/web-loans/components/DepositFields';
-import { SplitWithPeople, type GroupSplitOption } from '../components/quickShare/SplitWithPeople';
-import { SplitFold } from '../components/quickShare/SplitFold';
-import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip';
-import { formatOutcomeSentence } from '../components/quickShare/OutcomeSentence';
-import { useCategoryGuess } from '../components/quickShare/useCategoryGuess';
-import { entriesForSave, useQuickSplit } from '../components/quickShare/useQuickSplit';
+import { SplitWithPeople, type GroupSplitOption } from '@cc/web-groups/components/quickShare/SplitWithPeople';
+import { SplitFold } from '@cc/web-groups/components/quickShare/SplitFold';
+import { PayerChip, type PayerOption } from '@cc/web-groups/components/quickShare/PayerChip';
+import { formatOutcomeSentence } from '@cc/web-groups/components/quickShare/OutcomeSentence';
+import { useCategoryGuess } from '@cc/web-groups/components/quickShare/useCategoryGuess';
+import { entriesForSave, useQuickSplit } from '@cc/web-groups/components/quickShare/useQuickSplit';
 import { useBack, useNavEntry } from '@cc/web-shared/lib/navHistory';
 
 type FormEntryType = 'expense' | 'income';

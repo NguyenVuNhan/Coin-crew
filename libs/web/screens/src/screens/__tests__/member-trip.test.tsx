@@ -6,10 +6,10 @@ import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { guestChiView, tripView, PIDS } from '../../test/fixtures';
 import { App } from '../../App';
-import { TripRoute } from '../TripRoute';
-import { Activity } from '../Activity';
-import { People } from '../People';
-import { remindText } from '../../lib/remind';
+import { TripRoute } from '@cc/web-groups/screens/TripRoute';
+import { Activity } from '@cc/web-groups/screens/Activity';
+import { People } from '@cc/web-groups/screens/People';
+import { remindText } from '@cc/web-groups/lib/remind';
 
 afterEach(() => {
   vi.unstubAllGlobals();

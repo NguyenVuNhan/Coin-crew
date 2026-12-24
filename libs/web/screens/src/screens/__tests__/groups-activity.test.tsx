@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
-import { Groups } from '../Groups';
+import { Groups } from '@cc/web-groups/screens/Groups';
 
 afterEach(() => {
   vi.unstubAllGlobals();

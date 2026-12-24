@@ -1,6 +1,6 @@
 import { Fragment, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { APP_NAME } from '../config';
+import { APP_NAME } from '@cc/web-shared/lib/config';
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { useMe } from '@cc/web-data-access/hooks';

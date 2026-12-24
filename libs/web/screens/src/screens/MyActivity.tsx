@@ -14,7 +14,7 @@ import { useMyActivity } from '@cc/web-data-access/myActivity';
 import { activityLine, groupByDay, timeOf } from '@cc/web-util/activityText';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
-import { FeedbackButton } from '../components/FeedbackButton';
+import { FeedbackButton } from '@cc/web-shared/components/FeedbackButton';
 import { ActivityFilterChips } from '../components/activity/ActivityFilterChips';
 import { BookActivityRow } from '../components/activity/BookActivityRow';
 import { Icon } from '@cc/web-ui/components/icons';
