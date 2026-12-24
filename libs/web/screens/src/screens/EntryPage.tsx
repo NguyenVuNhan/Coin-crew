@@ -114,7 +114,7 @@ import { EntryReservationReview, type ReserveEntryReview } from '@cc/web-loans/c
 import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '@cc/web-loans/components/ReservationFunding';
 import { DepositReservation } from '@cc/web-loans/components/DepositReservation';
 import { depositTermLabel } from '@cc/web-loans/components/DepositList';
-import { AssetPicker } from '../components/AssetPicker';
+import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { categoryLabel } from '@cc/web-shared/lib/categoryLabel';

@@ -46,10 +46,10 @@ import {
   sanitizeAmountInput,
 } from '@cc/web-shared/components/AmountField';
 import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
-import { AssetPicker } from '../AssetPicker';
+import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { PlannedItemCard } from '../PlannedItemCard';
-import { allocGroupKey } from '../allocation/allocTransferGroups';
+import { allocGroupKey } from '@cc/web-shared/lib/allocTransferGroups';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';

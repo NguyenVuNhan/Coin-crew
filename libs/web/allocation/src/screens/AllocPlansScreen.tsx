@@ -43,17 +43,17 @@ import {
   AllocTargetIcon,
   allocTargetName,
   type AllocTargetLookup,
-} from '../components/allocation/AllocTarget';
-import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
+} from '@cc/web-shared/components/AllocTarget';
+import { AllocPlanLoanReview } from '../components/AllocPlanLoanReview';
 import { AmountField, evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
 import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
-import { AssetPicker } from '../components/AssetPicker';
+import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
-import { CategoryFormSheet } from './CategoriesScreen';
+import { CategoryFormSheet } from '@cc/web-shared/components/CategoryFormSheet';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 interface ServiceDraft {

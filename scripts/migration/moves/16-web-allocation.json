@@ -1,0 +1,88 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/components/AssetForm.tsx",
+      "to": "libs/web/shared/src/components/AssetForm.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AssetIconPickerSheet.tsx",
+      "to": "libs/web/shared/src/components/AssetIconPickerSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AssetPicker.tsx",
+      "to": "libs/web/shared/src/components/AssetPicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/CategoryFormSheet.tsx",
+      "to": "libs/web/shared/src/components/CategoryFormSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/asset-icon-picker.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/asset-icon-picker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/AllocPlanLoanReview.tsx",
+      "to": "libs/web/allocation/src/components/AllocPlanLoanReview.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/AllocTarget.tsx",
+      "to": "libs/web/shared/src/components/AllocTarget.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/BreakdownSheet.tsx",
+      "to": "libs/web/allocation/src/components/BreakdownSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/DistributionTab.tsx",
+      "to": "libs/web/allocation/src/components/DistributionTab.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/KindBars.tsx",
+      "to": "libs/web/allocation/src/components/KindBars.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/RateSheet.tsx",
+      "to": "libs/web/allocation/src/components/RateSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/WalletAllocSection.tsx",
+      "to": "libs/web/allocation/src/components/WalletAllocSection.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/__tests__/alloc-transfer-groups.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/alloc-transfer-groups.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/allocTransferGroups.ts",
+      "to": "libs/web/shared/src/lib/allocTransferGroups.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/allocation/formatPct.ts",
+      "to": "libs/web/allocation/src/components/formatPct.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/visibility/ItemWalletsRow.tsx",
+      "to": "libs/web/shared/src/components/ItemWalletsRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/visibility/WalletVisibilitySheet.tsx",
+      "to": "libs/web/shared/src/components/WalletVisibilitySheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/AllocConfirmScreen.tsx",
+      "to": "libs/web/allocation/src/screens/AllocConfirmScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/AllocPlansScreen.tsx",
+      "to": "libs/web/allocation/src/screens/AllocPlansScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/AllocSuggestScreen.tsx",
+      "to": "libs/web/allocation/src/screens/AllocSuggestScreen.tsx"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

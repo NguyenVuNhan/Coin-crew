@@ -52,9 +52,9 @@ const AndroidSetupScreen = lazy(() => import('./screens/AndroidSetupScreen').the
 const IphoneSetupScreen = lazy(() => import('./screens/IphoneSetupScreen').then((module) => ({ default: module.IphoneSetupScreen })));
 const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
 const LoanFormScreen = lazy(() => import('@cc/web-loans/screens/LoanFormScreen').then((module) => ({ default: module.LoanFormScreen })));
-const AllocConfirmScreen = lazy(() => import('./screens/AllocConfirmScreen').then((module) => ({ default: module.AllocConfirmScreen })));
-const AllocPlansScreen = lazy(() => import('./screens/AllocPlansScreen').then((module) => ({ default: module.AllocPlansScreen })));
-const AllocSuggestScreen = lazy(() => import('./screens/AllocSuggestScreen').then((module) => ({ default: module.AllocSuggestScreen })));
+const AllocConfirmScreen = lazy(() => import('@cc/web-allocation/screens/AllocConfirmScreen').then((module) => ({ default: module.AllocConfirmScreen })));
+const AllocPlansScreen = lazy(() => import('@cc/web-allocation/screens/AllocPlansScreen').then((module) => ({ default: module.AllocPlansScreen })));
+const AllocSuggestScreen = lazy(() => import('@cc/web-allocation/screens/AllocSuggestScreen').then((module) => ({ default: module.AllocSuggestScreen })));
 const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((module) => ({ default: module.ReportsScreen })));
 const ReportCategoryScreen = lazy(() => import('./screens/ReportCategoryScreen').then((module) => ({ default: module.ReportCategoryScreen })));
 const ExpenseForm = lazy(() => import('./screens/ExpenseForm').then((module) => ({ default: module.ExpenseForm })));

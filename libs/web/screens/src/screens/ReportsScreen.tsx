@@ -16,7 +16,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { DistributionTab } from '../components/allocation/DistributionTab';
+import { DistributionTab } from '@cc/web-allocation/components/DistributionTab';
 import { ReportPeriodBar } from '../components/reports/ReportPeriodBar';
 import { ReportFilterRow } from '../components/reports/ReportFilterRow';
 import { ReportSummaryCard } from '../components/reports/ReportSummaryCard';
