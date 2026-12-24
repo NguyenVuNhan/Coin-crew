@@ -5,7 +5,7 @@ import { Button } from '@cc/web-ui/components/ui/button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { cn } from '@cc/web-ui/lib/utils';
-import { WalletIcon } from '../WalletIcon';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 
 export interface ReportFilterRowProps {
   query: ReportQuery;

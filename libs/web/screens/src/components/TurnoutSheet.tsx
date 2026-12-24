@@ -4,7 +4,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Button } from '@cc/web-ui/components/Button';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 
 export interface TurnoutSheetRow {
   participantId: string;

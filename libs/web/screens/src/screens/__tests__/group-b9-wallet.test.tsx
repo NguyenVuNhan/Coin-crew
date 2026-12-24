@@ -8,7 +8,7 @@ import type { WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { writeLastWallet } from '@cc/web-data-access/personalMoney';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { addCarryState } from '../entry/addCarry';

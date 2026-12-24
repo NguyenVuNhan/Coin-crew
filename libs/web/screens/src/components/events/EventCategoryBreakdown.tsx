@@ -5,7 +5,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { resolveCategoryIcon } from '../TransactionRow';
+import { resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';
 
 export interface EventCategoryRow {
   categoryId: string;

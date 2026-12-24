@@ -12,7 +12,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { finishAmount, clickCategoryTile, openChoAi } from '../../test/entry';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { App } from '../../App';
 
 const bankWallet: WalletDetailView = {

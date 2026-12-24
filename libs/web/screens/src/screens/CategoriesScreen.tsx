@@ -31,8 +31,8 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { Screen } from '../components/Screen';
-import { categoryIconName, filterCategoryIcons } from '../components/categoryIcon';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { categoryIconName, filterCategoryIcons } from '@cc/web-shared/lib/categoryIcon';
 import { ItemWalletsRow } from '../components/visibility/ItemWalletsRow';
 
 export interface CategoryFormSheetProps {

@@ -34,7 +34,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { CurrencyBadge } from '../CurrencyBadge';
+import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
 import { parseYmd } from '@cc/core';
 import { formatEventDate } from './eventDates';
 import { EventDateRow } from './EventDateRow';

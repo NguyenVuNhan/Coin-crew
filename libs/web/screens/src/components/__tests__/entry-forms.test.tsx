@@ -9,10 +9,10 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { writeLastWallet } from '@cc/web-data-access/personalMoney';
 import { renderAt, mockApi } from '../../test/render';
 import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../../screens/EntryPage';
-import { AppNav } from '../AppNav';
-import { UndoSnackbarHost, hideUndo } from '../UndoSnackbarHost';
+import { AppNav } from '@cc/web-shared/components/AppNav';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

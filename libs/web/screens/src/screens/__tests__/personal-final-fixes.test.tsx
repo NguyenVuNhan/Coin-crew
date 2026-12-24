@@ -9,10 +9,10 @@ import type { CategoryView, EntryView, ListResponse, WalletDetailView } from '@c
 import { todayLocal } from '@cc/web-util/localDate';
 import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { App } from '../../App';
 import { TransactionDetail } from '../TransactionDetail';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

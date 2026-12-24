@@ -7,7 +7,7 @@ import { todayLocal } from '@cc/web-util/localDate';
 import { mockApi, renderAt } from '../../test/render';
 import { finishAmount, clickCategoryTile } from '../../test/entry';
 import { mockMedia } from '../../test/media';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { entryDraftKey } from '../entry/entryDraft';
 import { App } from '../../App';
 

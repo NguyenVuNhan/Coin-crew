@@ -17,8 +17,8 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { finishAmount, pickPeople, clickCategoryTile, closeKeypad } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
 
 let mockToday = '2026-11-12';

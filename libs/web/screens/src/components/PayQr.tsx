@@ -5,7 +5,7 @@ import { useT } from '@cc/web-i18n';
 import { qrPngBlob, qrSrc, shareQr, useQrSvg } from '@cc/web-util/qr';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
 import { useIsCoarsePointer } from '@cc/web-util/media';
-import { bankAppLogo, deviceBankApps, useRememberedBankApp } from '../lib/bankApps';
+import { bankAppLogo, deviceBankApps, useRememberedBankApp } from '@cc/web-shared/lib/bankApps';
 import { usePlatform } from '@cc/web-platform';
 import { isIosDevice } from '@cc/web-platform/browser';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
@@ -13,7 +13,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { BankPickerSheet } from './BankPickerSheet';
 import { BankHandoffSheet } from './BankHandoffSheet';
-import { useImageSheet } from './SaveImageSheet';
+import { useImageSheet } from '@cc/web-shared/components/SaveImageSheet';
 
 export type PayQrProps = {
   info: PayInfo;

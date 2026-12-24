@@ -13,7 +13,7 @@ import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { cn } from '@cc/web-ui/lib/utils';
-import { CategoryPicker } from './CategoryPicker';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 
 interface NavSettingItem {
   id: string;

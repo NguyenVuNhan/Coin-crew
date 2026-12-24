@@ -35,9 +35,9 @@ import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
 import { allocGroupKey } from '../components/allocation/allocTransferGroups';
-import { Screen } from '../components/Screen';
-import { showUndo } from '../components/UndoSnackbarHost';
-import { formatDayMonth, type TranslateFn } from '../lib/scheduleWords';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
+import { formatDayMonth, type TranslateFn } from '@cc/web-shared/lib/scheduleWords';
 
 function leanPresetLabel(preset: LeanPreset, t: TranslateFn): string {
   switch (preset) {

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CreateTrip } from '../screens/CreateTrip';
 import { People } from '../screens/People';
-import { UndoSnackbarHost } from '../components/UndoSnackbarHost';
+import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 
 afterEach(() => {
   vi.unstubAllGlobals();

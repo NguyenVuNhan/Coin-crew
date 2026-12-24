@@ -36,7 +36,7 @@ import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { UndoImportSheet } from '../components/import/UndoImportSheet';
 import { DuplicateSheet } from '../components/inbox/DuplicateSheet';
 import { ImportGroupHeader } from '../components/inbox/ImportGroupHeader';
@@ -52,7 +52,7 @@ import {
 } from '../components/inbox/InboxRow';
 import { needsPlannedReview } from '../components/inbox/plannedReview';
 import { canQuickConfirm } from '../components/inbox/quickConfirm';
-import { formatDayMonth } from '../lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 
 const INTERACTIVE_OR_DIALOG_SELECTOR =
   'button, a, input, textarea, select, [role="option"], [role="menuitem"], [contenteditable]:not([contenteditable="false"]), [role="dialog"], [data-slot="dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]';

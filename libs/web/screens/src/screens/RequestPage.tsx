@@ -5,7 +5,7 @@ import type { HistoryPlace, PersonItem, RequestItem, RequestView } from '@cc/cor
 import { useT } from '@cc/web-i18n';
 import { ApiClientError, apiFetch, apiSend } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '@cc/web-data-access/people';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { Button } from '@cc/web-ui/components/Button';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';

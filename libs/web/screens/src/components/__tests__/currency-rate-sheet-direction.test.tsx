@@ -8,7 +8,7 @@ import {
   type CurrencyRateProvider,
   type CurrencyRateSheetProps,
 } from '../CurrencyRateSheet';
-import { FxRateStrip } from '../FxRateStrip';
+import { FxRateStrip } from '@cc/web-shared/components/FxRateStrip';
 import { TransactionDetailContent } from '../../screens/TransactionDetail';
 
 afterEach(() => {

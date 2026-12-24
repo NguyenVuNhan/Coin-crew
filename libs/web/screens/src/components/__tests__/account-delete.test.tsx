@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AccountMenu } from '../AccountMenu';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { Home } from '../../screens/Home';
 import { mockApi, renderAt } from '../../test/render';
 

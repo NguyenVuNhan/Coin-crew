@@ -20,7 +20,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { categoryIconName } from '../categoryIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 
 export interface WalletVisibilitySheetProps {
   open: boolean;

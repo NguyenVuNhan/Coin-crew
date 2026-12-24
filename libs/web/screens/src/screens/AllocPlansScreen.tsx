@@ -45,16 +45,16 @@ import {
   type AllocTargetLookup,
 } from '../components/allocation/AllocTarget';
 import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
-import { AmountField, evaluateAmountExpression } from '../components/AmountField';
-import { AssetIcon } from '../components/AssetIcon';
+import { AmountField, evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
+import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
 import { AssetPicker } from '../components/AssetPicker';
-import { CategoryPicker } from '../components/CategoryPicker';
-import { categoryIconName } from '../components/categoryIcon';
-import { Screen } from '../components/Screen';
-import { WalletIcon } from '../components/WalletIcon';
-import { WalletPickerSheet } from '../components/WalletPickerSheet';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
 import { CategoryFormSheet } from './CategoriesScreen';
-import { showUndo } from '../components/UndoSnackbarHost';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 interface ServiceDraft {
   walletId: string;

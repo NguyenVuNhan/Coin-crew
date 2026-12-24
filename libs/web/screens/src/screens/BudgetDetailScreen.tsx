@@ -32,7 +32,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { BudgetArc } from '../components/budgets/BudgetArc';
 import { BudgetForm } from '../components/budgets/BudgetForm';
 import { BudgetHistoryChart } from '../components/budgets/BudgetHistoryChart';

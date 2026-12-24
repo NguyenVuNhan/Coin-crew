@@ -34,8 +34,8 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { Screen } from '../components/Screen';
-import { TransactionRow, resolveCategoryIcon } from '../components/TransactionRow';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { TransactionRow, resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';
 import { GroupRowSheet } from '../components/GroupRowSheet';
 import { TransactionDetailContent } from './TransactionDetail';
 import {

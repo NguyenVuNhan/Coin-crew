@@ -7,7 +7,7 @@ import {
 import { useLang, useT } from '@cc/web-i18n';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { TransactionRow } from '../TransactionRow';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { CurrencyNetList, groupRows, rowKey } from '../transactions/groupRows';
 import {
   importRowToEntryView,

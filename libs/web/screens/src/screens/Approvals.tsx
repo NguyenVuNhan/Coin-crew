@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useBack } from '../lib/navHistory';
-import { useTrip } from '../lib/tripBase';
-import { Screen } from '../components/Screen';
+import { useBack } from '@cc/web-shared/lib/navHistory';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { ApprovalItem, approvalKey, waitingApprovals } from '../components/ApprovalsCard';
 import { FocusWatch } from '@cc/web-ui/components/FocusWatch';
 

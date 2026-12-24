@@ -36,7 +36,7 @@ import {
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { ImportEntry } from '../components/import/ImportEntry';
 import { ImportMapping } from '../components/import/ImportMapping';
 import { ImportCheck } from '../components/import/ImportCheck';

@@ -7,7 +7,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { cn } from '@cc/web-ui/lib/utils';
-import { formatVndGroups } from '../AmountField';
+import { formatVndGroups } from '@cc/web-shared/components/AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 import { parseLoanAmount } from './ManualLoanFields';
 

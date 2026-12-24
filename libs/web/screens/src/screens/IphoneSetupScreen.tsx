@@ -6,7 +6,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { copyText } from '@cc/web-util/clipboard';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 
 // TODO: Set to the published iCloud Shortcuts share URL when a prebuilt Shortcut is ready.
 export const IPHONE_SHORTCUT_URL: string | null = null;

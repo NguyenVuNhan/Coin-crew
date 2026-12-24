@@ -6,7 +6,7 @@ import { installStore } from '@cc/web-platform/install';
 import { pushStore, usePushState } from '@cc/web-platform/push';
 import { useMe } from '@cc/web-data-access/hooks';
 import { usePushDevice, usePushKey } from '@cc/web-data-access/push';
-import { useInstallVisibility } from './InstallPill';
+import { useInstallVisibility } from '@cc/web-shared/components/InstallPill';
 import { PushAskSheet } from './PushAskSheet';
 
 export function PushPill(): JSX.Element | null {

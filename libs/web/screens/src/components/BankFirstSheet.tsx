@@ -3,7 +3,7 @@ import type { TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { bankDetailsHref, bankFirstSkipped, needsBankFirst, skipBankFirst } from '../lib/bankFirst';
 
 export interface BankFirstSheetProps {

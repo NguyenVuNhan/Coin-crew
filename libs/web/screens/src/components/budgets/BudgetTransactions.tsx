@@ -24,9 +24,9 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { GroupRowSheet } from '../GroupRowSheet';
-import { TransactionRow } from '../TransactionRow';
-import { categoryIconName } from '../categoryIcon';
-import { formatCompactRowDate, shouldShowWalletName } from '../transactions/rowHelpers';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
+import { formatCompactRowDate, shouldShowWalletName } from '@cc/web-shared/lib/rowHelpers';
 import { TransactionDetailContent } from '../../screens/TransactionDetail';
 
 export interface BudgetTransactionsProps {

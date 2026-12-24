@@ -4,7 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 
 export function PeopleEntry({ view }: { view: TripView }) {
   const t = useT();

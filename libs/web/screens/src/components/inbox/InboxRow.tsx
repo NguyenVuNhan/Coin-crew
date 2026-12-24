@@ -19,7 +19,7 @@ import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';
-import { categoryIconName } from '../categoryIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { draftCurrency, draftIcon, draftTitle } from '../PlannedItemCard';
 import { isoToVnDateTime } from './CaptureClue';
 import { plannedReviewHeading } from './plannedReview';

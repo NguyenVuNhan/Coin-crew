@@ -5,7 +5,7 @@ import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { useListMode } from '@cc/web-util/useListMode';
 import { useTripAction } from '../lib/useTripAction';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { expenseActions, incomeActions } from '../lib/rowActions';
 import { fundOf, incomeMinimum, mergeFeed } from '../lib/fund';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';

@@ -5,7 +5,7 @@ import type { ReservationsResponse, TermDepositView, WalletDetailView } from '@c
 import { setLang } from '@cc/web-i18n';
 import { mockApi as mockUnauthenticatedApi, renderAt } from '../../../test/render';
 import { DepositSheet } from '../DepositSheet';
-import { UndoSnackbarHost, hideUndo } from '../../UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {
   return mockUnauthenticatedApi({

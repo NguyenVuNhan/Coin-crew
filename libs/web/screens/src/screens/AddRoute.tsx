@@ -6,7 +6,7 @@ import { useMe, usePersonalArea, useTripView } from '@cc/web-data-access/hooks';
 import { useMyGroups } from '@cc/web-data-access/groups';
 import { useLedger } from '@cc/web-data-access/people';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import {
   ChoAiPicker,
   type ChoAiDestination,

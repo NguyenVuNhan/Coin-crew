@@ -4,7 +4,7 @@ import { copyText } from '@cc/web-util/clipboard';
 import { useIsMousePointer } from '@cc/web-util/media';
 import { shareImageFile } from '@cc/web-util/qr';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
-import { useImageSheet } from '../components/SaveImageSheet';
+import { useImageSheet } from '@cc/web-shared/components/SaveImageSheet';
 
 export type ImageShareStatus = 'saved' | 'copied' | 'failed' | null;
 

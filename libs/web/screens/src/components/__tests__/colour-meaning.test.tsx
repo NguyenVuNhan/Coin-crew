@@ -5,7 +5,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { ExpenseDetails } from '../ExpenseDetails';
 import { Settings } from '../../screens/Settings';
-import { JoinRequestSheet } from '../JoinRequestSheet';
+import { JoinRequestSheet } from '@cc/web-shared/components/JoinRequestSheet';
 import { BankHandoffSheet } from '../BankHandoffSheet';
 import { PayQr } from '../PayQr';
 import { SportBillTable } from '../SportBillTable';

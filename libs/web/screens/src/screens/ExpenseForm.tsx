@@ -44,7 +44,7 @@ import {
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { useTripView, usePersonalArea, useMe } from '@cc/web-data-access/hooks';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { useGroupPeople, importPerson } from '@cc/web-data-access/people';
 import { useMyGroups } from '@cc/web-data-access/groups';
@@ -59,18 +59,18 @@ import { useIsMousePointer } from '@cc/web-util/media';
 import { SplitBetween } from '../components/SplitBetween';
 import { TurnoutCard } from '../components/TurnoutCard';
 import { SplitPeopleSheet } from '../components/SplitPeopleSheet';
-import { useBack } from '../lib/navHistory';
+import { useBack } from '@cc/web-shared/lib/navHistory';
 import { actorOf } from '../lib/rowActions';
 import { fundAvailable, fundPaidCheck, isFundAdmin } from '../lib/fund';
 import { EntryTypeSwitch, type EntryType } from '../components/EntryTypeSwitch';
 import { IncomeForm } from '../components/IncomeForm';
 import { FundPaidPanel } from '../components/FundPaidPanel';
 import { SplitModePicker } from '../components/SplitModePicker';
-import { Screen } from '../components/Screen';
-import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
-import { DockedAmountKeypad } from '../components/AmountKeypadDock';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
+import { DockedAmountKeypad } from '@cc/web-shared/components/AmountKeypadDock';
 import { SmallAmountModal } from '../components/SmallAmountModal';
-import { showUndo } from '../components/UndoSnackbarHost';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import {
   EXPENSE_DRAFT_DEBOUNCE_MS,
   clearExpenseDraft,
@@ -80,19 +80,19 @@ import {
   type ExpenseDraft,
 } from './expenseDraft';
 import { CurrencyRateSheet, type CurrencyRateResult } from '../components/CurrencyRateSheet';
-import { FxRateStrip } from '../components/FxRateStrip';
+import { FxRateStrip } from '@cc/web-shared/components/FxRateStrip';
 import {
   DanhMucSheet,
   NoteField,
   type DanhMucValue,
 } from '../components/sharedExpense';
-import { EntryDateRow } from '../components/EntryDateRow';
-import { categoryIconName } from '../components/categoryIcon';
+import { EntryDateRow } from '@cc/web-shared/components/EntryDateRow';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { NoteCombobox } from '../components/entry/NoteCombobox';
 import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { ChoAiPicker, type ChoAiDestination, type ChoAiGroupOption } from '../components/entry/ChoAiPicker';
-import { WalletIcon } from '../components/WalletIcon';
-import { WalletPickerSheet } from '../components/WalletPickerSheet';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
 import { useNoteSuggestions } from './entry/useNoteSuggestions';
 import { addCarryState, readAddCarry, type AddCarry } from './entry/addCarry';
 import { writeLastDestination } from './entry/lastDestination';

@@ -4,7 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { useGroupPersonHistory, useLedger } from '@cc/web-data-access/people';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 
 /** `/people/in/:tripId/:pid`: lands on the canonical person page with that group's sheet open. */
 export function PersonGroupHistory({ tripId, pid }: { tripId: string; pid: string }): JSX.Element {

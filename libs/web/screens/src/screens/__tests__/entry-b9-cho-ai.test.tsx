@@ -15,8 +15,8 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { todayLocal } from '@cc/web-util/localDate';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { NavHistoryProvider } from '../../lib/navHistory';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
 import { addCarryState, readAddCarry } from '../entry/addCarry';
 

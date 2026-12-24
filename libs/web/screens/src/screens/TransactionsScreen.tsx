@@ -31,7 +31,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupRowSheet } from '../components/GroupRowSheet';
 import { DepositSheet } from '../components/deposits/DepositSheet';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import {
   ActiveFilterPills,
   TransactionFilters,
@@ -41,7 +41,7 @@ import {
 import { groupRows } from '../components/transactions/groupRows';
 import { NoMatch } from '../components/transactions/NoMatch';
 import { PeriodRow } from '../components/transactions/PeriodRow';
-import { isRowBeforeStart } from '../components/transactions/rowHelpers';
+import { isRowBeforeStart } from '@cc/web-shared/lib/rowHelpers';
 import { SearchResults } from '../components/transactions/SearchResults';
 import { TransactionGroupList } from '../components/transactions/TransactionGroupList';
 import { TransactionSearchBar } from '../components/transactions/TransactionSearchBar';

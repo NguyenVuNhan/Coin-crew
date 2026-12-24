@@ -5,7 +5,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { applyTheme, readCachedTheme } from '@cc/web-ui/lib/theme';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App';
-import { NavHistoryProvider } from './lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { detectLang, setLang } from '@cc/web-i18n';
 import { refetchOnWindowFocus } from '@cc/web-data-access/focus';
 import { ApiClientError, apiFetch } from '@cc/web-data-access/client';

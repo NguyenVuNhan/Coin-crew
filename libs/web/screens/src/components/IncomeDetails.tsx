@@ -6,7 +6,7 @@ import { useT } from '@cc/web-i18n';
 import { nameOf } from '@cc/web-util/tripText';
 import { formatDay } from '@cc/web-util/time';
 import { useTripAction } from '../lib/useTripAction';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { fundOf, incomeMinimum, isFundAdmin } from '../lib/fund';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { Pill } from '@cc/web-ui/components/Pill';

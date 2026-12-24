@@ -6,7 +6,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
 import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
-import { formatEntryDayLabel, openPicker } from '../EntryDateRow';
+import { formatEntryDayLabel, openPicker } from '@cc/web-shared/components/EntryDateRow';
 
 export const DEPOSIT_TERM_MONTHS = [1, 3, 6, 12] as const;
 

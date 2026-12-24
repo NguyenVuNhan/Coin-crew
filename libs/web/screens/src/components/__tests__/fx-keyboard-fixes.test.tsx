@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { TripFxContext } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
 import { CurrencyRateSheet, type CurrencyRateSheetProps } from '../CurrencyRateSheet';
-import { CurrencyPickerSheet } from '../CurrencyPickerSheet';
+import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerSheet';
 
 afterEach(() => {
   vi.unstubAllGlobals();

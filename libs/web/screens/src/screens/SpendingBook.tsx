@@ -48,7 +48,7 @@ import { TransactionDetailContent } from "./TransactionDetail";
 import { usePeopleTotals } from "../components/PeopleSummary";
 import { FirstWalletSheet } from "../components/FirstWalletSheet";
 import { GroupRowSheet } from "../components/GroupRowSheet";
-import { TransactionRow } from "../components/TransactionRow";
+import { TransactionRow } from "@cc/web-shared/components/TransactionRow";
 import { WalletPie } from "../components/WalletPie";
 import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "../components/budgets/BookBudgets";

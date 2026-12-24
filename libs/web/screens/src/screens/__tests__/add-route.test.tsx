@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider, Route, Routes, useLocation } from '
 import type { TripListItem } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { mockApi } from '../../test/render';
 import { readLastDestination, writeLastDestination } from '../entry/lastDestination';
 import { AddRoute } from '../AddRoute';

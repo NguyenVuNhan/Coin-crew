@@ -3,10 +3,10 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { WalletDetailView } from '@cc/core';
 import { mockApi, renderAt } from '../../test/render';
-import { categoryIconName } from '../categoryIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { WalletForm } from '../WalletForm';
 import { FirstWalletSheet } from '../FirstWalletSheet';
-import { CurrencyPickerSheet } from '../CurrencyPickerSheet';
+import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerSheet';
 import { WalletIconPickerSheet } from '../WalletIconPickerSheet';
 
 afterEach(() => {

@@ -19,8 +19,8 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { mockMedia } from '../../test/media';
 import { finishAmount, openDetails, clickCategoryTile, closeKeypad } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { App } from '../../App';
 import {
   EntryPage,

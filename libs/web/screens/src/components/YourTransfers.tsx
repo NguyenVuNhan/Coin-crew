@@ -7,7 +7,7 @@ import { canManageBankOf } from '../lib/rowActions';
 import { groupLink, payLink, remind, remindText } from '../lib/remind';
 import { usePayInfo } from '@cc/web-data-access/payInfo';
 import { useMe } from '@cc/web-data-access/hooks';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { useIsCoarsePointer } from '@cc/web-util/media';
 import { usePendingPayment, type PendingPayment } from '../lib/usePendingPayment';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';

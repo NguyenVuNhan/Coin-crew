@@ -7,7 +7,7 @@ import type { MessageKey } from '@cc/web-i18n/en';
 import { nameOf, splitText } from '@cc/web-util/tripText';
 import { formatDay } from '@cc/web-util/time';
 import { useTripAction } from '../lib/useTripAction';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { actorOf, expenseActions } from '../lib/rowActions';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -27,7 +27,7 @@ import {
   type SportPlanningCardInput,
 } from '@cc/web-util/qr';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
-import { useImageSheet } from './SaveImageSheet';
+import { useImageSheet } from '@cc/web-shared/components/SaveImageSheet';
 import { useImageShare } from '../lib/useImageShare';
 import { useBankFirst } from './BankFirstSheet';
 import { SportBillTable } from './SportBillTable';
@@ -37,7 +37,7 @@ import { sportBillCalc } from '../lib/sportBill';
 import { usePlatform } from '@cc/web-platform';
 import { ExpenseHistoryList } from './ExpenseHistoryList';
 import { ExpenseBillShare, canShareExpenseBill } from './ExpenseBillShare';
-import { fxRateText } from './FxRateStrip';
+import { fxRateText } from '@cc/web-shared/components/FxRateStrip';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';

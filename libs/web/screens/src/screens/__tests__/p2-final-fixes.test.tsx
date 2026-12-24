@@ -18,12 +18,12 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { mockApi } from '../../test/render';
 import { finishAmount } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { WalletScreen } from '../WalletScreen';
 import { TransactionsScreen } from '../TransactionsScreen';
-import { CategoryPicker } from '../../components/CategoryPicker';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 async function tapKeypadDigits(user: ReturnType<typeof userEvent.setup>, digits: string) {
   for (const ch of digits) {

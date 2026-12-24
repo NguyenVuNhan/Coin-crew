@@ -6,7 +6,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { todayLocal } from '@cc/web-util/localDate';
-import { AmountField, evaluateAmountExpression } from './AmountField';
+import { AmountField, evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
 import { ReservationPicker } from './ReservationPicker';
 import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectionTotal, validSelection } from './ReservationFunding';
 

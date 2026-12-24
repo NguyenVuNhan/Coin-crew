@@ -5,7 +5,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { cn } from '@cc/web-ui/lib/utils';
-import { categoryIconName } from '../categoryIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 
 /** value is a fixed key in groups; in Sổ chi tiêu it may be a personal category id. */
 export type DanhMucValue =

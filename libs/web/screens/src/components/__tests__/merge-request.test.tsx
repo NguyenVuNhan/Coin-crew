@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { IncomingMergeRequest, MeResponse, MeUserView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
 import { MyTrips } from '../../screens/MyTrips';
-import { AccountMenu } from '../AccountMenu';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 
 const incoming: IncomingMergeRequest = {
   id: 'm-1',

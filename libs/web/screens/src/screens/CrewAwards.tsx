@@ -10,13 +10,13 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { AwardsStory } from '../components/meme/AwardsStory';
 import { buildAwards } from '../lib/awards';
-import { useBack } from '../lib/navHistory';
+import { useBack } from '@cc/web-shared/lib/navHistory';
 import { actorOf } from '../lib/rowActions';
 import { awardShareCard } from '../lib/shareCards';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { useImageShare } from '../lib/useImageShare';
 
 function loadMemeFonts(): void {

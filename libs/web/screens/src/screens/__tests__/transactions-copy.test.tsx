@@ -5,7 +5,7 @@ import type { CategoryView, EntryView, ListQuery, TagView, WalletDetailView } fr
 import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { App } from '../../App';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 const { useCopyListMock } = vi.hoisted(() => ({
   useCopyListMock: vi.fn(),

@@ -15,7 +15,7 @@ import {
   formatTimeRange,
   formatSlotsRange,
 } from '../screens/ExpenseForm';
-import { AppNav } from '../components/AppNav';
+import { AppNav } from '@cc/web-shared/components/AppNav';
 import * as qrUtil from '@cc/web-util/qr';
 import type { ExpenseView, TripView } from '@cc/core';
 

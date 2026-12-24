@@ -11,7 +11,7 @@ import { WhoAreYou } from '../WhoAreYou';
 import { TripRoute } from '../TripRoute';
 import { ThemeController } from '../../components/ThemeController';
 import { GroupThemeScope } from '../../lib/groupTheme';
-import { TripBaseProvider } from '../../lib/tripBase';
+import { TripBaseProvider } from '@cc/web-shared/lib/tripBase';
 import { linkTokens } from '@cc/web-util/linkTokens';
 
 afterEach(() => {

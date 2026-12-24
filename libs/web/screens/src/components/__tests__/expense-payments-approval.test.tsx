@@ -7,7 +7,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { ApprovalItem, approvalKey } from '../ApprovalsCard';
 import { ExpensePaymentsApproval } from '../ExpensePaymentsApproval';
-import { UndoSnackbarHost } from '../UndoSnackbarHost';
+import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -5,8 +5,8 @@ import type { JoiningMergeRequest, MeResponse, MeUserView, TripView } from '@cc/
 import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { MyTrips } from '../../screens/MyTrips';
-import { AccountMenu } from '../AccountMenu';
-import { JoinRequestSheet } from '../JoinRequestSheet';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
+import { JoinRequestSheet } from '@cc/web-shared/components/JoinRequestSheet';
 import { ExpensePaymentsApproval } from '../ExpensePaymentsApproval';
 import { PaymentDetails } from '../PaymentDetails';
 

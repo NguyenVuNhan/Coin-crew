@@ -13,7 +13,7 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
-import { AppNav } from '../../components/AppNav';
+import { AppNav } from '@cc/web-shared/components/AppNav';
 
 beforeEach(() => {
   localStorage.clear();

@@ -16,7 +16,7 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { FilterPickView } from './transactions/FilterPickView';
-import { WalletIcon } from './WalletIcon';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 
 export type TransactionFilterValues = Omit<ListQuery, 'month' | 'recent'>;
 

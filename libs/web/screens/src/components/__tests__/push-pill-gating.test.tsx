@@ -40,9 +40,9 @@ vi.mock('@cc/web-platform/push', async (orig) => {
   };
 });
 
-import { __resetInstallVisitForTests } from '../InstallPill';
+import { __resetInstallVisitForTests } from '@cc/web-shared/components/InstallPill';
 import { PushPill } from '../PushPill';
-import { PushSettingsGroup } from '../PushSettingsGroup';
+import { PushSettingsGroup } from '@cc/web-shared/components/PushSettingsGroup';
 
 const USER = { user: { id: 'u1', name: 'An', email: null, avatarUrl: null } };
 

@@ -13,9 +13,9 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { closeKeypad, finishAmount } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

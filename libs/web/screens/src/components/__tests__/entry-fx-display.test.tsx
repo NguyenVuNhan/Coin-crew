@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { BookRow, CategoryView, EntryView, WalletDetailView } from '@cc/core';
 import { renderAt } from '../../test/render';
-import { TransactionRow } from '../TransactionRow';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { TransactionDetailContent } from '../../screens/TransactionDetail';
 
 afterEach(() => {

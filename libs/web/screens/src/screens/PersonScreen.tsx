@@ -30,7 +30,7 @@ import { PersonLedger, toLedgerPlaces } from '../components/PersonLedger';
 import { PersonGroupHistory } from './PersonGroupHistory';
 import { PersonTotal } from './PersonTotal';
 import { copyText } from '@cc/web-util/clipboard';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { Button } from '@cc/web-ui/components/Button';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Avatar } from '@cc/web-ui/components/Avatar';

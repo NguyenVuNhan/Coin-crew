@@ -24,7 +24,7 @@ import { GuestBank } from './screens/GuestBank';
 import { NotFound } from './screens/NotFound';
 import { AuthNotice } from './components/AuthNotice';
 import { ConsentSheet } from './components/ConsentSheet';
-import { UndoSnackbarHost } from './components/UndoSnackbarHost';
+import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
 import { GuestGate } from './components/GuestGate';

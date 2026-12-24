@@ -6,7 +6,7 @@ import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { AssetsScreen } from '../../screens/AssetsScreen';
 import { AssetPicker } from '../AssetPicker';
-import { TransactionRow } from '../TransactionRow';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 
 const meOn = {
   user: {

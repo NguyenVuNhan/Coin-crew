@@ -18,9 +18,9 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Card } from '@cc/web-ui/components/ui/card';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { WalletForm } from '../components/WalletForm';
-import { WalletIcon } from '../components/WalletIcon';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
 
 function computePerCurrency(wallets: WalletDetailView[]): { currency: CurrencyCode; balance: number }[] {

@@ -8,7 +8,7 @@ import { createMemoryRouter, RouterProvider, Route, Routes } from 'react-router'
 import type { BookActivityItem, MyActivityPage } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { MyActivity } from '../MyActivity';

@@ -6,8 +6,8 @@ import { renderAt, mockApi } from '../../test/render';
 import { fakePlatform } from '../../test/fakePlatform';
 import { PIDS, guestChiView } from '../../test/fixtures';
 import { sportFundView } from '../../test/fundFixtures';
-import { LinkedAccounts } from '../LinkedAccounts';
-import { MergeSheet } from '../MergeSheet';
+import { LinkedAccounts } from '@cc/web-shared/components/LinkedAccounts';
+import { MergeSheet } from '@cc/web-shared/components/MergeSheet';
 import { RatingsScreen } from '../../screens/RatingsScreen';
 
 afterEach(() => {

@@ -18,9 +18,9 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
-import { CurrencyBadge } from './CurrencyBadge';
-import { CurrencyPickerSheet } from './CurrencyPickerSheet';
-import { WalletIcon } from './WalletIcon';
+import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
+import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerSheet';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 
 const ZERO_TEXT_RE = /^(?:0+(?:[.,]0{1,2})?)?$/;

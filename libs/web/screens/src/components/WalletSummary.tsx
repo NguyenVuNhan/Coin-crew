@@ -4,7 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Card } from '@cc/web-ui/components/ui/card';
-import { WalletIcon } from './WalletIcon';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
 
 /**
  * Wallet page header: the icon beside the balance at display size. With holdings, a

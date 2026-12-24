@@ -7,7 +7,7 @@ import { picker, PIDS } from '../../test/fixtures';
 import { sessionStore } from '@cc/web-platform/session';
 import { Landing } from '../Landing';
 import { WhoAreYou } from '../WhoAreYou';
-import { SignInSheet } from '../../components/SignInSheet';
+import { SignInSheet } from '@cc/web-shared/components/SignInSheet';
 
 afterEach(() => {
   sessionStore.reset();

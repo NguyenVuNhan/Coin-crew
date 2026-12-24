@@ -9,10 +9,10 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { finishAmount, openCategorySheet } from '../../test/entry';
 import { mockMedia } from '../../test/media';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
-import { CategoryPicker } from '../../components/CategoryPicker';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

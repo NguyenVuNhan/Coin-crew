@@ -31,8 +31,8 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
-import { CurrencyPickerList } from './CurrencyPickerSheet';
-import { evaluateAmountExpression, formatKeypadValue } from './AmountField';
+import { CurrencyPickerList } from '@cc/web-shared/components/CurrencyPickerSheet';
+import { evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
 
 export interface CurrencyRateProvider {
   remembered: Record<string, { rate: number; label?: string }>;

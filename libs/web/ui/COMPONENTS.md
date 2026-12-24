@@ -3,7 +3,7 @@
 Look here before writing any UI. Work down this order and stop at the first match:
 
 1. An app wrapper or shadcn part below, imported from `@cc/web-ui/components/<name>`.
-2. A CoinCrew component in `libs/web/screens/src/components/` (common ones at the end).
+2. A CoinCrew component: `@cc/web-shared` first (listed at the end), then `libs/web/screens/src/components/`.
 3. A shadcn part we haven't installed: look it up, then add it (see "Adding a shadcn part").
 4. Only then something new, and say in the PR why 1-3 didn't fit.
 
@@ -24,7 +24,7 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Short dropdown | `ui/native-select` | `<select>`; `ui/select` only for rich options |
 | Searchable list | `ui/command` | |
 | Text field | `ui/input`, `ui/textarea`, `ui/input-group`, `ui/label` | `<input>`, `<label>` |
-| Money typed in | `AmountField` in screens, `AmountKeypad` | |
+| Money typed in | `AmountField` from `@cc/web-shared`, `AmountKeypad` | |
 | Money shown | `Amount` | |
 | Button or link button | `Button` | `ui/button`, unless an icon-only size is needed |
 | Sheet or dialog | `Sheet`, `Modal`, `ActionSheet` | `ui/drawer`, `ui/dialog`, `ui/responsive-sheet` directly |
@@ -40,9 +40,22 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Summary card, line, chart | `ui/card`, `ui/separator`, `ui/chart` | |
 | App plumbing | `FocusWatch`, `LanguageButton` | |
 
-## Common CoinCrew components (`@cc/web-screens`, relative imports)
+## Shared CoinCrew pieces (`@cc/web-shared`)
 
-`Screen`, `AmountField`, `EntryDateRow`, `WalletPickerSheet`, `WalletIcon`, `CategoryPicker`, `AssetIcon`, `CurrencyBadge`, `TransactionRow`, `UndoSnackbarHost`.
+| You need | Use (`components/<name>`) |
+|---|---|
+| Page with a title bar and navigation | `Screen` |
+| A transaction in a list | `TransactionRow`, `GroupTxRow` |
+| Pick a wallet, category or currency | `WalletPickerSheet`, `CategoryPicker`, `CurrencyPickerSheet` |
+| Amount, date or tags in a form | `AmountField` with `AmountKeypadDock`, `EntryDateRow`, `TagInput` |
+| Exchange rate, currency mark | `FxRateStrip`, `CurrencyBadge` |
+| Wallet or asset picture | `WalletIcon`, `AssetIcon` |
+| Undo after an action | `UndoSnackbarHost` |
+| Sign in, save a picture | `SignInSheet`, `SignInButtons`, `SaveImageSheet` |
+
+Helpers (`lib/<name>`): `navHistory`, `tripBase`, `detailsNav`, `scheduleWords`, `categoryIcon`, `categoryLabel`, `walletIcon`, `assetIcon`, `bankApps`, `rowHelpers`.
+
+Move a piece here from `@cc/web-screens` when a second feature needs it, together with its tests: `node scripts/migration/move-modules.mjs <plan.json>` moves the files and rewrites the imports.
 
 ## Helpers
 

@@ -44,17 +44,17 @@ import {
   evaluateAmountExpression,
   formatKeypadValue,
   sanitizeAmountInput,
-} from '../AmountField';
-import { AssetIcon } from '../AssetIcon';
+} from '@cc/web-shared/components/AmountField';
+import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
 import { AssetPicker } from '../AssetPicker';
-import { CategoryPicker } from '../CategoryPicker';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { PlannedItemCard } from '../PlannedItemCard';
 import { allocGroupKey } from '../allocation/allocTransferGroups';
-import { categoryIconName } from '../categoryIcon';
-import { WalletIcon } from '../WalletIcon';
-import { WalletPickerSheet } from '../WalletPickerSheet';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
 import { formatImportCount } from '../../lib/importFormat';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import {
   CaptureClue,
   CaptureRawSheet,

@@ -23,7 +23,7 @@ import {
   scheduleInWords,
   weekdayFullLabel,
   weekdayShortLabel,
-} from '../lib/scheduleWords';
+} from '@cc/web-shared/lib/scheduleWords';
 
 export interface RepeatValue {
   schedule: RecurringSchedule;

@@ -14,7 +14,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
-import { AmountField } from '../AmountField';
+import { AmountField } from '@cc/web-shared/components/AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 import { dueKey, ScheduleEditor, validSchedule } from './ScheduleEditor';
