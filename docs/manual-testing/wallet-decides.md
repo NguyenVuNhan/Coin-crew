@@ -36,6 +36,8 @@ Test on a phone first, then a computer (≥1024px). Sign in on the test link and
 
 ## 6. Pay a loan from a savings wallet
 
+Use the seeded loan **BIDV – Vay sửa nhà** (200.000.000₫) and the savings wallet **Quỹ nhà**. The older seeded loans (Techcombank, VPBank) are from before the loan change and aren't meant for this test. To see set-aside money used, first set some aside for the BIDV loan on Quỹ nhà's page.
+
 1. **+**, change the wallet to a savings wallet, open **Chuyển** and tap the receiving side. Your loans are listed under the wallets. Pick one.
 2. The first tab now reads **Chi** and the loan row shows the loan. Choose what the payment is for; a yearly payment or extra principal offers the money set aside for this loan.
 3. Save. The savings wallet goes down, the loan's remaining principal goes down, and nothing leaves the everyday wallet.

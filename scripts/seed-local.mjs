@@ -1252,6 +1252,43 @@ export function buildLoanSeedSql(owners, now) {
 }
 
 /**
+ * Pure: one loan in the current format (what POST /loans/manual writes), per owner. The planner loans above
+ * are the older kind and can't take a payment from the entry page; this one can, e.g. from "Quỹ nhà".
+ */
+export function buildManualLoanSeedSql(owners, now) {
+  const VN = 7 * 3600000;
+  const at = Date.parse(now);
+  const day = (days) => new Date(at + VN + days * DAY).toISOString().slice(0, 10);
+  const setup = new Date(at - 60 * DAY).toISOString();
+  return owners.flatMap(({ id: uid }) => {
+    const lid = (s) => `seed-${ownerTag(uid)}-loan-${s}`;
+    const row = { user_id: uid, created_at: setup };
+    return [
+      personalInsert('personal_contract_loans', {
+        ...row, id: lid('repair'), name: 'BIDV – Vay sửa nhà', principal: 200000000,
+        start_date: day(-60), end_date: day(-60), interest_json: '{"kind":"dates","dates":[]}', updated_at: setup,
+      }),
+      personalInsert('personal_reservations', { ...row, id: lid('repair-fund'), name: 'BIDV – Vay sửa nhà', updated_at: setup }),
+      personalInsert('personal_loan_settings', {
+        ...row, loan_id: lid('repair'), reservation_id: lid('repair-fund'), monthly_target: 5000000,
+        scheduled_end_date: day(3 * 365), updated_at: setup,
+      }),
+      personalInsert('personal_loan_principal_anchors', {
+        ...row, id: lid('repair-opening'), loan_id: lid('repair'), date: day(-60), principal: 200000000, kind: 'opening',
+      }),
+      personalInsert('personal_loan_obligations', {
+        ...row, id: lid('repair-monthly'), loan_id: lid('repair'), type: 'monthly', date: day(7),
+        principal: 0, interest: 1500000, updated_at: setup,
+      }),
+      personalInsert('personal_loan_obligations', {
+        ...row, id: lid('repair-annual'), loan_id: lid('repair'), type: 'annual', date: day(20),
+        principal: 20000000, interest: 5000000, updated_at: setup,
+      }),
+    ];
+  });
+}
+
+/**
  * Pure: term deposit fixtures (2026-12-11 term-deposit design), per owner, inside the "Quỹ nhà" saving wallet
  * from buildLoanSeedSql (which funds the main loan's yearly 25/12 interest bill):
  * - "soon": ends in 5 days (inside the default 5-day reminder window, before the bill: the planner counts it),
@@ -1703,6 +1740,10 @@ const RESET_SQL = [
   ['personal_contract_loan_payments', "DELETE FROM personal_contract_loan_payments WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_fees', "DELETE FROM personal_contract_loan_fees WHERE loan_id LIKE 'seed-%';"],
   ['personal_contract_loan_rates', "DELETE FROM personal_contract_loan_rates WHERE id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
+  ['personal_loan_payment_allocations', "DELETE FROM personal_loan_payment_allocations WHERE loan_id LIKE 'seed-%';"],
+  ['personal_loan_obligations', "DELETE FROM personal_loan_obligations WHERE loan_id LIKE 'seed-%';"],
+  ['personal_loan_principal_anchors', "DELETE FROM personal_loan_principal_anchors WHERE loan_id LIKE 'seed-%';"],
+  ['personal_loan_settings', "DELETE FROM personal_loan_settings WHERE loan_id LIKE 'seed-%';"],
   ['personal_contract_loans', "DELETE FROM personal_contract_loans WHERE id LIKE 'seed-%';"],
   ['personal_group_link_tags', "DELETE FROM personal_group_link_tags WHERE tag_id LIKE 'seed-%';"],
   ['personal_group_links', "DELETE FROM personal_group_links WHERE root_id LIKE 'seed-%';"],
@@ -1803,6 +1844,7 @@ function main() {
   const captureSql = tables.has('personal_planned_items') && tables.has('personal_sync_state')
     ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
+  const manualLoanSql = tables.has('personal_loan_settings') ? buildManualLoanSeedSql(owners, now) : [];
   const inboxPlanSql = personalSql.length > 0 && tables.has('personal_recurring_rules') && tables.has('personal_planned_items')
     ? buildInboxPlanSeedSql(owners, now, { hasPaydayPlan: loanSql.length > 0 }) : [];
   const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now, { hasParentTxId }) : [];
@@ -1815,6 +1857,7 @@ function main() {
     ...buildClaimSeedSql(owners, now),
     ...personalSql,
     ...loanSql,
+    ...manualLoanSql,
     ...inboxPlanSql,
     ...depositSql,
     ...captureSql,
