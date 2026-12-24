@@ -4,10 +4,11 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import type { TermDepositInput } from '@cc/core';
-import { LOANS_KEY } from '../contractLoans';
-import { WALLETS_KEY } from '../personal';
-import { PERSONAL_LIST_KEY, PERSONAL_REPORT_KEY, PERSONAL_SUMMARY_KEY } from '../personalMoney';
-import { DEPOSITS_KEY, useCloseDeposit, useCreateDeposit, type CreateDepositInput } from '../termDeposits';
+import { LOANS_KEY } from '@cc/web-data-access/contractLoans';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
+import { PERSONAL_LIST_KEY, PERSONAL_REPORT_KEY, PERSONAL_SUMMARY_KEY } from '@cc/web-data-access/personalMoney';
+import { DEPOSITS_KEY } from '@cc/web-data-access/financialKeys';
+import { useCloseDeposit, useCreateDeposit, type CreateDepositInput } from '../termDeposits';
 
 function mockApi() {
   const calls: { method: string; path: string; body: unknown }[] = [];

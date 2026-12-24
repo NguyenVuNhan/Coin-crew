@@ -12,8 +12,8 @@ import {
   useCaptureKeys,
   useCreateCaptureKey,
   useRevokeCaptureKey,
-} from '@cc/web-data-access/captureKeys';
-import { useCaptureSetup, useSetCaptureApps } from '@cc/web-data-access/captureSetup';
+} from '../data/captureKeys';
+import { useCaptureSetup, useSetCaptureApps } from '../data/captureSetup';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';

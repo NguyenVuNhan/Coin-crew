@@ -13,7 +13,7 @@ import {
 } from '@cc/core';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
-import { useSetWalletCredit } from '@cc/web-data-access/captureKeys';
+import { useSetWalletCredit } from '@cc/web-capture/data/captureKeys';
 import { useAddWallet, useUpdateWallet } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';

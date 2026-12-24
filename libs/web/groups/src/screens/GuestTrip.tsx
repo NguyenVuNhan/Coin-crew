@@ -5,7 +5,7 @@ import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { acceptProposal } from '@cc/web-data-access/people';
+import { acceptProposal } from '../data/people';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { useIsWide } from '@cc/web-util/media';

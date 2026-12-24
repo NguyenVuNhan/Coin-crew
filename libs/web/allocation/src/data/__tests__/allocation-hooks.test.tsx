@@ -19,12 +19,12 @@ import type {
   SuggestResponse,
   WalletRateResponse,
 } from '@cc/core';
-import { WALLETS_KEY } from '../personal';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
   PERSONAL_CATEGORIES_KEY,
   PERSONAL_PLANNED_KEY,
   PERSONAL_SUMMARY_KEY,
-} from '../personalMoney';
+} from '@cc/web-data-access/personalMoney';
 import {
   ALLOC_DISTRIBUTION_KEY,
   ALLOC_PLANS_KEY,

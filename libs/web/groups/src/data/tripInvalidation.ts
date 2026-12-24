@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { MeResponse } from '@cc/core';
 import { PEOPLE_SUMMARY_QUERY_KEY } from './people';
-import { readPersonalHint } from './personalHint';
-import { requestGroupCopySync } from './txCopy/hooks';
+import { readPersonalHint } from '@cc/web-data-access/personalHint';
+import { requestGroupCopySync } from '@cc/web-data-access/txCopy/hooks';
 
 export interface InvalidateTripMutationOptions {
   refetchType?: 'active' | 'inactive' | 'all' | 'none';

@@ -15,7 +15,7 @@ import {
   useAllocPlans,
   useAllocWallets,
   useSaveAllocWallet,
-} from '@cc/web-data-access/allocation';
+} from '../data/allocation';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useRecurringRules } from '@cc/web-data-access/recurring';
 import { usePersonalReport } from '@cc/web-data-access/reports';

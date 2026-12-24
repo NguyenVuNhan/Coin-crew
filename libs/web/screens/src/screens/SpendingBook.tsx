@@ -23,7 +23,7 @@ import {
   useWalletDetails,
 } from "@cc/web-data-access/personalMoney";
 import { useCurrentMonthReportTotals } from "@cc/web-data-access/reports";
-import { useDeposits } from "@cc/web-data-access/termDeposits";
+import { useDeposits } from "@cc/web-loans/data/termDeposits";
 import { upcomingTotals, usePlannedItems, useRecurringRules } from "@cc/web-data-access/recurring";
 import {
   upcomingOccurrences,

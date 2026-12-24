@@ -10,7 +10,7 @@ import {
   type WalletDetailView,
 } from '@cc/core';
 import { useT, type TranslateFn } from '../copy';
-import { useAllocPlans } from '@cc/web-data-access/allocation';
+import { useAllocPlans } from '@cc/web-allocation/data/allocation';
 import {
   useAssets,
   useCategories,

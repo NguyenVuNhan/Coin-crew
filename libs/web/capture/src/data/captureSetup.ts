@@ -5,7 +5,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type { CaptureSetupView } from '@cc/core';
-import { apiFetch, apiSend, type ApiClientError } from './client';
+import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
 
 export const CAPTURE_SETUP_KEY = ['me', 'personal', 'capture', 'setup'] as const;
 

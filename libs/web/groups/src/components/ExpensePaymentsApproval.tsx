@@ -13,7 +13,7 @@ import {
 } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { apiSend } from '@cc/web-data-access/client';
-import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
+import { invalidateTripMutation } from '../data/tripInvalidation';
 import { getLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { expenseLink, remind, remindText } from '../lib/remind';

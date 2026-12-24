@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '../data/people';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { FeedbackButton } from '@cc/web-shared/components/FeedbackButton';

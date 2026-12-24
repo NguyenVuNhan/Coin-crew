@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { PayInfo } from '@cc/core';
-import { apiFetch } from './client';
+import { apiFetch } from '@cc/web-data-access/client';
 
 /**
  * What to pay `toId`, or, with `fromId` (and the viewer being `toId`), what `fromId` owes the viewer with the viewer's

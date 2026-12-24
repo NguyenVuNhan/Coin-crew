@@ -7,8 +7,8 @@ import {
   useCaptureKeys,
   useCreateCaptureKey,
   useRevokeCaptureKey,
-} from '@cc/web-data-access/captureKeys';
-import { useCaptureSetup } from '@cc/web-data-access/captureSetup';
+} from '../data/captureKeys';
+import { useCaptureSetup } from '../data/captureSetup';
 import { useDeleteLearned, useLearned } from '@cc/web-data-access/inbox';
 import { useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';

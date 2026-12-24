@@ -3,7 +3,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import type { ReservationCommand } from '@cc/core';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useLoanReadiness } from '../contractLoans';
+import { useLoanReadiness } from '@cc/web-data-access/contractLoans';
 import { useReservationMove, useReservations } from '../reservations';
 
 function setOwner(client: QueryClient, id: string) {

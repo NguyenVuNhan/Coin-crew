@@ -23,7 +23,7 @@ import {
   useInbox,
   useResolveDuplicate,
 } from '@cc/web-data-access/inbox';
-import { useAssignImportName } from '@cc/web-data-access/imports';
+import { useAssignImportName } from '../../data/imports';
 import {
   useAssets,
   useCategories,

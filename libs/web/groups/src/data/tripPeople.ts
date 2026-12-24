@@ -1,5 +1,5 @@
 import type { Gender } from '@cc/core';
-import { apiSend } from './client';
+import { apiSend } from '@cc/web-data-access/client';
 
 /** Adds one person to a group (`POST /api/trips/:id/people`, with the link token) and resolves with their id. */
 export async function addTripPerson(tripId: string, input: { name: string; gender?: Gender }): Promise<string> {

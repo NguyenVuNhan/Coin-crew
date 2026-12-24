@@ -9,6 +9,7 @@
     "./components/inbox/InboxItemPanel": "./src/components/inbox/InboxItemPanel.tsx",
     "./components/inbox/InboxItemSheet": "./src/components/inbox/InboxItemSheet.tsx",
     "./copy": "./src/copy/index.ts",
+    "./data/captureKeys": "./src/data/captureKeys.ts",
     "./screens/AndroidSetupScreen": "./src/screens/AndroidSetupScreen.tsx",
     "./screens/CaptureKeysScreen": "./src/screens/CaptureKeysScreen.tsx",
     "./screens/ImportScreen": "./src/screens/ImportScreen.tsx",

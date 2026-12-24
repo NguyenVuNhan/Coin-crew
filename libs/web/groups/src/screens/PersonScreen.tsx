@@ -25,7 +25,7 @@ import {
   usePeopleSummary,
   usePersonPay,
   usePersonHistory,
-} from '@cc/web-data-access/people';
+} from '../data/people';
 import { PersonLedger, toLedgerPlaces } from '../components/PersonLedger';
 import { PersonGroupHistory } from './PersonGroupHistory';
 import { PersonTotal } from './PersonTotal';

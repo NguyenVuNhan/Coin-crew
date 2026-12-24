@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TripView } from '@cc/core';
-import { apiSend, type ApiClientError } from './client';
+import { apiSend, type ApiClientError } from '@cc/web-data-access/client';
 
 /** Renames a group (admins only). The new name shows at once, then every list that carries it refetches. */
 export function useRenameGroup(tripId: string) {

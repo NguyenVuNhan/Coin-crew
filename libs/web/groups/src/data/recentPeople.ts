@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { RecentPerson } from '@cc/core';
-import { apiFetch } from './client';
+import { apiFetch } from '@cc/web-data-access/client';
 
 /**
  * The people with an account who shared a trip with me, for suggestions. One request when the screen opens,

@@ -6,7 +6,7 @@ import {
   acceptProposal,
   declineProposal,
   useProposals,
-} from '@cc/web-data-access/people';
+} from '../data/people';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';

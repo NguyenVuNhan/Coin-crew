@@ -15,7 +15,7 @@ import {
   linkPeople,
   importPerson,
   PEOPLE_SUMMARY_QUERY_KEY,
-} from '@cc/web-data-access/people';
+} from '@cc/web-groups/data/people';
 
 afterEach(() => {
   vi.useRealTimers();

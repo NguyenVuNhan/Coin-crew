@@ -5,8 +5,8 @@ import {
   useCloseDeposit,
   useDeleteDeposit,
   useUpdateDeposit,
-} from '@cc/web-data-access/termDeposits';
-import { useReservations } from '@cc/web-data-access/reservations';
+} from '../data/termDeposits';
+import { useReservations } from '../data/reservations';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';

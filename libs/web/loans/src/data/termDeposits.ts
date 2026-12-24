@@ -1,7 +1,7 @@
 import type { TermDepositCloseInput, TermDepositInput, TermDepositsResponse, TermDepositView } from '@cc/core';
-import { useFinancialCommand, useFinancialQuery } from './financialCommands';
+import { DEPOSITS_KEY } from '@cc/web-data-access/financialKeys';
+import { useFinancialCommand, useFinancialQuery } from '@cc/web-data-access/financialCommands';
 
-export const DEPOSITS_KEY = ['me', 'personal', 'deposits'] as const;
 const DEPOSITS_PATH = '/api/me/personal/deposits';
 
 export interface CreateDepositInput extends TermDepositInput {

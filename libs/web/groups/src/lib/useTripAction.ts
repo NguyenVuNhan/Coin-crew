@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiClientError, apiSend } from '@cc/web-data-access/client';
-import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
+import { invalidateTripMutation } from '../data/tripInvalidation';
 
 /**
  * Runs a POST (or a PATCH, or a DELETE, which sends no body) under `/api/trips/:tripId`, then refreshes the trip (after

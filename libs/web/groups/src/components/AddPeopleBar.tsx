@@ -5,7 +5,7 @@ import type { RecentPerson, Gender } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '../copy';
 import { filterRecentPeople } from '@cc/web-util/recentPeople';
-import { useRecentPeople } from '@cc/web-data-access/recentPeople';
+import { useRecentPeople } from '../data/recentPeople';
 import { Button } from '@cc/web-ui/components/Button';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Input } from '@cc/web-ui/components/ui/input';

@@ -23,8 +23,8 @@ import {
   useUpdateWallet,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
-import { useDeposits } from '@cc/web-data-access/termDeposits';
-import { useReservations } from '@cc/web-data-access/reservations';
+import { useDeposits } from '@cc/web-loans/data/termDeposits';
+import { useReservations } from '@cc/web-loans/data/reservations';
 import type { RowAction } from '@cc/web-ui/components/ActionRow';
 import { ActionSheet } from '@cc/web-ui/components/ActionSheet';
 import { Button } from '@cc/web-ui/components/Button';

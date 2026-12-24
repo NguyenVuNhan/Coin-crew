@@ -20,16 +20,16 @@ import type {
   SuggestResponse,
   WalletRateResponse,
 } from '@cc/core';
-import { apiFetch, apiSend, type ApiClientError } from './client';
-import { useFinancialQuery } from './financialCommands';
-import { WALLETS_KEY } from './personal';
-import { PERSONAL_INBOX_KEY } from './inbox';
+import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
+import { useFinancialQuery } from '@cc/web-data-access/financialCommands';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
+import { PERSONAL_INBOX_KEY } from '@cc/web-data-access/inbox';
 import {
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_PLANNED_KEY,
   PERSONAL_REPORT_KEY,
   PERSONAL_SUMMARY_KEY,
-} from './personalMoney';
+} from '@cc/web-data-access/personalMoney';
 
 export const ALLOC_WALLETS_KEY = ['me', 'personal', 'allocation', 'wallets'] as const;
 export const ALLOC_PLANS_KEY = ['me', 'personal', 'allocation', 'plans'] as const;

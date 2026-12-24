@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useT } from '../copy';
 import { useMe, useTripView } from '@cc/web-data-access/hooks';
 import { useMyGroups } from '@cc/web-data-access/groups';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '../data/people';
 import { useIsWide } from '@cc/web-util/media';
 import { homeDetailsFrom, ledgerDetailsPath, useOpenDetails, type HomeDetailKind } from '@cc/web-shared/lib/detailsNav';
 import { useBack, useEntryState, useNavEntry } from '@cc/web-shared/lib/navHistory';

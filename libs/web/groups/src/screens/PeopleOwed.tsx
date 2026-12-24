@@ -2,7 +2,7 @@ import { useEffect, type JSX } from 'react';
 import { useNavigate } from 'react-router';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '../data/people';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { PeopleBalances } from '../components/PeopleSummary';
 

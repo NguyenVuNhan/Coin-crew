@@ -16,7 +16,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
-import { usePayInfo } from '@cc/web-data-access/payInfo';
+import { usePayInfo } from '../data/payInfo';
 import {
   useQrSvg,
   shareSportBill,

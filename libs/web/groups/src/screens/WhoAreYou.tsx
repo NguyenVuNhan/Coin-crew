@@ -6,7 +6,7 @@ import { normalizeName, findSimilarNames } from '@cc/core';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';
-import { acceptProposal } from '@cc/web-data-access/people';
+import { acceptProposal } from '../data/people';
 import { formatAgo } from '@cc/web-util/time';
 import { isZaloWebView } from '@cc/web-util/zaloEnv';
 import { useTrip } from '@cc/web-shared/lib/tripBase';

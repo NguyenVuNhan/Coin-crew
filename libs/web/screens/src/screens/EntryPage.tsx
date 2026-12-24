@@ -47,7 +47,7 @@ import { ApiClientError } from '@cc/web-data-access/client';
 import { fetchPairRate } from '@cc/web-data-access/exchangeRate';
 import { useMyGroups } from '@cc/web-data-access/groups';
 import { useTripView } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '@cc/web-groups/data/people';
 import { QuickShareLinkError, useSaveQuickShare } from '@cc/web-data-access/quickShare';
 import { useBudgetImpacts } from '@cc/web-data-access/budgets';
 import {
@@ -59,8 +59,8 @@ import {
   useReverseLoanAction,
 } from '@cc/web-data-access/contractLoans';
 import { useEvents } from '@cc/web-data-access/events';
-import { useCreateDeposit, useDeleteDeposit, type CreateDepositInput } from '@cc/web-data-access/termDeposits';
-import { useReservations } from '@cc/web-data-access/reservations';
+import { useCreateDeposit, useDeleteDeposit, type CreateDepositInput } from '@cc/web-loans/data/termDeposits';
+import { useReservations } from '@cc/web-loans/data/reservations';
 import {
   useConfirmPlanned,
   useCreateRule,

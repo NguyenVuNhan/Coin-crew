@@ -2,14 +2,14 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import type { MeResponse } from '@cc/core';
 
-vi.mock('../txCopy/hooks', () => ({
+vi.mock('@cc/web-data-access/txCopy/hooks', () => ({
   requestGroupCopySync: vi.fn(() => Promise.resolve()),
 }));
 
 import { invalidateTripMutation } from '../tripInvalidation';
 import { PEOPLE_SUMMARY_QUERY_KEY, confirmSettlement, settle } from '../people';
-import { writePersonalHint } from '../personalHint';
-import { requestGroupCopySync } from '../txCopy/hooks';
+import { writePersonalHint } from '@cc/web-data-access/personalHint';
+import { requestGroupCopySync } from '@cc/web-data-access/txCopy/hooks';
 
 const mockedRequestGroupCopySync = vi.mocked(requestGroupCopySync);
 
