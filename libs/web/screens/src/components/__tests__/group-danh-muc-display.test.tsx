@@ -5,7 +5,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { ExpenseRow } from '../ExpenseRow';
 import { ExpenseDetails } from '../ExpenseDetails';
-import { GroupTxRow } from '../GroupTxRow';
+import { GroupTxRow } from '@cc/web-shared/components/GroupTxRow';
 
 afterEach(() => {
   vi.unstubAllGlobals();

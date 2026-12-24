@@ -23,9 +23,9 @@ import { copyText } from '@cc/web-util/clipboard';
 import { qrSrc, useQrSvg } from '@cc/web-util/qr';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { ConsentSheet } from '../components/capture/ConsentSheet';
-import { bankAppLogo } from '../lib/bankApps';
+import { bankAppLogo } from '@cc/web-shared/lib/bankApps';
 
 const MACRODROID_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid';
 const MACRO_KEY_PREFIX = 'MacroDroid ·';

@@ -14,7 +14,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AssetForm } from './AssetForm';
-import { AssetIcon } from './AssetIcon';
+import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
 
 export interface AssetPickerProps {
   open: boolean;

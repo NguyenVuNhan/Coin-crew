@@ -48,7 +48,7 @@ vi.mock('@cc/web-platform/push', async (orig) => {
   };
 });
 
-import { __resetInstallVisitForTests } from '../InstallPill';
+import { __resetInstallVisitForTests } from '@cc/web-shared/components/InstallPill';
 import { PushPill } from '../PushPill';
 import { PushAskSheet } from '../PushAskSheet';
 

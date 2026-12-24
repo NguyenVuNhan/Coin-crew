@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { isThemeId, type PickerView, type ThemeId, type TripView } from '@cc/core';
-import { useTrip } from './tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 
 /** The colours of the group in view, or null outside a group (or in a group without colours). */
 let groupTheme: ThemeId | null = null;

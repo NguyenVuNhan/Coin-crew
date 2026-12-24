@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderAt, mockApi } from '../../test/render';
 import { guestChiView, tripView, PIDS } from '../../test/fixtures';
 import { ExpenseForm } from '../ExpenseForm';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { writeExpenseDraft, readExpenseDraft } from '../expenseDraft';
 
 const newRoute = { route: '/t/t-1/expenses/new', path: '/t/:tripId/expenses/new' };

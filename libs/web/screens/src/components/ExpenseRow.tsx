@@ -6,7 +6,7 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
-import { categoryIconName } from './categoryIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 
 export function rowAmount(expense: ExpenseView, view: TripView): number {
   const me = view.me.participantId;

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import type { TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '@cc/web-i18n';
-import { useApprovalsLink } from '../lib/detailsNav';
+import { useApprovalsLink } from '@cc/web-shared/lib/detailsNav';
 import { usePrefersReducedMotion } from '@cc/web-util/media';
 import { ApprovalItem, approvalKey, waitingApprovals } from './ApprovalsCard';
 import { FocusWatch } from '@cc/web-ui/components/FocusWatch';

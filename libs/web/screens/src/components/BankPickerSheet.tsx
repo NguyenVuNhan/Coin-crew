@@ -1,7 +1,7 @@
 import { useState, useEffect, type JSX } from 'react';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { searchBankApps, type BankApp } from '@cc/core';
-import { bankAppLogo } from '../lib/bankApps';
+import { bankAppLogo } from '@cc/web-shared/lib/bankApps';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { useT } from '@cc/web-i18n';

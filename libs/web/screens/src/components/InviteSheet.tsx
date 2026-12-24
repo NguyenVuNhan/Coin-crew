@@ -6,7 +6,7 @@ import { useT, useLang } from '@cc/web-i18n';
 import { apiSend } from '@cc/web-data-access/client';
 import { usePlatform } from '@cc/web-platform';
 import { appOrigin } from '@cc/web-platform/session';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { bankDetailsHref, needsBankFirst } from '../lib/bankFirst';
 import { inviteCard } from '../lib/shareCards';
 import { Button } from '@cc/web-ui/components/Button';

@@ -14,9 +14,9 @@ import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';
 
-import { categoryIconName } from './categoryIcon';
+import { categoryIconName } from '../lib/categoryIcon';
 import { ROW_BASE_CLASS } from './TransactionRow';
-import { formatCompactRowDate, shouldShowWalletName } from './transactions/rowHelpers';
+import { formatCompactRowDate, shouldShowWalletName } from '../lib/rowHelpers';
 
 const DEFAULT_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,

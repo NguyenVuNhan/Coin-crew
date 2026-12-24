@@ -6,7 +6,7 @@ import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router'
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import * as clipboard from '@cc/web-util/clipboard';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { fakePlatform } from '../../test/fakePlatform';
 import { mockApi, renderAt } from '../../test/render';
 import { CaptureKeysScreen } from '../CaptureKeysScreen';

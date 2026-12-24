@@ -6,8 +6,8 @@ import type { ExchangeRateResponse, ExpenseView, TripFxContext, TripView } from 
 import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { CurrencyRateSheet, type CurrencyRateSheetProps } from '../CurrencyRateSheet';
-import { FxRateStrip } from '../FxRateStrip';
-import { AmountField } from '../AmountField';
+import { FxRateStrip } from '@cc/web-shared/components/FxRateStrip';
+import { AmountField } from '@cc/web-shared/components/AmountField';
 import { ExpenseForm } from '../../screens/ExpenseForm';
 import { Settings } from '../../screens/Settings';
 

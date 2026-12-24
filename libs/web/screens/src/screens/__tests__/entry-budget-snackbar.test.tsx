@@ -21,8 +21,8 @@ import type { GroupCopySnapshot } from '@cc/web-data-access/txCopy/groupCopy';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
 
 const MOCK_TODAY = '2026-11-26'; // Thursday

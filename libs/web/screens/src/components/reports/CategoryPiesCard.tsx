@@ -15,7 +15,7 @@ import {
 } from '@cc/web-ui/components/ui/chart';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
-import { resolveCategoryIcon } from '../TransactionRow';
+import { resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';
 import { compactReportAmount } from './reportUrl';
 
 export const REPORT_SEGMENT_MAX = 4;

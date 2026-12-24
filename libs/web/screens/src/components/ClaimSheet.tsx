@@ -4,8 +4,8 @@ import { useMe } from '@cc/web-data-access/hooks';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Button } from '@cc/web-ui/components/Button';
-import { ProviderLogo } from './ProviderLogo';
-import { signInHref } from './SignInButtons';
+import { ProviderLogo } from '@cc/web-shared/components/ProviderLogo';
+import { signInHref } from '@cc/web-shared/components/SignInButtons';
 import { browserUrl } from '@cc/web-util/openInBrowser';
 
 export interface ClaimSheetProps {

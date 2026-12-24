@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider, Route, Routes, useLocation } from '
 import type { TripView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView, PIDS } from '../../test/fixtures';
 import { Settings } from '../Settings';

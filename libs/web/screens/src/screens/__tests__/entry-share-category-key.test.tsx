@@ -14,7 +14,7 @@ import type { TxCopyStatus } from '@cc/web-data-access/txCopy/hooks';
 import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import { mockApi, renderAt } from '../../test/render';
 import { finishAmount, openDetails, pickPeople, clickCategoryTile } from '../../test/entry';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { App } from '../../App';
 
 let mockTxCopyState: { status: TxCopyStatus; snapshot: TxCopySnapshot | null } = {

@@ -15,8 +15,8 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
-import { hideUndo } from '../../components/UndoSnackbarHost';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 
 interface MockEntry {
   id: string;

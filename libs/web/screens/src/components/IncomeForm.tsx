@@ -6,7 +6,7 @@ import { useT } from '@cc/web-i18n';
 import { apiSend } from '@cc/web-data-access/client';
 import { incomeMinimum } from '../lib/fund';
 import { fromEntryValue } from '@cc/web-util/splitInput';
-import { Screen } from './Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';

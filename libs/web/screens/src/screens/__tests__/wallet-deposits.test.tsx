@@ -12,7 +12,7 @@ import { mockApi as mockUnauthenticatedApi, renderAt } from '../../test/render';
 import { App } from '../../App';
 import { WalletScreen } from '../WalletScreen';
 import { TransactionDetailContent } from '../TransactionDetail';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { todayLocal } from '@cc/web-util/localDate';
 
 function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {

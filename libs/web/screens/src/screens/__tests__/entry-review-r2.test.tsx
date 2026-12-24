@@ -7,10 +7,10 @@ import type { CategoriesResponse, CategoryView, TripView, WalletDetailView } fro
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi, renderAt } from '../../test/render';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
-import { AppNav } from '../../components/AppNav';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { AppNav } from '@cc/web-shared/components/AppNav';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { finishAmount, openDetails, pickPeople } from '../../test/entry';
 
 beforeEach(() => {

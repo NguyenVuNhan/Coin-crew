@@ -4,7 +4,7 @@ import { rankPlayers, type RankedPlayer, type TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { buttonVariants } from '@cc/web-ui/components/ui/button';
 import { useT } from '@cc/web-i18n';
-import { useRatingsLink } from '../lib/detailsNav';
+import { useRatingsLink } from '@cc/web-shared/lib/detailsNav';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 

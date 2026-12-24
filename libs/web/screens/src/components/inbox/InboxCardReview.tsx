@@ -12,7 +12,7 @@ import { useResolveDuplicate } from '@cc/web-data-access/inbox';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { formatImportDateRange } from '../../lib/importFormat';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import { ConflictCompare } from './DuplicateSheet';
 import { InboxItemPanel } from './InboxItemPanel';
 import { formatInboxSource, formatInboxVnTime, isInboxItemFine } from './InboxRow';

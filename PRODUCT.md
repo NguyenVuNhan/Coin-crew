@@ -92,8 +92,8 @@ Three things every screen protects (owner-confirmed); Splitwise or Tricount cann
 - **Assets:**
   - app icon `apps/web/public/icon.svg`
   - link-preview images `apps/web/public/og/trip.png` and `og/sport.png` (sources `scripts/og/*.svg`)
-  - Google and Zalo sign-in marks `libs/web/screens/src/assets/brand/`
-  - bank app logos `libs/web/screens/src/assets/bank-apps/`
+  - Google and Zalo sign-in marks `libs/web/shared/src/assets/brand/`
+  - bank app logos `libs/web/shared/src/assets/bank-apps/`
 
 ## Evidence on Hand
 

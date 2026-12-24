@@ -109,21 +109,21 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { AmountField, evaluateAmountExpression, formatKeypadValue } from '../components/AmountField';
+import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
 import { EntryReservationReview, type ReserveEntryReview } from '../components/EntryReservationReview';
 import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '../components/ReservationFunding';
 import { DepositReservation } from '../components/deposits/DepositReservation';
 import { depositTermLabel } from '../components/deposits/DepositList';
 import { AssetPicker } from '../components/AssetPicker';
-import { CategoryPicker } from '../components/CategoryPicker';
-import { categoryIconName } from '../components/categoryIcon';
-import { categoryLabel } from '../lib/categoryLabel';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
+import { categoryLabel } from '@cc/web-shared/lib/categoryLabel';
 import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { InvestmentKindPills } from '../components/entry/InvestmentKindPills';
 import { CashWalletRow } from '../components/entry/CashWalletRow';
 import { useCashWallet } from './entry/useCashWallet';
 import { remembersAsLast, startingFormKind, tabLabelKey } from './entry/walletForm';
-import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '../components/EntryDateRow';
+import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '@cc/web-shared/components/EntryDateRow';
 import {
   getHeldDateTime,
   holdDateTime,
@@ -132,8 +132,8 @@ import {
 } from './entry/heldDate';
 import { draftTitle } from '../components/PlannedItemCard';
 import { RepeatField, type RepeatValue } from '../components/RepeatField';
-import { TagInput } from '../components/TagInput';
-import { defaultMonthlySchedule, formatDayMonth } from '../lib/scheduleWords';
+import { TagInput } from '@cc/web-shared/components/TagInput';
+import { defaultMonthlySchedule, formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import {
   CaptureClue,
   CaptureRawSheet,
@@ -144,7 +144,7 @@ import {
   type CurrencyRateProvider,
   type CurrencyRateResult,
 } from '../components/CurrencyRateSheet';
-import { FxRateStrip } from '../components/FxRateStrip';
+import { FxRateStrip } from '@cc/web-shared/components/FxRateStrip';
 import { useEntryFx } from './entry/useEntryFx';
 import { useNoteSuggestions } from './entry/useNoteSuggestions';
 import { NoteCombobox } from '../components/entry/NoteCombobox';
@@ -164,12 +164,12 @@ import {
   type EntryDraft,
 } from './entry/entryDraft';
 import { useEntryFold } from '../components/entryFold';
-import { DockedAmountKeypad, useLiveAnnouncer } from '../components/AmountKeypadDock';
+import { DockedAmountKeypad, useLiveAnnouncer } from '@cc/web-shared/components/AmountKeypadDock';
 import { SmallAmountModal } from '../components/SmallAmountModal';
 import { ForeignWalletModal, type ForeignWalletConfirm } from '../components/ForeignWalletModal';
-import { WalletIcon } from '../components/WalletIcon';
-import { WalletPickerSheet } from '../components/WalletPickerSheet';
-import { showUndo } from '../components/UndoSnackbarHost';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import {
   BudgetWarning,
   showBudgetSaved,
@@ -187,7 +187,7 @@ import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip'
 import { formatOutcomeSentence } from '../components/quickShare/OutcomeSentence';
 import { useCategoryGuess } from '../components/quickShare/useCategoryGuess';
 import { entriesForSave, useQuickSplit } from '../components/quickShare/useQuickSplit';
-import { useBack, useNavEntry } from '../lib/navHistory';
+import { useBack, useNavEntry } from '@cc/web-shared/lib/navHistory';
 
 type FormEntryType = 'expense' | 'income';
 type TabValue = FormEntryType | 'transfer';

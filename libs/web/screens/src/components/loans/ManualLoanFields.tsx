@@ -5,7 +5,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { evaluateAmountExpression } from '../AmountField';
+import { evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 
 export function parseLoanAmount(text: string): number | null {

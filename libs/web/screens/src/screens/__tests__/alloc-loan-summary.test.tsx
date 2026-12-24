@@ -13,7 +13,7 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 function renderVi(route: string, ui = <App />) {
   const res = renderAt(ui, { route });

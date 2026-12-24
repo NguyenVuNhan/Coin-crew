@@ -1,5 +1,5 @@
 import { useT } from '@cc/web-i18n';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';
 import { PrivacyNotice } from '../components/PrivacyNotice';
 

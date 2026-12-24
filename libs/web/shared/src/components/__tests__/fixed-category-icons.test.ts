@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import { FIXED_CATEGORIES } from '@cc/core';
 import { Icon } from '@cc/web-ui/components/icons';
-import { CATEGORY_ICON_OPTIONS, categoryIconName } from '../categoryIcon';
+import { CATEGORY_ICON_OPTIONS, categoryIconName } from '../../lib/categoryIcon';
 
 describe('fixed category icons', () => {
   it('every fixed category icon resolves to itself and renders a registered lucide icon', () => {

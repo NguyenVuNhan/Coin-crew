@@ -24,9 +24,9 @@ import {
   closeKeypad,
 } from '../../test/entry';
 import { writeEntryDraft } from '../entry/entryDraft';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

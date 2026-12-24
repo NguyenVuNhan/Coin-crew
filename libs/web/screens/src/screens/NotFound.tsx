@@ -1,7 +1,7 @@
 import { useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 
 export function NotFound() {
   const t = useT();

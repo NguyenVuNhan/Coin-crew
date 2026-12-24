@@ -10,7 +10,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
-import { TransactionRow } from '../../components/TransactionRow';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 
 function renderVi(route: string) {
   renderAt(<App />, { route });

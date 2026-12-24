@@ -23,8 +23,8 @@ vi.mock('@cc/web-platform/install', async (orig) => {
   };
 });
 
-import { __resetInstallVisitForTests } from '../../components/InstallPill';
-import { AccountMenu } from '../../components/AccountMenu';
+import { __resetInstallVisitForTests } from '@cc/web-shared/components/InstallPill';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { Home } from '../Home';
 import { Groups } from '../Groups';
 

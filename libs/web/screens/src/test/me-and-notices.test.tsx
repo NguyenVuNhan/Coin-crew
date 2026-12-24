@@ -9,7 +9,7 @@ import { renderAt, mockApi } from './render';
 import { tripView, PIDS } from './fixtures';
 import { useMe } from '@cc/web-data-access/hooks';
 import { AuthNotice } from '../components/AuthNotice';
-import { AccountMenu } from '../components/AccountMenu';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { ApprovalItem } from '../components/ApprovalsCard';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { ApiClientError } from '@cc/web-data-access/client';

@@ -17,8 +17,8 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { finishAmount, openCategorySheet } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { WalletScreen } from '../WalletScreen';
 import { EntryPage } from '../EntryPage';
 

@@ -22,7 +22,7 @@ import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
-import { showUndo } from './UndoSnackbarHost';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 

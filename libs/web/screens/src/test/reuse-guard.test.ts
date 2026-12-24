@@ -37,15 +37,15 @@ const LISTS_LEFT: Record<string, number> = {
   'screens/src/components/ExpenseList.tsx': 1,
   'screens/src/components/HistoryList.tsx': 1,
   'screens/src/components/IncomeDetails.tsx': 1,
-  'screens/src/components/LinkedAccounts.tsx': 1,
-  'screens/src/components/NotificationSettingsModal.tsx': 2,
+  'shared/src/components/LinkedAccounts.tsx': 1,
+  'shared/src/components/NotificationSettingsModal.tsx': 2,
   'screens/src/components/PaymentDetails.tsx': 1,
   'screens/src/components/PaymentsList.tsx': 1,
   'screens/src/components/PeopleInput.tsx': 1,
   'screens/src/components/PersonLedger.tsx': 1,
   'screens/src/components/PersonalSettingsMenu.tsx': 1,
   'screens/src/components/PrivacyNotice.tsx': 1,
-  'screens/src/components/PushSettingsGroup.tsx': 1,
+  'shared/src/components/PushSettingsGroup.tsx': 1,
   'screens/src/components/YourTransfers.tsx': 1,
   'screens/src/components/deposits/DepositFields.tsx': 1,
   'screens/src/components/deposits/DepositSheet.tsx': 1,
@@ -67,9 +67,9 @@ const LISTS_LEFT: Record<string, number> = {
 
 /** Custom choices whose keyboard or un-pick behaviour Radix radios don't have. Don't add to this list. */
 const RADIOS_LEFT = [
-  'screens/src/components/AccountMenu.tsx', // tapping the picked gender clears it
+  'shared/src/components/AccountMenu.tsx', // tapping the picked gender clears it
   'screens/src/components/SplitModePicker.tsx', // one group over two values (sport, split mode)
-  'screens/src/components/ThemePicker.tsx', // arrows move without applying a theme
+  'shared/src/components/ThemePicker.tsx', // arrows move without applying a theme
   'screens/src/screens/WhoAreYou.tsx', // Enter picks, and the parent moves focus
 ];
 
@@ -111,6 +111,11 @@ describe('reuse guard', () => {
       .filter(({ file }) => !HELPER_HOMES.includes(file))
       .flatMap(({ file, text }) => [...text.matchAll(copy)].map((m) => `${file}: ${m[1]}`));
     expect(copies, `Import these from ${HELPER_HOMES.join(' or ')}.`).toEqual([]);
+  });
+
+  it('app code never imports the shared test helpers', () => {
+    const found = sources.filter(({ text }) => /@cc\/web-shared\/test\//.test(text)).map(({ file }) => file);
+    expect(found).toEqual([]);
   });
 
   it('COMPONENTS.md lists every design system component', () => {

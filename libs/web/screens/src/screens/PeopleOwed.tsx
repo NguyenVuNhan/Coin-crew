@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { PeopleBalances } from '../components/PeopleSummary';
 
 export function PeopleOwed(): JSX.Element {

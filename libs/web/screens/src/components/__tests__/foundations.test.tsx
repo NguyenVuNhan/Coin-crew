@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { renderAt } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { useMediaQuery, useIsWide, useIsCoarsePointer, usePrefersReducedMotion } from '@cc/web-util/media';
-import { Screen } from '../Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { BottomBar } from '@cc/web-ui/components/BottomBar';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';

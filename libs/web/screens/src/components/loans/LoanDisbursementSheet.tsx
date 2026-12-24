@@ -9,7 +9,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
-import { AmountField } from '../AmountField';
+import { AmountField } from '@cc/web-shared/components/AmountField';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 
 interface LoanDisbursementSheetProps {

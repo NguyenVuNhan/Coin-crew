@@ -1,7 +1,7 @@
 # Bringing an old branch onto the Nx layout
 
 `move-modules.mjs` moved files into the `libs/` layout and rewrote their imports; `moves/*.json` records every move in order
-(see `docs/superpowers/plans/2026-11-03-nx-workspace.md`). Keep them until every branch started before the move has landed
+(see `docs/superpowers/plans/2026-11-03-nx-workspace.md`). `12-web-shared.json` is the later move of shared pieces into `@cc/web-shared`; the tool is also how to do the next such move. Keep them until every branch started before the move has landed
 (for example the parked `NguyenVuNhan/zmp-task-14`), then delete this folder.
 
 To bring such a branch up to date:

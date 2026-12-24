@@ -13,7 +13,7 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
 import { TransactionDetailContent } from '../TransactionDetail';
-import { UndoSnackbarHost } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

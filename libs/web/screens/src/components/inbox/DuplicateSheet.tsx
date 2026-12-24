@@ -15,7 +15,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import { DuplicateCompare } from './DuplicateCompare';
 import { formatInboxSource, formatInboxVnTime } from './InboxRow';
 

@@ -49,13 +49,18 @@ export default [
             },
             { sourceTag: 'type:auth', onlyDependOnLibsWithTags: ['type:auth', 'type:data-access', 'type:util'] },
             {
+              sourceTag: 'type:shared',
+              onlyDependOnLibsWithTags: ['type:shared', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
+            },
+            {
               sourceTag: 'type:screens',
-              onlyDependOnLibsWithTags: ['type:screens', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
+              onlyDependOnLibsWithTags: ['type:screens', 'type:shared', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
             },
             {
               sourceTag: 'type:app',
               onlyDependOnLibsWithTags: [
                 'type:screens',
+                'type:shared',
                 'type:data-access',
                 'type:platform',
                 'type:ui',

@@ -2,10 +2,10 @@ import type { JSX } from 'react';
 import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
-import { Screen } from '../components/Screen';
-import { AccountMenu } from '../components/AccountMenu';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { FeedbackButton } from '../components/FeedbackButton';
-import { InstallPill } from '../components/InstallPill';
+import { InstallPill } from '@cc/web-shared/components/InstallPill';
 import { MyTrips } from './MyTrips';
 
 export function Groups(): JSX.Element {

@@ -15,6 +15,7 @@
     "@cc/web-data-access": "*",
     "@cc/web-i18n": "*",
     "@cc/web-platform": "*",
+    "@cc/web-shared": "*",
     "@cc/web-ui": "*",
     "@cc/web-util": "*",
     "@fontsource/alfa-slab-one": "5.3.0",

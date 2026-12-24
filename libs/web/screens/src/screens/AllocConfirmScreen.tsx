@@ -26,10 +26,10 @@ import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { groupAllocTransfers } from '../components/allocation/allocTransferGroups';
 import { allocTargetName, type AllocTargetLookup } from '../components/allocation/AllocTarget';
-import { Screen } from '../components/Screen';
-import { TransactionRow } from '../components/TransactionRow';
-import { showUndo } from '../components/UndoSnackbarHost';
-import { formatDayMonth } from '../lib/scheduleWords';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 
 interface MetaPart {
   kindId?: string | null;

@@ -6,7 +6,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 
 export interface UndoImportSheetProps {
   importId: string | null;

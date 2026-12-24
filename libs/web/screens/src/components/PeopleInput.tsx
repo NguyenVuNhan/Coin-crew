@@ -7,7 +7,7 @@ import { newPersonEntry, type PersonEntry } from '@cc/web-util/recentPeople';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { AddPeopleBar, type NewPerson } from './AddPeopleBar';
 import { GenderPill } from './GenderPill';
-import { showUndo } from './UndoSnackbarHost';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 export interface PeopleInputMe {
   name: string;

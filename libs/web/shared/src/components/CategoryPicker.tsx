@@ -39,7 +39,7 @@ function tagTappedTile(button: HTMLButtonElement | null): void {
   if (spans[1]) spans[1].style.viewTransitionName = 'entry-cat-name';
 }
 
-import { categoryIconName } from './categoryIcon';
+import { categoryIconName } from '../lib/categoryIcon';
 import { categoryLabel } from '../lib/categoryLabel';
 
 export function CategoryPicker({

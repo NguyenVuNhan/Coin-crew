@@ -14,7 +14,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 
 export function TagsScreen(): JSX.Element {
   const t = useT();

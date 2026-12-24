@@ -3,17 +3,17 @@ import { join, relative, sep } from 'node:path';
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CURRENCY_CODES } from '@cc/core';
-import { WalletIcon, type WalletIconSize } from '../WalletIcon';
-import { CurrencyBadge } from '../CurrencyBadge';
+import { WalletIcon, type WalletIconSize } from '@cc/web-shared/components/WalletIcon';
+import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
 import {
   WALLET_ICON_PACKAGES,
   WALLET_PASTEL_TONES,
   resolveWalletIcon,
   searchWalletIcons,
   walletIconClass,
-} from '../../lib/walletIcon';
+} from '@cc/web-shared/lib/walletIcon';
 
-const ASSETS_ROOT = join(import.meta.dirname, '../../assets');
+const ASSETS_ROOT = join(import.meta.dirname, '../../../../shared/src/assets');
 const WALLET_ICONS_DIR = join(ASSETS_ROOT, 'wallet-icons');
 const CURRENCY_ICONS_DIR = join(ASSETS_ROOT, 'currency-icons');
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useOpenDetails } from '../lib/detailsNav';
-import { useBack } from '../lib/navHistory';
-import { useTrip } from '../lib/tripBase';
+import { useOpenDetails } from '@cc/web-shared/lib/detailsNav';
+import { useBack } from '@cc/web-shared/lib/navHistory';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { Icon } from '@cc/web-ui/components/icons';
 import { ExpenseDetails } from '../components/ExpenseDetails';
 import { PaymentDetails } from '../components/PaymentDetails';

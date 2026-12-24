@@ -5,7 +5,7 @@ import type { CategoryView, EntryView, ListRow, TagView, WalletDetailView } from
 import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { App } from '../../App';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

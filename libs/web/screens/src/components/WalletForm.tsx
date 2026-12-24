@@ -22,17 +22,17 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
-import { AmountField, evaluateAmountExpression, formatKeypadValue } from './AmountField';
+import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
 import { BankPickerSheet } from './BankPickerSheet';
-import { CurrencyBadge } from './CurrencyBadge';
-import { CurrencyPickerSheet } from './CurrencyPickerSheet';
-import { WalletIcon, resolveWalletIcon } from './WalletIcon';
+import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
+import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerSheet';
+import { WalletIcon, resolveWalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
-import { deviceBankApps } from '../lib/bankApps';
+import { deviceBankApps } from '@cc/web-shared/lib/bankApps';
 import { WalletAllocSection } from './allocation/WalletAllocSection';
 import { formatMinorInput } from '@cc/web-util/amountInput';
 
-export { walletIconClass } from './WalletIcon';
+export { walletIconClass } from '@cc/web-shared/components/WalletIcon';
 
 const ZERO_TEXT_RE = /^(?:0+(?:[.,]0{1,2})?)?$/;
 

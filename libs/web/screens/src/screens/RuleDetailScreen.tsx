@@ -34,13 +34,13 @@ import {
   pausedReasonLabel,
   signedMoneyParts,
 } from '../components/PlannedItemCard';
-import { Screen } from '../components/Screen';
-import { TransactionRow } from '../components/TransactionRow';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import {
   formatDayMonth,
   scheduleInWords,
   type TranslateFn,
-} from '../lib/scheduleWords';
+} from '@cc/web-shared/lib/scheduleWords';
 
 function shortTypeLabel(type: RecurringDraft['type'], t: TranslateFn): string {
   switch (type) {

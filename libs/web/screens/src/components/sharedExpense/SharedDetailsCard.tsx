@@ -2,7 +2,7 @@ import type { JSX, ReactNode } from 'react';
 import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { EntryDateRow } from '../EntryDateRow';
+import { EntryDateRow } from '@cc/web-shared/components/EntryDateRow';
 
 export interface SharedDetailsCardProps {
   payerName?: string;

@@ -12,7 +12,7 @@ import { en } from '@cc/web-i18n/en';
 import { renderAt, mockApi } from './render';
 import { tripView } from './fixtures';
 import { GroupThemeScope, useGroupTheme } from '../lib/groupTheme';
-import { TripBaseProvider } from '../lib/tripBase';
+import { TripBaseProvider } from '@cc/web-shared/lib/tripBase';
 import { People } from '../screens/People';
 import { CreateTrip } from '../screens/CreateTrip';
 

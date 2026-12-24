@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { App } from '../../App';
-import { AppNav } from '../../components/AppNav';
+import { AppNav } from '@cc/web-shared/components/AppNav';
 
 beforeEach(() => {
   localStorage.clear();

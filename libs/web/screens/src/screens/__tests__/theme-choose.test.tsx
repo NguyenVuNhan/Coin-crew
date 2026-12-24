@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ThemeId } from '@cc/core';
-import { AccountMenu } from '../../components/AccountMenu';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { Settings } from '../Settings';
 import { mockApi, renderAt } from '../../test/render';
 import { PIDS, tripView } from '../../test/fixtures';

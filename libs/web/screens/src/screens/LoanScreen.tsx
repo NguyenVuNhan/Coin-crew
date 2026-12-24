@@ -7,7 +7,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { BankFigureSheet } from '../components/loans/BankFigureSheet';
 import { LoanDisbursementSheet } from '../components/loans/LoanDisbursementSheet';
 import { LoanHistoryCard } from '../components/loans/LoanHistoryCard';

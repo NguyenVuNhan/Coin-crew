@@ -5,13 +5,13 @@ import { normalizeName, toTransferNote, type CreateTripInput, type GroupPreset, 
 import { useT, useLang } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiSend } from '@cc/web-data-access/client';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { ChoiceGroup, ChoiceItem } from '@cc/web-ui/components/ChoiceGroup';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { BankFields, type BankFieldsValue } from '../components/BankFields';
 import { PeopleInput } from '../components/PeopleInput';
-import { hideUndo } from '../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { Icon } from '@cc/web-ui/components/icons';
 import type { PersonEntry } from '@cc/web-util/recentPeople';
 import { Input } from '@cc/web-ui/components/ui/input';

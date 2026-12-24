@@ -13,11 +13,11 @@ import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { finishAmount, clickCategoryTile, openCategorySheet, openPeopleSheet, pickGroup } from '../../test/entry';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { SplitBetween } from '../../components/SplitBetween';
-import { CategoryPicker } from '../../components/CategoryPicker';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { showBudgetSaved } from '../../components/budgets/BudgetWarning';
-import { UndoSnackbarHost } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 import { App } from '../../App';
 
 const bankWallet: WalletDetailView = {

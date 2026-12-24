@@ -18,7 +18,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
 import { WalletForm } from '../../components/WalletForm';
 import { PersonalSettingsMenu } from '../../components/PersonalSettingsMenu';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 function LocationProbe() {
   const location = useLocation();

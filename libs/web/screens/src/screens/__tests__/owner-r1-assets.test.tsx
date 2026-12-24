@@ -4,7 +4,7 @@ import type { AssetView, EntryView, HoldingView, WalletDetailView } from '@cc/co
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { AssetForm } from '../../components/AssetForm';
-import { TransactionRow } from '../../components/TransactionRow';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { AssetsScreen } from '../AssetsScreen';
 import { TransactionDetailContent } from '../TransactionDetail';
 import { WalletScreen } from '../WalletScreen';

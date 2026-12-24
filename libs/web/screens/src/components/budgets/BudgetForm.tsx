@@ -40,11 +40,11 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { CategoryPicker } from '../CategoryPicker';
-import { CurrencyBadge } from '../CurrencyBadge';
-import { showUndo } from '../UndoSnackbarHost';
-import { WalletIcon } from '../WalletIcon';
-import { categoryIconName } from '../categoryIcon';
+import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
+import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
+import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
+import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { formatMinorInput } from '@cc/web-util/amountInput';
 
 export interface BudgetFormProps {

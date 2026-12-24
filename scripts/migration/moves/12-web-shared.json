@@ -1,0 +1,368 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/assets/",
+      "to": "libs/web/shared/src/assets/"
+    },
+    {
+      "from": "libs/web/screens/src/components/AccountMenu.tsx",
+      "to": "libs/web/shared/src/components/AccountMenu.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AmountField.tsx",
+      "to": "libs/web/shared/src/components/AmountField.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AmountKeypadDock.tsx",
+      "to": "libs/web/shared/src/components/AmountKeypadDock.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AppNav.tsx",
+      "to": "libs/web/shared/src/components/AppNav.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AssetIcon.tsx",
+      "to": "libs/web/shared/src/components/AssetIcon.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/CategoryPicker.tsx",
+      "to": "libs/web/shared/src/components/CategoryPicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/CurrencyBadge.tsx",
+      "to": "libs/web/shared/src/components/CurrencyBadge.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/CurrencyPickerSheet.tsx",
+      "to": "libs/web/shared/src/components/CurrencyPickerSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/DeleteAccountPendingBanner.tsx",
+      "to": "libs/web/shared/src/components/DeleteAccountPendingBanner.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/DeleteAccountSheet.tsx",
+      "to": "libs/web/shared/src/components/DeleteAccountSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/EntryDateRow.tsx",
+      "to": "libs/web/shared/src/components/EntryDateRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/FxRateStrip.tsx",
+      "to": "libs/web/shared/src/components/FxRateStrip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/GroupTxRow.tsx",
+      "to": "libs/web/shared/src/components/GroupTxRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/InstallAppSheet.tsx",
+      "to": "libs/web/shared/src/components/InstallAppSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/InstallPill.tsx",
+      "to": "libs/web/shared/src/components/InstallPill.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/JoinRequestSheet.tsx",
+      "to": "libs/web/shared/src/components/JoinRequestSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/LinkedAccounts.tsx",
+      "to": "libs/web/shared/src/components/LinkedAccounts.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/MergeConfirmSheet.tsx",
+      "to": "libs/web/shared/src/components/MergeConfirmSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/MergeRequestBanner.tsx",
+      "to": "libs/web/shared/src/components/MergeRequestBanner.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/MergeSheet.tsx",
+      "to": "libs/web/shared/src/components/MergeSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/NotificationSettingsModal.tsx",
+      "to": "libs/web/shared/src/components/NotificationSettingsModal.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ProviderLogo.tsx",
+      "to": "libs/web/shared/src/components/ProviderLogo.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PushSettingsGroup.tsx",
+      "to": "libs/web/shared/src/components/PushSettingsGroup.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SaveImageSheet.tsx",
+      "to": "libs/web/shared/src/components/SaveImageSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/Screen.tsx",
+      "to": "libs/web/shared/src/components/Screen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SignInButtons.tsx",
+      "to": "libs/web/shared/src/components/SignInButtons.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SignInSheet.tsx",
+      "to": "libs/web/shared/src/components/SignInSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TagInput.tsx",
+      "to": "libs/web/shared/src/components/TagInput.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ThemePicker.tsx",
+      "to": "libs/web/shared/src/components/ThemePicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TransactionRow.tsx",
+      "to": "libs/web/shared/src/components/TransactionRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/UndoSnackbarHost.tsx",
+      "to": "libs/web/shared/src/components/UndoSnackbarHost.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/WalletIcon.tsx",
+      "to": "libs/web/shared/src/components/WalletIcon.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/WalletPickerSheet.tsx",
+      "to": "libs/web/shared/src/components/WalletPickerSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ZaloSignIn.tsx",
+      "to": "libs/web/shared/src/components/ZaloSignIn.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/AppNav.tabs.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/AppNav.tabs.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/Screen.back.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/Screen.back.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/account-book.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/account-book.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/account-reload-data.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/account-reload-data.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/account-theme-focus.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/account-theme-focus.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/amount-field-tap.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/amount-field-tap.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/app-nav-direct-add.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/app-nav-direct-add.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/app-nav-personal.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/app-nav-personal.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/app-nav.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/app-nav.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/asset-icon.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/asset-icon.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/entry-date-row.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/entry-date-row.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/entry-fx-row-a11y.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/entry-fx-row-a11y.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fixed-category-icons.test.ts",
+      "to": "libs/web/shared/src/components/__tests__/fixed-category-icons.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/group-tx-row-before-start.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/group-tx-row-before-start.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/group-tx-row.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/group-tx-row.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/install-app-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/install-app-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/install-pill.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/install-pill.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/linked-accounts-cards.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/linked-accounts-cards.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/linked-accounts-zalo-off.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/linked-accounts-zalo-off.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/linked-accounts.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/linked-accounts.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/linked-rows.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/linked-rows.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/merge-confirm-book-warning.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/merge-confirm-book-warning.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/merge-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/merge-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/notification-deposit-setting.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/notification-deposit-setting.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/notification-settings-zalo.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/notification-settings-zalo.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/notification-settings.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/notification-settings.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/provider-logo.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/provider-logo.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/push-settings.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/push-settings.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/save-image-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/save-image-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/screen-bar-room.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/screen-bar-room.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/sign-in-buttons-inline-wrap.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/sign-in-buttons-inline-wrap.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/sign-in-buttons-logos.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/sign-in-buttons-logos.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/sign-out.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/sign-out.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/theme-picker-keys.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/theme-picker-keys.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/theme-picker.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/theme-picker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/wallet-picker-loans.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/wallet-picker-loans.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/wallet-picker-none.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/wallet-picker-none.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/wallet-picker-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/wallet-picker-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/categoryIcon.ts",
+      "to": "libs/web/shared/src/lib/categoryIcon.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/transactions/rowHelpers.ts",
+      "to": "libs/web/shared/src/lib/rowHelpers.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/bank-apps.test.tsx",
+      "to": "libs/web/shared/src/lib/__tests__/bank-apps.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/navHistory.test.tsx",
+      "to": "libs/web/shared/src/lib/__tests__/navHistory.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/assetIcon.ts",
+      "to": "libs/web/shared/src/lib/assetIcon.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/bankApps.ts",
+      "to": "libs/web/shared/src/lib/bankApps.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/categoryLabel.ts",
+      "to": "libs/web/shared/src/lib/categoryLabel.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/detailsNav.ts",
+      "to": "libs/web/shared/src/lib/detailsNav.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/navHistory.tsx",
+      "to": "libs/web/shared/src/lib/navHistory.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/scheduleWords.ts",
+      "to": "libs/web/shared/src/lib/scheduleWords.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/tripBase.tsx",
+      "to": "libs/web/shared/src/lib/tripBase.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/walletIcon.ts",
+      "to": "libs/web/shared/src/lib/walletIcon.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/account.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/account.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/fakePlatform.ts",
+      "to": "libs/web/shared/src/test/fakePlatform.ts"
+    },
+    {
+      "from": "libs/web/screens/src/test/media.ts",
+      "to": "libs/web/shared/src/test/media.ts"
+    },
+    {
+      "from": "libs/web/screens/src/test/render.tsx",
+      "to": "libs/web/shared/src/test/render.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/setup.ts",
+      "to": "libs/web/shared/src/test/setup.ts"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

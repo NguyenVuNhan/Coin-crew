@@ -8,12 +8,12 @@ import {
 import { useT } from '@cc/web-i18n';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
 import { useIsWide } from '@cc/web-util/media';
-import { homeDetailsHref } from '../lib/detailsNav';
+import { homeDetailsHref } from '@cc/web-shared/lib/detailsNav';
 import { useLedger } from '@cc/web-data-access/people';
 import { useMyActivity } from '@cc/web-data-access/myActivity';
 import { activityLine, groupByDay, timeOf } from '@cc/web-util/activityText';
-import { Screen } from '../components/Screen';
-import { AccountMenu } from '../components/AccountMenu';
+import { Screen } from '@cc/web-shared/components/Screen';
+import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { FeedbackButton } from '../components/FeedbackButton';
 import { ActivityFilterChips } from '../components/activity/ActivityFilterChips';
 import { BookActivityRow } from '../components/activity/BookActivityRow';

@@ -17,7 +17,7 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { PlannedItemCard } from '../../components/PlannedItemCard';
 
 // #194 took the waiting list off /recurring, so the card is rendered on its own.

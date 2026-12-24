@@ -5,7 +5,7 @@ import { useLocation } from 'react-router';
 import type { CategoryView, EntryView, ListQuery, ListRow, TagView, WalletDetailView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { hideUndo } from '../../components/UndoSnackbarHost';
+import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { TransactionsScreen } from '../TransactionsScreen';
 
 const copyState: {

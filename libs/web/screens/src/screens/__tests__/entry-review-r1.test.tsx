@@ -9,12 +9,12 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { writeLastWallet } from '@cc/web-data-access/personalMoney';
 import { mockApi, renderAt } from '../../test/render';
 import { finishAmount, openDetails, clickCategoryTile } from '../../test/entry';
-import { NavHistoryProvider } from '../../lib/navHistory';
+import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
-import { AppNav } from '../../components/AppNav';
+import { AppNav } from '@cc/web-shared/components/AppNav';
 import { FirstWalletSheet } from '../../components/FirstWalletSheet';
 import { WalletForm } from '../../components/WalletForm';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 beforeEach(() => {
   localStorage.clear();

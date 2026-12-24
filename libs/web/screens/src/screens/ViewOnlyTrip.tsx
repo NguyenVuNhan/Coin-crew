@@ -1,11 +1,11 @@
-import { useEntryState } from '../lib/navHistory';
+import { useEntryState } from '@cc/web-shared/lib/navHistory';
 import type { TripView } from '@cc/core';
 import { formatVnd } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { useMe } from '@cc/web-data-access/hooks';
 import { useLedger } from '@cc/web-data-access/people';
 import { useIsWide } from '@cc/web-util/media';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Avatar } from '@cc/web-ui/components/Avatar';

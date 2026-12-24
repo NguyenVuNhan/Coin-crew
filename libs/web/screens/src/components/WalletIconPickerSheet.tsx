@@ -12,7 +12,7 @@ import {
   searchWalletIcons,
   type WalletIconEntry,
   type WalletIconPackageId,
-} from './WalletIcon';
+} from '@cc/web-shared/components/WalletIcon';
 
 const TONE_DOT_CLASSES: Record<(typeof WALLET_AVATAR_TONES)[number], string> = {
   '1': 'bg-avatar-1',

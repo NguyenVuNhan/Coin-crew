@@ -5,7 +5,7 @@ import type { Gender, PersonView, TripView } from '@cc/core';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView, guestChiView, PIDS } from '../../test/fixtures';
 import { People } from '../People';
-import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
 afterEach(() => {
   act(() => hideUndo());

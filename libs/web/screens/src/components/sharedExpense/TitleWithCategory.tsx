@@ -5,7 +5,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
-import { categoryIconName } from '../categoryIcon';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 
 export interface TitleWithCategoryProps {
   title: string;

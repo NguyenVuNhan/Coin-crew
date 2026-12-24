@@ -14,8 +14,8 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { categoryIconName } from '../categoryIcon';
-import { formatFullCalendarDate } from '../transactions/rowHelpers';
+import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
+import { formatFullCalendarDate } from '@cc/web-shared/lib/rowHelpers';
 
 export interface PreviewDetailItem {
   row: ImportRow;

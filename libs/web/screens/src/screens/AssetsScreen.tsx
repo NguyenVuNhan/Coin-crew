@@ -21,8 +21,8 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AssetForm } from '../components/AssetForm';
-import { AssetIcon } from '../components/AssetIcon';
-import { Screen } from '../components/Screen';
+import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
+import { Screen } from '@cc/web-shared/components/Screen';
 
 export function AssetsScreen(): JSX.Element {
   const t = useT();

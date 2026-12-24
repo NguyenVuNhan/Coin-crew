@@ -13,7 +13,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
-import { formatDayMonth } from '../../lib/scheduleWords';
+import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import { formatInboxSource, formatInboxVnTime } from './InboxRow';
 
 function toCurrencyCode(code: string | null | undefined, fallback: CurrencyCode = 'VND'): CurrencyCode {

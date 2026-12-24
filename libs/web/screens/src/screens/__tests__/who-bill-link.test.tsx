@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderAt, mockApi } from '../../test/render';
 import { picker, PIDS } from '../../test/fixtures';
-import { TripBaseProvider } from '../../lib/tripBase';
+import { TripBaseProvider } from '@cc/web-shared/lib/tripBase';
 import { WhoAreYou } from '../WhoAreYou';
 
 afterEach(() => {

@@ -31,7 +31,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { Screen } from '../components/Screen';
+import { Screen } from '@cc/web-shared/components/Screen';
 import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
 import { LoansSection } from '../components/loans/LoansSection';
 import {
@@ -46,7 +46,7 @@ import {
   formatWeekdayDayMonth,
   scheduleInWords,
   type TranslateFn,
-} from '../lib/scheduleWords';
+} from '@cc/web-shared/lib/scheduleWords';
 
 function formatUpcomingTotals(totals: UpcomingCurrencyTotal[], t: TranslateFn): string {
   const sorted = [...totals].sort((a, b) => {

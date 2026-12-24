@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { formatVnd, type Transfer, type TripView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
-import { useTrip } from '../lib/tripBase';
+import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { requestTotalRows } from '../lib/owe';
 import { RequestTotalButton } from './RequestTotalButton';
 import { nameOf } from '@cc/web-util/tripText';

@@ -19,9 +19,9 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { ledgerDetailsPath } from '../lib/detailsNav';
 
 import { AssetIcon } from './AssetIcon';
-import { categoryIconName } from './categoryIcon';
+import { categoryIconName } from '../lib/categoryIcon';
 import { GroupTxRow } from './GroupTxRow';
-import { formatCompactRowDate, shouldShowWalletName } from './transactions/rowHelpers';
+import { formatCompactRowDate, shouldShowWalletName } from '../lib/rowHelpers';
 
 export { categoryIconName as resolveCategoryIcon };
 

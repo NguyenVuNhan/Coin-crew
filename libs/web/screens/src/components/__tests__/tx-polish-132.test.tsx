@@ -6,8 +6,8 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt } from '../../test/render';
 import { TransactionDetailContent } from '../../screens/TransactionDetail';
 import { TransactionFilters } from '../TransactionFilters';
-import { TransactionRow } from '../TransactionRow';
-import { formatFullCalendarDate } from '../transactions/rowHelpers';
+import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
+import { formatFullCalendarDate } from '@cc/web-shared/lib/rowHelpers';
 
 const walletCash: WalletDetailView = {
   id: 'w-cash',

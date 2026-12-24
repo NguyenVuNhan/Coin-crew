@@ -1,6 +1,6 @@
 import type { AssetView, CategoryView, InboxItemView, RecurringRuleView, WalletDetailView } from '@cc/core';
 import type { IconName } from '@cc/web-ui/components/icons';
-import type { TranslateFn } from '../../lib/scheduleWords';
+import type { TranslateFn } from '@cc/web-shared/lib/scheduleWords';
 import { draftTitle, ruleSuggestionTitle } from '../PlannedItemCard';
 
 const REVIEW_KINDS = new Set(['recurring_checkin', 'rule_suggestion', 'alloc_suggestion', 'alloc_transfer']);

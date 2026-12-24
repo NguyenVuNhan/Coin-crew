@@ -11,7 +11,7 @@ import {
   searchAssetIcons,
   type AssetIconEntry,
   type AssetIconPackageId,
-} from './AssetIcon';
+} from '@cc/web-shared/components/AssetIcon';
 
 function packageIdForIcon(value: string | null): AssetIconPackageId {
   if (!value) return 'crypto';

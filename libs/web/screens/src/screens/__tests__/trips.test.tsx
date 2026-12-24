@@ -6,7 +6,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { MyTrips } from '../MyTrips';
 import { CreateTrip } from '../CreateTrip';
 import { Landing } from '../Landing';
-import { UndoSnackbarHost } from '../../components/UndoSnackbarHost';
+import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 import { ConsentSheet } from '../../components/ConsentSheet';
 
 const me = (consentAt: string | null = '2026-10-12T00:00:00.000Z') => ({ user: { id: 'u-minh', email: 'minh@example.com', name: 'Minh', consentAt } });

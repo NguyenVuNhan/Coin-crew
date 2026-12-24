@@ -14,7 +14,7 @@ import { en, type MessageKey } from '@cc/web-i18n/en';
 import { vi } from '@cc/web-i18n/vi';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { appOrigin } from '@cc/web-platform/session';
-import { fxRateKey } from '../components/FxRateStrip';
+import { fxRateKey } from '@cc/web-shared/components/FxRateStrip';
 
 export interface SportShareParticipant {
   participantId: string;
