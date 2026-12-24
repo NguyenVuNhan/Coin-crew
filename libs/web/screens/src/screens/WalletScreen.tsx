@@ -198,9 +198,10 @@ export function WalletScreen(): JSX.Element {
       }
       nav={{
         section: 'home',
+        // From the address, not the loaded wallet: a + tapped before it loads must still open this wallet's form.
         addHref:
-          wallet && !wallet.archived
-            ? `/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`
+          id && !wallet?.archived
+            ? `/entries/new?type=expense&wallet=${encodeURIComponent(id)}`
             : '/entries/new?type=expense',
       }}
     >

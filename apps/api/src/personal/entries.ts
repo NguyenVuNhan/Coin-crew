@@ -859,10 +859,10 @@ export function entryRoutes(): Hono<AppBindings> {
       const wallets = await loadWalletsMap(db, user.id, [input.walletId]);
       const wallet = wallets.get(input.walletId)!;
 
-      // A saving wallet takes no new ordinary expense; editing one already there (old rows,
-      // loan payments) is still allowed.
+      // A saving wallet takes no new ordinary expense, only loan payments; editing one already there
+      // (old rows) is still allowed.
       const alreadyExpenseHere = target.type === 'expense' && target.walletId === input.walletId;
-      if (input.type === 'expense' && wallet.kind === 'saving' && !alreadyExpenseHere) {
+      if (input.type === 'expense' && wallet.kind === 'saving' && !alreadyExpenseHere && !input.loanAllocation) {
         throw new ApiError('VALIDATION', 422, 'Saving wallets only take deposits');
       }
 

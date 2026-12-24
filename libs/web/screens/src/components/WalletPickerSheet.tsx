@@ -130,19 +130,16 @@ export function WalletPickerSheet({
                     <Icon name="house" size={18} />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-base font-medium text-foreground truncate">
+                    <span className="text-base font-medium text-foreground break-words">
                       {loan.name}
                     </span>
-                    {loan.lender && (
-                      <span className="text-xs text-muted-foreground truncate">
-                        {loan.lender}
-                      </span>
-                    )}
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {[loan.lender, t('loans.leftToPayShort', { amount: formatMoney(loan.principalLeft, 'VND') })]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
                   </div>
                 </div>
-                <span className="text-sm text-muted-foreground tabular-nums shrink-0">
-                  {t('loans.leftToPayShort', { amount: formatMoney(loan.principalLeft, 'VND') })}
-                </span>
               </button>
             ))}
             {onNewLoan && (

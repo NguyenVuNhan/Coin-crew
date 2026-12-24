@@ -314,4 +314,61 @@ test.describe('Wallet decides the add form', () => {
       await context.close();
     }
   });
+
+  test('a savings wallet pays a loan from Chuyển with the money set aside for it', async ({ browser }) => {
+    const context = await createActorContext(browser, PHONE_VI);
+    const page = await context.newPage();
+
+    try {
+      await signIn(page, { sub: 'e2e-wd-saving-loan', name: 'Nhan' });
+      const { tcb } = await setupNhanBook(page, { tcbStart: 10_000_000, cashStart: 500_000 });
+      const houseFund = await createWallet(page, { name: 'Quỹ nhà', kind: 'saving', startAmount: 50_000_000 });
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+      const loanRes = await page.request.post('/api/me/personal/loans/manual', {
+        data: {
+          requestId: 'e2e-wd-loan', name: 'Techcombank – HĐ ưu đãi', openingDate: firstOfLastMonth(),
+          openingPrincipal: 100_000_000, monthlyTarget: 0,
+          rows: [{ type: 'annual', date: today, principal: 20_000_000, interest: 5_000_000 }],
+        },
+      });
+      expect(loanRes.ok(), `create loan failed: ${loanRes.status()} ${await loanRes.text()}`).toBe(true);
+      const { loan } = (await loanRes.json()) as { loan: { id: string } };
+      const readiness = (await (
+        await page.request.get(`/api/me/personal/loans/${loan.id}/readiness`)
+      ).json()) as { reservationId: string };
+      const reserveRes = await page.request.post(
+        `/api/me/personal/reservations/${readiness.reservationId}/movements`,
+        { data: { kind: 'reserve', requestId: 'e2e-wd-reserve', walletId: houseFund.id, amount: 40_000_000, date: today } },
+      );
+      expect(reserveRes.ok(), `reserve failed: ${reserveRes.status()}`).toBe(true);
+
+      await page.goto(`/wallets/${houseFund.id}`);
+      await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
+      await expect(page.getByTestId('entry-tab-expense')).toHaveText('Gửi tiết kiệm');
+      await page.getByTestId('entry-tab-transfer').click();
+      await typeAmount(page, PHONE_VI, '25000000');
+      await closeKeypad(page);
+      await page.getByTestId('entry-to-wallet-row').click();
+      await page.getByTestId(`loan-option-${loan.id}`).click();
+
+      await expect(page.getByTestId('entry-loan-row')).toContainText('Techcombank – HĐ ưu đãi');
+      await expect(page.getByTestId('entry-wallet-row')).toContainText('Quỹ nhà');
+      await page.getByTestId('entry-loan-purpose-row').click();
+      await page.locator('[data-testid^="entry-loan-purpose-option-"]').first().click();
+      await page.getByTestId('entry-category-row').click();
+      await page.locator('[data-testid^="category-tile-"]').first().click();
+
+      const [saved] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/api/me/personal/transactions') && r.request().method() === 'POST'),
+        page.getByTestId('entry-save-btn').click(),
+      ]);
+      expect(saved.status(), await saved.text()).toBe(201);
+
+      const wallets = (await getWallets(page)) as Array<WalletRecord & { reservedMinor?: number }>;
+      expect(wallets.find((w) => w.id === houseFund.id)).toMatchObject({ balance: 25_000_000, reservedMinor: 15_000_000 });
+      expect(wallets.find((w) => w.id === tcb.id)?.balance).toBe(10_000_000);
+    } finally {
+      await context.close();
+    }
+  });
 });

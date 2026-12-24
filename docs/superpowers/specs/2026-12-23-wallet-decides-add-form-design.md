@@ -68,7 +68,7 @@ The wallet chip beside the amount decides the first two tabs. There are always t
 
 ### Savings wallet
 
-Deposit fields as today (term, end date, rate, purpose, note), plus **Trả từ**. A savings wallet still takes no ordinary expense, by the owner's earlier decision.
+Deposit fields as today (term, end date, rate, purpose, note), plus **Trả từ**. A savings wallet still takes no ordinary expense, by the owner's earlier decision. The one exception is a loan payment (Owner, 2026-12-24): on Chuyển a savings wallet lists the loans as a destination, and picking one opens the usual loan payment, paid from that wallet. It has no repeat, split or save-and-add.
 
 ### "Trả từ" (paid from)
 

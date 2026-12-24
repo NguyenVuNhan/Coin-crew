@@ -34,7 +34,15 @@ Test on a phone first, then a computer (≥1024px). Sign in on the test link and
 4. Save, open the deposit, tap **Sửa** and change **Trả từ**. Both everyday wallets' balances follow.
 5. **Xóa** names the wallet the money goes back to.
 
-## 6. Inbox and Hoạt động
+## 6. Pay a loan from a savings wallet
+
+1. **+**, change the wallet to a savings wallet, open **Chuyển** and tap the receiving side. Your loans are listed under the wallets. Pick one.
+2. The first tab now reads **Chi** and the loan row shows the loan. Choose what the payment is for; a yearly payment or extra principal offers the money set aside for this loan.
+3. Save. The savings wallet goes down, the loan's remaining principal goes down, and nothing leaves the everyday wallet.
+4. Start again and tap **×** on the loan: the form goes back to **Gửi tiết kiệm**.
+5. From the loan's page, tap **Ghi trả gốc** or **Ghi trả lãi** and change the wallet to the savings one: the loan stays selected.
+
+## 7. Inbox and Hoạt động
 
 1. If a bank notification arrives for money you already recorded with a direct buy or deposit, **Chờ xem lại** flags it as already recorded.
 2. **Hoạt động → Sổ chi tiêu**: each buy or deposit is one line, never three. Changing only the paying wallet reads **Trả từ / Tiền về: … → …**.

@@ -261,6 +261,15 @@ describe('WalletScreen + button', () => {
     }
   });
 
+  it('keeps the wallet when + is tapped before the wallet has loaded', async () => {
+    mockApi({ ...walletRoutes(), 'GET /api/me/personal/wallets': () => new Promise<Response>(() => {}) });
+    renderWalletAt('/wallets/w-sav');
+    await waitFor(() => expect(screen.getAllByTestId('nav-add')[0]).toHaveAttribute(
+      'href',
+      '/entries/new?type=expense&wallet=w-sav',
+    ));
+  });
+
   it('on an archived wallet: hides quick-add and links + without wallet preset', async () => {
     mockApi(walletRoutes());
     renderWalletAt('/wallets/w-arch');

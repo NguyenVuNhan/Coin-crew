@@ -1093,7 +1093,15 @@ export function EntryPage(): JSX.Element {
   // A saving wallet's tab 1 records a term deposit (new entries only); Thu and Chuyển stay as they are.
   const isSavingWalletNew =
     selectedWallet?.kind === 'saving' && !isEdit && !isPlannedConfirm && !isRuleEdit;
-  const isDepositMode = isSavingWalletNew && !isTransferMode && entryType === 'expense';
+  // The one ordinary expense a saving wallet takes is a loan payment. Kept beside useEntryLoan's own choice
+  // (selectLoan below sets both) because the form's mode has to be known before that hook runs.
+  const [payingLoan, setPayingLoan] = useState(
+    () => !isEdit && Boolean(searchParams.get('loanId') ?? searchParams.get('loan')),
+  );
+  const isSavingLoanPayment =
+    isSavingWalletNew && payingLoan && !isTransferMode && entryType === 'expense';
+  const isDepositMode =
+    isSavingWalletNew && !isTransferMode && entryType === 'expense' && !isSavingLoanPayment;
   const depositNeedsVnd = isDepositMode && selectedWallet?.currency !== 'VND';
   const createDeposit = useCreateDeposit();
   const deleteDeposit = useDeleteDeposit();
@@ -1338,7 +1346,7 @@ export function EntryPage(): JSX.Element {
 
   const isBuyMode = isTradeMode && entryType === 'expense';
   const isSellMode = isTradeMode && entryType === 'income';
-  const canRepeat = !isSellMode && !isPlannedConfirm && (!isEdit || isRuleEdit);
+  const canRepeat = !isSellMode && !isSavingLoanPayment && !isPlannedConfirm && (!isEdit || isRuleEdit);
   const isRecurringSave = canRepeat && (isRuleEdit || repeatValue !== null);
 
   const tradeRequestRef = useRef<{ key: string; requestId: string } | null>(null);
@@ -1527,6 +1535,7 @@ export function EntryPage(): JSX.Element {
     !isTransferMode &&
     !isTradeMode &&
     !isDepositMode &&
+    !isSavingLoanPayment &&
     selectedWallet?.currency === 'VND' &&
     Boolean(ledger);
 
@@ -2179,7 +2188,7 @@ export function EntryPage(): JSX.Element {
   const loanEntry: (EntryView & EntryReservationInput) | null = loanEditQuery.data?.entry ?? entry;
   const loanChoices = (loansQuery.data?.loans ?? []).filter((loan) => !loan.archivedAt || loan.id === loanEntry?.loanAllocation?.loanId);
   const urlLoanId = isEdit ? null : searchParams.get('loanId') ?? searchParams.get('loan');
-  const loanPayment = useEntryLoan({
+  const entryLoan = useEntryLoan({
     enabled: supportsContractLoan,
     loans: loanChoices,
     entry: loanEntry,
@@ -2193,6 +2202,13 @@ export function EntryPage(): JSX.Element {
     editing: isEdit,
     reservationLots: reservationQuery.data?.lots,
   });
+  const loanPayment = {
+    ...entryLoan,
+    selectLoan: (loanId: string | null) => {
+      entryLoan.selectLoan(loanId);
+      setPayingLoan(loanId !== null);
+    },
+  };
   const isContractLoanActive = isExpenseForLoan && Boolean(loanPayment.loanId);
   const isContractLoanOtherPayer = loanPayment.isOther;
   const saveLoanExpense = useSaveLoanExpense();
@@ -2208,10 +2224,12 @@ export function EntryPage(): JSX.Element {
   useEffect(() => {
     if (!urlLoanId || activeTab !== 'expense' || !walletDefaultsApplied || appliedLoanWallet.current) return;
     appliedLoanWallet.current = true;
-    if (selectedWallet?.currency === 'VND' && selectedWallet.kind !== 'saving') return;
+    // A saving wallet pays only when it was asked for; otherwise start on an everyday one.
+    const askedFor = selectedWallet?.id === searchParams.get('wallet');
+    if (selectedWallet?.currency === 'VND' && (selectedWallet.kind !== 'saving' || askedFor)) return;
     const vndWallet = activeWallets.find((wallet) => wallet.currency === 'VND' && wallet.kind !== 'saving');
     if (vndWallet) setWalletId(vndWallet.id);
-  }, [activeTab, activeWallets, selectedWallet, urlLoanId, walletDefaultsApplied]);
+  }, [activeTab, activeWallets, searchParams, selectedWallet, urlLoanId, walletDefaultsApplied]);
   const loanDefaultPart = loanPayment.purpose === 'fee' ? 'fee'
     : loanPayment.due?.type === 'monthly' || searchParams.get('part') === 'interest' ? 'interest' : 'principal';
   const loanDefaultCategory = loanPartDefaults.data?.[loanDefaultPart]?.categoryId;
@@ -2546,7 +2564,9 @@ export function EntryPage(): JSX.Element {
 
   const enterWalletForm = (wallet: WalletDetailView | undefined, tab: TabValue) => {
     if (!walletDecides) return;
-    const formKind = startingFormKind(wallet?.kind, tab);
+    const staysLoanPayment = payingLoan && wallet?.kind === 'saving' && tab === 'expense';
+    const formKind = staysLoanPayment ? 'standard' : startingFormKind(wallet?.kind, tab);
+    if (staysLoanPayment) resetSplit();
     if (tab === 'transfer') {
       setIsTransferMode(true);
       setIsTradeMode(false);
@@ -2611,6 +2631,8 @@ export function EntryPage(): JSX.Element {
         : activeTab;
     if (next === currentTab) return;
     if (isEdit && (isTransferMode || isTradeMode)) return;
+    // Coming back to a saving wallet's first tab means a deposit again.
+    if (isSavingLoanPayment) loanPayment.selectLoan(null);
     if (next === 'transfer') {
       setActiveTab('transfer');
       setEntryType('expense');
@@ -4496,7 +4518,7 @@ export function EntryPage(): JSX.Element {
         : null;
     // Recording several in a row: save and land on a fresh form, without a trip back through the list.
     const canSaveAndAdd =
-      isNewEntryForm && !isTransferMode && !isTradeMode && !isDepositMode && !isCaptureConfirm;
+      isNewEntryForm && !isTransferMode && !isTradeMode && !isDepositMode && !isSavingLoanPayment && !isCaptureConfirm;
     const depositSaveLabel =
       isDepositMode && activeMinor !== null && activeMinor > 0
         ? t('deposit.saveAmount', { amount: formatMoney(activeMinor, 'VND') })
@@ -4774,9 +4796,9 @@ export function EntryPage(): JSX.Element {
                   value="expense"
                   disabled={editLockedTransfer || (editLockedTrade && entryType !== 'expense')}
                   data-testid="entry-tab-expense"
-                  className={cn(isSavingWalletNew ? 'flex-[1.4]' : 'flex-1', 'min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold')}
+                  className={cn(isSavingWalletNew && !isSavingLoanPayment ? 'flex-[1.4]' : 'flex-1', 'min-w-0 min-h-11 rounded-full px-2 text-sm font-medium text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-sm data-active:font-semibold')}
                 >
-                  {t(tabLabelKey(walletDecides ? selectedWallet?.kind : isSavingWalletNew ? 'saving' : 'everyday', 'expense'))}
+                  {t(tabLabelKey(isSavingLoanPayment ? 'everyday' : walletDecides ? selectedWallet?.kind : isSavingWalletNew ? 'saving' : 'everyday', 'expense'))}
                 </TabsTrigger>
                 <TabsTrigger
                   value="income"
@@ -6336,7 +6358,7 @@ export function EntryPage(): JSX.Element {
         const transferReceiveWallet = toWallet ?? selectedWallet;
         const canOfferFromLoans =
           isTransferFromPicker && transferReceiveWallet?.currency === 'VND';
-        const canOfferToLoans = isTransferToPicker && fromWallet?.currency === 'VND' && fromWallet.kind !== 'saving';
+        const canOfferToLoans = isTransferToPicker && fromWallet?.currency === 'VND';
         return (
           <WalletPickerSheet
             open={walletSheetTarget !== null}
