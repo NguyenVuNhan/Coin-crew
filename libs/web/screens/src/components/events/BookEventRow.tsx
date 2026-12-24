@@ -15,7 +15,7 @@ import { useEvents, useEventSummary } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
-import { BudgetBar } from '../budgets/BudgetBar';
+import { BudgetBar } from '@cc/web-shared/components/BudgetBar';
 import { StopEventModal } from './StopEventModal';
 import { budgetUsedPercent } from './eventMath';
 

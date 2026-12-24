@@ -52,9 +52,14 @@ export default [
               sourceTag: 'type:shared',
               onlyDependOnLibsWithTags: ['type:shared', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
             },
+            // A feature library never imports another feature: share the piece, or let the app pass it in.
+            {
+              sourceTag: 'type:feature',
+              onlyDependOnLibsWithTags: ['type:shared', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
+            },
             {
               sourceTag: 'type:screens',
-              onlyDependOnLibsWithTags: ['type:screens', 'type:shared', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
+              onlyDependOnLibsWithTags: ['type:screens', 'type:feature', 'type:shared', 'type:data-access', 'type:platform', 'type:ui', 'type:i18n', 'type:util'],
             },
             {
               sourceTag: 'type:app',

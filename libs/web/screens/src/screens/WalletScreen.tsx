@@ -35,7 +35,7 @@ import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { GroupRowSheet } from '../components/GroupRowSheet';
+import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { WalletForm } from '../components/WalletForm';

@@ -23,13 +23,14 @@ import { useTxCopy } from '@cc/web-data-access/txCopy/hooks';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { GroupRowSheet } from '../GroupRowSheet';
+import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { formatCompactRowDate, shouldShowWalletName } from '@cc/web-shared/lib/rowHelpers';
-import { TransactionDetailContent } from '../../screens/TransactionDetail';
+import type { EntryDetailComponent } from '@cc/web-shared/lib/entryDetail';
 
 export interface BudgetTransactionsProps {
+  EntryDetail: EntryDetailComponent;
   def: BudgetDef;
   period: BudgetPeriod;
   source: 'copy' | 'server' | 'pending';
@@ -99,6 +100,7 @@ function StaticSpendRow({
 
 /** Lists counted transactions for the shown budget period and opens their detail sheets on tap. */
 export function BudgetTransactions({
+  EntryDetail,
   def,
   period,
   source,
@@ -271,7 +273,7 @@ export function BudgetTransactions({
         title={t('transactions.detailTitle')}
       >
         {selectedEntry && (
-          <TransactionDetailContent
+          <EntryDetail
             entry={selectedEntry}
             wallets={wallets}
             categories={categories}

@@ -15,7 +15,7 @@ import { App } from '../../App';
 import {
   findChildBudgets,
   findParentBudget,
-} from '../../components/budgets/budgetOverlap';
+} from '@cc/web-budgets/components/budgetOverlap';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/web-util/localDate')>();

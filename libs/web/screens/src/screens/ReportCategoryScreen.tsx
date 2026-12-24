@@ -36,7 +36,7 @@ import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TransactionRow, resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';
-import { GroupRowSheet } from '../components/GroupRowSheet';
+import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { TransactionDetailContent } from './TransactionDetail';
 import {
   groupReportSegments,

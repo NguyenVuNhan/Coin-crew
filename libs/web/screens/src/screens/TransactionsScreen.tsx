@@ -29,7 +29,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
-import { GroupRowSheet } from '../components/GroupRowSheet';
+import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { DepositSheet } from '../components/deposits/DepositSheet';
 import { Screen } from '@cc/web-shared/components/Screen';
 import {

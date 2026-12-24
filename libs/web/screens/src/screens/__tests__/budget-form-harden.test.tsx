@@ -14,7 +14,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
 import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { BudgetHistoryChart } from '../../components/budgets/BudgetHistoryChart';
+import { BudgetHistoryChart } from '@cc/web-budgets/components/BudgetHistoryChart';
 
 const txCopyState: {
   status: 'opening' | 'ready' | 'unavailable';

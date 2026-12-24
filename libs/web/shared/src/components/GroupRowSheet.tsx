@@ -28,12 +28,12 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-import { ledgerDetailsPath, type HomeDetailKind } from '@cc/web-shared/lib/detailsNav';
-import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
-import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
-import { formatEntryDayLabel } from '@cc/web-shared/components/EntryDateRow';
-import { TagInput } from '@cc/web-shared/components/TagInput';
-import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
+import { ledgerDetailsPath, type HomeDetailKind } from '../lib/detailsNav';
+import { CategoryPicker } from './CategoryPicker';
+import { categoryIconName } from '../lib/categoryIcon';
+import { formatEntryDayLabel } from './EntryDateRow';
+import { TagInput } from './TagInput';
+import { showUndo } from './UndoSnackbarHost';
 
 export interface GroupRowSheetProps {
   row: GroupRow | null;

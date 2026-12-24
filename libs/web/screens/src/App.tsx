@@ -29,6 +29,9 @@ import { ThemeController } from './components/ThemeController';
 import { GroupThemeScope } from './lib/groupTheme';
 import { GuestGate } from './components/GuestGate';
 
+/** The entry sheet that budgets and reports show: feature libraries get it from here, never import it. */
+const loadEntryDetail = () => import('./screens/TransactionDetail').then((module) => module.TransactionDetailContent);
+
 const PeopleOwed = lazy(() => import('./screens/PeopleOwed').then((module) => ({ default: module.PeopleOwed })));
 const WalletsScreen = lazy(() => import('./screens/WalletsScreen').then((module) => ({ default: module.WalletsScreen })));
 const WalletScreen = lazy(() => import('./screens/WalletScreen').then((module) => ({ default: module.WalletScreen })));
@@ -44,7 +47,7 @@ const CrewAwards = lazy(() => import('./screens/CrewAwards').then((module) => ({
 const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
 const TransactionDetail = lazy(() => import('./screens/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
 const CategoriesScreen = lazy(() => import('./screens/CategoriesScreen').then((module) => ({ default: module.CategoriesScreen })));
-const BudgetsScreen = lazy(() => import('./screens/BudgetsScreen').then((module) => ({ default: module.BudgetsScreen })));
+const BudgetsScreen = lazy(() => import('@cc/web-budgets/screens/BudgetsScreen').then((module) => ({ default: module.BudgetsScreen })));
 const AndroidSetupScreen = lazy(() => import('./screens/AndroidSetupScreen').then((module) => ({ default: module.AndroidSetupScreen })));
 const IphoneSetupScreen = lazy(() => import('./screens/IphoneSetupScreen').then((module) => ({ default: module.IphoneSetupScreen })));
 const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
@@ -56,7 +59,10 @@ const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((module)
 const ReportCategoryScreen = lazy(() => import('./screens/ReportCategoryScreen').then((module) => ({ default: module.ReportCategoryScreen })));
 const ExpenseForm = lazy(() => import('./screens/ExpenseForm').then((module) => ({ default: module.ExpenseForm })));
 const Settings = lazy(() => import('./screens/Settings').then((module) => ({ default: module.Settings })));
-const BudgetDetailScreen = lazy(() => import('./screens/BudgetDetailScreen').then((module) => ({ default: module.BudgetDetailScreen })));
+const BudgetDetailScreen = lazy(async () => {
+  const [{ BudgetDetailScreen: BudgetDetail }, EntryDetail] = await Promise.all([import('@cc/web-budgets/screens/BudgetDetailScreen'), loadEntryDetail()]);
+  return { default: () => <BudgetDetail EntryDetail={EntryDetail} /> };
+});
 const EventDetailScreen = lazy(() => import('./screens/EventDetailScreen').then((module) => ({ default: module.EventDetailScreen })));
 const RuleDetailScreen = lazy(() => import('./screens/RuleDetailScreen').then((module) => ({ default: module.RuleDetailScreen })));
 const ImportScreen = lazy(() => import('./screens/ImportScreen'));
