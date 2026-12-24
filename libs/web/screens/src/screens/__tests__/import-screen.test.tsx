@@ -195,6 +195,47 @@ describe('ImportScreen', () => {
     expect(allText).toContain('Số tiền không đọc được: abc');
   });
 
+  it.each([
+    { status: 'new', shown: true },
+    { status: 'seen', shown: false },
+  ] as const)('says when Excel changed a reference, unless the row is already imported ($status)', async ({ status, shown }) => {
+    const checkHandler = (init?: RequestInit): Response => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as ImportCheckInput;
+      const result: ImportCheckResult = {
+        rows: body.rows.map((r) => ({
+          line: r.line,
+          status: r.reference === '1.70762E+10' ? status : 'new',
+          refKey: `sheet:ref:${r.line}`,
+        })),
+        unknown: { wallets: [], noWalletCount: 0, transferNoDestination: [], categories: [], assets: [] },
+        allowance: { userLeft: 2500, appLeft: 6000 },
+      };
+      return Response.json(result);
+    };
+    mockApi(
+      baseApiRoutes({
+        'GET /api/me/personal/imports/mapping/ngay%20giao%20dich%7Cnoi%20dung%7Cghi%20no%7Cghi%20co%7Cso%20tham%20chieu':
+          { mapping: null },
+        'POST /api/me/personal/imports/check': checkHandler,
+      }),
+    );
+
+    renderImportVi();
+
+    fireEvent.change(await screen.findByTestId('import-paste'), { target: { value: messyFixtureCsv } });
+    fireEvent.click(screen.getByTestId('import-read-paste'));
+    fireEvent.click(await screen.findByTestId('import-map-continue'));
+
+    await screen.findByTestId('import-count-new');
+    const note = screen.queryByTestId('import-reference-changed');
+    if (shown) {
+      expect(note).toHaveTextContent('Mã tham chiếu bị Excel đổi · 1');
+      expect(screen.getByTestId('import-send')).toBeEnabled();
+    } else {
+      expect(note).toBeNull();
+    }
+  });
+
   it('keeps send button enabled while questions are left at Để sau', async () => {
     const checkHandler = (init?: RequestInit): Response => {
       const body = JSON.parse(String(init?.body ?? '{}')) as ImportCheckInput;

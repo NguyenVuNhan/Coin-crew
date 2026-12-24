@@ -27,6 +27,9 @@ test('spreadsheet import: check, inbox group, confirm and undo', async ({ browse
     await page.getByTestId('import-read-paste').click();
     await expect(page.getByTestId('import-map-continue')).toBeVisible();
     await saveShot(page, testInfo, 'import-2-mapping', PHONE_VI);
+    // One reference in the file was turned into 1.70762E+10 by Excel: the check page says so.
+    await page.getByTestId('import-map-continue').click();
+    await expect(page.getByTestId('import-reference-changed')).toContainText('· 1');
 
     // The Gemini template skips mapping and goes straight to the check page.
     await page.goto('/inbox/import');

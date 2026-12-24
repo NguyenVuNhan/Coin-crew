@@ -371,6 +371,8 @@ export const en = {
   'import.reason.no_asset': 'Missing asset',
   'import.reason.no_quantity': 'Missing quantity',
   'import.reason.bad_currency': 'Unknown currency: {value}',
+  'import.referenceChanged': 'References changed by Excel · {count}',
+  'import.referenceChangedNote': 'You can still import these rows. If two payments look exactly the same, only one is kept. To avoid that, download the file from your bank again and choose it without opening it in Excel.',
   'import.sendingProgress': '{sent} / {total} items',
   'import.sendingNote': 'You can leave this page; reopen the same file to continue.',
   'import.source.sheet': 'Sheet',

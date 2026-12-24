@@ -282,6 +282,11 @@ export function ImportCheck({
     return status === undefined || status === 'new' || status === 'duplicate';
   });
 
+  // Repeats within the file count too: with the reference lost, two identical payments look like one.
+  const changedReferenceCount = rows.filter(
+    (row) => row.warnings.includes('reference_mangled') && statusByLine.get(row.line) !== 'seen',
+  ).length;
+
   const { unknown, allowance } = checkResult;
   const sortedWallets = [...unknown.wallets].sort((a, b) => b.count - a.count);
   const sortedTransfers = [...unknown.transferNoDestination].sort((a, b) => b.count - a.count);
@@ -490,6 +495,21 @@ export function ImportCheck({
         <p className="m-0 px-1 text-sm text-muted-foreground tabular-nums">
           {t('import.countSeen', { count: formatImportCount(seenCount) })}
         </p>
+      )}
+
+      {changedReferenceCount > 0 && (
+        <div
+          data-testid="import-reference-changed"
+          className="rounded-xl bg-secondary text-secondary-foreground px-4 py-3 flex items-start gap-2 text-sm"
+        >
+          <Icon name="info" size={18} className="mt-px shrink-0" />
+          <div className="flex flex-col gap-0.5">
+            <p className="m-0 font-semibold tabular-nums">
+              {t('import.referenceChanged', { count: formatImportCount(changedReferenceCount) })}
+            </p>
+            <p className="m-0">{t('import.referenceChangedNote')}</p>
+          </div>
+        </div>
       )}
 
       {sendableRows.length > 0 && (
