@@ -19,6 +19,7 @@
     "@cc/web-i18n": "*",
     "@cc/web-loans": "*",
     "@cc/web-platform": "*",
+    "@cc/web-reports": "*",
     "@cc/web-shared": "*",
     "@cc/web-ui": "*",
     "@cc/web-util": "*",

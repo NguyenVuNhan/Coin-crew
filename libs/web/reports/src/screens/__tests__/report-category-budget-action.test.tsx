@@ -11,7 +11,7 @@ import { setLang } from '@cc/web-i18n';
 import type { TxCopyStatus } from '@cc/web-data-access/txCopy/hooks';
 import type { TxCopySnapshot } from '@cc/web-data-access/txCopy/store';
 import type { GroupCopySnapshot } from '@cc/web-data-access/txCopy/groupCopy';
-import { renderAt, mockApi } from '../../test/render';
+import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { ReportCategoryScreen } from '../ReportCategoryScreen';
 
 const MOCK_TODAY = '2026-11-26';
@@ -185,7 +185,7 @@ describe('ReportCategoryScreen budget action', () => {
     setupCopy();
     mockCategoryReportApi([]);
 
-    renderAt(<ReportCategoryScreen />, {
+    renderAt(<ReportCategoryScreen EntryDetail={() => null} />, {
       route: '/reports/category/cat-food',
       path: '/reports/category/:categoryId',
     });
@@ -203,7 +203,7 @@ describe('ReportCategoryScreen budget action', () => {
     setupCopy();
     mockCategoryReportApi([]);
 
-    renderAt(<ReportCategoryScreen />, {
+    renderAt(<ReportCategoryScreen EntryDetail={() => null} />, {
       route: '/reports/category/cat-shop',
       path: '/reports/category/:categoryId',
     });
@@ -233,7 +233,7 @@ describe('ReportCategoryScreen budget action', () => {
     };
     mockCategoryReportApi([existingBudget]);
 
-    renderAt(<ReportCategoryScreen />, {
+    renderAt(<ReportCategoryScreen EntryDetail={() => null} />, {
       route: '/reports/category/cat-food',
       path: '/reports/category/:categoryId',
     });
@@ -248,7 +248,7 @@ describe('ReportCategoryScreen budget action', () => {
     setupCopy();
     mockCategoryReportApi([]);
 
-    renderAt(<ReportCategoryScreen />, {
+    renderAt(<ReportCategoryScreen EntryDetail={() => null} />, {
       route: '/reports/category/cat-salary',
       path: '/reports/category/:categoryId',
     });
@@ -261,7 +261,7 @@ describe('ReportCategoryScreen budget action', () => {
     setupCopy();
     mockCategoryReportApi([]);
 
-    renderAt(<ReportCategoryScreen />, {
+    renderAt(<ReportCategoryScreen EntryDetail={() => null} />, {
       route: `/reports/category/${UNCATEGORIZED_CATEGORY_ID}`,
       path: '/reports/category/:categoryId',
     });

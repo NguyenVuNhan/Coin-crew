@@ -49,7 +49,7 @@ import { usePeopleTotals } from "../components/PeopleSummary";
 import { FirstWalletSheet } from "../components/FirstWalletSheet";
 import { GroupRowSheet } from "@cc/web-shared/components/GroupRowSheet";
 import { TransactionRow } from "@cc/web-shared/components/TransactionRow";
-import { WalletPie } from "../components/WalletPie";
+import { WalletPie } from "@cc/web-reports/components/WalletPie";
 import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "@cc/web-budgets/components/BookBudgets";
 import { BookEventRow } from "@cc/web-events/components/BookEventRow";

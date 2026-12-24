@@ -6,12 +6,12 @@ import { setLang } from '@cc/web-i18n';
 import type { ReportData, ReportPeriodWindow, ReportQuery } from '@cc/core';
 import { renderAt, mockApi } from '../../../test/render';
 import { App } from '../../../App';
-import { TagBarsCard } from '../TagBarsCard';
+import { TagBarsCard } from '@cc/web-reports/components/TagBarsCard';
 import {
   buildReportSearch,
   buildTagReportUrl,
   parseReportQueryFromSearch,
-} from '../reportUrl';
+} from '@cc/web-reports/components/reportUrl';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/web-util/localDate')>();

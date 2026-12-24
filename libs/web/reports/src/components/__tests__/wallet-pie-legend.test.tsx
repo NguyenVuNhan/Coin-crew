@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
-import { renderAt } from '../../test/render';
+import { renderAt } from '@cc/web-shared/test/render';
 import { WalletPie, type WalletPieSlice } from '../WalletPie';
 
 describe('WalletPie legend', () => {

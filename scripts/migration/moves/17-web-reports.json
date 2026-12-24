@@ -1,0 +1,88 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/components/HoldingsPie.tsx",
+      "to": "libs/web/reports/src/components/HoldingsPie.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/WalletPie.tsx",
+      "to": "libs/web/reports/src/components/WalletPie.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/reports-components.test.tsx",
+      "to": "libs/web/reports/src/components/__tests__/reports-components.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/wallet-pie-legend.test.tsx",
+      "to": "libs/web/reports/src/components/__tests__/wallet-pie-legend.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/CategoryPiesCard.tsx",
+      "to": "libs/web/reports/src/components/CategoryPiesCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/HealthTrendCard.tsx",
+      "to": "libs/web/reports/src/components/HealthTrendCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/ReportFilterRow.tsx",
+      "to": "libs/web/reports/src/components/ReportFilterRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/ReportPeriodBar.tsx",
+      "to": "libs/web/reports/src/components/ReportPeriodBar.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/ReportSummaryCard.tsx",
+      "to": "libs/web/reports/src/components/ReportSummaryCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/TagBarsCard.tsx",
+      "to": "libs/web/reports/src/components/TagBarsCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/WalletBalanceCard.tsx",
+      "to": "libs/web/reports/src/components/WalletBalanceCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/__tests__/ReportSummaryCard.test.tsx",
+      "to": "libs/web/reports/src/components/__tests__/ReportSummaryCard.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/__tests__/reportSegments.test.ts",
+      "to": "libs/web/reports/src/components/__tests__/reportSegments.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/__tests__/reportsA11y.test.tsx",
+      "to": "libs/web/reports/src/components/__tests__/reportsA11y.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/__tests__/reportsCopy.test.tsx",
+      "to": "libs/web/reports/src/components/__tests__/reportsCopy.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/__tests__/reportsDistill.test.tsx",
+      "to": "libs/web/reports/src/components/__tests__/reportsDistill.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/reports/reportUrl.ts",
+      "to": "libs/web/reports/src/components/reportUrl.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/ReportCategoryScreen.tsx",
+      "to": "libs/web/reports/src/screens/ReportCategoryScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/ReportsScreen.tsx",
+      "to": "libs/web/reports/src/screens/ReportsScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/report-category-budget-action.test.tsx",
+      "to": "libs/web/reports/src/screens/__tests__/report-category-budget-action.test.tsx"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}
