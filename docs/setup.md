@@ -207,7 +207,7 @@ In **Workers & Pages → Create application**, choose **Continue with GitHub** (
 | Advanced settings → API token | Leave **Create new token**. The token it creates includes D1 Storage (edit). |
 | Advanced settings → Variable name / value | `D1_DATABASE_ID` = your database ID. It isn't a secret, so you don't need to encrypt it. |
 
-Click **Deploy**. The build page shows the log: it installs with `npm clean-install` at the repo root on Node 24, builds the web app, then `npm run deploy -w apps/api` writes `wrangler.deploy.jsonc` with the real ID from `D1_DATABASE_ID`, applies any pending D1 migrations (`wrangler d1 migrations apply fsl --remote`), and runs `wrangler deploy` with it. The log ends with the Worker's address, the hourly cron (`0 * * * *`) and "Success! Build completed."
+Click **Deploy**. The build page shows the log: it installs with `npm clean-install` at the repo root on Node 24, builds the web app, then `npm run deploy -w apps/api` writes `wrangler.deploy.jsonc` with the real ID from `D1_DATABASE_ID`, applies any pending D1 migrations (`wrangler d1 migrations apply fsl --remote`), and runs `wrangler deploy` with it. The log ends with the Worker's address, the cron trigger (`*/5 * * * *`) and "Success! Build completed."
 
 ### 4.5 Add the runtime variables and secrets
 
@@ -372,6 +372,7 @@ Write the whole report twice: first in Vietnamese, then in English. Email it to 
 |---|---|
 | Build log: `D1_DATABASE_ID is missing or not a database ID` | Add the build variable under **Settings → Build → Variables and secrets**, then retry the build. |
 | Build fails with a D1 permission or authentication error (codes such as 7403 or 10000) | You picked an existing API token instead of **Create new token**. Give it **Account · D1 Storage · Edit** under **Settings → Build → API token**. |
+| The new version is live, but the build is marked failed right after publishing | Read the end of the build log. Setting the cron trigger is the last step, and the free plan allows 5 cron triggers across **all** Workers in the account. CoinCrew uses one; remove a trigger from another Worker, or move to a paid plan. |
 | Google: `client_id=undefined` in the sign-in redirect | `GOOGLE_CLIENT_ID` isn't set on the Worker (step 4.5). |
 | Build says the Worker name doesn't match | The project name must equal `name` in `apps/api/wrangler.jsonc`. |
 | `/api/health` works but other API calls fail with `no such table` | The migrations weren't applied to the live database. Run step 4.3. |

@@ -57,7 +57,7 @@ function clampLead(days: number | null): number {
 }
 
 /**
- * Hourly (`15 * * * *`): returns active deposits whose end date (VN local) has come, oldest first, each in one
+ * Hourly (see ../schedule.ts): returns active deposits whose end date (VN local) has come, oldest first, each in one
  * personal write; from 02:00 UTC (09:00 VN) through the end of the VN day (16:xx UTC) also sends the
  * "N days before" and "on the day" reminders, each once per deposit and end date. Everything stays within
  * TERM_DEPOSIT_STATEMENT_BUDGET.

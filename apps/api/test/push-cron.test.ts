@@ -1,18 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { seedTrip, linkMember, T, U, PID } from './helpers';
-import worker from '../src/index';
-import * as pushCron from '../src/notifications/push/cron';
 import { sendDueReminders } from '../src/notifications/push/cron';
 import { sendToSubscriptions } from '../src/notifications/push/dispatch';
 import { getDb } from '@cc/api-db/client';
 import { pushSubscriptions } from '@cc/api-db/schema';
-import * as usage from '../src/ops/usage';
-import * as feedback from '../src/feedback/deliver';
-import * as loanReminders from '../src/notifications/cron/loanReminders';
-import * as monthlyNotice from '../src/notifications/cron/monthlyNotice';
-import * as syncPurge from '../src/personal/syncPurge';
-import * as tripPurge from '../src/trips/purge';
 
 function b64url(bytes: Uint8Array): string {
   let bin = '';
@@ -259,101 +251,6 @@ describe('Push reminder cron (sendDueReminders)', () => {
     await sendDueReminders(env, now);
 
     expect(prepareSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('scheduled handler routes */5 to reminders only', async () => {
-    const usageSpy = vi.spyOn(usage, 'checkUsage').mockResolvedValue(undefined as any);
-    const feedbackSpy = vi.spyOn(feedback, 'retryUndeliveredFeedback').mockResolvedValue(undefined as any);
-    const loanSpy = vi.spyOn(loanReminders, 'sendWeeklyLoanReminders').mockResolvedValue(undefined as any);
-    const monthlySpy = vi.spyOn(monthlyNotice, 'sendMonthlyNotices').mockResolvedValue(undefined as any);
-    const pushSpy = vi.spyOn(pushCron, 'sendDueReminders').mockResolvedValue(undefined);
-
-    const waitUntilPromises: Promise<unknown>[] = [];
-    const ctx = {
-      waitUntil: vi.fn((p: Promise<unknown>) => {
-        waitUntilPromises.push(p);
-      }),
-    } as unknown as ExecutionContext;
-
-    // Trigger 5-minute cron
-    await worker.scheduled({ cron: '*/5 * * * *' } as ScheduledController, env, ctx);
-    await Promise.all(waitUntilPromises);
-
-    expect(pushSpy).toHaveBeenCalled();
-    expect(usageSpy).not.toHaveBeenCalled();
-    expect(feedbackSpy).not.toHaveBeenCalled();
-    expect(loanSpy).not.toHaveBeenCalled();
-    expect(monthlySpy).not.toHaveBeenCalled();
-
-    // Trigger hourly cron
-    pushSpy.mockClear();
-    waitUntilPromises.length = 0;
-    await worker.scheduled({ cron: '0 * * * *' } as ScheduledController, env, ctx);
-    await Promise.all(waitUntilPromises);
-
-    expect(pushSpy).not.toHaveBeenCalled();
-    expect(usageSpy).toHaveBeenCalled();
-    expect(feedbackSpy).toHaveBeenCalled();
-    expect(loanSpy).toHaveBeenCalled();
-    expect(monthlySpy).toHaveBeenCalled();
-  });
-
-  it('scheduled handler routes 30 * * * * exclusively to purgeDeletedGroups', async () => {
-    const usageSpy = vi.spyOn(usage, 'checkUsage').mockResolvedValue(undefined as any);
-    const feedbackSpy = vi.spyOn(feedback, 'retryUndeliveredFeedback').mockResolvedValue(undefined as any);
-    const loanSpy = vi.spyOn(loanReminders, 'sendWeeklyLoanReminders').mockResolvedValue(undefined as any);
-    const monthlySpy = vi.spyOn(monthlyNotice, 'sendMonthlyNotices').mockResolvedValue(undefined as any);
-    const syncPurgeSpy = vi.spyOn(syncPurge, 'purgeSyncDeletions').mockResolvedValue(undefined);
-    const pushSpy = vi.spyOn(pushCron, 'sendDueReminders').mockResolvedValue(undefined);
-    const purgeSpy = vi.spyOn(tripPurge, 'purgeDeletedGroups').mockResolvedValue(undefined);
-
-    const waitUntilPromises: Promise<unknown>[] = [];
-    const ctx = {
-      waitUntil: vi.fn((p: Promise<unknown>) => {
-        waitUntilPromises.push(p);
-      }),
-    } as unknown as ExecutionContext;
-
-    // Trigger :30 purge cron
-    await worker.scheduled({ cron: '30 * * * *' } as ScheduledController, env, ctx);
-    await Promise.all(waitUntilPromises);
-
-    expect(purgeSpy).toHaveBeenCalledTimes(1);
-    expect(purgeSpy).toHaveBeenCalledWith(env, expect.any(Date));
-    expect(pushSpy).not.toHaveBeenCalled();
-    expect(usageSpy).not.toHaveBeenCalled();
-    expect(feedbackSpy).not.toHaveBeenCalled();
-    expect(loanSpy).not.toHaveBeenCalled();
-    expect(monthlySpy).not.toHaveBeenCalled();
-    expect(syncPurgeSpy).not.toHaveBeenCalled();
-
-    // Verify 0 * * * * does NOT call purgeDeletedGroups
-    purgeSpy.mockClear();
-    waitUntilPromises.length = 0;
-    await worker.scheduled({ cron: '0 * * * *' } as ScheduledController, env, ctx);
-    await Promise.all(waitUntilPromises);
-
-    expect(purgeSpy).not.toHaveBeenCalled();
-    expect(pushSpy).not.toHaveBeenCalled();
-    expect(usageSpy).toHaveBeenCalled();
-    expect(loanSpy).toHaveBeenCalled();
-    expect(monthlySpy).toHaveBeenCalled();
-    expect(syncPurgeSpy).toHaveBeenCalled();
-
-    // Verify */5 * * * * does NOT call purgeDeletedGroups
-    purgeSpy.mockClear();
-    usageSpy.mockClear();
-    loanSpy.mockClear();
-    monthlySpy.mockClear();
-    syncPurgeSpy.mockClear();
-    waitUntilPromises.length = 0;
-    await worker.scheduled({ cron: '*/5 * * * *' } as ScheduledController, env, ctx);
-    await Promise.all(waitUntilPromises);
-
-    expect(purgeSpy).not.toHaveBeenCalled();
-    expect(pushSpy).toHaveBeenCalled();
-    expect(loanSpy).not.toHaveBeenCalled();
-    expect(monthlySpy).not.toHaveBeenCalled();
   });
 
   it('processes backlogs above 90 in batches without exceeding D1 param limits', async () => {

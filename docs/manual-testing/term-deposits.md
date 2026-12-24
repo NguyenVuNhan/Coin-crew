@@ -45,7 +45,7 @@ Each deposit goes to the first interest bill on or after its end date, for a loa
 
 ## 5. Reminders
 1. Account menu → **Thông báo**: the card **Tiết kiệm đáo hạn** (switch on) and **Nhắc trước 5 ngày** with −/+ (1–30). Tap + three times quickly: it shows 8 and saves once.
-2. Push (needs push turned on for this device): the hourly job (`'15 * * * *'`) sends `Còn 5 ngày: tiết kiệm đáo hạn` at 09:00 Vietnam time for the "soon" deposit, and on its end date returns the money by itself and sends `Hôm nay tiết kiệm đáo hạn`. Local dev doesn't run cron jobs, so on the tunnel check the push on the real deployment, or trust the job's tests (`apps/api/test/term-deposit-job.test.ts`).
+2. Push (needs push turned on for this device): the hourly job (at 20 past, `apps/api/src/schedule.ts`) sends `Còn 5 ngày: tiết kiệm đáo hạn` at 09:20 Vietnam time for the "soon" deposit, and on its end date returns the money by itself and sends `Hôm nay tiết kiệm đáo hạn`. Local dev doesn't run cron jobs, so on the tunnel check the push on the real deployment, or trust the job's tests (`apps/api/test/term-deposit-job.test.ts`).
 
 ## 6. Overview
 - **Sổ chi tiêu**: under the total, a muted `+ 160.000.000₫ đang gửi tiết kiệm`.
