@@ -56,7 +56,7 @@ const LISTS_LEFT: Record<string, number> = {
   'capture/src/screens/CaptureKeysScreen.tsx': 1,
   'screens/src/screens/CategoriesScreen.tsx': 1,
   'screens/src/screens/EntryPage.tsx': 1,
-  'groups/src/screens/ExpenseForm.tsx': 1,
+  'groups/src/components/expenseForm/ExpenseEssentials.tsx': 1,
   'capture/src/screens/IphoneSetupScreen.tsx': 1,
   'screens/src/screens/Landing.tsx': 1,
   'screens/src/screens/MyActivity.tsx': 1,
