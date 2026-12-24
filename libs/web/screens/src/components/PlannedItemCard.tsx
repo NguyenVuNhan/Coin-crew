@@ -20,7 +20,7 @@ import {
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
-import { allocTargetName } from './allocation/AllocTarget';
+import { allocTargetName } from '@cc/web-shared/components/AllocTarget';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import {
   formatDayMonth,

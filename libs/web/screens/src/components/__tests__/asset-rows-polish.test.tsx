@@ -5,7 +5,7 @@ import type { AssetView, BookRow, EntryView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { AssetsScreen } from '../../screens/AssetsScreen';
-import { AssetPicker } from '../AssetPicker';
+import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 
 const meOn = {

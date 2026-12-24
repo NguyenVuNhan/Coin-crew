@@ -1,0 +1,44 @@
+{
+  "name": "@cc/web-allocation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/AllocPlanLoanReview": "./src/components/AllocPlanLoanReview.tsx",
+    "./components/DistributionTab": "./src/components/DistributionTab.tsx",
+    "./components/WalletAllocSection": "./src/components/WalletAllocSection.tsx",
+    "./screens/AllocConfirmScreen": "./src/screens/AllocConfirmScreen.tsx",
+    "./screens/AllocPlansScreen": "./src/screens/AllocPlansScreen.tsx",
+    "./screens/AllocSuggestScreen": "./src/screens/AllocSuggestScreen.tsx"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cc/core": "*",
+    "@cc/web-data-access": "*",
+    "@cc/web-i18n": "*",
+    "@cc/web-shared": "*",
+    "@cc/web-ui": "*",
+    "@cc/web-util": "*",
+    "lucide-react": "1.63.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "8.4.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "7.0.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "jsdom": "29.1.1",
+    "vite": "8.3.4"
+  },
+  "nx": {
+    "tags": [
+      "scope:web",
+      "type:feature"
+    ]
+  }
+}

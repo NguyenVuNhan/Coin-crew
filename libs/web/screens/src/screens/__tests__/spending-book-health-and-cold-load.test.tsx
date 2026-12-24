@@ -11,7 +11,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
 import { BookBudgets } from '@cc/web-budgets/components/BookBudgets';
-import { WalletVisibilitySheet } from '../../components/visibility/WalletVisibilitySheet';
+import { WalletVisibilitySheet } from '@cc/web-shared/components/WalletVisibilitySheet';
 
 beforeEach(() => {
   localStorage.clear();

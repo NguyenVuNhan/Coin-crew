@@ -32,7 +32,7 @@ import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { AllocPlanLoanReview } from '../components/allocation/AllocPlanLoanReview';
+import { AllocPlanLoanReview } from '@cc/web-allocation/components/AllocPlanLoanReview';
 import { LoansSection } from '@cc/web-loans/components/LoansSection';
 import {
   draftCurrency,

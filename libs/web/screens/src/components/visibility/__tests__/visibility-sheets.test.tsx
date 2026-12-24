@@ -5,8 +5,8 @@ import type { AssetView, CategoryView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../../test/render';
 import { WalletScreen } from '../../../screens/WalletScreen';
-import { WalletVisibilitySheet } from '../WalletVisibilitySheet';
-import { ItemWalletsRow } from '../ItemWalletsRow';
+import { WalletVisibilitySheet } from '@cc/web-shared/components/WalletVisibilitySheet';
+import { ItemWalletsRow } from '@cc/web-shared/components/ItemWalletsRow';
 
 beforeEach(() => {
   localStorage.clear();

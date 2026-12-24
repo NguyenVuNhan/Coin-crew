@@ -45,7 +45,7 @@ import { SavingGoalCard } from '@cc/web-loans/components/SavingGoalCard';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
 import { CreditCheckPrompt } from '../components/inbox/CreditCheckPrompt';
 import { TransactionDetailContent } from './TransactionDetail';
-import { WalletVisibilitySheet } from '../components/visibility/WalletVisibilitySheet';
+import { WalletVisibilitySheet } from '@cc/web-shared/components/WalletVisibilitySheet';
 import {
   activeDepositsTotal,
   DepositList,

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { AssetView, EntryView, HoldingView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
-import { AssetForm } from '../../components/AssetForm';
+import { AssetForm } from '@cc/web-shared/components/AssetForm';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { AssetsScreen } from '../AssetsScreen';
 import { TransactionDetailContent } from '../TransactionDetail';

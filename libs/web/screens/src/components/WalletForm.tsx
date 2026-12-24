@@ -29,7 +29,7 @@ import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerShe
 import { WalletIcon, resolveWalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '@cc/web-shared/lib/bankApps';
-import { WalletAllocSection } from './allocation/WalletAllocSection';
+import { WalletAllocSection } from '@cc/web-allocation/components/WalletAllocSection';
 import { formatMinorInput } from '@cc/web-util/amountInput';
 
 export { walletIconClass } from '@cc/web-shared/components/WalletIcon';

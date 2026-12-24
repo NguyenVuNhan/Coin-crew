@@ -1,9 +1,9 @@
 import type { JSX } from 'react';
 import { parseAllocTargetKey, type AssetView, type CategoryView } from '@cc/core';
 import { Icon } from '@cc/web-ui/components/icons';
-import { AssetIcon } from '@cc/web-shared/components/AssetIcon';
-import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
-import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { AssetIcon } from './AssetIcon';
+import { categoryIconName } from '../lib/categoryIcon';
+import { WalletIcon } from './WalletIcon';
 
 /** What a plan line's key (`category:<id>`, `asset:<id>`, `wallet:<id>`) is named and drawn from (spec §11c). */
 export interface AllocTargetLookup {

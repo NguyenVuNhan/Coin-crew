@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@cc/core": "*",
+    "@cc/web-allocation": "*",
     "@cc/web-budgets": "*",
     "@cc/web-data-access": "*",
     "@cc/web-events": "*",
