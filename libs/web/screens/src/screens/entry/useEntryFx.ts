@@ -8,7 +8,7 @@ import {
   type FxRateMode,
   type FxRateSource,
 } from '@cc/core';
-import type { CurrencyRateResult } from '../../components/CurrencyRateSheet';
+import type { CurrencyRateResult } from '@cc/web-shared/components/CurrencyRateSheet';
 
 export interface EntryFxState {
   currency: CurrencyCode | null;

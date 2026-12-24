@@ -6,11 +6,11 @@ import { Route, Routes } from 'react-router';
 import { renderAt, mockApi } from '../../test/render';
 import { guestChiView, picker, viewerView, tripView, PIDS } from '../../test/fixtures';
 import { App } from '../../App';
-import { Join } from '../Join';
-import { WhoAreYou } from '../WhoAreYou';
-import { TripRoute } from '../TripRoute';
+import { Join } from '@cc/web-groups/screens/Join';
+import { WhoAreYou } from '@cc/web-groups/screens/WhoAreYou';
+import { TripRoute } from '@cc/web-groups/screens/TripRoute';
 import { ThemeController } from '../../components/ThemeController';
-import { GroupThemeScope } from '../../lib/groupTheme';
+import { GroupThemeScope } from '@cc/web-groups/lib/groupTheme';
 import { TripBaseProvider } from '@cc/web-shared/lib/tripBase';
 import { linkTokens } from '@cc/web-util/linkTokens';
 

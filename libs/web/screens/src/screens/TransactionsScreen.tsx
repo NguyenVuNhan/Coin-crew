@@ -37,7 +37,7 @@ import {
   TransactionFilters,
   type GroupFilterOption,
   type TransactionFilterValues,
-} from '../components/TransactionFilters';
+} from '@cc/web-shared/components/TransactionFilters';
 import { groupRows } from '@cc/web-shared/components/groupRows';
 import { NoMatch } from '../components/transactions/NoMatch';
 import { PeriodRow } from '../components/transactions/PeriodRow';

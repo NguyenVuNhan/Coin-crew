@@ -1,7 +1,7 @@
 import { useT } from '@cc/web-i18n';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';
-import { PrivacyNotice } from '../components/PrivacyNotice';
+import { PrivacyNotice } from '@cc/web-shared/components/PrivacyNotice';
 
 export function Privacy() {
   const t = useT();

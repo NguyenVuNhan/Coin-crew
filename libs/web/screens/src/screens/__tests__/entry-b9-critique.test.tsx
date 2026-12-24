@@ -35,7 +35,7 @@ vi.mock('@cc/web-util/localDate', async (importOriginal) => {
 
 let mockedGuessedCategoryId: string | null = null;
 
-vi.mock('../../components/quickShare/useCategoryGuess', () => ({
+vi.mock('@cc/web-groups/components/quickShare/useCategoryGuess', () => ({
   useCategoryGuess: () => mockedGuessedCategoryId,
 }));
 

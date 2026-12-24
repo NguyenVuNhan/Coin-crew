@@ -6,8 +6,8 @@ import { renderAt, mockApi } from '../../test/render';
 import { picker, guestChiView, PIDS } from '../../test/fixtures';
 import { mockMedia } from '../../test/media';
 import { Landing } from '../Landing';
-import { WhoAreYou } from '../WhoAreYou';
-import { TripRoute } from '../TripRoute';
+import { WhoAreYou } from '@cc/web-groups/screens/WhoAreYou';
+import { TripRoute } from '@cc/web-groups/screens/TripRoute';
 import { Privacy } from '../Privacy';
 
 afterEach(() => {

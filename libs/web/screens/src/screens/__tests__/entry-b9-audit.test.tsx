@@ -20,7 +20,7 @@ import { mockMedia } from '../../test/media';
 import { finishAmount } from '../../test/entry';
 import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { NoteCombobox } from '../../components/entry/NoteCombobox';
+import { NoteCombobox } from '@cc/web-shared/components/NoteCombobox';
 import { holdDateTime, releaseHeldDateTime } from '../entry/heldDate';
 import { EntryPage } from '../EntryPage';
 

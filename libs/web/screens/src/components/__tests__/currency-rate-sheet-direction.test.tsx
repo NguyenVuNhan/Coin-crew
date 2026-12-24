@@ -7,7 +7,7 @@ import {
   CurrencyRateSheet,
   type CurrencyRateProvider,
   type CurrencyRateSheetProps,
-} from '../CurrencyRateSheet';
+} from '@cc/web-shared/components/CurrencyRateSheet';
 import { FxRateStrip } from '@cc/web-shared/components/FxRateStrip';
 import { TransactionDetailContent } from '../../screens/TransactionDetail';
 

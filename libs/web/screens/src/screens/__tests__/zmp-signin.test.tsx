@@ -6,7 +6,7 @@ import { fakePlatform } from '../../test/fakePlatform';
 import { picker, PIDS } from '../../test/fixtures';
 import { sessionStore } from '@cc/web-platform/session';
 import { Landing } from '../Landing';
-import { WhoAreYou } from '../WhoAreYou';
+import { WhoAreYou } from '@cc/web-groups/screens/WhoAreYou';
 import { SignInSheet } from '@cc/web-shared/components/SignInSheet';
 
 afterEach(() => {

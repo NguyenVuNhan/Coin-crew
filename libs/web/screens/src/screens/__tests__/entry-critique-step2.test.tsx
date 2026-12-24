@@ -9,7 +9,7 @@ import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi, renderAt } from '../../test/render';
 import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
-import { ExpenseForm } from '../ExpenseForm';
+import { ExpenseForm } from '@cc/web-groups/screens/ExpenseForm';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { finishAmount, openDetails, pickPeople } from '../../test/entry';
 import { mockMedia } from '../../test/media';

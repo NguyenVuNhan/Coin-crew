@@ -11,7 +11,7 @@ import { sportFundView } from '../../test/fundFixtures';
 import { CaptureKeysScreen } from '@cc/web-capture/screens/CaptureKeysScreen';
 import { AndroidSetupScreen } from '@cc/web-capture/screens/AndroidSetupScreen';
 import { ImportScreen } from '@cc/web-capture/screens/ImportScreen';
-import { RatingsScreen } from '../RatingsScreen';
+import { RatingsScreen } from '@cc/web-groups/screens/RatingsScreen';
 import { openStep } from './androidSetupTestUtils';
 
 afterEach(() => {

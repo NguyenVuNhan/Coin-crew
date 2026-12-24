@@ -8,7 +8,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { guestChiView, PIDS } from '../../test/fixtures';
 import { setLang } from '@cc/web-i18n';
-import { ExpensePay } from '../ExpensePay';
+import { ExpensePay } from '@cc/web-groups/screens/ExpensePay';
 import { App } from '../../App';
 
 afterEach(() => {

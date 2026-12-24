@@ -1,0 +1,1260 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/__tests__/crew-awards.test.tsx",
+      "to": "libs/web/groups/src/__tests__/crew-awards.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/__tests__/remind-planning.test.ts",
+      "to": "libs/web/groups/src/__tests__/remind-planning.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/__tests__/sport-planning-ui.test.tsx",
+      "to": "libs/web/groups/src/__tests__/sport-planning-ui.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/__tests__/turnout-card.test.tsx",
+      "to": "libs/web/groups/src/__tests__/turnout-card.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/AddPeopleBar.tsx",
+      "to": "libs/web/groups/src/components/AddPeopleBar.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ApprovalQueue.tsx",
+      "to": "libs/web/groups/src/components/ApprovalQueue.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ApprovalsCard.tsx",
+      "to": "libs/web/groups/src/components/ApprovalsCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/BalanceCard.tsx",
+      "to": "libs/web/groups/src/components/BalanceCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/BankFields.tsx",
+      "to": "libs/web/groups/src/components/BankFields.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/BankFirstSheet.tsx",
+      "to": "libs/web/groups/src/components/BankFirstSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/BankHandoffSheet.tsx",
+      "to": "libs/web/groups/src/components/BankHandoffSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/BankPickerSheet.tsx",
+      "to": "libs/web/shared/src/components/BankPickerSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ClaimSheet.tsx",
+      "to": "libs/web/groups/src/components/ClaimSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/CoversButton.tsx",
+      "to": "libs/web/groups/src/components/CoversButton.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/CurrencyRateSheet.tsx",
+      "to": "libs/web/shared/src/components/CurrencyRateSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/DeleteGroupSheet.tsx",
+      "to": "libs/web/groups/src/components/DeleteGroupSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/DeletePendingBanner.tsx",
+      "to": "libs/web/groups/src/components/DeletePendingBanner.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/EntryTypeSwitch.tsx",
+      "to": "libs/web/shared/src/components/EntryTypeSwitch.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ExpenseBillShare.tsx",
+      "to": "libs/web/groups/src/components/ExpenseBillShare.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ExpenseDetails.tsx",
+      "to": "libs/web/groups/src/components/ExpenseDetails.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ExpenseHistoryList.tsx",
+      "to": "libs/web/groups/src/components/ExpenseHistoryList.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ExpenseList.tsx",
+      "to": "libs/web/groups/src/components/ExpenseList.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ExpensePaymentsApproval.tsx",
+      "to": "libs/web/groups/src/components/ExpensePaymentsApproval.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ExpenseRow.tsx",
+      "to": "libs/web/groups/src/components/ExpenseRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/FeedbackButton.tsx",
+      "to": "libs/web/shared/src/components/FeedbackButton.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/FeedbackSheet.tsx",
+      "to": "libs/web/shared/src/components/FeedbackSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/FewestSwitch.tsx",
+      "to": "libs/web/groups/src/components/FewestSwitch.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/FundPaidPanel.tsx",
+      "to": "libs/web/groups/src/components/FundPaidPanel.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/FundPill.tsx",
+      "to": "libs/web/groups/src/components/FundPill.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/GenderPill.tsx",
+      "to": "libs/web/groups/src/components/GenderPill.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/GuestGate.tsx",
+      "to": "libs/web/groups/src/components/GuestGate.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/HistoryList.tsx",
+      "to": "libs/web/groups/src/components/HistoryList.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/IncomeDetails.tsx",
+      "to": "libs/web/groups/src/components/IncomeDetails.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/IncomeForm.tsx",
+      "to": "libs/web/groups/src/components/IncomeForm.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/IncomeRow.tsx",
+      "to": "libs/web/groups/src/components/IncomeRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/InviteModal.tsx",
+      "to": "libs/web/groups/src/components/InviteModal.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/InviteSheet.tsx",
+      "to": "libs/web/groups/src/components/InviteSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/LeaderboardWidget.tsx",
+      "to": "libs/web/groups/src/components/LeaderboardWidget.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/MergePicker.tsx",
+      "to": "libs/web/groups/src/components/MergePicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/MultiCurrencySwitch.tsx",
+      "to": "libs/web/groups/src/components/MultiCurrencySwitch.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/MyBankRow.tsx",
+      "to": "libs/web/groups/src/components/MyBankRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/NoAccess.tsx",
+      "to": "libs/web/groups/src/components/NoAccess.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PayDetails.tsx",
+      "to": "libs/web/groups/src/components/PayDetails.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PayQr.tsx",
+      "to": "libs/web/groups/src/components/PayQr.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PaymentDetails.tsx",
+      "to": "libs/web/groups/src/components/PaymentDetails.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PaymentsList.tsx",
+      "to": "libs/web/groups/src/components/PaymentsList.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PeopleEntry.tsx",
+      "to": "libs/web/groups/src/components/PeopleEntry.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PeopleInput.tsx",
+      "to": "libs/web/groups/src/components/PeopleInput.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PeopleSummary.tsx",
+      "to": "libs/web/groups/src/components/PeopleSummary.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PersonLedger.tsx",
+      "to": "libs/web/groups/src/components/PersonLedger.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PrivacyNotice.tsx",
+      "to": "libs/web/shared/src/components/PrivacyNotice.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ProposalBanner.tsx",
+      "to": "libs/web/groups/src/components/ProposalBanner.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PushAskSheet.tsx",
+      "to": "libs/web/groups/src/components/PushAskSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/PushPill.tsx",
+      "to": "libs/web/groups/src/components/PushPill.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/RatingsSwitch.tsx",
+      "to": "libs/web/groups/src/components/RatingsSwitch.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/RenameGroupSheet.tsx",
+      "to": "libs/web/groups/src/components/RenameGroupSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/RequestTotalButton.tsx",
+      "to": "libs/web/groups/src/components/RequestTotalButton.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/RoundTransfersSwitch.tsx",
+      "to": "libs/web/groups/src/components/RoundTransfersSwitch.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SmallAmountModal.tsx",
+      "to": "libs/web/shared/src/components/SmallAmountModal.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SplitBetween.tsx",
+      "to": "libs/web/groups/src/components/SplitBetween.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SplitModePicker.tsx",
+      "to": "libs/web/groups/src/components/SplitModePicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SplitPeopleSheet.tsx",
+      "to": "libs/web/groups/src/components/SplitPeopleSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SportBillTable.tsx",
+      "to": "libs/web/groups/src/components/SportBillTable.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TransactionFilters.tsx",
+      "to": "libs/web/shared/src/components/TransactionFilters.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TripLayout.tsx",
+      "to": "libs/web/groups/src/components/TripLayout.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TripTabs.tsx",
+      "to": "libs/web/groups/src/components/TripTabs.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TurnoutCard.tsx",
+      "to": "libs/web/groups/src/components/TurnoutCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/TurnoutSheet.tsx",
+      "to": "libs/web/groups/src/components/TurnoutSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/UpdatedTransactionsBanner.tsx",
+      "to": "libs/web/groups/src/components/UpdatedTransactionsBanner.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/WhoPaidSheet.tsx",
+      "to": "libs/web/groups/src/components/WhoPaidSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/YourTransfers.tsx",
+      "to": "libs/web/groups/src/components/YourTransfers.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/LeaderboardWidget.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/LeaderboardWidget.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/account-delete.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/account-delete.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/add-people-bar.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/add-people-bar.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/balance-money-colour.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/balance-money-colour.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/bank-fields-sheet-polish.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/bank-fields-sheet-polish.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/bank-fields-sheet.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/bank-fields-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/bank-first-invite.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/bank-first-invite.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/bank-first.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/bank-first.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/bank-handoff.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/bank-handoff.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/bank-picker.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/bank-picker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/claim-sheet.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/claim-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/colour-meaning.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/colour-meaning.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/colour-sweep-more.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/colour-sweep-more.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/currency-rate-sheet-pair.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/currency-rate-sheet-pair.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/currency-rate-sheet-personal-total.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/currency-rate-sheet-personal-total.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/currency-rate-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/currency-rate-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/expense-bill-share.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/expense-bill-share.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/expense-fx-display.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/expense-fx-display.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/expense-history-fund.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/expense-history-fund.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/expense-list.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/expense-list.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/expense-payments-approval.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/expense-payments-approval.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/feedback-entry.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/feedback-entry.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/feedback-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/feedback-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fund-list-disable.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/fund-list-disable.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fund-list.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/fund-list.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fund-pill.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/fund-pill.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fx-form-fixes.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/fx-form-fixes.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fx-keyboard-fixes.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/fx-keyboard-fixes.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/fx-read-fixes.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/fx-read-fixes.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/gender-pill.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/gender-pill.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/group-danh-muc-display.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/group-danh-muc-display.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/history-list.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/history-list.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/income-details-fund-short.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/income-details-fund-short.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/income-details.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/income-details.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/invite-sheet-view-only-share.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/invite-sheet-view-only-share.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/invite-sheet.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/invite-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/join-request-sheet.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/join-request-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/left-marker.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/left-marker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/merge-picker.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/merge-picker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/merge-request.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/merge-request.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/payments-list.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/payments-list.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/people-by-group.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/people-by-group.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/person-ledger.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/person-ledger.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/proposal-banner.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/proposal-banner.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/push-pill-gating.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/push-pill-gating.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/push-pill.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/push-pill.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/request-total-button.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/request-total-button.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/review-fixes.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/review-fixes.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/round-transfers-switch.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/round-transfers-switch.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/rows.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/rows.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/shared-expense-investment-categories.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/shared-expense-investment-categories.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/shared-expense-pieces.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/shared-expense-pieces.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/split-between.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/split-between.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/split-mode-picker-wrap.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/split-mode-picker-wrap.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/split-mode-picker.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/split-mode-picker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/split-people-sheet-enter.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/split-people-sheet-enter.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/split-people-sheet.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/split-people-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/sport-bill-table.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/sport-bill-table.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/transfer-history-link.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/transfer-history-link.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/transfer-person-link.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/transfer-person-link.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/transfer-ticks.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/transfer-ticks.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/who-paid-sheet.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/who-paid-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/your-transfers.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/your-transfers.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/zalo-share.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/zalo-share.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/zmp-header.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/zmp-header.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/zmp-invite-people.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/zmp-invite-people.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/zmp-oauth-links.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/zmp-oauth-links.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/zmp-save.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/zmp-save.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/zmp-share.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/zmp-share.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/ChoAiPicker.tsx",
+      "to": "libs/web/shared/src/components/ChoAiPicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/NoteCombobox.tsx",
+      "to": "libs/web/shared/src/components/NoteCombobox.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/RecentCategoryStrip.tsx",
+      "to": "libs/web/shared/src/components/RecentCategoryStrip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/__tests__/ChoAiPicker-counts.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/ChoAiPicker-counts.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/__tests__/ChoAiPicker.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/ChoAiPicker.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/__tests__/NoteCombobox.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/NoteCombobox.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/__tests__/RecentCategoryStrip.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/RecentCategoryStrip.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/__tests__/note-combobox-phone-keys.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/note-combobox-phone-keys.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/meme/AwardNightCard.tsx",
+      "to": "libs/web/groups/src/components/AwardNightCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/meme/AwardsStory.tsx",
+      "to": "libs/web/groups/src/components/AwardsStory.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/meme/BoardCard.tsx",
+      "to": "libs/web/groups/src/components/BoardCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/meme/VerseCard.tsx",
+      "to": "libs/web/groups/src/components/VerseCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/meme/WantedCard.tsx",
+      "to": "libs/web/groups/src/components/WantedCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/OutcomeSentence.tsx",
+      "to": "libs/web/groups/src/components/quickShare/OutcomeSentence.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/PayerChip.tsx",
+      "to": "libs/web/groups/src/components/quickShare/PayerChip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/SplitFold.tsx",
+      "to": "libs/web/groups/src/components/quickShare/SplitFold.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/SplitWithPeople.tsx",
+      "to": "libs/web/groups/src/components/quickShare/SplitWithPeople.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/__tests__/split-fold.test.tsx",
+      "to": "libs/web/groups/src/components/quickShare/__tests__/split-fold.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/__tests__/split-with-people.test.tsx",
+      "to": "libs/web/groups/src/components/quickShare/__tests__/split-with-people.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/__tests__/use-quick-split.test.tsx",
+      "to": "libs/web/groups/src/components/quickShare/__tests__/use-quick-split.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/useCategoryGuess.ts",
+      "to": "libs/web/groups/src/components/quickShare/useCategoryGuess.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/quickShare/useQuickSplit.ts",
+      "to": "libs/web/groups/src/components/quickShare/useQuickSplit.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/sharedExpense/DanhMucSheet.tsx",
+      "to": "libs/web/groups/src/components/sharedExpense/DanhMucSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/sharedExpense/NoteField.tsx",
+      "to": "libs/web/groups/src/components/sharedExpense/NoteField.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/sharedExpense/PayerSheet.tsx",
+      "to": "libs/web/groups/src/components/sharedExpense/PayerSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/sharedExpense/SharedDetailsCard.tsx",
+      "to": "libs/web/groups/src/components/sharedExpense/SharedDetailsCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/sharedExpense/TitleWithCategory.tsx",
+      "to": "libs/web/groups/src/components/sharedExpense/TitleWithCategory.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/sharedExpense/index.ts",
+      "to": "libs/web/groups/src/components/sharedExpense/index.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/transactions/FilterPickView.tsx",
+      "to": "libs/web/shared/src/components/FilterPickView.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/transactions/__tests__/TransactionFilters.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/TransactionFilters.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/config.ts",
+      "to": "libs/web/shared/src/lib/config.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/awards-final.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/awards-final.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/awards.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/awards.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/fund-check.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/fund-check.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/fund.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/fund.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/owe.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/owe.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/payment-idempotency.test.tsx",
+      "to": "libs/web/groups/src/lib/__tests__/payment-idempotency.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/requestShare.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/requestShare.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/shareCards-view-only.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/shareCards-view-only.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/shareCards.test.ts",
+      "to": "libs/web/groups/src/lib/__tests__/shareCards.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/useImageShare.test.tsx",
+      "to": "libs/web/groups/src/lib/__tests__/useImageShare.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/awards.ts",
+      "to": "libs/web/groups/src/lib/awards.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/bankFirst.ts",
+      "to": "libs/web/groups/src/lib/bankFirst.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/fund.ts",
+      "to": "libs/web/groups/src/lib/fund.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/groupTheme.tsx",
+      "to": "libs/web/groups/src/lib/groupTheme.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/owe.ts",
+      "to": "libs/web/groups/src/lib/owe.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/remind.ts",
+      "to": "libs/web/groups/src/lib/remind.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/rowActions.ts",
+      "to": "libs/web/groups/src/lib/rowActions.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/shareCards.ts",
+      "to": "libs/web/groups/src/lib/shareCards.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/sportBill.ts",
+      "to": "libs/web/groups/src/lib/sportBill.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/useImageShare.tsx",
+      "to": "libs/web/groups/src/lib/useImageShare.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/usePendingPayment.ts",
+      "to": "libs/web/groups/src/lib/usePendingPayment.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/useTripAction.ts",
+      "to": "libs/web/groups/src/lib/useTripAction.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/Activity.tsx",
+      "to": "libs/web/groups/src/screens/Activity.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/AddRoute.tsx",
+      "to": "libs/web/groups/src/screens/AddRoute.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/Approvals.tsx",
+      "to": "libs/web/groups/src/screens/Approvals.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/BankDetails.tsx",
+      "to": "libs/web/groups/src/screens/BankDetails.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/CreateTrip.tsx",
+      "to": "libs/web/groups/src/screens/CreateTrip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/CrewAwards.tsx",
+      "to": "libs/web/groups/src/screens/CrewAwards.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/DetailsPanel.tsx",
+      "to": "libs/web/groups/src/screens/DetailsPanel.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/ExpenseForm.tsx",
+      "to": "libs/web/groups/src/screens/ExpenseForm.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/ExpensePay.tsx",
+      "to": "libs/web/groups/src/screens/ExpensePay.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/Groups.tsx",
+      "to": "libs/web/groups/src/screens/Groups.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/GuestBank.tsx",
+      "to": "libs/web/groups/src/screens/GuestBank.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/GuestTrip.tsx",
+      "to": "libs/web/groups/src/screens/GuestTrip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/Home.tsx",
+      "to": "libs/web/groups/src/screens/Home.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/Join.tsx",
+      "to": "libs/web/groups/src/screens/Join.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/MemberTrip.tsx",
+      "to": "libs/web/groups/src/screens/MemberTrip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/MyTrips.tsx",
+      "to": "libs/web/groups/src/screens/MyTrips.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/OweScreen.tsx",
+      "to": "libs/web/groups/src/screens/OweScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/PayScreen.tsx",
+      "to": "libs/web/groups/src/screens/PayScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/People.tsx",
+      "to": "libs/web/groups/src/screens/People.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/PeopleOwed.tsx",
+      "to": "libs/web/groups/src/screens/PeopleOwed.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/PersonGroupHistory.tsx",
+      "to": "libs/web/groups/src/screens/PersonGroupHistory.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/PersonScreen.tsx",
+      "to": "libs/web/groups/src/screens/PersonScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/PersonTotal.tsx",
+      "to": "libs/web/groups/src/screens/PersonTotal.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/RatingsScreen.tsx",
+      "to": "libs/web/groups/src/screens/RatingsScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/RequestPage.tsx",
+      "to": "libs/web/groups/src/screens/RequestPage.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/Settings.tsx",
+      "to": "libs/web/groups/src/screens/Settings.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/TripRoute.tsx",
+      "to": "libs/web/groups/src/screens/TripRoute.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/ViewOnlyTrip.tsx",
+      "to": "libs/web/groups/src/screens/ViewOnlyTrip.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/WhoAreYou.tsx",
+      "to": "libs/web/groups/src/screens/WhoAreYou.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/RatingsScreen.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/RatingsScreen.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/Settings-ratings.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/Settings-ratings.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/add-route-people.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/add-route-people.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/add-route.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/add-route.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/admin.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/admin.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/config.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/config.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-draft.test.ts",
+      "to": "libs/web/groups/src/screens/__tests__/expense-draft.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-already-handled.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-already-handled.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-auto.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-auto.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-error.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-error.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-fast.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-fast.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-fund-check.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-fund-check.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-fund.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-fund.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-invalidation.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-invalidation.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-left.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-left.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-multi-currency.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-multi-currency.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form-shared-layout.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form-shared-layout.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-form.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-form.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-links.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-links.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-pay-bill.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-pay-bill.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-pay-claim.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-pay-claim.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/expense-pay-double-tap.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/expense-pay-double-tap.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-b9-audit.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-b9-audit.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-b9-critique.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-b9-critique.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-b9-keypad.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-b9-keypad.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-b9-layout.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-b9-layout.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-b9-wallet.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-b9-wallet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-direct-preset-person.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-direct-preset-person.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-header.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-header.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/group-recent-categories.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/group-recent-categories.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/guest-bank-confirm-modal.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/guest-bank-confirm-modal.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/guest-bank.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/guest-bank.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/home-main.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/home-main.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/home-onboarding.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/home-onboarding.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/home-people.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/home-people.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/income-form.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/income-form.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/install-entry-points.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/install-entry-points.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/layout-switch.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/layout-switch.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/my-trips-archived.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/my-trips-archived.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/my-trips-merge-review.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/my-trips-merge-review.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/nav-pages.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/nav-pages.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/needless-ledger-people-fetches.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/needless-ledger-people-fetches.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/no-access.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/no-access.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/pay-page-titles.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/pay-page-titles.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/pay.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/pay.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/payment-actions.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/payment-actions.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/people-add-bar.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/people-add-bar.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/people-add-similar.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/people-add-similar.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/people-confirm-modal.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/people-confirm-modal.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/people-left.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/people-left.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-edit.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-edit.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-history.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-history.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-ledger-screen.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-ledger-screen.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-merge.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-merge.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-proposals.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-proposals.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-screen.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-screen.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/person-settled-here.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/person-settled-here.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/privacy-notice-sheet.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/privacy-notice-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/quick-expense.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/quick-expense.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/request-history.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/request-history.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/request-layout.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/request-layout.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/request-page.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/request-page.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/request-pay-parity.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/request-pay-parity.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/roster-refresh.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/roster-refresh.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/settings-colours-row.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/settings-colours-row.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/settings-confirm-modals.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/settings-confirm-modals.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/settings-delete.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/settings-delete.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/settings-leave.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/settings-leave.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/settings-multi-currency.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/settings-multi-currency.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/settings-rename-row.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/settings-rename-row.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/theme-choose.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/theme-choose.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/trip-delete-banners.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/trip-delete-banners.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/who-bill-link.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/who-bill-link.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/who-expense.test.tsx",
+      "to": "libs/web/groups/src/screens/__tests__/who-expense.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/__tests__/addCarry.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/addCarry.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/__tests__/lastDestination.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/lastDestination.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/__tests__/useNoteSuggestions-dedupe.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/useNoteSuggestions-dedupe.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/__tests__/useNoteSuggestions-group-source.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/useNoteSuggestions-group-source.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/__tests__/useNoteSuggestions.test.ts",
+      "to": "libs/web/shared/src/lib/__tests__/useNoteSuggestions.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/addCarry.ts",
+      "to": "libs/web/shared/src/lib/addCarry.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/lastDestination.ts",
+      "to": "libs/web/shared/src/lib/lastDestination.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/useNoteSuggestions.ts",
+      "to": "libs/web/shared/src/lib/useNoteSuggestions.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/expenseDraft.ts",
+      "to": "libs/web/groups/src/screens/expenseDraft.ts"
+    },
+    {
+      "from": "libs/web/screens/src/test/expense-history-and-updates.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/expense-history-and-updates.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/final-review-fixes.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/final-review-fixes.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/guest-trip-membership.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/guest-trip-membership.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/join-routing.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/join-routing.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/profile-and-tabs.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/profile-and-tabs.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/sportExpense.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/sportExpense.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/sportGroup.test.tsx",
+      "to": "libs/web/groups/src/components/__tests__/sportGroup.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/sportShare.test.ts",
+      "to": "libs/web/groups/src/components/__tests__/sportShare.test.ts"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

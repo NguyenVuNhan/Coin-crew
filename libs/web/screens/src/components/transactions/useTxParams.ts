@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { currentMonthLocal } from '@cc/web-util/localDate';
-import type { TransactionFilterValues } from '../TransactionFilters';
+import type { TransactionFilterValues } from '@cc/web-shared/components/TransactionFilters';
 
 export type TxViewMode = 'day' | 'category';
 

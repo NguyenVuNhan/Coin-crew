@@ -18,7 +18,7 @@ import { mockMedia } from '../../test/media';
 import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
-import { addCarryState, readAddCarry } from '../entry/addCarry';
+import { addCarryState, readAddCarry } from '@cc/web-shared/lib/addCarry';
 
 beforeEach(() => {
   localStorage.clear();

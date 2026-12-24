@@ -14,7 +14,7 @@ import { mockApi, renderAt } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { finishAmount, clickCategoryTile, openCategorySheet, openPeopleSheet, pickGroup } from '../../test/entry';
 import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { SplitBetween } from '../../components/SplitBetween';
+import { SplitBetween } from '@cc/web-groups/components/SplitBetween';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { showBudgetSaved } from '@cc/web-budgets/components/BudgetWarning';
 import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';

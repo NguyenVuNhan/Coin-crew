@@ -5,8 +5,8 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { PIDS, guestChiView } from '../../test/fixtures';
 import { App } from '../../App';
-import { SportBillTable } from '../../components/SportBillTable';
-import type { SportBillCalc } from '../../lib/sportBill';
+import { SportBillTable } from '@cc/web-groups/components/SportBillTable';
+import type { SportBillCalc } from '@cc/web-groups/lib/sportBill';
 
 afterEach(() => {
   vi.unstubAllGlobals();

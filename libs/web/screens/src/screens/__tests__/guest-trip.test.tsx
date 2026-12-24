@@ -6,7 +6,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
 import { guestChiView, tripView, viewerView, PIDS } from '../../test/fixtures';
 import { App } from '../../App';
-import { TripRoute } from '../TripRoute';
+import { TripRoute } from '@cc/web-groups/screens/TripRoute';
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn()); // jsdom has no scrolling; the trip's pages move the window

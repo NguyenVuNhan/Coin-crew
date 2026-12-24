@@ -23,7 +23,7 @@ import { Switch } from '@cc/web-ui/components/ui/switch';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
-import { BankPickerSheet } from './BankPickerSheet';
+import { BankPickerSheet } from '@cc/web-shared/components/BankPickerSheet';
 import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
 import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerSheet';
 import { WalletIcon, resolveWalletIcon } from '@cc/web-shared/components/WalletIcon';
