@@ -1,4 +1,4 @@
-import { foldVi } from '@cc/core';
+import { foldVi } from '@cc/core-capture';
 
 const OTP_CUES: readonly string[] = [
   'smart otp',

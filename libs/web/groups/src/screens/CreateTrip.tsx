@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useId, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { normalizeName, toTransferNote, type CreateTripInput, type GroupPreset, type Gender } from '@cc/core';
+import { normalizeName, type GroupPreset, type Gender } from '@cc/core';
+import { toTransferNote, type CreateTripInput } from '@cc/core-groups';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';

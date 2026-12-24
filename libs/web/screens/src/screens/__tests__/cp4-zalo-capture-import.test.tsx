@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LearnedResponse, MeResponse } from '@cc/core';
-import { GEMINI_INSTRUCTION } from '@cc/core';
+import { GEMINI_INSTRUCTION } from '@cc/core-capture';
 import * as clipboard from '@cc/web-util/clipboard';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform } from '../../test/fakePlatform';

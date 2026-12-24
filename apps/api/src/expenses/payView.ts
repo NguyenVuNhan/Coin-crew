@@ -1,18 +1,17 @@
 import { Hono } from 'hono';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { ExpensePayNoRow, ExpensePayView, PaidBy } from '@cc/core';
+import type { ExpensePayNoRow, ExpensePayView } from '@cc/core-groups';
+import type { PaidBy } from '@cc/core';
 import {
   CLIENT_DATE_HEADER,
   MAX_AMOUNT,
   expenseRemaining,
-  expenseShareOf,
   isFundPaid,
   isPlanningExpense,
   linkedPaid,
-  rowSlots,
-  slotTiles,
   statusForNewPayment,
 } from '@cc/core';
+import { expenseShareOf, rowSlots, slotTiles } from '@cc/core-groups';
 import { pairwiseTransfers } from '@cc/api-domain';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';

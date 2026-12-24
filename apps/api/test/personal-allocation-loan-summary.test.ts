@@ -1,11 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import type {
-  AllocPlanInput,
-  AllocPlanResponse,
-  SuggestResponse,
-  WalletDetailResponse,
-} from '@cc/core';
+import type { AllocPlanInput, AllocPlanResponse, SuggestResponse } from '@cc/core-allocation';
+import type { WalletDetailResponse } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import type { PersonSummary, TripView } from '@cc/core';
+import type { PersonSummary } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { tripView, guestChiView } from '@cc/web-shared/test/fixtures';
 import { TripRoute } from '../TripRoute';

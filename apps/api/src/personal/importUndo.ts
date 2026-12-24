@@ -21,14 +21,16 @@ import {
   type CalcWallet,
   type CurrencyCode,
   type EntryInput,
+  type PersonalEntryType,
+} from '@cc/core';
+import {
   type ImportDetailView,
   type ImportListResponse,
   type ImportUndoOversellWarning,
   type ImportUndoPreview,
   type ImportUndoResult,
   type ImportView,
-  type PersonalEntryType,
-} from '@cc/core';
+} from '@cc/core-capture';
 import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { deleteTransactionStmts } from './entryDelete';
 import { prepareEntryWrite, type EntryWriteOptions } from './entryWrite';

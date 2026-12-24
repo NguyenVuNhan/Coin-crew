@@ -1,11 +1,7 @@
 import { useMemo, useState, type FormEvent, type JSX } from 'react';
 import { useNavigate } from 'react-router';
-import {
-  formatMoney,
-  parseVnd,
-  type DistributionRowView,
-  type DistributionUnratedWalletView,
-} from '@cc/core';
+import { formatMoney, parseVnd } from '@cc/core';
+import { type DistributionRowView, type DistributionUnratedWalletView } from '@cc/core-allocation';
 import { useT } from '../copy';
 import { useDistribution } from '../data/allocation';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';

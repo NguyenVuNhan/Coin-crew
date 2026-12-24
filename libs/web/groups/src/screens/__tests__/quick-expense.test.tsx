@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { TripView, GroupPerson } from '@cc/core';
+import type { TripView } from '@cc/core';
+import type { GroupPerson } from '@cc/core-groups';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { tripView } from '@cc/web-shared/test/fixtures';
 import { ExpenseForm } from '../ExpenseForm';

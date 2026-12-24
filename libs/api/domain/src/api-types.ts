@@ -1,4 +1,6 @@
-import type { AllocPlanLoanMode, Gender, ImportAnswers, ImportRow, PaidBy, ThemeId } from '@cc/core';
+import type { AllocPlanLoanMode } from '@cc/core-allocation';
+import type { Gender, ImportRow, PaidBy, ThemeId } from '@cc/core';
+import type { ImportAnswers } from '@cc/core-capture';
 import type { PlannerResult } from './contractLoanMonthly';
 import type { DepositBill, DepositPairing } from './depositBills';
 

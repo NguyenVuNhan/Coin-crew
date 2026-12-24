@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applySession, attendanceLabels, type AttendanceSession } from '../src/attendance';
-import { type AttendanceScore, newScore } from '@cc/core';
+import { type AttendanceScore, newScore } from '@cc/core-groups';
 
 const direct = (rootId: string, spentOn: string, bill: Record<string, number>): AttendanceSession => ({
   rootId,

@@ -1,7 +1,8 @@
 import { useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ExpenseView, TripView } from '@cc/core';
-import { can, isFundPaid, isPlanningExpense, roundToThousand } from '@cc/core';
+import { can } from '@cc/core-groups';
+import { isFundPaid, isPlanningExpense, roundToThousand } from '@cc/core';
 import { useLang } from '@cc/web-i18n';
 import { useT, type MessageKey } from '../copy';
 import { nameOf, splitText } from '@cc/web-util/tripText';

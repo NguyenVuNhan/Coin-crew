@@ -1,4 +1,4 @@
-import type { AttendancePerson, AttendanceView } from '@cc/core';
+import type { AttendancePerson, AttendanceView } from '@cc/core-groups';
 import type { MessageKey } from '../copy';
 import type { MemeAward, MemeInput } from '@cc/web-util/memeCards';
 import { formatDay } from '@cc/web-util/time';

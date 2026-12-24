@@ -7,7 +7,7 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
-import { ANDROID_CAPTURE_APPS, type CaptureSetupView } from '@cc/core';
+import { ANDROID_CAPTURE_APPS, type CaptureSetupView } from '@cc/core-capture';
 
 /** Known packages, matched case-insensitively; the value is stored as sent. */
 const KNOWN_APP_PACKAGES = new Set(ANDROID_CAPTURE_APPS.map((app) => app.pkg.toLowerCase()));

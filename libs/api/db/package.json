@@ -12,12 +12,14 @@
   "dependencies": {
     "@cc/api-util": "*",
     "@cc/core": "*",
+    "@cc/core-groups": "*",
+    "@cloudflare/vitest-plugin": "1.4.0",
     "drizzle-orm": "0.45.4"
   },
-  "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.4.0"
-  },
   "nx": {
-    "tags": ["scope:api", "type:data-access"]
+    "tags": [
+      "scope:api",
+      "type:data-access"
+    ]
   }
 }

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PayInfo, TripView } from '@cc/core';
+import type { PayInfo } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { renderAt } from '@cc/web-shared/test/render';
 import { fakePlatform } from '@cc/web-shared/test/fakePlatform';
 import { mockMedia } from '@cc/web-shared/test/media';

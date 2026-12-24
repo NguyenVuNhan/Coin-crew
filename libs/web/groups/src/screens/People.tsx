@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { findSimilarNames, formatVnd, type Gender, type NameCandidate, type PersonView, type TripView } from '@cc/core';
+import { findSimilarNames } from '@cc/core-groups';
+import { formatVnd, type Gender, type NameCandidate, type PersonView, type TripView } from '@cc/core';
 import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { useTripView } from '@cc/web-data-access/hooks';

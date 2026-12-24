@@ -2,13 +2,13 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type {
   CategoryView,
-  ImportDetailView,
   InboxFlagView,
   InboxImportGroup,
   InboxItemView,
   InboxResponse,
   WalletDetailView,
 } from '@cc/core';
+import type { ImportDetailView } from '@cc/core-capture';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { InboxScreen } from '../InboxScreen';

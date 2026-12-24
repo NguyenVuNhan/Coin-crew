@@ -11,17 +11,14 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
+import { isCurrencyCode, isValidAmount, vnDate, type CurrencyCode } from '@cc/core';
 import {
-  isCurrencyCode,
-  isValidAmount,
-  vnDate,
   type AllocWalletFundView,
   type AllocWalletResponse,
   type AllocWalletsResponse,
   type AllocWalletView,
-  type CurrencyCode,
   type WalletRateResponse,
-} from '@cc/core';
+} from '@cc/core-allocation';
 import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
 import { loadCachedWalletsSummary } from './wallets';
 import { parseJson } from './validate';

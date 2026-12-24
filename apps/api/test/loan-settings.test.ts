@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EntriesResponse, ManualLoanInput, ManualLoanResponse, ReservationsResponse, TermDepositView } from '@cc/core';
+import type { EntriesResponse, ManualLoanInput, ManualLoanResponse, TermDepositView } from '@cc/core';
+import type { ReservationsResponse } from '@cc/core-loans';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

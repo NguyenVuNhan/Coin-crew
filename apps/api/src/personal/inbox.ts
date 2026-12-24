@@ -52,7 +52,6 @@ import {
 } from '@cc/api-domain';
 import {
   isValidAmount,
-  isValidQuantity,
   timeBucket,
   vnDate,
   type BatchConfirmInput,
@@ -80,6 +79,7 @@ import {
   type WalletKind,
   addDaysUtc,
 } from '@cc/core';
+import { isValidQuantity } from '@cc/core-capture';
 import { parseOccurredAt } from '../capture/ingest';
 import { readSamplesConsent } from '../capture/consent';
 import { sampleInsertStmt } from '../capture/samples';

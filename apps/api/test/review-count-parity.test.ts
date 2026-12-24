@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
   reviewCount,
-  type CaptureKeyCreated,
   type CategoriesResponse,
   type InboxResponse,
   type PlannedItemsResponse,
   type WalletDetailResponse,
 } from '@cc/core';
+import { type CaptureKeyCreated } from '@cc/core-capture';
 import { type CaptureItemResult } from '@cc/api-domain';
 import { runRecurring } from '../src/personal/recurringJob';
 import { call, json, memberSid } from './helpers';

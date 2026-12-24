@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { HistoryGap, HistoryLine, HistoryPlace } from '@cc/core';
+import type { HistoryGap, HistoryLine, HistoryPlace } from '@cc/core-groups';
 import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';

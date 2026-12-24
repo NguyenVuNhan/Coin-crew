@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newScore, type AttendancePerson, type AttendanceView } from '@cc/core';
+import { newScore, type AttendancePerson, type AttendanceView } from '@cc/core-groups';
 import { t } from '../../copy';
 import { buildAwards, pickVerse } from '../awards';
 

@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import {
-  CAPTURE_LINE_MAGIC,
-  CAPTURE_TEST_SOURCE,
-  type CaptureDraft,
-  type CaptureKeyCreated,
-  type CaptureMeta,
-  type PlannedItemsResponse,
-} from '@cc/core';
+import { CAPTURE_LINE_MAGIC, CAPTURE_TEST_SOURCE, type CaptureKeyCreated } from '@cc/core-capture';
+import { type CaptureDraft, type CaptureMeta, type PlannedItemsResponse } from '@cc/core';
 import { type CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';

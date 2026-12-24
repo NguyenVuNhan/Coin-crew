@@ -1,12 +1,6 @@
 import { useMemo, useState, type JSX } from 'react';
-import {
-  readRows,
-  type AssetView,
-  type CategoryView,
-  type ImportField,
-  type ImportMapping,
-  type WalletDetailView,
-} from '@cc/core';
+import { readRows, type ImportField, type ImportMapping } from '@cc/core-capture';
+import { type AssetView, type CategoryView, type WalletDetailView } from '@cc/core';
 import { useT } from '../../copy';
 import type { SheetCell } from '@cc/web-util/readSheetFile';
 import { Button } from '@cc/web-ui/components/Button';

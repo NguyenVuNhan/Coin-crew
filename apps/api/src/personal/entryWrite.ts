@@ -16,7 +16,6 @@ import { findOversell } from '@cc/api-domain';
 import {
   isBeforeStart,
   isValidAmount,
-  isValidQuantity,
   roundSig8,
   type CalcEntry,
   type CalcWallet,
@@ -30,6 +29,7 @@ import {
   type ReservationFunding,
   type WalletKind,
 } from '@cc/core';
+import { isValidQuantity } from '@cc/core-capture';
 import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import {
   assetCountDeltaStmts,

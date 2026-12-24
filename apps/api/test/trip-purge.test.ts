@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { PeopleSummaryResponse } from '@cc/core';
+import type { PeopleSummaryResponse } from '@cc/core-groups';
 import type { Env } from '@cc/api-db/env';
 import { purgeDeletedGroups, PURGE_BATCH_LIMIT } from '../src/trips/purge';
 import { call, json, memberSid, seedUser, U } from './helpers';

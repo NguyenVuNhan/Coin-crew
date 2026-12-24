@@ -1,6 +1,7 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { applySession, attendanceLabels, topGuestId, wantedStamp, type AttendanceSession } from '@cc/api-domain';
-import { type AttendanceScore, type AttendanceView, type ExpenseMeta } from '@cc/core';
+import { type AttendanceScore, type AttendanceView } from '@cc/core-groups';
+import { type ExpenseMeta } from '@cc/core';
 import type { Db } from '@cc/api-db/client';
 import { transactions } from '@cc/api-db/schema';
 import { commitAttendance, readAttendance } from '@cc/api-db/attendance';

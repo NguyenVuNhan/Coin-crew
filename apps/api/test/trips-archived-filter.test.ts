@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { PeopleSummaryResponse, TripListItem, WalletDetailView } from '@cc/core';
+import type { PeopleSummaryResponse } from '@cc/core-groups';
+import type { TripListItem, WalletDetailView } from '@cc/core';
 import { app, call, json, memberSid, seedUser } from './helpers';
 
 const ME = 'u-arch-me';

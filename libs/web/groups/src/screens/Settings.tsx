@@ -1,7 +1,8 @@
 import { useState, useId, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { can, isThemeId, type ThemeId } from '@cc/core';
+import { can } from '@cc/core-groups';
+import { isThemeId, type ThemeId } from '@cc/core';
 import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { useBack } from '@cc/web-shared/lib/navHistory';

@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@cc/core": "*",
+    "@cc/core-groups": "*",
     "@cc/web-data-access": "*",
     "@cc/web-i18n": "*",
     "@cc/web-platform": "*",

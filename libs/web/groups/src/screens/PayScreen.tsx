@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { formatVnd, pairHistory, type PayInfo, type TripView } from '@cc/core';
+import { formatVnd, type TripView } from '@cc/core';
+import { pairHistory, type PayInfo } from '@cc/core-groups';
 import { useT } from '../copy';
 import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '../data/people';

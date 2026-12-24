@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { PersonHistoryView } from '@cc/core';
+import type { PersonHistoryView } from '@cc/core-groups';
 import { call, json, memberSid, seedUser, U } from './helpers';
 
 const OWNER = 'u-owner';

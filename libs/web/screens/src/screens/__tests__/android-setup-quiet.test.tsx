@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
-import type { CaptureKeyView, CaptureSetupView } from '@cc/core';
+import type { CaptureKeyView, CaptureSetupView } from '@cc/core-capture';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform, type FakePlatform } from '../../test/fakePlatform';

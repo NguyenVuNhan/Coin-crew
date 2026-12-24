@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { ExpenseInput } from '@cc/core';
+import type { ExpenseInput } from '@cc/core-groups';
 import { call, json, seedTrip, memberSid, T, U, PID } from './helpers';
 
 // A mistake a person can make with ordinary input carries a `reason`, so the app shows its own words; the

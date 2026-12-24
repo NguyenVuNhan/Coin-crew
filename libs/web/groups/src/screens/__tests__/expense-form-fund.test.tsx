@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ExpenseInput } from '@cc/core';
+import type { ExpenseInput } from '@cc/core-groups';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { tripView, PIDS } from '@cc/web-shared/test/fixtures';
 import { sportFundView, sportMemberView } from '@cc/web-shared/test/fundFixtures';

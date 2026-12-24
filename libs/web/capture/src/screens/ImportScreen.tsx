@@ -5,15 +5,13 @@ import {
   guessMapping,
   headerFingerprint,
   isTemplateHeader,
-  parseDelimited,
   readRows,
   templateMapping,
-  vnDate,
   type ImportAnswers,
   type ImportMapping as ImportMappingType,
-  type ImportRow,
   type ImportUnreadable,
-} from '@cc/core';
+} from '@cc/core-capture';
+import { parseDelimited, vnDate, type ImportRow } from '@cc/core';
 import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { copyText } from '@cc/web-util/clipboard';

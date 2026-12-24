@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ExpensePayView, ExpenseView, PayInfo, TripView } from '@cc/core';
+import type { ExpensePayView, PayInfo } from '@cc/core-groups';
+import type { ExpenseView, TripView } from '@cc/core';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { guestChiView, tripView, PIDS } from '@cc/web-shared/test/fixtures';
 import { ExpensePay } from '../ExpensePay';

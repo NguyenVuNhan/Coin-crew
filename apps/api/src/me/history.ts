@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { pairHistory, type HistoryPlace, type PairHistory, type PersonHistoryView, type PersonKey } from '@cc/core';
+import { pairHistory, type HistoryPlace, type PairHistory, type PersonHistoryView } from '@cc/core-groups';
+import { type PersonKey } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { getSessionUser, requireUser } from '@cc/api-auth/session';

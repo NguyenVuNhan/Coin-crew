@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { LinkResponse } from '@cc/core';
+import type { LinkResponse } from '@cc/core-groups';
 import { call, seedTrip, memberSid, newDevice, pickAs, T, U, PID } from './helpers';
 
 beforeEach(seedTrip);

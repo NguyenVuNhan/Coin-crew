@@ -1,7 +1,7 @@
 import { useState, type JSX, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { FileSpreadsheet } from 'lucide-react';
-import { GEMINI_INSTRUCTION, TEMPLATE_HEADERS, type ImportView } from '@cc/core';
+import { GEMINI_INSTRUCTION, TEMPLATE_HEADERS, type ImportView } from '@cc/core-capture';
 import { useT } from '../../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

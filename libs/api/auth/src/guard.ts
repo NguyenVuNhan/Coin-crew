@@ -1,5 +1,5 @@
-import type { Action, ActionContext } from '@cc/core';
-import { can } from '@cc/core';
+import type { Action, ActionContext } from '@cc/core-groups';
+import { can } from '@cc/core-groups';
 import type { ResolvedActor } from './actor';
 import { ApiError } from '@cc/api-util/errors';
 

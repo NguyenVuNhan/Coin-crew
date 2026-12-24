@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type JSX } from 'react';
 import { Navigate, useNavigate } from 'react-router';
-import { recentDirectPeopleIds } from '@cc/core';
+import { recentDirectPeopleIds } from '@cc/core-groups';
 import { useT } from '../copy';
 import { useMe, usePersonalArea, useTripView } from '@cc/web-data-access/hooks';
 import { useMyGroups } from '@cc/web-data-access/groups';

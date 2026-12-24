@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { CaptureSetupView } from '@cc/core';
+import type { CaptureSetupView } from '@cc/core-capture';
 import { getDb } from '@cc/api-db/client';
 import { readConsent } from '../src/capture/consent';
 import { call, json, memberSid } from './helpers';

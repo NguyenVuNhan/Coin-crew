@@ -16,6 +16,7 @@ An [Nx](https://nx.dev) workspace on npm workspaces. Libraries are split by kind
 | `apps/zalo` | `@cc/zalo` | Zalo Mini App shell; the only place that imports `zmp-sdk` |
 | `apps/zalo-relay` | `@cc/zalo-relay` | Small Node server (Docker image) that fetches Zalo profiles from Vietnam |
 | `libs/shared/core` | `@cc/core` | Pure TypeScript shared by API and web: money, splits, balances, transfers, name matching, VietQR, permissions, API types |
+| `libs/shared/{groups,capture,allocation,loans}` | `@cc/core-groups`, … | Rules and API types the API shares with one feature only |
 | `libs/web/shared` | `@cc/web-shared` | CoinCrew pieces several features use: page shell, transaction row, wallet and category pickers, amount and date fields, navigation helpers, shared test helpers |
 | `libs/web/budgets` | `@cc/web-budgets` | Budgets: list, detail, form, over-limit warning |
 | `libs/web/events` | `@cc/web-events` | Events (trips, weddings…): list, detail, form, event rows on the Book and entry form |

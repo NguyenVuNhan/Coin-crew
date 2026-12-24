@@ -3,23 +3,20 @@ import { Hono } from 'hono';
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type {
   ExpenseFxMeta,
-  ExpenseInput,
   ExpenseMeta,
   ForeignCurrencyCode,
   ExpenseSportMeta,
   ExpenseStatus,
   FundItem,
-  SplitEntry,
   SplitMode,
   SportCourtSlot,
   SportLocationSnapshot,
   SportParticipantEntry,
   SportRule,
 } from '@cc/core';
+import type { ExpenseInput, SplitEntry } from '@cc/core-groups';
+import { computeFxShares, computeShares, computeSportShares } from '@cc/core-groups';
 import {
-  computeFxShares,
-  computeShares,
-  computeSportShares,
   deriveRateFromVndTotal,
   initialExpenseStatus,
   isFixedExpenseKey,

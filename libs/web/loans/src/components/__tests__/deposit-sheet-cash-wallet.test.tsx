@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReservationsResponse, TermDepositView, WalletDetailView } from '@cc/core';
+import type { ReservationsResponse } from '@cc/core-loans';
+import type { TermDepositView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi as mockUnauthenticatedApi, renderAt } from '@cc/web-shared/test/render';
 import { DepositSheet } from '../DepositSheet';

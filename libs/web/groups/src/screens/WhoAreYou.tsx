@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent }
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PickerView, Gender } from '@cc/core';
-import { normalizeName, findSimilarNames } from '@cc/core';
+import { normalizeName } from '@cc/core';
+import { findSimilarNames } from '@cc/core-groups';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';

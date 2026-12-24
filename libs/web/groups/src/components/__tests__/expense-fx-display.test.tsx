@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import type { ExpenseFxMeta, ExpenseHistoryItem, ExpensePayView, ExpenseView, TripView } from '@cc/core';
+import type { ExpenseFxMeta, ExpenseHistoryItem, ExpenseView, TripView } from '@cc/core';
+import type { ExpensePayView } from '@cc/core-groups';
 import { mockApi, renderAt } from '@cc/web-shared/test/render';
 import { tripView, PIDS } from '@cc/web-shared/test/fixtures';
 import { ExpenseRow } from '../ExpenseRow';

@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import {
   formatMoney,
-  type AllocPlanView,
   type AssetView,
   type CategoryView,
   type RecurringRuleView,
   type UpcomingItem,
   type WalletDetailView,
 } from '@cc/core';
+import { type AllocPlanView } from '@cc/core-allocation';
 import { useT, type TranslateFn } from '../copy';
 import { useAllocPlans } from '@cc/web-allocation/data/allocation';
 import {

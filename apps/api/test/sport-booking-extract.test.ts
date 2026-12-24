@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ExtractedSportBooking } from '@cc/core';
+import type { ExtractedSportBooking } from '@cc/core-groups';
 import { call, json, seedTrip, seedUser, memberSid, guestHeaders, T, U, PID } from './helpers';
 
 const base = `/api/trips/${T.tripId}`;

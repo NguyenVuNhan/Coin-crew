@@ -1,6 +1,15 @@
 import { useEffect, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { GroupPerson, MergeOptionsResponse, PayInfo, PersonHistoryView, PersonKey, PersonSummary, PeopleSummaryResponse, ProposalsResponse } from '@cc/core';
+import type {
+  GroupPerson,
+  MergeOptionsResponse,
+  PayInfo,
+  PersonHistoryView,
+  PersonSummary,
+  PeopleSummaryResponse,
+  ProposalsResponse,
+} from '@cc/core-groups';
+import type { PersonKey } from '@cc/core';
 import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';
 
 export const PEOPLE_SUMMARY_QUERY_KEY = ['me', 'people', 'summary'] as const;

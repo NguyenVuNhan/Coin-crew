@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReservationCommand } from '@cc/core';
+import type { ReservationCommand } from '@cc/core-loans';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useLoanReadiness } from '@cc/web-data-access/contractLoans';

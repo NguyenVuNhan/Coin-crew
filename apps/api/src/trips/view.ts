@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Approval, PersonView, TripView } from '@cc/core';
-import { can, findBank, findSimilarNames, maskAccountNumber, snapResidual } from '@cc/core';
+import { can, findSimilarNames } from '@cc/core-groups';
+import { findBank, maskAccountNumber, snapResidual } from '@cc/core';
 import { computeBalances } from '@cc/api-domain';
 import type { Db } from '@cc/api-db/client';
 import type { ResolvedActor } from '@cc/api-auth/actor';

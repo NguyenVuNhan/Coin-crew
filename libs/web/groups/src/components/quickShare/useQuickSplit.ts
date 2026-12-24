@@ -1,16 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  computeShares,
-  owedLines,
-  recentDirectPeopleIds,
-  type ExpenseView,
-  type PersonView,
-  type SplitEntry,
-  type SplitMode,
-  type SplitResult,
-  type TripView,
-} from '@cc/core';
+import { computeShares, owedLines, recentDirectPeopleIds, type SplitEntry, type SplitResult } from '@cc/core-groups';
+import { type ExpenseView, type PersonView, type SplitMode, type TripView } from '@cc/core';
 import { importPerson, useGroupPeople } from '../../data/people';
 import { fromEntryValue, readSplitInput } from '@cc/web-util/splitInput';
 import type { SplitPeopleSheetProps } from '../SplitPeopleSheet';

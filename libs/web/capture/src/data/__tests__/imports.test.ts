@@ -5,11 +5,11 @@ import { createElement, type ReactNode } from 'react';
 import type {
   ImportCheckResult,
   ImportDetailView,
-  ImportRow,
   ImportRowsResult,
   ImportUndoResult,
   ImportView,
-} from '@cc/core';
+} from '@cc/core-capture';
+import type { ImportRow } from '@cc/core';
 import {
   PERSONAL_IMPORTS_KEY,
   useAssignImportName,

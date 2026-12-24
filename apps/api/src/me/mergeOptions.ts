@@ -1,14 +1,8 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, sql } from 'drizzle-orm';
-import {
-  findSimilarNames,
-  type MergeCandidate,
-  type MergeGroupRef,
-  type MergeOptionsResponse,
-  type MergePlan,
-  type PersonKey,
-} from '@cc/core';
+import { findSimilarNames, type MergeOptionsResponse } from '@cc/core-groups';
+import { type MergeCandidate, type MergeGroupRef, type MergePlan, type PersonKey } from '@cc/core';
 import { planMerge, type MergePlanContext, type MergeSide } from '@cc/api-domain';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';

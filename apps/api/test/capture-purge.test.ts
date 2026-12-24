@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { CaptureItemResult } from '@cc/api-domain';
-import type { CaptureKeyCreated } from '@cc/core';
+import type { CaptureKeyCreated } from '@cc/core-capture';
 import { call, json, memberSid } from './helpers';
 import { postJson, switchOn } from './personal-helpers';
 import { purgeCapture } from '../src/capture/purge';

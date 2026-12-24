@@ -19,15 +19,8 @@ import {
 import { personalBumpStatement } from '@cc/api-db/personalSync';
 import { sha256Hex } from '@cc/api-util/ids';
 import { importRefSeed } from '@cc/api-domain';
-import {
-  isValidQuantity,
-  type CurrencyCode,
-  type DupCandidate,
-  type ImportMapping,
-  type ImportRow,
-  type ImportView,
-  type WalletKind,
-} from '@cc/core';
+import { isValidQuantity, type ImportMapping, type ImportView } from '@cc/core-capture';
+import { type CurrencyCode, type DupCandidate, type ImportRow, type WalletKind } from '@cc/core';
 import { initWalletBalanceStmt } from './balanceCache';
 
 export const IMPORT_USER_DAY_LIMIT = 2500;

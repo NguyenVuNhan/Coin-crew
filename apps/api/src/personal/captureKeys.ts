@@ -7,11 +7,7 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, newToken, nowIso, sha256Hex } from '@cc/api-util/ids';
-import type {
-  CaptureKeyCreated,
-  CaptureKeysResponse,
-  CaptureKeyView,
-} from '@cc/core';
+import type { CaptureKeyCreated, CaptureKeysResponse, CaptureKeyView } from '@cc/core-capture';
 import { name1to40, parseJson } from './validate';
 
 const MAX_ACTIVE_CAPTURE_KEYS = 10;

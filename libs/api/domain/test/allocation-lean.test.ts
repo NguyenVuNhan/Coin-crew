@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { LEAN_STRENGTH, type LeanInput, leanShares, roundParts } from '../src/allocation';
-import type { LeanPreset } from '@cc/core';
+import type { LeanPreset } from '@cc/core-allocation';
 
 const OWNER_ITEMS: LeanInput[] = [
   { key: 'sav', targetBps: 5000, held: 20_000_000 },

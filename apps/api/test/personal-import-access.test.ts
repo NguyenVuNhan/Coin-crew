@@ -2,17 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
   headerFingerprint,
-  parseDelimited,
   readRows,
   templateMapping,
   type ImportCheckResult,
   type ImportCreateInput,
   type ImportMappingResponse,
-  type ImportRow,
   type ImportRowsResult,
   type ImportView,
-  type WalletDetailResponse,
-} from '@cc/core';
+} from '@cc/core-capture';
+import { parseDelimited, type ImportRow, type WalletDetailResponse } from '@cc/core';
 import type { ImportListResponse } from '../src/personal/importUndo';
 import geminiCsv from './fixtures/gemini-sheet.csv?raw';
 import { call, json, memberSid } from './helpers';

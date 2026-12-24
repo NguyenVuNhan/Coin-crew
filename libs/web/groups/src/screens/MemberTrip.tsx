@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { can, type TripView } from '@cc/core';
+import { can } from '@cc/core-groups';
+import { type TripView } from '@cc/core';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import { useLedger } from '../data/people';

@@ -26,9 +26,7 @@ import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import {
   MAX_ASSET_DECIMALS,
-  foldVi,
   isCurrencyCode,
-  nameKey,
   timeBucket,
   vnDate,
   type CaptureDraft,
@@ -36,6 +34,14 @@ import {
   type CurrencyCode,
   type DupCandidate,
   type GroupRow,
+  type ImportRow,
+  type ImportRowType,
+  type WalletKind,
+  addDaysUtc,
+} from '@cc/core';
+import {
+  foldVi,
+  nameKey,
   type ImportAnswers,
   type ImportAssetCreate,
   type ImportAssignInput,
@@ -46,13 +52,9 @@ import {
   type ImportCheckRowResult,
   type ImportCreateInput,
   type ImportMapping,
-  type ImportRow,
-  type ImportRowType,
   type ImportRowsResult,
   type ImportWalletCreate,
-  type WalletKind,
-  addDaysUtc,
-} from '@cc/core';
+} from '@cc/core-capture';
 import { guessFromMemory, isLikelyDuplicate, merchantKey, type ImportRowsInput, type MemoryRow } from '@cc/api-domain';
 import { personalBatchActivityStmt } from '@cc/api-db/personalActivity';
 import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import type { HistoryLine, HistoryPlace } from '@cc/core';
+import type { HistoryLine, HistoryPlace } from '@cc/core-groups';
 import { renderAt } from '@cc/web-shared/test/render';
 import { PersonLedger, toLedgerPlaces, type LedgerPlace } from '../PersonLedger';
 

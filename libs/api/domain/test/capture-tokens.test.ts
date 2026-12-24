@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { foldVi } from '@cc/core';
+import { foldVi } from '@cc/core-capture';
 import { normaliseCaptureText, parseAmountField, tokenizeCapture } from '../src/capture/tokens';
 import { CAPTURE_SAMPLES } from '../src/capture/__fixtures__/samples';
 

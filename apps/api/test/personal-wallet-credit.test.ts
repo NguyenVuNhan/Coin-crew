@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { CaptureItemResult } from '@cc/api-domain';
-import type { CaptureKeyCreated, CategoriesResponse, EntryView, WalletDetailResponse } from '@cc/core';
+import type { CaptureKeyCreated } from '@cc/core-capture';
+import type { CategoriesResponse, EntryView, WalletDetailResponse } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

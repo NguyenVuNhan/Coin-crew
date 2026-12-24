@@ -3,12 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import type {
-  CategoriesResponse,
-  ReservationsResponse,
-  TripView,
-  WalletDetailView,
-} from '@cc/core';
+import type { CategoriesResponse, TripView, WalletDetailView } from '@cc/core';
+import type { ReservationsResponse } from '@cc/core-loans';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';

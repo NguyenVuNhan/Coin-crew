@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PayInfo } from '@cc/core';
+import type { PayInfo } from '@cc/core-groups';
 import { apiFetch } from '@cc/web-data-access/client';
 
 /**

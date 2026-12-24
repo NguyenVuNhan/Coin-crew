@@ -1,11 +1,11 @@
 import {
   type AllocTarget,
-  allocTargetKey,
   type AllocTargetType,
   type CalcEntry,
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
+import { allocTargetKey } from '@cc/core-allocation';
 
 export interface Earmark {
   transactionId: string;

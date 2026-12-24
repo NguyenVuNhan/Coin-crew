@@ -2,14 +2,8 @@ import type { ReactElement } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type {
-  CategoriesResponse,
-  CategoryView,
-  CreditCheckView,
-  InboxItemView,
-  InboxResponse,
-  WalletDetailView,
-} from '@cc/core';
+import type { CategoriesResponse, CategoryView, InboxItemView, InboxResponse, WalletDetailView } from '@cc/core';
+import type { CreditCheckView } from '@cc/core-capture';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../../test/render';
 import { InboxScreen } from '@cc/web-capture/screens/InboxScreen';

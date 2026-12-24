@@ -1,6 +1,5 @@
 import {
   isCurrencyCode,
-  nameKey,
   type AssetView,
   type CategoryView,
   type CurrencyCode,
@@ -9,6 +8,7 @@ import {
   type PersonalEntryType,
   type WalletDetailView,
 } from '@cc/core';
+import { nameKey } from '@cc/core-capture';
 
 export interface ImportPreviewContext {
   walletIdByNameKey: Record<string, string>;

@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { PersonKey, ProposalView, ProposalsResponse } from '@cc/core';
+import type { PersonKey } from '@cc/core';
+import type { ProposalView, ProposalsResponse } from '@cc/core-groups';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { mergeProposals, participants, trips } from '@cc/api-db/schema';

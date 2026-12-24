@@ -4,11 +4,9 @@ import type {
   AllocPlansResponse,
   AllocWalletResponse,
   AllocWalletsResponse,
-  CategoriesResponse,
-  WalletDetailResponse,
-  WalletDetailView,
   WalletRateResponse,
-} from '@cc/core';
+} from '@cc/core-allocation';
+import type { CategoriesResponse, WalletDetailResponse, WalletDetailView } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

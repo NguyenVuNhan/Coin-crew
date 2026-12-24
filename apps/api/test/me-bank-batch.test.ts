@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { MyBankResponse } from '@cc/core';
+import type { MyBankResponse } from '@cc/core-groups';
 import { call, json, memberSid } from './helpers';
 
 describe('PUT /api/me/bank batching across many groups (ST-21)', () => {

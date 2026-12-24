@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { HistoryLine, PayInfo, RequestView } from '@cc/core';
+import type { HistoryLine, PayInfo, RequestView } from '@cc/core-groups';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { RequestPage } from '../RequestPage';
 

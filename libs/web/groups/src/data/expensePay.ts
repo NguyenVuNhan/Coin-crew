@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ExpensePayNoRow, ExpensePayView, PaidBy } from '@cc/core';
+import type { ExpensePayNoRow, ExpensePayView } from '@cc/core-groups';
+import type { PaidBy } from '@cc/core';
 import { apiFetch, apiSend } from '@cc/web-data-access/client';
 
 export type ExpensePayResponse = ExpensePayView | ExpensePayNoRow;

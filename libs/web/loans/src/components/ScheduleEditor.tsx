@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
-import { addMonthsClamped, expandDues, formatMoney, vnDate, type LoanObligationView, type ObligationInput } from '@cc/core';
+import { addMonthsClamped, formatMoney, vnDate, type LoanObligationView, type ObligationInput } from '@cc/core';
+import { expandDues } from '@cc/core-loans';
 import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';

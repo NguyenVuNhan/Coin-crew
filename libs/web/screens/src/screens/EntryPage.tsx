@@ -5,8 +5,6 @@ import {
   CURRENCIES,
   DIVIDEND_CATEGORY_KEY,
   INVESTMENT_FEE_CATEGORY_KEY,
-  computeShares,
-  owedLines,
   isCategoryVisibleIn,
   isFixedExpenseKey,
   assetQuantityLabel,
@@ -14,9 +12,6 @@ import {
   formatMoney,
   formatQuantity,
   isCurrencyCode,
-  isLotAsset,
-  parseQuantity,
-  quantityInputDecimals,
   eventsForDate,
   HIDDEN_PICKER_CATEGORY_KEYS,
   type AssetView,
@@ -37,6 +32,8 @@ import {
   type WalletDetailView,
   depositInterest,
 } from '@cc/core';
+import { computeShares, owedLines } from '@cc/core-groups';
+import { isLotAsset, parseQuantity, quantityInputDecimals } from '@cc/core-capture';
 import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';

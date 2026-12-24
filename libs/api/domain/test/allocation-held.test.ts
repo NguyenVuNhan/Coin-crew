@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { heldByKindAndWallet, type HeldInput } from '../src/allocationHeld';
-import { type CalcEntry, nextDueDate, type PersonalEntryType, yearlyFundNeed } from '@cc/core';
+import { type CalcEntry, type PersonalEntryType } from '@cc/core';
+import { nextDueDate, yearlyFundNeed } from '@cc/core-allocation';
 
 let nextId = 1;
 

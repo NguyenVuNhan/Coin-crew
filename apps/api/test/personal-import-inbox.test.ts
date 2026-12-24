@@ -6,11 +6,11 @@ import {
   type EntriesResponse,
   type HoldingsResponse,
   type ImportRow,
-  type ImportView,
   type InboxResponse,
   type WalletDetailResponse,
   type WalletsResponse,
 } from '@cc/core';
+import { type ImportView } from '@cc/core-capture';
 import { type CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';

@@ -1,8 +1,7 @@
 import type { JSX } from 'react';
+import { ANDROID_CAPTURE_APPS, CAPTURE_TEST_SOURCE } from '@cc/core-capture';
 import {
-  ANDROID_CAPTURE_APPS,
   BANKS,
-  CAPTURE_TEST_SOURCE,
   formatMoney,
   vnDate,
   type AssetView,

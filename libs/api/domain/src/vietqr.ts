@@ -1,4 +1,4 @@
-import { toTransferNote } from '@cc/core';
+import { toTransferNote } from '@cc/core-groups';
 
 export interface VietQrInput { bin: string; accountNumber: string; amount: number; note: string }
 

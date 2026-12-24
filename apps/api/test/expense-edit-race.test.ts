@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ExpenseInput } from '@cc/core';
+import type { ExpenseInput } from '@cc/core-groups';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '@cc/api-db/client';
 import { transactions } from '@cc/api-db/schema';

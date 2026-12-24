@@ -1,9 +1,6 @@
 import { useMemo, useState, type JSX } from 'react';
-import {
-  nameKey,
-  type BookRow,
-  type ImportRow,
-} from '@cc/core';
+import { nameKey } from '@cc/core-capture';
+import { type BookRow, type ImportRow } from '@cc/core';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../../copy';
 import { Pill } from '@cc/web-ui/components/Pill';

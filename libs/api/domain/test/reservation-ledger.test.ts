@@ -5,7 +5,8 @@ import {
   replayReservations,
   type ReservationMovement,
 } from '../src/reservations';
-import type { Movement, ReservationHolding } from '@cc/core';
+import type { Movement } from '@cc/core-loans';
+import type { ReservationHolding } from '@cc/core';
 
 const house = { walletId: 'one', purposeId: 'house' };
 const other = { walletId: 'one', purposeId: 'other' };

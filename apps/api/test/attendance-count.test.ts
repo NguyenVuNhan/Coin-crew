@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { applySession, type AttendanceSession } from '@cc/api-domain';
-import { newScore, type AttendanceScore, type AttendanceView, type ExpenseInput } from '@cc/core';
+import { newScore, type AttendanceScore, type AttendanceView, type ExpenseInput } from '@cc/core-groups';
 import { getDb } from '@cc/api-db/client';
 import { commitAttendance, readAttendance } from '@cc/api-db/attendance';
 import { countPendingSessions } from '../src/attendance/count';

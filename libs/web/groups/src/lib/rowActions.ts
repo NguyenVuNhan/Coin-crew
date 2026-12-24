@@ -1,10 +1,7 @@
+import { can, canConfirmPayment, notArrivedOutcome, arrivedOutcome } from '@cc/core-groups';
 import {
-  can,
-  canConfirmPayment,
   isFundPaid,
   isPlanningExpense,
-  notArrivedOutcome,
-  arrivedOutcome,
   type Actor,
   type ExpenseView,
   type IncomeView,

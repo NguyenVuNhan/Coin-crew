@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager } from '@tanstack/react-query';
-import type { PayInfo } from '@cc/core';
+import type { PayInfo } from '@cc/core-groups';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { guestChiView, tripView, PIDS } from '@cc/web-shared/test/fixtures';
 import { YourTransfers } from '../../components/YourTransfers';

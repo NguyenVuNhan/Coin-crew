@@ -1,10 +1,6 @@
 import { useMemo } from 'react';
-import {
-  guessExpenseCategory,
-  type GroupListQuery,
-  type GuessEntry,
-  type GuessPersonRow,
-} from '@cc/core';
+import { guessExpenseCategory, type GuessEntry, type GuessPersonRow } from '@cc/core-groups';
+import { type GroupListQuery } from '@cc/core';
 import { useCopyGroupRows } from '@cc/web-data-access/txCopy/groupCopy';
 import { useTxCopy } from '@cc/web-data-access/txCopy/hooks';
 

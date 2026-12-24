@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { drizzle } from 'drizzle-orm/d1';
-import type { MergeCandidate, MergeOptionsResponse } from '@cc/core';
+import type { MergeCandidate } from '@cc/core';
+import type { MergeOptionsResponse } from '@cc/core-groups';
 import * as schema from '@cc/api-db/schema';
 import { loadMergeOptions } from '../src/me/mergeOptions';
 import { call, json, memberSid, seedUser } from './helpers';

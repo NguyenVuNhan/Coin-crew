@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
-import { can } from '@cc/core';
+import { can } from '@cc/core-groups';
 import { useT } from '../copy';
 import { useAttendance } from '../data/attendance';
 import { useTripView } from '@cc/web-data-access/hooks';

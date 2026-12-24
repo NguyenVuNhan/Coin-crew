@@ -2,17 +2,8 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
-import type {
-  AllocPlanInput,
-  AllocPlanView,
-  AllocWalletView,
-  AssetView,
-  CategoryView,
-  HoldingView,
-  RecurringRuleView,
-  ReportData,
-  WalletDetailView,
-} from '@cc/core';
+import type { AllocPlanInput, AllocPlanView, AllocWalletView } from '@cc/core-allocation';
+import type { AssetView, CategoryView, HoldingView, RecurringRuleView, ReportData, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';

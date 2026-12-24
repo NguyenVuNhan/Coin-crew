@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { PeopleSummaryResponse, PersonSummary, RequestView, TripView } from '@cc/core';
+import type { PeopleSummaryResponse, PersonSummary, RequestView } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { app, call, json, memberSid, seedUser, U } from './helpers';
 
 const OWNER = 'u-owner';

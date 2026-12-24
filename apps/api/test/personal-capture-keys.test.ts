@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { CaptureKeyCreated, CaptureKeysResponse } from '@cc/core';
+import type { CaptureKeyCreated, CaptureKeysResponse } from '@cc/core-capture';
 import { getDb } from '@cc/api-db/client';
 import { ApiError } from '@cc/api-util/errors';
 import { sha256Hex } from '@cc/api-util/ids';

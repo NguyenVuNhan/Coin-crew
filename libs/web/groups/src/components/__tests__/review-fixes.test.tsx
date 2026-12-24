@@ -7,7 +7,7 @@ import { AvatarCropModal } from '@cc/web-ui/components/AvatarCropModal';
 import { Button } from '@cc/web-ui/components/Button';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { PayQr } from '../PayQr';
-import type { PayInfo } from '@cc/core';
+import type { PayInfo } from '@cc/core-groups';
 import { renderAt } from '@cc/web-shared/test/render';
 
 /** Answers `(min-width: 640px)` as given; every other query is false. */

@@ -2,16 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
   headerFingerprint,
-  parseDelimited,
   readRows,
   templateMapping,
-  type CategoriesResponse,
   type ImportCheckResult,
   type ImportMapping,
   type ImportMappingResponse,
-  type ImportRow,
-  type WalletDetailResponse,
-} from '@cc/core';
+} from '@cc/core-capture';
+import { parseDelimited, type CategoriesResponse, type ImportRow, type WalletDetailResponse } from '@cc/core';
 import geminiCsv from './fixtures/gemini-sheet.csv?raw';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';

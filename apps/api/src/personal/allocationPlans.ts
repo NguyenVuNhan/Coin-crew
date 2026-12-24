@@ -14,10 +14,9 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
+import { ALLOC_TARGET_TYPES, parseAllocTargetKey, type AllocTarget, type AllocTargetType } from '@cc/core';
 import {
-  ALLOC_TARGET_TYPES,
   allocTargetKey,
-  parseAllocTargetKey,
   type AllocPlanFixedLineView,
   type AllocPlanKindLineView,
   type AllocPlanLoanLineView,
@@ -26,10 +25,8 @@ import {
   type AllocPlanServiceView,
   type AllocPlanTriggerView,
   type AllocPlanView,
-  type AllocTarget,
-  type AllocTargetType,
   type LeanPreset,
-} from '@cc/core';
+} from '@cc/core-allocation';
 import { loadCategoryWallets, loadPlanViews } from './allocationRun';
 import { name1to40, parseJson } from './validate';
 

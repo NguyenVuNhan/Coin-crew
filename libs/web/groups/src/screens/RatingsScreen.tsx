@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   can,
-  normalizeName,
   RATING_INITIAL_VISIBLE,
   RATING_MAX_STARS_PER_TARGET,
   RATING_SEARCH_THRESHOLD,
   rankPlayers,
   ratingBudget,
   type RankedPlayer,
-  type TripView,
-} from '@cc/core';
+} from '@cc/core-groups';
+import { normalizeName, type TripView } from '@cc/core';
 import { useT } from '../copy';
 import { actorOf } from '../lib/rowActions';
 import { useBack } from '@cc/web-shared/lib/navHistory';
