@@ -41,7 +41,7 @@ const TagsScreen = lazy(() => import('./screens/TagsScreen').then((module) => ({
 const EventsScreen = lazy(() => import('@cc/web-events/screens/EventsScreen').then((module) => ({ default: module.EventsScreen })));
 const RecurringScreen = lazy(() => import('./screens/RecurringScreen').then((module) => ({ default: module.RecurringScreen })));
 const CaptureKeysScreen = lazy(() => import('./screens/CaptureKeysScreen').then((module) => ({ default: module.CaptureKeysScreen })));
-const LoanScreen = lazy(() => import('./screens/LoanScreen').then((module) => ({ default: module.LoanScreen })));
+const LoanScreen = lazy(() => import('@cc/web-loans/screens/LoanScreen').then((module) => ({ default: module.LoanScreen })));
 const CrewAwards = lazy(() => import('./screens/CrewAwards').then((module) => ({ default: module.CrewAwards })));
 
 const EntryPage = lazy(() => import('./screens/EntryPage').then((module) => ({ default: module.EntryPage })));
@@ -51,7 +51,7 @@ const BudgetsScreen = lazy(() => import('@cc/web-budgets/screens/BudgetsScreen')
 const AndroidSetupScreen = lazy(() => import('./screens/AndroidSetupScreen').then((module) => ({ default: module.AndroidSetupScreen })));
 const IphoneSetupScreen = lazy(() => import('./screens/IphoneSetupScreen').then((module) => ({ default: module.IphoneSetupScreen })));
 const InboxScreen = lazy(() => import('./screens/InboxScreen').then((module) => ({ default: module.InboxScreen })));
-const LoanFormScreen = lazy(() => import('./screens/LoanFormScreen').then((module) => ({ default: module.LoanFormScreen })));
+const LoanFormScreen = lazy(() => import('@cc/web-loans/screens/LoanFormScreen').then((module) => ({ default: module.LoanFormScreen })));
 const AllocConfirmScreen = lazy(() => import('./screens/AllocConfirmScreen').then((module) => ({ default: module.AllocConfirmScreen })));
 const AllocPlansScreen = lazy(() => import('./screens/AllocPlansScreen').then((module) => ({ default: module.AllocPlansScreen })));
 const AllocSuggestScreen = lazy(() => import('./screens/AllocSuggestScreen').then((module) => ({ default: module.AllocSuggestScreen })));

@@ -54,8 +54,8 @@ import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "@cc/web-budgets/components/BookBudgets";
 import { BookEventRow } from "@cc/web-events/components/BookEventRow";
 import { EventShareSync } from "@cc/web-events/components/EventShareSync";
-import { activeDepositsTotal } from "../components/deposits/DepositList";
-import { DepositSheet } from "../components/deposits/DepositSheet";
+import { activeDepositsTotal } from "@cc/web-loans/components/DepositList";
+import { DepositSheet } from "@cc/web-loans/components/DepositSheet";
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,

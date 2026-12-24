@@ -46,8 +46,8 @@ import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { useDepositReminderDays } from '@cc/web-data-access/notifications';
-import { DepositRow, DepositStatusPill } from '../components/deposits/DepositList';
-import { DepositSheet } from '../components/deposits/DepositSheet';
+import { DepositRow, DepositStatusPill } from '@cc/web-loans/components/DepositList';
+import { DepositSheet } from '@cc/web-loans/components/DepositSheet';
 import { EntryDateRow, formatEntryDayLabel } from '@cc/web-shared/components/EntryDateRow';
 import { fxRateText } from '@cc/web-shared/components/FxRateStrip';
 import { draftTitle } from '../components/PlannedItemCard';
@@ -59,7 +59,7 @@ import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import type { EntryDetailProps } from '@cc/web-shared/lib/entryDetail';
 import { useBack } from '@cc/web-shared/lib/navHistory';
 import { scheduleInWords } from '@cc/web-shared/lib/scheduleWords';
-import { BaselineField, loanBaseline, parseLoanAmount } from '../components/loans/ManualLoanFields';
+import { BaselineField, loanBaseline, parseLoanAmount } from '@cc/web-loans/components/ManualLoanFields';
 
 type ExpandedEntryField = 'category' | 'wallet' | 'datetime' | 'tags' | null;
 

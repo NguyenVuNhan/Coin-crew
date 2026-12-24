@@ -8,13 +8,13 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { BankFigureSheet } from '../components/loans/BankFigureSheet';
-import { LoanDisbursementSheet } from '../components/loans/LoanDisbursementSheet';
-import { LoanHistoryCard } from '../components/loans/LoanHistoryCard';
-import { LoanRefreshContext } from '../components/loans/ManualLoanFields';
-import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
-import { LoanDues, LoanReadinessCards, loanEntryHref, unpaidDue } from '../components/loans/LoanReadinessCards';
-import { LoanSettlementSheet, OtherLoanPaymentSheet } from '../components/loans/ManualLoanSheets';
+import { BankFigureSheet } from '../components/BankFigureSheet';
+import { LoanDisbursementSheet } from '../components/LoanDisbursementSheet';
+import { LoanHistoryCard } from '../components/LoanHistoryCard';
+import { LoanRefreshContext } from '../components/ManualLoanFields';
+import { LoanMigrationReview } from '../components/LoanMigrationReview';
+import { LoanDues, LoanReadinessCards, loanEntryHref, unpaidDue } from '../components/LoanReadinessCards';
+import { LoanSettlementSheet, OtherLoanPaymentSheet } from '../components/ManualLoanSheets';
 
 export function LoanScreen() {
   const t = useT();

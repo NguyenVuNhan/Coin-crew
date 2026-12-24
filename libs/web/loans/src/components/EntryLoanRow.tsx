@@ -21,7 +21,7 @@ import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { AmountField } from '@cc/web-shared/components/AmountField';
-import { cashLots } from '../ReservationFunding';
+import { cashLots } from './ReservationFunding';
 import { loanBaseline, parseLoanAmount } from './ManualLoanFields';
 import { loanDateLabel } from './LoanReadinessCards';
 

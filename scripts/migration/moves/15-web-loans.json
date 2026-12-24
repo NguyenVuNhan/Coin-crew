@@ -1,0 +1,128 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/components/EntryReservationReview.tsx",
+      "to": "libs/web/loans/src/components/EntryReservationReview.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ReservationFunding.tsx",
+      "to": "libs/web/loans/src/components/ReservationFunding.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/ReservationPicker.tsx",
+      "to": "libs/web/loans/src/components/ReservationPicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/SavingGoalCard.tsx",
+      "to": "libs/web/loans/src/components/SavingGoalCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/WalletReservations.tsx",
+      "to": "libs/web/loans/src/components/WalletReservations.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/deposits/DepositFields.tsx",
+      "to": "libs/web/loans/src/components/DepositFields.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/deposits/DepositList.tsx",
+      "to": "libs/web/loans/src/components/DepositList.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/deposits/DepositReservation.test.tsx",
+      "to": "libs/web/loans/src/components/DepositReservation.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/deposits/DepositReservation.tsx",
+      "to": "libs/web/loans/src/components/DepositReservation.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/deposits/DepositSheet.tsx",
+      "to": "libs/web/loans/src/components/DepositSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/deposits/__tests__/deposit-sheet-cash-wallet.test.tsx",
+      "to": "libs/web/loans/src/components/__tests__/deposit-sheet-cash-wallet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/entry/CashWalletRow.tsx",
+      "to": "libs/web/shared/src/components/CashWalletRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/BankFigureSheet.tsx",
+      "to": "libs/web/loans/src/components/BankFigureSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/EntryLoanRow.tsx",
+      "to": "libs/web/loans/src/components/EntryLoanRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoanDisbursementSheet.tsx",
+      "to": "libs/web/loans/src/components/LoanDisbursementSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoanHistoryCard.tsx",
+      "to": "libs/web/loans/src/components/LoanHistoryCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoanMigrationReview.tsx",
+      "to": "libs/web/loans/src/components/LoanMigrationReview.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoanQuickCalcSheet.tsx",
+      "to": "libs/web/loans/src/components/LoanQuickCalcSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoanRateSheet.tsx",
+      "to": "libs/web/loans/src/components/LoanRateSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoanReadinessCards.tsx",
+      "to": "libs/web/loans/src/components/LoanReadinessCards.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/LoansSection.tsx",
+      "to": "libs/web/loans/src/components/LoansSection.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/ManualLoanFields.tsx",
+      "to": "libs/web/loans/src/components/ManualLoanFields.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/ManualLoanSheets.tsx",
+      "to": "libs/web/loans/src/components/ManualLoanSheets.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/ScheduleEditor.tsx",
+      "to": "libs/web/loans/src/components/ScheduleEditor.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/loanDate.ts",
+      "to": "libs/web/loans/src/components/loanDate.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/loans/loanRates.ts",
+      "to": "libs/web/loans/src/components/loanRates.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/LoanFormScreen.tsx",
+      "to": "libs/web/loans/src/screens/LoanFormScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/LoanScreen.tsx",
+      "to": "libs/web/loans/src/screens/LoanScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/loan-manual.test.tsx",
+      "to": "libs/web/loans/src/screens/__tests__/loan-manual.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/entry/useCashWallet.ts",
+      "to": "libs/web/shared/src/lib/useCashWallet.ts"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

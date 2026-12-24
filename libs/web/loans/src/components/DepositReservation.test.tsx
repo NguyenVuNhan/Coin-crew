@@ -3,8 +3,8 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { planReadiness, type LoanOverview, type Reservation } from '@cc/core';
-import { mockApi, renderAt } from '../../test/render';
-import { ReservationPicker } from '../ReservationPicker';
+import { mockApi, renderAt } from '@cc/web-shared/test/render';
+import { ReservationPicker } from './ReservationPicker';
 import { DepositReservation } from './DepositReservation';
 
 const today = '2026-12-20';

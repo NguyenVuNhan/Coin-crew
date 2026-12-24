@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReservationsResponse, TermDepositView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
-import { mockApi as mockUnauthenticatedApi, renderAt } from '../../../test/render';
+import { mockApi as mockUnauthenticatedApi, renderAt } from '@cc/web-shared/test/render';
 import { DepositSheet } from '../DepositSheet';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 
