@@ -110,18 +110,18 @@ import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
-import { EntryReservationReview, type ReserveEntryReview } from '../components/EntryReservationReview';
-import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '../components/ReservationFunding';
-import { DepositReservation } from '../components/deposits/DepositReservation';
-import { depositTermLabel } from '../components/deposits/DepositList';
+import { EntryReservationReview, type ReserveEntryReview } from '@cc/web-loans/components/EntryReservationReview';
+import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '@cc/web-loans/components/ReservationFunding';
+import { DepositReservation } from '@cc/web-loans/components/DepositReservation';
+import { depositTermLabel } from '@cc/web-loans/components/DepositList';
 import { AssetPicker } from '../components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
 import { categoryLabel } from '@cc/web-shared/lib/categoryLabel';
 import { RecentCategoryStrip, type RecentCategoryChip } from '../components/entry/RecentCategoryStrip';
 import { InvestmentKindPills } from '../components/entry/InvestmentKindPills';
-import { CashWalletRow } from '../components/entry/CashWalletRow';
-import { useCashWallet } from './entry/useCashWallet';
+import { CashWalletRow } from '@cc/web-shared/components/CashWalletRow';
+import { useCashWallet } from '@cc/web-shared/lib/useCashWallet';
 import { remembersAsLast, startingFormKind, tabLabelKey } from './entry/walletForm';
 import { EntryDateRow, formatEntryDayLabel, formatHeldDayLabel } from '@cc/web-shared/components/EntryDateRow';
 import {
@@ -175,12 +175,12 @@ import {
   showBudgetSaved,
 } from '@cc/web-budgets/components/BudgetWarning';
 import { EntryEventRow } from '@cc/web-events/components/EntryEventRow';
-import { EntryLoanRow, useEntryLoan } from '../components/loans/EntryLoanRow';
+import { EntryLoanRow, useEntryLoan } from '@cc/web-loans/components/EntryLoanRow';
 import {
   DepositFields,
   depositAlreadyEnded,
   parseRateBps,
-} from '../components/deposits/DepositFields';
+} from '@cc/web-loans/components/DepositFields';
 import { SplitWithPeople, type GroupSplitOption } from '../components/quickShare/SplitWithPeople';
 import { SplitFold } from '../components/quickShare/SplitFold';
 import { PayerChip, type PayerOption } from '../components/quickShare/PayerChip';

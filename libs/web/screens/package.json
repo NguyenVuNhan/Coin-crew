@@ -16,6 +16,7 @@
     "@cc/web-data-access": "*",
     "@cc/web-events": "*",
     "@cc/web-i18n": "*",
+    "@cc/web-loans": "*",
     "@cc/web-platform": "*",
     "@cc/web-shared": "*",
     "@cc/web-ui": "*",

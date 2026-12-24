@@ -4,8 +4,8 @@ import type { LoanHistoryView, LoanObligationView } from '@cc/core';
 import type { LoanReadinessResponse } from '@cc/web-data-access/contractLoans';
 import { useMe } from '@cc/web-data-access/hooks';
 import { mockApi, renderAt } from '../../test/render';
-import { LoanFormScreen } from '../LoanFormScreen';
-import { LoanScreen } from '../LoanScreen';
+import { LoanFormScreen } from '@cc/web-loans/screens/LoanFormScreen';
+import { LoanScreen } from '@cc/web-loans/screens/LoanScreen';
 
 export const loansPath = '/api/me/personal/loans';
 export const housePath = `${loansPath}/house`;

@@ -4,7 +4,7 @@ import { useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { cn } from '@cc/web-ui/lib/utils';
-import { WalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { WalletIcon } from './WalletIcon';
 
 export interface CashWalletRowProps {
   direction: 'from' | 'to';

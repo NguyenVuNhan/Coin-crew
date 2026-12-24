@@ -41,7 +41,7 @@ import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { WalletForm } from '../components/WalletForm';
 import { HoldingsPie } from '../components/HoldingsPie';
 import { WalletSummary } from '../components/WalletSummary';
-import { SavingGoalCard } from '../components/SavingGoalCard';
+import { SavingGoalCard } from '@cc/web-loans/components/SavingGoalCard';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
 import { CreditCheckPrompt } from '../components/inbox/CreditCheckPrompt';
 import { TransactionDetailContent } from './TransactionDetail';
@@ -50,9 +50,9 @@ import {
   activeDepositsTotal,
   DepositList,
   DepositLockedLine,
-} from '../components/deposits/DepositList';
-import { DepositSheet } from '../components/deposits/DepositSheet';
-import { WalletReservations } from '../components/WalletReservations';
+} from '@cc/web-loans/components/DepositList';
+import { DepositSheet } from '@cc/web-loans/components/DepositSheet';
+import { WalletReservations } from '@cc/web-loans/components/WalletReservations';
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,

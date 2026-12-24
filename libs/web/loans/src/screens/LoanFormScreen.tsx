@@ -17,10 +17,10 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { AmountField } from '@cc/web-shared/components/AmountField';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { WalletPickerSheet } from '@cc/web-shared/components/WalletPickerSheet';
-import { LoanMigrationReview } from '../components/loans/LoanMigrationReview';
-import { LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from '../components/loans/ManualLoanFields';
-import { loanDateLabel } from '../components/loans/LoanReadinessCards';
-import { dueKey, ScheduleEditor, validSchedule } from '../components/loans/ScheduleEditor';
+import { LoanMigrationReview } from '../components/LoanMigrationReview';
+import { LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from '../components/ManualLoanFields';
+import { loanDateLabel } from '../components/LoanReadinessCards';
+import { dueKey, ScheduleEditor, validSchedule } from '../components/ScheduleEditor';
 
 export function LoanFormScreen() {
   const { id } = useParams();

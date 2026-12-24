@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderAt } from '../../test/render';
-import { LoansSection } from '../../components/loans/LoansSection';
+import { LoansSection } from '@cc/web-loans/components/LoansSection';
 import { annual, history, housePath, loan, loanApi, loansPath, readiness, renderLoan, section } from './loanRegressionFixtures';
 
 afterEach(() => vi.unstubAllGlobals());

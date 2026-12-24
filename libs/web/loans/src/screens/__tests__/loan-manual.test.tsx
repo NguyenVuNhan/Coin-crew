@@ -4,7 +4,7 @@ import type { LoanObligationView, LoanOverview } from '@cc/core';
 import { useMe } from '@cc/web-data-access/hooks';
 import { LoanFormScreen } from '../LoanFormScreen';
 import { LoanScreen } from '../LoanScreen';
-import { mockApi, renderAt } from '../../test/render';
+import { mockApi, renderAt } from '@cc/web-shared/test/render';
 
 const path = '/api/me/personal/loans';
 const detail = `${path}/house`;

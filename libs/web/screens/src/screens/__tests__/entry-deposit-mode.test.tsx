@@ -11,7 +11,7 @@ import { finishAmount, openCategorySheet, closeSheet } from '../../test/entry';
 import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { parseRateBps } from '../../components/deposits/DepositFields';
+import { parseRateBps } from '@cc/web-loans/components/DepositFields';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
