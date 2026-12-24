@@ -8,7 +8,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { BudgetBar } from './BudgetBar';
+import { BudgetBar } from '@cc/web-shared/components/BudgetBar';
 import { budgetStateWords, type BudgetStateWordsResult } from './budgetWords';
 
 function cardStateWords(

@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 import type { SnackbarStatus } from '@cc/web-ui/components/Snackbar';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { BudgetBar } from './BudgetBar';
+import { BudgetBar } from '@cc/web-shared/components/BudgetBar';
 
 type TranslateFn = ReturnType<typeof useT>;
 

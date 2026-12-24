@@ -23,7 +23,7 @@ import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { BudgetBar } from '../components/budgets/BudgetBar';
+import { BudgetBar } from '@cc/web-shared/components/BudgetBar';
 import { EventExistingSheet } from '../components/events/EventExistingSheet';
 import { EventForm } from '../components/events/EventForm';
 import { formatEventRange } from '../components/events/eventDates';

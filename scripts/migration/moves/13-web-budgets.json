@@ -1,0 +1,96 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/components/GroupRowSheet.tsx",
+      "to": "libs/web/shared/src/components/GroupRowSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/group-row-sheet-new-tag.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/group-row-sheet-new-tag.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/group-row-sheet-stale-reload.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/group-row-sheet-stale-reload.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/group-row-sheet.test.tsx",
+      "to": "libs/web/shared/src/components/__tests__/group-row-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/undo-snackbar-host.test.tsx",
+      "to": "libs/web/budgets/src/components/__tests__/undo-snackbar-host.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BookBudgets.tsx",
+      "to": "libs/web/budgets/src/components/BookBudgets.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetArc.tsx",
+      "to": "libs/web/budgets/src/components/BudgetArc.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetBar.tsx",
+      "to": "libs/web/shared/src/components/BudgetBar.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetForm.tsx",
+      "to": "libs/web/budgets/src/components/BudgetForm.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetHistoryChart.tsx",
+      "to": "libs/web/budgets/src/components/BudgetHistoryChart.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetRow.tsx",
+      "to": "libs/web/budgets/src/components/BudgetRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetTransactions.tsx",
+      "to": "libs/web/budgets/src/components/BudgetTransactions.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/BudgetWarning.tsx",
+      "to": "libs/web/budgets/src/components/BudgetWarning.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/__tests__/BudgetRow-pace.test.tsx",
+      "to": "libs/web/budgets/src/components/__tests__/BudgetRow-pace.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/__tests__/budget-words-approx.test.ts",
+      "to": "libs/web/budgets/src/components/__tests__/budget-words-approx.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/__tests__/budgetChartModel.test.ts",
+      "to": "libs/web/budgets/src/components/__tests__/budgetChartModel.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/budgetChartModel.ts",
+      "to": "libs/web/budgets/src/components/budgetChartModel.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/budgetLabels.ts",
+      "to": "libs/web/budgets/src/components/budgetLabels.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/budgetOverlap.ts",
+      "to": "libs/web/budgets/src/components/budgetOverlap.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/budgets/budgetWords.ts",
+      "to": "libs/web/budgets/src/components/budgetWords.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/BudgetDetailScreen.tsx",
+      "to": "libs/web/budgets/src/screens/BudgetDetailScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/BudgetsScreen.tsx",
+      "to": "libs/web/budgets/src/screens/BudgetsScreen.tsx"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

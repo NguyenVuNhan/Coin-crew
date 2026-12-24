@@ -45,7 +45,8 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | You need | Use (`components/<name>`) |
 |---|---|
 | Page with a title bar and navigation | `Screen` |
-| A transaction in a list | `TransactionRow`, `GroupTxRow` |
+| A transaction in a list | `TransactionRow`, `GroupTxRow`; `GroupRowSheet` opens a group's row |
+| Spent against a limit | `BudgetBar` |
 | Pick a wallet, category or currency | `WalletPickerSheet`, `CategoryPicker`, `CurrencyPickerSheet` |
 | Amount, date or tags in a form | `AmountField` with `AmountKeypadDock`, `EntryDateRow`, `TagInput` |
 | Exchange rate, currency mark | `FxRateStrip`, `CurrencyBadge` |

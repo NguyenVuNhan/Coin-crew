@@ -1,0 +1,44 @@
+{
+  "name": "@cc/web-budgets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/BookBudgets": "./src/components/BookBudgets.tsx",
+    "./components/BudgetHistoryChart": "./src/components/BudgetHistoryChart.tsx",
+    "./components/BudgetWarning": "./src/components/BudgetWarning.tsx",
+    "./components/budgetOverlap": "./src/components/budgetOverlap.ts",
+    "./screens/BudgetDetailScreen": "./src/screens/BudgetDetailScreen.tsx",
+    "./screens/BudgetsScreen": "./src/screens/BudgetsScreen.tsx"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cc/core": "*",
+    "@cc/web-data-access": "*",
+    "@cc/web-i18n": "*",
+    "@cc/web-shared": "*",
+    "@cc/web-ui": "*",
+    "@cc/web-util": "*",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "8.4.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "jsdom": "29.1.1",
+    "vite": "8.3.4"
+  },
+  "nx": {
+    "tags": [
+      "scope:web",
+      "type:feature"
+    ]
+  }
+}

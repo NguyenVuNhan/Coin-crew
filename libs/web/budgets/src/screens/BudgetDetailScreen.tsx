@@ -32,19 +32,20 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
+import type { EntryDetailComponent } from '@cc/web-shared/lib/entryDetail';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { BudgetArc } from '../components/budgets/BudgetArc';
-import { BudgetForm } from '../components/budgets/BudgetForm';
-import { BudgetHistoryChart } from '../components/budgets/BudgetHistoryChart';
-import { BudgetTransactions } from '../components/budgets/BudgetTransactions';
-import { buildBudgetChartModel } from '../components/budgets/budgetChartModel';
-import { findChildBudgets, findParentBudget, progressById } from '../components/budgets/budgetOverlap';
+import { BudgetArc } from '../components/BudgetArc';
+import { BudgetForm } from '../components/BudgetForm';
+import { BudgetHistoryChart } from '../components/BudgetHistoryChart';
+import { BudgetTransactions } from '../components/BudgetTransactions';
+import { buildBudgetChartModel } from '../components/budgetChartModel';
+import { findChildBudgets, findParentBudget, progressById } from '../components/budgetOverlap';
 import {
   formatBudgetPeriodLabel,
   formatDayMonth,
-} from '../components/budgets/budgetLabels';
+} from '../components/budgetLabels';
 import { parseYmd } from '@cc/core';
-import { approxMoney, budgetTimeLeft } from '../components/budgets/budgetWords';
+import { approxMoney, budgetTimeLeft } from '../components/budgetWords';
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -187,7 +188,7 @@ function BudgetStillDueSection({
   );
 }
 
-export function BudgetDetailScreen(): JSX.Element {
+export function BudgetDetailScreen({ EntryDetail }: { EntryDetail: EntryDetailComponent }): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -747,6 +748,7 @@ export function BudgetDetailScreen(): JSX.Element {
 
             {/* 4. Counted Transactions for Shown Period */}
             <BudgetTransactions
+              EntryDetail={EntryDetail}
               def={def}
               period={shownProgress.period}
               source={source}

@@ -173,7 +173,7 @@ import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import {
   BudgetWarning,
   showBudgetSaved,
-} from '../components/budgets/BudgetWarning';
+} from '@cc/web-budgets/components/BudgetWarning';
 import { EntryEventRow } from '../components/events/EntryEventRow';
 import { EntryLoanRow, useEntryLoan } from '../components/loans/EntryLoanRow';
 import {

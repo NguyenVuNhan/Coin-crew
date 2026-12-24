@@ -12,9 +12,9 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
-import { BudgetForm } from '../components/budgets/BudgetForm';
-import { BudgetRow } from '../components/budgets/BudgetRow';
-import { findParentBudget, progressById } from '../components/budgets/budgetOverlap';
+import { BudgetForm } from '../components/BudgetForm';
+import { BudgetRow } from '../components/BudgetRow';
+import { findParentBudget, progressById } from '../components/budgetOverlap';
 
 const TICK_HINT_KEY = 'cc.budgets.tickHintSeen';
 

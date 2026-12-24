@@ -5,13 +5,9 @@ import {
   assetQuantityLabel,
   HIDDEN_PICKER_CATEGORY_KEYS,
   formatMoney,
-  type AssetView,
-  type CategoryView,
   type EntryInput,
   type EntryView,
   type ListResponse,
-  type TermDepositView,
-  type WalletDetailView,
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { currentMonthLocal } from '@cc/web-util/localDate';
@@ -60,22 +56,10 @@ import { TagInput } from '@cc/web-shared/components/TagInput';
 import { resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';
 import { formatFullCalendarDate } from '@cc/web-shared/lib/rowHelpers';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
+import type { EntryDetailProps } from '@cc/web-shared/lib/entryDetail';
 import { useBack } from '@cc/web-shared/lib/navHistory';
 import { scheduleInWords } from '@cc/web-shared/lib/scheduleWords';
 import { BaselineField, loanBaseline, parseLoanAmount } from '../components/loans/ManualLoanFields';
-
-export interface TransactionDetailContentProps {
-  entry: EntryView;
-  wallets: WalletDetailView[];
-  categories: CategoryView[];
-  assets?: AssetView[];
-  onDone(): void;
-  /**
-   * Open a linked deposit in the host's own deposit sheet. The host closes this transaction sheet first, so the two
-   * never stack; without it (a full page) the deposit sheet opens from here.
-   */
-  onOpenDeposit?(deposit: TermDepositView): void;
-}
 
 type ExpandedEntryField = 'category' | 'wallet' | 'datetime' | 'tags' | null;
 
@@ -84,7 +68,7 @@ const FIELD_ROW_CLASS =
 
 /** Resolves a linked movement leg to its parent entry before rendering detail content. */
 export function TransactionDetailContent(
-  props: TransactionDetailContentProps,
+  props: EntryDetailProps,
 ): JSX.Element {
   const t = useT();
   const linked = props.entry.linkedEntry;
@@ -129,7 +113,7 @@ function TransactionDetailBody({
   assets = [],
   onDone,
   onOpenDeposit,
-}: TransactionDetailContentProps): JSX.Element {
+}: EntryDetailProps): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
   const deleteEntry = useDeleteEntry();

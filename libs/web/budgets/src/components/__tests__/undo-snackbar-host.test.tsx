@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UndoSnackbarHost, hideUndo, showUndo, snackbarDuration } from '@cc/web-shared/components/UndoSnackbarHost';
-import { formatBudgetSavedStatus } from '../budgets/BudgetWarning';
+import { formatBudgetSavedStatus } from '../BudgetWarning';
 
 describe('UndoSnackbarHost', () => {
   beforeEach(() => vi.useFakeTimers());

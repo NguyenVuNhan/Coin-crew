@@ -16,7 +16,7 @@ import { finishAmount, clickCategoryTile, openCategorySheet, openPeopleSheet, pi
 import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { SplitBetween } from '../../components/SplitBetween';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
-import { showBudgetSaved } from '../../components/budgets/BudgetWarning';
+import { showBudgetSaved } from '@cc/web-budgets/components/BudgetWarning';
 import { UndoSnackbarHost } from '@cc/web-shared/components/UndoSnackbarHost';
 import { App } from '../../App';
 
