@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import type { EventView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
-import { renderAt, mockApi } from '../../test/render';
-import { EventForm } from '../../components/events/EventForm';
+import { renderAt, mockApi } from '@cc/web-shared/test/render';
+import { EventForm } from '../../components/EventForm';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/web-util/localDate')>();

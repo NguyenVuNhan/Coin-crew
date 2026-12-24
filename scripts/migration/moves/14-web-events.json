@@ -1,0 +1,68 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/components/events/BookEventRow.tsx",
+      "to": "libs/web/events/src/components/BookEventRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EntryEventRow.tsx",
+      "to": "libs/web/events/src/components/EntryEventRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EventCategoryBreakdown.tsx",
+      "to": "libs/web/events/src/components/EventCategoryBreakdown.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EventDateRow.tsx",
+      "to": "libs/web/events/src/components/EventDateRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EventExistingSheet.tsx",
+      "to": "libs/web/events/src/components/EventExistingSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EventForm.tsx",
+      "to": "libs/web/events/src/components/EventForm.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EventGroupPicker.tsx",
+      "to": "libs/web/events/src/components/EventGroupPicker.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/EventShareSync.tsx",
+      "to": "libs/web/events/src/components/EventShareSync.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/StopEventModal.tsx",
+      "to": "libs/web/events/src/components/StopEventModal.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/eventDates.ts",
+      "to": "libs/web/shared/src/lib/eventDates.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/events/eventMath.ts",
+      "to": "libs/web/events/src/components/eventMath.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/EventDetailScreen.tsx",
+      "to": "libs/web/events/src/screens/EventDetailScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/EventsScreen.tsx",
+      "to": "libs/web/events/src/screens/EventsScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/event-edit-form.test.tsx",
+      "to": "libs/web/events/src/screens/__tests__/event-edit-form.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/test/event-final-fixes.test.tsx",
+      "to": "libs/web/events/src/components/__tests__/event-final-fixes.test.tsx"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

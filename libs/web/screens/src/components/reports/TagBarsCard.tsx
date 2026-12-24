@@ -20,7 +20,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Button } from '@cc/web-ui/components/ui/button';
 import { cn } from '@cc/web-ui/lib/utils';
 import { buildTagReportUrl, buildTransactionsTagUrl } from './reportUrl';
-import { formatEventShortDates } from '../events/eventDates';
+import { formatEventShortDates } from '@cc/web-shared/lib/eventDates';
 
 export interface TagBarsCardProps {
   tags: ReportData['tags'];

@@ -24,7 +24,7 @@ import { HealthTrendCard } from '../components/reports/HealthTrendCard';
 import { CategoryPiesCard } from '../components/reports/CategoryPiesCard';
 import { TagBarsCard } from '../components/reports/TagBarsCard';
 import { WalletBalanceCard } from '../components/reports/WalletBalanceCard';
-import { formatEventShortDates } from '../components/events/eventDates';
+import { formatEventShortDates } from '@cc/web-shared/lib/eventDates';
 import {
   buildReportSearch,
   parseReportQueryFromSearch,
