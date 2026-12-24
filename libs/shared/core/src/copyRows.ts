@@ -18,6 +18,7 @@ import {
   type GroupSettingsView,
 } from './groupShares';
 import { compareListRows, matchesListQuery, resolveListPeriod } from './listFilter';
+import { buildLinkedEntryRef, indexLinkedMoves, linkedLegVisible } from './linkedMove';
 import { isBeforeStart } from './wallets';
 
 /**
@@ -61,10 +62,21 @@ export function listFromCopy(
     lookups.tags.map((t) => [t.id, t.name]),
   );
 
+  const linkedIndex = indexLinkedMoves(rows.entries);
   const tagIdsByEntry = new Map<string, string[]>();
   const candidates: ListRow[] = [];
 
   for (const r of rows.entries) {
+    const linkedParent = r.parentId ? linkedIndex.parentById.get(r.parentId) : undefined;
+    if (
+      linkedParent &&
+      !linkedLegVisible(
+        { walletId: r.walletId, parentWalletId: linkedParent.walletId },
+        query.walletId,
+      )
+    ) {
+      continue;
+    }
     if (query.rule && r.ruleId !== query.rule) continue;
     const wallet = walletById.get(r.walletId);
     if (!wallet) continue;
@@ -78,6 +90,9 @@ export function listFromCopy(
         tags.push(name);
       }
     }
+
+    const cashWalletId = !r.parentId ? linkedIndex.cashWalletByParentId.get(r.id) : undefined;
+    const linkedEntry = linkedParent ? buildLinkedEntryRef(linkedParent) : undefined;
 
     const entry: EntryView = {
       id: r.id,
@@ -98,6 +113,8 @@ export function listFromCopy(
       source: r.ruleId ? 'recurring' : 'manual',
       ...(r.ruleId ? { ruleId: r.ruleId } : {}),
       ...(r.fx ? { fx: r.fx } : {}),
+      ...(cashWalletId ? { cashWalletId } : {}),
+      ...(linkedEntry ? { linkedEntry } : {}),
       beforeStart: isBeforeStart({ date: r.date }, { startDate: wallet.startDate }),
       createdAt: r.createdAt,
     };

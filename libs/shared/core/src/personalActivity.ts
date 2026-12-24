@@ -41,6 +41,7 @@ export type EntryChangeField =
   | 'amount'
   | 'wallet'
   | 'counterpartWallet'
+  | 'cashWallet' // who pays for, or receives the money from, a direct buy, sale or deposit
   | 'category'
   | 'date'
   | 'time'

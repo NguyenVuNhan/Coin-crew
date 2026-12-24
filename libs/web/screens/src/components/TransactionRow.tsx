@@ -152,19 +152,34 @@ export function TransactionRow({
   }
 
   const entry = row.entry;
+  const linked = entry.linkedEntry;
+  const isLeg = Boolean(linked);
   const isTransfer = entry.type === 'transfer_in' || entry.type === 'transfer_out';
+  const isTransferOut = entry.type === 'transfer_out';
   const isTrade = entry.type === 'buy' || entry.type === 'sell';
   const isBuy = entry.type === 'buy';
   const isExpense = entry.type === 'expense';
   const category = entry.categoryId ? categoryMap.get(entry.categoryId) : undefined;
   const asset = entry.assetId ? assetMap.get(entry.assetId) : undefined;
   const assetName = asset?.name ?? entry.assetId ?? '';
+  const linkedAsset = linked?.assetId ? assetMap.get(linked.assetId) : undefined;
+  const linkedAssetName = linkedAsset?.name ?? linked?.assetId ?? '';
   const entryWallet = walletById.get(entry.walletId);
   const walletName = entryWallet?.name ?? fallbackWalletName ?? '';
+  const cashWalletName = entry.cashWalletId
+    ? walletById.get(entry.cashWalletId)?.name
+    : undefined;
+  const hasCashWalletPair = Boolean(entry.cashWalletId && cashWalletName && walletName);
+  const walletLabel = hasCashWalletPair
+    ? entry.type === 'sell'
+      ? `${walletName} \u2192 ${cashWalletName}`
+      : `${cashWalletName} \u2192 ${walletName}`
+    : walletName;
   const showWallet = Boolean(
-    walletName &&
+    walletLabel &&
       !hideWalletName &&
       (alwaysShowWallet ||
+        hasCashWalletPair ||
         Boolean(!entryWallet && fallbackWalletName) ||
         shouldShowWalletName(wallets, entryWallet, hideWalletName)),
   );
@@ -184,22 +199,32 @@ export function TransactionRow({
   const isMissingCategory =
     !isTransfer && !isTrade && !isDetailStandard && !category && !fallbackCategoryName && Boolean(missingCategoryLabel);
 
-  const computedTitle = isTransfer
-    ? t('personalEntry.transfer')
-    : isTrade
-      ? isBuy
-        ? t('transactions.buyAssetTitle', { asset: assetName })
-        : t('transactions.sellAssetTitle', { asset: assetName })
-      : isDetailStandard
-        ? trimmedNote || walletName || genericEntryLabel
-        : (category?.name ?? fallbackCategoryName ?? missingCategoryLabel ?? genericEntryLabel);
+  const computedTitle = linked
+    ? linked.type === 'deposit'
+      ? t('personalEntry.depositTab')
+      : linked.type === 'buy'
+        ? t('transactions.buyAssetTitle', { asset: linkedAssetName })
+        : t('transactions.sellAssetTitle', { asset: linkedAssetName })
+    : isTransfer
+      ? t('personalEntry.transfer')
+      : isTrade
+        ? isBuy
+          ? t('transactions.buyAssetTitle', { asset: assetName })
+          : t('transactions.sellAssetTitle', { asset: assetName })
+        : isDetailStandard
+          ? trimmedNote || walletName || genericEntryLabel
+          : (category?.name ?? fallbackCategoryName ?? missingCategoryLabel ?? genericEntryLabel);
   const title = titleOverride ?? computedTitle;
 
-  const iconName: IconName = isTransfer
-    ? 'swap'
-    : isTrade
-      ? 'trending-up'
-      : categoryIconName(category?.icon, isExpense ? 'expense' : 'income');
+  const iconName: IconName = linked
+    ? linked.type === 'deposit'
+      ? 'piggy-bank'
+      : 'trending-up'
+    : isTransfer
+      ? 'swap'
+      : isTrade
+        ? 'trending-up'
+        : categoryIconName(category?.icon, isExpense ? 'expense' : 'income');
 
   const datePart = showDate ? formatCompactRowDate(entry.date, t) : '';
   const beforeStartPart =
@@ -213,25 +238,28 @@ export function TransactionRow({
     ? [
         datePart,
         qtyPart,
-        showWallet ? walletName : '',
+        showWallet ? walletLabel : '',
         entry.note ?? '',
         tagText,
         beforeStartPart,
       ].filter(Boolean)
     : [
         datePart,
-        noteUsedAsTitle ? '' : (entry.note ?? ''),
-        showWallet && !walletUsedAsTitle ? walletName : '',
+        // A direct deposit's automatic note only repeats its title.
+        noteUsedAsTitle || (hasCashWalletPair && trimmedNote === title) ? '' : (entry.note ?? ''),
+        showWallet && !walletUsedAsTitle ? walletLabel : '',
         tagText,
         beforeStartPart,
       ].filter(Boolean);
 
   const formattedAmount = formatMoney(Math.abs(entry.amount), entry.currency);
-  const signedText = isTransfer
-    ? formattedAmount
-    : isExpense
-      ? `\u2212${formattedAmount}`
-      : `+${formattedAmount}`;
+  const signedText = isLeg
+    ? `${isTransferOut ? '\u2212' : '+'}${formattedAmount}`
+    : isTransfer
+      ? formattedAmount
+      : isExpense
+        ? `\u2212${formattedAmount}`
+        : `+${formattedAmount}`;
 
   const fx = !isTrade ? entry.fx : undefined;
   const amountTone: 'neutral' | 'danger' | 'success' = isTransfer
@@ -255,7 +283,7 @@ export function TransactionRow({
   const ariaAmountText = isTrade
     ? `${isBuy ? '\u2212' : '+'}${formattedAmount}`
     : fx
-      ? `${isTransfer ? '' : isExpense ? '\u2212' : '+'}${formatMoneyCode(Math.abs(fx.amount), fx.currency)}, ${fx.rateMode === 'total' ? '=' : '≈'} ${formattedAmount}`
+      ? `${isLeg ? (isTransferOut ? '\u2212' : '+') : isTransfer ? '' : isExpense ? '\u2212' : '+'}${formatMoneyCode(Math.abs(fx.amount), fx.currency)}, ${fx.rateMode === 'total' ? '=' : '≈'} ${formattedAmount}`
       : signedText;
   const ariaLabel = [
     title,
@@ -303,7 +331,12 @@ export function TransactionRow({
         </span>
         {(metaParts.length > 0 || isRecurring) && (
           <span className="text-xs text-muted-foreground truncate flex items-center gap-1">
-            {metaParts.length > 0 && <span className="truncate">{metaParts.join(' · ')}</span>}
+            {metaParts.length > 0 && (
+              // Both wallets of a direct buy, sale or deposit must stay readable on a phone.
+              <span className={hasCashWalletPair && showWallet ? 'whitespace-normal line-clamp-2' : 'truncate'}>
+                {metaParts.join(' · ')}
+              </span>
+            )}
             {metaParts.length > 0 && isRecurring && <span aria-hidden="true">·</span>}
             {isRecurring && (
               <span
@@ -331,7 +364,9 @@ export function TransactionRow({
                 amountToneClass,
               )}
             >
-              {!isTransfer && <span>{isExpense ? '\u2212' : '+'}</span>}
+              {(isLeg || !isTransfer) && (
+                <span>{(isLeg ? isTransferOut : isExpense) ? '\u2212' : '+'}</span>
+              )}
               <Amount
                 value={Math.abs(fx.amount)}
                 currency={fx.currency}

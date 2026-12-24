@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { buildManualLoanSeedSql } from './seed-local.mjs';
+
+const dir = new URL('../apps/api/migrations/', import.meta.url);
+
+test('seeds one payable current-format loan per owner, and only once', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON;');
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(new URL(file, dir), 'utf8').replaceAll('--> statement-breakpoint', ''));
+  }
+  const now = '2026-12-02T10:00:00.000Z';
+  db.prepare('INSERT INTO users (id, google_sub, name, created_at) VALUES (?, ?, ?, ?)').run('abcdef1234', 'g', 'Owner', now);
+  const sql = buildManualLoanSeedSql([{ id: 'abcdef1234' }], now).join('\n');
+  db.exec(sql);
+  db.exec(sql);
+
+  const loan = db.prepare(`SELECT l.name, s.reservation_id, s.needs_review, a.principal, a.kind
+    FROM personal_contract_loans l JOIN personal_loan_settings s ON s.loan_id = l.id
+    JOIN personal_loan_principal_anchors a ON a.loan_id = l.id`).all();
+  assert.equal(loan.length, 1);
+  assert.deepEqual({ ...loan[0] }, {
+    name: 'BIDV – Vay sửa nhà', reservation_id: 'seed-abcdef12-loan-repair-fund', needs_review: 0,
+    principal: 200000000, kind: 'opening',
+  });
+  const dues = db.prepare('SELECT type, date FROM personal_loan_obligations ORDER BY date').all();
+  assert.deepEqual(dues.map((d) => ({ ...d })), [{ type: 'monthly', date: '2026-12-09' }, { type: 'annual', date: '2026-12-22' }]);
+  db.close();
+});

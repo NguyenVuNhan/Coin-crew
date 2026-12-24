@@ -306,7 +306,7 @@ test('confirmedDate clamps day to target month length when 2 months back is shor
   }
 });
 
-test('seed adds two active deposits and one returned deposit to Quỹ nhà', () => {
+test('seed adds three active deposits (one paid straight from Techcombank) and one returned deposit to Quỹ nhà', () => {
   const { db, cleanup } = createMigratedDb();
   try {
     const sql = [
@@ -319,7 +319,8 @@ test('seed adds two active deposits and one returned deposit to Quỹ nhà', () 
     const deposits = db
       .prepare('SELECT * FROM personal_term_deposits WHERE user_id = ? ORDER BY end_date')
       .all(OWNER.id);
-    assert.equal(deposits.length, 3);
+    assert.equal(deposits.length, 4);
+    assert.equal(deposits[3].status, 'active');
     const [matured, soon, afterBill] = deposits;
     // NOW is 2026-12-02 (VN): "soon" ends 5 days later, "after-bill" 5 days after the 25/12 bill.
     assert.equal(soon.end_date, '2026-12-07');

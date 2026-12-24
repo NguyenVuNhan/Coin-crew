@@ -10,6 +10,12 @@ export interface FixedCategory {
 export const GENERAL_CATEGORY_KEY = 'general';
 export const TERM_DEPOSIT_CATEGORY_KEY = 'term-deposit';
 export const TERM_DEPOSIT_RETURN_CATEGORY_KEY = 'term-deposit-return';
+export const INVESTMENT_FEE_CATEGORY_KEY = 'investment-fee';
+export const DIVIDEND_CATEGORY_KEY = 'dividend';
+export const INVESTMENT_ONLY_CATEGORY_KEYS: ReadonlySet<string> = new Set([
+  INVESTMENT_FEE_CATEGORY_KEY,
+  DIVIDEND_CATEGORY_KEY,
+]);
 export const HIDDEN_PICKER_CATEGORY_KEYS: ReadonlySet<string> = new Set([
   TERM_DEPOSIT_CATEGORY_KEY,
   TERM_DEPOSIT_RETURN_CATEGORY_KEY,
@@ -71,6 +77,7 @@ const RAW_FIXED_CATEGORIES: readonly RawFixedCategory[] = [
   { key: 'general', parentKey: null, type: 'expense', name: 'Chung', icon: 'tag' },
   { key: 'lend', parentKey: null, type: 'expense', name: 'Cho vay', icon: 'hand-coins' },
   { key: TERM_DEPOSIT_CATEGORY_KEY, parentKey: null, type: 'expense', name: 'Gửi tiết kiệm', icon: 'piggy-bank' },
+  { key: INVESTMENT_FEE_CATEGORY_KEY, parentKey: null, type: 'expense', name: 'Phí đầu tư', icon: 'receipt' },
 
   // Income entries
   { key: 'borrow', parentKey: null, type: 'income', name: 'Đi vay', icon: 'handshake' },
@@ -79,6 +86,7 @@ const RAW_FIXED_CATEGORIES: readonly RawFixedCategory[] = [
   { key: 'interest', parentKey: null, type: 'income', name: 'Lãi', icon: 'piggy-bank' },
   { key: 'other-income', parentKey: null, type: 'income', name: 'Thu nhập khác', icon: 'coins' },
   { key: TERM_DEPOSIT_RETURN_CATEGORY_KEY, parentKey: null, type: 'income', name: 'Tiết kiệm về ví', icon: 'piggy-bank' },
+  { key: DIVIDEND_CATEGORY_KEY, parentKey: null, type: 'income', name: 'Cổ tức', icon: 'coins' },
 ];
 
 function assignSiblingSortOrder(entries: readonly RawFixedCategory[]): FixedCategory[] {
@@ -102,6 +110,7 @@ export function fixedCategory(key: string): FixedCategory | undefined {
 }
 
 export function isFixedExpenseKey(key: string): boolean {
+  if (INVESTMENT_ONLY_CATEGORY_KEYS.has(key)) return false;
   return BY_KEY.get(key)?.type === 'expense';
 }
 

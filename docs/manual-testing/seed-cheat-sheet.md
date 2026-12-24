@@ -40,6 +40,7 @@ Quick reference for every seed script, seeded group, direct link, and test scena
 - **S17 — Guest group link (Đà Lạt, pick Hà in private window):** `/j/seed-<o>-dalat-g`
 - **S18 — Public request link (An, open in private window):** `/r/seed-r-<o>-an00000000000000`
 - **Thượng Hải (multi-currency):** `/t/seed-<o>-shanghai` (guest link: `/j/seed-<o>-mc-g`)
+- **Direct gold buy and direct deposit (paid from Techcombank):** `/transactions` and the wallet pages; checklist `docs/manual-testing/wallet-decides.md`
 - **Nhận tên (claim a name while signed in):** `/j/seed-<o>-claim-g` (you are not in it; checklist `docs/manual-testing/claim-identity.md`)
 
 ---
@@ -178,6 +179,7 @@ Seeded with `multi_currency = 1`, `round_transfers = 1`, and 3 members (**You**,
 | **Ví `Quỹ du lịch`** | Saving wallet (`kind = 'saving'`) with target goal (`personal_saving_goals`): `30.000.000₫` by ~6 months from seed date (start balance `10.000.000₫`) |
 | **Loan 1: `Techcombank – HĐ chính`** | Principal `2.800.000.000₫`, `2024-03-15` → `2046-03-15`, yearly interest on `25/12`, free principal, `min_principal_per_year = 100.000.000₫`, `shorten_on_prepay = 1`, rate `9,5%` (`7,0% + 2,5%` from start), linked to `Quỹ nhà`. Seeded payments: `266.000.000₫` interest (`2025-12-25`), `150.000.000₫` principal (`2025-12-25`), `50.000.000₫` principal (`2026-11-10`) → **`2.600.000.000₫` remaining** |
 | **Loan 2: `Techcombank – HĐ ưu đãi`** | Principal `1.200.000.000₫`, `paid_by = 'other'` ("Người khác trả"), rate `6,5%` (`6,5% + 0%`), not linked to `Quỹ nhà`, excluded from cover and planner |
+| **Loan 4: `BIDV – Vay sửa nhà`** | Current-format loan, `200.000.000₫` opening principal 60 days ago; monthly interest `1.500.000₫` in 7 days, yearly `20.000.000₫` + `5.000.000₫` in 20 days. Pay it from `Quỹ nhà` with `docs/manual-testing/wallet-decides.md` §6 |
 | **Distribution plan `Lương tháng`** | Current plan (`is_current = 1`), fixed-day trigger on day **26**, percentage lines: `40%` `Techcombank (seed)`, `35%` `ETF`, `25%` `Crypto`, and `personal_alloc_plan_loans` fixed `35.000.000₫` on `Techcombank – HĐ chính` |
 | **Saved transfer & waiting group** | One confirmed `alloc_transfer` (`3.000.000₫`, 2 months ago, `loan-int:…`) with its transfer pair, plus one waiting group of 3 `alloc_transfer` items (today) for `/allocation/confirm/seed-<o>-loan-sug-today` |
 

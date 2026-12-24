@@ -155,6 +155,7 @@ describe('EntryPage — per-wallet visibility', () => {
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense&wallet=w-inv');
     await finishAmount(user, '50000');
+    await user.click(await screen.findByTestId('invest-pill-other'));
     await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-tile-cat-tax')).toBeInTheDocument();
@@ -193,6 +194,7 @@ describe('EntryPage — per-wallet visibility', () => {
     });
     renderEntryPage('/entries/new?type=expense&wallet=w-inv');
     await finishAmount(user, '50000');
+    await user.click(await screen.findByTestId('invest-pill-other'));
     await openCategorySheet(user);
 
     expect(await screen.findByTestId('category-tile-cat-food-cafe')).toBeInTheDocument();
@@ -204,7 +206,7 @@ describe('EntryPage — per-wallet visibility', () => {
     expect(screen.queryByTestId('category-option-cat-food')).toBeNull();
   });
 
-  it('wallet switch keeps a picked category selected and visible as a tile even if hidden in the new wallet', async () => {
+  it('switching to an investment wallet drops a picked category it does not offer', async () => {
     const user = userEvent.setup();
     setup([vndCash, investWallet]);
     renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
@@ -215,10 +217,12 @@ describe('EntryPage — per-wallet visibility', () => {
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-inv'));
 
-    await user.click(screen.getByTestId('entry-category-row'));
-    const foodTile = await screen.findByTestId('category-tile-cat-food');
-    expect(foodTile).toBeInTheDocument();
-    expect(foodTile).toHaveAttribute('aria-pressed', 'true');
+    // The investment wallet opens on Mua, and its other entries never offer food.
+    expect(await screen.findByTestId('entry-asset-row')).toBeInTheDocument();
+    await user.click(screen.getByTestId('invest-pill-other'));
+    await openCategorySheet(user);
+    expect(await screen.findByTestId('category-tile-cat-tax')).toBeInTheDocument();
+    expect(screen.queryByTestId('category-tile-cat-food')).toBeNull();
   });
 
   it('old entry on investment wallet with hidden category opens with food selected and saves', async () => {

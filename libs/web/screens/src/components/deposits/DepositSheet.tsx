@@ -7,6 +7,7 @@ import {
   useUpdateDeposit,
 } from '@cc/web-data-access/termDeposits';
 import { useReservations } from '@cc/web-data-access/reservations';
+import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useLang, useT } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -17,6 +18,8 @@ import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '../AmountField';
+import { CashWalletRow } from '../entry/CashWalletRow';
+import { useCashWallet } from '../../screens/entry/useCashWallet';
 import { showUndo } from '../UndoSnackbarHost';
 import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
 import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
@@ -58,6 +61,7 @@ export function DepositSheet({
   const deleteDeposit = useDeleteDeposit();
   const assignDeposit = useAssignDeposit();
   const reservations = useReservations({ enabled: open && deposit !== null });
+  const walletsQuery = useWalletDetails({ enabled: open && deposit !== null });
   const { reset: resetUpdate } = updateDeposit;
   const { reset: resetClose } = closeDeposit;
   const { reset: resetDelete } = deleteDeposit;
@@ -76,17 +80,67 @@ export function DepositSheet({
   const [editError, setEditError] = useState<string | null>(null);
   const [closeDate, setCloseDate] = useState(() => todayLocal());
 
+  const active = deposit?.status === 'active';
+  const depositPurpose = deposit?.reservationId ?? null;
+  const reservationName = reservations.data?.reservations.find(({ id }) => id === depositPurpose)?.name;
+  const amount = evaluateAmountExpression(amountText, 'VND') ?? 0;
+
+  const allWallets = walletsQuery.data?.wallets ?? [];
+  const ownWallet = deposit ? allWallets.find((w) => w.id === deposit.walletId) : undefined;
+  const savedCashWalletId = deposit?.cashWalletId ?? null;
+  const savedPayerWallet = savedCashWalletId
+    ? (allWallets.find((w) => w.id === savedCashWalletId) ?? null)
+    : null;
+  const everydayOptions = allWallets
+    .filter(
+      (w) =>
+        !w.archived &&
+        w.kind === 'everyday' &&
+        w.currency === 'VND' &&
+        w.id !== deposit?.walletId,
+    )
+    .map((wallet) => ({
+      wallet,
+      available:
+        reservations.data?.wallets.find((rw) => rw.walletId === wallet.id)?.availableMinor ??
+        wallet.balance,
+    }));
+
+  const ownResWallet = reservations.data?.wallets.find(({ walletId }) => walletId === deposit?.walletId);
+  const availableCash = ownResWallet?.availableMinor ?? walletBalance;
+  const ownCashForRow = ownResWallet
+    ? ownResWallet.availableMinor + ownResWallet.reservedMinor
+    : walletBalance;
+
+  const cashWallet = useCashWallet({
+    direction: 'from',
+    ownWallet,
+    ownCash: ownCashForRow,
+    everyday: everydayOptions.map((o) => ({ id: o.wallet.id, isDefault: o.wallet.isDefault })),
+    lastUsedId: null,
+    amount,
+    resetKey: `${deposit?.id ?? ''}:${mode}`,
+    fixed: true,
+    initialValue: savedCashWalletId,
+  });
+  const { reset: resetCashWallet } = cashWallet;
+
   useEffect(() => {
     if (!open) {
       setMode('view');
       setConfirm(null);
       setEditError(null);
+      resetCashWallet();
       // Errors belong to the deposit they were about, not the next one opened.
       resetUpdate();
       resetClose();
       resetDelete();
     }
-  }, [open, resetUpdate, resetClose, resetDelete]);
+  }, [open, resetCashWallet, resetUpdate, resetClose, resetDelete]);
+
+  useEffect(() => {
+    resetCashWallet();
+  }, [deposit?.id, resetCashWallet]);
 
   useEffect(() => {
     const target = focusNext.current;
@@ -97,6 +151,7 @@ export function DepositSheet({
   }, [mode, editButtonId]);
 
   const cancelEdit = () => {
+    resetCashWallet();
     focusNext.current = 'edit';
     setMode('view');
   };
@@ -108,6 +163,7 @@ export function DepositSheet({
     setRateText(depositRateText(d.rateBps, lang));
     setNoteText(d.note ?? '');
     setEditError(null);
+    resetCashWallet();
     updateDeposit.reset();
     focusNext.current = 'amount';
     setMode('edit');
@@ -124,16 +180,37 @@ export function DepositSheet({
     setConfirm('close');
   };
 
-  const active = deposit?.status === 'active';
-  const depositPurpose = deposit?.reservationId ?? null;
-  const reservationName = reservations.data?.reservations.find(({ id }) => id === depositPurpose)?.name;
-  const amount = evaluateAmountExpression(amountText, 'VND') ?? 0;
-  // Editing frees the deposit's own amount first.
-  const availableCash = reservations.data?.wallets.find(({ walletId }) => walletId === deposit?.walletId)?.availableMinor ?? walletBalance;
-  const editBalance = availableCash + (deposit?.amount ?? 0);
+  const nextCashWalletId = cashWallet.value;
+  const nextPayerEntry = nextCashWalletId
+    ? everydayOptions.find((o) => o.wallet.id === nextCashWalletId)
+    : undefined;
+  const nextPayerWallet =
+    nextPayerEntry?.wallet ??
+    (savedPayerWallet?.id === nextCashWalletId ? savedPayerWallet : null);
+  const nextPayerAvailable = nextCashWalletId
+    ? (reservations.data?.wallets.find(({ walletId }) => walletId === nextCashWalletId)
+        ?.availableMinor ??
+      nextPayerWallet?.balance ??
+      0)
+    : availableCash;
+
+  const sameEverydayPayer =
+    nextCashWalletId !== null && nextCashWalletId === savedCashWalletId;
+  const ownAfterEveryday = nextCashWalletId === null && savedCashWalletId !== null;
+  const editBalance = sameEverydayPayer
+    ? nextPayerAvailable + (deposit?.amount ?? 0)
+    : nextCashWalletId !== null
+      ? nextPayerAvailable
+      : ownAfterEveryday
+        ? availableCash
+        : availableCash + (deposit?.amount ?? 0);
   const rateBps = parseRateBps(rateText);
-  // An end date today or earlier comes straight back, so today's balance doesn't limit it.
-  const overBalance = amount > editBalance && !depositAlreadyEnded(endDate);
+  // Only own cash skips the check for already-ended deposits; unchanged amount on same everyday payer never blocks.
+  const overBalance = sameEverydayPayer
+    ? amount !== (deposit?.amount ?? 0) && amount > editBalance
+    : nextCashWalletId !== null
+      ? amount > editBalance
+      : amount > editBalance && !depositAlreadyEnded(endDate);
   const datesBad = endDate !== null && endDate <= startDate;
   const canSave =
     amount > 0 &&
@@ -142,13 +219,29 @@ export function DepositSheet({
     endDate !== null &&
     endDate > startDate;
 
+  const formatExceedsMessage = () =>
+    nextCashWalletId !== null && nextPayerWallet
+      ? t('deposit.payerOnlyHave', {
+          wallet: nextPayerWallet.name,
+          balance: formatVnd(editBalance),
+        })
+      : t('deposit.onlyHave', { balance: formatVnd(editBalance) });
+
   const save = () => {
     if (!deposit || !canSave || endDate === null || rateBps === null) return;
     const note = noteText.trim();
+    const payerChanged = nextCashWalletId !== savedCashWalletId;
     updateDeposit.mutate(
       {
         id: deposit.id,
-        input: { amount, rateBps, startDate, endDate, note: note === '' ? null : note },
+        input: {
+          amount,
+          rateBps,
+          startDate,
+          endDate,
+          note: note === '' ? null : note,
+          ...(payerChanged ? { cashWalletId: nextCashWalletId } : {}),
+        },
       },
       {
         onSuccess: () => {
@@ -157,9 +250,7 @@ export function DepositSheet({
         },
         onError: (err) => {
           setEditError(
-            validationReason(err) === 'depositExceedsBalance'
-              ? t('deposit.onlyHave', { balance: formatVnd(editBalance) })
-              : null,
+            validationReason(err) === 'depositExceedsBalance' ? formatExceedsMessage() : null,
           );
           // Save was busy while it ran; put focus back on it so the error is read from there.
           requestAnimationFrame(() =>
@@ -170,9 +261,7 @@ export function DepositSheet({
     );
   };
 
-  const exceedsText = overBalance
-    ? t('deposit.onlyHave', { balance: formatVnd(editBalance) })
-    : editError;
+  const exceedsText = overBalance ? formatExceedsMessage() : editError;
   const statusPill = deposit ? <DepositStatusPill deposit={deposit} /> : null;
 
   const title = deposit
@@ -211,6 +300,9 @@ export function DepositSheet({
             <div className="flex">{statusPill}</div>
             <dl className="m-0 rounded-xl bg-card border border-border divide-y divide-border overflow-hidden">
               <DetailRow label={t('deposit.principal')} value={formatVnd(deposit.amount)} />
+              {deposit.cashWalletId && savedPayerWallet && (
+                <DetailRow label={t('personalEntry.paidFrom')} value={savedPayerWallet.name} />
+              )}
               {reservationName && <DetailRow label={t('reservation.reserveFor')} value={reservationName} />}
               {deposit.status !== 'closed_early' && (
                 <DetailRow
@@ -315,6 +407,23 @@ export function DepositSheet({
             />
             {exceedsText && (
               <InlineError error={ownError(exceedsText)} className="-mt-1" />
+            )}
+            {active && ownWallet && (everydayOptions.length > 0 || Boolean(deposit.cashWalletId)) && (
+              <div className="rounded-xl bg-card border border-border overflow-hidden">
+                <CashWalletRow
+                  direction="from"
+                  ownWallet={ownWallet}
+                  ownCash={ownCashForRow}
+                  wallets={everydayOptions}
+                  value={cashWallet.value}
+                  onPick={(next) => {
+                    cashWallet.pick(next);
+                    setEditError(null);
+                  }}
+                  reason={null}
+                  savedWallet={savedPayerWallet}
+                />
+              </div>
             )}
             <DepositFields
               amount={amount}
@@ -454,7 +563,12 @@ export function DepositSheet({
               </p>
               <p data-testid="deposit-delete-body" className="m-0 text-sm text-muted-foreground">
                 {deposit.status === 'active'
-                  ? t('deposit.deleteBodyActive', { amount: formatVnd(deposit.amount) })
+                  ? deposit.cashWalletId && savedPayerWallet
+                    ? t('deposit.deleteBodyActivePaidFrom', {
+                        amount: formatVnd(deposit.amount),
+                        wallet: savedPayerWallet.name,
+                      })
+                    : t('deposit.deleteBodyActive', { amount: formatVnd(deposit.amount) })
                   : t('deposit.deleteBodyDone')}
               </p>
             </>

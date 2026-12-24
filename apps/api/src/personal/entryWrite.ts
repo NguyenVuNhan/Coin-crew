@@ -25,6 +25,7 @@ import {
   type EntryInput,
   type EntryReservationInput,
   type EntryView,
+  type LinkedEntryRef,
   type PersonalEntryType,
   type ReservationFunding,
   type WalletKind,
@@ -39,6 +40,12 @@ import {
 import { originFromSource, snapshotFromNames, type ActivityLogOption } from './activityLog';
 import { assertEntryFx, fxInsertStmt } from './entryFx';
 import { commitEntryResult } from './entryReceipt';
+import {
+  linkedLegCreatedAt,
+  linkedMoveStmts,
+  requireCashWallet,
+  type LinkedMoveSpec,
+} from './linkedMove';
 import { prepareLoanExpenseChange } from './loanExpense';
 import { hasReservationMovements, prepareEntryReservationWrite, reservationWriteVersion } from './reservations';
 
@@ -46,7 +53,7 @@ export interface EntryWriteOptions {
   source: 'manual' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
   externalRef: string | null;
   now: string;
-  /** Entry-page writes: a saving wallet takes no ordinary expense (term deposits only). */
+  /** Entry-page writes: a saving wallet takes no ordinary expense (term deposits and loan payments only). */
   rejectSavingExpense?: boolean;
   reservations?: EntryReservationInput;
   loanReservationPayment?: ReservationFunding;
@@ -413,6 +420,8 @@ export function buildEntryView(params: {
   externalRef?: string | null;
   createdAt: string;
   fx?: EntryFx;
+  cashWalletId?: string | null;
+  linkedEntry?: LinkedEntryRef;
 }): EntryView {
   const source: EntryView['source'] = params.source ?? 'manual';
   const ruleId =
@@ -441,7 +450,64 @@ export function buildEntryView(params: {
     beforeStart: isBeforeStart({ date: params.date }, { startDate: params.wallet.startDate }),
     createdAt: params.createdAt,
     ...(params.fx ? { fx: params.fx } : {}),
+    ...(params.cashWalletId !== undefined ? { cashWalletId: params.cashWalletId } : {}),
+    ...(params.linkedEntry !== undefined ? { linkedEntry: params.linkedEntry } : {}),
   };
+}
+
+export function buildLinkedLegViews(params: {
+  ids: { transferId: string; outId: string; inId: string };
+  direction: 'to_parent' | 'from_parent';
+  parentWallet: WalletInfo;
+  cashWallet: WalletInfo;
+  amount: number;
+  date: string;
+  time: string | null;
+  parentCreatedAt: string;
+  linkedEntry: LinkedEntryRef;
+}): [EntryView, EntryView] {
+  const outWallet = params.direction === 'to_parent' ? params.cashWallet : params.parentWallet;
+  const inWallet = params.direction === 'to_parent' ? params.parentWallet : params.cashWallet;
+  const legCreatedAt = linkedLegCreatedAt(params.parentCreatedAt, params.direction);
+
+  return [
+    buildEntryView({
+      id: params.ids.outId,
+      wallet: outWallet,
+      type: 'transfer_out',
+      amount: params.amount,
+      categoryId: null,
+      transferId: params.ids.transferId,
+      counterpartWalletId: inWallet.id,
+      date: params.date,
+      time: params.time,
+      note: null,
+      tags: [],
+      excludeFromReports: true,
+      source: 'manual',
+      externalRef: null,
+      createdAt: legCreatedAt,
+      linkedEntry: params.linkedEntry,
+    }),
+    buildEntryView({
+      id: params.ids.inId,
+      wallet: inWallet,
+      type: 'transfer_in',
+      amount: params.amount,
+      categoryId: null,
+      transferId: params.ids.transferId,
+      counterpartWalletId: outWallet.id,
+      date: params.date,
+      time: params.time,
+      note: null,
+      tags: [],
+      excludeFromReports: true,
+      source: 'manual',
+      externalRef: null,
+      createdAt: legCreatedAt,
+      linkedEntry: params.linkedEntry,
+    }),
+  ];
 }
 
 function buildWriteActivityStmts(
@@ -490,10 +556,22 @@ export async function prepareEntryWrite(
     if (typeof input.quantity !== 'number' || !isValidQuantity(input.quantity)) {
       throw new ApiError('VALIDATION', 422, 'Invalid quantity');
     }
-    const wallets = await loadWalletsMap(db, userId, [input.walletId]);
+    const cashWalletId =
+      input.cashWalletId && input.cashWalletId !== input.walletId
+        ? input.cashWalletId
+        : null;
+    const wallets = await loadWalletsMap(
+      db,
+      userId,
+      cashWalletId ? [input.walletId, cashWalletId] : [input.walletId],
+    );
     const wallet = wallets.get(input.walletId)!;
+    const cashWallet = cashWalletId ? wallets.get(cashWalletId)! : null;
     if (wallet.kind !== 'investment') {
       throw new ApiError('VALIDATION', 422, 'Wallet must be an investment wallet');
+    }
+    if (cashWallet) {
+      requireCashWallet(wallet, cashWallet);
     }
     if (!isValidAmount(input.amount, wallet.currency)) {
       throw new ApiError('VALIDATION', 422, 'Invalid amount');
@@ -522,11 +600,23 @@ export async function prepareEntryWrite(
     assertNoOversell(wallet, nextTrades);
 
     const tagPlan = await planTags(db, userId, input.tags ?? [], now);
-    const untrackedDebit = input.type === 'buy' && !wallet.hasReservationMovements;
-    const cash = input.type === 'buy' && !untrackedDebit ? await prepareEntryReservationWrite(db, userId, now, {
-      deltas: [{ walletId: wallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
-      debit: input.type === 'buy' ? { walletId: wallet.id, amount: input.amount, transactionId: txId, date: input.date } : undefined,
-    }) : null;
+    const untrackedDebit = cashWallet
+      ? false
+      : input.type === 'buy' && !wallet.hasReservationMovements;
+    const cash = cashWallet
+      ? await prepareEntryReservationWrite(db, userId, now, {
+          deltas: [{ walletId: cashWallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
+          debit:
+            input.type === 'buy'
+              ? { walletId: cashWallet.id, amount: input.amount, transactionId: txId, date: input.date }
+              : undefined,
+        })
+      : input.type === 'buy' && !untrackedDebit
+        ? await prepareEntryReservationWrite(db, userId, now, {
+            deltas: [{ walletId: wallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
+            debit: { walletId: wallet.id, amount: input.amount, transactionId: txId, date: input.date },
+          })
+        : null;
 
     const entry = buildEntryView({
       id: txId,
@@ -546,7 +636,44 @@ export async function prepareEntryWrite(
       source,
       externalRef,
       createdAt: now,
+      ...(cashWallet ? { cashWalletId: cashWallet.id } : {}),
     });
+
+    let linkedSpec: LinkedMoveSpec | null = null;
+    const entries: EntryView[] = [entry];
+    if (cashWallet) {
+      const direction = input.type === 'buy' ? 'to_parent' : 'from_parent';
+      const ids = { transferId: newId(), outId: newId(), inId: newId() };
+      linkedSpec = {
+        parentId: txId,
+        parentCreatedAt: now,
+        direction,
+        parentWallet: wallet,
+        cashWallet,
+        amount: input.amount,
+        date: input.date,
+        time: input.time ?? null,
+        ids,
+      };
+      entries.push(
+        ...buildLinkedLegViews({
+          ids,
+          direction,
+          parentWallet: wallet,
+          cashWallet,
+          amount: input.amount,
+          date: input.date,
+          time: input.time ?? null,
+          parentCreatedAt: now,
+          linkedEntry: {
+            id: txId,
+            walletId: wallet.id,
+            type: input.type,
+            assetId: input.assetId,
+          },
+        }),
+      );
+    }
 
     const activityStmts = buildWriteActivityStmts(db, userId, [entry], opts, {
       wallets: new Map([[wallet.id, wallet.name]]),
@@ -583,6 +710,7 @@ export async function prepareEntryWrite(
             tagId: t.id,
           }) as unknown as BatchItem<'sqlite'>,
       ),
+      ...(linkedSpec ? linkedMoveStmts(db, userId, null, linkedSpec, v, now) : []),
       ...walletBalanceDeltaStmts(
         db,
         userId,
@@ -601,16 +729,16 @@ export async function prepareEntryWrite(
       ...activityStmts,
     ];
 
-    return { items, entries: [entry] };
+    return { items, entries };
   }
 
   if (input.type === 'expense' || input.type === 'income') {
     const wallets = await loadWalletsMap(db, userId, [input.walletId]);
     const wallet = wallets.get(input.walletId)!;
 
-    // From the entry page a saving wallet's only expense is a term deposit (POST /me/personal/deposits).
-    // Loan payments and other writers still record expenses there.
-    if (input.type === 'expense' && wallet.kind === 'saving' && opts.rejectSavingExpense) {
+    // From the entry page a saving wallet takes term deposits (POST /me/personal/deposits) and loan payments,
+    // no other expense. Other writers still record expenses there.
+    if (input.type === 'expense' && wallet.kind === 'saving' && opts.rejectSavingExpense && !input.loanAllocation) {
       throw new ApiError('VALIDATION', 422, 'Saving wallets only take deposits');
     }
 

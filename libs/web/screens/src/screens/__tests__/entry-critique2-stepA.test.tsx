@@ -47,7 +47,8 @@ const binance: WalletDetailView = {
   name: 'Binance',
   currency: 'USDT',
   isDefault: false,
-  kind: 'investment',
+  // These tests are about currency; an investment wallet would open on Mua instead.
+  kind: 'everyday',
   sortOrder: 2,
   balance: 100_000,
   startAmount: 100_000,

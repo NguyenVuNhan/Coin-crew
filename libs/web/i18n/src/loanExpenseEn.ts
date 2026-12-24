@@ -25,7 +25,7 @@ export const loanExpenseEn = {
   'loanExpense.relinkFunding': 'Savings used from the previous loan will return to that loan.',
   'loanExpense.priorFunding': '{amount} from {purpose}',
   'loanExpense.fundingLimit': 'Up to {amount} available in this wallet',
-  'loanExpense.otherWallet': 'More loan savings sit in another wallet. Transfer them here first to use them.',
+  'loanExpense.otherWallet': 'More loan savings sit in another wallet. Pay from that wallet, or transfer them here first.',
   'loanExpense.fundingPreserved': 'Keeps original loan savings unless you change this amount.',
   'loanExpense.useReserved': 'Use loan savings',
   'loanExpense.shortfall': 'This wallet needs {amount} more in free or loan savings cash.',

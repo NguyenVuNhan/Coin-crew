@@ -45,6 +45,7 @@ export interface DeletedTransactionRow {
   assetId: string | null;
   quantity: number | null;
   transferId: string | null;
+  parentTxId: string | null;
   date: string;
   time: string | null;
   note: string | null;
@@ -91,6 +92,7 @@ export async function prepareTransactionDelete(
       assetId: personalTransactions.assetId,
       quantity: personalTransactions.quantity,
       transferId: personalTransactions.transferId,
+      parentTxId: personalTransactions.parentTxId,
       date: personalTransactions.date,
       time: personalTransactions.time,
       note: personalTransactions.note,
@@ -112,6 +114,7 @@ export async function prepareTransactionDelete(
         eq(personalTransactions.userId, userId),
         or(
           eq(personalTransactions.id, id),
+          eq(personalTransactions.parentTxId, id),
           sql`${personalTransactions.transferId} IS NOT NULL AND ${personalTransactions.transferId} = (SELECT ${personalTransactions.transferId} FROM ${personalTransactions} WHERE ${personalTransactions.id} = ${id} AND ${personalTransactions.userId} = ${userId})`,
         ),
       ),
@@ -122,11 +125,18 @@ export async function prepareTransactionDelete(
     throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
   }
 
-  const sortedRows = [...rows].sort((a, b) => {
-    if (a.type === 'transfer_out' && b.type === 'transfer_in') return -1;
-    if (a.type === 'transfer_in' && b.type === 'transfer_out') return 1;
-    return 0;
-  });
+  const target = rows.find((row) => row.id === id)!;
+  if (target.parentTxId) {
+    throw new ApiError('CONFLICT', 409, 'Edit this through the linked entry');
+  }
+
+  const rank = (r: { parentTxId: string | null; type: string }) => {
+    if (!r.parentTxId && r.type !== 'transfer_out' && r.type !== 'transfer_in') return 0;
+    if (r.type === 'transfer_out') return 1;
+    if (r.type === 'transfer_in') return 2;
+    return 3;
+  };
+  const sortedRows = [...rows].sort((a, b) => rank(a) - rank(b));
 
   const txIds = sortedRows.map((r) => r.id);
   const deletedIdSet = new Set(txIds);
@@ -151,7 +161,6 @@ export async function prepareTransactionDelete(
   }
 
   const now = opts?.now ?? nowIso();
-  const target = rows.find((row) => row.id === id)!;
   let loanStmts: BatchItem<'sqlite'>[] = [];
   let removedLoan: Awaited<ReturnType<typeof prepareLoanExpenseChange>>['removed'];
   if (opts?.loanHistoryReversal) {

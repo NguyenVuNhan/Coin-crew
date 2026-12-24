@@ -1002,11 +1002,21 @@ export type EntryInput =
       assetId: string;
       quantity: number;
       amount: number;
+      /** Wallet the cash comes from (buy) or goes to (sell). null = this wallet's own cash; omitted = own cash on create, unchanged on edit. */
+      cashWalletId?: string | null;
+      requestId?: string;
       date: string;
       time?: string | null;
       note?: string | null;
       tags?: string[];
     };
+
+export interface LinkedEntryRef {
+  id: string;
+  walletId: string;
+  type: 'buy' | 'sell' | 'deposit';
+  assetId: string | null;
+}
 
 export interface EntryView {
   id: string;
@@ -1034,6 +1044,10 @@ export interface EntryView {
   loanAllocation?: import('./loanExpense').LoanExpenseAllocationView;
   /** Cash originally paid directly from a reservation. It survives unlinking and reassignment. */
   reservationPayments?: import('./reservationCommands').ReservationFunding[];
+  /** On a buy, sale or deposit row: the other wallet, when cash moved to or from one. */
+  cashWalletId?: string | null;
+  /** On a hidden movement: the entry it belongs to. */
+  linkedEntry?: LinkedEntryRef;
 }
 
 export interface EntriesResponse {
@@ -1136,6 +1150,8 @@ export interface SyncEntryRow {
   /** Set only on rows a recurring rule recorded. */
   ruleId?: string | null;
   fx?: EntryFx;
+  /** Set on a hidden transfer leg: the id of the buy, sale or deposit it belongs to. */
+  parentId?: string;
 }
 
 export interface SyncLedgerRow {
@@ -2242,6 +2258,8 @@ export type TermDepositStatus = 'active' | 'matured' | 'closed_early';
 
 export interface TermDepositInput {
   walletId: string;
+  /** Wallet the cash comes from. null = this wallet's own cash; omitted = own cash on create, unchanged on edit. */
+  cashWalletId?: string | null;
   amount: number;
   rateBps: number;
   startDate: string;

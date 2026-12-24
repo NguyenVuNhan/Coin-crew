@@ -69,7 +69,6 @@ export function WalletScreen(): JSX.Element {
   const categoriesQuery = useCategories();
   const wallet = walletsQuery.data?.wallets.find((w) => w.id === id);
   const isInvestment = wallet?.kind === 'investment';
-  const assetsQuery = useAssets({ enabled: isInvestment });
   const holdingsQuery = useHoldings(id, { enabled: Boolean(isInvestment && id) });
   const isSaving = wallet?.kind === 'saving';
   const reservations = useReservations({ enabled: wallet?.currency === 'VND' });
@@ -83,6 +82,14 @@ export function WalletScreen(): JSX.Element {
     { month: currentMonth, walletId: id },
     { enabled: Boolean(wallet && id), groups: true },
   );
+  const hasLinkedAsset = useMemo(
+    () =>
+      (listQuery.data?.rows ?? []).some(
+        (r) => r.kind === 'entry' && Boolean(r.entry.linkedEntry?.assetId),
+      ),
+    [listQuery.data?.rows],
+  );
+  const assetsQuery = useAssets({ enabled: isInvestment || hasLinkedAsset });
   const groupSettingsQuery = useGroupSettings({ enabled: Boolean(wallet && id) });
   const groupSettings = groupSettingsQuery.data?.settings ?? DEFAULT_GROUP_SETTINGS;
 
@@ -189,7 +196,14 @@ export function WalletScreen(): JSX.Element {
           </button>
         ) : undefined
       }
-      nav={{ section: 'home', addHref: '/entries/new?type=expense' }}
+      nav={{
+        section: 'home',
+        // From the address, not the loaded wallet: a + tapped before it loads must still open this wallet's form.
+        addHref:
+          id && !wallet?.archived
+            ? `/entries/new?type=expense&wallet=${encodeURIComponent(id)}`
+            : '/entries/new?type=expense',
+      }}
     >
       <div className="fsl-wallet flex flex-col gap-4 py-4">
         {walletsQuery.isPending ? (
@@ -210,27 +224,6 @@ export function WalletScreen(): JSX.Element {
             )}
             <SavingGoalCard wallet={wallet} />
 
-            {!wallet.archived && (
-              <div data-testid="wallet-quick-add" className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="secondary"
-                  block
-                  href={`/entries/new?type=expense&wallet=${encodeURIComponent(wallet.id)}`}
-                  data-testid="wallet-add-expense"
-                >
-                  + {isSaving ? t('wallet.addDeposit') : t('addMenu.expense')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  block
-                  href={`/entries/new?type=income&wallet=${encodeURIComponent(wallet.id)}`}
-                  data-testid="wallet-add-income"
-                >
-                  + {t('addMenu.income')}
-                </Button>
-              </div>
-            )}
-
             {mutationError && <InlineError error={mutationError} />}
 
             {isSaving && (
@@ -241,7 +234,7 @@ export function WalletScreen(): JSX.Element {
                 loading={depositsQuery.isPending}
                 error={depositsQuery.error}
                 onRetry={() => void depositsQuery.refetch()}
-                // The quick-add "+ Gửi tiết kiệm" already offers a new deposit whenever the wallet isn't archived,
+                // The + button already opens a new deposit whenever the wallet isn't archived,
                 // and an archived wallet takes no new ones: the empty "start" row is never needed here.
                 canStart={false}
                 onOpen={setSelectedDeposit}

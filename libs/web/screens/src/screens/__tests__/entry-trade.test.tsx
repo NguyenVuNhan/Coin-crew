@@ -15,7 +15,7 @@ import type {
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
-import { finishAmount, openDetails, clickCategoryTile, openCategorySheet, closeSheet } from '../../test/entry';
+import { finishAmount, openDetails, clickCategoryTile, openCategorySheet } from '../../test/entry';
 import { NavHistoryProvider } from '../../lib/navHistory';
 import { EntryPage } from '../EntryPage';
 import { UndoSnackbarHost, hideUndo } from '../../components/UndoSnackbarHost';
@@ -229,7 +229,7 @@ async function tapKeypadDigits(user: ReturnType<typeof userEvent.setup>, digits:
 }
 
 describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
-  it('hides trade tile on everyday wallet and shows it when switching to investment wallet', async () => {
+  it('has no trade fields on an everyday wallet and opens them when switching to an investment wallet', async () => {
     const user = userEvent.setup();
     mockApi({
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
@@ -254,25 +254,22 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-inv'));
 
-    await user.click(screen.getByTestId('entry-category-row'));
-    expect(await screen.findByTestId('category-tile-buy')).toBeInTheDocument();
-    expect(screen.getByTestId('category-tile-buy')).toHaveTextContent('Mua tài sản');
-    await closeSheet(user);
+    // The wallet decides: no category step, straight to the trade fields
+    expect(await screen.findByTestId('entry-asset-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('entry-category-row')).toBeNull();
+    expect(screen.getByTestId('invest-pill-trade')).toHaveTextContent('Mua tài sản');
 
     // Switching to income shows "Bán tài sản"
     await user.click(screen.getByTestId('entry-tab-income'));
-    await openCategorySheet(user);
-    expect(await screen.findByTestId('category-tile-sell')).toBeInTheDocument();
-    expect(screen.getByTestId('category-tile-sell')).toHaveTextContent('Bán tài sản');
+    expect(screen.getByTestId('invest-pill-trade')).toHaveTextContent('Bán tài sản');
 
     // Switching back to everyday wallet clears trade mode
-    await clickCategoryTile(user, 'category-tile-sell');
     expect(await screen.findByTestId('entry-asset-row')).toBeInTheDocument();
     await user.click(screen.getByTestId('entry-wallet-row'));
     await user.click(await screen.findByTestId('wallet-option-w-vnd'));
 
     expect(screen.queryByTestId('entry-asset-row')).toBeNull();
-    expect(screen.queryByTestId('category-tile-sell')).toBeNull();
+    expect(screen.queryByTestId('invest-pills')).toBeNull();
   });
 
   it('picking "Mua tài sản" shows "Tài sản" row, "Số lượng" field with unit, and hides exclude switch', async () => {
@@ -288,7 +285,6 @@ describe('EntryPage — Buy / Sell trade tiles (R10)', () => {
 
     renderEntryPage('/entries/new?type=expense');
     await finishAmount(user, '100000');
-    await clickCategoryTile(user, 'category-tile-buy');
 
     expect(screen.getByTestId('entry-asset-row')).toBeInTheDocument();
     const qtyInput = screen.getByTestId('entry-quantity');

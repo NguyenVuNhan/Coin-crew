@@ -6,8 +6,15 @@ import type { Movement, ReservationHolding, ReservationLotSelection, TermDeposit
 import { loadReservationLedger, ReservationWritePlan, reservationTotalsForWallet } from './reservations';
 import type { DepositRow } from './termDeposits';
 
-export async function loadDepositReservations(db: Db, userId: string, walletId: string, now: string) {
-  const ledger = await loadReservationLedger(db, userId, [walletId]);
+export async function loadDepositReservations(
+  db: Db,
+  userId: string,
+  walletId: string,
+  now: string,
+  extraWalletIds: readonly string[] = [],
+) {
+  const walletIds = [...new Set([walletId, ...extraWalletIds])];
+  const ledger = await loadReservationLedger(db, userId, walletIds);
   return new DepositReservations(ledger, userId, walletId, now);
 }
 
@@ -45,7 +52,22 @@ export class DepositReservations extends ReservationWritePlan {
     });
   }
 
-  open(d: DepositRow, reservationId: string | null, fundingLots: readonly ReservationLotSelection[] = [], date = d.startDate) {
+  open(
+    d: DepositRow,
+    reservationId: string | null,
+    fundingLots: readonly ReservationLotSelection[] = [],
+    date = d.startDate,
+    outsidePayer = false,
+  ) {
+    if (outsidePayer) {
+      if (fundingLots.length > 0) {
+        throw new ApiError('VALIDATION', 422, 'Funding lots cannot be used with a cash wallet.');
+      }
+      if (reservationId === null) return;
+      const holding = this.holding(d.walletId, reservationId, d.id);
+      this.addOrigin(holding, 'contribution', d.amount, date, d.depositTxId);
+      return;
+    }
     const byPurpose = new Map<string | null, ReservationLotSelection[]>();
     const state = this.state(date);
     let explicitAmount = 0;
@@ -94,11 +116,17 @@ export class DepositReservations extends ReservationWritePlan {
     this.addOrigin(next, 'contribution', untracked, date, d.depositTxId);
   }
 
-  correct(current: DepositRow, updated: DepositRow, input: TermDepositInput, assignmentDate: string) {
+  correct(
+    current: DepositRow,
+    updated: DepositRow,
+    input: TermDepositInput,
+    assignmentDate: string,
+    outsidePayer = false,
+  ) {
     const holding = this.activeHolding(current.id);
     const purpose = holding?.reservationId ?? null;
     if (!holding) {
-      if (input.fundingLots?.length) this.open(updated, input.reservationId ?? null, input.fundingLots, assignmentDate);
+      if (input.fundingLots?.length) this.open(updated, input.reservationId ?? null, input.fundingLots, assignmentDate, outsidePayer);
       return;
     }
     const rows = this.unreversedMovements(new Set([current.depositTxId]));
@@ -127,7 +155,11 @@ export class DepositReservations extends ReservationWritePlan {
     }
 
     const recorded = rows.filter((row) => row.originMovementId !== null);
-    if (input.fundingLots === undefined && updated.startDate === current.startDate) {
+    if (
+      input.fundingLots === undefined &&
+      updated.startDate === current.startDate &&
+      (!outsidePayer || recorded.length === 0)
+    ) {
       const moves = recorded.reduce((sum, row) => sum + row.amount, 0);
       if (updated.amount >= moves) {
         this.reverseRows(rows.filter((row) => row.kind === 'contribution'), current.startDate);
@@ -136,6 +168,10 @@ export class DepositReservations extends ReservationWritePlan {
       }
     }
     this.reverseRows(rows, current.startDate);
+    if (outsidePayer) {
+      this.open(updated, purpose, input.fundingLots ?? [], updated.startDate, true);
+      return;
+    }
     let remaining = updated.amount;
     const funding = input.fundingLots ?? recorded.flatMap((row) => {
       const amount = Math.min(row.amount, remaining);
@@ -257,6 +293,27 @@ export class DepositReservations extends ReservationWritePlan {
     }
   }
 
+  spendFromCashWallet(cashWalletId: string, amount: number, date: string, outLegId: string) {
+    const released = this.holdings.find(
+      (row) => row.kind === 'cash' && row.walletId === cashWalletId && row.reservationId === null && row.releasedAt === null,
+    );
+    if (!released) return;
+    const free = this.select(released, date, amount);
+    if (free.selected.length > 0) {
+      this.move('spend', released, null, date, free.selected, outLegId);
+    }
+  }
+
+  reverseCashWalletSpend(outLegId: string, detach = false) {
+    this.reverse(new Set([outLegId]), detach);
+  }
+
+  availableCash(walletId: string): number {
+    const wallet = this.wallets.get(walletId);
+    if (!wallet) return 0;
+    return reservationTotalsForWallet(wallet, this.state()).availableMinor;
+  }
+
   checkCash(delta: number, walletId = this.walletId) {
     const wallet = this.wallets.get(walletId);
     if (!wallet) return;
@@ -266,8 +323,9 @@ export class DepositReservations extends ReservationWritePlan {
     }
   }
 
-  statements(db: Db, deleted?: { id: string; txIds: string[] }) {
-    const items = this.items(db, deleted?.txIds);
+  statements(db: Db, deleted?: { id: string; txIds: string[] }, extraDetachTxIds: string[] = []) {
+    const detachTxIds = [...(deleted?.txIds ?? []), ...extraDetachTxIds];
+    const items = this.items(db, detachTxIds);
     for (const [id, binding] of this.cashRebindings) {
       items.push(db.update(personalReservationMovements).set(binding)
         .where(and(eq(personalReservationMovements.userId, this.ownerId), eq(personalReservationMovements.id, id))));

@@ -18,6 +18,7 @@ import {
   personalMerchantMemory,
   personalPlannedItems,
   personalTags,
+  personalTermDeposits,
   personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
@@ -878,7 +879,9 @@ export function inboxRoutes(): Hono<AppBindings> {
               type: personalTransactions.type,
               amount: personalTransactions.amount,
               transferId: personalTransactions.transferId,
+              parentTxId: personalTransactions.parentTxId,
               assetId: personalTransactions.assetId,
+              assetName: personalAssets.name,
               note: personalTransactions.note,
               date: personalTransactions.date,
               time: personalTransactions.time,
@@ -889,6 +892,10 @@ export function inboxRoutes(): Hono<AppBindings> {
             .innerJoin(
               personalWallets,
               eq(personalWallets.id, personalTransactions.walletId),
+            )
+            .leftJoin(
+              personalAssets,
+              eq(personalAssets.id, personalTransactions.assetId),
             )
             .where(
               and(
@@ -907,6 +914,7 @@ export function inboxRoutes(): Hono<AppBindings> {
               type: personalTransactions.type,
               amount: personalTransactionFx.amount,
               transferId: personalTransactions.transferId,
+              parentTxId: personalTransactions.parentTxId,
               assetId: personalTransactions.assetId,
               currency: personalTransactionFx.currency,
               date: personalTransactions.date,
@@ -983,6 +991,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       type: string;
       amount: number;
       transferId: string | null;
+      parentTxId: string | null;
       assetId: string | null;
       currency: string;
       date: string;
@@ -990,10 +999,12 @@ export function inboxRoutes(): Hono<AppBindings> {
       createdAt: string;
       createdVn: string;
     };
+    const txById = new Map<string, (typeof txCandidates)[number]>();
     const txByAmount = new Map<number, D3TxCand[]>();
     const transferInByTransferId = new Map<string, { walletId: string }>();
     for (const tx of txCandidates) {
-      if (tx.type === 'transfer_in' && tx.transferId) {
+      txById.set(tx.id, tx);
+      if (tx.type === 'transfer_in' && tx.transferId && tx.parentTxId === null) {
         transferInByTransferId.set(tx.transferId, { walletId: tx.walletId });
       }
       const list = txByAmount.get(tx.amount) ?? [];
@@ -1062,18 +1073,24 @@ export function inboxRoutes(): Hono<AppBindings> {
 
       if (matchingTxs) {
         for (const tx of matchingTxs) {
-          if (ignored.has(`transaction:${tx.id}`)) continue;
-          if (tx.createdVn < r.createdOn) continue;
+          const parent = tx.parentTxId ? txById.get(tx.parentTxId) : undefined;
+          // Skip the internal passthrough leg in the parent's own wallet.
+          if (tx.parentTxId !== null && parent && tx.walletId === parent.walletId) continue;
 
-          const txHasTime = tx.time !== null && tx.time.trim().length > 0;
+          const matchId = tx.parentTxId ?? tx.id;
+          if (ignored.has(`transaction:${matchId}`)) continue;
+          if (tx.parentTxId === null && tx.createdVn < r.createdOn) continue;
+
+          const rawTime = tx.parentTxId !== null ? (parent?.time ?? tx.time) : tx.time;
+          const txHasTime = rawTime !== null && rawTime.trim().length > 0;
           const timeStr = txHasTime
-            ? tx.time!.trim().length === 5
-              ? `${tx.time!.trim()}:00`
-              : tx.time!.trim()
+            ? rawTime!.trim().length === 5
+              ? `${rawTime!.trim()}:00`
+              : rawTime!.trim()
             : `${itemVnTime}:00`;
           const buildCand = (direction: 'out' | 'in'): DupCandidate => ({
             kind: 'transaction',
-            id: tx.id,
+            id: matchId,
             amount: tx.amount,
             currency: tx.currency,
             walletId: tx.walletId,
@@ -1083,7 +1100,13 @@ export function inboxRoutes(): Hono<AppBindings> {
           });
 
           let matched = false;
-          if (draft.type === 'expense') {
+          if (tx.parentTxId !== null) {
+            if (draft.type === 'expense') {
+              matched = tx.type === 'transfer_out' && isLikelyDuplicate(itemCandidate, buildCand('out'));
+            } else if (draft.type === 'income') {
+              matched = tx.type === 'transfer_in' && isLikelyDuplicate(itemCandidate, buildCand('in'));
+            }
+          } else if (draft.type === 'expense') {
             matched = tx.type === 'expense' && isLikelyDuplicate(itemCandidate, buildCand('out'));
           } else if (draft.type === 'income') {
             matched = tx.type === 'income' && isLikelyDuplicate(itemCandidate, buildCand('in'));
@@ -1115,16 +1138,16 @@ export function inboxRoutes(): Hono<AppBindings> {
           }
 
           if (matched) {
-            const key = `${r.id}:transaction:${tx.id}`;
+            const key = `${r.id}:transaction:${matchId}`;
             if (!existingFlagKeys.has(key)) {
               existingFlagKeys.add(key);
               const list = flagsByItem.get(r.id) ?? [];
-              list.push({ kind: 'transaction', id: tx.id });
+              list.push({ kind: 'transaction', id: matchId });
               flagsByItem.set(r.id, list);
               newD3Flags.push({
                 itemId: r.id,
                 matchKind: 'transaction',
-                matchId: tx.id,
+                matchId,
               });
             }
           }
@@ -1222,7 +1245,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       txSummaryById.set(tx.id, {
         amount: tx.amount,
         currency: tx.currency,
-        title: tx.note?.trim() || null,
+        title: tx.note?.trim() || tx.assetName?.trim() || null,
         at,
         walletName: tx.walletName,
         groupName: null,
@@ -1290,6 +1313,7 @@ export function inboxRoutes(): Hono<AppBindings> {
                   amount: personalTransactions.amount,
                   currency: personalWallets.currency,
                   note: personalTransactions.note,
+                  assetName: personalAssets.name,
                   date: personalTransactions.date,
                   time: personalTransactions.time,
                   walletName: personalWallets.name,
@@ -1298,6 +1322,10 @@ export function inboxRoutes(): Hono<AppBindings> {
                 .innerJoin(
                   personalWallets,
                   eq(personalWallets.id, personalTransactions.walletId),
+                )
+                .leftJoin(
+                  personalAssets,
+                  eq(personalAssets.id, personalTransactions.assetId),
                 )
                 .where(
                   and(
@@ -1376,7 +1404,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       txSummaryById.set(tx.id, {
         amount: tx.amount,
         currency: tx.currency,
-        title: tx.note?.trim() || null,
+        title: tx.note?.trim() || tx.assetName?.trim() || null,
         at,
         walletName: tx.walletName,
         groupName: null,
@@ -3342,6 +3370,19 @@ export function inboxRoutes(): Hono<AppBindings> {
           422,
           'replace is only allowed when matched transaction is expense or income',
         );
+      }
+      const linkedDeposit = await db
+        .select({ id: personalTermDeposits.id })
+        .from(personalTermDeposits)
+        .where(
+          and(
+            eq(personalTermDeposits.userId, user.id),
+            eq(personalTermDeposits.depositTxId, tx.id),
+          ),
+        )
+        .get();
+      if (linkedDeposit) {
+        throw new ApiError('VALIDATION', 422, 'replace is not allowed for deposit transactions');
       }
 
       const [oldTagRows, oldFxMap, importLink] = await Promise.all([

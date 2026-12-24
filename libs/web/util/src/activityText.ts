@@ -204,6 +204,7 @@ const CHANGE_FIELD_KEY = {
   amount: 'activity.book.field.amount',
   wallet: 'activity.book.field.wallet',
   counterpartWallet: 'activity.book.field.counterpartWallet',
+  cashWallet: 'activity.book.field.cashWallet',
   category: 'activity.book.field.category',
   date: 'activity.book.field.date',
   time: 'activity.book.field.time',

@@ -45,15 +45,13 @@ test.describe('Assets & Holdings (PM-15)', () => {
 
       // 1. Open investment wallet and record a BUY trade (2 chỉ for 4.000.000₫)
       await page.goto(`/wallets/${invWallet.id}`);
-      await page.getByTestId('wallet-add-expense').click();
+      await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
       await expect(page).toHaveURL(new RegExp(`/entries/new\\?type=expense&wallet=${invWallet.id}`));
       await expect(page.getByTestId('amount-input').or(page.getByTestId('amount-keypad'))).toBeVisible();
 
       await typeAmount(page, PHONE_VI, '4000000');
-      // B9: the buy/sell tiles live in the category sheet behind the "Danh mục" row.
+      // The wallet decides: an investment wallet opens straight on the trade fields.
       await closeKeypad(page);
-      await page.getByTestId('entry-category-row').click();
-      await page.getByTestId('category-tile-buy').click();
       await expect(page.getByTestId('entry-asset-row')).toBeVisible();
 
       await page.getByTestId('entry-asset-row').click();
@@ -77,15 +75,13 @@ test.describe('Assets & Holdings (PM-15)', () => {
       await expect(page.getByTestId('wallet-holding-cash')).toContainText('6.000.000₫');
 
       // 2. Record a SELL trade (1 chỉ for 2.200.000₫)
-      await page.getByTestId('wallet-add-income').click();
-      await expect(page).toHaveURL(new RegExp(`/entries/new\\?type=income&wallet=${invWallet.id}`));
+      await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
+      await page.getByTestId('entry-tab-income').click();
+      await expect(page).toHaveURL(/type=income/);
       await expect(page.getByTestId('amount-input').or(page.getByTestId('amount-keypad'))).toBeVisible();
 
       await typeAmount(page, PHONE_VI, '2200000');
-      // B9: the buy/sell tiles live in the category sheet behind the "Danh mục" row.
       await closeKeypad(page);
-      await page.getByTestId('entry-category-row').click();
-      await page.getByTestId('category-tile-sell').click();
       await expect(page.getByTestId('entry-asset-row')).toBeVisible();
 
       await page.getByTestId('entry-asset-row').click();

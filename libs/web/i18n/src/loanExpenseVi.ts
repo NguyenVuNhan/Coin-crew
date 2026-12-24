@@ -25,7 +25,7 @@ export const loanExpenseVi = {
   'loanExpense.relinkFunding': 'Tiền tiết kiệm đã dùng từ khoản vay cũ sẽ được hoàn về khoản vay đó.',
   'loanExpense.priorFunding': '{amount} từ {purpose}',
   'loanExpense.fundingLimit': 'Tối đa {amount} trong ví này',
-  'loanExpense.otherWallet': 'Ví khác cũng có tiền tiết kiệm cho khoản vay này. Hãy chuyển về ví này trước để dùng.',
+  'loanExpense.otherWallet': 'Ví khác cũng có tiền tiết kiệm cho khoản vay này. Đổi sang ví đó để trả, hoặc chuyển tiền về ví này trước.',
   'loanExpense.fundingPreserved': 'Giữ nguyên nguồn tiền cũ trừ khi bạn đổi số tiền này.',
   'loanExpense.useReserved': 'Dùng tiền tiết kiệm cho khoản vay',
   'loanExpense.shortfall': 'Ví này cần thêm {amount} tiền khả dụng hoặc tiền tiết kiệm cho khoản vay.',

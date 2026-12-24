@@ -55,6 +55,7 @@ import {
   type DistributionRowView,
   type Earmark,
   type EntryView,
+  type HeldEntry,
   type HeldTarget,
   type KindWallets,
   type PersonalEntryType,
@@ -428,6 +429,7 @@ async function computeHeld(
         time: personalTransactions.time,
         createdAt: personalTransactions.createdAt,
         transferId: personalTransactions.transferId,
+        parentTxId: personalTransactions.parentTxId,
         excludeFromReports: personalTransactions.excludeFromReports,
         assetId: personalTransactions.assetId,
         quantity: personalTransactions.quantity,
@@ -451,20 +453,29 @@ async function computeHeld(
       : Promise.resolve([]),
   ]);
 
-  const entries = txRows.map((e) => ({
-    id: e.id,
-    walletId: e.walletId,
-    type: e.type as PersonalEntryType,
-    amount: e.amount,
-    date: e.date,
-    time: e.time ?? null,
-    createdAt: e.createdAt,
-    transferId: e.transferId ?? null,
-    excludeFromReports: Boolean(e.excludeFromReports),
-    assetId: e.assetId ?? null,
-    quantity: e.quantity ?? null,
-    categoryId: e.categoryId ?? null,
-  }));
+  const parentById = new Map(txRows.map((r) => [r.id, r]));
+  const entries: HeldEntry[] = txRows.map((e) => {
+    let linkedAssetId: string | null | undefined;
+    if (e.parentTxId !== null) {
+      const parent = parentById.get(e.parentTxId);
+      linkedAssetId = parent?.type === 'buy' ? (parent.assetId ?? null) : null;
+    }
+    return {
+      id: e.id,
+      walletId: e.walletId,
+      type: e.type as PersonalEntryType,
+      amount: e.amount,
+      date: e.date,
+      time: e.time ?? null,
+      createdAt: e.createdAt,
+      transferId: e.transferId ?? null,
+      excludeFromReports: Boolean(e.excludeFromReports),
+      assetId: e.assetId ?? null,
+      quantity: e.quantity ?? null,
+      categoryId: e.categoryId ?? null,
+      ...(linkedAssetId !== undefined ? { linkedAssetId } : {}),
+    };
+  });
 
   const entryVnd: Map<string, number | null> =
     entries.length > 0

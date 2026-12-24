@@ -207,14 +207,14 @@ describe('WalletScreen — saving goal card', () => {
     }));
     renderWallet(savingWallet(), { 'GET /api/me/personal/loans': fetchLoans });
 
-    await screen.findByTestId('wallet-quick-add');
+    await screen.findByTestId('wallet-see-all');
     expect(screen.queryByTestId('wallet-goal-card')).not.toBeInTheDocument();
     expect(fetchLoans).not.toHaveBeenCalled();
   });
 
   it('everyday wallets show no goal card', async () => {
     renderWallet(savingWallet({ kind: 'everyday' }));
-    await screen.findByTestId('wallet-quick-add');
+    await screen.findByTestId('wallet-see-all');
     expect(screen.queryByTestId('wallet-goal-card')).not.toBeInTheDocument();
   });
 });

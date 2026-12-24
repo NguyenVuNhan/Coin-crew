@@ -1539,6 +1539,10 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.discardKeepEditing': 'Tiếp tục nhập', // REVIEW
   'personalEntry.buyAsset': 'Mua tài sản', // REVIEW
   'personalEntry.sellAsset': 'Bán tài sản', // REVIEW
+  'personalEntry.buyTab': 'Mua', // REVIEW
+  'personalEntry.sellTab': 'Bán', // REVIEW
+  'personalEntry.feePill': 'Phí', // REVIEW
+  'personalEntry.dividendPill': 'Cổ tức', // REVIEW
   'personalEntry.asset': 'Tài sản', // REVIEW
   'personalEntry.pickAsset': 'Chọn tài sản', // REVIEW
   'personalEntry.quantity': 'Số lượng', // REVIEW
@@ -1552,6 +1556,20 @@ export const vi: Record<MessageKey, string> = {
   'personalEntry.chooseAsset': 'Chọn tài sản', // REVIEW
   'personalEntry.enterQuantity': 'Nhập số lượng', // REVIEW
   'personalEntry.fixQuantity': 'Sửa số lượng để lưu', // REVIEW
+  'personalEntry.paidFrom': 'Trả từ', // REVIEW
+  'personalEntry.moneyGoesTo': 'Tiền về', // REVIEW
+  'personalEntry.cashInWallet': 'Tiền trong ví {wallet}', // REVIEW
+  'personalEntry.cashLeft': 'còn {amount}', // REVIEW
+  'personalEntry.cashWalletReason': '{wallet} chỉ còn {amount}, nên trả từ {payer}', // REVIEW
+  'personalEntry.cashWalletShortfall': '{wallet} thiếu {amount}', // REVIEW
+  'personalEntry.cashWalletReservedBlocked': 'Khoản này sẽ dùng tới tiền đã dành riêng trong {wallet}', // REVIEW
+  'personalEntry.tradeBuySummary': '{payer} −{amount} → ví {wallet} thêm {qty}', // REVIEW
+  'personalEntry.tradeBuyOwnSummary': 'Ví {wallet}: −{amount}, thêm {qty}', // REVIEW
+  'personalEntry.tradeSellSummary': 'Ví {wallet} −{qty} → {receiver} +{amount}', // REVIEW
+  'personalEntry.tradeSellOwnSummary': 'Ví {wallet}: −{qty}, +{amount} tiền mặt', // REVIEW
+  'personalEntry.tradeUnitPrice': '{price} / {unit}', // REVIEW
+  'personalEntry.saveBuyAmount': 'Mua · {amount}', // REVIEW
+  'personalEntry.saveSellAmount': 'Bán · {amount}', // REVIEW
   'personalEntry.newExpenseTitle': 'Khoản chi mới',
   'personalEntry.newIncomeTitle': 'Khoản thu mới',
   'personalEntry.newTransferTitle': 'Chuyển tiền mới',
@@ -3471,6 +3489,8 @@ export const vi: Record<MessageKey, string> = {
   'category.bonus': 'Thưởng',
   'category.interest': 'Lãi',
   'category.other-income': 'Thu nhập khác',
+  'category.investment-fee': 'Phí đầu tư', // REVIEW
+  'category.dividend': 'Cổ tức', // REVIEW
   'personalEntry.depositTab': 'Gửi tiết kiệm',
   'personalEntry.depositOnlyHint': 'Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.', // REVIEW
   'reservation.reserveFor': 'Dành tiền cho',
@@ -3531,6 +3551,9 @@ export const vi: Record<MessageKey, string> = {
   'deposit.interestEstimate': 'Lãi (ước tính)',
   'deposit.notCounted': 'Trước ngày đó, khoản này chưa tính vào số dư ví.', // REVIEW
   'deposit.save': 'Lưu khoản tiết kiệm',
+  'deposit.saveAmount': 'Gửi tiết kiệm · {amount}', // REVIEW
+  'deposit.entrySummary': '{payer} −{amount} → ví {wallet}', // REVIEW
+  'deposit.entrySummaryTerm': '{term} · lãi ước tính +{interest}', // REVIEW
   'wallet.lockedLine': '{amount} đang gửi có kỳ hạn, chưa tính vào số dư', // REVIEW
   'wallet.depositsTitle': 'Đang gửi · {n} khoản',
   'wallet.depositEnds': 'Đáo hạn {date}',
@@ -3545,11 +3568,13 @@ export const vi: Record<MessageKey, string> = {
   'deposit.days': '{n} ngày', // REVIEW
   'deposit.savedSnack': 'Đã gửi tiết kiệm {amount} · đáo hạn {date}', // REVIEW
   'deposit.deleteBodyActive': 'Khoản gửi và giao dịch gửi tiền sẽ bị xóa; {amount} tính lại vào số dư ví.', // REVIEW
+  'deposit.deleteBodyActivePaidFrom': 'Khoản gửi và giao dịch gửi tiền sẽ bị xóa; {amount} trả lại {wallet}.', // REVIEW
   'deposit.deleteBodyDone': 'Khoản gửi và các giao dịch gửi, về ví, tiền lãi sẽ bị xóa.', // REVIEW
   'deposit.rateFormat': 'Nhập lãi suất dạng 5,2', // REVIEW
   'deposit.needRate': 'Nhập lãi suất', // REVIEW
   'deposit.needEndDate': 'Chọn ngày đáo hạn', // REVIEW
   'deposit.onlyHave': 'Ví chỉ còn {balance}.', // REVIEW
+  'deposit.payerOnlyHave': '{wallet} chỉ còn {balance}.', // REVIEW
   'deposit.startWay': 'Gửi tiết kiệm có kỳ hạn', // REVIEW
   'deposit.loadError': 'Chưa tải được các khoản gửi.', // REVIEW
   'deposit.note': 'Ghi chú', // REVIEW
@@ -3561,7 +3586,6 @@ export const vi: Record<MessageKey, string> = {
   'deposit.days_one': '1 ngày', // REVIEW
   'wallet.daysLeft_one': 'còn 1 ngày', // REVIEW
   'wallet.interestEstimateLine': '~+{amount} lãi', // REVIEW
-  'wallet.addDeposit': 'Gửi tiết kiệm', // REVIEW
   'deposit.ratePlaceholder': '5,2', // REVIEW
   'deposit.endAfterStart': 'Ngày đáo hạn phải sau ngày gửi', // REVIEW
   'deposit.alreadyEnded': 'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày {date}).', // REVIEW
@@ -3647,6 +3671,7 @@ export const vi: Record<MessageKey, string> = {
   'activity.book.field.amount': 'Số tiền', // REVIEW
   'activity.book.field.wallet': 'Ví', // REVIEW
   'activity.book.field.counterpartWallet': 'Ví nhận', // REVIEW
+  'activity.book.field.cashWallet': 'Trả từ / Tiền về', // REVIEW
   'activity.book.field.category': 'Danh mục', // REVIEW
   'activity.book.field.date': 'Ngày', // REVIEW
   'activity.book.field.time': 'Giờ', // REVIEW

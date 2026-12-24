@@ -19,6 +19,7 @@ import { ApiError } from "@cc/api-util/errors";
 import { nowIso } from "@cc/api-util/ids";
 import { requestToday } from "@cc/api-util/today";
 import {
+  buildLinkedEntryRef,
   compareListRows,
   compareRecentRows,
   createGroupWalletResolver,
@@ -38,6 +39,7 @@ import {
   type FxRateMode,
   type FxRateSource,
   type GroupRow,
+  type LinkedParentRow,
   type ListQuery,
   type ListResponse,
   type ListRow,
@@ -248,6 +250,13 @@ export function listRoutes(): Hono<AppBindings> {
 
       if (walletId) {
         conditions.push(eq(personalTransactions.walletId, walletId));
+        conditions.push(
+          sql`(${personalTransactions.parentTxId} IS NULL OR NOT EXISTS (SELECT 1 FROM personal_transactions p WHERE p.id = ${personalTransactions.parentTxId} AND p.user_id = ${personalTransactions.userId} AND p.wallet_id = ${personalTransactions.walletId}))`,
+        );
+      } else {
+        conditions.push(
+          sql`(${personalTransactions.parentTxId} IS NULL OR NOT EXISTS (SELECT 1 FROM personal_transactions p WHERE p.id = ${personalTransactions.parentTxId} AND p.user_id = ${personalTransactions.userId}))`,
+        );
       }
       if (categoryId) {
         conditions.push(
@@ -294,9 +303,13 @@ export function listRoutes(): Hono<AppBindings> {
           assetId: personalTransactions.assetId,
           quantity: personalTransactions.quantity,
           transferId: personalTransactions.transferId,
+          parentTxId: personalTransactions.parentTxId,
           counterpartWalletId: sql<
             string | null
           >`(SELECT pt2.wallet_id FROM personal_transactions pt2 WHERE pt2.transfer_id = personal_transactions.transfer_id AND pt2.id <> personal_transactions.id LIMIT 1)`,
+          cashWalletId: sql<
+            string | null
+          >`CASE WHEN ${personalTransactions.parentTxId} IS NULL THEN (SELECT leg.wallet_id FROM personal_transactions leg WHERE leg.parent_tx_id = personal_transactions.id AND leg.user_id = personal_transactions.user_id AND leg.type = CASE WHEN personal_transactions.type = 'sell' THEN 'transfer_in' ELSE 'transfer_out' END AND leg.wallet_id <> personal_transactions.wallet_id LIMIT 1) ELSE NULL END`,
           date: personalTransactions.date,
           time: personalTransactions.time,
           note: personalTransactions.note,
@@ -315,9 +328,42 @@ export function listRoutes(): Hono<AppBindings> {
 
       const tagsByTx = new Map<string, string[]>();
       const fxByTx = new Map<string, EntryFx>();
+      let linkedParentById = new Map<string, LinkedParentRow>();
       if (entryRows.length > 0) {
         const entryIdSet = new Set(entryRows.map((e) => e.id));
-        const [tagRows, fxRows] = await Promise.all([
+        const parentIds = [
+          ...new Set(entryRows.flatMap((e) => (e.parentTxId ? [e.parentTxId] : []))),
+        ];
+        const loadLinkedParents = async () => {
+          const map = new Map<string, LinkedParentRow>();
+          for (let i = 0; i < parentIds.length; i += 90) {
+            const chunk = await db
+              .select({
+                id: personalTransactions.id,
+                walletId: personalTransactions.walletId,
+                type: personalTransactions.type,
+                assetId: personalTransactions.assetId,
+              })
+              .from(personalTransactions)
+              .where(
+                and(
+                  eq(personalTransactions.userId, user.id),
+                  inArray(personalTransactions.id, parentIds.slice(i, i + 90)),
+                ),
+              )
+              .all();
+            for (const p of chunk) {
+              map.set(p.id, {
+                id: p.id,
+                walletId: p.walletId,
+                type: p.type as PersonalEntryType,
+                assetId: p.assetId ?? null,
+              });
+            }
+          }
+          return map;
+        };
+        const [tagRows, fxRows, loadedParents] = await Promise.all([
           db
             .select({
               transactionId: personalTransactionTags.transactionId,
@@ -351,7 +397,9 @@ export function listRoutes(): Hono<AppBindings> {
             )
             .where(and(...conditions))
             .all(),
+          loadLinkedParents(),
         ]);
+        linkedParentById = loadedParents;
 
         for (const tr of tagRows) {
           if (!entryIdSet.has(tr.transactionId)) continue;
@@ -383,6 +431,9 @@ export function listRoutes(): Hono<AppBindings> {
             : null;
         const fx = fxByTx.get(r.id);
         const excludeFromReports = Boolean(r.excludeFromReports);
+        const linkedParent = r.parentTxId ? linkedParentById.get(r.parentTxId) : undefined;
+        const linkedEntry = linkedParent ? buildLinkedEntryRef(linkedParent) : undefined;
+        const cashWalletId = !r.parentTxId && r.cashWalletId ? r.cashWalletId : undefined;
         const entry: EntryView = {
           id: r.id,
           walletId: r.walletId,
@@ -405,6 +456,8 @@ export function listRoutes(): Hono<AppBindings> {
           source: entrySource,
           ...(ruleId ? { ruleId } : {}),
           ...(fx ? { fx } : {}),
+          ...(cashWalletId ? { cashWalletId } : {}),
+          ...(linkedEntry ? { linkedEntry } : {}),
           beforeStart: isBeforeStart(
             { date: r.date },
             { startDate: wallet.startDate },

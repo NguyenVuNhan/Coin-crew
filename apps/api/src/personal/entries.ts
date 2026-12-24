@@ -33,6 +33,7 @@ import {
   type EntryReservationInput,
   type EntryView,
   type EntriesResponse,
+  type LinkedEntryRef,
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
@@ -55,6 +56,7 @@ import {
 import {
   assertNoOversell,
   buildEntryView,
+  buildLinkedLegViews,
   loadWalletsMap,
   loadWalletTrades,
   planTags,
@@ -63,7 +65,15 @@ import {
   resolveTransferAmounts,
   walletNeedsReplay,
   writeEntry,
+  type WalletInfo,
 } from './entryWrite';
+import {
+  assertNotLinkedLeg,
+  linkedMoveStmts,
+  loadLinkedMove,
+  requireCashWallet,
+  type LinkedMoveSpec,
+} from './linkedMove';
 import { optionalTime, parseJson, requireDate } from './validate';
 import { maybeSuggestRule } from './planned';
 import { maybeQueueAllocSuggestion } from './allocationRun';
@@ -98,6 +108,51 @@ async function loadWalletFlagsMap(
   );
 }
 
+async function loadWalletsMapAllowArchived(
+  db: Db,
+  userId: string,
+  walletIds: string[],
+): Promise<Map<string, WalletInfo>> {
+  const uniqueIds = [...new Set(walletIds)];
+  const rows = await db
+    .select({
+      id: personalWallets.id,
+      name: personalWallets.name,
+      currency: personalWallets.currency,
+      startAmount: personalWallets.startAmount,
+      startDate: personalWallets.startDate,
+      kind: personalWalletSettings.kind,
+      startCostVnd: personalWalletSettings.startCostVnd,
+      archivedAt: personalWalletSettings.archivedAt,
+    })
+    .from(personalWallets)
+    .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
+    .where(and(eq(personalWallets.userId, userId), inArray(personalWallets.id, uniqueIds)))
+    .all();
+
+  const map = new Map<string, WalletInfo>();
+  for (const r of rows) {
+    map.set(r.id, {
+      id: r.id,
+      name: r.name,
+      currency: r.currency as CurrencyCode,
+      kind: (r.kind ?? 'everyday') as WalletKind,
+      startAmount: r.startAmount,
+      startDate: r.startDate,
+      startCostVnd: r.startCostVnd ?? null,
+      archived: r.archivedAt !== null && r.archivedAt !== undefined,
+    });
+  }
+
+  for (const wid of uniqueIds) {
+    if (!map.has(wid)) {
+      throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
+    }
+  }
+
+  return map;
+}
+
 interface ParsedRestoreItem {
   id: string;
   walletId: string;
@@ -114,6 +169,8 @@ interface ParsedRestoreItem {
   excludeFromReports: boolean;
   createdAt: string;
   fx: EntryFx | null;
+  cashWalletId?: string | null;
+  linkedParentId: string | null;
 }
 
 interface ExpenseUndoSnapshot {
@@ -224,6 +281,37 @@ function parseRestoreItem(raw: unknown): ParsedRestoreItem {
     throw new ApiError('VALIDATION', 422, 'Invalid fx');
   }
 
+  let cashWalletId: string | null | undefined;
+  if (e.cashWalletId !== undefined) {
+    if (e.cashWalletId === null) {
+      cashWalletId = null;
+    } else if (
+      (e.type === 'buy' || e.type === 'sell') &&
+      typeof e.cashWalletId === 'string' &&
+      e.cashWalletId.trim().length > 0
+    ) {
+      cashWalletId = e.cashWalletId;
+    } else {
+      throw new ApiError('VALIDATION', 422, 'Invalid cashWalletId');
+    }
+  }
+
+  let linkedParentId: string | null = null;
+  if (e.linkedEntry !== undefined && e.linkedEntry !== null) {
+    if (
+      (e.type !== 'transfer_out' && e.type !== 'transfer_in') ||
+      typeof e.linkedEntry !== 'object' ||
+      Array.isArray(e.linkedEntry)
+    ) {
+      throw new ApiError('VALIDATION', 422, 'Invalid linkedEntry');
+    }
+    const le = e.linkedEntry as Record<string, unknown>;
+    if (typeof le.id !== 'string' || le.id.trim().length === 0) {
+      throw new ApiError('VALIDATION', 422, 'Invalid linkedEntry');
+    }
+    linkedParentId = le.id;
+  }
+
   return {
     id: e.id,
     walletId: e.walletId,
@@ -240,6 +328,8 @@ function parseRestoreItem(raw: unknown): ParsedRestoreItem {
     excludeFromReports,
     createdAt,
     fx,
+    ...(cashWalletId !== undefined ? { cashWalletId } : {}),
+    linkedParentId,
   };
 }
 
@@ -261,6 +351,7 @@ export function entryRoutes(): Hono<AppBindings> {
         assetId: personalTransactions.assetId,
         quantity: personalTransactions.quantity,
         transferId: personalTransactions.transferId,
+        parentTxId: personalTransactions.parentTxId,
         counterpartWalletId: sql<string | null>`(SELECT pt2.wallet_id FROM personal_transactions pt2 WHERE pt2.transfer_id = personal_transactions.transfer_id AND pt2.id <> personal_transactions.id LIMIT 1)`,
         fundingTransactionId: sql<string>`coalesce(
           (SELECT pt2.id FROM personal_transactions pt2 WHERE pt2.user_id = personal_transactions.user_id
@@ -283,7 +374,7 @@ export function entryRoutes(): Hono<AppBindings> {
       throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
     }
 
-    const [wallet, tagRows, fxByTx, funding, loanAllocation] = await Promise.all([
+    const [wallet, tagRows, fxByTx, funding, loanAllocation, linkedParent, linkedMove] = await Promise.all([
       db
         .select({
           id: personalWallets.id,
@@ -303,6 +394,26 @@ export function entryRoutes(): Hono<AppBindings> {
       loadEntryFxMap(db, [row.id]),
       loadEntryReservationFunding(db, user.id, row.fundingTransactionId),
       row.type === 'expense' ? readLoanExpense(db, user.id, row.id) : undefined,
+      row.parentTxId
+        ? db
+            .select({
+              id: personalTransactions.id,
+              walletId: personalTransactions.walletId,
+              type: personalTransactions.type,
+              assetId: personalTransactions.assetId,
+            })
+            .from(personalTransactions)
+            .where(
+              and(
+                eq(personalTransactions.id, row.parentTxId),
+                eq(personalTransactions.userId, user.id),
+              ),
+            )
+            .get()
+        : undefined,
+      !row.parentTxId && (row.type === 'buy' || row.type === 'sell' || row.type === 'expense')
+        ? loadLinkedMove(db, user.id, row.id)
+        : null,
     ]);
 
     if (!wallet) {
@@ -316,6 +427,22 @@ export function entryRoutes(): Hono<AppBindings> {
         ? row.externalRef.split(':')[0] || null
         : null;
     const fx = fxByTx.get(row.id);
+    const cashWalletId = linkedMove
+      ? row.type === 'sell'
+        ? linkedMove.inWalletId
+        : linkedMove.outWalletId
+      : undefined;
+    const linkedEntry: LinkedEntryRef | undefined = linkedParent
+      ? {
+          id: linkedParent.id,
+          walletId: linkedParent.walletId,
+          type:
+            linkedParent.type === 'expense'
+              ? 'deposit'
+              : (linkedParent.type as 'buy' | 'sell'),
+          assetId: linkedParent.assetId ?? null,
+        }
+      : undefined;
 
     const entry: EntryView = {
       id: row.id,
@@ -336,6 +463,8 @@ export function entryRoutes(): Hono<AppBindings> {
       source: entrySource,
       ...(ruleId ? { ruleId } : {}),
       ...(fx ? { fx } : {}),
+      ...(cashWalletId ? { cashWalletId } : {}),
+      ...(linkedEntry ? { linkedEntry } : {}),
       beforeStart: isBeforeStart({ date: row.date }, { startDate: wallet.startDate }),
       createdAt: row.createdAt,
     };
@@ -396,6 +525,7 @@ export function entryRoutes(): Hono<AppBindings> {
     input: EntryInput, reservations: EntryReservationInput, now: string, device: string | null, requestId?: string,
   ) {
     const expectedVersion = await reservationWriteVersion(db, user.id);
+    await assertNotLinkedLeg(db, user.id, id);
     await assertNotLinkedDepositTx(db, user.id, id);
     await assertNotManualDraw(db, user.id, id);
 
@@ -467,12 +597,43 @@ export function entryRoutes(): Hono<AppBindings> {
     }
 
     if (input.type === 'buy' || input.type === 'sell') {
-      const wallets = await loadWalletsMap(db, user.id, [target.walletId, input.walletId]);
+      const currentLinked = await loadLinkedMove(db, user.id, target.id);
+      const currentCashWalletId = currentLinked
+        ? target.type === 'buy'
+          ? currentLinked.outWalletId
+          : currentLinked.inWalletId
+        : null;
+      const rawNextCashWalletId =
+        input.cashWalletId === undefined ? currentCashWalletId : input.cashWalletId;
+      const nextCashWalletId =
+        rawNextCashWalletId && rawNextCashWalletId !== input.walletId
+          ? rawNextCashWalletId
+          : null;
+
+      const walletIdsToLoad = [
+        target.walletId,
+        input.walletId,
+        ...(currentCashWalletId ? [currentCashWalletId] : []),
+        ...(nextCashWalletId ? [nextCashWalletId] : []),
+      ];
+      const wallets = await loadWalletsMapAllowArchived(db, user.id, walletIdsToLoad);
       const oldWallet = wallets.get(target.walletId)!;
       const newWallet = wallets.get(input.walletId)!;
+      const nextCashWallet = nextCashWalletId ? wallets.get(nextCashWalletId)! : null;
 
+      // The trade's own wallets must be active; an unchanged payer may have been archived since.
+      if (oldWallet.archived || newWallet.archived) {
+        throw new ApiError('VALIDATION', 422, 'Wallet is archived');
+      }
       if (newWallet.kind !== 'investment') {
         throw new ApiError('VALIDATION', 422, 'Wallet must be an investment wallet');
+      }
+      if (nextCashWallet) {
+        if (nextCashWallet.id !== currentCashWalletId) {
+          requireCashWallet(newWallet, nextCashWallet);
+        } else if (nextCashWallet.currency !== newWallet.currency) {
+          throw new ApiError('VALIDATION', 422, 'Cash wallet currency must match');
+        }
       }
       if (!isValidAmount(input.amount, newWallet.currency)) {
         throw new ApiError('VALIDATION', 422, 'Invalid amount');
@@ -511,15 +672,40 @@ export function entryRoutes(): Hono<AppBindings> {
 
       const { tags: resolvedTags, insertStmts: tagStmts } = await planTags(db, user.id, input.tags ?? [], now);
 
+      const oldCashWalletId = currentCashWalletId ?? oldWallet.id;
+      const newCashWalletId = nextCashWallet ? nextCashWallet.id : newWallet.id;
       const cash = await prepareEntryReservationWrite(db, user.id, now, {
         expectedVersion,
         deltas: [
-          { walletId: oldWallet.id, netDelta: -signedPersonalAmount(target.type as PersonalEntryType, target.amount) },
-          { walletId: newWallet.id, netDelta: signedPersonalAmount(input.type, input.amount) },
+          { walletId: oldCashWalletId, netDelta: -signedPersonalAmount(target.type as PersonalEntryType, target.amount) },
+          { walletId: newCashWalletId, netDelta: signedPersonalAmount(input.type, input.amount) },
         ],
         reverseTransactionIds: [target.id],
-        debit: input.type === 'buy' ? { walletId: newWallet.id, amount: input.amount, transactionId: target.id, date: input.date } : undefined,
+        debit: input.type === 'buy'
+          ? { walletId: newCashWalletId, amount: input.amount, transactionId: target.id, date: input.date }
+          : undefined,
       });
+
+      const legIds = nextCashWallet
+        ? currentLinked
+          ? { transferId: currentLinked.transferId, outId: currentLinked.outId, inId: currentLinked.inId }
+          : { transferId: newId(), outId: newId(), inId: newId() }
+        : null;
+      const direction = input.type === 'buy' ? 'to_parent' : 'from_parent';
+      const linkedSpec: LinkedMoveSpec | null = nextCashWallet && legIds
+        ? {
+            parentId: target.id,
+            parentCreatedAt: target.createdAt,
+            direction,
+            parentWallet: newWallet,
+            cashWallet: nextCashWallet,
+            amount: input.amount,
+            date: input.date,
+            time: input.time ?? null,
+            ids: legIds,
+          }
+        : null;
+
       const entry = buildEntryView({
         id: target.id,
         wallet: newWallet,
@@ -536,6 +722,7 @@ export function entryRoutes(): Hono<AppBindings> {
         tags: resolvedTags.map((t) => t.name),
         excludeFromReports: false,
         createdAt: target.createdAt,
+        ...(nextCashWallet ? { cashWalletId: nextCashWallet.id } : {}),
       });
 
       const { before, after } = await snapshotBeforeAfter(
@@ -563,6 +750,13 @@ export function entryRoutes(): Hono<AppBindings> {
         { loadBeforeTagsForTxId: target.id },
       );
       const changes = entryChanges(before, after);
+      if (oldCashWalletId !== newCashWalletId && (currentCashWalletId || nextCashWalletId)) {
+        changes.push({
+          field: 'cashWallet',
+          from: wallets.get(oldCashWalletId)!.name,
+          to: wallets.get(newCashWalletId)!.name,
+        });
+      }
       const activityStmts: BatchItem<'sqlite'>[] =
         changes.length > 0
           ? [
@@ -607,6 +801,7 @@ export function entryRoutes(): Hono<AppBindings> {
             tagId: t.id,
           }),
         ),
+        ...linkedMoveStmts(db, user.id, currentLinked, linkedSpec, v, now),
         ...walletBalanceDeltaStmts(
           db,
           user.id,
@@ -635,17 +830,39 @@ export function entryRoutes(): Hono<AppBindings> {
         ...activityStmts,
       ];
 
-      return { items, result: { entries: [entry] } };
+      const entries: EntryView[] = [entry];
+      if (nextCashWallet && legIds) {
+        entries.push(
+          ...buildLinkedLegViews({
+            ids: legIds,
+            direction,
+            parentWallet: newWallet,
+            cashWallet: nextCashWallet,
+            amount: input.amount,
+            date: input.date,
+            time: input.time ?? null,
+            parentCreatedAt: target.createdAt,
+            linkedEntry: {
+              id: target.id,
+              walletId: newWallet.id,
+              type: input.type,
+              assetId: input.assetId,
+            },
+          }),
+        );
+      }
+
+      return { items, result: { entries } };
     }
 
     if (input.type === 'expense' || input.type === 'income') {
       const wallets = await loadWalletsMap(db, user.id, [input.walletId]);
       const wallet = wallets.get(input.walletId)!;
 
-      // A saving wallet takes no new ordinary expense; editing one already there (old rows,
-      // loan payments) is still allowed.
+      // A saving wallet takes no new ordinary expense, only loan payments; editing one already there
+      // (old rows) is still allowed.
       const alreadyExpenseHere = target.type === 'expense' && target.walletId === input.walletId;
-      if (input.type === 'expense' && wallet.kind === 'saving' && !alreadyExpenseHere) {
+      if (input.type === 'expense' && wallet.kind === 'saving' && !alreadyExpenseHere && !input.loanAllocation) {
         throw new ApiError('VALIDATION', 422, 'Saving wallets only take deposits');
       }
 
@@ -1146,9 +1363,36 @@ export function entryRoutes(): Hono<AppBindings> {
       loadEntryReservationFunding(db, user.id, sortedRows[0]!.id),
     ]);
 
+    const parentRow = sortedRows[0]!;
+    const linkedOutRow = sortedRows.find(
+      (r) => r.parentTxId === parentRow.id && r.type === 'transfer_out',
+    );
+    const linkedInRow = sortedRows.find(
+      (r) => r.parentTxId === parentRow.id && r.type === 'transfer_in',
+    );
+    const parentCashWalletId =
+      linkedOutRow && linkedInRow
+        ? parentRow.type === 'sell'
+          ? linkedInRow.walletId
+          : linkedOutRow.walletId
+        : undefined;
+    const parentLinkedRef: LinkedEntryRef | undefined =
+      linkedOutRow && linkedInRow
+        ? {
+            id: parentRow.id,
+            walletId: parentRow.walletId,
+            type:
+              parentRow.type === 'expense'
+                ? 'deposit'
+                : (parentRow.type as 'buy' | 'sell'),
+            assetId: parentRow.assetId ?? null,
+          }
+        : undefined;
+
     const entries: EntryView[] = sortedRows.map((r) => {
-      const other =
-        sortedRows.length === 2 ? sortedRows.find((o) => o.id !== r.id) ?? null : null;
+      const other = r.transferId
+        ? sortedRows.find((o) => o.id !== r.id && o.transferId === r.transferId) ?? null
+        : null;
       const fx = fxByTx.get(r.id);
       const entry = buildEntryView({
         id: r.id,
@@ -1156,7 +1400,7 @@ export function entryRoutes(): Hono<AppBindings> {
           id: r.walletId,
           name: '',
           currency: r.currency as CurrencyCode,
-          kind: 'everyday',
+          kind: (r.kind ?? 'everyday') as WalletKind,
           startAmount: 0,
           startDate: r.startDate,
           startCostVnd: null,
@@ -1176,6 +1420,8 @@ export function entryRoutes(): Hono<AppBindings> {
         excludeFromReports: Boolean(r.excludeFromReports),
         createdAt: r.createdAt,
         ...(fx ? { fx } : {}),
+        ...(r.id === parentRow.id && parentCashWalletId ? { cashWalletId: parentCashWalletId } : {}),
+        ...(r.parentTxId && parentLinkedRef ? { linkedEntry: parentLinkedRef } : {}),
       });
       return r.id === sortedRows[0]!.id ? { ...entry, ...funding } : entry;
     });
@@ -1204,7 +1450,7 @@ export function entryRoutes(): Hono<AppBindings> {
     if (
       !Array.isArray(rawBody.entries) ||
       rawBody.entries.length < 1 ||
-      rawBody.entries.length > 2
+      rawBody.entries.length > 3
     ) {
       throw new ApiError('VALIDATION', 422, 'Invalid entries');
     }
@@ -1221,10 +1467,16 @@ export function entryRoutes(): Hono<AppBindings> {
       ) {
         throw new ApiError('VALIDATION', 422, 'Single restored entry must be expense, income, buy or sell');
       }
-    } else {
+      if (item.cashWalletId || item.linkedParentId) {
+        throw new ApiError('VALIDATION', 422, 'Invalid single entry restore');
+      }
+    } else if (items.length === 2) {
       const [outItem, inItem] = items as [ParsedRestoreItem, ParsedRestoreItem];
       if (outItem.type !== 'transfer_out' || inItem.type !== 'transfer_in') {
         throw new ApiError('VALIDATION', 422, 'Two restored entries must be a transfer pair');
+      }
+      if (outItem.linkedParentId !== null || inItem.linkedParentId !== null) {
+        throw new ApiError('VALIDATION', 422, 'Cannot restore linked legs without their parent');
       }
       if (
         !outItem.transferId ||
@@ -1239,6 +1491,53 @@ export function entryRoutes(): Hono<AppBindings> {
         !sameTagSet(outItem.tags, inItem.tags)
       ) {
         throw new ApiError('VALIDATION', 422, 'Invalid transfer pair');
+      }
+    } else {
+      const [parentItem, outItem, inItem] = items as [
+        ParsedRestoreItem,
+        ParsedRestoreItem,
+        ParsedRestoreItem,
+      ];
+      if (
+        (parentItem.type !== 'buy' && parentItem.type !== 'sell') ||
+        outItem.type !== 'transfer_out' ||
+        inItem.type !== 'transfer_in'
+      ) {
+        throw new ApiError('VALIDATION', 422, 'Invalid linked trade restore');
+      }
+      const expectedCashWalletId =
+        parentItem.type === 'buy' ? outItem.walletId : inItem.walletId;
+      const directionMatches =
+        parentItem.type === 'buy'
+          ? inItem.walletId === parentItem.walletId
+          : outItem.walletId === parentItem.walletId;
+      if (
+        outItem.linkedParentId !== parentItem.id ||
+        inItem.linkedParentId !== parentItem.id ||
+        parentItem.id === outItem.id ||
+        parentItem.id === inItem.id ||
+        outItem.id === inItem.id ||
+        !outItem.transferId ||
+        outItem.transferId !== inItem.transferId ||
+        outItem.walletId === inItem.walletId ||
+        !directionMatches ||
+        (parentItem.cashWalletId !== undefined &&
+          parentItem.cashWalletId !== expectedCashWalletId) ||
+        outItem.amount !== parentItem.amount ||
+        inItem.amount !== parentItem.amount ||
+        outItem.date !== parentItem.date ||
+        inItem.date !== parentItem.date ||
+        outItem.time !== parentItem.time ||
+        inItem.time !== parentItem.time ||
+        outItem.note !== null ||
+        inItem.note !== null ||
+        outItem.tags.length > 0 ||
+        inItem.tags.length > 0 ||
+        !outItem.excludeFromReports ||
+        !inItem.excludeFromReports ||
+        outItem.createdAt !== inItem.createdAt
+      ) {
+        throw new ApiError('VALIDATION', 422, 'Invalid linked trade restore');
       }
     }
 
@@ -1267,7 +1566,12 @@ export function entryRoutes(): Hono<AppBindings> {
     device: string | null, restoreToken?: string,
   ) {
     const itemIds = items.map((i) => i.id);
-    const transferId = items.length === 2 ? items[0]!.transferId : null;
+    const transferId =
+      items.length === 2
+        ? items[0]!.transferId
+        : items.length === 3
+          ? items[1]!.transferId
+          : null;
     const first = items[0]!;
     const expectedVersion = await reservationWriteVersion(db, user.id);
     const undo = (await Promise.all(itemIds.map((id) => loadExpenseUndo<ExpenseUndoSnapshot>(db, user.id, id))))
@@ -1345,7 +1649,7 @@ export function entryRoutes(): Hono<AppBindings> {
         }
         await requireCategory(db, user.id, item.categoryId!, item.type as 'expense' | 'income', true);
       }
-    } else {
+    } else if (items.length === 2) {
       const [outItem, inItem] = items as [ParsedRestoreItem, ParsedRestoreItem];
       const fromWallet = wallets.get(outItem.walletId)!;
       const toWallet = wallets.get(inItem.walletId)!;
@@ -1355,6 +1659,40 @@ export function entryRoutes(): Hono<AppBindings> {
         fromWallet.currency,
         toWallet.currency,
       );
+    } else {
+      const [parentItem, outItem, inItem] = items as [
+        ParsedRestoreItem,
+        ParsedRestoreItem,
+        ParsedRestoreItem,
+      ];
+      const parentWallet = wallets.get(parentItem.walletId)!;
+      const cashWalletId = parentItem.type === 'buy' ? outItem.walletId : inItem.walletId;
+      const cashWallet = wallets.get(cashWalletId)!;
+      if (parentWallet.kind !== 'investment') {
+        throw new ApiError('VALIDATION', 422, 'Wallet must be an investment wallet');
+      }
+      requireCashWallet(parentWallet, cashWallet);
+      if (!isValidAmount(parentItem.amount, parentWallet.currency)) {
+        throw new ApiError('VALIDATION', 422, 'Invalid amount');
+      }
+      await requireAsset(db, user.id, parentItem.assetId!, true);
+      const existingTrades = await loadWalletTrades(db, user.id, parentWallet.id);
+      assertNoOversell(parentWallet, [
+        ...existingTrades,
+        {
+          id: parentItem.id,
+          walletId: parentItem.walletId,
+          type: parentItem.type,
+          amount: parentItem.amount,
+          date: parentItem.date,
+          time: parentItem.time,
+          createdAt: parentItem.createdAt,
+          transferId: null,
+          excludeFromReports: false,
+          assetId: parentItem.assetId,
+          quantity: parentItem.quantity,
+        },
+      ]);
     }
 
     // Collect all unique tag names across items
@@ -1374,8 +1712,14 @@ export function entryRoutes(): Hono<AppBindings> {
     const resolvedByLower = new Map(resolvedAll.map((t) => [t.name.toLowerCase(), t]));
 
     const restoredIds = items.map((i) => i.id);
+    const isLinkedTrade = items.length === 3;
+    const linkedCashWalletId = isLinkedTrade
+      ? first.type === 'buy'
+        ? items[1]!.walletId
+        : items[2]!.walletId
+      : null;
     const restoreTouchesNonVndTransfer =
-      items.length === 2 &&
+      (items.length === 2 || isLinkedTrade) &&
       items.some((item) => wallets.get(item.walletId)!.currency !== 'VND');
     const snapshot = undo?.snapshot;
     const originalLoan = snapshot?.loan;
@@ -1389,19 +1733,38 @@ export function entryRoutes(): Hono<AppBindings> {
     const originalFunding = snapshot?.funding ?? funding;
     const cash = await prepareEntryReservationWrite(db, user.id, now, {
       expectedVersion,
-      deltas: items.map((item) => ({
-        walletId: item.walletId, netDelta: signedPersonalAmount(item.type, item.amount),
-      })),
-      debit: signedPersonalAmount(first.type, first.amount) < 0 ? {
-        walletId: first.walletId, toWalletId: items[1]?.walletId, amount: first.amount,
-        transactionId: first.id, date: first.date,
-        funding: items.length === 2 ? originalFunding.reservationTransfers : originalFunding.reservationReleases,
-        loanPayment: snapshot?.funding.reservationPayments?.[0],
-      } : undefined,
+      deltas: isLinkedTrade
+        ? [{ walletId: linkedCashWalletId!, netDelta: signedPersonalAmount(first.type, first.amount) }]
+        : items.map((item) => ({
+            walletId: item.walletId, netDelta: signedPersonalAmount(item.type, item.amount),
+          })),
+      debit: isLinkedTrade
+        ? first.type === 'buy'
+          ? { walletId: linkedCashWalletId!, amount: first.amount, transactionId: first.id, date: first.date }
+          : undefined
+        : signedPersonalAmount(first.type, first.amount) < 0
+          ? {
+              walletId: first.walletId, toWalletId: items[1]?.walletId, amount: first.amount,
+              transactionId: first.id, date: first.date,
+              funding: items.length === 2 ? originalFunding.reservationTransfers : originalFunding.reservationReleases,
+              loanPayment: snapshot?.funding.reservationPayments?.[0],
+            }
+          : undefined,
     });
 
+    const linkedEntryRef: LinkedEntryRef | undefined = isLinkedTrade
+      ? {
+          id: first.id,
+          walletId: first.walletId,
+          type: first.type as 'buy' | 'sell',
+          assetId: first.assetId,
+        }
+      : undefined;
+
     const entries: EntryView[] = items.map((item) => {
-      const other = items.length === 2 ? items.find((o) => o.id !== item.id) ?? null : null;
+      const other = item.transferId
+        ? items.find((o) => o.id !== item.id && o.transferId === item.transferId) ?? null
+        : null;
       const wallet = wallets.get(item.walletId)!;
       const canonicalTags = item.tags.map((t) => resolvedByLower.get(t.toLowerCase())!.name);
       return buildEntryView({
@@ -1421,6 +1784,8 @@ export function entryRoutes(): Hono<AppBindings> {
         excludeFromReports: item.excludeFromReports,
         createdAt: item.createdAt,
         ...(item.fx ? { fx: item.fx } : {}),
+        ...(isLinkedTrade && item.id === first.id ? { cashWalletId: linkedCashWalletId! } : {}),
+        ...(item.linkedParentId && linkedEntryRef ? { linkedEntry: linkedEntryRef } : {}),
       });
     });
 
@@ -1457,6 +1822,7 @@ export function entryRoutes(): Hono<AppBindings> {
           assetId: item.assetId,
           quantity: item.quantity,
           transferId: item.transferId,
+          parentTxId: item.linkedParentId,
           date: item.date,
           time: item.time,
           note: item.note,

@@ -146,6 +146,7 @@ export function syncRoutes(): Hono<AppBindings> {
         assetId: personalTransactions.assetId,
         quantity: personalTransactions.quantity,
         transferId: personalTransactions.transferId,
+        parentTxId: personalTransactions.parentTxId,
         counterpartWalletId: sql<string | null>`(SELECT pt2.wallet_id FROM personal_transactions pt2 WHERE pt2.transfer_id = personal_transactions.transfer_id AND pt2.id <> personal_transactions.id LIMIT 1)`,
         date: personalTransactions.date,
         time: personalTransactions.time,
@@ -235,6 +236,7 @@ export function syncRoutes(): Hono<AppBindings> {
           ? { ruleId: r.externalRef.split(':')[0] || null }
           : {}),
         ...(fx ? { fx } : {}),
+        ...(r.parentTxId ? { parentId: r.parentTxId } : {}),
       };
     });
 
