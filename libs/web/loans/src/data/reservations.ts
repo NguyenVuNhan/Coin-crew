@@ -5,9 +5,8 @@ import type {
   ReservationResponse,
   ReservationsResponse,
 } from '@cc/core';
-import { useFinancialCommand, useFinancialQuery, type WithOptionalRequestId } from './financialCommands';
-
-export const RESERVATIONS_KEY = ['me', 'personal', 'reservations'] as const;
+import { RESERVATIONS_KEY } from '@cc/web-data-access/financialKeys';
+import { useFinancialCommand, useFinancialQuery, type WithOptionalRequestId } from '@cc/web-data-access/financialCommands';
 
 const RESERVATIONS_PATH = '/api/me/personal/reservations';
 

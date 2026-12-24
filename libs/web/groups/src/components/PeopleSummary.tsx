@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type JSX, type ReactNode } from 'react'
 import { Link } from 'react-router';
 import { formatVnd, type PersonSummary } from '@cc/core';
 import { useT } from '../copy';
-import { useLedger, usePeopleSummary } from '@cc/web-data-access/people';
+import { useLedger, usePeopleSummary } from '../data/people';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';

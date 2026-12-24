@@ -22,9 +22,9 @@ import type {
   ImportUndoResult,
   ImportView,
 } from '@cc/core';
-import { apiFetch, apiSend, type ApiClientError } from './client';
-import { PERSONAL_INBOX_KEY, PERSONAL_PLANNED_KEY } from './inbox';
-import { WALLETS_KEY } from './personal';
+import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
+import { PERSONAL_INBOX_KEY, PERSONAL_PLANNED_KEY } from '@cc/web-data-access/inbox';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
   PERSONAL_ASSETS_KEY,
   PERSONAL_BUDGETS_KEY,
@@ -33,8 +33,8 @@ import {
   PERSONAL_LIST_KEY,
   PERSONAL_REPORT_KEY,
   PERSONAL_SUMMARY_KEY,
-} from './personalMoney';
-import { requestTxCopySync } from './txCopy/hooks';
+} from '@cc/web-data-access/personalMoney';
+import { requestTxCopySync } from '@cc/web-data-access/txCopy/hooks';
 
 export const PERSONAL_IMPORTS_KEY = ['me', 'personal', 'imports'] as const;
 export const PERSONAL_IMPORT_KEY = (id: string) => ['me', 'personal', 'imports', id] as const;

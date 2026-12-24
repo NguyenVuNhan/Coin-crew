@@ -29,7 +29,7 @@ import {
   useImportMapping,
   useImports,
   useSendImportRows,
-} from '@cc/web-data-access/imports';
+} from '../data/imports';
 import {
   useAssets,
   useCategories,

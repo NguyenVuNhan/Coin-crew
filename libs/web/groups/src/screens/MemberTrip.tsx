@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { can, type TripView } from '@cc/core';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '../data/people';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { useIsWide } from '@cc/web-util/media';
 import { fundOf } from '../lib/fund';

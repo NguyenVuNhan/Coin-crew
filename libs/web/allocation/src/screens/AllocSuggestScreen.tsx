@@ -19,7 +19,7 @@ import {
   useAllocPlans,
   useAllocationIncomeEstimate,
   useSuggestion,
-} from '@cc/web-data-access/allocation';
+} from '../data/allocation';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { useAssets, useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { usePlannedItems, useRecurringRules } from '@cc/web-data-access/recurring';

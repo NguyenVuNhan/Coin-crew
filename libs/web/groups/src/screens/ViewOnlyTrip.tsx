@@ -3,7 +3,7 @@ import type { TripView } from '@cc/core';
 import { formatVnd } from '@cc/core';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '../data/people';
 import { useIsWide } from '@cc/web-util/media';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';

@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { deleteDaysLeft, formatDeleteDate } from '@cc/web-util/time';
-import { useCancelTripDelete } from '@cc/web-data-access/tripDelete';
+import { useCancelTripDelete } from '../data/tripDelete';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';

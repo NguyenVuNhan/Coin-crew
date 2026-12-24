@@ -8,12 +8,13 @@
     "./components/DistributionTab": "./src/components/DistributionTab.tsx",
     "./components/WalletAllocSection": "./src/components/WalletAllocSection.tsx",
     "./copy": "./src/copy/index.ts",
+    "./data/allocation": "./src/data/allocation.ts",
     "./screens/AllocConfirmScreen": "./src/screens/AllocConfirmScreen.tsx",
     "./screens/AllocPlansScreen": "./src/screens/AllocPlansScreen.tsx",
     "./screens/AllocSuggestScreen": "./src/screens/AllocSuggestScreen.tsx"
   },
   "scripts": {
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "@cc/web-shared": "*",
     "@cc/web-ui": "*",
     "@cc/web-util": "*",
+    "@tanstack/react-query": "5.104.2",
     "lucide-react": "1.63.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -30,6 +32,7 @@
   },
   "devDependencies": {
     "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",

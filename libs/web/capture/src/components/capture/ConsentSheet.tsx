@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type JSX, type ReactNode } from 'react';
 import { useT } from '../../copy';
-import { useCaptureSetup, useSetCaptureConsent } from '@cc/web-data-access/captureSetup';
+import { useCaptureSetup, useSetCaptureConsent } from '../../data/captureSetup';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';

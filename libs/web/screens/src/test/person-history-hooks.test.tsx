@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { usePersonHistory, useGroupPersonHistory } from '@cc/web-data-access/people';
+import { usePersonHistory, useGroupPersonHistory } from '@cc/web-groups/data/people';
 
 afterEach(() => {
   vi.unstubAllGlobals();

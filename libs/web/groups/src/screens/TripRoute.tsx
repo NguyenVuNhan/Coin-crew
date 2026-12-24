@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { TripView } from '@cc/core';
 import { useMe, useTripView } from '@cc/web-data-access/hooks';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '../data/people';
 import { useIsWide } from '@cc/web-util/media';
 import { homeDetailsHref } from '@cc/web-shared/lib/detailsNav';
 import { useBack } from '@cc/web-shared/lib/navHistory';

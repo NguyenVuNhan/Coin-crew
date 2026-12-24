@@ -6,7 +6,7 @@ import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { addTripPerson, removeTripPerson } from '@cc/web-data-access/tripPeople';
+import { addTripPerson, removeTripPerson } from '../data/tripPeople';
 import { useTripAction } from '../lib/useTripAction';
 import { personActions } from '../lib/rowActions';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';

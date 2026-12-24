@@ -11,7 +11,7 @@ import {
   type SplitResult,
   type TripView,
 } from '@cc/core';
-import { importPerson, useGroupPeople } from '@cc/web-data-access/people';
+import { importPerson, useGroupPeople } from '../../data/people';
 import { fromEntryValue, readSplitInput } from '@cc/web-util/splitInput';
 import type { SplitPeopleSheetProps } from '../SplitPeopleSheet';
 

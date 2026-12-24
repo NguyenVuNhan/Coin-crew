@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiClientError, apiSend } from '@cc/web-data-access/client';
-import { newIdempotencyKey } from '@cc/web-data-access/people';
-import { invalidateTripMutation } from '@cc/web-data-access/tripInvalidation';
+import { newIdempotencyKey } from '../data/people';
+import { invalidateTripMutation } from '../data/tripInvalidation';
 
 export interface PendingPayment {
   fromId: string;

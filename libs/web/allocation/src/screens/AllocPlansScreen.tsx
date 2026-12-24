@@ -19,7 +19,7 @@ import {
   useDeleteAllocPlan,
   useSaveAllocPlan,
   useSetCurrentPlan,
-} from '@cc/web-data-access/allocation';
+} from '../data/allocation';
 import {
   useAssets,
   useCategories,

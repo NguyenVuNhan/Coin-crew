@@ -2,17 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
-import { ApiClientError } from '../client';
-import { WALLETS_KEY } from '../personal';
+import { ApiClientError } from '@cc/web-data-access/client';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_LIST_KEY,
   PERSONAL_SUMMARY_KEY,
-} from '../personalMoney';
+} from '@cc/web-data-access/personalMoney';
 import { useCancelTripDelete, useScheduleTripDelete } from '../tripDelete';
-import { requestGroupCopySync } from '../txCopy/groupCopy';
+import { requestGroupCopySync } from '@cc/web-data-access/txCopy/groupCopy';
 
-vi.mock('../txCopy/groupCopy', () => ({
+vi.mock('@cc/web-data-access/txCopy/groupCopy', () => ({
   requestGroupCopySync: vi.fn(() => Promise.resolve()),
 }));
 

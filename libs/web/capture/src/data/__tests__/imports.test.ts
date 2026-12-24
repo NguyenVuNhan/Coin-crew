@@ -20,7 +20,7 @@ import {
   useSendImportRows,
   useUndoImport,
 } from '../imports';
-import { PERSONAL_INBOX_KEY } from '../inbox';
+import { PERSONAL_INBOX_KEY } from '@cc/web-data-access/inbox';
 
 type Handler = (
   init: RequestInit | undefined,

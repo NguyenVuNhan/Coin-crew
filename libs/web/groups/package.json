@@ -16,6 +16,7 @@
     "./components/quickShare/useCategoryGuess": "./src/components/quickShare/useCategoryGuess.ts",
     "./components/quickShare/useQuickSplit": "./src/components/quickShare/useQuickSplit.ts",
     "./copy": "./src/copy/index.ts",
+    "./data/people": "./src/data/people.ts",
     "./lib/groupTheme": "./src/lib/groupTheme.tsx",
     "./lib/remind": "./src/lib/remind.ts",
     "./lib/sportBill": "./src/lib/sportBill.ts",

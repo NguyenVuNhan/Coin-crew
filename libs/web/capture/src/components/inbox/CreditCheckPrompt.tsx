@@ -5,7 +5,7 @@ import {
   useCreditCheck,
   useDismissCreditCheck,
   useFixCreditCheck,
-} from '@cc/web-data-access/captureKeys';
+} from '../../data/captureKeys';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';

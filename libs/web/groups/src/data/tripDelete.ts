@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { apiSend, type ApiClientError } from './client';
-import { WALLETS_KEY } from './personal';
+import { apiSend, type ApiClientError } from '@cc/web-data-access/client';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
   PERSONAL_HOLDINGS_KEY,
   PERSONAL_LIST_KEY,
   PERSONAL_SUMMARY_KEY,
-} from './personalMoney';
-import { requestGroupCopySync } from './txCopy/groupCopy';
+} from '@cc/web-data-access/personalMoney';
+import { requestGroupCopySync } from '@cc/web-data-access/txCopy/groupCopy';
 
 export interface ScheduleTripDeleteResponse {
   deleteAfter: string;

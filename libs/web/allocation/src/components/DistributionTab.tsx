@@ -7,7 +7,7 @@ import {
   type DistributionUnratedWalletView,
 } from '@cc/core';
 import { useT } from '../copy';
-import { useDistribution } from '@cc/web-data-access/allocation';
+import { useDistribution } from '../data/allocation';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { usePlannedItems } from '@cc/web-data-access/recurring';
 import { Button } from '@cc/web-ui/components/Button';

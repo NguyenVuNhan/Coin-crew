@@ -2,7 +2,7 @@ import { useMemo, type JSX } from 'react';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { formatDeleteDate } from '@cc/web-util/time';
-import { useScheduleTripDelete } from '@cc/web-data-access/tripDelete';
+import { useScheduleTripDelete } from '../data/tripDelete';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

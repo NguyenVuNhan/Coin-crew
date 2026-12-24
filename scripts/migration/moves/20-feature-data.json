@@ -1,0 +1,92 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/data-access/src/imports.ts",
+      "to": "libs/web/capture/src/data/imports.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/captureSetup.ts",
+      "to": "libs/web/capture/src/data/captureSetup.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/captureKeys.ts",
+      "to": "libs/web/capture/src/data/captureKeys.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/termDeposits.ts",
+      "to": "libs/web/loans/src/data/termDeposits.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/reservations.ts",
+      "to": "libs/web/loans/src/data/reservations.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/allocation.ts",
+      "to": "libs/web/allocation/src/data/allocation.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/people.ts",
+      "to": "libs/web/groups/src/data/people.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/tripDelete.ts",
+      "to": "libs/web/groups/src/data/tripDelete.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/tripInvalidation.ts",
+      "to": "libs/web/groups/src/data/tripInvalidation.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/expensePay.ts",
+      "to": "libs/web/groups/src/data/expensePay.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/payInfo.ts",
+      "to": "libs/web/groups/src/data/payInfo.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/groupName.ts",
+      "to": "libs/web/groups/src/data/groupName.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/tripPeople.ts",
+      "to": "libs/web/groups/src/data/tripPeople.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/recentPeople.ts",
+      "to": "libs/web/groups/src/data/recentPeople.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/attendance.ts",
+      "to": "libs/web/groups/src/data/attendance.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/__tests__/allocation-hooks.test.tsx",
+      "to": "libs/web/allocation/src/data/__tests__/allocation-hooks.test.tsx"
+    },
+    {
+      "from": "libs/web/data-access/src/__tests__/imports.test.ts",
+      "to": "libs/web/capture/src/data/__tests__/imports.test.ts"
+    },
+    {
+      "from": "libs/web/data-access/src/__tests__/reservation-sync.test.tsx",
+      "to": "libs/web/loans/src/data/__tests__/reservation-sync.test.tsx"
+    },
+    {
+      "from": "libs/web/data-access/src/__tests__/term-deposits-hooks.test.tsx",
+      "to": "libs/web/loans/src/data/__tests__/term-deposits-hooks.test.tsx"
+    },
+    {
+      "from": "libs/web/data-access/src/__tests__/trip-delete.test.tsx",
+      "to": "libs/web/groups/src/data/__tests__/trip-delete.test.tsx"
+    },
+    {
+      "from": "libs/web/data-access/src/__tests__/trip-invalidation.test.ts",
+      "to": "libs/web/groups/src/data/__tests__/trip-invalidation.test.ts"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

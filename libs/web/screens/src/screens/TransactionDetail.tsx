@@ -31,7 +31,7 @@ import {
   useRecurringRules,
   useRuleFromTransaction,
 } from '@cc/web-data-access/recurring';
-import { useDeposits } from '@cc/web-data-access/termDeposits';
+import { useDeposits } from '@cc/web-loans/data/termDeposits';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';

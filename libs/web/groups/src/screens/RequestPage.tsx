@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { HistoryPlace, PersonItem, RequestItem, RequestView } from '@cc/core';
 import { useT } from '../copy';
 import { ApiClientError, apiFetch, apiSend } from '@cc/web-data-access/client';
-import { newIdempotencyKey } from '@cc/web-data-access/people';
+import { newIdempotencyKey } from '../data/people';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { Button } from '@cc/web-ui/components/Button';
 import { Amount } from '@cc/web-ui/components/Amount';

@@ -7,7 +7,7 @@ import {
   type CurrencyCode,
 } from '@cc/core';
 import { useT } from '../copy';
-import { useSetWalletRate } from '@cc/web-data-access/allocation';
+import { useSetWalletRate } from '../data/allocation';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

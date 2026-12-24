@@ -9,15 +9,15 @@ import type {
   CaptureKeysResponse,
   CreditCheckView,
 } from '@cc/core';
-import { apiFetch, apiSend, type ApiClientError } from './client';
-import { WALLETS_KEY } from './personal';
+import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
+import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
   PERSONAL_BUDGETS_KEY,
   PERSONAL_LIST_KEY,
   PERSONAL_REPORT_KEY,
   PERSONAL_SUMMARY_KEY,
-} from './personalMoney';
-import { requestTxCopySync } from './txCopy/hooks';
+} from '@cc/web-data-access/personalMoney';
+import { requestTxCopySync } from '@cc/web-data-access/txCopy/hooks';
 
 export const CAPTURE_KEYS_KEY = ['me', 'personal', 'capture', 'keys'] as const;
 export const WALLET_CREDIT_CHECK_KEY = ['me', 'personal', 'wallets', 'credit-check'] as const;

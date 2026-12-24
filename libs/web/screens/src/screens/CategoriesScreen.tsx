@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { foldForSearch, type CategoryView } from '@cc/core';
 import { useT } from '../copy';
 import { ApiClientError } from '@cc/web-data-access/client';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '@cc/web-groups/data/people';
 import { useCategories, useDeleteCategory, useUpdateCategory } from '@cc/web-data-access/personalMoney';
 import { useIsCoarsePointer } from '@cc/web-util/media';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';

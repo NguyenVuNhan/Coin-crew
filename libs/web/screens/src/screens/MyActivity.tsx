@@ -9,7 +9,7 @@ import { useT } from '../copy';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
 import { useIsWide } from '@cc/web-util/media';
 import { homeDetailsHref } from '@cc/web-shared/lib/detailsNav';
-import { useLedger } from '@cc/web-data-access/people';
+import { useLedger } from '@cc/web-groups/data/people';
 import { useMyActivity } from '@cc/web-data-access/myActivity';
 import { activityLine, groupByDay, timeOf } from '@cc/web-util/activityText';
 import { Screen } from '@cc/web-shared/components/Screen';
