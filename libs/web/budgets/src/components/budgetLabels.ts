@@ -1,5 +1,5 @@
 import type { BudgetDef, BudgetPeriod } from '@cc/core';
-import type { useT } from '@cc/web-i18n';
+import type { useT } from '../copy';
 import { parseYmd } from '@cc/core';
 
 export type BudgetPeriodLabelStyle = 'full' | 'short' | 'row';

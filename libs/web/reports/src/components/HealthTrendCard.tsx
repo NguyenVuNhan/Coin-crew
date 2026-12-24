@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { useMemo } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts';
 import { formatMoney, type ReportData } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Card } from '@cc/web-ui/components/ui/card';
 import {
   ChartContainer,

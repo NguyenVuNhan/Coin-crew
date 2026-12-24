@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { JSX, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import { normalizeName, type PersonView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Button } from '@cc/web-ui/components/Button';

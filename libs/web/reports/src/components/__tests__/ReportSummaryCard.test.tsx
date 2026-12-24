@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReportData } from '@cc/core';
-import { setLang, t } from '@cc/web-i18n';
+import { setLang } from '@cc/web-i18n';
+import { t } from '../../copy';
 import {
   ReportSummaryCard,
   buildSpendComparison,

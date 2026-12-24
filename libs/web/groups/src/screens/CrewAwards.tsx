@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
 import { can } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useAttendance } from '@cc/web-data-access/attendance';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { usePlatform } from '@cc/web-platform';

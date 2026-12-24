@@ -8,7 +8,8 @@ import {
 } from '@cc/web-data-access/termDeposits';
 import { useReservations } from '@cc/web-data-access/reservations';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError, validationReason } from '@cc/web-ui/components/InlineError';
@@ -317,7 +318,7 @@ export function DepositSheet({
                 label={t('deposit.rate')}
                 value={t('deposit.ratePerYear', { rate: depositRateText(deposit.rateBps, lang) })}
               />
-              <DetailRow label={t('deposit.term')} value={depositTermLabel(deposit, t)} />
+              <DetailRow label={t('deposit.term')} value={depositTermLabel(deposit)} />
               <DetailRow label={t('deposit.startDate')} value={formatDayMonthYear(deposit.startDate)} />
               <DetailRow label={t('deposit.endDate')} value={formatDayMonthYear(deposit.endDate)} />
               {deposit.note && (

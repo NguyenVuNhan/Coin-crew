@@ -11,7 +11,7 @@ import {
   type InboxItemView,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useIsWide } from '@cc/web-util/media';
 import {
   useAssets,

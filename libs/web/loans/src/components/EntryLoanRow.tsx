@@ -12,7 +12,7 @@ import {
   type ReservationLot,
 } from '@cc/core';
 import { useLoanHistory, useLoanReadiness } from '@cc/web-data-access/contractLoans';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatVnd, type PersonSummary } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useLedger, usePeopleSummary } from '@cc/web-data-access/people';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Amount } from '@cc/web-ui/components/Amount';

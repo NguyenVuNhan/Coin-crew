@@ -1,5 +1,5 @@
 import type { WalletKind } from '@cc/core';
-import type { MessageKey } from '@cc/web-i18n/en';
+import type { MessageKey } from '../../copy';
 
 export type FormKind = 'standard' | 'deposit' | 'trade';
 

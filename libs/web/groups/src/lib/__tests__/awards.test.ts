@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newScore, type AttendancePerson, type AttendanceView } from '@cc/core';
-import { t } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { buildAwards, pickVerse } from '../awards';
 
 const person = (

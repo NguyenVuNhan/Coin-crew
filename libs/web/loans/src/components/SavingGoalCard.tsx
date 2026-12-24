@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from 'react';
 import { formatMoney, type CurrencyCode, type WalletDetailView, type WalletSavingGoal } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';
 import { todayLocal } from '@cc/web-util/localDate';

@@ -1,5 +1,5 @@
 import type { TripView } from '@cc/core';
-import { t } from '@cc/web-i18n';
+import { t } from '../copy';
 import type { ShareCard } from '@cc/web-platform';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import type { MemeInput } from '@cc/web-util/memeCards';

@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
 import { BANKS, formatMoney, type WalletDetailView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import {
   useCreditCheck,
   useDismissCreditCheck,

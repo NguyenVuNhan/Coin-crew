@@ -1,7 +1,7 @@
 import type { JSX, ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe, useTripView } from '@cc/web-data-access/hooks';
 import { useMyGroups } from '@cc/web-data-access/groups';
 import { useLedger } from '@cc/web-data-access/people';

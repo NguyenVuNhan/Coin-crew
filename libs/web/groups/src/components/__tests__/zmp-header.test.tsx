@@ -5,7 +5,7 @@ import { fakePlatform } from '@cc/web-shared/test/fakePlatform';
 import { tripView } from '@cc/web-shared/test/fixtures';
 import { MemberTrip } from '../../screens/MemberTrip';
 import { Settings } from '../../screens/Settings';
-import { en } from '@cc/web-i18n/en';
+import { en } from '../../copy';
 
 afterEach(() => {
   vi.unstubAllGlobals();

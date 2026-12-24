@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ActivityAction } from '@cc/core';
-import { en } from '@cc/web-i18n/en';
-import { vi as viMessages } from '@cc/web-i18n/vi';
-import { t } from '@cc/web-i18n';
+import { en, vi as viMessages, t } from './allCopy';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { activityLine } from '@cc/web-util/activityText';

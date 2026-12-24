@@ -1,5 +1,6 @@
 import { useMemo, type JSX } from 'react';
-import { useT, useLang } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { formatDeleteDate } from '@cc/web-util/time';
 import { useScheduleTripDelete } from '@cc/web-data-access/tripDelete';
 import { Sheet } from '@cc/web-ui/components/Sheet';

@@ -11,7 +11,8 @@ import {
   type TermDepositView,
   type WalletDetailView,
 } from '@cc/core';
-import { getLang, useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import {
   useAssets,

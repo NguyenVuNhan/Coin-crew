@@ -13,7 +13,7 @@ import {
   type CategoryView,
   type LeanPreset,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import {
   useAllocPlans,
   useDeleteAllocPlan,

@@ -9,7 +9,7 @@ import {
   type EventView,
 } from '@cc/core';
 import { todayLocal } from '@cc/web-util/localDate';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useBudgetsProgress } from '@cc/web-data-access/budgets';
 import { useEvents, useEventSummary } from '@cc/web-data-access/events';
 import { Button } from '@cc/web-ui/components/Button';

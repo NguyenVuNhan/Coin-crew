@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MergeCandidate, MergeStep, PersonKey } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMergeOptions, mergePeople } from '@cc/web-data-access/people';
 import { searchPeople } from '@cc/web-util/searchPeople';
 import { Sheet } from '@cc/web-ui/components/Sheet';

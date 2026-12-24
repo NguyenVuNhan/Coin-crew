@@ -1,7 +1,7 @@
 import { useMemo, useState, type JSX, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { formatMoney, type BudgetDef, type BudgetProgress } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useBudgets, useBudgetsProgress, useBudgetStillDue } from '@cc/web-data-access/budgets';
 import { useCategories } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';

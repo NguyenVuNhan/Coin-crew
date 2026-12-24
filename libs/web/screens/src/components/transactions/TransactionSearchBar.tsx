@@ -11,7 +11,7 @@ import {
   type SyntheticEvent,
 } from 'react';
 import { foldForSearch, type TagView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
 import {

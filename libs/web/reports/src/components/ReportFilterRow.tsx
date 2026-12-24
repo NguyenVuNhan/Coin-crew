@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import type { ReportQuery, WalletDetailView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/ui/button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';

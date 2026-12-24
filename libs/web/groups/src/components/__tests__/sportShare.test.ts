@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { APP_NAME } from '@cc/web-shared/lib/config';
 import { sportShareText } from '../../lib/remind';
 import { splitText } from '@cc/web-util/tripText';
-import { t, setLang } from '@cc/web-i18n';
+import { setLang } from '@cc/web-i18n';
+import { t } from '../../copy';
 import type { ExpenseView } from '@cc/core';
 
 describe('APP_NAME and group copy', () => {

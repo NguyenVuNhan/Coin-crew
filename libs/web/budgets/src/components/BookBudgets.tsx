@@ -1,7 +1,7 @@
 import { useMemo, type JSX } from 'react';
 import { Link } from 'react-router';
 import type { BudgetProgress, CurrencyCode } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useBudgetsProgress } from '@cc/web-data-access/budgets';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

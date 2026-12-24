@@ -1,5 +1,5 @@
 import type { AttendancePerson, AttendanceView } from '@cc/core';
-import type { MessageKey } from '@cc/web-i18n/en';
+import type { MessageKey } from '../copy';
 import type { MemeAward, MemeInput } from '@cc/web-util/memeCards';
 import { formatDay } from '@cc/web-util/time';
 

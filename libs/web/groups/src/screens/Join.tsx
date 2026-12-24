@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation, useParams } from 'react-router';
 import { GuestGate, guestMayOpen } from '../components/GuestGate';
 import { useQuery } from '@tanstack/react-query';
 import { isThemeId, type LinkResponse } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { apiFetch } from '@cc/web-data-access/client';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { TripBaseProvider } from '@cc/web-shared/lib/tripBase';

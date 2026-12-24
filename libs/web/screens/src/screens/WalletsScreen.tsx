@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { formatMoney, type CurrencyCode, type WalletDetailView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { currentMonthLocal } from '@cc/web-util/localDate';
 import { useMe } from '@cc/web-data-access/hooks';
 import {

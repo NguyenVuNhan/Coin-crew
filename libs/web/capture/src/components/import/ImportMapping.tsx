@@ -7,7 +7,7 @@ import {
   type ImportMapping,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import type { SheetCell } from '@cc/web-util/readSheetFile';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

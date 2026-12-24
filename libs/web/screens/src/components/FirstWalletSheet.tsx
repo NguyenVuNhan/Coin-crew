@@ -8,7 +8,8 @@ import {
   type CurrencyCode,
   type WalletKind,
 } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useCreateWallet } from '@cc/web-data-access/personal';
 import { useAddWallet } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatMoney, type LoanHistoryView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useReverseLoanAction } from '@cc/web-data-access/contractLoans';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';

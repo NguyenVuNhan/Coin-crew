@@ -10,7 +10,7 @@ import {
   type RankedPlayer,
   type TripView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { actorOf } from '../lib/rowActions';
 import { useBack } from '@cc/web-shared/lib/navHistory';
 import { useTripAction } from '../lib/useTripAction';

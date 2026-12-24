@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { formatMoney, type BudgetDef, type BudgetProgress } from '@cc/core';
-import { setLang, t } from '@cc/web-i18n';
+import { setLang } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { approxMoney, budgetStateWords } from '../budgetWords';
 import { BudgetRow } from '../BudgetRow';
 

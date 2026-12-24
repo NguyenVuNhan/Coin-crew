@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
-import { applyInheritedLang, useT } from '@cc/web-i18n';
+import { applyInheritedLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { nameOf } from '@cc/web-util/tripText';
 import { useTrip } from '@cc/web-shared/lib/tripBase';

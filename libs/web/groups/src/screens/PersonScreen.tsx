@@ -7,7 +7,7 @@ import {
   type PersonWaitingSettlement,
   type TripView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import {
   confirmSettlement,

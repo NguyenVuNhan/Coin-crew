@@ -1,6 +1,6 @@
 import { useMemo, useState, type JSX } from 'react';
 import type { TagView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { ApiClientError } from '@cc/web-data-access/client';
 import { useDeleteTag, useRenameTag, useTags } from '@cc/web-data-access/personalMoney';
 import { SwipeGroupProvider } from '@cc/web-util/useSwipeReveal';

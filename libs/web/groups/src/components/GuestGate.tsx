@@ -2,7 +2,7 @@ import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'rea
 import { Navigate, useLocation } from 'react-router';
 import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import type { TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { SignInSheet } from '@cc/web-shared/components/SignInSheet';

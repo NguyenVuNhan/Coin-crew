@@ -7,7 +7,7 @@ import type {
   GroupSettingsView,
   WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { CurrencyNetList, rowKey, type RowGroup } from '@cc/web-shared/components/groupRows';
 import { formatShortCalendarDate, resolveSingleBoundaryWallet } from '@cc/web-shared/lib/rowHelpers';

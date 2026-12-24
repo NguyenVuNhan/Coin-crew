@@ -10,6 +10,7 @@
     "./components/EventExistingSheet": "./src/components/EventExistingSheet.tsx",
     "./components/EventForm": "./src/components/EventForm.tsx",
     "./components/EventShareSync": "./src/components/EventShareSync.tsx",
+    "./copy": "./src/copy/index.ts",
     "./screens/EventDetailScreen": "./src/screens/EventDetailScreen.tsx",
     "./screens/EventsScreen": "./src/screens/EventsScreen.tsx"
   },

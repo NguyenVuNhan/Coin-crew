@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { vnDate, type ContractLoanView, type LoanHistoryView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useLoan, useLoanHistory, useLoanReadiness, type LoanReadinessResponse } from '@cc/web-data-access/contractLoans';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';

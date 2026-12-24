@@ -28,7 +28,7 @@ An [Nx](https://nx.dev) workspace on npm workspaces. Libraries are split by kind
 | `libs/web/ui` | `@cc/web-ui` | Design system: shadcn parts, app wrappers (`Button`, `Sheet`, `Amount`…), the theme (`globals.css`) |
 | `libs/web/data-access` | `@cc/web-data-access` | API client and React Query hooks |
 | `libs/web/platform` | `@cc/web-platform` | Platform bridge (`usePlatform()`: web vs Zalo Mini App) and the session store |
-| `libs/web/i18n` | `@cc/web-i18n` | Vietnamese and English copy, `t()` and the language store |
+| `libs/web/i18n` | `@cc/web-i18n` | Text two or more libraries use, and the language store. A library's own text is in its `src/copy/` |
 | `libs/web/util` | `@cc/web-util` | Helpers with no UI and no API calls (time, names, QR, text) |
 | `libs/api/auth` | `@cc/api-auth` | Sign-in and access: sessions, Google/Zalo identity, actors, guards, CORS |
 | `libs/api/db` | `@cc/api-db` | Drizzle schema and client, the Worker's env types, write helpers |
@@ -96,4 +96,4 @@ See the design's §14:
 3. ~~The current D1 and Workers free-plan numbers.~~ Confirmed 2026-11-12 (#65): `FREE_LIMITS` in `apps/api/src/ops/usage.ts`, the D1 matcher in `libs/api/util/src/errors.ts`, and Cloudflare's 1027 page in `libs/web/data-access/src/client.ts`. Users see a maintenance line, never the limit.
 4. What Vietnam's personal-data rules require. Replace the draft privacy notice in `libs/web/screens/src/screens/Privacy.tsx`.
 
-Also review any Vietnamese line in `libs/web/i18n/src/vi.ts` marked `// REVIEW`: it is a draft translation. Follow the house style at the top of that file.
+Also review any Vietnamese line in `libs/web/i18n/src/vi.ts` or a library's `src/copy/vi.ts` marked `// REVIEW`: it is a draft translation. Follow the house style at the top of that file.

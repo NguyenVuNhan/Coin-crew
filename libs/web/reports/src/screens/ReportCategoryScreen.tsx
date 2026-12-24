@@ -13,7 +13,7 @@ import {
   type GroupRow,
   type GroupSettingsView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import { useBudgets, useLastMonthCategorySpent } from '@cc/web-data-access/budgets';
 import { useCategoryDrilldown } from '@cc/web-data-access/reports';

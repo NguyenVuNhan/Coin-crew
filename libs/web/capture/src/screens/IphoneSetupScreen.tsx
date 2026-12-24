@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

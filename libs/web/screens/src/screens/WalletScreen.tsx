@@ -11,7 +11,7 @@ import {
   type TermDepositView,
 } from '@cc/core';
 import { currentMonthLocal } from '@cc/web-util/localDate';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import {
   useAssets,

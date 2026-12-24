@@ -1,5 +1,6 @@
 import { formatVnd, isFundPaid, roundToThousand, type ExpenseView, type TripView } from '@cc/core';
-import { useLang, useT } from '@cc/web-i18n';
+import { useLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { usePayInfo } from '@cc/web-data-access/payInfo';
 import { renderLedgerPng } from '@cc/web-util/ledgerCard';

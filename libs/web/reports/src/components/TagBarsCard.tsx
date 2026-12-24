@@ -10,7 +10,7 @@ import {
   type ReportPeriodWindow,
   type ReportQuery,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useEvents } from '@cc/web-data-access/events';
 import { todayLocal } from '@cc/web-util/localDate';
 import { Icon } from '@cc/web-ui/components/icons';

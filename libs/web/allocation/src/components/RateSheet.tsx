@@ -6,7 +6,7 @@ import {
   parseVnd,
   type CurrencyCode,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useSetWalletRate } from '@cc/web-data-access/allocation';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';

@@ -7,7 +7,7 @@ import {
   type CurrencyCode,
   type ReportCategoryItem,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Card } from '@cc/web-ui/components/ui/card';
 import {
   ChartContainer,

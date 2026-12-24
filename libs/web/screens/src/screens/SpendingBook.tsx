@@ -13,7 +13,7 @@ import {
 } from "@cc/core";
 import { currentMonthLocal } from "@cc/web-util/localDate";
 import { useIsWide } from "@cc/web-util/media";
-import { useT } from "@cc/web-i18n";
+import { useT } from '../copy';
 import {
   useAssets,
   useCategories,

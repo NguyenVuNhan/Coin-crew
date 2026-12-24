@@ -9,7 +9,7 @@ import {
   type CurrencyCode,
   type ReportQuery,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { currentMonthLocal, todayLocal } from '@cc/web-util/localDate';
 import {
   useAllocPlans,

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { turnoutEstimate, type AttendanceScore, type SportParticipantEntry } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useAttendance } from '@cc/web-data-access/attendance';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { Button } from '@cc/web-ui/components/Button';

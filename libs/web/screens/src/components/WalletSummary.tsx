@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatMoney, type WalletDetailView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Card } from '@cc/web-ui/components/ui/card';

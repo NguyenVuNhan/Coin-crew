@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import type { ActivityAction, ActivityItem, TripView } from '@cc/core';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { tripView, PIDS } from '@cc/web-shared/test/fixtures';
-import { t } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { activityLine } from '@cc/web-util/activityText';
 import { YourTransfers } from '../YourTransfers';
 import { ExpenseDetails } from '../ExpenseDetails';

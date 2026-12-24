@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type JSX } from 'react';
 import { computeShares, formatMoney, type PersonView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -224,7 +224,7 @@ export function SplitWithPeople({
     }
 
     if (split.chosen.size === 0) return null;
-    const sentence = formatOutcomeSentence(split, kind, resolvedNames, t);
+    const sentence = formatOutcomeSentence(split, kind, resolvedNames);
     if (kind === 'loan') {
       const secondary = split.flipped ? t('entry.borrowedSubline') : t('entry.lentSubline');
       if (sentence) {

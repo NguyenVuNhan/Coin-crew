@@ -6,7 +6,7 @@ import {
   type AndroidCaptureApp,
   type CaptureKeyView,
 } from '@cc/core';
-import { useT, type t as translate } from '@cc/web-i18n';
+import { useT, type t as translate } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import {
   useCaptureKeys,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vi } from '../vi';
+import { vi } from './allCopy';
 
 // The Vietnamese copy was reviewed in issue #67. New draft lines may still carry `// REVIEW`
 // until someone reviews them; these checks keep the reviewed house style from drifting.

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { t } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { renderAt } from '@cc/web-shared/test/render';
 import { BankFields, type BankFieldsValue } from '../BankFields';
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { TripView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useOpenDetails } from '@cc/web-shared/lib/detailsNav';
 import { useBack } from '@cc/web-shared/lib/navHistory';
 import { useTrip } from '@cc/web-shared/lib/tripBase';

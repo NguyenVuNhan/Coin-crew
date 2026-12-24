@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatMoney, type DistributionRowView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';

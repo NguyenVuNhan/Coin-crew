@@ -9,7 +9,7 @@ import {
   type UpcomingItem,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT, type TranslateFn } from '../copy';
 import { useAllocPlans } from '@cc/web-data-access/allocation';
 import {
   useAssets,
@@ -45,7 +45,6 @@ import {
   formatDayMonth,
   formatWeekdayDayMonth,
   scheduleInWords,
-  type TranslateFn,
 } from '@cc/web-shared/lib/scheduleWords';
 
 function formatUpcomingTotals(totals: UpcomingCurrencyTotal[], t: TranslateFn): string {

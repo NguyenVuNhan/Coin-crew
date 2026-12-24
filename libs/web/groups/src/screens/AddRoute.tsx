@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type JSX } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { recentDirectPeopleIds } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useMe, usePersonalArea, useTripView } from '@cc/web-data-access/hooks';
 import { useMyGroups } from '@cc/web-data-access/groups';
 import { useLedger } from '@cc/web-data-access/people';

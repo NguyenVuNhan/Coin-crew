@@ -7,7 +7,7 @@ import {
   type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { useResolveDuplicate } from '@cc/web-data-access/inbox';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

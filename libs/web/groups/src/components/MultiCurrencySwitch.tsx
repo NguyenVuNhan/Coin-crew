@@ -3,7 +3,7 @@ import type { TripView } from '@cc/core';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { InlineError } from '@cc/web-ui/components/InlineError';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useTripAction } from '../lib/useTripAction';
 
 /** Admin switch letting a travel group enter expenses in foreign currencies (settled in VND). */

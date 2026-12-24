@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import type { ActivityFilter } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../../copy';
 import { ToggleGroup, ToggleGroupItem } from '@cc/web-ui/components/ui/toggle-group';
 import { cn } from '@cc/web-ui/lib/utils';
 

@@ -543,7 +543,6 @@ describe('EntryPage — final critique & audit fixes', () => {
         impact: null,
         currency: 'VND',
         fallbackMessage: 'Saved · Minh owes you 45.000₫',
-        t: ((key: string) => (key === 'common.close' ? 'Close' : key)) as never,
         navigate: () => {},
       });
     });

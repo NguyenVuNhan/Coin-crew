@@ -1,5 +1,5 @@
 import type { AttendancePerson } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Avatar } from '@cc/web-ui/components/Avatar';

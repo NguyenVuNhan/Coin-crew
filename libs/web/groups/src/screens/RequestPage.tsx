@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { HistoryPlace, PersonItem, RequestItem, RequestView } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { ApiClientError, apiFetch, apiSend } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '@cc/web-data-access/people';
 import { Screen } from '@cc/web-shared/components/Screen';

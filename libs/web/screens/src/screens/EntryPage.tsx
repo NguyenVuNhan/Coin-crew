@@ -37,7 +37,7 @@ import {
   type WalletDetailView,
   depositInterest,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { useIsMousePointer, useIsWide } from '@cc/web-util/media';
@@ -3018,7 +3018,6 @@ export function EntryPage(): JSX.Element {
               amount: formatMoney(doneMinor, 'VND'),
               date: formatDayMonthYear(depositCommand.endDate),
             }),
-        t,
         navigate,
         undo: () => {
           if (!createdId) return;
@@ -3531,7 +3530,6 @@ export function EntryPage(): JSX.Element {
               impact: savedBudgetImpact,
               currency: selectedWallet.currency,
               fallbackMessage: finalSavedMessage,
-              t,
               navigate,
             });
           }
@@ -3596,7 +3594,6 @@ export function EntryPage(): JSX.Element {
           savedOutcomeSplit,
           quickSplitKind,
           quickSplitNames,
-          t,
         );
         const finalSavedMessage = outcomeSentence
           ? t('personalEntry.savedWithOutcome', { outcome: outcomeSentence })
@@ -3641,7 +3638,6 @@ export function EntryPage(): JSX.Element {
             impact: savedBudgetImpact,
             currency: selectedWallet.currency,
             fallbackMessage: finalSavedMessage,
-            t,
             navigate,
           });
           finishSave();
@@ -3844,7 +3840,6 @@ export function EntryPage(): JSX.Element {
           impact: null,
           currency: savedBudgetCurrency,
           fallbackMessage: withSavedDay(t('loans.entrySavedSnack')),
-          t,
           navigate,
           undo,
         });
@@ -3890,7 +3885,6 @@ export function EntryPage(): JSX.Element {
           impact: savedBudgetImpact,
           currency: savedBudgetCurrency,
           fallbackMessage: t('personalEntry.saved'),
-          t,
           navigate,
         });
       } else if (isEdit && id) {
@@ -3900,7 +3894,6 @@ export function EntryPage(): JSX.Element {
           impact: savedBudgetImpact,
           currency: savedBudgetCurrency,
           fallbackMessage: t('personalEntry.saved'),
-          t,
           navigate,
         });
       } else {
@@ -3914,7 +3907,6 @@ export function EntryPage(): JSX.Element {
           impact: savedBudgetImpact,
           currency: savedBudgetCurrency,
           fallbackMessage: withSavedDay(savedMessage),
-          t,
           navigate,
           undo: () => {
             if (createdId) {
@@ -4539,7 +4531,7 @@ export function EntryPage(): JSX.Element {
               wallet: selectedWallet.name,
             }),
             subline: t('deposit.entrySummaryTerm', {
-              term: depositTermLabel({ startDate: depositStartDate, endDate: depositEndDate }, t),
+              term: depositTermLabel({ startDate: depositStartDate, endDate: depositEndDate }),
               interest: formatMoney(
                 depositInterest(depositAmount, depositRateBps, depositStartDate, depositEndDate),
                 'VND',

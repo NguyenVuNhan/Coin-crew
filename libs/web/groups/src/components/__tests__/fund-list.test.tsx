@@ -5,7 +5,7 @@ import type { TripView } from '@cc/core';
 import { renderAt } from '@cc/web-shared/test/render';
 import { tripView, PIDS } from '@cc/web-shared/test/fixtures';
 import { sportFundView, sportMemberView } from '@cc/web-shared/test/fundFixtures';
-import { t } from '@cc/web-i18n';
+import { t } from '../../copy';
 import { incomeActions, expenseActions } from '../../lib/rowActions';
 import { ExpenseList } from '../ExpenseList';
 

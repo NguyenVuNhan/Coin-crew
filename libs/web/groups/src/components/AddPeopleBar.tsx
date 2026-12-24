@@ -3,7 +3,7 @@ import type { JSX, KeyboardEvent, ClipboardEvent } from 'react';
 import { UserCheck } from 'lucide-react';
 import type { RecentPerson, Gender } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { filterRecentPeople } from '@cc/web-util/recentPeople';
 import { useRecentPeople } from '@cc/web-data-access/recentPeople';
 import { Button } from '@cc/web-ui/components/Button';

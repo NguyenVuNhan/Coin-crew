@@ -15,6 +15,7 @@
     "./components/ReservationFunding": "./src/components/ReservationFunding.tsx",
     "./components/SavingGoalCard": "./src/components/SavingGoalCard.tsx",
     "./components/WalletReservations": "./src/components/WalletReservations.tsx",
+    "./copy": "./src/copy/index.ts",
     "./screens/LoanFormScreen": "./src/screens/LoanFormScreen.tsx",
     "./screens/LoanScreen": "./src/screens/LoanScreen.tsx"
   },

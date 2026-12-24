@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BankInput, MyBankResponse } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { apiFetch, apiSend } from '@cc/web-data-access/client';
 import { useTripView } from '@cc/web-data-access/hooks';
 import { useTrip } from '@cc/web-shared/lib/tripBase';

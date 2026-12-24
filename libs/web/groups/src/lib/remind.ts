@@ -10,8 +10,7 @@ import {
   type SportCourtSlot,
 } from '@cc/core';
 import type { Lang } from '@cc/web-i18n';
-import { en, type MessageKey } from '@cc/web-i18n/en';
-import { vi } from '@cc/web-i18n/vi';
+import { en, type MessageKey, vi } from '../copy';
 import { linkTokens } from '@cc/web-util/linkTokens';
 import { appOrigin } from '@cc/web-platform/session';
 import { fxRateKey } from '@cc/web-shared/components/FxRateStrip';

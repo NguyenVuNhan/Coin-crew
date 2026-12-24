@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import { formatVnd, type Reservation, type ReservationFunding, type ReservationLot, type ReservationLotSelection } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from './ReservationFunding';

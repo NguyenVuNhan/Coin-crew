@@ -6,7 +6,7 @@ import {
   type RecurringDraft,
   type WalletDetailView,
 } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT, type TranslateFn } from '../copy';
 import {
   useAssets,
   useCategories,
@@ -39,7 +39,6 @@ import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import {
   formatDayMonth,
   scheduleInWords,
-  type TranslateFn,
 } from '@cc/web-shared/lib/scheduleWords';
 
 function shortTypeLabel(type: RecurringDraft['type'], t: TranslateFn): string {

@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { formatMoney } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { t, useT } from '../../copy';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
 import type { QuickSplit, QuickSplitKind } from './useQuickSplit';
@@ -16,7 +16,6 @@ export function formatOutcomeSentence(
   split: QuickSplit,
   kind: QuickSplitKind,
   names: ReadonlyMap<string, string>,
-  t: ReturnType<typeof useT>,
 ): string | null {
   if (split.chosen.size === 0 || !split.outcome) return null;
 
@@ -74,7 +73,7 @@ export function OutcomeSentence({
   onFlip,
 }: OutcomeSentenceProps): JSX.Element | null {
   const t = useT();
-  const sentence = formatOutcomeSentence(split, kind, names, t);
+  const sentence = formatOutcomeSentence(split, kind, names);
 
   if (!sentence) return null;
 

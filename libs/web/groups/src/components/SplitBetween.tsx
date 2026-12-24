@@ -1,7 +1,7 @@
 import type { JSX, Ref } from 'react';
 import type { PersonView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 

@@ -1,6 +1,6 @@
 import { useId, useRef, type JSX } from 'react';
 import { addMonthsClamped, depositInterest, formatVnd } from '@cc/core';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';

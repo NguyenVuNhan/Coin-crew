@@ -1,6 +1,6 @@
 import { useId, useState, type JSX } from 'react';
 import { useNavigate } from 'react-router';
-import { useT } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { useBudgets } from '@cc/web-data-access/budgets';
 import {
   useCategories,

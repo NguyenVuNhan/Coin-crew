@@ -13,7 +13,7 @@ import {
   type TripView,
 } from '@cc/core';
 import type { RowAction } from '@cc/web-ui/components/ActionRow';
-import type { useT } from '@cc/web-i18n';
+import type { useT } from '../copy';
 import { isFundAdmin } from './fund';
 
 type T = ReturnType<typeof useT>;

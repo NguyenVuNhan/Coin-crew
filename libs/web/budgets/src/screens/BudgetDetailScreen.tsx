@@ -10,7 +10,8 @@ import {
   type BudgetProgress,
   type GroupSettingsView,
 } from '@cc/core';
-import { getLang, useT } from '@cc/web-i18n';
+import { getLang } from '@cc/web-i18n';
+import { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
 import {
   useBudgets,

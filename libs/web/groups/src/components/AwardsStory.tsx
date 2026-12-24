@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import type { MessageKey } from '@cc/web-i18n/en';
-import { useT } from '@cc/web-i18n';
+import { type MessageKey, useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import type { MemeInput, MemeKind } from '@cc/web-util/memeCards';
 import { usePrefersReducedMotion } from '@cc/web-util/media';

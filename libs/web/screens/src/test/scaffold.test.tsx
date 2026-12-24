@@ -3,9 +3,8 @@ import { render, screen, renderHook, waitFor, act } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { en } from '@cc/web-i18n/en';
-import { vi as viMessages } from '@cc/web-i18n/vi';
-import { t, setLang } from '@cc/web-i18n';
+import { en, vi as viMessages, t } from './allCopy';
+import { setLang } from '@cc/web-i18n';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { apiFetch, ApiClientError } from '@cc/web-data-access/client';
