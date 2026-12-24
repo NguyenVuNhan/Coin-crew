@@ -3,7 +3,6 @@ import { env } from 'cloudflare:test';
 import type {
   BudgetsProgressResponse,
   CaptureDraft,
-  CaptureItemResult,
   CaptureKeyCreated,
   CategoriesResponse,
   EntryView,
@@ -11,6 +10,7 @@ import type {
   WalletDetailResponse,
   WalletsResponse,
 } from '@cc/core';
+import type { CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

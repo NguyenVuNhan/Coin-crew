@@ -30,8 +30,6 @@ import {
   loanPaybacks,
   matchesNote,
   reportableAmount,
-  sumCounted,
-  vndTotal,
   type CountedRow,
   type CurrencyCode,
   type EntryFx,
@@ -46,7 +44,8 @@ import {
   type PersonalEntryType,
   type PersonalSummary,
   CLIENT_DATE_HEADER,
-} from "@cc/core";
+} from '@cc/core';
+import { sumCounted, vndTotal } from '@cc/api-domain';
 import { loadGroupSettings } from "./groupShares";
 import { loadCachedGroupRows } from "./tripCache";
 import { loadCachedWalletsSummary } from "./wallets";

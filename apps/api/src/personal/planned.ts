@@ -14,8 +14,8 @@ import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
+import { detectRepeat } from '@cc/api-domain';
 import {
-  detectRepeat,
   vnDate,
   type ConfirmPlannedInput,
   type EntryView,

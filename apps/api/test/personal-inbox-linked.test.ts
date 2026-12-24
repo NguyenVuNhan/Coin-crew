@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
   AssetView,
-  CaptureItemResult,
   CaptureKeyCreated,
   EntriesResponse,
   InboxResponse,
   WalletDetailResponse,
   WalletDetailsResponse,
 } from '@cc/core';
+import type { CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

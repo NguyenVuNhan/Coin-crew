@@ -1,5 +1,5 @@
 import { and, asc, eq } from 'drizzle-orm';
-import { makeRefCode } from '@cc/core';
+import { makeRefCode } from '@cc/api-domain';
 import type { Db } from '@cc/api-db/client';
 import { paymentRefs } from '@cc/api-db/schema';
 import { nowIso } from '@cc/api-util/ids';

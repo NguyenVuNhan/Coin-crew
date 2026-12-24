@@ -14,24 +14,20 @@ import {
 import { isPersonalAreaOn } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, sha256Hex } from '@cc/api-util/ids';
+import { CAPTURE_TEST_SOURCE, timeBucket, vnDate, type CaptureDraft, type CaptureMeta } from '@cc/core';
 import {
-  CAPTURE_TEST_SOURCE,
   isOneTimeCode,
   isProblemItem,
   merchantKey,
   normaliseCaptureText,
   parseAmountField,
   parseWithBuiltins,
-  timeBucket,
-  vnDate,
-  type CaptureDraft,
   type CaptureItemInput,
   type CaptureItemResponse,
-  type CaptureMeta,
   type CaptureSlot,
   type CaptureTemplate,
   type ParsedCapture,
-} from '@cc/core';
+} from '@cc/api-domain';
 import {
   duplicateFlagInsertStmt,
   findCaptureDuplicates,

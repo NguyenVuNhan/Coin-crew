@@ -15,15 +15,17 @@ import {
 import {
   adaptReservationMovement,
   contributionForMonth,
-  planReadiness,
   replayReservations,
+  type ReservationMovement,
+} from '@cc/api-domain';
+import {
+  planReadiness,
   vnDate,
   type LoanObligationView,
   type LoanOverview,
   type LoanOverviewWallet,
   type ReadinessHolding,
   type ReservationLot,
-  type ReservationMovement,
 } from '@cc/core';
 import { loadLoanHistory, loanPrincipalAt, requireLoanHistory, type LoadedLoanHistory } from './loanHistory';
 import { reservationWriteVersion } from './reservations';

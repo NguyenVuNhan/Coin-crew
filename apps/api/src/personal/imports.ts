@@ -27,10 +27,7 @@ import { newId, nowIso } from '@cc/api-util/ids';
 import {
   MAX_ASSET_DECIMALS,
   foldVi,
-  guessFromMemory,
   isCurrencyCode,
-  isLikelyDuplicate,
-  merchantKey,
   nameKey,
   timeBucket,
   vnDate,
@@ -51,13 +48,12 @@ import {
   type ImportMapping,
   type ImportRow,
   type ImportRowType,
-  type ImportRowsInput,
   type ImportRowsResult,
   type ImportWalletCreate,
-  type MemoryRow,
   type WalletKind,
   addDaysUtc,
 } from '@cc/core';
+import { guessFromMemory, isLikelyDuplicate, merchantKey, type ImportRowsInput, type MemoryRow } from '@cc/api-domain';
 import { personalBatchActivityStmt } from '@cc/api-db/personalActivity';
 import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
 import { loadGroupRows } from './groupShares';

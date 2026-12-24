@@ -10,14 +10,8 @@ import {
 import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { ApiError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
-import {
-  FIXED_CATEGORIES,
-  TERM_DEPOSIT_RETURN_CATEGORY_KEY,
-  addDays,
-  depositDays,
-  depositInterest,
-  vnDate,
-} from '@cc/core';
+import { FIXED_CATEGORIES, TERM_DEPOSIT_RETURN_CATEGORY_KEY, depositDays, depositInterest, vnDate } from '@cc/core';
+import { addDays } from '@cc/api-domain';
 import { sendToSubscriptions } from '../notifications/push/dispatch';
 import { allSubscriptionsForUser } from '../notifications/push/store';
 import { depositBeforeMessage, depositDayMessage } from '../notifications/push/depositMessages';

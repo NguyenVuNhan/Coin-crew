@@ -30,12 +30,9 @@ import {
   MAX_AMOUNT,
   defaultCountsFrom,
   eventState,
-  eventTagName,
-  eventsForShare,
   groupRowEffect,
   isCurrencyCode,
   listCountedSpending,
-  uniqueTagName,
   type CountedSpendRow,
   type CurrencyCode,
   type EventExisting,
@@ -44,6 +41,7 @@ import {
   type EventRowsResponse,
   type EventView,
 } from '@cc/core';
+import { eventTagName, eventsForShare, uniqueTagName } from '@cc/api-domain';
 import { budgetCreateStatements, budgetMoveOnceStatements } from './budgets';
 import { loadGroupSettings } from './groupShares';
 import { loadReportInput } from './reports';

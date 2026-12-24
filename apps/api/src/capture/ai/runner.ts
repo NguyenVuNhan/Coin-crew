@@ -12,14 +12,8 @@ import {
 } from '@cc/api-db/schema';
 import { newId } from '@cc/api-util/ids';
 import { safeError } from '@cc/api-util/logSafe';
-import {
-  maskCaptureText,
-  merchantKey,
-  parseAmountField,
-  type AiCaptureResult,
-  type CaptureDraft,
-  type CaptureMeta,
-} from '@cc/core';
+import { maskCaptureText, merchantKey, parseAmountField, type AiCaptureResult } from '@cc/api-domain';
+import { type CaptureDraft, type CaptureMeta } from '@cc/core';
 import {
   duplicateFlagInsertStmt,
   reguessAndFlagCaptureBatch,

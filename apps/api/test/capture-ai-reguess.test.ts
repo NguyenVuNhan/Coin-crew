@@ -2,15 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
   CAPTURE_LINE_MAGIC,
-  merchantKey,
   type CaptureDraft,
-  type CaptureItemResult,
   type CaptureKeyCreated,
   type CaptureMeta,
   type EntriesResponse,
   type InboxResponse,
   type WalletDetailResponse,
 } from '@cc/core';
+import { merchantKey, type CaptureItemResult } from '@cc/api-domain';
 import type { Env } from '@cc/api-db/env';
 import { runCaptureAi } from '../src/capture/ai/runner';
 import { call, json, memberSid } from './helpers';

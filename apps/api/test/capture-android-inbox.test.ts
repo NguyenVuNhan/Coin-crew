@@ -4,13 +4,13 @@ import {
   CAPTURE_LINE_MAGIC,
   CAPTURE_TEST_SOURCE,
   type BatchConfirmResult,
-  type CaptureItemResult,
   type CaptureKeyCreated,
   type CategoriesResponse,
   type InboxItemView,
   type InboxResponse,
   type WalletDetailResponse,
 } from '@cc/core';
+import { type CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

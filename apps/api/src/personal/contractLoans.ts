@@ -27,9 +27,16 @@ import { newId, nowIso } from '@cc/api-util/ids';
 import {
   buildSchedule,
   coverTarget,
-  isValidAmount,
   loanState,
   scheduleEndLump,
+  type ContractLoanTerms,
+  type LoanBankFigure,
+  type LoanDisbursement,
+  type LoanPaymentPart,
+  type LoanWithState,
+} from '@cc/api-domain';
+import {
+  isValidAmount,
   vnDate,
   type ContractLoanBase,
   type ContractLoanDisbursementView,
@@ -41,20 +48,15 @@ import {
   type ContractLoanRateView,
   type ContractLoanResponse,
   type ContractLoansResponse,
-  type ContractLoanTerms,
   type ContractLoanUpcomingItem,
   type ContractLoanView,
-  type LoanBankFigure,
   type LoanChange,
-  type LoanDisbursement,
   type LoanFeeTier,
   type LoanInterestSchedule,
   type LoanPaidBy,
-  type LoanPaymentPart,
   type LoanPrincipalMode,
   type LoanRateEntry,
   type LoanState,
-  type LoanWithState,
 } from '@cc/core';
 import { loanObligationRoutes } from './loanObligations';
 import { loadLoanMigrationReview } from './loanMigration';

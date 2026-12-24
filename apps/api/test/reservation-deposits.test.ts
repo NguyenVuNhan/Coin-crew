@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addDays, contributionForMonth, vnDate, type ReservationsResponse, type TermDepositView } from '@cc/core';
+import { addDays, contributionForMonth } from '@cc/api-domain';
+import { vnDate, type ReservationsResponse, type TermDepositView } from '@cc/core';
 import { runTermDeposits } from '../src/personal/termDepositJob';
 import { getDb } from '@cc/api-db/client';
 import { commitReservationAwareWrite, loadReservationLedger, ReservationWritePlan } from '../src/personal/reservations';

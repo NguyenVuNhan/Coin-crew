@@ -19,7 +19,8 @@ import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { requestToday } from '@cc/api-util/today';
-import { addDays, CLIENT_DATE_HEADER, type CategoryView, type TagView, type WalletOverride } from '@cc/core';
+import { addDays } from '@cc/api-domain';
+import { CLIENT_DATE_HEADER, type CategoryView, type TagView, type WalletOverride } from '@cc/core';
 import { ensureFixedCategories } from './fixedCategories';
 import { name1to40, parseJson } from './validate';
 

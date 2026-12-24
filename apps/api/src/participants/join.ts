@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, max, or, sql } from 'drizzle-orm';
-import type { JoinResponse } from '@cc/core';
+import type { JoinResponse } from '@cc/api-domain';
 import { normalizeName } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';

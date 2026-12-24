@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ZaloChatLookup } from '@cc/core';
+import type { ZaloChatLookup } from '@cc/api-domain';
 import { sha256Hex } from '@cc/api-util/ids';
 import { call, json, memberSid, seedTrip, seedUser, T, U, PID } from './helpers';
 

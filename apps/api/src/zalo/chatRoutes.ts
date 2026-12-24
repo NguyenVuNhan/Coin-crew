@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, asc, eq } from 'drizzle-orm';
-import type { ZaloChatLookup } from '@cc/core';
+import type { ZaloChatLookup } from '@cc/api-domain';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { devices, participants, trips, zaloChatLinks } from '@cc/api-db/schema';

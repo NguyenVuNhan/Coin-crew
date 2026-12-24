@@ -1,6 +1,7 @@
 import { getDb } from '@cc/api-db/client';
 import { personalReservationHoldings, personalReservationMovements, personalTransactions } from '@cc/api-db/schema';
-import { adaptReservationMovement, contributionForMonth, replayReservations, type Movement } from '@cc/core';
+import { adaptReservationMovement, contributionForMonth, replayReservations } from '@cc/api-domain';
+import { type Movement } from '@cc/core';
 import { env } from 'cloudflare:test';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
