@@ -40,9 +40,6 @@ export const vi: Record<keyof typeof en, string> = {
   'book.peopleOweInMany': 'Bạn nợ {amount} ở {count} nhóm', // REVIEW
   'book.reviewCaptures': '{count} giao dịch thẻ', // REVIEW
   'book.reviewPlanned': '{count} khoản định kỳ', // REVIEW
-  'recurring.countRules': '{count} quy tắc', // REVIEW
-  'recurring.countPlans': '{count} kế hoạch lương', // REVIEW
-  'recurring.countLoans': '{count} khoản vay', // REVIEW
   'recurring.rulesTitle': 'Quy tắc', // REVIEW
   'recurring.plansTitle': 'Kế hoạch ngày lương', // REVIEW
   'recurring.advanced': 'Nâng cao', // REVIEW
@@ -70,17 +67,9 @@ export const vi: Record<keyof typeof en, string> = {
   'wallets.everyday': 'Hằng ngày', // REVIEW
   'wallets.investment': 'Đầu tư', // REVIEW
   'wallets.saving': 'Tiết kiệm', // REVIEW
-  'walletForm.goal': 'Mục tiêu', // REVIEW
   'walletForm.goalTarget': 'Mục tiêu số tiền', // REVIEW
-  'walletForm.goalLoan': 'Gắn khoản vay', // REVIEW
   'walletForm.goalAmount': 'Số tiền mục tiêu', // REVIEW
   'walletForm.goalDate': 'Đạt trước ngày', // REVIEW
-  'walletForm.goalLoansEmpty': 'Chưa có khoản vay nào để gắn', // REVIEW
-  'walletForm.goalLinkNewLoanNote': 'Ví này sẽ gắn với khoản vay đang tạo', // REVIEW
-  'walletForm.goalRequiredHint': 'Chọn mục tiêu số tiền kèm ngày đạt, hoặc gắn ít nhất một khoản vay.',
-  'wallet.goalBill': 'Lãi phải trả {date}: {amount}', // REVIEW
-  'wallet.goalBillCovered': 'Đã đủ cho kỳ này. Cứ giữ trong ví đến {date}.', // REVIEW
-  'wallet.goalNoBill': 'Chưa có kỳ lãi sắp tới', // REVIEW
   'wallets.archived': 'Đã lưu trữ', // REVIEW
   'wallets.defaultBadge': 'Mặc định', // REVIEW
   'wallets.noRate': 'chưa có tỷ giá', // REVIEW
@@ -113,32 +102,22 @@ export const vi: Record<keyof typeof en, string> = {
   'walletForm.kind': 'Loại ví', // REVIEW
   'walletForm.currency': 'Tiền tệ', // REVIEW
   'walletForm.startAmount': 'Số dư ban đầu', // REVIEW
-  'walletForm.negativeToggle': 'Số âm', // REVIEW
-  'walletForm.startDate': 'Ngày bắt đầu', // REVIEW
   'walletForm.startCostVnd': 'Giá trị quy đổi (VND)', // REVIEW
   'walletForm.startCostVndHint': 'Để trống nếu chưa biết tỷ giá.', // REVIEW
-  'walletForm.icon': 'Biểu tượng', // REVIEW
   'walletForm.changeIcon': 'Đổi biểu tượng ví', // REVIEW
   'walletForm.pickIcon': 'Chọn biểu tượng', // REVIEW
   'walletForm.searchIcon': 'Tìm biểu tượng hoặc nhóm...', // REVIEW
   'walletForm.iconTone': 'Màu nền biểu tượng', // REVIEW
-  'walletForm.options': 'Tùy chọn', // REVIEW
-  'walletForm.excludeFromReportsHint': 'Bỏ qua giao dịch của ví này ở tổng quan và báo cáo', // REVIEW
   'walletForm.includeInReports': 'Tính giao dịch vào tổng quan và báo cáo',
   'walletForm.create': 'Tạo ví',
   'walletForm.save': 'Lưu', // REVIEW
   'walletForm.lockedHint': 'Không thể đổi loại ví và tiền tệ khi đã có giao dịch.', // REVIEW
-  'personalEntry.newTitle': 'Thêm giao dịch', // REVIEW
-  'personalEntry.editTitle': 'Sửa giao dịch', // REVIEW
-  'personalEntry.loanDebt': 'Vay/Nợ', // REVIEW
   'personalEntry.transferTab': 'Chuyển',
-  'personalEntry.recentCategories': 'Gần đây',
   'personalEntry.transferToWallet': 'Chuyển sang ví', // REVIEW
   'personalEntry.transferFromWallet': 'Nhận từ ví', // REVIEW
   'personalEntry.fromWallet': 'Từ ví', // REVIEW
   'personalEntry.amountSent': 'Số gửi', // REVIEW
   'personalEntry.amountReceived': 'Số nhận được', // REVIEW
-  'personalEntry.time': 'Giờ', // REVIEW
   'personalEntry.excludeFromReportsHint': 'Ngân sách cũng bỏ qua khoản này',
   'personalEntry.pickCategoryError': 'Hãy chọn một danh mục.', // REVIEW
   'personalEntry.amountReceivedError': 'Hãy nhập số tiền nhận được.', // REVIEW
@@ -153,7 +132,6 @@ export const vi: Record<keyof typeof en, string> = {
   'personalEntry.noWalletTitle': 'Tạo ví trước', // REVIEW
   'personalEntry.goToWallets': 'Đến trang ví', // REVIEW
   'personalEntry.walletChip': 'Ví: {name}, {currency}', // REVIEW
-  'personalEntry.walletChipText': '{name} · {currency}', // REVIEW
   'personalEntry.foreignTitle': 'Lưu bằng {currency}?', // REVIEW
   'personalEntry.foreignBody': 'Bạn đang lưu {amount} từ ví {wallet}.', // REVIEW
   'personalEntry.foreignSave': 'Lưu {amount}', // REVIEW
@@ -205,7 +183,6 @@ export const vi: Record<keyof typeof en, string> = {
   'transactions.beforeStartDivider': 'Trước ngày bắt đầu {wallet} ({date}) · không tính vào số dư', // REVIEW
   'transactions.backToThisMonth': 'Về tháng này', // REVIEW
   'transactions.addEntry': 'Thêm giao dịch', // REVIEW
-  'transactions.filters': 'Bộ lọc', // REVIEW
   'transactions.searchPlaceholder': 'Tìm theo ghi chú hoặc #thẻ', // REVIEW
   'transactions.searchSubmit': 'Tìm', // REVIEW
   'transactions.clearSearch': 'Xóa nội dung tìm', // REVIEW
@@ -230,7 +207,6 @@ export const vi: Record<keyof typeof en, string> = {
   'transactions.backToTop': 'Lên đầu trang', // REVIEW
   'transactions.prevMonth': 'Tháng trước', // REVIEW
   'transactions.nextMonth': 'Tháng sau', // REVIEW
-  'transactions.monthLabel': 'Tháng {month}, {year}', // REVIEW
   'transactions.deleteConfirmBody': 'Giao dịch này sẽ bị xóa. Bạn có thể hoàn tác trong 5 giây.', // REVIEW
   'transactions.deleteTransferBody': 'Cả hai bên của giao dịch chuyển tiền sẽ bị xóa. Bạn có thể hoàn tác trong 5 giây.', // REVIEW
   'transactions.pricePerUnit': 'Giá mỗi {unit}', // REVIEW
@@ -248,18 +224,13 @@ export const vi: Record<keyof typeof en, string> = {
   'personalSettings.assets': 'Tài sản', // REVIEW
   'personalSettings.tags': 'Thẻ', // REVIEW
   'personalSettings.budgets': 'Ngân sách', // REVIEW
-  'personalSettings.recurring': 'Khoản định kỳ', // REVIEW
   'categories.title': 'Danh mục chi tiêu', // REVIEW
   'categories.tabs': 'Loại danh mục', // REVIEW
   'categories.add': 'Thêm danh mục', // REVIEW
-  'categories.edit': 'Sửa', // REVIEW
-  'categories.hide': 'Ẩn', // REVIEW
-  'categories.show': 'Hiện', // REVIEW
   'categories.emptyTitle': 'Chưa có danh mục nào', // REVIEW
   'categories.emptyBody': 'Thêm danh mục để phân loại thu chi.', // REVIEW
   'categories.deleteConfirmTitle': 'Xóa danh mục?', // REVIEW
   'categories.deleteConfirmBody': 'Bạn có chắc muốn xóa danh mục “{name}”?', // REVIEW
-  'categories.hasChildrenError': 'Danh mục này đang có danh mục con. Hãy chuyển hoặc xóa các danh mục con trước.', // REVIEW
   'categories.deleteParentTitle': 'Xóa “{name}”', // REVIEW
   'categories.deleteParentBody': 'Danh mục này đang có {count} danh mục con. Chọn nơi chuyển các danh mục con trước khi xóa:', // REVIEW
   'categories.deleteParentMoreChildren': '+{count} danh mục nữa', // REVIEW
@@ -295,15 +266,9 @@ export const vi: Record<keyof typeof en, string> = {
   'assets.add': 'Thêm tài sản', // REVIEW
   'assets.newTitle': 'Thêm tài sản', // REVIEW
   'assets.editTitle': 'Sửa tài sản', // REVIEW
-  'assets.decimals': 'Số chữ số thập phân', // REVIEW
-  'assets.decimalsDecrease': 'Giảm số chữ số thập phân', // REVIEW
-  'assets.decimalsIncrease': 'Tăng số chữ số thập phân', // REVIEW
   'assets.emptyTitle': 'Chưa có tài sản nào', // REVIEW
   'assets.hiddenSection': 'Đã ẩn', // REVIEW
   'assets.hiddenBadge': 'Đã ẩn', // REVIEW
-  'assets.edit': 'Sửa', // REVIEW
-  'assets.hide': 'Ẩn', // REVIEW
-  'assets.show': 'Hiện', // REVIEW
   'assets.delete': 'Xóa', // REVIEW
   'assets.deleteConfirmTitle': 'Xóa tài sản?', // REVIEW
   'assets.deleteConfirmBody': 'Bạn có chắc muốn xóa tài sản "{name}"?', // REVIEW
@@ -311,11 +276,8 @@ export const vi: Record<keyof typeof en, string> = {
   'assets.moveToOther': 'Chuyển giao dịch sang…', // REVIEW
   'assets.noSameDecimalsTarget': 'Không có tài sản nào cùng số chữ số thập phân.', // REVIEW
   'assets.hideInstead': 'Ẩn và giữ lịch sử', // REVIEW
-  'assets.decimalsSummary': '{decimals} số thập phân', // REVIEW
-  'assets.editAria': 'Sửa {name}', // REVIEW
   'assets.hideAria': 'Ẩn {name}', // REVIEW
   'assets.showAria': 'Hiện {name}', // REVIEW
-  'wallet.balanceLabel': 'Số dư', // REVIEW
   'wallet.totalInclAssets': 'Tổng gồm tài sản', // REVIEW
   'entry.fromWho': 'Từ ai', // REVIEW
   'entry.loanCategoryNote': 'Khoản vay không tính vào chi tiêu',
@@ -350,14 +312,11 @@ export const vi: Record<keyof typeof en, string> = {
   'recurring.homeDesc': '{count} quy tắc · 30 ngày tới chi {amount}', // REVIEW
   'recurring.homeEmptyDesc': 'Quy tắc lặp lại, kế hoạch ngày lương và khoản vay', // REVIEW
   'recurring.homeWaitingPill': '{count} chờ', // REVIEW
-  'recurring.waitingHeading': 'Chờ xác nhận · {count}', // REVIEW
-  'recurring.notCountedNote': 'Chưa tính vào số dư', // REVIEW
   'recurring.upcomingHeading': '30 ngày tới', // REVIEW
   'recurring.upcomingEmpty': 'Không có khoản nào trong 30 ngày tới', // REVIEW
   'recurring.upcomingTotalBoth': 'chi {out} · thu {in}', // REVIEW
   'recurring.upcomingTotalOut': 'chi {out}', // REVIEW
   'recurring.upcomingTotalIn': 'thu {in}', // REVIEW
-  'recurring.rulesHeading': 'Quy tắc · {count}', // REVIEW
   'recurring.emptyBody': 'Tiền nhà, lương, Netflix… ghi một lần, CoinCrew tự ghi các lần sau.', // REVIEW
   'recurring.rulePausedMeta': 'Đã tạm dừng · {reason}', // REVIEW
   'recurring.nextDue': 'lần tới {date}', // REVIEW

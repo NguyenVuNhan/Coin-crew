@@ -61,7 +61,6 @@ export const vi: Record<MessageKey, string> = {
   'trips.archived': 'đã lưu trữ',
   'account.label': 'Tài khoản',
   'account.language': 'Ngôn ngữ',
-  'account.signOut': 'Đăng xuất',
   'account.changePhoto': 'Đổi ảnh đại diện',
   'account.cropTitle': 'Cắt & chỉnh ảnh đại diện',
   'account.zoom': 'Thu phóng',
@@ -86,7 +85,6 @@ export const vi: Record<MessageKey, string> = {
   'create.presetTrip': 'Chuyến đi / Chi tiêu chung',
   'create.presetSport': 'Nhóm thể thao',
   'privacy.title': 'Thông báo quyền riêng tư',
-  'privacy.draft': 'Bản nháp — đang chờ duyệt pháp lý',
   'privacy.summary.badge': '🌱 Tóm tắt nhanh',
   'privacy.summary.readTime': 'Đọc trong 30 giây',
   'privacy.summary.lead': 'CoinCrew chỉ lưu tên và số tài khoản ngân hàng để giúp các nhóm chia tiền và tạo mã VietQR thanh toán. Chúng tôi không bao giờ bán dữ liệu, không chạy quảng cáo, và bạn có thể xóa dữ liệu của mình bất cứ lúc nào.',
@@ -159,7 +157,6 @@ export const vi: Record<MessageKey, string> = {
   'activity.nameMerged': '{actor} đã gộp {from} vào {into}',
   'activity.personRemoved': '{actor} đã xóa {name}',
   'activity.personRestored': '{actor} đã thêm lại {name}',
-  'activity.personUnlinked': '{actor} đã tách {name} ra',
   'activity.action.trip_created': 'đã tạo nhóm',
   'activity.action.expense_added': 'đã thêm một khoản chi',
   'activity.action.expense_edited': 'đã sửa một khoản chi',
@@ -285,7 +282,6 @@ export const vi: Record<MessageKey, string> = {
   'activity.action.theme_changed': 'đã đổi màu của nhóm',
   'error.ratingLimit': 'Bạn đã dùng hết sao. Hãy thu hồi một sao rồi thử lại.',
   'nav.home': 'Trang chủ', // REVIEW
-  'nav.book': 'Sổ chi tiêu', // REVIEW
   'nav.groups': 'Nhóm',
   'nav.activity': 'Hoạt động',
   'nav.add': 'Thêm giao dịch',
@@ -390,7 +386,6 @@ export const vi: Record<MessageKey, string> = {
   'addMenu.expense': 'Khoản chi', // REVIEW
   'addMenu.income': 'Khoản thu', // REVIEW
   'addMenu.transfer': 'Chuyển tiền', // REVIEW
-  'addMenu.withPeople': 'Với người khác', // REVIEW
   'personalEntry.tabs': 'Loại giao dịch', // REVIEW
   'personalEntry.expense': 'Chi', // REVIEW
   'personalEntry.income': 'Thu', // REVIEW
@@ -473,7 +468,6 @@ export const vi: Record<MessageKey, string> = {
   'groupRow.youPaidShort': 'Trả trước {total}', // REVIEW
   'groupRow.paidBy': '{name} trả', // REVIEW
   'groupRow.fund': 'Vào quỹ nhóm', // REVIEW
-  'groupRow.payment': 'Thanh toán', // REVIEW
   'groupRow.paymentInMeta': 'Hoàn tiền nhóm', // REVIEW
   'groupRow.paymentOutMeta': 'Trả nợ nhóm', // REVIEW
   'groupRow.paymentTo': 'Bạn trả {name}', // REVIEW
@@ -485,7 +479,6 @@ export const vi: Record<MessageKey, string> = {
   'groupRow.paymentWalletIn': 'Cộng {amount} vào ví {wallet}', // REVIEW
   'groupRow.paymentNotCountedNote': 'Không tính thêm vào chi tiêu (đã tính ở khoản chi gốc).', // REVIEW
   'groupRow.paymentNotCountedInNote': 'Không tính thêm vào thu nhập (hoàn lại khoản bạn đã trả hộ).', // REVIEW
-  'groupRow.pending': 'Chờ duyệt · chưa tính', // REVIEW
   'groupRow.pendingShort': 'Chưa tính', // REVIEW
   'groupRow.openInGroup': 'Xem trong nhóm', // REVIEW
   'groupRow.sheetTitle': 'Khoản từ nhóm', // REVIEW
@@ -520,7 +513,6 @@ export const vi: Record<MessageKey, string> = {
   'entryDate.chipPick': 'Chọn ngày', // REVIEW
   'entryDate.changeTime': 'Đổi giờ', // REVIEW
   'entryDate.rowLabel': 'Ngày: {value}', // REVIEW
-  'entryDate.withTime': '{day} · {time}', // REVIEW
   'entryDate.rowAria': '{day}, {time}', // REVIEW
   'entryDate.dayFormat': '{weekday}, {day}/{month}', // REVIEW
   'entryDate.dayFormatYear': '{weekday}, {day}/{month}/{year}', // REVIEW
@@ -560,8 +552,6 @@ export const vi: Record<MessageKey, string> = {
   'assets.save': 'Lưu', // REVIEW
   'assets.stepLot': 'lẻ đến {step}', // REVIEW
   'wallet.cashRow': 'Tiền mặt', // REVIEW
-  'entry.shareWith': 'Chia với ai? (không bắt buộc)', // REVIEW
-  'entry.lentToYouBy': 'Ai cho bạn vay? (không bắt buộc)',
   'entry.choAi': 'Cho ai', // REVIEW
   'entry.required': 'bắt buộc', // REVIEW
   'entry.whatFor': 'Cho việc gì',
@@ -579,7 +569,6 @@ export const vi: Record<MessageKey, string> = {
   'entry.noteUses': '{n} lần · {category}', // REVIEW
   'entry.noteUsesOnly': '{n} lần', // REVIEW
   'entry.categoryFromNote': 'theo ghi chú', // REVIEW
-  'entry.heldDateTag': 'giữ đến khi mở lại app', // REVIEW
   'entry.groupRow': 'Nhóm', // REVIEW
   'visibility.walletSheetTitle': 'Hiện trong ví này', // REVIEW
   'visibility.categories': 'Danh mục', // REVIEW
@@ -707,7 +696,6 @@ export const vi: Record<MessageKey, string> = {
   'fx.fetchOnline': 'Lấy tỷ giá online', // REVIEW
   'fx.onlineUnavailable': 'Chưa lấy được tỷ giá online. Bạn hãy tự nhập.', // REVIEW
   'fx.vndTotalLabel': 'Hoặc nhập tổng VND ngân hàng trừ', // REVIEW
-  'fx.vndTotalPlaceholder': 'VD: 668k hoặc 15000000-14331550', // REVIEW
   'fx.vndTotalHint': 'Nhập tổng tiền, hoặc số dư cũ trừ số dư mới.', // REVIEW
   'fx.vndTotalNeedsAmount': 'Nhập số tiền trước để dùng mục này.', // REVIEW
   'fx.vndTotalInvalid': 'Tổng này chưa đúng. Hãy kiểm tra rồi thử lại.', // REVIEW

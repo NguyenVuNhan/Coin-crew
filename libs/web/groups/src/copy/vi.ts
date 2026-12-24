@@ -10,7 +10,6 @@ export const vi: Record<keyof typeof en, string> = {
   'roundTransfers.explain': 'Làm tròn số tiền chuyển khoản gợi ý và mã QR đến 1.000 ₫ gần nhất.',
   'who.lastUsedHere': 'Lần trước bạn đã chọn tên này trên điện thoại này',
   'who.activeElsewhere': 'Đang dùng trên điện thoại khác · {ago}',
-  'who.areYou': 'Bạn là {name} phải không?',
   'who.yesIm': 'Đúng, tôi là {name}',
   'who.noAddMe': 'Không phải, thêm tôi vào',
   'expenses.disabledBy': '{name} đã tắt khoản này',
@@ -40,9 +39,6 @@ export const vi: Record<keyof typeof en, string> = {
   'home.title': 'Khoản chi nhanh',
   'home.totalOwed': 'Mọi người nợ bạn · tất cả nhóm',
   'home.byPerson': 'Theo từng người · tất cả nhóm',
-  'home.tabPeople': 'Mọi người',
-  'home.tabGroups': 'Nhóm',
-  'home.tabActivity': 'Hoạt động',
   'home.newExpense': 'Thêm khoản chi',
   'home.owedToYou': 'Nợ bạn',
   'home.youOwe': 'Bạn nợ',
@@ -92,15 +88,10 @@ export const vi: Record<keyof typeof en, string> = {
   'history.theyPaid': '{name} đã trả bạn',
   'history.waiting': 'Đang chờ',
   'history.inTheirLedger': 'Trong sổ của {name}',
-  'history.seeAll': 'Xem tất cả với {name}',
   'history.seeHistory': 'Xem lịch sử với {name}',
-  'history.covers': '{names} và {count} khoản khác',
   'history.total': 'Tổng',
   'history.openGroup': 'Mở {group}',
-  'person.samePerson': 'Cùng một người?',
-  'person.samePersonHelp': 'Gộp lại để cộng chung số tiền. Chỉ mình bạn thấy.',
   'person.mergeWith': 'Gộp với…',
-  'person.mergeHelp': 'Ở đây họ sẽ thành một người, với một tổng chung. Các nhóm của bạn không thay đổi.',
   'person.mergeBothSignedIn': 'Cả hai đều có tài khoản',
   'person.unmerge': 'Tách {name} ra',
   'person.merged': 'Đã gộp',
@@ -134,7 +125,6 @@ export const vi: Record<keyof typeof en, string> = {
   'create.tripNamePlaceholder': 'Đà Lạt · 10/2026',
   'create.presetLabel': 'Loại nhóm',
   'create.sportNamePlaceholder': 'Cầu lông tối thứ 5',
-  'create.myName': 'Tên của bạn',
   'create.others': 'Còn ai tham gia? (không bắt buộc)',
   'create.otherPlaceholder': 'Tên',
   'addBar.nameLabel': 'Tên người cần thêm',
@@ -177,10 +167,7 @@ export const vi: Record<keyof typeof en, string> = {
   'who.search': 'Tìm tên',
   'who.clearSearch': 'Xóa tìm kiếm',
   'who.count': '{shown}/{total} người',
-  'who.addNamed': 'Không có trong danh sách? Thêm "{name}"',
   'who.pending': 'Đang chờ duyệt',
-  'who.nameLabel': 'Tên của bạn',
-  'who.inTrip': 'Đã có trong nhóm này',
   'who.similar': '"{typed}" có vẻ giống "{name}", người đã có trong nhóm này.',
   'who.joinAs': 'Không có trong danh sách? Tham gia với tên {name}',
   'who.joinButton': 'Tham gia với tên {name}',
@@ -195,8 +182,6 @@ export const vi: Record<keyof typeof en, string> = {
   'guest.ifApprovedOwe': 'Nếu các khoản chi của bạn được duyệt, bạn sẽ cần trả {amount}',
   'guest.ifApprovedOwed': 'Nếu các khoản chi của bạn được duyệt, bạn sẽ được nhận {amount}',
   'guest.ifApprovedSettled': 'Nếu các khoản chi của bạn được duyệt, bạn sẽ hết nợ',
-  'guest.yourShare': 'Phần của bạn được tính thế nào',
-  'guest.yourTotal': 'Tổng của bạn',
   'guest.memberRequested': 'Bạn đã xin trở thành thành viên. Một thành viên sẽ duyệt yêu cầu này.',
   'guest.claimRequested': 'Bạn đã xin nhận tên {name}. Một thành viên sẽ duyệt yêu cầu này.', // REVIEW
   'trip.total': 'Tổng chi {amount}',
@@ -219,8 +204,6 @@ export const vi: Record<keyof typeof en, string> = {
   'expense.rejectedBecause': 'Bị từ chối: {reason}',
   'expenseForm.titleNew': 'Thêm khoản chi',
   'expenseForm.titleEdit': 'Sửa khoản chi',
-  'expenseForm.whatFor': 'Nội dung',
-  'expenseForm.whatForPlaceholder': 'Bánh tráng nướng, chợ đêm',
   'expenseForm.amount': 'Số tiền',
   'expenseForm.amountHint': 'Bạn có thể nhập 180.000, 50k hoặc 1,5tr.',
   'expenseForm.date': 'Ngày',
@@ -230,7 +213,6 @@ export const vi: Record<keyof typeof en, string> = {
   'expenseForm.peopleLeft': '{names} đã rời nhóm nên được bỏ khỏi khoản chi này.',
   'expenseForm.personLeft': 'Có người trong khoản chi này đã rời nhóm. Kiểm tra lại cách chia rồi thử lại.',
   'expenseForm.split': 'Cách chia',
-  'expenseForm.include': 'Tính cả {name}',
   'expenseForm.amountFor': 'Số tiền của {name}',
   'expenseForm.percentFor': 'Phần trăm của {name}',
   'expenseForm.sharesFor': 'Số phần của {name}',
@@ -301,13 +283,11 @@ export const vi: Record<keyof typeof en, string> = {
   'splitError.PERCENT_NOT_100': 'Tổng phần trăm phải bằng 100%.',
   'splitError.SHARES_NOT_POSITIVE': 'Mỗi phần phải lớn hơn 0.',
   'splitError.NEGATIVE_SHARE': 'Phần điều chỉnh lớn hơn tổng số tiền.',
-  'sport.whatForPlaceholder': 'Cầu lông tối thứ 5 · Sân 3',
   'sport.costsTitle': 'Chi phí buổi chơi',
   'sport.court': 'Tiền sân',
   'sport.shuttlecocks': 'Tiền cầu',
   'sport.qty': 'SL',
   'sport.unitPrice': 'Đơn giá',
-  'sport.addShuttlePrice': '+ Thêm giá cầu',
   'sport.addShuttlecock': 'Thêm giá cầu',
   'sport.addExtraFee': 'Thêm phụ phí',
   'sport.removeShuttleRow': 'Xóa dòng tiền cầu {n}',
@@ -327,9 +307,6 @@ export const vi: Record<keyof typeof en, string> = {
   'sport.oneMale': '1 Nam',
   'sport.oneFemale': '1 Nữ',
   'sport.fixedBadge': 'Cố định',
-  'sport.femaleSlotsFor': 'Số suất nữ của {name}',
-  'sport.maleSlotsFor': 'Số suất nam của {name}',
-  'sport.sameAsFemale': '= giá nữ',
   'sport.fixedFor': 'Số tiền cố định của {name}',
   'sport.clearFixed': 'Bỏ số tiền cố định của {name}',
   'sport.bringsGuest': 'Người chơi này có dẫn khách không?',
@@ -339,7 +316,6 @@ export const vi: Record<keyof typeof en, string> = {
   'sport.editGender': 'Đổi giới tính',
   'sport.shareBillQr': 'Chia sẻ bill & QR',
   'sport.shareCopied': 'Đã sao chép tin nhắn và link. Dán vào nhóm chat nhé.',
-  'sport.zaloPreviewTitle': 'Tin nhắn Zalo & ảnh bill',
   'sport.tableColName': 'TÊN',
   'sport.tableColFemale': 'NỮ',
   'sport.tableColMale': 'NAM',
@@ -363,7 +339,6 @@ export const vi: Record<keyof typeof en, string> = {
   'sport.courtSlotsLabel': 'Sân & khung giờ',
   'sport.addCourtSlot': '+ Thêm sân',
   'sport.courtNamePlaceholder': 'VD: Sân 6',
-  'sport.timeRangePlaceholder': 'VD: 05:00 - 07:00',
   'sport.startTimeLabel': 'Giờ bắt đầu',
   'sport.durationLabel': 'Thời lượng',
   'sport.courtNameIndex': 'Tên sân {index}',
@@ -375,9 +350,6 @@ export const vi: Record<keyof typeof en, string> = {
   'sport.defaultCourtName': 'Sân {index}',
   'sport.bookingCodeLabel': 'Mã đặt sân',
   'sport.bookingCodePlaceholder': 'VD: BK-4139',
-  'sport.totalDurationLabel': 'Thời lượng',
-  'sport.totalDurationPlaceholder': 'VD: 2h',
-  'sport.durationSuggestion': 'Gợi ý: {duration}',
   'sport.bookingCodeFact': 'Mã đặt sân',
   'sport.totalDurationFact': 'Thời lượng',
   'sport.savePlanning': 'Lưu lịch dự kiến',
@@ -490,8 +462,6 @@ export const vi: Record<keyof typeof en, string> = {
   'settings.archived': 'Nhóm này đã được lưu trữ. Bạn vẫn có thể xem.',
   'settings.unarchive': 'Bỏ lưu trữ nhóm',
   'settings.unarchiveHint': 'Mọi người lại có thể thay đổi.',
-  'settings.bank': 'Thông tin ngân hàng của bạn',
-  'settings.language': 'Ngôn ngữ',
   'settings.dangerZone': 'Vùng nguy hiểm',
   'settings.archiveHint': 'Không ai thay đổi được nhóm đã lưu trữ cho đến khi trưởng nhóm bỏ lưu trữ.',
   'settings.deleteGroup': 'Xóa nhóm', // REVIEW
@@ -511,7 +481,6 @@ export const vi: Record<keyof typeof en, string> = {
   'settings.leaveConfirm': 'Rời {group}?',
   'people.title': 'Thành viên',
   'people.organiser': 'Trưởng nhóm',
-  'people.admin': 'Quản trị viên',
   'people.adminBadge': 'Quản trị viên',
   'people.makeAdmin': 'Đặt làm quản trị viên',
   'people.member': 'Thành viên',
@@ -634,11 +603,9 @@ export const vi: Record<keyof typeof en, string> = {
   'status.approved': 'Đã duyệt',
   'who.guestLine': 'Bạn đang xem với tư cách khách (chỉ xem và trả khoản nợ của bạn). Đăng nhập để xem cả nhóm.', // REVIEW
   'who.hasAccountOnly': 'Đã có tài khoản', // REVIEW
-  'who.guestSignInZalo': 'Đăng nhập bằng Zalo để dùng đầy đủ tính năng',
   'who.nameMatch': 'Đây là bạn phải không, {name}? Đã chọn sẵn theo tên tài khoản của bạn.',
   'who.zaloMatch': 'Bạn là {name} phải không?',
   'who.zaloMatchContinue': 'Tiếp tục với tên {name}',
-  'who.guestSignIn': 'Đăng nhập bằng Google để dùng đầy đủ tính năng',
   'myBank.title': 'Thông tin ngân hàng của bạn',
   'myBank.none': 'Chưa có thông tin ngân hàng',
   'myBank.add': 'Thêm',
@@ -737,11 +704,8 @@ export const vi: Record<keyof typeof en, string> = {
   'ratings.budgetHint': 'Ẩn danh 100% · Nhấn ★ để tặng (tối đa {maxPerPlayer}★) · Giữ ★ để biến thành mặt trời và nổ về 0',
   'ratings.overBudgetTitle': 'Vượt số sao vì nhóm bớt người',
   'ratings.overBudgetHint': 'Bạn đã tặng {spent} ★ (giới hạn mới: {max} ★). Hãy thu hồi ít nhất {over} ★ trước khi tặng thêm.',
-  'ratings.totalStars': 'Tổng {count} ★',
-  'ratings.yours': 'Bạn tặng: {count}/{max} ★',
   'ratings.youBadge': 'Bạn',
   'ratings.giveStar': 'Tặng 1 sao cho {name}',
-  'ratings.takeStar': 'Thu hồi 1 sao từ {name}',
   'ratings.searchPlaceholder': 'Tìm trong {count} người chơi…',
   'ratings.searchLabel': 'Tìm người chơi',
   'ratings.noSearchMatch': 'Không tìm thấy người chơi "{query}".',
@@ -891,17 +855,7 @@ export const vi: Record<keyof typeof en, string> = {
   'awards.story.next': 'Thẻ tiếp theo', // REVIEW
   'awards.story.pause': 'Tạm dừng', // REVIEW
   'awards.story.resume': 'Tiếp tục', // REVIEW
-  'loanDebt.withWho': 'Với ai', // REVIEW
-  'loanDebt.choosePeople': 'Chọn người', // REVIEW
-  'loanDebt.splitDifferently': 'Chia khác', // REVIEW
   'loanDebt.splitSummaryCount': '{mode} · {n} người', // REVIEW
-  'loanDebt.chooseOnePerson': 'Chọn ít nhất một người', // REVIEW
-  'loanDebt.enterNote': 'Nhập ghi chú', // REVIEW
-  'split.word.equal': 'Đều', // REVIEW
-  'split.word.amounts': 'Số tiền', // REVIEW
-  'split.word.percent': '%', // REVIEW
-  'split.word.shares': 'Phần', // REVIEW
-  'split.word.adjust': 'Cộng/trừ', // REVIEW
   'entry.partOfThis': 'Tôi cũng chia phần',
   'entry.partOfThisHintOn': 'Bạn trả phần của mình',
   'entry.partOfThisHintOff': 'Tắt: họ nợ bạn toàn bộ (cho vay)',
@@ -928,7 +882,6 @@ export const vi: Record<keyof typeof en, string> = {
   'outcome.eachOwesMe': '{names} mỗi người nợ bạn {amount}', // REVIEW
   'outcome.iOwe': 'Bạn nợ {name} {amount}', // REVIEW
   'outcome.paidBy': '{name} trả', // REVIEW
-  'loanDebt.withWhoQ': 'Với ai?', // REVIEW
   'sharedExpense.titleLabel': 'Tiêu đề', // REVIEW
   'sharedExpense.titlePlaceholder': 'VD: Ăn tối quán nướng', // REVIEW
   'sharedExpense.titleRequired': 'Nhập tiêu đề', // REVIEW
