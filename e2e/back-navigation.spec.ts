@@ -20,6 +20,8 @@ test('walks back navigation with history, scroll restoration, and fallback to pa
   await page.goto('/trips');
   await page.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/trips$/);
 
   // 2. Create a group, add the person "Minh" to it, and add enough expenses in the group (split with Minh)

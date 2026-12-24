@@ -25,6 +25,8 @@ test('an admin fills and spends the group fund', async ({ browser }) => {
   await page.goto('/groups');
   await page.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
   await page.getByRole('link', { name: 'New group' }).click();
   await page.getByRole('radio', { name: 'Sport group' }).click();
   await page.getByLabel('Group name').fill('Cầu lông Thứ 5');

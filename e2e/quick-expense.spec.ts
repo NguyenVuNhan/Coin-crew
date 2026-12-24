@@ -41,6 +41,8 @@ test('a quick expense, a request link and a confirmed "I\'ve paid"', async ({ br
   await nhan.goto('/trips');
   await nhan.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await nhan.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(nhan.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
 
   // New expense, no group: only Nhan to start with; "Minh" is typed once and added as someone new.
   await openQuickAdd(nhan);
@@ -112,6 +114,8 @@ test('two names for one friend merge into one total, and split apart again', asy
   await page.goto('/trips');
   await page.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
 
   await addQuickExpense(page, 'Bún', '100.000', 'Lan');
   await addQuickExpense(page, 'Phở', '60.000', 'Lan B');

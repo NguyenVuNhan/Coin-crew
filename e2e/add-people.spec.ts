@@ -19,6 +19,8 @@ test('Book off: "+" offers people, a picked person is preset and remembered', as
   await page.goto('/trips');
   await page.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
 
   const minhId = await addLedgerPerson(page, 'Minh');
   await page.goto('/trips');

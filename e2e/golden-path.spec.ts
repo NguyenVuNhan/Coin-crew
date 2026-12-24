@@ -36,6 +36,8 @@ test('split a trip and settle up with VietQR', async ({ browser }) => {
   await minh.goto('/groups');
   await minh.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await minh.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(minh.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
   await minh.getByRole('link', { name: 'New group' }).click();
   await minh.getByLabel('Group name').fill('Đà Lạt');
   const nameToAdd = minh.getByLabel('Name to add');

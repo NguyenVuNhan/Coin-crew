@@ -36,6 +36,8 @@ test('the person screen and the request link show what makes up the total', asyn
   await page.goto('/trips');
   await page.getByRole('checkbox', { name: 'I agree to the privacy notice' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Consent is saved once the sheet goes; leaving the page earlier cancels it and the sheet comes back.
+  await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
 
   // One quick expense: Taxi 240.000, split equally with a new name "Tuan".
   await openQuickAdd(page);
