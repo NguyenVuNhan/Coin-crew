@@ -37,19 +37,19 @@ import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TransactionRow, resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';
 import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
-import { TransactionDetailContent } from './TransactionDetail';
+import type { EntryDetailComponent } from '@cc/web-shared/lib/entryDetail';
 import {
   groupReportSegments,
   reportSegmentColor,
-} from '../components/reports/CategoryPiesCard';
+} from '../components/CategoryPiesCard';
 import {
   buildReportSearch,
   compactReportAmount,
   formatReportPeriodHeading,
   parseReportQueryFromSearch,
-} from '../components/reports/reportUrl';
+} from '../components/reportUrl';
 
-export function ReportCategoryScreen(): JSX.Element {
+export function ReportCategoryScreen({ EntryDetail }: { EntryDetail: EntryDetailComponent }): JSX.Element {
   const t = useT();
   const params = useParams<{ categoryId?: string }>();
   const categoryId = params.categoryId ?? '';
@@ -494,7 +494,7 @@ export function ReportCategoryScreen(): JSX.Element {
         title={t('transactions.detailTitle')}
       >
         {selectedEntry && (
-          <TransactionDetailContent
+          <EntryDetail
             entry={selectedEntry}
             wallets={wallets}
             categories={categories}

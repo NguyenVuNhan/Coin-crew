@@ -39,7 +39,7 @@ import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { WalletForm } from '../components/WalletForm';
-import { HoldingsPie } from '../components/HoldingsPie';
+import { HoldingsPie } from '@cc/web-reports/components/HoldingsPie';
 import { WalletSummary } from '../components/WalletSummary';
 import { SavingGoalCard } from '@cc/web-loans/components/SavingGoalCard';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';

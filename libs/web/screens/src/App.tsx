@@ -55,8 +55,17 @@ const LoanFormScreen = lazy(() => import('@cc/web-loans/screens/LoanFormScreen')
 const AllocConfirmScreen = lazy(() => import('@cc/web-allocation/screens/AllocConfirmScreen').then((module) => ({ default: module.AllocConfirmScreen })));
 const AllocPlansScreen = lazy(() => import('@cc/web-allocation/screens/AllocPlansScreen').then((module) => ({ default: module.AllocPlansScreen })));
 const AllocSuggestScreen = lazy(() => import('@cc/web-allocation/screens/AllocSuggestScreen').then((module) => ({ default: module.AllocSuggestScreen })));
-const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((module) => ({ default: module.ReportsScreen })));
-const ReportCategoryScreen = lazy(() => import('./screens/ReportCategoryScreen').then((module) => ({ default: module.ReportCategoryScreen })));
+const ReportsScreen = lazy(async () => {
+  const [{ ReportsScreen: Reports }, { DistributionTab }] = await Promise.all([
+    import('@cc/web-reports/screens/ReportsScreen'),
+    import('@cc/web-allocation/components/DistributionTab'),
+  ]);
+  return { default: () => <Reports allocation={<DistributionTab />} /> };
+});
+const ReportCategoryScreen = lazy(async () => {
+  const [{ ReportCategoryScreen: ReportCategory }, EntryDetail] = await Promise.all([import('@cc/web-reports/screens/ReportCategoryScreen'), loadEntryDetail()]);
+  return { default: () => <ReportCategory EntryDetail={EntryDetail} /> };
+});
 const ExpenseForm = lazy(() => import('./screens/ExpenseForm').then((module) => ({ default: module.ExpenseForm })));
 const Settings = lazy(() => import('./screens/Settings').then((module) => ({ default: module.Settings })));
 const BudgetDetailScreen = lazy(async () => {

@@ -12,13 +12,13 @@ import {
   type WalletBalanceSeriesResult,
   type WalletDetailView,
 } from '@cc/core';
-import { HealthTrendCard } from '../reports/HealthTrendCard';
-import { ReportSummaryCard } from '../reports/ReportSummaryCard';
-import { CategoryPiesCard } from '../reports/CategoryPiesCard';
-import { TagBarsCard } from '../reports/TagBarsCard';
-import { WalletBalanceCard } from '../reports/WalletBalanceCard';
-import { ReportPeriodBar } from '../reports/ReportPeriodBar';
-import { ReportFilterRow } from '../reports/ReportFilterRow';
+import { HealthTrendCard } from '../HealthTrendCard';
+import { ReportSummaryCard } from '../ReportSummaryCard';
+import { CategoryPiesCard } from '../CategoryPiesCard';
+import { TagBarsCard } from '../TagBarsCard';
+import { WalletBalanceCard } from '../WalletBalanceCard';
+import { ReportPeriodBar } from '../ReportPeriodBar';
+import { ReportFilterRow } from '../ReportFilterRow';
 import {
   parseReportQueryFromSearch,
   buildReportSearch,
@@ -26,7 +26,7 @@ import {
   compactReportAmount,
   buildTransactionsTagUrl,
   formatReportPeriodHeading,
-} from '../reports/reportUrl';
+} from '../reportUrl';
 
 class FakeResizeObserver {
   private cb: ResizeObserverCallback;

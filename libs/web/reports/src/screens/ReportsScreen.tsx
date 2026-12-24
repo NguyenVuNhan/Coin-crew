@@ -1,4 +1,4 @@
-import { useMemo, type JSX } from 'react';
+import { useMemo, type JSX, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { formatMoney, type ReportQuery } from '@cc/core';
 import { useT } from '@cc/web-i18n';
@@ -16,21 +16,21 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { DistributionTab } from '@cc/web-allocation/components/DistributionTab';
-import { ReportPeriodBar } from '../components/reports/ReportPeriodBar';
-import { ReportFilterRow } from '../components/reports/ReportFilterRow';
-import { ReportSummaryCard } from '../components/reports/ReportSummaryCard';
-import { HealthTrendCard } from '../components/reports/HealthTrendCard';
-import { CategoryPiesCard } from '../components/reports/CategoryPiesCard';
-import { TagBarsCard } from '../components/reports/TagBarsCard';
-import { WalletBalanceCard } from '../components/reports/WalletBalanceCard';
+import { ReportPeriodBar } from '../components/ReportPeriodBar';
+import { ReportFilterRow } from '../components/ReportFilterRow';
+import { ReportSummaryCard } from '../components/ReportSummaryCard';
+import { HealthTrendCard } from '../components/HealthTrendCard';
+import { CategoryPiesCard } from '../components/CategoryPiesCard';
+import { TagBarsCard } from '../components/TagBarsCard';
+import { WalletBalanceCard } from '../components/WalletBalanceCard';
 import { formatEventShortDates } from '@cc/web-shared/lib/eventDates';
 import {
   buildReportSearch,
   parseReportQueryFromSearch,
-} from '../components/reports/reportUrl';
+} from '../components/reportUrl';
 
-export function ReportsScreen(): JSX.Element {
+/** `allocation` is the payday split tab. It belongs to another feature, so the app passes it in. */
+export function ReportsScreen({ allocation }: { allocation: ReactNode }): JSX.Element {
   const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
@@ -67,7 +67,7 @@ export function ReportsScreen(): JSX.Element {
           </TabsList>
         </Tabs>
 
-        {isAllocView ? <DistributionTab /> : <IncomeSpendingReport />}
+        {isAllocView ? allocation : <IncomeSpendingReport />}
       </div>
     </Screen>
   );

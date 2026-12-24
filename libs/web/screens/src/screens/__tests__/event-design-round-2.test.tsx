@@ -26,7 +26,7 @@ import { App } from '../../App';
 import { closeKeypad } from '../../test/entry';
 import { EntryPage } from '../EntryPage';
 import { EventForm } from '@cc/web-events/components/EventForm';
-import { TagBarsCard } from '../../components/reports/TagBarsCard';
+import { TagBarsCard } from '@cc/web-reports/components/TagBarsCard';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/web-util/localDate')>();

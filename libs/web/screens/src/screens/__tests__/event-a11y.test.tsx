@@ -9,7 +9,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { EventForm } from '@cc/web-events/components/EventForm';
 import { EventDateRow } from '@cc/web-events/components/EventDateRow';
 import { EntryEventRow } from '@cc/web-events/components/EntryEventRow';
-import { TagBarsCard } from '../../components/reports/TagBarsCard';
+import { TagBarsCard } from '@cc/web-reports/components/TagBarsCard';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/web-util/localDate')>();
