@@ -1288,6 +1288,36 @@ export function buildManualLoanSeedSql(owners, now) {
   });
 }
 
+/** Pure: one loan per owner whose principal is already back to zero, so its page offers "Tất toán khoản vay". */
+export function buildPaidOffLoanSeedSql(owners, now) {
+  const VN = 7 * 3600000;
+  const at = Date.parse(now);
+  const day = (days) => new Date(at + VN + days * DAY).toISOString().slice(0, 10);
+  const setup = new Date(at - 90 * DAY).toISOString();
+  return owners.flatMap(({ id: uid }) => {
+    const lid = (s) => `seed-${ownerTag(uid)}-loan-${s}`;
+    const row = { user_id: uid, created_at: setup };
+    return [
+      personalInsert('personal_contract_loans', {
+        ...row, id: lid('paid'), name: 'ACB – Vay mua xe (đã trả hết)', principal: 30000000,
+        start_date: day(-90), end_date: day(-90), interest_json: '{"kind":"dates","dates":[]}', updated_at: setup,
+      }),
+      personalInsert('personal_reservations', { ...row, id: lid('paid-fund'), name: 'ACB – Vay mua xe (đã trả hết)', updated_at: setup }),
+      personalInsert('personal_loan_settings', {
+        ...row, loan_id: lid('paid'), reservation_id: lid('paid-fund'), monthly_target: 1000000,
+        scheduled_end_date: day(300), updated_at: setup,
+      }),
+      personalInsert('personal_loan_principal_anchors', {
+        ...row, id: lid('paid-opening'), loan_id: lid('paid'), date: day(-90), principal: 30000000, kind: 'opening',
+      }),
+      personalInsert('personal_loan_principal_anchors', {
+        ...row, id: lid('paid-zero'), loan_id: lid('paid'), date: day(-10), principal: 0, kind: 'correction',
+        created_at: new Date(at - 10 * DAY).toISOString(),
+      }),
+    ];
+  });
+}
+
 /**
  * Pure: term deposit fixtures (2026-12-11 term-deposit design), per owner, inside the "Quỹ nhà" saving wallet
  * from buildLoanSeedSql (which funds the main loan's yearly 25/12 interest bill):
@@ -1844,7 +1874,7 @@ function main() {
   const captureSql = tables.has('personal_planned_items') && tables.has('personal_sync_state')
     ? buildCaptureSeedSql(owners, now, { hasCaptureRaw: tables.has('personal_capture_raw') }) : [];
   const loanSql = tables.has('personal_contract_loans') ? buildLoanSeedSql(owners, now) : [];
-  const manualLoanSql = tables.has('personal_loan_settings') ? buildManualLoanSeedSql(owners, now) : [];
+  const manualLoanSql = tables.has('personal_loan_settings') ? [...buildManualLoanSeedSql(owners, now), ...buildPaidOffLoanSeedSql(owners, now)] : [];
   const inboxPlanSql = personalSql.length > 0 && tables.has('personal_recurring_rules') && tables.has('personal_planned_items')
     ? buildInboxPlanSeedSql(owners, now, { hasPaydayPlan: loanSql.length > 0 }) : [];
   const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now, { hasParentTxId }) : [];
