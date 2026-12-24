@@ -64,7 +64,6 @@ export const vi: Record<keyof typeof en, string> = {
   'events.group': 'Phần của bạn trong nhóm', // REVIEW
   'events.over': 'Vượt {amount} so với hạn mức {limit}', // REVIEW
   'events.under': 'Còn {amount} trong hạn mức {limit}', // REVIEW
-  'events.approx': '≈ {amount} tổng cộng, theo giá bạn đã đổi', // REVIEW
   'events.byCategory': 'Theo danh mục', // REVIEW
   'events.byDay': 'Theo ngày', // REVIEW
   'events.leadup': 'Trước sự kiện', // REVIEW
@@ -74,7 +73,6 @@ export const vi: Record<keyof typeof en, string> = {
   'events.statePill.upcoming': 'Sắp tới', // REVIEW
   'events.statePill.done': 'Đã xong', // REVIEW
   'events.empty': 'Chưa có khoản chi nào cho sự kiện này.', // REVIEW
-  'events.noLimit': 'Không đặt hạn mức', // REVIEW
   'events.notFound': 'Không tìm thấy sự kiện', // REVIEW
   'events.notFoundBody': 'Sự kiện này có thể đã bị xóa.', // REVIEW
   'events.edit': 'Sửa sự kiện', // REVIEW

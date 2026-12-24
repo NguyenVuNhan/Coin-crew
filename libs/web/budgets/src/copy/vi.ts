@@ -60,7 +60,6 @@ export const vi: Record<keyof typeof en, string> = {
   'budgets.notFoundBody': 'Ngân sách này có thể đã bị xóa.', // REVIEW
   'budgets.prevPeriod': 'Kỳ trước', // REVIEW
   'budgets.nextPeriod': 'Kỳ sau', // REVIEW
-  'budgets.timeLeftLabel': 'Còn', // REVIEW
   'budgets.timeLeftDaysShort': '{n} ngày', // REVIEW
   'budgets.timeLeftMonthsShort': '{y} năm {m} tháng', // REVIEW
   'budgets.periodEnded': 'Đã xong', // REVIEW

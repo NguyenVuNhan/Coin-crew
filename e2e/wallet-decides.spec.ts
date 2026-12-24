@@ -323,7 +323,8 @@ test.describe('Wallet decides the add form', () => {
       await signIn(page, { sub: 'e2e-wd-saving-loan', name: 'Nhan' });
       const { tcb } = await setupNhanBook(page, { tcbStart: 10_000_000, cashStart: 500_000 });
       const houseFund = await createWallet(page, { name: 'Quỹ nhà', kind: 'saving', startAmount: 50_000_000 });
-      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+      // The browser's day, as the form uses: Vietnam's is already tomorrow for a browser on UTC in the evening.
+      const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
       const loanRes = await page.request.post('/api/me/personal/loans/manual', {
         data: {
           requestId: 'e2e-wd-loan', name: 'Techcombank – HĐ ưu đãi', openingDate: firstOfLastMonth(),

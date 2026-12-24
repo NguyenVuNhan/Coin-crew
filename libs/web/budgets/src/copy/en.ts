@@ -58,7 +58,6 @@ export const en = {
   'budgets.notFoundBody': 'This budget may have been removed.',
   'budgets.prevPeriod': 'Previous period',
   'budgets.nextPeriod': 'Next period',
-  'budgets.timeLeftLabel': 'Left',
   'budgets.timeLeftDaysShort': '{n} days',
   'budgets.timeLeftMonthsShort': '{y}y {m}m',
   'budgets.periodEnded': 'Ended',

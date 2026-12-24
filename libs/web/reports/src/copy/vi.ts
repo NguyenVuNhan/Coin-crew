@@ -9,9 +9,6 @@ export const vi: Record<keyof typeof en, string> = {
   'wallet.holdingsTotal': 'Tổng vốn · {count} tài sản', // REVIEW
   'wallet.holdingsTotalWithCash': 'Tổng · {count} tài sản + tiền mặt', // REVIEW
   'reports.title': 'Báo cáo', // REVIEW
-  'reports.backToBook': 'Sổ chi tiêu', // REVIEW
-  'reports.backToReports': 'Báo cáo', // REVIEW
-  'reports.categoryDrilldownTitle': '{name}', // REVIEW
   'reports.modeWeek': 'Tuần', // REVIEW
   'reports.modeMonth': 'Tháng', // REVIEW
   'reports.modeYear': 'Năm', // REVIEW
@@ -59,7 +56,6 @@ export const vi: Record<keyof typeof en, string> = {
   'reports.tabIncome': 'Thu nhập', // REVIEW
   'reports.generalParentBucket': '{name} (chung)', // REVIEW
   'reports.subCategoriesTitle': 'Chi tiết theo mục con', // REVIEW
-  'reports.allSubCategoriesFilter': 'Tất cả', // REVIEW
   'reports.clearSubFilter': 'Xóa lọc', // REVIEW
   'reports.matchingTransactions': 'Giao dịch ({count})', // REVIEW
   'reports.noMatchingTransactions': 'Không có giao dịch nào trong kỳ này.', // REVIEW
@@ -74,7 +70,6 @@ export const vi: Record<keyof typeof en, string> = {
   'reports.tagsMultiOverlapNote': 'Một giao dịch có thể gắn nhiều thẻ, nên cộng các thanh lại có thể lớn hơn tổng của kỳ.', // REVIEW
   'reports.noTagsData': 'Chưa có giao dịch gắn thẻ trong kỳ', // REVIEW
   'reports.tagsEntryCount': '{count} giao dịch', // REVIEW
-  'reports.tagsViewTransactions': 'Xem giao dịch', // REVIEW
   'reports.tagFilterClear': 'Bỏ lọc tag', // REVIEW
   'reports.tagReportAria': 'Xem báo cáo cho {tag}', // REVIEW
   'reports.walletBalanceTitle': 'Số dư theo thời gian', // REVIEW
@@ -93,8 +88,6 @@ export const vi: Record<keyof typeof en, string> = {
   'reports.emptyBody': 'Thử chuyển sang kỳ khác hoặc xóa bộ lọc ví để xem dữ liệu.', // REVIEW
   'reports.clearFilters': 'Xóa bộ lọc', // REVIEW
   'reports.perCurrencyBreakdown': 'Chi tiết theo tiền tệ', // REVIEW
-  'reports.loadError': 'Không tải được dữ liệu báo cáo.', // REVIEW
-  'reports.retry': 'Thử lại', // REVIEW
   'budgets.viewBudget': 'Xem ngân sách', // REVIEW
   'budgets.setForCategory': 'Đặt ngân sách cho {name}', // REVIEW
   'budgets.setForCategoryWithLastMonth': 'Đặt ngân sách cho {name} · tháng trước {amount}', // REVIEW

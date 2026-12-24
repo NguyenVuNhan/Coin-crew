@@ -68,7 +68,6 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.invalidPct': 'Nhập từ 0 đến 100%, tối đa hai chữ số thập phân',
   'alloc.targetPctLabel': 'Tỷ lệ mục tiêu của {name} (%)',
   'alloc.walletPctLabel': 'Tỷ lệ chia cho ví {name} (%)',
-  'alloc.loanPctLabel': 'Tỷ lệ thu nhập mỗi kỳ dành cho {name} (%)',
   'alloc.deleteSuccessor': 'Xóa “{name}”? “{next}” sẽ trở thành kế hoạch đang dùng.',
   'alloc.deleteInactive': 'Xóa “{name}”? “{next}” vẫn là kế hoạch đang dùng.',
   'alloc.deleteLast': 'Xóa “{name}”? Bạn sẽ không còn kế hoạch đang dùng.',
@@ -85,31 +84,20 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.makeCurrent': 'Dùng làm kế hoạch hiện tại',
   'alloc.discardPrompt': 'Bỏ các thay đổi chưa lưu của kế hoạch này?',
   'alloc.fixLoanAmount': 'Nhập số tiền từ 0 đồng cho {name}',
-  'alloc.fixLoanPercent': 'Nhập tỷ lệ từ 0,01% đến 100% cho {name}',
   'alloc.fixSplit': 'Chỉnh tỷ lệ chia ví của {name} cho đủ 100%',
   'alloc.fixTotal': 'Chỉnh tổng tỷ lệ mong muốn cho đủ 100%',
-  'alloc.renamePlan': 'Đổi tên kế hoạch', // REVIEW
   'alloc.deletePlan': 'Xóa kế hoạch', // REVIEW
   'alloc.targetPctSection': 'Tỷ lệ mong muốn', // REVIEW
   'alloc.pctExact': '100% ✓', // REVIEW
   'alloc.pctRemaining': 'còn {pct}%', // REVIEW
   'alloc.pctOver': 'thừa {pct}%', // REVIEW
-  'alloc.addKind': 'Thêm danh mục đầu tư', // REVIEW
   'alloc.addKindToPlan': 'Thêm vào kế hoạch', // REVIEW
   'alloc.addTabCategory': 'Danh mục', // REVIEW
   'alloc.addTabAsset': 'Tài sản', // REVIEW
   'alloc.addTabWallet': 'Ví', // REVIEW
-  'alloc.addTabLoan': 'Khoản vay', // REVIEW
-  'alloc.addLoanNoneLeft': 'Mọi khoản vay đã có trong kế hoạch', // REVIEW
   'alloc.fixedSection': 'Số cố định mong muốn', // REVIEW
   'alloc.fixedSectionTotal': '{amount} / kỳ', // REVIEW
   'alloc.addFixedRow': 'Thêm số cố định', // REVIEW
-  'alloc.loanModeFixed': 'Số cố định', // REVIEW
-  'alloc.loanModePercent': '% thu nhập', // REVIEW
-  'alloc.loanPctNote': '% thu nhập', // REVIEW
-  'alloc.loanLineMeta': 'Lãi + gốc · xong dự kiến {end}', // REVIEW
-  'alloc.loanLineMetaNone': 'Lãi + gốc', // REVIEW
-  'alloc.loanPerPayday': 'Mỗi kỳ', // REVIEW
   'alloc.newKindCategory': 'Tạo danh mục mới', // REVIEW
   'alloc.newKindNotOnHint': 'Bật danh mục này cho ví đang giữ nó trong Danh mục', // REVIEW
   'alloc.excludedKindNote': '{names} không có trong kế hoạch nên không được chia thêm.', // REVIEW
@@ -131,7 +119,6 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.addServiceWallet': 'Thêm ví', // REVIEW
   'alloc.emergencySixMonths': '6 tháng chi tiêu', // REVIEW
   'alloc.walletSectionTitle': 'Dùng cho phân bổ', // REVIEW
-  'alloc.walletKindLabel': 'Danh mục đầu tư', // REVIEW
   'alloc.walletIsFundLabel': 'Là một quỹ', // REVIEW
   'alloc.fundTargetLabel': 'Mục tiêu', // REVIEW
   'alloc.fundTargetHint':
@@ -147,39 +134,21 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.ratePrompt': 'Ví đang có {amount}. Số này đáng bao nhiêu tiền Việt?', // REVIEW
   'alloc.rateImplied': '≈ 1 {currency} = {rate} · chỉ dùng cho tiền trong ví trước hôm nay', // REVIEW
   'alloc.rateSave': 'Lưu tỷ giá', // REVIEW
-  'alloc.fundTargetFromLoan': 'Tính từ khoản vay', // REVIEW
-  'alloc.fundOpenLoanFund': 'Xem quỹ nhà', // REVIEW
   'alloc.triggerModeIncome': 'Khi có khoản thu', // REVIEW
   'alloc.triggerModeDay': 'Ngày cố định mỗi tháng', // REVIEW
   'alloc.triggerDayLabel': 'Ngày trong tháng', // REVIEW
   'alloc.plansSectionTitle': 'Kế hoạch phân bổ', // REVIEW
-  'alloc.loanMinPrincipal': 'Gốc tối thiểu {amount}/năm', // REVIEW
-  'alloc.loanMoveToFixed': 'Chuyển sang số cố định', // REVIEW
-  'alloc.loanMoveToPercent': 'Chuyển sang %', // REVIEW
-  'alloc.loanSummary.incomeActual': 'Thu nhập kỳ này: {amount}', // REVIEW
-  'alloc.loanSummary.incomeEstimate': 'Thu nhập ước tính mỗi kỳ: {amount} (TB 3 tháng)', // REVIEW
   'alloc.loanSummary.paydayInterest': 'Phân bổ {amount} để dành lãi {loan}', // REVIEW
-  'alloc.loanSummary.estimateInterest': 'Có thể phân bổ {amount} để dành lãi {loan}', // REVIEW
   'alloc.loanSummary.paydayPrincipal': 'Phân bổ {amount} trả gốc {loan}', // REVIEW
-  'alloc.loanSummary.estimatePrincipal': 'Có thể phân bổ {amount} trả gốc {loan}', // REVIEW
   'alloc.loanSummary.paydayAssets': 'Phân bổ {amount} vào tài sản', // REVIEW
-  'alloc.loanSummary.estimateAssets': 'Có thể phân bổ {amount} vào tài sản', // REVIEW
-  'alloc.loanSummary.depositBefore': '→ gửi kỳ hạn đáo hạn trước {date}', // REVIEW
-  'alloc.loanSummary.coverOk': '{wallet} đã đủ phần dự phòng {months} tháng lãi (lãi +{stress}) · không cần bổ sung dự phòng', // REVIEW
-  'alloc.loanSummary.coverTopUp': '{wallet} · thêm {amount} để giữ đủ {months} tháng lãi (lãi suất {rate} +{stress})', // REVIEW
-  'alloc.loanSummary.shortSuffix': '· thiếu {amount}', // REVIEW
-  'alloc.loanSummary.noFund': 'Chưa chọn ví tiết kiệm cho khoản vay này — chọn ở trang khoản vay', // REVIEW
   'alloc.loanSummary.unknownLoan': 'Khoản vay', // REVIEW
   'alloc.confirmGroupTitle': 'Phân bổ {date}', // REVIEW
-  'alloc.confirmGroupMeta': '{count} chuyển khoản · {total}', // REVIEW
   'alloc.confirmEmptyTitle': 'Đã xác nhận hết', // REVIEW
   'alloc.confirmBackRecurring': 'Quay lại Định kỳ', // REVIEW
   'alloc.confirmSummaryTotal': 'Tổng phân bổ', // REVIEW
   'alloc.confirmSummaryCover': '{wallet} · bổ sung {amount}', // REVIEW
   'alloc.confirmSelectedCount': '{total} chuyển khoản · đã chọn {selected}', // REVIEW
   'alloc.confirmRowHint': 'Bấm vào dòng để sửa số tiền, ví, ngày hoặc ghi chú. Bỏ chọn = bỏ qua kỳ này, không ghi.', // REVIEW
-  'alloc.rowInterestTitle': 'Để dành lãi', // REVIEW
-  'alloc.rowPrincipalTitle': 'Trả gốc', // REVIEW
   'alloc.confirmRowInterest': 'Lãi · {loan}', // REVIEW
   'alloc.confirmRowPrincipal': 'Gốc · {loan}', // REVIEW
   'alloc.confirmRowLoanBoth': 'Lãi + gốc · {loan}', // REVIEW

@@ -30,7 +30,7 @@ describe('i18n', () => {
   });
   it('fills variables', () => {
     setLang('en');
-    expect(t('who.areYou', { name: 'Bình' })).toBe('Are you Bình?');
+    expect(t('expenseForm.me', { name: 'Bình' })).toBe('Bình (me)');
   });
   it('defines new wave 0 i18n keys with updated group settings and shuttlecock copy', () => {
     expect((en as Record<string, string>)['sport.shuttlecocks']).toBe('Shuttlecocks');
@@ -64,8 +64,6 @@ describe('i18n', () => {
     expect((en as Record<string, string>)['account.gender']).toBe('Gender');
     expect((viMessages as Record<string, string>)['account.gender']).toBe('Giới tính');
 
-    expect((en as Record<string, string>)['people.admin']).toBe('Admin');
-    expect((viMessages as Record<string, string>)['people.admin']).toBe('Quản trị viên');
     expect((en as Record<string, string>)['people.makeAdmin']).toBe('Make admin');
     expect((viMessages as Record<string, string>)['people.makeAdmin']).toBe('Đặt làm quản trị viên');
 

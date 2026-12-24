@@ -4,9 +4,6 @@ import type { en } from './en';
 export const vi: Record<keyof typeof en, string> = {
   'inbox.title': 'Chờ xác nhận', // REVIEW
   'inbox.recurringLink': 'Quy tắc định kỳ', // REVIEW
-  'inbox.openInbox': 'Mở hộp chờ', // REVIEW
-  'inbox.captureWaitingCount': '{count} khoản nhập tự động đang chờ', // REVIEW
-  'inbox.captureWaitingCount_one': '{count} khoản nhập tự động đang chờ', // REVIEW
   'inbox.summaryCount': '{count} khoản', // REVIEW
   'inbox.summaryCount_one': '{count} khoản', // REVIEW
   'inbox.summaryCountOldest': '{count} khoản · cũ nhất {days} ngày', // REVIEW
@@ -19,7 +16,6 @@ export const vi: Record<keyof typeof en, string> = {
   'inbox.select': 'Chọn', // REVIEW
   'inbox.cancelSelect': 'Hủy', // REVIEW
   'inbox.selectAll': 'Chọn tất cả', // REVIEW
-  'inbox.selectedCount': 'Đã chọn {count} khoản', // REVIEW
   'inbox.confirmSelected': 'Xác nhận {count} khoản', // REVIEW
   'inbox.confirmSelected_one': 'Xác nhận {count} khoản', // REVIEW
   'inbox.dismiss': 'Bỏ qua', // REVIEW
@@ -102,7 +98,6 @@ export const vi: Record<keyof typeof en, string> = {
   'inbox.reasonNeedForeignAmount': 'Nhập số tiền {currency} để xác nhận', // REVIEW
   'inbox.reasonCheckDuplicate': 'Kiểm tra khoản trùng trước', // REVIEW
   'inbox.dayTrustHint': 'Xác nhận 3 lần để CoinCrew nhớ mẫu này', // REVIEW
-  'inbox.sheetTitleProgress': 'Xem nhanh · {current}/{total}', // REVIEW
   'inbox.doneTitle': 'Xong hết!', // REVIEW
   'inbox.doneConfirmed': 'Đã xác nhận {count} khoản trong phiên này.', // REVIEW
   'inbox.doneConfirmed_one': 'Đã xác nhận {count} khoản trong phiên này.', // REVIEW
@@ -170,7 +165,6 @@ export const vi: Record<keyof typeof en, string> = {
   'androidSetup.appsTitle': 'Chọn app', // REVIEW
   'androidSetup.appsHint': 'Đánh dấu app ngân hàng, ví mà CoinCrew sẽ đọc thông báo.', // REVIEW
   'androidSetup.appsSummary': '{count} app: {names}', // REVIEW
-  'androidSetup.appsEdit': 'Sửa', // REVIEW
   'androidSetup.appsDone': 'Xong', // REVIEW
   'androidSetup.appsMore': 'Xem thêm {count} app', // REVIEW
   'androidSetup.appsSaving': 'Đang lưu…', // REVIEW
@@ -321,7 +315,6 @@ export const vi: Record<keyof typeof en, string> = {
   'creditCheck.dismiss': 'Bỏ qua', // REVIEW
   'creditCheck.fixed': 'Đã điều chỉnh số dư', // REVIEW
   'import.title': 'Nhập từ bảng tính', // REVIEW
-  'import.backToInbox': 'Về hộp chờ', // REVIEW
   'import.pickFile': 'Chọn tệp…', // REVIEW
   'import.localOnlyNote': 'Tệp chỉ được đọc trên máy này, không lưu lại.', // REVIEW
   'import.pastePlaceholder': 'Dán các dòng sao chép từ Google Sheets hoặc Excel…', // REVIEW
@@ -338,8 +331,6 @@ export const vi: Record<keyof typeof en, string> = {
   'import.resume': 'Tiếp tục', // REVIEW
   'import.mappingTitle': 'Chọn cột', // REVIEW
   'import.mappingOptionalFold': 'Cột tùy chọn', // REVIEW
-  'import.mappingPreview': 'Xem trước {count} dòng đầu', // REVIEW
-  'import.mappingDetected': 'Nhận diện: số kiểu {numberStyle} · ngày {dateOrder}', // REVIEW
   'import.walletAllOption': 'Cả file vào: {wallet}', // REVIEW
   'import.walletByColumn': 'Theo cột…', // REVIEW
   'import.amountStyleSigned': 'Một cột số tiền', // REVIEW
@@ -366,12 +357,7 @@ export const vi: Record<keyof typeof en, string> = {
   'import.countSeen': 'Đã nhập trước đó · {count}', // REVIEW
   'import.questionsTitle': 'Cần bạn chọn một lần · CoinCrew sẽ nhớ', // REVIEW
   'import.leaveForLater': 'Để sau', // REVIEW
-  'import.questionWallet': 'Ví “{name}” ({count} dòng)', // REVIEW
   'import.questionNoWallet': '{count} dòng chưa có ví', // REVIEW
-  'import.questionTransferDest': 'Rút từ {name} về ví… ({count} dòng)', // REVIEW
-  'import.questionCategory': 'Danh mục “{name}” ({count} dòng)', // REVIEW
-  'import.questionAsset': 'Tài sản “{name}” ({count} dòng)', // REVIEW
-  'import.createNewAsset': 'Tạo tài sản mới', // REVIEW
   'import.unreadableTitle': 'Các dòng không đọc được', // REVIEW
   'import.copyUnreadable': 'Sao chép các dòng lỗi', // REVIEW
   'import.lineNumber': 'Dòng {line}', // REVIEW
@@ -387,7 +373,6 @@ export const vi: Record<keyof typeof en, string> = {
   'import.reason.no_asset': 'Thiếu mã tài sản', // REVIEW
   'import.reason.no_quantity': 'Thiếu số lượng', // REVIEW
   'import.reason.bad_currency': 'Tiền tệ không rõ: {value}', // REVIEW
-  'import.warning.reference_mangled': 'Mã tham chiếu bị Excel đổi', // REVIEW
   'import.sendingProgress': '{sent} / {total} khoản', // REVIEW
   'import.sendingNote': 'Có thể rời trang này; mở lại cùng tệp để gửi tiếp.', // REVIEW
   'import.source.sheet': 'Sheet', // REVIEW
@@ -396,7 +381,6 @@ export const vi: Record<keyof typeof en, string> = {
   'import.groupSummary': '{count} khoản · {duplicates} có thể trùng', // REVIEW
   'import.groupTags': 'nhãn {tags}', // REVIEW
   'import.confirmFine': 'Xác nhận {count} khoản ổn', // REVIEW
-  'import.confirmFineBanner': '{count} khoản ổn · Xác nhận hết', // REVIEW
   'import.skipDuplicates': 'Bỏ qua {count} khoản trùng', // REVIEW
   'import.toastSkippedDuplicates': 'Đã bỏ qua {count} khoản trùng', // REVIEW
   'import.toastSkippedDuplicatesFailed': 'Chưa bỏ qua được {failed} khoản trùng. Thử lại nhé.', // REVIEW
@@ -481,7 +465,6 @@ export const vi: Record<keyof typeof en, string> = {
   'import.inSheetHint': 'Trong bảng tính: {name}', // REVIEW
   'import.assignPrompt': 'Dùng {target} cho {count} khoản “{name}” khác?', // REVIEW
   'import.assignApply': 'Dùng cho tất cả', // REVIEW
-  'import.assignDone': 'Đã áp dụng cho {count} khoản', // REVIEW
   'import.previewTitle': 'Xem trước giao dịch', // REVIEW
   'import.previewNoCategory': 'Chưa chọn danh mục', // REVIEW
   'import.previewNoWallet': 'Chưa chọn ví', // REVIEW
