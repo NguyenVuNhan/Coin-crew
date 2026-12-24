@@ -23,7 +23,6 @@ import { entryChanges } from '@cc/api-domain';
 import {
   isBeforeStart,
   isValidAmount,
-  isValidQuantity,
   roundSig8,
   vnDate,
   type CalcEntry,
@@ -37,6 +36,7 @@ import {
   type PersonalEntryType,
   type WalletKind,
 } from '@cc/core';
+import { isValidQuantity } from '@cc/core-capture';
 import { snapshotBeforeAfter, snapshotEntries } from './activityLog';
 import { prepareTransactionDelete, type DeleteTransactionOptions } from './entryDelete';
 import { assertEntryFx, fxInsertStmt, loadEntryFxMap, parseEntryFx } from './entryFx';

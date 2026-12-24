@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ExpensePayView } from '@cc/core';
+import type { ExpensePayView } from '@cc/core-groups';
 import {
   call,
   json,

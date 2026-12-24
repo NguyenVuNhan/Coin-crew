@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, sql } from 'drizzle-orm';
-import { RATING_MAX_STARS_PER_TARGET, maxStarsForGroup } from '@cc/core';
+import { RATING_MAX_STARS_PER_TARGET, maxStarsForGroup } from '@cc/core-groups';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { participants, playerRatings, trips } from '@cc/api-db/schema';

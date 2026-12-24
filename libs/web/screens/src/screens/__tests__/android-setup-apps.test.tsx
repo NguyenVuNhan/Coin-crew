@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CaptureKeyView, CaptureSetupView } from '@cc/core';
+import type { CaptureKeyView, CaptureSetupView } from '@cc/core-capture';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform } from '../../test/fakePlatform';

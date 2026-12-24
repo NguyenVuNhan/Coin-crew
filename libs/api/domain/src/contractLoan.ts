@@ -1,6 +1,6 @@
 import {
-  clampedDate,
   DAY_MS,
+  clampedDate,
   type LoanFeeTier,
   type LoanInterestSchedule,
   type LoanPrincipalMode,
@@ -11,7 +11,6 @@ import {
   ymd,
 } from '@cc/core';
 
- // loan month 1-based
 export interface ContractLoanTerms {
   principal: number;
   startDate: string;

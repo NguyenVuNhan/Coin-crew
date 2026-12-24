@@ -17,11 +17,11 @@ import type {
   ImportDetailView,
   ImportListResponse,
   ImportMappingResponse,
-  ImportRow,
   ImportRowsResult,
   ImportUndoResult,
   ImportView,
-} from '@cc/core';
+} from '@cc/core-capture';
+import type { ImportRow } from '@cc/core';
 import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
 import { PERSONAL_INBOX_KEY, PERSONAL_PLANNED_KEY } from '@cc/web-data-access/inbox';
 import { WALLETS_KEY } from '@cc/web-data-access/personal';

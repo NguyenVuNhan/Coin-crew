@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildVietQrPayload, crc16CcittFalse } from '../src/vietqr';
-import { BANK_APPS, bankAppLink, findBank, toTransferNote } from '@cc/core';
+import { BANK_APPS, bankAppLink, findBank } from '@cc/core';
+import { toTransferNote } from '@cc/core-groups';
 import { makeRefCode } from '../src/refcode';
 
 describe('VietQR payload', () => {

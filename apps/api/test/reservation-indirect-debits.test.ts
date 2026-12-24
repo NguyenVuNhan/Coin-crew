@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { getDb } from '@cc/api-db/client';
-import type { ReservationsResponse } from '@cc/core';
+import type { ReservationsResponse } from '@cc/core-loans';
 import { applyRule } from '../src/personal/recurringApply';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';

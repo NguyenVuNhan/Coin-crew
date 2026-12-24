@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ExpenseHistoryItem, ExpenseView, TripView } from '@cc/core';
-import { can, formatMoneyCode, formatVnd, isFundPaid, isPlanningExpense } from '@cc/core';
+import { can } from '@cc/core-groups';
+import { formatMoneyCode, formatVnd, isFundPaid, isPlanningExpense } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';

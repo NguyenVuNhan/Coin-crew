@@ -1,7 +1,8 @@
 import { useState, type JSX } from 'react';
 import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { HistoryPlace, PersonItem, RequestItem, RequestView } from '@cc/core';
+import type { HistoryPlace, RequestItem, RequestView } from '@cc/core-groups';
+import type { PersonItem } from '@cc/core';
 import { useT } from '../copy';
 import { ApiClientError, apiFetch, apiSend } from '@cc/web-data-access/client';
 import { newIdempotencyKey } from '../data/people';

@@ -5,15 +5,15 @@ import {
   addMonthsClamped,
   depositInterest,
   vnDate,
-  type CaptureKeyCreated,
   type InboxResponse,
   type ReportData,
-  type ReservationsResponse,
   type TermDepositView,
   type TermDepositsResponse,
   type WalletDetailResponse,
   type WalletDetailsResponse,
 } from '@cc/core';
+import { type CaptureKeyCreated } from '@cc/core-capture';
+import { type ReservationsResponse } from '@cc/core-loans';
 import { runTermDeposits } from '../src/personal/termDepositJob';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';

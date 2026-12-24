@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { drizzle } from 'drizzle-orm/d1';
-import type { ActivityItem, PeopleSummaryResponse, PersonSummary, TripListItem, TripView } from '@cc/core';
+import type { ActivityItem, TripListItem, TripView } from '@cc/core';
+import type { PeopleSummaryResponse, PersonSummary } from '@cc/core-groups';
 import * as schema from '@cc/api-db/schema';
 import { createSettlement } from '../src/me/settle';
 import { call, guestHeaders, json, memberSid, seedUser, U } from './helpers';

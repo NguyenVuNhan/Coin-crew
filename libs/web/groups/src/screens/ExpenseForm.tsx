@@ -4,28 +4,21 @@ import { useQueryClient } from '@tanstack/react-query';
 import type {
   TripView,
   ExpenseView,
-  ExpenseInput,
   SplitMode,
-  SplitEntry,
-  SplitError,
-  SplitResult,
   SportParticipantEntry,
   SportRule,
   SportCourtSlot,
   SportLocationSnapshot,
   TripLocationView,
-  ExtractedSportBooking,
   CurrencyCode,
   FxRateMode,
   FxRateSource,
   NoteSuggestion,
   NoteUse,
 } from '@cc/core';
+import type { ExpenseInput, SplitEntry, SplitError, SplitResult, ExtractedSportBooking } from '@cc/core-groups';
+import { can, computeFxShares, computeShares, computeSportShares } from '@cc/core-groups';
 import {
-  can,
-  computeFxShares,
-  computeShares,
-  computeSportShares,
   CURRENCIES,
   convertForeignToVnd,
   FIXED_CATEGORIES,

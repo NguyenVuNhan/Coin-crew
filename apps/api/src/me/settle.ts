@@ -3,15 +3,8 @@ import { Hono } from 'hono';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { buildTransferNote, buildVietQrPayload, SETTLE_PURPOSE, spreadSettlement } from '@cc/api-domain';
-import {
-  findBank,
-  maskAccountNumber,
-  MAX_AMOUNT,
-  normalizeName,
-  CLIENT_DATE_HEADER,
-  type PayInfo,
-  type PersonKey,
-} from '@cc/core';
+import { findBank, maskAccountNumber, MAX_AMOUNT, normalizeName, CLIENT_DATE_HEADER, type PersonKey } from '@cc/core';
+import { type PayInfo } from '@cc/core-groups';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { activity, bankDetails, participants, personLinks, settlementKeys, transactions, transactionShares, trips, users } from '@cc/api-db/schema';

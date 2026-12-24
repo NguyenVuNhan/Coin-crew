@@ -2,7 +2,7 @@ import { useLang } from '@cc/web-i18n';
 import { Link } from 'react-router';
 import { Button } from '@cc/web-ui/components/Button';
 import { Pill } from '@cc/web-ui/components/Pill';
-import type { AllocPlanView } from '@cc/core';
+import type { AllocPlanView } from '@cc/core-allocation';
 
 const messages = {
   en: {

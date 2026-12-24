@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  formatVnd,
-  parseVnd,
-  payerLabel,
-  rowSlots,
-  slotTiles,
-  expenseShareOf,
-  roundToThousand,
-  type PaymentView,
-  type TripView,
-} from '@cc/core';
+import { formatVnd, parseVnd, roundToThousand, type PaymentView, type TripView } from '@cc/core';
+import { payerLabel, rowSlots, slotTiles, expenseShareOf } from '@cc/core-groups';
 import { cn } from '@cc/web-ui/lib/utils';
 import { apiSend } from '@cc/web-data-access/client';
 import { invalidateTripMutation } from '../data/tripInvalidation';

@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PersonKey, ProposalView } from '@cc/core';
+import type { PersonKey } from '@cc/core';
+import type { ProposalView } from '@cc/core-groups';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { ProposalBanner } from '../ProposalBanner';
 

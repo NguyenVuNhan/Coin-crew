@@ -1,5 +1,6 @@
 import { ApiError } from '@cc/api-util/errors';
-import { isValidQuantity, type EntryInput, type LoanExpenseAllocation } from '@cc/core';
+import { isValidQuantity } from '@cc/core-capture';
+import { type EntryInput, type LoanExpenseAllocation } from '@cc/core';
 import { parseEntryFx } from './entryFx';
 import { optionalTime, requireDate } from './validate';
 import { loanAmount } from './loanHistory';

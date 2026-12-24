@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { guessMapping, headerFingerprint, parseDelimited, readRows, templateMapping } from '@cc/core';
+import { guessMapping, headerFingerprint, readRows, templateMapping } from '@cc/core-capture';
+import { parseDelimited } from '@cc/core';
 import { importRefSeed } from '../src/import/refKey';
 
-const messyCsv = readFileSync(new URL('../../../shared/core/src/import/__fixtures__/messy.csv', import.meta.url), 'utf8');
+const messyCsv = readFileSync(new URL('../../../shared/capture/src/import/__fixtures__/messy.csv', import.meta.url), 'utf8');
 
 
 describe('mapping and readRows', () => {

@@ -2,7 +2,8 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@cc/api-db/client';
 import { personalReservationHoldings, personalReservationMovements } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
-import type { Movement, ReservationHolding, ReservationLotSelection, TermDepositInput } from '@cc/core';
+import type { Movement } from '@cc/core-loans';
+import type { ReservationHolding, ReservationLotSelection, TermDepositInput } from '@cc/core';
 import { loadReservationLedger, ReservationWritePlan, reservationTotalsForWallet } from './reservations';
 import type { DepositRow } from './termDeposits';
 

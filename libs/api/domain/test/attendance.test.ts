@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ATTENDANCE, type AttendanceScore, newScore, turnoutEstimate } from '@cc/core';
+import { ATTENDANCE, type AttendanceScore, newScore, turnoutEstimate } from '@cc/core-groups';
 import {
   applySession,
   attendanceLabels,

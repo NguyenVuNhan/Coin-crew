@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { createActorContext, PHONE_VI, saveShot, setupNhanBook, signIn } from './group-shares-helpers';
 
 // The owner's Gemini sheet (anonymised) and a messy bank export, imported on a 375px phone (#119).
-const fixtures = path.join(process.cwd(), 'libs/shared/core/src/import/__fixtures__');
+const fixtures = path.join(process.cwd(), 'libs/shared/capture/src/import/__fixtures__');
 const gemini = fs.readFileSync(path.join(fixtures, 'gemini-sheet.csv'), 'utf8');
 const messy = fs.readFileSync(path.join(fixtures, 'messy.csv'), 'utf8');
 

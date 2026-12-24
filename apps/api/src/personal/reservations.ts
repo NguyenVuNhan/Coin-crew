@@ -21,17 +21,19 @@ import { adaptReservationMovement, replayReservations } from '@cc/api-domain';
 import {
   type EntryReservationInput,
   type EntryView,
-  type Movement,
-  type Reservation,
-  type ReservationCommand,
   type ReservationFunding,
   type ReservationHolding,
   type ReservationLotSelection,
+  type WalletReservationTotals,
+} from '@cc/core';
+import {
+  type Movement,
+  type Reservation,
+  type ReservationCommand,
   type ReservationMovementResponse,
   type ReservationResponse,
   type ReservationsResponse,
-  type WalletReservationTotals,
-} from '@cc/core';
+} from '@cc/core-loans';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type WriteItem = BatchItem<'sqlite'>;

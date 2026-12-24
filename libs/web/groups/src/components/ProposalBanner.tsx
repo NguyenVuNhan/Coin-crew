@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ProposalView } from '@cc/core';
+import type { ProposalView } from '@cc/core-groups';
 import { useT } from '../copy';
 import {
   acceptProposal,

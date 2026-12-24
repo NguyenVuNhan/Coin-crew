@@ -1,4 +1,4 @@
-import type { LeanPreset, RuleAdvice, Suggestion, SuggestLine } from '@cc/core';
+import type { LeanPreset, RuleAdvice, Suggestion, SuggestLine } from '@cc/core-allocation';
 import { type LeanInput, leanShares, roundParts } from './allocation';
 
 export interface SuggestPlan {

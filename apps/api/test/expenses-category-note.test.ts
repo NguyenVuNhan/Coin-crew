@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { ExpenseInput, TripView } from '@cc/core';
+import type { ExpenseInput } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { call, json, seedTrip, seedExpenses, memberSid, guestHeaders, T, U, PID } from './helpers';
 import { makeSport } from './fund-helpers';
 

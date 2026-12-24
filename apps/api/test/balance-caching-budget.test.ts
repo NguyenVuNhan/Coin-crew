@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { drizzle } from 'drizzle-orm/d1';
-import type { PeopleSummaryResponse, TripListItem } from '@cc/core';
+import type { PeopleSummaryResponse } from '@cc/core-groups';
+import type { TripListItem } from '@cc/core';
 import * as schema from '@cc/api-db/schema';
 import { backfillPersonalTripCache, backfillTripBalanceCache } from '../src/ops/backfillBalances';
 import { createApp } from '../src/app';

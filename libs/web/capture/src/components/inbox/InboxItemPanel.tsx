@@ -5,9 +5,6 @@ import {
   assetUnitText,
   formatMoney,
   formatQuantity,
-  nameKey,
-  parseQuantity,
-  quantityInputDecimals,
   type AssetView,
   type CategoryView,
   type CurrencyCode,
@@ -16,6 +13,7 @@ import {
   type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
+import { nameKey, parseQuantity, quantityInputDecimals } from '@cc/core-capture';
 import { useT } from '../../copy';
 import {
   PERSONAL_INBOX_KEY,

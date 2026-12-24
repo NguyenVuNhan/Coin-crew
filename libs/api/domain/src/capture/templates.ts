@@ -1,6 +1,6 @@
 import { type CaptureToken, type CaptureTokenType, tokenizeCapture } from './tokens';
 import { AMOUNT_CUES, BALANCE_CUES, BLOCKLIST_CUES, IN_DIRECTION_CUES, MEMO_CUES, OUT_DIRECTION_CUES } from './cues';
-import { foldVi } from '@cc/core';
+import { foldVi } from '@cc/core-capture';
 
 export type CaptureRole =
   | 'amount'

@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import {
   nameKey,
-  type AssetView,
-  type CategoryView,
   type ImportAnswers,
   type ImportAssetCreate,
   type ImportCheckResult,
-  type ImportRow,
   type ImportUnreadable,
-  type WalletDetailView,
-} from '@cc/core';
+} from '@cc/core-capture';
+import { type AssetView, type CategoryView, type ImportRow, type WalletDetailView } from '@cc/core';
 import { useT } from '../../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';

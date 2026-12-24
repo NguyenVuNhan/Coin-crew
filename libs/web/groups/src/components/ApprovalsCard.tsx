@@ -1,5 +1,6 @@
 import { useId, useState, type JSX } from 'react';
-import { formatMoneyCode, formatVnd, parseVnd, payerLabel, rowSlots, type Approval, type TripView } from '@cc/core';
+import { formatMoneyCode, formatVnd, parseVnd, type Approval, type TripView } from '@cc/core';
+import { payerLabel, rowSlots } from '@cc/core-groups';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '../copy';
 import { ApiClientError } from '@cc/web-data-access/client';

@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState, type FormEvent, type JSX } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Lock } from 'lucide-react';
+import { formatMoney, parseVnd, type RecurringRuleView, type WalletDetailView } from '@cc/core';
 import {
-  formatMoney,
-  parseVnd,
   type AcceptLineInput,
   type AllocPlanView,
   type LeanPreset,
-  type RecurringRuleView,
   type SuggestLine,
   type SuggestRequest,
   type SuggestResponse,
-  type WalletDetailView,
-} from '@cc/core';
+} from '@cc/core-allocation';
 import { useT, type TranslateFn } from '../copy';
 import {
   useAcceptSuggestion,

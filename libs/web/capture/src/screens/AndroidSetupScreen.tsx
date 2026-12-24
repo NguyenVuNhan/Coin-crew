@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import {
-  ANDROID_CAPTURE_APPS,
-  buildCaptureMdr,
-  type AndroidCaptureApp,
-  type CaptureKeyView,
-} from '@cc/core';
+import { ANDROID_CAPTURE_APPS, buildCaptureMdr, type AndroidCaptureApp, type CaptureKeyView } from '@cc/core-capture';
 import { useT, type t as translate } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import {

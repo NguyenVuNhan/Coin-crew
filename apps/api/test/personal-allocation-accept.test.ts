@@ -1,11 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
+import type { AcceptResponse, AllocPlanInput, AllocPlanResponse, DistributionResponse } from '@cc/core-allocation';
 import type {
-  AcceptResponse,
-  AllocPlanInput,
-  AllocPlanResponse,
   CategoriesResponse,
-  DistributionResponse,
   EntriesResponse,
   PlannedItemsResponse,
   RecurringRuleResponse,

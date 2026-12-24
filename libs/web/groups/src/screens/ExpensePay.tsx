@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
-import { formatMoneyCode, formatVnd, payerLabel, roundToThousand, type ExpensePayView, type PaidBy } from '@cc/core';
+import { formatMoneyCode, formatVnd, roundToThousand, type PaidBy } from '@cc/core';
+import { payerLabel, type ExpensePayView } from '@cc/core-groups';
 import { useT } from '../copy';
 import { useTrip } from '@cc/web-shared/lib/tripBase';
 import { ApiClientError } from '@cc/web-data-access/client';

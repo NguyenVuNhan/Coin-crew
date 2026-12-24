@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import type { PayInfo, RequestView } from '@cc/core';
+import type { PayInfo, RequestView } from '@cc/core-groups';
 import { mockApi, renderAt } from '@cc/web-shared/test/render';
 import { mockMedia } from '@cc/web-shared/test/media';
 import { RequestPage } from '../RequestPage';

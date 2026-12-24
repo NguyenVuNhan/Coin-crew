@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ProposalsResponse, TripView } from '@cc/core';
+import type { ProposalsResponse } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { getDb } from '@cc/api-db/client';
 import { insertProposal } from '../src/proposals/store';
 import { call, json, memberSid, pickAs, newDevice, seedUser } from './helpers';

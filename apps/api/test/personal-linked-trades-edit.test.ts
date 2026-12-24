@@ -5,10 +5,10 @@ import type {
   EntriesResponse,
   EntryView,
   HoldingsResponse,
-  ReservationsResponse,
   WalletDetailResponse,
   WalletDetailsResponse,
 } from '@cc/core';
+import type { ReservationsResponse } from '@cc/core-loans';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, switchOn } from './personal-helpers';
 

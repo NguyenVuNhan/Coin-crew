@@ -1,17 +1,14 @@
 import { Link, useBlocker, useLocation, useSearchParams } from 'react-router';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { allocTargetKey, type AllocPlanInput, type AllocPlanView, type LeanPreset } from '@cc/core-allocation';
 import {
-  allocTargetKey,
   formatMoney,
   isCategoryVisibleIn,
   parseAllocTargetKey,
   parseVnd,
-  type AllocPlanInput,
-  type AllocPlanView,
   type AllocTargetType,
   type AssetView,
   type CategoryView,
-  type LeanPreset,
 } from '@cc/core';
 import { useT } from '../copy';
 import {

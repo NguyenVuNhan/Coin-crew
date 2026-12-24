@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Reservation, ReservationsResponse, TermDepositView, WalletDetailView } from '@cc/core';
+import type { Reservation, ReservationsResponse } from '@cc/core-loans';
+import type { TermDepositView, WalletDetailView } from '@cc/core';
 import { clickCategoryTile, finishAmount } from '../../test/entry';
 import { mockApi, renderAt } from '../../test/render';
 import { EntryPage } from '../EntryPage';

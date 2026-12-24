@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ReservationsResponse } from '@cc/core';
+import type { ReservationsResponse } from '@cc/core-loans';
 import { RESERVATIONS_KEY } from '@cc/web-data-access/financialKeys';
 import { useCreateReservation, useReservations } from '../data/reservations';
 import { useT } from '../copy';

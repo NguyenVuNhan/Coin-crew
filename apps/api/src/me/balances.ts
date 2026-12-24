@@ -1,13 +1,8 @@
 import { Hono } from 'hono';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { pairItems, type MergePlace, type TripPairInput } from '@cc/api-domain';
-import {
-  type PeopleSummaryResponse,
-  type PersonItem,
-  type PersonKey,
-  type PersonSummary,
-  type Transfer,
-} from '@cc/core';
+import { type PeopleSummaryResponse, type PersonSummary } from '@cc/core-groups';
+import { type PersonItem, type PersonKey, type Transfer } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { nicknames, participants, personLinks, tripBalanceCache, trips, tripViews } from '@cc/api-db/schema';

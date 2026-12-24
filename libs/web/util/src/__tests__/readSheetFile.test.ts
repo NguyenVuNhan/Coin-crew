@@ -18,7 +18,7 @@ describe('readSheetFile', () => {
   it('reads the gemini-sheet.csv fixture into 69 rows', async () => {
     const csvPath = resolve(
       process.cwd(),
-      '../../shared/core/src/import/__fixtures__/gemini-sheet.csv',
+      '../../shared/capture/src/import/__fixtures__/gemini-sheet.csv',
     );
     const csv = readFileSync(csvPath, 'utf8');
     const file = new File([csv], 'gemini-sheet.csv', { type: 'text/csv' });

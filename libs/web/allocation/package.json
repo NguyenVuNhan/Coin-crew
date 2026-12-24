@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@cc/core": "*",
+    "@cc/core-allocation": "*",
     "@cc/web-data-access": "*",
     "@cc/web-i18n": "*",
     "@cc/web-shared": "*",

@@ -1,6 +1,5 @@
 import type { PersonItem, Transfer } from '@cc/core';
 
- // user id, or personal-ledger / unlinked guest participant id
 
 export interface TripPairInput {
   tripId: string;

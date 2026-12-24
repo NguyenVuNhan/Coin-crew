@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { allocTargetKey, parseAllocTargetKey, type PersonalEntryType } from '@cc/core';
+import { allocTargetKey } from '@cc/core-allocation';
+import { parseAllocTargetKey, type PersonalEntryType } from '@cc/core';
 import { heldByKindAndWallet, type HeldEntry, type HeldInput } from '../src/allocationHeld';
 
 let nextId = 1;

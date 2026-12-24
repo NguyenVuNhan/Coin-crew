@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
-import type { ExtractedSportBooking, SportCourtSlot } from '@cc/core';
+import type { ExtractedSportBooking } from '@cc/core-groups';
+import type { SportCourtSlot } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { assertWritable, resolveActor } from '@cc/api-auth/actor';
 import { ensure } from '@cc/api-auth/guard';

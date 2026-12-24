@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { mergeScores } from '@cc/api-domain';
-import { newScore, type AttendanceScore } from '@cc/core';
+import { newScore, type AttendanceScore } from '@cc/core-groups';
 import { getDb } from '@cc/api-db/client';
 import { commitAttendance, readAttendance } from '@cc/api-db/attendance';
 import { call, seedTrip, memberSid, T, U, PID } from './helpers';

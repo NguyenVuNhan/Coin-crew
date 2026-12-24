@@ -14,7 +14,8 @@ import {
 import { isPersonalAreaOn } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
 import { newId, sha256Hex } from '@cc/api-util/ids';
-import { CAPTURE_TEST_SOURCE, timeBucket, vnDate, type CaptureDraft, type CaptureMeta } from '@cc/core';
+import { CAPTURE_TEST_SOURCE } from '@cc/core-capture';
+import { timeBucket, vnDate, type CaptureDraft, type CaptureMeta } from '@cc/core';
 import {
   isOneTimeCode,
   isProblemItem,

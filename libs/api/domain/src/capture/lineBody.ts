@@ -1,5 +1,5 @@
 import type { CaptureItemInput } from '../api-types';
-import { CAPTURE_LINE_MAGIC } from '@cc/core';
+import { CAPTURE_LINE_MAGIC } from '@cc/core-capture';
 
 const EPOCH_SECONDS_RE = /^\d{10}$/;
 const EPOCH_MS_RE = /^\d{13}$/;

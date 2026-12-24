@@ -1,10 +1,5 @@
-import type {
-  Movement,
-  ReservationHolding,
-  ReservationLocation,
-  ReservationLot,
-  ReservationLotSelection,
-} from '@cc/core';
+import type { Movement } from '@cc/core-loans';
+import type { ReservationHolding, ReservationLocation, ReservationLot, ReservationLotSelection } from '@cc/core';
 
 interface MovementOrder {
   readonly id: string;

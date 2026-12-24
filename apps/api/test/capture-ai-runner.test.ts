@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import {
-  CAPTURE_LINE_MAGIC,
-  type CaptureDraft,
-  type CaptureKeyCreated,
-  type CaptureMeta,
-  type InboxResponse,
-} from '@cc/core';
+import { CAPTURE_LINE_MAGIC, type CaptureKeyCreated } from '@cc/core-capture';
+import { type CaptureDraft, type CaptureMeta, type InboxResponse } from '@cc/core';
 import { type CaptureItemResult } from '@cc/api-domain';
 import type { Env } from '@cc/api-db/env';
 import { runCaptureAi } from '../src/capture/ai/runner';

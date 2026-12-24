@@ -1,3 +1,8 @@
+/**
+ * Contract (bank) loans — shared loan-with-state shape and stressed interest cover target.
+ * Spec: docs/superpowers/specs/2026-12-02-loan-planner-design.md §7.
+ */
+
 import { type ContractLoanTerms, interestDates, periodInterest } from './contractLoan';
 import { clampedDate, type LoanState, parts } from '@cc/core';
 

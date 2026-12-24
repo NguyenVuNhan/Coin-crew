@@ -1,4 +1,4 @@
-import type { LeanPreset } from '@cc/core';
+import type { LeanPreset } from '@cc/core-allocation';
 
 export const LEAN_STRENGTH: Record<Exclude<LeanPreset, 'fastest'>, number> = {
   none: 0,

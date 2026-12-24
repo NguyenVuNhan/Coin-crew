@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { sql } from 'drizzle-orm';
-import type { GroupPerson, RecentPerson } from '@cc/core';
+import type { GroupPerson } from '@cc/core-groups';
+import type { RecentPerson } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { getSessionUser, requireUser } from '@cc/api-auth/session';

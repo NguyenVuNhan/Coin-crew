@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { and, eq, or } from 'drizzle-orm';
-import { isThemeId, type LinkResponse } from '@cc/core';
+import { isThemeId } from '@cc/core';
+import { type LinkResponse } from '@cc/core-groups';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { participants, trips } from '@cc/api-db/schema';

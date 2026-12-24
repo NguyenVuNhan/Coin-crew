@@ -1,5 +1,5 @@
 
-export type PersonKey = `u:${string}` | `p:${string}`;
+export type PersonKey = `u:${string}` | `p:${string}`; // user id, or personal-ledger / unlinked guest participant id
 
 export interface PersonItem {
   tripId: string;

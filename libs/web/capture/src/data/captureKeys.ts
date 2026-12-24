@@ -4,11 +4,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import type {
-  CaptureKeyCreated,
-  CaptureKeysResponse,
-  CreditCheckView,
-} from '@cc/core';
+import type { CaptureKeyCreated, CaptureKeysResponse, CreditCheckView } from '@cc/core-capture';
 import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
 import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {

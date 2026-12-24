@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { PayInfo } from '@cc/core';
+import type { PayInfo } from '@cc/core-groups';
 import { useT } from '../copy';
 import { useIsCoarsePointer } from '@cc/web-util/media';
 import { Icon } from '@cc/web-ui/components/icons';

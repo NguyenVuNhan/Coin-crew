@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import { CAPTURE_LINE_MAGIC, type CaptureKeyCreated, type CaptureSetupView } from '@cc/core';
+import { CAPTURE_LINE_MAGIC, type CaptureKeyCreated, type CaptureSetupView } from '@cc/core-capture';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

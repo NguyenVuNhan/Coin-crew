@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router';
-import type { HistoryLine, PersonHistoryView, PersonSummary } from '@cc/core';
+import type { HistoryLine, PersonHistoryView, PersonSummary } from '@cc/core-groups';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { PersonScreen } from '../PersonScreen';
 

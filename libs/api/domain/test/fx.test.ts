@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { computeFxShares } from '@cc/core-groups';
 import {
-  computeFxShares,
   convertForeignToVnd,
   deriveRateFromVndTotal,
   evaluateVndExpression,

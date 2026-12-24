@@ -1,11 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  expandDues,
-  type LoanObligationsResponse,
-  type ManualLoanInput,
-  type ManualLoanResponse,
-} from '@cc/core';
+import { expandDues } from '@cc/core-loans';
+import { type LoanObligationsResponse, type ManualLoanInput, type ManualLoanResponse } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { postJson, switchOn } from './personal-helpers';
 

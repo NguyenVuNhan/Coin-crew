@@ -1,5 +1,5 @@
 import type { ExpenseView, TripView } from '@cc/core';
-import { computeSportShares } from '@cc/core';
+import { computeSportShares } from '@cc/core-groups';
 import { nameOf } from '@cc/web-util/tripText';
 
 export interface SportBillRow {

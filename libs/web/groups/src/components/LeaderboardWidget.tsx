@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { rankPlayers, type RankedPlayer, type TripView } from '@cc/core';
+import { rankPlayers, type RankedPlayer } from '@cc/core-groups';
+import { type TripView } from '@cc/core';
 import { cn } from '@cc/web-ui/lib/utils';
 import { buttonVariants } from '@cc/web-ui/components/ui/button';
 import { useT } from '../copy';

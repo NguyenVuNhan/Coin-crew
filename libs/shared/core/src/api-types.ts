@@ -1,6 +1,3 @@
-import type { LeanPreset } from './allocation';
-import type { AllocTargetType } from './allocationHeld';
-import type { ReasonCode, Suggestion } from './allocationSuggest';
 import type {
   LoanFeeTier,
   LoanInterestSchedule,
@@ -131,17 +128,15 @@ export type ActivityAction =
   | 'multi_currency_changed'
   | 'group_renamed';
 
-import type { Gender, SplitEntry, SplitMode, SportParticipantEntry, SportRule } from './split';
+import type { Gender, SplitMode, SportParticipantEntry, SportRule } from './split';
 import type { Balances, ExpenseStatus, PaymentStatus } from './balances';
 import type { Transfer } from './transfers';
 import type { ActorKind } from './permissions';
 import type { MatchReason, NameCandidate } from './names';
 import type { IncomeStatus } from './fund';
-import type { PersonKey, PersonItem } from './people';
+import type { PersonKey } from './people';
 import type { MergePlan } from './mergePlan';
 import type { ThemeId } from './themes';
-import type { HistoryGap, HistoryLine, PairHistory } from './history';
-import type { AttendanceLabel, AttendanceScore } from './attendance';
 import type { CurrencyCode } from './currency';
 import type { PersonalEntryType } from './wallets';
 import type { GroupRow } from './groupShares';
@@ -241,24 +236,6 @@ export interface ExpenseHistoryItem {
 }
 
 export type GroupPreset = 'trip' | 'sport' | 'direct';
-
-export interface BankFields { bin: string; accountNumber: string; holderName: string }
-/** The signed-in user's own saved bank details (GET /api/me/bank). */
-export type MyBankResponse = BankFields;
-/** A person to add when creating a trip: a plain name, or someone with an account from the recent-people list. */
-/** `zaloSub`: a Zalo friend's id (1–64 chars, once per request); they become this person's member on sign-in. */
-export type CreateTripPerson = { name: string; userId?: string; gender?: Gender | null; zaloSub?: string };
-/** Plain strings are still accepted so an older open client keeps working. */
-export interface CreateTripInput {
-  name: string;
-  myName?: string;
-  myGender?: Gender | null;
-  preset?: GroupPreset;
-  people: (string | CreateTripPerson)[];
-  myBank?: BankFields;
-  defaultLang?: 'en' | 'vi';
-  multiCurrency?: boolean;
-}
 /** Someone with an account who shared a trip with the caller (`GET /api/me/people`). */
 export interface RecentPerson {
   userId: string;
@@ -266,15 +243,6 @@ export interface RecentPerson {
   name: string;
   /** Up to two shared trip names, newest first. */
   trips: string[];
-}
-
-/** `GET /api/me/people/candidates`: someone from one of my groups, to pick into a quick expense with `POST /api/me/ledger/people`. */
-export interface GroupPerson {
-  /** Their participant id in `tripName`; signed-in people appear once, from their newest shared group. */
-  participantId: string;
-  name: string;
-  userId: string | null;
-  tripName: string;
 }
 
 export interface PersonView {
@@ -310,17 +278,6 @@ export interface TripLocationView {
   phone: string | null;
   mapUrl: string | null;
   notes: string | null;
-}
-
-export interface ExtractedSportBooking {
-  clubName: string | null;
-  address: string | null;
-  phone: string | null;
-  date: string | null;
-  bookingCode: string | null;
-  totalDuration: string | null;
-  totalAmount: number | null;
-  courtSlots: SportCourtSlot[];
 }
 
 export interface ExpenseSportMeta {
@@ -379,14 +336,6 @@ export interface ExpenseFxMeta {
   rateMode: FxRateMode;
   rateSource?: FxRateSource;
   shares: ExpenseFxShare[];
-}
-
-export interface ExpenseFxInput {
-  currency: ForeignCurrencyCode;
-  amount: number;
-  rate: number;
-  rateMode: FxRateMode;
-  rateSource?: FxRateSource;
 }
 
 export interface TripFxRateEntry {
@@ -453,28 +402,6 @@ export interface IncomeView {
 }
 
 export type PaidBy = 'self' | 'friend';
-export interface SlotTile { gender: 'F' | 'M'; amount: number }
-/** No row to pay. `claim` is set when a Zalo account waiting to join someone opened it: they owe nothing here. */
-export interface ExpensePayNoRow {
-  row: null;
-  claim?: { name: string; expiresAt: string };
-}
-
-export interface ExpensePayView {
-  expense: {
-    id: string;
-    description: string;
-    spentOn: string;
-    amount: number;
-    fx?: { currency: ForeignCurrencyCode; amount: number; rate: number; rateMode?: FxRateMode; shareAmount: number };
-  };
-  payer: { id: string; name: string };
-  row: { participantId: string; name: string; isMember: boolean; slots: number; share: number; remaining: number; tiles: SlotTile[] };
-  viewer: PaidBy | 'claim';
-  claim?: { name: string; expiresAt: string };
-  paid: { paymentId: string; amount: number; status: PaymentStatus; paidBy: PaidBy; notArrived: boolean; claimPending?: true }[];
-  pay: PayInfo | null;
-}
 
 export interface PaymentView {
   id: string; fromId: string; toId: string; amountClaimed: number; amountConfirmed: number | null;
@@ -590,117 +517,6 @@ export interface PickerView {
   tripTheme?: ThemeId | null;
 }
 
-/** `GET /api/links/:token`: resolves a shared group or view-only link and the caller's actor status for routing. */
-export interface LinkResponse {
-  tripId: string;
-  tripName: string;
-  access: 'group' | 'view';
-  theme?: ThemeId | null;
-  /** Whether the group is archived; left out by an older server. */
-  archived?: boolean;
-  /** Caller's actor status in this group so Join can route after one request; left out by an older server. */
-  me?: {
-    kind: ActorKind;
-    participantId: string | null;
-    participantPending: boolean;
-  };
-}
-
-export interface ExpenseInput {
-  /** 1–80 characters. */
-  description: string;
-  /** Fixed expense category key (from FIXED_CATEGORIES), or null to clear; omit on edit to keep. */
-  categoryKey?: string | null;
-  /** Optional note, trimmed, empty becomes null, max 500 characters; omit on edit to keep. */
-  note?: string | null;
-  amount: number;
-  /** YYYY-MM-DD */
-  spentOn: string;
-  payerId: string;
-  mode: SplitMode;
-  entries: SplitEntry[];
-  meta?: ExpenseMeta | null;
-  fx?: ExpenseFxInput | null;
-}
-
-export type BankInput = BankFields & { consent: true };
-export interface PayInfo {
-  to: { id: string; name: string };
-  /** What the actor currently owes `to` (0 when looking at your own details). */
-  amount: number;
-  bankState: 'ok' | 'none' | 'pending';
-  bank: { bin: string; bankName: string; accountNumber: string; accountNumberMasked: string; holderName: string } | null;
-  /** Transfer note for this payer → receiver pair; '' when looking at your own details. */
-  refCode: string;
-  /** VietQR string, only when bankState is 'ok' and someone else is paying. */
-  payload: string | null;
-  inFlight: PaymentView[];
-}
-
-export interface PersonSummary {
-  key: PersonKey;
-  name: string;
-  nickname: string | null;
-  userId: string | null;
-  groupLabel: string | null;
-  total: number;
-  items: PersonItem[];
-  /**
-   * Settlements this person recorded ("I've paid") that the caller can confirm with
-   * `POST /api/me/settlements/:sid/confirm`. `amount` is the settlement's net, always > 0;
-   * `direction` says who it moves money to, from the caller's side.
-   */
-  waiting: PersonWaitingSettlement[];
-  /**
-   * Participants folded into this person by the caller's "same person" links (not the person's
-   * own ledger row). Each can be split off with `DELETE /api/me/people/link/:participantId`.
-   */
-  linked: PersonLinkedEntry[];
-}
-
-export interface HistoryPlace {
-  tripId: string;
-  tripName: string;
-  kind: 'group' | 'direct';
-  /** 'own' = my ledger row for them; 'merged' = a ledger guest merged into them; 'theirs' = their ledger with me; 'group' otherwise. */
-  source: 'own' | 'merged' | 'theirs' | 'group';
-  /** The PersonItem amount (owner's view). */
-  amount: number;
-  /** The two-way lines with the person in this place; set for every place (groups too) in both modes. */
-  history: PairHistory | null;
-}
-
-/** `GET /api/me/people/:key/history` (mode 'all') and `GET /api/me/trips/:tripId/people/:pid/history` (mode 'group'). */
-export interface PersonHistoryView {
-  /** Canonical. */
-  key: PersonKey;
-  name: string;
-  mode: 'all' | 'group';
-  /** Mode 'all': the person total; mode 'group': that place's amount. */
-  total: number;
-  /** Mode 'group': exactly one. */
-  places: HistoryPlace[];
-}
-
-export interface PersonLinkedEntry {
-  participantId: string;
-  name: string;
-  tripName: string;
-  kind: 'group' | 'direct';
-}
-
-export interface PersonWaitingSettlement {
-  settlementId: string;
-  amount: number;
-  direction: 'toOwner' | 'fromOwner';
-}
-
-/** `GET /api/me/people/summary`. `incomplete`: some groups were left out to stay within the query budget; ask again. */
-export interface PeopleSummaryResponse {
-  people: PersonSummary[];
-  incomplete: boolean;
-}
-
 /** A place (group or the caller's Quick Expenses ledger) a person has a participant in. */
 export interface MergeGroupRef { tripId: string; tripName: string; kind: 'group' | 'direct' }
 
@@ -717,50 +533,6 @@ export interface MergeCandidate {
   similar: boolean;
   plan: MergePlan;
 }
-
-/** `GET /api/me/people/:key/merge-options`. Candidates: similar ones first, then A–Z. */
-export interface MergeOptionsResponse {
-  person: { key: PersonKey; groups: (MergeGroupRef & { participantId: string; name: string; canRename: boolean })[] };
-  candidates: MergeCandidate[];
-}
-
-/**
- * One row of the public request page with the lines behind it, from the owner's view.
- * Lines carry only the two people's shares; a reroute's `viaPid` is always null here.
- */
-export interface RequestItem extends PersonItem {
-  /** Newest first. Left out by an older server: read it as []. */
-  lines?: HistoryLine[];
-  /** Left out by an older server: read it as null. */
-  gap?: HistoryGap | null;
-}
-
-export interface RequestView {
-  ownerName: string;
-  total: number;
-  items: RequestItem[];
-  settled: boolean;
-  pay: PayInfo | null;
-  settlementWaiting: boolean;
-}
-
-/** A merge proposal (someone said a guest is the same person as an account, or as another guest). */
-export interface ProposalView {
-  id: string;
-  tripId: string;
-  tripName: string;
-  tripKind: 'group' | 'direct';
-  guestName: string;
-  /** The guest as the caller's people key (canonicalKey of p:guestPid). */
-  guestKey: PersonKey;
-  requestedByName: string;
-  targetUserName: string | null;
-  waitingFor: ('user' | 'admin')[];
-  status: 'pending' | 'approved' | 'declined' | 'cancelled';
-}
-
-/** `GET /api/me/proposals`. Outgoing: pending ones, plus ones decided in the last 7 days. */
-export interface ProposalsResponse { incoming: ProposalView[]; outgoing: ProposalView[] }
 
 export type FeedbackType = 'bug' | 'idea' | 'other';
 
@@ -797,19 +569,6 @@ export interface PushDeviceSettings {
 export interface PushSubscriptionInput {
   endpoint: string;
   keys: { p256dh: string; auth: string };
-}
-
-export interface AttendancePerson {
-  participantId: string;
-  score: AttendanceScore;
-  labels: AttendanceLabel[];
-  wantedStamp: boolean;
-}
-
-export interface AttendanceView {
-  people: AttendancePerson[];
-  latestSession: { rootId: string; spentOn: string } | null;
-  pendingSessions: number;
 }
 
 export type WalletKind = 'everyday' | 'investment' | 'saving';
@@ -1299,32 +1058,6 @@ export interface ApplyEventExistingInput {
   shareRootIds?: string[];
 }
 
-export interface CaptureKeyView {
-  id: string;
-  name: string;
-  last4: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
-export interface CaptureKeysResponse {
-  keys: CaptureKeyView[];
-}
-
-export interface CaptureKeyCreated {
-  key: CaptureKeyView;
-  secret: string;
-}
-
-export interface CaptureSetupView {
-  /** AI may read hard notifications. */
-  consent: 'yes' | 'no' | null;
-  /** Share masked samples with the team; absent from older servers, read it as `consent`. */
-  samples?: 'yes' | 'no' | null;
-  apps: string[];
-  lastTestAt: string | null;
-}
-
 export interface CaptureDraft {
   type: 'expense' | 'income' | 'transfer' | 'buy' | 'sell' | null;
   amount: number | null;
@@ -1482,268 +1215,6 @@ export interface LearnedResponse {
   }[];
 }
 
-export interface CreditCheckView {
-  show: boolean;
-  reported: number | null;
-  computed: number | null;
-  reportedAt: string | null;
-}
-export interface AllocWalletFundView {
-  target: number;
-  targetCurrency: CurrencyCode;
-  dueMmdd: string | null;
-  priority: boolean;
-}
-
-export interface AllocWalletView {
-  walletId: string;
-  fund: AllocWalletFundView | null;
-}
-
-export interface AllocWalletResponse {
-  wallet: AllocWalletView;
-}
-
-export interface AllocWalletsResponse {
-  wallets: AllocWalletView[];
-}
-
-export interface WalletRateView {
-  walletId: string;
-  forAmount: number;
-  vndAmount: number;
-  setOn: string;
-}
-
-export interface WalletRateResponse {
-  rate: WalletRateView;
-}
-
-export interface AllocPlanTriggerView {
-  ruleId: string | null;
-  categoryId: string | null;
-  walletId: string | null;
-  dayOfMonth?: number | null;
-}
-
-export interface AllocPlanFixedLineView {
-  id: string;
-  /** The line this money counts toward, as a target key (`allocTargetKey`), or null. */
-  kindId: string | null;
-  walletId: string | null;
-  ruleId: string | null;
-  amount: number | null;
-}
-
-/** A wallet's share of a line. When a line saves none, reads use the wallets that use its target, split evenly. */
-export interface AllocPlanServiceView {
-  walletId: string;
-  bps: number;
-}
-
-/** A plan's percentage line (spec §11c): a category, an asset or a whole wallet. Key: `allocTargetKey`. */
-export interface AllocPlanKindLineView {
-  targetType: AllocTargetType;
-  targetId: string;
-  targetBps: number;
-  services: AllocPlanServiceView[];
-}
-
-export type AllocPlanLoanMode = 'fixed' | 'percent';
-
-export interface AllocPlanLoanLineView {
-  loanId: string;
-  mode: AllocPlanLoanMode;
-  amount: number | null;
-  bps: number | null;
-}
-
-export interface AllocPlanView {
-  id: string;
-  name: string;
-  isCurrent: boolean;
-  sortOrder: number;
-  leanPreset: LeanPreset;
-  roundStep: number;
-  priorityCapPct: number;
-  trigger: AllocPlanTriggerView;
-  fixed: AllocPlanFixedLineView[];
-  kinds: AllocPlanKindLineView[];
-  loans?: AllocPlanLoanLineView[]; // optional: absent in older fixtures; API responses always include it
-}
-
-export interface AllocPlansResponse {
-  plans: AllocPlanView[];
-}
-
-export interface AllocPlanResponse {
-  plan: AllocPlanView;
-}
-
-export interface AllocPlanInput {
-  name: string;
-  leanPreset?: LeanPreset;
-  roundStep?: number;
-  priorityCapPct?: number;
-  sortOrder?: number;
-  trigger?: {
-    ruleId?: string | null;
-    categoryId?: string | null;
-    walletId?: string | null;
-    dayOfMonth?: number | null;
-  } | null;
-  fixed?: {
-    kindId?: string | null;
-    walletId?: string | null;
-    ruleId?: string | null;
-    amount?: number | null;
-  }[];
-  kinds?: {
-    targetType: AllocTargetType;
-    targetId: string;
-    targetBps: number;
-    services?: { walletId: string; bps: number }[];
-  }[];
-  loans?: {
-    loanId: string;
-    mode: AllocPlanLoanMode;
-    amount?: number | null;
-    bps?: number | null;
-  }[];
-  /** Explicitly clear retired loan allocation lines once the owner has reviewed the plan. */
-  clearLoanReview?: boolean;
-}
-
-export interface DistributionRowView {
-  id: string;
-  name: string;
-  vnd: number;
-  pending: number;
-  pct: number;
-  targetPct: number | null;
-  gap: number | null;
-}
-
-export interface DistributionUnratedWalletView {
-  walletId: string;
-  name: string;
-  currency: CurrencyCode;
-}
-
-export interface DistributionResponse {
-  rows: DistributionRowView[];
-  waitingToInvest: number;
-  unrated: DistributionUnratedWalletView[];
-  plan: { id: string; name: string } | null;
-  waitingSuggestionId: string | null;
-}
-
-export interface BreakdownWalletRowView {
-  walletId: string;
-  name: string;
-  vnd: number;
-  pending: number;
-  kindId?: string | null;
-  kindName?: string | null;
-}
-
-export interface BreakdownAssetRowView {
-  assetId: string | null;
-  name: string;
-  walletId: string;
-  walletName: string;
-  kindId: string | null;
-  kindName: string | null;
-  vnd: number;
-  pending: number;
-}
-
-export interface BreakdownResponse {
-  byWallet: BreakdownWalletRowView[];
-  byAsset: BreakdownAssetRowView[];
-}
-
-export type AllocLoanSummaryItem =
-  | {
-      kind: 'interest';
-      loanId: string;
-      loanName: string;
-      amount: number;
-      short: number;
-      depositBefore: string;
-      noFund?: boolean;
-    }
-  | {
-      kind: 'cover';
-      walletId: string;
-      walletName: string;
-      amount: number;
-      short: number;
-      coverMonths: number;
-      stressMicro: number;
-      rateMicro: number;
-    }
-  | {
-      kind: 'principal';
-      loanId: string;
-      loanName: string;
-      amount: number;
-      short: number;
-      noFund?: boolean;
-    }
-  | { kind: 'assets'; amount: number };
-
-export interface AllocLoanSummary {
-  basis: 'payday' | 'estimate';
-  income: number;
-  incomeSource: 'actual' | 'average';
-  items: AllocLoanSummaryItem[];
-}
-
-export interface SuggestRequest {
-  amount: number;
-  planId?: string;
-  sourceWalletId?: string;
-  locks?: Record<string, number>;
-  basis?: 'payday' | 'estimate';
-  paydayDate?: string;
-}
-
-export interface SuggestResponse extends Suggestion {
-  plan: AllocPlanView;
-  billsWindowEnd: string;
-  loanSummary?: AllocLoanSummary | null; // optional: absent in older fixtures/clients
-}
-
-export type LoanAcceptReason = 'loan_interest' | 'loan_cover' | 'loan_principal';
-export type AcceptLineReason = ReasonCode | LoanAcceptReason;
-
-export interface AcceptLinePart {
-  kindId: string | null;
-  amount: number;
-  lineId?: string | null;
-  reason?: AcceptLineReason;
-}
-
-export interface AcceptLineInput {
-  walletId: string;
-  amount: number;
-  parts: AcceptLinePart[];
-}
-
-export interface AcceptRequest {
-  suggestionItemId?: string | null;
-  amount: number;
-  planId: string;
-  sourceWalletId: string;
-  lines: AcceptLineInput[];
-}
-
-export interface AcceptResponse {
-  items: PlannedItemView[];
-  created: number;
-}
-
 export type LoanPaidBy = 'owner' | 'other';
 
 export interface ContractLoanRateView extends LoanRateEntry {
@@ -1875,8 +1346,6 @@ export interface ContractLoanFigureResponse {
   change: LoanChange;
 }
 
-import type { DateOrder } from './import/dates';
-
 export type ImportRowType = 'expense' | 'income' | 'transfer' | 'buy' | 'sell';
 
 export type ImportWarning = 'reference_mangled';
@@ -1896,195 +1365,6 @@ export interface ImportRow {
   quantity: string | null;
   reference: string | null;
   warnings: ImportWarning[];
-}
-
-export interface ImportUnreadable {
-  line: number;
-  reason:
-    | 'bad_date'
-    | 'no_amount'
-    | 'bad_amount'
-    | 'unknown_type'
-    | 'no_asset'
-    | 'no_quantity'
-    | 'bad_currency';
-  value: string | null;
-  text: string;
-}
-
-export type ImportField =
-  | 'date'
-  | 'time'
-  | 'type'
-  | 'amount'
-  | 'currency'
-  | 'wallet'
-  | 'to_wallet'
-  | 'category'
-  | 'description'
-  | 'asset'
-  | 'quantity'
-  | 'reference';
-
-export interface ImportMapping {
-  columns: Partial<Record<ImportField, number>>;
-  amountStyle: 'signed' | 'in_out';
-  inColumn?: number;
-  outColumn?: number;
-  numberStyle: 'vi' | 'en';
-  dateOrder: DateOrder;
-  walletForAll: string | null;
-}
-
-export interface ImportCheckInput {
-  provider: 'gemini' | 'sheet';
-  headerFingerprint: string;
-  rows: ImportRow[];
-}
-
-export interface ImportCheckRowResult {
-  line: number;
-  status: 'new' | 'seen' | 'duplicate' | 'in_file_repeat';
-  refKey: string;
-  duplicateOf?: {
-    kind: DupCandidate['kind'];
-    id: string;
-    conflict: boolean;
-    line?: number;
-  };
-}
-
-export interface ImportCheckResult {
-  rows: ImportCheckRowResult[];
-  unknown: {
-    wallets: {
-      name: string;
-      nameKey: string;
-      count: number;
-      suggestedWalletId: string | null;
-    }[];
-    noWalletCount: number;
-    transferNoDestination: {
-      fromNameKey: string;
-      count: number;
-      suggestedWalletId: string | null;
-    }[];
-    categories: {
-      name: string;
-      nameKey: string;
-      type: 'expense' | 'income';
-      count: number;
-      suggestedCategoryId: string | null;
-    }[];
-    assets: {
-      name: string;
-      count: number;
-      suggestedAssetId: string | null;
-    }[];
-  };
-  allowance: {
-    userLeft: number;
-    appLeft: number;
-  };
-}
-
-export interface ImportMappingResponse {
-  mapping: ImportMapping | null;
-}
-
-export type ImportStatus = 'sending' | 'done' | 'undoing' | 'undone';
-
-export interface ImportView {
-  id: string;
-  provider: 'gemini' | 'sheet';
-  firstDate: string | null;
-  lastDate: string | null;
-  rowCount: number;
-  sentCount: number;
-  unreadableCount: number;
-  status: ImportStatus;
-  createdAt: string;
-  waiting: number;
-  confirmed: number;
-}
-
-export interface ImportCreateInput {
-  provider: 'gemini' | 'sheet';
-  headerFingerprint: string;
-  rowsHash: string;
-  rowCount: number;
-  unreadableCount: number;
-  firstDate: string | null;
-  lastDate: string | null;
-  mapping: ImportMapping | null;
-}
-
-export interface ImportWalletCreate {
-  name: string;
-  currency?: string;
-  kind?: 'everyday' | 'investment';
-}
-
-export interface ImportCategoryCreate {
-  name: string;
-  type: 'expense' | 'income';
-}
-
-export interface ImportAssetCreate {
-  name: string;
-  unit: string;
-  decimals: number;
-  groupName: string;
-}
-
-export interface ImportAnswers {
-  wallets: Record<string, string | { create: ImportWalletCreate }>;
-  noWallet: string | null;
-  transferDestinations: Record<string, string>;
-  categories: Record<string, string | { create: ImportCategoryCreate }>;
-  assets: Record<string, string | { create: ImportAssetCreate }>;
-}
-
-export interface ImportAssignInput {
-  kind: 'wallet' | 'to_wallet' | 'category' | 'asset';
-  nameKey: string;
-  targetId: string;
-}
-
-export interface ImportAssignResult {
-  updated: number;
-}
-
-export interface ImportRowsResult {
-  sent: number;
-  skippedSeen: number;
-  import: ImportView;
-}
-
-export interface ImportUndoOversellWarning {
-  assetName: string;
-  date: string;
-}
-
-export interface ImportUndoPreview {
-  confirmed: number;
-  waiting: number;
-  replaced: number;
-  oversellWarnings: ImportUndoOversellWarning[];
-}
-
-export interface ImportDetailView extends ImportView {
-  undoPreview: ImportUndoPreview;
-}
-
-export interface ImportUndoResult {
-  done: boolean;
-  removed: number;
-  import: ImportView;
-}
-
-export interface ImportListResponse {
-  imports: ImportView[];
 }
 export interface ContractLoanFigureDeleteResponse {
   ok: true;

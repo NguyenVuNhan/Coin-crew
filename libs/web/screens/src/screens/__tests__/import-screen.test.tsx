@@ -2,13 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import {
-  GEMINI_INSTRUCTION,
-  type CategoryView,
-  type ImportCheckInput,
-  type ImportCheckResult,
-  type WalletDetailView,
-} from '@cc/core';
+import { GEMINI_INSTRUCTION, type ImportCheckInput, type ImportCheckResult } from '@cc/core-capture';
+import { type CategoryView, type WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
@@ -16,7 +11,7 @@ import { ImportScreen } from '@cc/web-capture/screens/ImportScreen';
 
 const fixturesDir = join(
   import.meta.dirname,
-  '../../../../../shared/core/src/import/__fixtures__',
+  '../../../../../shared/capture/src/import/__fixtures__',
 );
 const geminiFixtureCsv = readFileSync(join(fixturesDir, 'gemini-sheet.csv'), 'utf8');
 const messyFixtureCsv = readFileSync(join(fixturesDir, 'messy.csv'), 'utf8');

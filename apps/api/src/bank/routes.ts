@@ -2,18 +2,10 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import type { MyBankResponse, PayInfo } from '@cc/core';
+import type { MyBankResponse, PayInfo } from '@cc/core-groups';
 import { buildTransferNote, buildVietQrPayload, SETTLE_PURPOSE } from '@cc/api-domain';
-import {
-  can,
-  equalBillShare,
-  findBank,
-  isFundPaid,
-  isPlanningExpense,
-  maskAccountNumber,
-  snapResidual,
-  toTransferNote,
-} from '@cc/core';
+import { can, toTransferNote } from '@cc/core-groups';
+import { equalBillShare, findBank, isFundPaid, isPlanningExpense, maskAccountNumber, snapResidual } from '@cc/core';
 import type { AppBindings } from '@cc/api-db/env';
 import type { Db } from '@cc/api-db/client';
 import { getDb } from '@cc/api-db/client';

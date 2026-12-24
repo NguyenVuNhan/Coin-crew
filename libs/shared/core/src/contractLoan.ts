@@ -22,7 +22,7 @@ export interface LoanRateEntry {
 export interface LoanFeeTier {
   fromMonth: number;
   feeBps: number;
-}
+} // loan month 1-based
 export interface LoanState {
   principalLeft: number;
   interestAccrued: number;

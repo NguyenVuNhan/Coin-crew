@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ExpenseFxInput, ExpenseInput, ExpenseMeta, ExpensePayView, TripView } from '@cc/core';
+import type { ExpenseFxInput, ExpenseInput, ExpensePayView } from '@cc/core-groups';
+import type { ExpenseMeta, TripView } from '@cc/core';
 import { call, guestHeaders, json, memberSid, PID, seedMinhBank, seedTrip, T, U } from './helpers';
 import { bumpVersion, makeSport } from './fund-helpers';
 

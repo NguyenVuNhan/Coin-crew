@@ -1,4 +1,4 @@
-import type { AttendanceScore } from '@cc/core';
+import type { AttendanceScore } from '@cc/core-groups';
 import { eq, getTableColumns } from 'drizzle-orm';
 import type { Db } from './client';
 import { attendanceCounted, attendanceScores, attendanceState } from './schema';

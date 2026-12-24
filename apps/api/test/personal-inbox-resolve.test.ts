@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { CaptureItemResult } from '@cc/api-domain';
+import type { CaptureKeyCreated } from '@cc/core-capture';
 import type {
-  CaptureKeyCreated,
   CategoriesResponse,
   EntryView,
   GroupRow,

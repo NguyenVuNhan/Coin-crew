@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PersonSummary, ProposalView, TripView } from '@cc/core';
+import type { PersonSummary, ProposalView } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
 import { mockMedia } from '@cc/web-shared/test/media';
 import { guestChiView, tripView, PIDS } from '@cc/web-shared/test/fixtures';

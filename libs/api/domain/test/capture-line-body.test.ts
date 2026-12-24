@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPTURE_LINE_MAGIC, CAPTURE_TEST_SOURCE } from '@cc/core';
+import { CAPTURE_LINE_MAGIC, CAPTURE_TEST_SOURCE } from '@cc/core-capture';
 import { parseCaptureLineBody } from '../src/capture/lineBody';
 
 describe('parseCaptureLineBody', () => {

@@ -1,12 +1,8 @@
 import { useEffect, useState, type JSX } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  formatVnd,
-  type PersonKey,
-  type PersonWaitingSettlement,
-  type TripView,
-} from '@cc/core';
+import { formatVnd, type PersonKey, type TripView } from '@cc/core';
+import { type PersonWaitingSettlement } from '@cc/core-groups';
 import { useT } from '../copy';
 import { useMe } from '@cc/web-data-access/hooks';
 import {

@@ -4,7 +4,7 @@ import type {
   ReservationMovementResponse,
   ReservationResponse,
   ReservationsResponse,
-} from '@cc/core';
+} from '@cc/core-loans';
 import { RESERVATIONS_KEY } from '@cc/web-data-access/financialKeys';
 import { useFinancialCommand, useFinancialQuery, type WithOptionalRequestId } from '@cc/web-data-access/financialCommands';
 

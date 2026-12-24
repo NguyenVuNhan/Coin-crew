@@ -15,7 +15,6 @@ import {
 import {
   BANK_APPS,
   BANKS,
-  foldVi,
   timeBucket,
   vnDate,
   type CaptureDraft,
@@ -25,6 +24,7 @@ import {
   type TimeBucket,
   addDaysUtc,
 } from '@cc/core';
+import { foldVi } from '@cc/core-capture';
 import { guessFromMemory, isLikelyDuplicate, type MemoryRow } from '@cc/api-domain';
 import { loadGroupRows } from '../personal/groupShares';
 

@@ -1,4 +1,4 @@
-import type { CreditCheckView } from '@cc/core';
+import type { CreditCheckView } from '@cc/core-capture';
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';

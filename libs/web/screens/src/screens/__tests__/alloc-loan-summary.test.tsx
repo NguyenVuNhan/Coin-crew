@@ -1,14 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import type {
-  AllocPlanView,
-  CategoryView,
-  PlannedItemView,
-  SuggestRequest,
-  SuggestResponse,
-  TripView,
-  WalletDetailView,
-} from '@cc/core';
+import type { AllocPlanView, SuggestRequest, SuggestResponse } from '@cc/core-allocation';
+import type { CategoryView, PlannedItemView, TripView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';

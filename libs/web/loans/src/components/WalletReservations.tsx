@@ -1,5 +1,6 @@
 import { useId, useState, type JSX } from 'react';
-import { formatVnd, type ReservationLotSelection, type ReservationsResponse, type WalletDetailView } from '@cc/core';
+import { formatVnd, type ReservationLotSelection, type WalletDetailView } from '@cc/core';
+import { type ReservationsResponse } from '@cc/core-loans';
 import { useReservationMove } from '../data/reservations';
 import { useT } from '../copy';
 import { Button } from '@cc/web-ui/components/Button';

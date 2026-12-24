@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
-import { formatVnd, planReadiness, type LoanOverview, type ReservationLotSelection } from '@cc/core';
+import { formatVnd, type LoanOverview, type ReservationLotSelection } from '@cc/core';
+import { planReadiness } from '@cc/core-loans';
 import { useLoanReadiness, useLoans } from '@cc/web-data-access/contractLoans';
 import { useT } from '../copy';
 import { InlineError } from '@cc/web-ui/components/InlineError';

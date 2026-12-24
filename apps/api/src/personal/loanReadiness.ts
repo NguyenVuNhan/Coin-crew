@@ -18,13 +18,12 @@ import {
   replayReservations,
   type ReservationMovement,
 } from '@cc/api-domain';
+import { planReadiness, type ReadinessHolding } from '@cc/core-loans';
 import {
-  planReadiness,
   vnDate,
   type LoanObligationView,
   type LoanOverview,
   type LoanOverviewWallet,
-  type ReadinessHolding,
   type ReservationLot,
 } from '@cc/core';
 import { loadLoanHistory, loanPrincipalAt, requireLoanHistory, type LoadedLoanHistory } from './loanHistory';

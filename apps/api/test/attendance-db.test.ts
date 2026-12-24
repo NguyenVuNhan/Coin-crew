@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import { newScore, type AttendanceScore } from '@cc/core';
+import { newScore, type AttendanceScore } from '@cc/core-groups';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '@cc/api-db/schema';
 import { getDb } from '@cc/api-db/client';

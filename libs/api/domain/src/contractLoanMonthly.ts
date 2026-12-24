@@ -1,3 +1,9 @@
+/**
+ * Contract (bank) loans — monthly interest-saving / principal split, end-date projection,
+ * and upcoming interest bills.
+ * Spec: docs/superpowers/specs/2026-12-02-loan-planner-design.md §8.
+ */
+
 import type { LoanWithState } from './contractLoanPlan';
 import { clampedDate, parts } from '@cc/core';
 import { addDays, type ContractLoanTerms, interestDates, periodInterest, rateOn } from './contractLoan';

@@ -1,4 +1,5 @@
-import { type DupCandidate, foldVi, type TimeBucket } from '@cc/core';
+import { type DupCandidate, type TimeBucket } from '@cc/core';
+import { foldVi } from '@cc/core-capture';
 
 export interface MemoryRow {
   bucket: TimeBucket;

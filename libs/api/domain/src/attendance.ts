@@ -1,4 +1,4 @@
-import { ATTENDANCE, type AttendanceLabel, type AttendanceScore, isNewcomer, newScore } from '@cc/core';
+import { ATTENDANCE, type AttendanceLabel, type AttendanceScore, isNewcomer, newScore } from '@cc/core-groups';
 
 export interface AttendanceSession {
   rootId: string;

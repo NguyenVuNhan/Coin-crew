@@ -1,12 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import type {
-  AllocPlanInput,
-  AllocPlanResponse,
-  AllocPlansResponse,
-  PlannedItemsResponse,
-  WalletDetailResponse,
-} from '@cc/core';
+import type { AllocPlanInput, AllocPlanResponse, AllocPlansResponse } from '@cc/core-allocation';
+import type { PlannedItemsResponse, WalletDetailResponse } from '@cc/core';
 import { runAllocDayTriggers } from '../src/personal/allocationDayTrigger';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';

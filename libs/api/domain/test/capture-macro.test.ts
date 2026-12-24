@@ -6,7 +6,7 @@ import {
   type AndroidCaptureApp,
   buildCaptureMdr,
   CAPTURE_MACRO_NOTIFICATION_BODY,
-} from '@cc/core';
+} from '@cc/core-capture';
 
 const ENDPOINT = 'https://example.invalid/api/capture/items';
 const SECRET = 'cck_PLACEHOLDER_SECRET';

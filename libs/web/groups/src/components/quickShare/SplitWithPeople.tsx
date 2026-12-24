@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type JSX } from 'react';
-import { computeShares, formatMoney, type PersonView } from '@cc/core';
+import { computeShares } from '@cc/core-groups';
+import { formatMoney, type PersonView } from '@cc/core';
 import { useT } from '../../copy';
 import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Button } from '@cc/web-ui/components/Button';

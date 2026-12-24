@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { drizzle } from 'drizzle-orm/d1';
-import type { PersonSummary } from '@cc/core';
+import type { PersonSummary } from '@cc/core-groups';
 import * as schema from '@cc/api-db/schema';
 import { loadPeopleSummary } from '../src/me/balances';
 import { confirmSettlement, createSettlement } from '../src/me/settle';

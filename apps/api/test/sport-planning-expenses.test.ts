@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ExpenseInput, TripView } from '@cc/core';
+import type { ExpenseInput } from '@cc/core-groups';
+import type { TripView } from '@cc/core';
 import { call, json, seedTrip, seedUser, memberSid, guestHeaders, T, U, PID } from './helpers';
 
 const base = `/api/trips/${T.tripId}`;

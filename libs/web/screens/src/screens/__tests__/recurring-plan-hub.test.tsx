@@ -1,14 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type {
-  AllocPlanView,
-  CategoryView,
-  ContractLoanBase,
-  PlannedItemView,
-  RecurringRuleView,
-  WalletDetailView,
-} from '@cc/core';
+import type { AllocPlanView } from '@cc/core-allocation';
+import type { CategoryView, ContractLoanBase, PlannedItemView, RecurringRuleView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';

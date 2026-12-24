@@ -20,7 +20,8 @@ import type {
 } from '@cc/core';
 import type { LedgerExpense, LedgerPayment } from '@cc/api-domain';
 import { computeBalances, pairwiseTransfers, suggestTransfers } from '@cc/api-domain';
-import { fundSummary, isFundPaid, isPlanningExpense, isThemeId, maxStarsForGroup } from '@cc/core';
+import { fundSummary, isFundPaid, isPlanningExpense, isThemeId } from '@cc/core';
+import { maxStarsForGroup } from '@cc/core-groups';
 import type { Db } from '@cc/api-db/client';
 import type { TripRow } from '@cc/api-auth/actor';
 import {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent, type JSX } from 'react';
 import { Link } from 'react-router';
-import type { CaptureKeyView } from '@cc/core';
+import type { CaptureKeyView } from '@cc/core-capture';
 import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import {

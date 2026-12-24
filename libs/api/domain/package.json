@@ -11,7 +11,11 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@cc/core": "*"
+    "@cc/core": "*",
+    "@cc/core-allocation": "*",
+    "@cc/core-capture": "*",
+    "@cc/core-groups": "*",
+    "@cc/core-loans": "*"
   },
   "nx": {
     "tags": [

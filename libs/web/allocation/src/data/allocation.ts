@@ -19,7 +19,7 @@ import type {
   SuggestRequest,
   SuggestResponse,
   WalletRateResponse,
-} from '@cc/core';
+} from '@cc/core-allocation';
 import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
 import { useFinancialQuery } from '@cc/web-data-access/financialCommands';
 import { WALLETS_KEY } from '@cc/web-data-access/personal';

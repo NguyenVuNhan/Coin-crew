@@ -1,12 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, waitFor } from '@testing-library/react';
-import type {
-  AllocPlanView,
-  CategoryView,
-  PlannedItemView,
-  SuggestRequest,
-  WalletDetailView,
-} from '@cc/core';
+import type { AllocPlanView, SuggestRequest } from '@cc/core-allocation';
+import type { CategoryView, PlannedItemView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import type { ExpenseInput } from '@cc/core';
+import type { ExpenseInput } from '@cc/core-groups';
 import { getDb } from '@cc/api-db/client';
 import { readAttendance } from '@cc/api-db/attendance';
 import { call, json, memberSid, PID, seedTrip, seedUser, T, U } from './helpers';

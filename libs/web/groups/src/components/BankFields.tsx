@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { BANKS, toTransferNote, normalizeName } from '@cc/core';
+import { BANKS, normalizeName } from '@cc/core';
+import { toTransferNote } from '@cc/core-groups';
 import { cn } from '@cc/web-ui/lib/utils';
 import { useT } from '../copy';
 import { Input } from '@cc/web-ui/components/ui/input';

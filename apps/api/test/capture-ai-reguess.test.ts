@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
+import { CAPTURE_LINE_MAGIC, type CaptureKeyCreated } from '@cc/core-capture';
 import {
-  CAPTURE_LINE_MAGIC,
   type CaptureDraft,
-  type CaptureKeyCreated,
   type CaptureMeta,
   type EntriesResponse,
   type InboxResponse,

@@ -1,16 +1,8 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import {
-  type PaymentStatus,
-  MAX_AMOUNT,
-  canConfirmPayment,
-  canRevisePayment,
-  notArrivedOutcome,
-  arrivedOutcome,
-  statusForNewPayment,
-  CLIENT_DATE_HEADER,
-} from '@cc/core';
+import { type PaymentStatus, MAX_AMOUNT, canRevisePayment, statusForNewPayment, CLIENT_DATE_HEADER } from '@cc/core';
+import { canConfirmPayment, notArrivedOutcome, arrivedOutcome } from '@cc/core-groups';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import { participants, paymentKeys, transactions, transactionShares } from '@cc/api-db/schema';

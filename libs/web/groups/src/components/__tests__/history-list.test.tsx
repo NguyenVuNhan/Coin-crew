@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import type { HistoryLine } from '@cc/core';
+import type { HistoryLine } from '@cc/core-groups';
 import { renderAt } from '@cc/web-shared/test/render';
 import { HistoryList } from '../HistoryList';
 

@@ -1,4 +1,5 @@
-import { foldVi, type ImportRow, nameKey } from '@cc/core';
+import { foldVi, nameKey } from '@cc/core-capture';
+import { type ImportRow } from '@cc/core';
 
 /**
  * Compute the exact-repeat reference key or deterministic hash seed for an imported row.

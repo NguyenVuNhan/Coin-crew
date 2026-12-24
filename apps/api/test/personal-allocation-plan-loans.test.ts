@@ -1,9 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import type {
-  AllocPlanResponse,
-  AllocPlansResponse,
-} from '@cc/core';
+import type { AllocPlanResponse, AllocPlansResponse } from '@cc/core-allocation';
 import { call, json, memberSid } from './helpers';
 import { postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 

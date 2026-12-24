@@ -1,4 +1,5 @@
-import { CURRENCIES, CURRENCY_CODES, foldVi, isCurrencyCode } from '@cc/core';
+import { CURRENCIES, CURRENCY_CODES, isCurrencyCode } from '@cc/core';
+import { foldVi } from '@cc/core-capture';
 
 export type CaptureTokenType =
   | 'WORD'

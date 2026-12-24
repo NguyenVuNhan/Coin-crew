@@ -1,4 +1,4 @@
-import type { AttendancePerson } from '@cc/core';
+import type { AttendancePerson } from '@cc/core-groups';
 import { useT } from '../copy';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Pill } from '@cc/web-ui/components/Pill';

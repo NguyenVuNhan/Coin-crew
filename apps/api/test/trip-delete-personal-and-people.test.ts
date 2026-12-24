@@ -4,13 +4,12 @@ import type {
   GroupLinkView,
   GroupRow,
   ListResponse,
-  PeopleSummaryResponse,
-  PersonHistoryView,
   SyncResponse,
   TripView,
   WalletDetailsResponse,
   WalletDetailView,
 } from '@cc/core';
+import type { PeopleSummaryResponse, PersonHistoryView } from '@cc/core-groups';
 import { call, json, linkMember, memberSid, PID, seedTrip, seedUser, T, U } from './helpers';
 import { addWallet, postJson, switchOn } from './personal-helpers';
 

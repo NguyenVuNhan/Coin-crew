@@ -1,14 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
-import {
-  formatMoney,
-  nextDueDate,
-  occurrencesBetween,
-  parseMoney,
-  yearlyFundNeed,
-  type AllocWalletFundView,
-  type CurrencyCode,
-  type ReportQuery,
-} from '@cc/core';
+import { formatMoney, occurrencesBetween, parseMoney, type CurrencyCode, type ReportQuery } from '@cc/core';
+import { nextDueDate, yearlyFundNeed, type AllocWalletFundView } from '@cc/core-allocation';
 import { useT } from '../copy';
 import { currentMonthLocal, todayLocal } from '@cc/web-util/localDate';
 import {

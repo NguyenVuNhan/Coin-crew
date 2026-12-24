@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@cc/core": "*",
+    "@cc/core-loans": "*",
     "@cc/web-data-access": "*",
     "@cc/web-i18n": "*",
     "@cc/web-shared": "*",

@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
-import { formatMoney, type DistributionRowView } from '@cc/core';
+import { formatMoney } from '@cc/core';
+import { type DistributionRowView } from '@cc/core-allocation';
 import { useT } from '../copy';
 import { useBreakdown } from '../data/allocation';
 import { Sheet } from '@cc/web-ui/components/Sheet';

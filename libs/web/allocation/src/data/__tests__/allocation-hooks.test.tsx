@@ -13,12 +13,12 @@ import type {
   AllocWalletResponse,
   AllocWalletsResponse,
   BreakdownResponse,
-  CategoriesResponse,
   DistributionResponse,
   SuggestRequest,
   SuggestResponse,
   WalletRateResponse,
-} from '@cc/core';
+} from '@cc/core-allocation';
+import type { CategoriesResponse } from '@cc/core';
 import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
   PERSONAL_CATEGORIES_KEY,
