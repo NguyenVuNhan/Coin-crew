@@ -22,12 +22,8 @@ import { finishAmount, openDetails, clickCategoryTile, closeKeypad } from '../..
 import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { App } from '../../App';
-import {
-  EntryPage,
-  applyEventTagIds,
-  applyEventTagNames,
-  eventRowTagState,
-} from '../EntryPage';
+import { EntryPage } from '../EntryPage';
+import { applyEventTagIds, applyEventTagNames, eventRowTagState } from '../../lib/entryEventTags';
 
 let mockToday = '2026-11-26';
 
