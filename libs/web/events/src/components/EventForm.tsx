@@ -36,7 +36,7 @@ import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
 import { parseYmd } from '@cc/core';
-import { formatEventDate } from './eventDates';
+import { formatEventDate } from '@cc/web-shared/lib/eventDates';
 import { EventDateRow } from './EventDateRow';
 import { EventGroupPicker } from './EventGroupPicker';
 import { formatMinorInput } from '@cc/web-util/amountInput';

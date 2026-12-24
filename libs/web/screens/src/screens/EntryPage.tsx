@@ -174,7 +174,7 @@ import {
   BudgetWarning,
   showBudgetSaved,
 } from '@cc/web-budgets/components/BudgetWarning';
-import { EntryEventRow } from '../components/events/EntryEventRow';
+import { EntryEventRow } from '@cc/web-events/components/EntryEventRow';
 import { EntryLoanRow, useEntryLoan } from '../components/loans/EntryLoanRow';
 import {
   DepositFields,

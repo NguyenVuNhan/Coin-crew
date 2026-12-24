@@ -6,9 +6,9 @@ import { MemoryRouter } from 'react-router';
 import type { EventMatch, EventView, ReportData, ReportPeriodWindow, ReportQuery, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
-import { EventForm } from '../../components/events/EventForm';
-import { EventDateRow } from '../../components/events/EventDateRow';
-import { EntryEventRow } from '../../components/events/EntryEventRow';
+import { EventForm } from '@cc/web-events/components/EventForm';
+import { EventDateRow } from '@cc/web-events/components/EventDateRow';
+import { EntryEventRow } from '@cc/web-events/components/EntryEventRow';
 import { TagBarsCard } from '../../components/reports/TagBarsCard';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {

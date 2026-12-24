@@ -36,12 +36,12 @@ import { BudgetBar } from '@cc/web-shared/components/BudgetBar';
 import {
   EventCategoryBreakdown,
   type EventCategoryRow,
-} from '../components/events/EventCategoryBreakdown';
-import { EventExistingSheet } from '../components/events/EventExistingSheet';
-import { EventForm } from '../components/events/EventForm';
-import { formatEventDate, formatEventRange } from '../components/events/eventDates';
-import { StopEventModal } from '../components/events/StopEventModal';
-import { budgetUsedPercent, existingItemsCount } from '../components/events/eventMath';
+} from '../components/EventCategoryBreakdown';
+import { EventExistingSheet } from '../components/EventExistingSheet';
+import { EventForm } from '../components/EventForm';
+import { formatEventDate, formatEventRange } from '@cc/web-shared/lib/eventDates';
+import { StopEventModal } from '../components/StopEventModal';
+import { budgetUsedPercent, existingItemsCount } from '../components/eventMath';
 
 const STATE_PILL_TONE = {
   on: 'accent',

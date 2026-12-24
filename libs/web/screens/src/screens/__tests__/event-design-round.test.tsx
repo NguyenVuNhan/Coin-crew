@@ -13,7 +13,7 @@ import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
-import { EventForm } from '../../components/events/EventForm';
+import { EventForm } from '@cc/web-events/components/EventForm';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/web-util/localDate')>();

@@ -38,7 +38,7 @@ const WalletScreen = lazy(() => import('./screens/WalletScreen').then((module) =
 const TransactionsScreen = lazy(() => import('./screens/TransactionsScreen').then((module) => ({ default: module.TransactionsScreen })));
 const AssetsScreen = lazy(() => import('./screens/AssetsScreen').then((module) => ({ default: module.AssetsScreen })));
 const TagsScreen = lazy(() => import('./screens/TagsScreen').then((module) => ({ default: module.TagsScreen })));
-const EventsScreen = lazy(() => import('./screens/EventsScreen').then((module) => ({ default: module.EventsScreen })));
+const EventsScreen = lazy(() => import('@cc/web-events/screens/EventsScreen').then((module) => ({ default: module.EventsScreen })));
 const RecurringScreen = lazy(() => import('./screens/RecurringScreen').then((module) => ({ default: module.RecurringScreen })));
 const CaptureKeysScreen = lazy(() => import('./screens/CaptureKeysScreen').then((module) => ({ default: module.CaptureKeysScreen })));
 const LoanScreen = lazy(() => import('./screens/LoanScreen').then((module) => ({ default: module.LoanScreen })));
@@ -63,7 +63,7 @@ const BudgetDetailScreen = lazy(async () => {
   const [{ BudgetDetailScreen: BudgetDetail }, EntryDetail] = await Promise.all([import('@cc/web-budgets/screens/BudgetDetailScreen'), loadEntryDetail()]);
   return { default: () => <BudgetDetail EntryDetail={EntryDetail} /> };
 });
-const EventDetailScreen = lazy(() => import('./screens/EventDetailScreen').then((module) => ({ default: module.EventDetailScreen })));
+const EventDetailScreen = lazy(() => import('@cc/web-events/screens/EventDetailScreen').then((module) => ({ default: module.EventDetailScreen })));
 const RuleDetailScreen = lazy(() => import('./screens/RuleDetailScreen').then((module) => ({ default: module.RuleDetailScreen })));
 const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 

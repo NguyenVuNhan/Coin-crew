@@ -18,6 +18,7 @@ An [Nx](https://nx.dev) workspace on npm workspaces. Libraries are split by kind
 | `libs/shared/core` | `@cc/core` | Pure TypeScript shared by API and web: money, splits, balances, transfers, name matching, VietQR, permissions, API types |
 | `libs/web/shared` | `@cc/web-shared` | CoinCrew pieces several features use: page shell, transaction row, wallet and category pickers, amount and date fields, navigation helpers, shared test helpers |
 | `libs/web/budgets` | `@cc/web-budgets` | Budgets: list, detail, form, over-limit warning |
+| `libs/web/events` | `@cc/web-events` | Events (trips, weddings…): list, detail, form, event rows on the Book and entry form |
 | `libs/web/screens` | `@cc/web-screens` | The React app: screens, CoinCrew-specific components and hooks, test helpers |
 | `libs/web/ui` | `@cc/web-ui` | Design system: shadcn parts, app wrappers (`Button`, `Sheet`, `Amount`…), the theme (`globals.css`) |
 | `libs/web/data-access` | `@cc/web-data-access` | API client and React Query hooks |

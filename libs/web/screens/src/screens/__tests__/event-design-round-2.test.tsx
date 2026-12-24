@@ -25,7 +25,7 @@ import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackb
 import { App } from '../../App';
 import { closeKeypad } from '../../test/entry';
 import { EntryPage } from '../EntryPage';
-import { EventForm } from '../../components/events/EventForm';
+import { EventForm } from '@cc/web-events/components/EventForm';
 import { TagBarsCard } from '../../components/reports/TagBarsCard';
 
 vi.mock('@cc/web-util/localDate', async (importOriginal) => {

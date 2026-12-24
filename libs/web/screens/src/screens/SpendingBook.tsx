@@ -52,8 +52,8 @@ import { TransactionRow } from "@cc/web-shared/components/TransactionRow";
 import { WalletPie } from "../components/WalletPie";
 import { PersonalSettingsMenu } from "../components/PersonalSettingsMenu";
 import { BookBudgets } from "@cc/web-budgets/components/BookBudgets";
-import { BookEventRow } from "../components/events/BookEventRow";
-import { EventShareSync } from "../components/events/EventShareSync";
+import { BookEventRow } from "@cc/web-events/components/BookEventRow";
+import { EventShareSync } from "@cc/web-events/components/EventShareSync";
 import { activeDepositsTotal } from "../components/deposits/DepositList";
 import { DepositSheet } from "../components/deposits/DepositSheet";
 

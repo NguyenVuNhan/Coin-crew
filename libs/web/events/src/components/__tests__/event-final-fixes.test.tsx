@@ -3,9 +3,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CountedSpendRow, EventView, WalletDetailView } from '@cc/core';
-import { EventExistingSheet } from '../components/events/EventExistingSheet';
-import { EventForm } from '../components/events/EventForm';
-import { EventsScreen } from '../screens/EventsScreen';
+import { EventExistingSheet } from '../EventExistingSheet';
+import { EventForm } from '../EventForm';
+import { EventsScreen } from '../../screens/EventsScreen';
 
 function makeClient() {
   return new QueryClient({
