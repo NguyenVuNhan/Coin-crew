@@ -38,12 +38,14 @@ import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CategoryPicker } from '../CategoryPicker';
 import { CurrencyBadge } from '../CurrencyBadge';
 import { showUndo } from '../UndoSnackbarHost';
 import { WalletIcon } from '../WalletIcon';
 import { categoryIconName } from '../categoryIcon';
+import { formatMinorInput } from '@cc/web-util/amountInput';
 
 export interface BudgetFormProps {
   open: boolean;
@@ -55,15 +57,6 @@ export interface BudgetFormProps {
 
 const PERIOD_OPTIONS: readonly BudgetPeriodKind[] = ['week', 'month', 'year', 'once'];
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function formatMinorInput(minor: number, currency: CurrencyCode): string {
-  const abs = Math.abs(Math.trunc(minor));
-  if (abs === 0) return '';
-  if (CURRENCIES[currency].decimals === 0) return String(abs);
-  const whole = Math.floor(abs / 100);
-  const frac = abs % 100;
-  return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, '0')}`;
-}
 
 function formatVndInput(amount: number): string {
   const abs = Math.abs(Math.trunc(amount));
@@ -621,7 +614,7 @@ export function BudgetForm({
             aria-live="polite"
           >
             <Skeleton width="55%" height={16} radius="sm" />
-            <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+            <GroupedList bordered>
               {[0, 1, 2].map((idx) => (
                 <div key={idx} className="p-3.5 flex flex-col gap-2.5">
                   <div className="flex items-center gap-3">
@@ -637,14 +630,14 @@ export function BudgetForm({
                   </div>
                 </div>
               ))}
-            </div>
+            </GroupedList>
           </div>
         ) : showStarters ? (
           <div className="fsl-budget-starters flex flex-col gap-4" data-testid="budget-starters">
             <p className="m-0 text-sm font-semibold text-muted-foreground">
               {t('budgets.starterHeading')}
             </p>
-            <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+            <GroupedList bordered>
               {starters.map((starter, idx) => {
                 const cat = categories.find((c) => c.id === starter.categoryId);
                 const catName = cat?.name ?? starter.categoryId;
@@ -726,7 +719,7 @@ export function BudgetForm({
                   </div>
                 );
               })}
-            </div>
+            </GroupedList>
 
             {displayError && <InlineError error={displayError} />}
 
@@ -793,9 +786,8 @@ export function BudgetForm({
                   />
                 </div>
               ) : (
-                <div
+                <GroupedList bordered
                   data-testid="budget-form-tag-list"
-                  className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden"
                 >
                   {tags.length === 0 ? (
                     <p className="m-0 px-3.5 py-3 text-sm text-muted-foreground">
@@ -829,7 +821,7 @@ export function BudgetForm({
                       );
                     })
                   )}
-                </div>
+                </GroupedList>
               )}
 
               {existingForTarget && (
@@ -965,7 +957,7 @@ export function BudgetForm({
               <Label className="text-sm font-semibold text-muted-foreground">
                 {t('budgets.formCurrency')}
               </Label>
-              <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+              <GroupedList bordered>
                 {availableCurrencies.map((code) => {
                   const info = CURRENCIES[code];
                   const selected = effectiveCurrency === code;
@@ -997,7 +989,7 @@ export function BudgetForm({
                     </button>
                   );
                 })}
-              </div>
+              </GroupedList>
             </div>
           )}
 
@@ -1007,7 +999,7 @@ export function BudgetForm({
             <Label className="text-sm font-semibold text-muted-foreground">
               {t('budgets.formWallets')}
             </Label>
-            <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+            <GroupedList bordered>
               {currencyWallets.length === 0 ? (
                 <p className="m-0 px-3.5 py-3 text-sm text-muted-foreground">
                   {t('budgets.noWallets')}
@@ -1044,7 +1036,7 @@ export function BudgetForm({
                   );
                 })
               )}
-            </div>
+            </GroupedList>
           </div>
           )}
 

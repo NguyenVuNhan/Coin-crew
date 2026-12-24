@@ -1,5 +1,5 @@
 import type { useT } from '@cc/web-i18n';
-import { parseYmd } from '../budgets/budgetLabels';
+import { parseYmd } from '@cc/core';
 
 /** Short date for event rows: "10/2" this year, "10/2/2027" otherwise. */
 export function formatEventDate(ymd: string, currentYear: number): string {

@@ -12,6 +12,7 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { categoryIconName } from '../categoryIcon';
 import { formatFullCalendarDate } from '../transactions/rowHelpers';
@@ -146,7 +147,7 @@ export function ImportPreviewSheet({
             )}
           </div>
 
-          <div className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden">
+          <GroupedList bordered>
             <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <span className="text-muted-foreground">{t('import.field.type')}</span>
               <span className="font-medium text-foreground text-right">{typeLabel}</span>
@@ -267,7 +268,7 @@ export function ImportPreviewSheet({
                 {t('import.previewLineInSheet', { line: row.line })}
               </span>
             </div>
-          </div>
+          </GroupedList>
 
           <p className="m-0 px-1 text-center text-xs text-muted-foreground">
             {t('import.previewUnsavedNote')}

@@ -41,6 +41,7 @@ import { Icon } from "@cc/web-ui/components/icons";
 import { Sheet } from "@cc/web-ui/components/Sheet";
 import { Skeleton, SkeletonList } from "@cc/web-ui/components/Skeleton";
 import { InlineError } from "@cc/web-ui/components/InlineError";
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from "@cc/web-ui/lib/utils";
 import { Home } from "./Home";
 import { TransactionDetailContent } from "./TransactionDetail";
@@ -321,7 +322,7 @@ function BookPeople({
   }
 
   return (
-    <div className="fsl-book__list bg-card rounded-xl overflow-hidden divide-y divide-border">
+    <GroupedList className="fsl-book__list">
       {hasWallet && <BookInboxRow />}
       <Link
         to="/people"
@@ -384,7 +385,7 @@ function BookPeople({
         </>
       )}
       {hasWallet && <BookRecurringRow wallets={wallets} />}
-    </div>
+    </GroupedList>
   );
 }
 
@@ -555,7 +556,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
           onRetry={() => recentList.refetch()}
         />
       ) : mergedRows.length > 0 ? (
-        <div className="bg-card rounded-xl overflow-hidden divide-y divide-border">
+        <GroupedList>
           {mergedRows.slice(0, limit).map((row) => (
             <TransactionRow
               key={
@@ -575,7 +576,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
               onOpenGroup={setSelectedGroupRow}
             />
           ))}
-        </div>
+        </GroupedList>
       ) : (
         <EmptyState
           icon="receipt"

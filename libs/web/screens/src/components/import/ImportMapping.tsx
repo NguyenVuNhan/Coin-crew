@@ -15,6 +15,7 @@ import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import type { ImportPreviewContext } from '../../lib/importPreview';
 import { ImportPreviewList } from './ImportPreviewSection';
 
@@ -143,7 +144,7 @@ export function ImportMapping({
     <div className="fsl-import-mapping flex flex-col gap-5">
       {error !== null && <InlineError error={ownError(error)} />}
 
-      <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+      <GroupedList>
         <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-date" className="text-sm font-semibold text-foreground">
             {t('import.field.date')}
@@ -290,7 +291,7 @@ export function ImportMapping({
             </NativeSelect>
           </div>
         )}
-      </div>
+      </GroupedList>
 
       <details className="group flex flex-col gap-2">
         <summary className="min-h-11 px-1 flex items-center justify-between gap-2 text-sm font-semibold text-muted-foreground cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
@@ -301,7 +302,7 @@ export function ImportMapping({
             className="text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none shrink-0"
           />
         </summary>
-        <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+        <GroupedList>
           {OPTIONAL_FIELDS.map((field) => (
             <div key={field} className="flex flex-col gap-1.5 px-4 py-3">
               <Label
@@ -320,7 +321,7 @@ export function ImportMapping({
               </NativeSelect>
             </div>
           ))}
-        </div>
+        </GroupedList>
       </details>
 
       <section className="flex flex-col gap-2">
@@ -349,7 +350,7 @@ export function ImportMapping({
         )}
 
         {previewUnreadable.length > 0 && (
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             {previewUnreadable.map((u) => (
               <div
                 key={u.line}
@@ -362,7 +363,7 @@ export function ImportMapping({
                 </Pill>
               </div>
             ))}
-          </div>
+          </GroupedList>
         )}
 
         <div className="grid grid-cols-2 gap-2.5 pt-1">

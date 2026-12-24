@@ -19,6 +19,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export interface ItemWalletsRowProps {
   kind: 'category' | 'asset';
@@ -127,7 +128,7 @@ export function ItemWalletsRow({ kind, item }: ItemWalletsRowProps): JSX.Element
         title={t('visibility.itemRowLabel')}
       >
         <div className="flex flex-col gap-4">
-          <div className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden">
+          <GroupedList bordered>
             {wallets.map((w) => {
               const checked = selectedIds.includes(w.id);
               return (
@@ -147,7 +148,7 @@ export function ItemWalletsRow({ kind, item }: ItemWalletsRowProps): JSX.Element
                 </Label>
               );
             })}
-          </div>
+          </GroupedList>
 
           {error && <InlineError error={error} />}
 

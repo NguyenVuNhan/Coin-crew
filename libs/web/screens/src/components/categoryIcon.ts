@@ -1,4 +1,5 @@
 import type { IconName } from '@cc/web-ui/components/icons';
+import { foldForSearch } from '@cc/core';
 
 export interface CategoryIconOption {
   name: IconName;
@@ -90,23 +91,14 @@ const KNOWN_ICON_MAP: Record<string, IconName> = {
   bell: 'bell',
 };
 
-function foldVietnamese(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
-}
-
 /** Filter curated category icons by icon name or Vietnamese/English keywords. */
 export function filterCategoryIcons(query: string): IconName[] {
-  const q = foldVietnamese(query.trim());
+  const q = foldForSearch(query.trim());
   if (!q) return CATEGORY_ICON_OPTIONS.map((o) => o.name);
   return CATEGORY_ICON_OPTIONS.filter(
     (opt) =>
-      foldVietnamese(opt.name).includes(q) ||
-      opt.keywords.some((kw) => foldVietnamese(kw).includes(q)),
+      foldForSearch(opt.name).includes(q) ||
+      opt.keywords.some((kw) => foldForSearch(kw).includes(q)),
   ).map((o) => o.name);
 }
 

@@ -33,13 +33,13 @@ import {
   type ParsedCapture,
 } from '@cc/core';
 import {
-  addDaysYmd,
   duplicateFlagInsertStmt,
   findCaptureDuplicates,
   guessCaptureFields,
   loadActiveWallets,
   vnTimeHHMM,
 } from './guess';
+import { addDaysUtc } from '@cc/core';
 import { sampleInsertStmt } from './samples';
 
 const KEY_MIN_LIMIT = 30;
@@ -206,8 +206,8 @@ export async function ingestCapture(
   }
 
   const initialDueOn = vnDate(refDateForHash);
-  const initialFrom = addDaysYmd(initialDueOn, -2);
-  const initialTo = addDaysYmd(initialDueOn, 2);
+  const initialFrom = addDaysUtc(initialDueOn, -2);
+  const initialTo = addDaysUtc(initialDueOn, 2);
 
   // 4. Load idempotency state + consent (one statement on the key row), waiting items,
   //    templates (if rawText), and active wallets in parallel

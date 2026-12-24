@@ -9,6 +9,7 @@ import { useLang, useT } from '@cc/web-i18n';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { CurrencyBadge } from './CurrencyBadge';
 
@@ -96,9 +97,9 @@ export function CurrencyPickerList({
       <h3 className="m-0 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {title}
       </h3>
-      <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+      <GroupedList bordered>
         {codes.map(renderRow)}
-      </div>
+      </GroupedList>
     </section>
   );
 
@@ -130,9 +131,9 @@ export function CurrencyPickerList({
             {t('walletForm.noCurrencyMatch')}
           </p>
         ) : (
-          <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
+          <GroupedList bordered>
             {matches.map(renderRow)}
-          </div>
+          </GroupedList>
         )
       ) : (
         <div className="flex flex-col gap-4">

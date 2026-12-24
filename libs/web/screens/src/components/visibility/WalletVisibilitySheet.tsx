@@ -19,6 +19,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Switch } from '@cc/web-ui/components/ui/switch';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { categoryIconName } from '../categoryIcon';
 
 export interface WalletVisibilitySheetProps {
@@ -206,7 +207,7 @@ export function WalletVisibilitySheet({
     return (
       <div className="flex flex-col gap-1.5">
         <h3 className="m-0 px-1 text-sm font-semibold text-muted-foreground">{heading}</h3>
-        <div className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden">
+        <GroupedList bordered>
           {roots.map((parent) => {
             const subs = subsByParent.get(parent.id) ?? [];
             const parentVisible = isCatVisible(parent);
@@ -291,7 +292,7 @@ export function WalletVisibilitySheet({
               </div>
             );
           })}
-        </div>
+        </GroupedList>
       </div>
     );
   };
@@ -331,7 +332,7 @@ export function WalletVisibilitySheet({
                   <h2 className="m-0 px-1 text-base font-semibold text-foreground">
                     {t('visibility.assets')}
                   </h2>
-                  <div className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden">
+                  <GroupedList bordered>
                     {assetGroups.map(({ groupName, assets }) => {
                       const visibleCount = assets.filter(isAssetVisible).length;
                       const groupChecked = visibleCount > 0;
@@ -407,7 +408,7 @@ export function WalletVisibilitySheet({
                         </div>
                       );
                     })}
-                  </div>
+                  </GroupedList>
                 </section>
               )}
             </>

@@ -32,6 +32,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
 import { TransactionRow, resolveCategoryIcon } from '../components/TransactionRow';
@@ -460,7 +461,7 @@ export function ReportCategoryScreen(): JSX.Element {
                 {t('reports.noMatchingTransactions')}
               </p>
             ) : (
-              <div className="bg-card rounded-xl border border-border overflow-hidden divide-y divide-border">
+              <GroupedList bordered>
                 {filteredRows.map((row) => (
                   <TransactionRow
                     key={
@@ -480,7 +481,7 @@ export function ReportCategoryScreen(): JSX.Element {
                     onOpenGroup={setSelectedGroupRow}
                   />
                 ))}
-              </div>
+              </GroupedList>
             )}
           </div>
         </div>

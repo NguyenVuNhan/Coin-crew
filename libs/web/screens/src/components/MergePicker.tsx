@@ -11,6 +11,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 export interface MergePickerProps {
   person: { key: PersonKey; name: string };
@@ -266,9 +267,9 @@ export function MergePicker({
                         <div className="text-xs font-semibold uppercase text-muted-foreground px-1 pt-3 pb-1">
                           {t('merge.suggested', { name: person.name })}
                         </div>
-                        <div className="overflow-hidden rounded-xl bg-card divide-y divide-border">
+                        <GroupedList>
                           {suggested.map(renderRow)}
-                        </div>
+                        </GroupedList>
                       </div>
                     )}
                     {everyone.length > 0 && (
@@ -276,9 +277,9 @@ export function MergePicker({
                         <div className="text-xs font-semibold uppercase text-muted-foreground px-1 pt-3 pb-1">
                           {t('merge.everyone')}
                         </div>
-                        <div className="overflow-hidden rounded-xl bg-card divide-y divide-border">
+                        <GroupedList>
                           {everyone.map(renderRow)}
-                        </div>
+                        </GroupedList>
                       </div>
                     )}
                   </>
@@ -286,9 +287,9 @@ export function MergePicker({
               })()}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-xl bg-card divide-y divide-border">
+            <GroupedList>
               {filtered.map(renderRow)}
-            </div>
+            </GroupedList>
           )}
         </div>
       )}

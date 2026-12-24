@@ -6,6 +6,7 @@ import { Avatar } from '@cc/web-ui/components/Avatar';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { fromEntryValue, readSplitInput } from '@cc/web-util/splitInput';
 import { SplitModePicker } from '../SplitModePicker';
 import type { QuickSplit } from './useQuickSplit';
@@ -155,7 +156,7 @@ export function SplitFold({ split, amount, names, leading }: SplitFoldProps): JS
             onChange={(mode) => split.setMode(mode)}
           />
 
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             {split.splitParticipants.map((personId) => {
               const person = peopleById.get(personId);
               const displayName = names.get(personId) ?? person?.name ?? personId;
@@ -206,7 +207,7 @@ export function SplitFold({ split, amount, names, leading }: SplitFoldProps): JS
                 </div>
               );
             })}
-          </div>
+          </GroupedList>
 
           {errorMessage && (
             <div role="alert" className="fsl-split-error px-1 text-sm font-medium leading-snug text-danger">

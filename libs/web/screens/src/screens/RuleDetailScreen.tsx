@@ -26,6 +26,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import {
   draftCurrency,
@@ -277,7 +278,7 @@ export function RuleDetailScreen(): JSX.Element {
                   {t('recurring.recordedEmpty')}
                 </div>
               ) : (
-                <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                <GroupedList>
                   {recordedRows.map((row) => (
                     <TransactionRow
                       key={row.kind === 'entry' ? row.entry.id : `person-${row.id}`}
@@ -288,7 +289,7 @@ export function RuleDetailScreen(): JSX.Element {
                       showDate
                     />
                   ))}
-                </div>
+                </GroupedList>
               )}
             </section>
 

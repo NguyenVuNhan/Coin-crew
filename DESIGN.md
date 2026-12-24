@@ -388,7 +388,7 @@ Calm, confident pills that are easy to hit.
 
 ### Grouped lists and rows
 The signature ledger pattern.
-- **Container:** white, 20px corners, hairline dividers between rows, no shadow. Never put a card inside a card.
+- **Container** (`GroupedList`): white, 20px corners, hairline dividers between rows, no shadow; `bordered` adds a hairline around it. Never put a card inside a card.
 - **Row:** at least 44px tall, 12px × 16px padding.
   - Content runs left to right: a leading avatar or icon tile, a title (14px semibold), a muted meta line, and on the right the amount (semibold, tabular).
   - Status pills sit under the amount.

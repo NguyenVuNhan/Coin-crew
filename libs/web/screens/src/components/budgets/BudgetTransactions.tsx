@@ -22,6 +22,7 @@ import { useGroupCopy } from '@cc/web-data-access/txCopy/groupCopy';
 import { useTxCopy } from '@cc/web-data-access/txCopy/hooks';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { GroupRowSheet } from '../GroupRowSheet';
 import { TransactionRow } from '../TransactionRow';
 import { categoryIconName } from '../categoryIcon';
@@ -236,7 +237,7 @@ export function BudgetTransactions({
             {t('budgets.noTxInPeriod')}
           </p>
         ) : (
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             {items.map((item) =>
               item.kind === 'book' ? (
                 <TransactionRow
@@ -260,7 +261,7 @@ export function BudgetTransactions({
                 />
               ),
             )}
-          </div>
+          </GroupedList>
         )}
       </section>
 

@@ -96,6 +96,7 @@ import { WalletPickerSheet } from '../components/WalletPickerSheet';
 import { useNoteSuggestions } from './entry/useNoteSuggestions';
 import { addCarryState, readAddCarry, type AddCarry } from './entry/addCarry';
 import { writeLastDestination } from './entry/lastDestination';
+import { ChoiceGroup, ChoiceItem } from '@cc/web-ui/components/ChoiceGroup';
 import { AmountSuggestionChips } from '@cc/web-ui/components/AmountKeypad';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
@@ -108,15 +109,9 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@cc/web-ui/components/ui/popover';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
-
-function getTodayLocalDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+import { todayLocal } from '@cc/web-util/localDate';
 
 function focusAndScroll(el: HTMLElement | null | undefined) {
   if (!el) return;
@@ -550,7 +545,7 @@ function ExpenseFormContent({
     if (initialDraft?.spentOn && /^\d{4}-\d{2}-\d{2}$/.test(initialDraft.spentOn)) return initialDraft.spentOn;
     const carryDate = initialCarry?.date?.slice(0, 10);
     if (carryDate && /^\d{4}-\d{2}-\d{2}$/.test(carryDate)) return carryDate;
-    return getTodayLocalDate();
+    return todayLocal();
   });
   const [payerId, setPayerId] = useState(() => {
     if (editingFundPaid) return FUND_PAYER;
@@ -1244,7 +1239,7 @@ function ExpenseFormContent({
         note: e.description,
         categoryId: e.categoryKey ?? null,
         destinationId: tripId,
-        date: e.spentOn || e.createdAt?.slice(0, 10) || getTodayLocalDate(),
+        date: e.spentOn || e.createdAt?.slice(0, 10) || todayLocal(),
       });
     }
     return uses;
@@ -1379,7 +1374,7 @@ function ExpenseFormContent({
     setCategory(null);
     setCategoryFromNote(false);
     setAmountText('');
-    setSpentOn(getTodayLocalDate());
+    setSpentOn(todayLocal());
     setNote('');
     setFxLockReleased(false);
     if (fxRateMode === 'total') {
@@ -2629,9 +2624,8 @@ function ExpenseFormContent({
             aria-label={t('entry.choAi')}
             className="flex flex-col gap-2"
           >
-            <div
+            <GroupedList
               data-testid="shared-details-card"
-              className="rounded-xl bg-card divide-y divide-border overflow-hidden"
             >
               {canSwitchGroup ? (
                 <button
@@ -2701,7 +2695,7 @@ function ExpenseFormContent({
                   <Icon name="chevronRight" size={18} className="pointer-events-none absolute right-0 text-muted-foreground shrink-0" />
                 </div>
               </div>
-            </div>
+            </GroupedList>
             {hasAttemptedSubmit && !isPayerValid && (
               <div id="expense-payer-error" role="alert" className={cn('fsl-field-error px-1 text-sm text-danger')}>
                 {t('expenseForm.choosePayer')}
@@ -2731,57 +2725,49 @@ function ExpenseFormContent({
 
               {sportSelected && !isPlanningMode ? (
                 <div className={cn('fsl-sport-rule-section flex flex-col gap-2 mt-2')}>
-                  <div
-                    role="radiogroup"
+                  <ChoiceGroup
+                    value={ruleKind}
+                    onValueChange={(next) => setRuleKind(next as typeof ruleKind)}
                     aria-label={t('sport.ruleTitle')}
                     className={cn('fsl-sport-rule-picker flex bg-muted rounded-xl p-1 gap-1')}
                   >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={ruleKind === 'equal'}
+                    <ChoiceItem
+                      value="equal"
                       className={cn(
                         'fsl-sport-rule-btn flex-1 min-w-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
                         ruleKind === 'equal'
                           ? 'fsl-sport-rule-btn--active bg-card text-foreground font-semibold shadow-xs'
                           : 'text-muted-foreground hover:text-foreground',
                       )}
-                      onClick={() => setRuleKind('equal')}
                     >
                       <span aria-hidden="true">=</span>
                       <span>{t('sport.ruleEqual')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={ruleKind === 'discount'}
+                    </ChoiceItem>
+                    <ChoiceItem
+                      value="discount"
                       className={cn(
                         'fsl-sport-rule-btn flex-1 min-w-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
                         ruleKind === 'discount'
                           ? 'fsl-sport-rule-btn--active bg-card text-foreground font-semibold shadow-xs'
                           : 'text-muted-foreground hover:text-foreground',
                       )}
-                      onClick={() => setRuleKind('discount')}
                     >
                       <span aria-hidden="true">+/−</span>
                       <span>{t('sport.ruleDiscount')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={ruleKind === 'ratio'}
+                    </ChoiceItem>
+                    <ChoiceItem
+                      value="ratio"
                       className={cn(
                         'fsl-sport-rule-btn flex-1 min-w-0 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
                         ruleKind === 'ratio'
                           ? 'fsl-sport-rule-btn--active bg-card text-foreground font-semibold shadow-xs'
                           : 'text-muted-foreground hover:text-foreground',
                       )}
-                      onClick={() => setRuleKind('ratio')}
                     >
                       <Icon name="pie" size={16} />
                       <span>{t('sport.ruleRatio')}</span>
-                    </button>
-                  </div>
+                    </ChoiceItem>
+                  </ChoiceGroup>
 
                   {ruleKind === 'discount' && (
                     <div className={cn('fsl-sport-rule-input-row flex items-center gap-2 mt-1')}>

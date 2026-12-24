@@ -18,6 +18,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Switch } from '@cc/web-ui/components/ui/switch';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AssetForm } from '../components/AssetForm';
 import { AssetIcon } from '../components/AssetIcon';
@@ -263,9 +264,9 @@ export function AssetsScreen(): JSX.Element {
                     <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
                       {groupName}
                     </h2>
-                    <div className="fsl-assets__list bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
+                    <GroupedList bordered className="fsl-assets__list">
                       {groupAssets.map(renderRow)}
-                    </div>
+                    </GroupedList>
                   </section>
                 ))}
 
@@ -284,12 +285,12 @@ export function AssetsScreen(): JSX.Element {
                       <Icon name={showHidden ? 'chevronUp' : 'chevronDown'} size={18} />
                     </button>
                     {showHidden && (
-                      <div
+                      <GroupedList bordered
                         data-testid="assets-hidden-list"
-                        className="fsl-assets__hidden-list bg-card border border-border rounded-xl overflow-hidden divide-y divide-border"
+                        className="fsl-assets__hidden-list"
                       >
                         {hiddenAssets.map(renderRow)}
-                      </div>
+                      </GroupedList>
                     )}
                   </section>
                 )}
@@ -411,9 +412,8 @@ export function AssetsScreen(): JSX.Element {
             </>
           ) : (
             <>
-              <div
+              <GroupedList bordered
                 data-testid="asset-move-list"
-                className="bg-card border border-border rounded-xl overflow-hidden divide-y divide-border"
               >
                 {moveTargets.map((target) => (
                   <button
@@ -428,7 +428,7 @@ export function AssetsScreen(): JSX.Element {
                     <span className="text-sm text-muted-foreground shrink-0">{assetUnitText(target)}</span>
                   </button>
                 ))}
-              </div>
+              </GroupedList>
               <Button
                 variant="ghost"
                 block

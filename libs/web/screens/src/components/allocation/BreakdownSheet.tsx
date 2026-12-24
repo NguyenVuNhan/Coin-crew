@@ -7,17 +7,13 @@ import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { formatPct } from './formatPct';
 
 export interface BreakdownSheetProps {
   open: boolean;
   by: 'kind' | 'wallet';
   row: DistributionRowView | null;
   onClose: () => void;
-}
-
-function formatPct(pct: number): string {
-  const rounded = Math.round(pct * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
 export function BreakdownSheet({

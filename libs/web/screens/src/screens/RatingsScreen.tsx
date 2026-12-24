@@ -26,6 +26,7 @@ import { PodiumTop3, podiumPlayers } from '../components/LeaderboardWidget';
 import { SignInButtons } from '../components/SignInButtons';
 import { cn } from '@cc/web-ui/lib/utils';
 import { buttonVariants } from '@cc/web-ui/components/ui/button';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 
 /**
  * Pure function that builds a 24x24 SVG `<path d="...">` morphing a 5-pointed star
@@ -491,7 +492,7 @@ export function RatingsPanel({ view }: { view: TripView }) {
           </p>
         ) : null
       ) : (
-        <div className="fsl-ratings__list bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
+        <GroupedList bordered className="fsl-ratings__list">
           {visibleRows.map((p) => {
             const isMe = p.id === view.me.participantId;
 
@@ -515,7 +516,7 @@ export function RatingsPanel({ view }: { view: TripView }) {
               </div>
             );
           })}
-        </div>
+        </GroupedList>
       )}
 
       {hasMoreToReveal && (

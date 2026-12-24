@@ -29,6 +29,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
 import { BudgetBar } from '../components/budgets/BudgetBar';
@@ -550,7 +551,7 @@ export function EventDetailScreen(): JSX.Element {
                     <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
                       {t('events.byDay')}
                     </h2>
-                    <div className="rounded-xl bg-card border border-border divide-y divide-border overflow-hidden">
+                    <GroupedList bordered>
                       {activeSummary.byDay.map((item) => (
                         <div
                           key={item.date}
@@ -569,7 +570,7 @@ export function EventDetailScreen(): JSX.Element {
                           />
                         </div>
                       ))}
-                    </div>
+                    </GroupedList>
                   </section>
                 )}
 

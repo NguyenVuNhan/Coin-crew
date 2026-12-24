@@ -2,16 +2,13 @@ import type { JSX } from 'react';
 import { formatMoney, type DistributionRowView } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { Amount } from '@cc/web-ui/components/Amount';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
+import { formatPct } from './formatPct';
 
 export interface KindBarsProps {
   rows: DistributionRowView[];
   onSelect: (row: DistributionRowView) => void;
-}
-
-function formatPct(pct: number): string {
-  const rounded = Math.round(pct * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
 export function KindBars({ rows, onSelect }: KindBarsProps): JSX.Element {
@@ -19,7 +16,7 @@ export function KindBars({ rows, onSelect }: KindBarsProps): JSX.Element {
   const totalVnd = rows.reduce((sum, r) => sum + r.vnd, 0);
 
   return (
-    <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+    <GroupedList>
       {rows.map((row) => {
         const pendingVnd = Math.max(0, Math.min(row.pending, row.vnd));
         const solidVnd = Math.max(0, row.vnd - pendingVnd);
@@ -131,6 +128,6 @@ export function KindBars({ rows, onSelect }: KindBarsProps): JSX.Element {
           </button>
         );
       })}
-    </div>
+    </GroupedList>
   );
 }

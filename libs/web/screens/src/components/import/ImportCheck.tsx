@@ -19,6 +19,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { CategoryPicker } from '../CategoryPicker';
 import { categoryIconName } from '../categoryIcon';
 import { formatImportCount } from '../../lib/importFormat';
@@ -537,7 +538,7 @@ export function ImportCheck({
               <h3 className="m-0 px-1 text-xs font-semibold text-muted-foreground tabular-nums">
                 {t('import.groupWallets', { count: formatImportCount(sortedWallets.length) })}
               </h3>
-              <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              <GroupedList>
                 {visibleWallets.map((w) => (
                   <div key={w.nameKey} className="flex flex-col gap-1.5 px-4 py-3">
                     <div className="flex flex-col gap-0.5">
@@ -586,7 +587,7 @@ export function ImportCheck({
                     </Button>
                   </div>
                 )}
-              </div>
+              </GroupedList>
             </div>
           )}
 
@@ -631,7 +632,7 @@ export function ImportCheck({
               <h3 className="m-0 px-1 text-xs font-semibold text-muted-foreground tabular-nums">
                 {t('import.groupTransfers', { count: formatImportCount(sortedTransfers.length) })}
               </h3>
-              <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              <GroupedList>
                 {visibleTransfers.map((td) => {
                   const displayName = walletDisplayByKey.get(td.fromNameKey) ?? td.fromNameKey;
                   return (
@@ -683,7 +684,7 @@ export function ImportCheck({
                     </Button>
                   </div>
                 )}
-              </div>
+              </GroupedList>
             </div>
           )}
 
@@ -692,7 +693,7 @@ export function ImportCheck({
               <h3 className="m-0 px-1 text-xs font-semibold text-muted-foreground tabular-nums">
                 {t('import.groupCategories', { count: formatImportCount(sortedCategories.length) })}
               </h3>
-              <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              <GroupedList>
                 {visibleCategories.map((c) => {
                   const key = `${c.type}:${c.nameKey}`;
                   const selectedVal = categoryAnswers[key] ?? '';
@@ -780,7 +781,7 @@ export function ImportCheck({
                     </Button>
                   </div>
                 )}
-              </div>
+              </GroupedList>
             </div>
           )}
 
@@ -789,7 +790,7 @@ export function ImportCheck({
               <h3 className="m-0 px-1 text-xs font-semibold text-muted-foreground tabular-nums">
                 {t('import.groupAssets', { count: formatImportCount(sortedAssets.length) })}
               </h3>
-              <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+              <GroupedList>
                 {visibleAssets.map((a) => {
                   const spec = createdAssetSpecs[a.name];
                   const createLabel = spec
@@ -851,7 +852,7 @@ export function ImportCheck({
                     </Button>
                   </div>
                 )}
-              </div>
+              </GroupedList>
             </div>
           )}
         </section>
@@ -862,7 +863,7 @@ export function ImportCheck({
           <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
             {t('import.unreadableTitle')}
           </h2>
-          <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+          <GroupedList>
             {visibleUnreadable.map((u) => {
               const reasonText = t(`import.reason.${u.reason}`, { value: u.value ?? '' });
               return (
@@ -894,7 +895,7 @@ export function ImportCheck({
                 })}
               </div>
             )}
-          </div>
+          </GroupedList>
           <Button
             variant="ghost"
             data-testid="import-copy-unreadable"

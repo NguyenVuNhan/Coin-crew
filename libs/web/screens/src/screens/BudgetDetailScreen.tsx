@@ -30,6 +30,7 @@ import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { Screen } from '../components/Screen';
 import { BudgetArc } from '../components/budgets/BudgetArc';
@@ -41,8 +42,8 @@ import { findChildBudgets, findParentBudget, progressById } from '../components/
 import {
   formatBudgetPeriodLabel,
   formatDayMonth,
-  parseYmd,
 } from '../components/budgets/budgetLabels';
+import { parseYmd } from '@cc/core';
 import { approxMoney, budgetTimeLeft } from '../components/budgets/budgetWords';
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
@@ -658,7 +659,7 @@ export function BudgetDetailScreen(): JSX.Element {
                 )}
 
                 {pastPeriods.length > 0 && (
-                  <div className="rounded-xl bg-card divide-y divide-border overflow-hidden">
+                  <GroupedList>
                     {pastPeriods.map((entry) => {
                       const isOver = entry.spent > entry.limit;
                       const isNear =
@@ -739,7 +740,7 @@ export function BudgetDetailScreen(): JSX.Element {
                         </button>
                       );
                     })}
-                  </div>
+                  </GroupedList>
                 )}
               </section>
             )}

@@ -44,6 +44,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { EmptyState } from '@cc/web-ui/components/EmptyState';
 import { Input } from '@cc/web-ui/components/ui/input';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { usePlatform } from '@cc/web-platform';
 import { requestCard } from '../lib/shareCards';
 
@@ -510,7 +511,7 @@ function PersonAll(): JSX.Element {
             <h3 className="text-sm font-semibold text-muted-foreground px-1 m-0">
               {t('person.linkedTitle')}
             </h3>
-            <div className="bg-card border border-border rounded-xl overflow-hidden divide-y divide-border">
+            <GroupedList bordered>
               {person.linked.map((entry) => {
                 const location =
                   entry.kind === 'direct' ? t('people.quickLedger') : entry.tripName;
@@ -534,7 +535,7 @@ function PersonAll(): JSX.Element {
                   </div>
                 );
               })}
-            </div>
+            </GroupedList>
           </div>
         )}
 

@@ -5,6 +5,7 @@ import {
   useLoanHistory, useLoanObligations, useRecordManualLoanPayment, useSaveLoanObligations,
   useSettleManualLoan,
 } from '@cc/web-data-access/contractLoans';
+import { RadioGroup, RadioGroupItem } from '@cc/web-ui/components/ui/radio-group';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -210,36 +211,23 @@ export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futur
         {t('loanManual.confirmSettlement')}
       </Button>
     }>
-      <fieldset className="space-y-2 text-sm" role="radiogroup">
-        <legend className="font-semibold">{t('loanManual.surplus')}</legend>
+      <RadioGroup
+        value={surplus ?? ''}
+        onValueChange={(next) => setSurplus(next as 'keep' | 'release')}
+        aria-labelledby={`${baseId}-surplus`}
+        className="gap-2 text-sm"
+      >
+        <span id={`${baseId}-surplus`} className="font-semibold">{t('loanManual.surplus')}</span>
         <Amount value={reserved} size="md" tone="neutral" />
         <Label htmlFor={`${baseId}-keep`} className="flex min-h-11 items-center gap-2 font-normal cursor-pointer">
-          <button
-            id={`${baseId}-keep`}
-            type="button"
-            role="radio"
-            aria-checked={surplus === 'keep'}
-            onClick={() => setSurplus('keep')}
-            className="flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {surplus === 'keep' && <span className="size-2.5 rounded-full bg-primary" />}
-          </button>
+          <RadioGroupItem id={`${baseId}-keep`} value="keep" />
           {t('loanManual.keepSurplus')}
         </Label>
         <Label htmlFor={`${baseId}-release`} className="flex min-h-11 items-center gap-2 font-normal cursor-pointer">
-          <button
-            id={`${baseId}-release`}
-            type="button"
-            role="radio"
-            aria-checked={surplus === 'release'}
-            onClick={() => setSurplus('release')}
-            className="flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {surplus === 'release' && <span className="size-2.5 rounded-full bg-primary" />}
-          </button>
+          <RadioGroupItem id={`${baseId}-release`} value="release" />
           {t('loanManual.releaseSurplus')}
         </Label>
-      </fieldset>
+      </RadioGroup>
       {futureDues && <Label htmlFor={`${baseId}-cancel`} className="flex min-h-11 items-center gap-2 text-sm font-normal">
         <Checkbox id={`${baseId}-cancel`} checked={cancel} onCheckedChange={(checked) => setCancel(checked === true)} />
         {t('loanManual.cancelFuture')}

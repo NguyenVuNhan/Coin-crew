@@ -6,6 +6,7 @@ import {
 } from '@cc/core';
 import { useLang, useT } from '@cc/web-i18n';
 import { Pill } from '@cc/web-ui/components/Pill';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { TransactionRow } from '../TransactionRow';
 import { CurrencyNetList, groupRows, rowKey } from '../transactions/groupRows';
 import {
@@ -100,7 +101,7 @@ export function ImportPreviewList({
                 hasExcludedMovements={group.hasExcludedMovements}
               />
             </div>
-            <div className="bg-card rounded-xl overflow-hidden divide-y divide-border">
+            <GroupedList>
               {group.rows.map((row) => {
                 if (row.kind !== 'entry') return null;
                 const info = metaByEntryId.get(row.entry.id);
@@ -126,7 +127,7 @@ export function ImportPreviewList({
                   />
                 );
               })}
-            </div>
+            </GroupedList>
           </section>
         ))}
       </div>

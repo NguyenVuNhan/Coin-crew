@@ -6,7 +6,8 @@ import {
 } from '@cc/core';
 import type { useT } from '@cc/web-i18n';
 import type { BudgetHistoryBar } from './BudgetHistoryChart';
-import { diffDaysUtc, formatBudgetPeriodLabel } from './budgetLabels';
+import { diffDaysUtc } from '@cc/core';
+import { formatBudgetPeriodLabel } from './budgetLabels';
 
 export const LONG_PERIOD_DAYS = 92;
 

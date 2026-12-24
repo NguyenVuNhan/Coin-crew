@@ -3,6 +3,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { searchBankApps, type BankApp } from '@cc/core';
 import { bankAppLogo } from '../lib/bankApps';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { useT } from '@cc/web-i18n';
 import { Search, Check } from 'lucide-react';
 
@@ -86,9 +87,9 @@ export function BankPickerSheet({
                   <h3 className="text-xs uppercase font-semibold text-muted-foreground px-1">
                     {t('pay.recentBank')}
                   </h3>
-                  <div className="bg-card rounded-xl border border-border divide-y divide-border overflow-hidden">
+                  <GroupedList bordered>
                     {renderRow(recent, true)}
-                  </div>
+                  </GroupedList>
                 </div>
               )}
 
@@ -96,9 +97,9 @@ export function BankPickerSheet({
                 <h3 className="text-xs uppercase font-semibold text-muted-foreground px-1">
                   {t('pay.popularBanks')}
                 </h3>
-                <div className="bg-card rounded-xl border border-border divide-y divide-border overflow-hidden">
+                <GroupedList bordered>
                   {popularApps.map((app) => renderRow(app))}
-                </div>
+                </GroupedList>
               </div>
             </>
           ) : (
@@ -108,9 +109,9 @@ export function BankPickerSheet({
                   {t('pay.noBankMatch', { q: trimmed })}
                 </p>
               ) : (
-                <div className="bg-card rounded-xl border border-border divide-y divide-border overflow-hidden">
+                <GroupedList bordered>
                   {searchResults.map((app) => renderRow(app))}
-                </div>
+                </GroupedList>
               )}
             </>
           )}

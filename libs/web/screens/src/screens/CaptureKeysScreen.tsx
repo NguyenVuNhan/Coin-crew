@@ -21,6 +21,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '../components/Screen';
 import { ConsentSheet } from '../components/capture/ConsentSheet';
 import { formatInboxSource } from '../components/inbox/InboxRow';
@@ -298,9 +299,9 @@ export function CaptureKeysScreen(): JSX.Element {
           ) : keys.length === 0 ? (
             <EmptyState icon="key-round" title={t('captureKeys.empty')} body="" />
           ) : (
-            <div
+            <GroupedList bordered
               data-testid="capture-keys-list"
-              className="fsl-capture-keys__list bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
+              className="fsl-capture-keys__list"
             >
               {keys.map((k) => (
                 <div
@@ -333,7 +334,7 @@ export function CaptureKeysScreen(): JSX.Element {
                   </Button>
                 </div>
               ))}
-            </div>
+            </GroupedList>
           )}
         </section>
 
@@ -358,9 +359,8 @@ export function CaptureKeysScreen(): JSX.Element {
                   <h3 className="m-0 px-1 text-xs font-semibold uppercase text-muted-foreground">
                     {t('captureKeys.templatesHeading')}
                   </h3>
-                  <div
+                  <GroupedList bordered
                     data-testid="learned-templates"
-                    className="bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
                   >
                     {templates.map((tpl) => (
                       <div
@@ -398,7 +398,7 @@ export function CaptureKeysScreen(): JSX.Element {
                         </button>
                       </div>
                     ))}
-                  </div>
+                  </GroupedList>
                 </div>
               )}
 
@@ -407,9 +407,8 @@ export function CaptureKeysScreen(): JSX.Element {
                   <h3 className="m-0 px-1 text-xs font-semibold uppercase text-muted-foreground">
                     {t('captureKeys.accountsHeading')}
                   </h3>
-                  <div
+                  <GroupedList bordered
                     data-testid="learned-accounts"
-                    className="bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
                   >
                     {accounts.map((acc) => (
                       <div
@@ -446,7 +445,7 @@ export function CaptureKeysScreen(): JSX.Element {
                         </button>
                       </div>
                     ))}
-                  </div>
+                  </GroupedList>
                 </div>
               )}
 
@@ -455,9 +454,8 @@ export function CaptureKeysScreen(): JSX.Element {
                   <h3 className="m-0 px-1 text-xs font-semibold uppercase text-muted-foreground">
                     {t('captureKeys.merchantsHeading')}
                   </h3>
-                  <div
+                  <GroupedList bordered
                     data-testid="learned-merchants"
-                    className="bg-card rounded-xl border border-border divide-y divide-border overflow-hidden"
                   >
                     {merchants.map((m) => {
                       const catName = m.categoryId ? categoryMap.get(m.categoryId) : null;
@@ -499,7 +497,7 @@ export function CaptureKeysScreen(): JSX.Element {
                         </div>
                       );
                     })}
-                  </div>
+                  </GroupedList>
                 </div>
               )}
             </div>

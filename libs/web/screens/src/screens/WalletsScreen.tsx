@@ -17,6 +17,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Card } from '@cc/web-ui/components/ui/card';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '../components/Screen';
 import { WalletForm } from '../components/WalletForm';
 import { WalletIcon } from '../components/WalletIcon';
@@ -255,9 +256,8 @@ export function WalletsScreen(): JSX.Element {
                 <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
                   {t('wallets.everyday')}
                 </h2>
-                <div
+                <GroupedList bordered
                   data-testid="wallets-group-everyday"
-                  className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden"
                 >
                   {everyday.map((w, i) => (
                     <WalletRow
@@ -270,7 +270,7 @@ export function WalletsScreen(): JSX.Element {
                       onMoveDown={() => handleMove(everyday, i, 1)}
                     />
                   ))}
-                </div>
+                </GroupedList>
               </section>
             )}
 
@@ -279,9 +279,8 @@ export function WalletsScreen(): JSX.Element {
                 <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
                   {t('wallets.saving')}
                 </h2>
-                <div
+                <GroupedList bordered
                   data-testid="wallets-group-saving"
-                  className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden"
                 >
                   {saving.map((w, i) => (
                     <WalletRow
@@ -294,7 +293,7 @@ export function WalletsScreen(): JSX.Element {
                       onMoveDown={() => handleMove(saving, i, 1)}
                     />
                   ))}
-                </div>
+                </GroupedList>
               </section>
             )}
 
@@ -303,9 +302,8 @@ export function WalletsScreen(): JSX.Element {
                 <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
                   {t('wallets.investment')}
                 </h2>
-                <div
+                <GroupedList bordered
                   data-testid="wallets-group-investment"
-                  className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden"
                 >
                   {investment.map((w, i) => (
                     <WalletRow
@@ -318,7 +316,7 @@ export function WalletsScreen(): JSX.Element {
                       onMoveDown={() => handleMove(investment, i, 1)}
                     />
                   ))}
-                </div>
+                </GroupedList>
               </section>
             )}
 
@@ -338,7 +336,7 @@ export function WalletsScreen(): JSX.Element {
                   <Icon name={archivedOpen ? 'chevronUp' : 'chevronDown'} size={18} />
                 </button>
                 {archivedOpen && (
-                  <div className="bg-card border border-border rounded-xl divide-y divide-border overflow-hidden">
+                  <GroupedList bordered>
                     {archived.map((w) => (
                       <WalletRow
                         key={w.id}
@@ -350,7 +348,7 @@ export function WalletsScreen(): JSX.Element {
                         onMoveDown={() => undefined}
                       />
                     ))}
-                  </div>
+                  </GroupedList>
                 )}
               </section>
             )}

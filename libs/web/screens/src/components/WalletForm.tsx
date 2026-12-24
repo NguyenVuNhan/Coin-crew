@@ -30,6 +30,7 @@ import { WalletIcon, resolveWalletIcon } from './WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '../lib/bankApps';
 import { WalletAllocSection } from './allocation/WalletAllocSection';
+import { formatMinorInput } from '@cc/web-util/amountInput';
 
 export { walletIconClass } from './WalletIcon';
 
@@ -42,16 +43,6 @@ function bankCodeFromIcon(icon: string): string | null {
   if (app?.bankCode) return app.bankCode.toUpperCase();
   const bank = BANKS.find((b) => b.code.toLowerCase() === appId.toLowerCase());
   return bank ? bank.code.toUpperCase() : appId.toUpperCase();
-}
-
-function formatMinorInput(minor: number, currency: CurrencyCode): string {
-  const abs = Math.abs(Math.trunc(minor));
-  if (abs === 0) return '';
-  const sign = minor < 0 ? '-' : '';
-  if (CURRENCIES[currency].decimals === 0) return `${sign}${abs}`;
-  const whole = Math.floor(abs / 100);
-  const frac = abs % 100;
-  return frac === 0 ? `${sign}${whole}` : `${sign}${whole}.${String(frac).padStart(2, '0')}`;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

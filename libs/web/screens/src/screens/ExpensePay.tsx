@@ -16,6 +16,7 @@ import { PayQr } from '../components/PayQr';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { WhoPaidSheet } from '../components/WhoPaidSheet';
 import { MergeConfirmSheet } from '../components/MergeConfirmSheet';
 import { SportBillTable } from '../components/SportBillTable';
@@ -488,7 +489,7 @@ export function ExpensePay() {
                   })}
                 </p>
               )}
-              <div className="rounded-xl bg-card divide-y divide-border border border-border overflow-hidden">
+              <GroupedList bordered>
                 {billExpense.shares.map((s) => {
                   const shareVal = view.trip.roundTransfers ? roundToThousand(s.amount) : s.amount;
                   return (
@@ -501,7 +502,7 @@ export function ExpensePay() {
                     </div>
                   );
                 })}
-              </div>
+              </GroupedList>
             </div>
           )}
         </Sheet>

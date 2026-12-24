@@ -13,6 +13,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownLoadError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { formatDayMonth, formatDayMonthYear } from '@cc/web-util/localDate';
 import { depositMonthsLabel } from './DepositFields';
@@ -231,7 +232,7 @@ export function DepositList({
       <h2 className="m-0 px-1 text-sm font-semibold text-muted-foreground">
         {t('wallet.depositsTitle', { n: active.length })}
       </h2>
-      <div className="bg-card rounded-xl divide-y divide-border overflow-hidden">
+      <GroupedList>
         {active.map((d) => (
           <DepositRow
             key={d.id}
@@ -241,7 +242,7 @@ export function DepositList({
             reservationName={purposes?.find(({ id }) => id === d.reservationId)?.name}
           />
         ))}
-      </div>
+      </GroupedList>
     </section>
   );
 }
