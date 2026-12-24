@@ -6,7 +6,7 @@ import { setLang } from '@cc/web-i18n';
 import type { PlatformBridge } from '@cc/web-platform';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform, type FakePlatform } from '../../test/fakePlatform';
-import { AndroidSetupScreen } from '../AndroidSetupScreen';
+import { AndroidSetupScreen } from '@cc/web-capture/screens/AndroidSetupScreen';
 import { openStep } from './androidSetupTestUtils';
 
 afterEach(() => {

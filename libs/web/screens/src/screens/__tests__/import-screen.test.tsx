@@ -12,7 +12,7 @@ import {
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
-import { ImportScreen } from '../ImportScreen';
+import { ImportScreen } from '@cc/web-capture/screens/ImportScreen';
 
 const fixturesDir = join(
   import.meta.dirname,

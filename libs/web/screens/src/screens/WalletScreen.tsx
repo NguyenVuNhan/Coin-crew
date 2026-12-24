@@ -43,7 +43,7 @@ import { HoldingsPie } from '@cc/web-reports/components/HoldingsPie';
 import { WalletSummary } from '../components/WalletSummary';
 import { SavingGoalCard } from '@cc/web-loans/components/SavingGoalCard';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
-import { CreditCheckPrompt } from '../components/inbox/CreditCheckPrompt';
+import { CreditCheckPrompt } from '@cc/web-capture/components/inbox/CreditCheckPrompt';
 import { TransactionDetailContent } from './TransactionDetail';
 import { WalletVisibilitySheet } from '@cc/web-shared/components/WalletVisibilitySheet';
 import {

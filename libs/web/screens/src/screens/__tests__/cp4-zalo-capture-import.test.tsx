@@ -8,9 +8,9 @@ import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform } from '../../test/fakePlatform';
 import { guestChiView } from '../../test/fixtures';
 import { sportFundView } from '../../test/fundFixtures';
-import { CaptureKeysScreen } from '../CaptureKeysScreen';
-import { AndroidSetupScreen } from '../AndroidSetupScreen';
-import { ImportScreen } from '../ImportScreen';
+import { CaptureKeysScreen } from '@cc/web-capture/screens/CaptureKeysScreen';
+import { AndroidSetupScreen } from '@cc/web-capture/screens/AndroidSetupScreen';
+import { ImportScreen } from '@cc/web-capture/screens/ImportScreen';
 import { RatingsScreen } from '../RatingsScreen';
 import { openStep } from './androidSetupTestUtils';
 

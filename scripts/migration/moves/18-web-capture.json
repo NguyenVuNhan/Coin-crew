@@ -1,0 +1,204 @@
+{
+  "moves": [
+    {
+      "from": "libs/web/screens/src/components/PlannedItemCard.tsx",
+      "to": "libs/web/shared/src/components/PlannedItemCard.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/capture-consent-sheet.test.tsx",
+      "to": "libs/web/capture/src/components/__tests__/capture-consent-sheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/credit-check-prompt.test.tsx",
+      "to": "libs/web/capture/src/components/__tests__/credit-check-prompt.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/inbox-test-item-panel.test.tsx",
+      "to": "libs/web/capture/src/components/__tests__/inbox-test-item-panel.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/__tests__/inbox-test-item.test.tsx",
+      "to": "libs/web/capture/src/components/__tests__/inbox-test-item.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/capture/ConsentSheet.tsx",
+      "to": "libs/web/capture/src/components/capture/ConsentSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/ImportCheck.tsx",
+      "to": "libs/web/capture/src/components/import/ImportCheck.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/ImportEntry.tsx",
+      "to": "libs/web/capture/src/components/import/ImportEntry.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/ImportMapping.tsx",
+      "to": "libs/web/capture/src/components/import/ImportMapping.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/ImportPreviewSection.tsx",
+      "to": "libs/web/capture/src/components/import/ImportPreviewSection.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/ImportPreviewSheet.tsx",
+      "to": "libs/web/capture/src/components/import/ImportPreviewSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/ImportSending.tsx",
+      "to": "libs/web/capture/src/components/import/ImportSending.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/UndoImportSheet.tsx",
+      "to": "libs/web/capture/src/components/import/UndoImportSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/import/__tests__/UndoImportSheet.test.tsx",
+      "to": "libs/web/capture/src/components/import/__tests__/UndoImportSheet.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/CaptureClue.tsx",
+      "to": "libs/web/capture/src/components/inbox/CaptureClue.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/CreditCheckPrompt.tsx",
+      "to": "libs/web/capture/src/components/inbox/CreditCheckPrompt.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/DuplicateCompare.tsx",
+      "to": "libs/web/capture/src/components/inbox/DuplicateCompare.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/DuplicateSheet.tsx",
+      "to": "libs/web/capture/src/components/inbox/DuplicateSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/ImportGroupHeader.tsx",
+      "to": "libs/web/capture/src/components/inbox/ImportGroupHeader.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/InboxCardReview.tsx",
+      "to": "libs/web/capture/src/components/inbox/InboxCardReview.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/InboxItemPanel.tsx",
+      "to": "libs/web/capture/src/components/inbox/InboxItemPanel.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/InboxItemSheet.tsx",
+      "to": "libs/web/capture/src/components/inbox/InboxItemSheet.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/InboxRow.tsx",
+      "to": "libs/web/capture/src/components/inbox/InboxRow.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/__tests__/card-review.test.tsx",
+      "to": "libs/web/capture/src/components/inbox/__tests__/card-review.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/__tests__/duplicate-compare.test.tsx",
+      "to": "libs/web/capture/src/components/inbox/__tests__/duplicate-compare.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/__tests__/inbox-item-panel.test.tsx",
+      "to": "libs/web/capture/src/components/inbox/__tests__/inbox-item-panel.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/__tests__/quick-confirm.test.tsx",
+      "to": "libs/web/capture/src/components/inbox/__tests__/quick-confirm.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/__tests__/recent-chips.test.tsx",
+      "to": "libs/web/capture/src/components/inbox/__tests__/recent-chips.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/plannedReview.ts",
+      "to": "libs/web/capture/src/components/inbox/plannedReview.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/inbox/quickConfirm.ts",
+      "to": "libs/web/capture/src/components/inbox/quickConfirm.ts"
+    },
+    {
+      "from": "libs/web/screens/src/components/transactions/groupRows.tsx",
+      "to": "libs/web/shared/src/components/groupRows.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/lib/__tests__/importPreview.test.ts",
+      "to": "libs/web/capture/src/lib/__tests__/importPreview.test.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/importFormat.ts",
+      "to": "libs/web/capture/src/lib/importFormat.ts"
+    },
+    {
+      "from": "libs/web/screens/src/lib/importPreview.ts",
+      "to": "libs/web/capture/src/lib/importPreview.ts"
+    },
+    {
+      "from": "libs/web/screens/src/screens/AndroidSetupScreen.tsx",
+      "to": "libs/web/capture/src/screens/AndroidSetupScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/CaptureKeysScreen.tsx",
+      "to": "libs/web/capture/src/screens/CaptureKeysScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/ImportScreen.tsx",
+      "to": "libs/web/capture/src/screens/ImportScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/InboxScreen.tsx",
+      "to": "libs/web/capture/src/screens/InboxScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/IphoneSetupScreen.tsx",
+      "to": "libs/web/capture/src/screens/IphoneSetupScreen.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/android-setup-audit.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/android-setup-audit.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/android-setup-import-link.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/android-setup-import-link.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/android-setup-phases.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/android-setup-phases.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/capture-keys-screen.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/capture-keys-screen.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/capture-setup-rows.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/capture-setup-rows.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/inbox-dismiss-batch.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/inbox-dismiss-batch.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/inbox-import.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/inbox-import.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/inbox-planned-actions.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/inbox-planned-actions.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/inbox-screen.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/inbox-screen.test.tsx"
+    },
+    {
+      "from": "libs/web/screens/src/screens/__tests__/iphone-setup-screen.test.tsx",
+      "to": "libs/web/capture/src/screens/__tests__/iphone-setup-screen.test.tsx"
+    }
+  ],
+  "scan": [
+    "apps",
+    "libs"
+  ]
+}

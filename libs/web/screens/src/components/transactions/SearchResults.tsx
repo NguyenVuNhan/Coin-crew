@@ -16,7 +16,7 @@ import { todayLocal } from '@cc/web-util/localDate';
 import { Button } from '@cc/web-ui/components/Button';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import type { TransactionFilterValues } from '../TransactionFilters';
-import { groupRows } from './groupRows';
+import { groupRows } from '@cc/web-shared/components/groupRows';
 import { NoMatch } from './NoMatch';
 import { TransactionGroupList } from './TransactionGroupList';
 

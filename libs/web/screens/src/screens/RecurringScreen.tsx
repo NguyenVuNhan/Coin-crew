@@ -40,7 +40,7 @@ import {
   draftTitle,
   pausedReasonLabel,
   signedMoneyParts,
-} from '../components/PlannedItemCard';
+} from '@cc/web-shared/components/PlannedItemCard';
 import {
   formatDayMonth,
   formatWeekdayDayMonth,
