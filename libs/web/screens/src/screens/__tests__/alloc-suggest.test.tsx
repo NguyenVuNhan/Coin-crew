@@ -18,7 +18,7 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
 import { hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
-import { PlannedItemCard } from '../../components/PlannedItemCard';
+import { PlannedItemCard } from '@cc/web-shared/components/PlannedItemCard';
 
 // #194 took the waiting list off /recurring, so the card is rendered on its own.
 function renderCard(item: PlannedItemView, assets: Array<{ id: string } & Record<string, unknown>> = []) {

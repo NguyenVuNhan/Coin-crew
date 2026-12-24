@@ -9,7 +9,7 @@ import type {
 } from '@cc/core';
 import { useT } from '@cc/web-i18n';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
-import { CurrencyNetList, rowKey, type RowGroup } from './groupRows';
+import { CurrencyNetList, rowKey, type RowGroup } from '@cc/web-shared/components/groupRows';
 import { formatShortCalendarDate, resolveSingleBoundaryWallet } from '@cc/web-shared/lib/rowHelpers';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 

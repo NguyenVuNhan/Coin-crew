@@ -5,7 +5,7 @@ import type { CaptureKeyView, CaptureSetupView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform } from '../../test/fakePlatform';
-import { AndroidSetupScreen } from '../AndroidSetupScreen';
+import { AndroidSetupScreen } from '@cc/web-capture/screens/AndroidSetupScreen';
 import { openStep } from './androidSetupTestUtils';
 
 afterEach(() => {

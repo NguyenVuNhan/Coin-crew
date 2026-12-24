@@ -50,7 +50,7 @@ import { DepositRow, DepositStatusPill } from '@cc/web-loans/components/DepositL
 import { DepositSheet } from '@cc/web-loans/components/DepositSheet';
 import { EntryDateRow, formatEntryDayLabel } from '@cc/web-shared/components/EntryDateRow';
 import { fxRateText } from '@cc/web-shared/components/FxRateStrip';
-import { draftTitle } from '../components/PlannedItemCard';
+import { draftTitle } from '@cc/web-shared/components/PlannedItemCard';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TagInput } from '@cc/web-shared/components/TagInput';
 import { resolveCategoryIcon } from '@cc/web-shared/components/TransactionRow';

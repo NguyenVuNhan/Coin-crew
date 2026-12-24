@@ -33,7 +33,7 @@ import {
   draftTitle,
   pausedReasonLabel,
   signedMoneyParts,
-} from '../components/PlannedItemCard';
+} from '@cc/web-shared/components/PlannedItemCard';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import {

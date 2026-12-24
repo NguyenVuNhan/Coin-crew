@@ -130,7 +130,7 @@ import {
   isTodayLocal,
   releaseHeldDateTime,
 } from './entry/heldDate';
-import { draftTitle } from '../components/PlannedItemCard';
+import { draftTitle } from '@cc/web-shared/components/PlannedItemCard';
 import { RepeatField, type RepeatValue } from '../components/RepeatField';
 import { TagInput } from '@cc/web-shared/components/TagInput';
 import { defaultMonthlySchedule, formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
@@ -138,7 +138,7 @@ import {
   CaptureClue,
   CaptureRawSheet,
   isoToVnDateTime,
-} from '../components/inbox/CaptureClue';
+} from '@cc/web-capture/components/inbox/CaptureClue';
 import {
   CurrencyRateSheet,
   type CurrencyRateProvider,

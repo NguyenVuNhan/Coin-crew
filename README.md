@@ -22,6 +22,7 @@ An [Nx](https://nx.dev) workspace on npm workspaces. Libraries are split by kind
 | `libs/web/loans` | `@cc/web-loans` | Loans and savings: bank loans, term deposits, money set aside |
 | `libs/web/allocation` | `@cc/web-allocation` | Payday split: suggestion, plans, transfers to confirm, distribution view |
 | `libs/web/reports` | `@cc/web-reports` | Reports: income and spending, categories, tags, wallet and holdings charts |
+| `libs/web/capture` | `@cc/web-capture` | Getting entries in: inbox review, file import, bank notification setup |
 | `libs/web/screens` | `@cc/web-screens` | The React app: screens, CoinCrew-specific components and hooks, test helpers |
 | `libs/web/ui` | `@cc/web-ui` | Design system: shadcn parts, app wrappers (`Button`, `Sheet`, `Amount`…), the theme (`globals.css`) |
 | `libs/web/data-access` | `@cc/web-data-access` | API client and React Query hooks |

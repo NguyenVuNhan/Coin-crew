@@ -1,0 +1,51 @@
+{
+  "name": "@cc/web-capture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/inbox/CaptureClue": "./src/components/inbox/CaptureClue.tsx",
+    "./components/inbox/CreditCheckPrompt": "./src/components/inbox/CreditCheckPrompt.tsx",
+    "./components/inbox/InboxItemPanel": "./src/components/inbox/InboxItemPanel.tsx",
+    "./components/inbox/InboxItemSheet": "./src/components/inbox/InboxItemSheet.tsx",
+    "./screens/AndroidSetupScreen": "./src/screens/AndroidSetupScreen.tsx",
+    "./screens/CaptureKeysScreen": "./src/screens/CaptureKeysScreen.tsx",
+    "./screens/ImportScreen": "./src/screens/ImportScreen.tsx",
+    "./screens/InboxScreen": "./src/screens/InboxScreen.tsx",
+    "./screens/IphoneSetupScreen": "./src/screens/IphoneSetupScreen.tsx"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cc/core": "*",
+    "@cc/web-data-access": "*",
+    "@cc/web-i18n": "*",
+    "@cc/web-platform": "*",
+    "@cc/web-shared": "*",
+    "@cc/web-ui": "*",
+    "@cc/web-util": "*",
+    "@tanstack/react-query": "5.104.2",
+    "lucide-react": "1.63.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "8.4.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.7",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "jsdom": "29.1.1",
+    "vite": "8.3.4"
+  },
+  "nx": {
+    "tags": [
+      "scope:web",
+      "type:feature"
+    ]
+  }
+}

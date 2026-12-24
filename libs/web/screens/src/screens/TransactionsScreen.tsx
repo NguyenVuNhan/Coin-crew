@@ -38,7 +38,7 @@ import {
   type GroupFilterOption,
   type TransactionFilterValues,
 } from '../components/TransactionFilters';
-import { groupRows } from '../components/transactions/groupRows';
+import { groupRows } from '@cc/web-shared/components/groupRows';
 import { NoMatch } from '../components/transactions/NoMatch';
 import { PeriodRow } from '../components/transactions/PeriodRow';
 import { isRowBeforeStart } from '@cc/web-shared/lib/rowHelpers';

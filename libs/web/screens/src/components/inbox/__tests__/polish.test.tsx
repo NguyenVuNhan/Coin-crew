@@ -12,11 +12,11 @@ import type {
 } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '../../../test/render';
-import { InboxScreen } from '../../../screens/InboxScreen';
+import { InboxScreen } from '@cc/web-capture/screens/InboxScreen';
 import { WalletForm } from '../../WalletForm';
-import { CreditCheckPrompt } from '../CreditCheckPrompt';
-import { InboxItemPanel } from '../InboxItemPanel';
-import { InboxItemSheet } from '../InboxItemSheet';
+import { CreditCheckPrompt } from '@cc/web-capture/components/inbox/CreditCheckPrompt';
+import { InboxItemPanel } from '@cc/web-capture/components/inbox/InboxItemPanel';
+import { InboxItemSheet } from '@cc/web-capture/components/inbox/InboxItemSheet';
 
 vi.mock('@cc/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@cc/core')>();
