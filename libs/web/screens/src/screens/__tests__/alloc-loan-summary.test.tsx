@@ -148,6 +148,7 @@ const paydayPlannedItem: PlannedItemView = {
 function makeSuggestion(): SuggestResponse {
   return {
     total: 60_000_000,
+    unallocated: 0,
     plan: monthlyPlan,
     billsWindowEnd: '2027-01-26',
     lines: [

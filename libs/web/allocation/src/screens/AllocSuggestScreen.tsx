@@ -59,6 +59,8 @@ function reasonText(line: SuggestLine, billsWindowEnd: string, t: TranslateFn): 
       return t('alloc.reason.fixed_rule');
     case 'bill':
       return t('alloc.reason.bill', { date: formatDayMonth(billsWindowEnd) });
+    case 'goal':
+      return t('alloc.reason.goal');
     case 'priority_fund':
       return t('alloc.reason.priority_fund');
     case 'on_target':

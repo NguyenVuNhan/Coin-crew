@@ -308,6 +308,7 @@ describe('allocation data hooks', () => {
     const suggestInput: SuggestRequest = { amount: 10_000_000, planId: 'plan-1' };
     const suggestRes: SuggestResponse = {
       total: 10_000_000,
+      unallocated: 0,
       lines: [
         {
           key: 'kind:kind-sav',

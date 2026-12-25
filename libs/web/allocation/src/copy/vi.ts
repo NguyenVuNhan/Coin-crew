@@ -55,6 +55,7 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.reason.fixed': 'Cố định', // REVIEW
   'alloc.reason.fixed_rule': 'Cố định · đã có lệnh định kỳ', // REVIEW
   'alloc.reason.bill': 'Hóa đơn đến {date}', // REVIEW
+  'alloc.reason.goal': 'Mục tiêu tiết kiệm', // REVIEW
   'alloc.reason.priority_fund': 'Ưu tiên lấp đầy', // REVIEW
   'alloc.reason.on_target': 'Gần đúng mục tiêu', // REVIEW
   'alloc.reason.under': 'Đang dưới mục tiêu {pct}% nên được nhiều hơn', // REVIEW

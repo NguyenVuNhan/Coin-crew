@@ -384,6 +384,7 @@ describe('AllocConfirmScreen', () => {
     };
     const suggestion: SuggestResponse = {
       total: 3_000_000,
+      unallocated: 0,
       plan,
       billsWindowEnd: '2027-01-31',
       lines: [

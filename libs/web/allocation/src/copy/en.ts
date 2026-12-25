@@ -53,6 +53,7 @@ export const en = {
   'alloc.reason.fixed': 'Fixed',
   'alloc.reason.fixed_rule': 'Fixed · has recurring rule',
   'alloc.reason.bill': 'Bills until {date}',
+  'alloc.reason.goal': 'Saving goal',
   'alloc.reason.priority_fund': 'Priority fund',
   'alloc.reason.on_target': 'Close to target',
   'alloc.reason.under': '{pct}% under target so gets more',
