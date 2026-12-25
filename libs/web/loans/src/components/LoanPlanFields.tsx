@@ -6,6 +6,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@cc/web-ui/components/ui/input-group';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
 import { useT } from '../copy';
 import { loanDateLabel } from './LoanReadinessCards';
 import type { LoanTermsText } from './loanTermsForm';
@@ -29,8 +30,10 @@ export function LoanMoneyField({ label, value, onChange, required }: {
   );
 }
 
-export function LoanTermsFields({ value, onChange, incomplete }: {
+export function LoanTermsFields({ value, onChange, incomplete, nextInterest }: {
   value: LoanTermsText; onChange: (next: LoanTermsText) => void; incomplete: boolean;
+  /** The next interest date these details give, so the interval can be checked against the bank's. */
+  nextInterest: string | null;
 }) {
   const t = useT();
   const set = (change: Partial<LoanTermsText>) => onChange({ ...value, ...change });
@@ -50,6 +53,21 @@ export function LoanTermsFields({ value, onChange, incomplete }: {
           <Input inputMode="numeric" className="tabular-nums" placeholder="1–31" maxLength={2} value={value.dueDay}
             onChange={(event) => set({ dueDay: event.target.value })} />
         </Label>
+      </div>
+      <div className="grid gap-1">
+        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+          {t('loanManual.interestEvery')}
+          <NativeSelect value={value.every} onChange={(event) => set({ every: event.target.value })}>
+            {Array.from({ length: 12 }, (_, index) => index + 1).map((months) => (
+              <NativeSelectOption key={months} value={String(months)}>
+                {months === 1 ? t('loanManual.everyMonth') : t('loanManual.everyMonths', { count: months })}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Label>
+        {nextInterest && (
+          <p className="m-0 text-xs tabular-nums text-muted-foreground">{t('loanManual.nextMonthly')}: {loanDateLabel(nextInterest)}</p>
+        )}
       </div>
       <LoanMoneyField label={t('loanManual.minAnnualPrincipal')} value={value.minPrincipal}
         onChange={(minPrincipal) => set({ minPrincipal })} />

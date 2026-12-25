@@ -9,20 +9,23 @@ export interface LoanTermsText {
   endDate: string;
   rate: string;
   dueDay: string;
+  /** Months between interest payments, "1" to "12". */
+  every: string;
   minPrincipal: string;
 }
 
-export const emptyLoanTerms: LoanTermsText = { endDate: '', rate: '', dueDay: '', minPrincipal: '' };
+export const emptyLoanTerms: LoanTermsText = { endDate: '', rate: '', dueDay: '', every: '1', minPrincipal: '' };
 
 export function savedLoanTerms(loan: ContractLoanView, endDate: string | null, today: string, lang: string): LoanTermsText {
   const rate = loan.rates.filter((row) => row.fromDate <= today)
     .sort((a, b) => a.fromDate.localeCompare(b.fromDate)).at(-1);
   const percent = rate ? String((rate.partAMicro + rate.partBMicro) / 10_000) : '';
-  const monthly = loan.interest.kind === 'monthly' && (loan.interest.every ?? 1) === 1 ? loan.interest : null;
+  const monthly = loan.interest.kind === 'monthly' ? loan.interest : null;
   return {
     endDate: endDate ?? '',
     rate: lang === 'vi' ? percent.replace('.', ',') : percent,
     dueDay: monthly ? String(monthly.day) : '',
+    every: String(monthly?.every ?? 1),
     minPrincipal: loan.minPrincipalPerYear ? String(loan.minPrincipalPerYear) : '',
   };
 }
@@ -37,7 +40,8 @@ export function parseLoanTerms(text: LoanTermsText, startDate: string, today: st
   if (rateMicro === null || minPrincipalPerYear === null || dueDay < 1 || dueDay > 31 ||
       !isDate(startDate) || !isDate(text.endDate) || text.endDate <= startDate || text.endDate <= today ||
       text.endDate > addMonthsClamped(startDate, MAX_LOAN_MONTHS)) return null;
-  return { rateMicro, dueDay, minPrincipalPerYear };
+  const interestEveryMonths = Number(text.every);
+  return { rateMicro, dueDay, minPrincipalPerYear, ...(interestEveryMonths > 1 ? { interestEveryMonths } : {}) };
 }
 
 const unpaidPrincipal = (due: LoanObligationView) => Math.max(0, due.principal - due.paidPrincipal);

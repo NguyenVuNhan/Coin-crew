@@ -101,6 +101,23 @@ it('sends the terms when a loan detail changes', async () => {
   }));
 });
 
+it('lets interest be paid once every few months and shows the next date', async () => {
+  const api = openForm();
+  expect(await screen.findByLabelText('Interest paid')).toHaveValue('1');
+  change('Interest paid', '3');
+  expect(screen.getByText('Next interest payment: 25/03/2027')).toBeInTheDocument();
+  save();
+  await waitFor(() => expect(patch(api)).toHaveProperty('terms', {
+    rateMicro: 65_000, dueDay: 25, minPrincipalPerYear: 0, interestEveryMonths: 3,
+  }));
+});
+
+it('fills in a saved interest interval', async () => {
+  openForm({}, { interest: { kind: 'monthly', day: 25, every: 6 } });
+  expect(await screen.findByLabelText('Interest paid')).toHaveValue('6');
+  expect(screen.getByLabelText('Interest due day')).toHaveValue('25');
+});
+
 it.each([
   ['there is no upcoming schedule', { obligations: [] }],
   ['the schedule asks for more than is owed', { futurePrincipalExceedsOutstanding: true }],

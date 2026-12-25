@@ -30,6 +30,35 @@ describe('planLoanDues', () => {
     expect(rows.at(-1)?.date).toBe('2029-01-15');
   });
 
+  it('collects interest every few months, counted from the start month', () => {
+    const quarterly = planLoanDues({ ...plan, interestEveryMonths: 3 });
+    const interest = quarterly.filter((row) => row.type === 'monthly');
+    expect(interest.slice(0, 2)).toEqual([
+      // 100 days from 15/01 to 25/04, then 91 to 25/07, at 200,000 a day.
+      { type: 'monthly', date: '2026-04-25', principal: 0, interest: 20 * M },
+      { type: 'monthly', date: '2026-07-25', principal: 0, interest: 18_200_000 },
+    ]);
+    expect(interest.at(-1)?.date).toBe('2029-01-15');
+    // The yearly principal is paid together with interest.
+    expect(quarterly.filter((row) => row.type === 'annual').map((row) => row.date)).toEqual(['2027-01-25', '2028-01-25', '2029-01-15']);
+    // How often it is paid does not change how much interest there is.
+    const total = (every: number) => planLoanDues({ ...plan, minPrincipalPerYear: 0, interestEveryMonths: every })
+      .reduce((sum, row) => sum + row.interest, 0);
+    expect(total(12)).toBe(total(1));
+  });
+
+  it('charges the whole running period when it started before today', () => {
+    const rows = planLoanDues({ ...plan, interestEveryMonths: 6, today: '2026-06-01' });
+    expect(rows[0]).toMatchObject({ date: '2026-07-25', interest: 191 * 200_000 });
+  });
+
+  it('does not charge again for interest already on a kept due when payments become quarterly', () => {
+    const rows = planLoanDues({
+      ...plan, interestEveryMonths: 3, today: '2026-03-01', saved: [saved({ date: '2026-02-25', interest: 6_200_000, paidInterest: 6_200_000 })],
+    });
+    expect(rows[1]).toMatchObject({ date: '2026-04-25', interest: 59 * 200_000 });
+  });
+
   it('clamps the due day to short months', () => {
     const dates = planLoanDues({ ...plan, dueDay: 31, minPrincipalPerYear: 0 }).map((row) => row.date);
     expect(dates.slice(0, 4)).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
@@ -64,6 +93,7 @@ describe('planLoanDues', () => {
     expect(planLoanDues({ ...plan, rateMicro: 0 }).every((row) => row.type === 'annual')).toBe(true);
     expect(() => planLoanDues({ ...plan, today: '2029-01-15' })).toThrow(RangeError);
     expect(() => planLoanDues({ ...plan, dueDay: 32 })).toThrow(RangeError);
+    expect(() => planLoanDues({ ...plan, interestEveryMonths: 13 })).toThrow(RangeError);
     expect(() => planLoanDues({ ...plan, startDate: '' })).toThrow(RangeError);
     expect(() => planLoanDues({ ...plan, endDate: '2076-01-16' })).toThrow(RangeError);
     expect(planLoanDues({ ...plan, endDate: '2076-01-15', minPrincipalPerYear: 0 }).at(-1)?.date).toBe('2076-01-15');

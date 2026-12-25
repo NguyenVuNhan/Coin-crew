@@ -87,6 +87,14 @@ describe('loan terms', () => {
     ]);
   });
 
+  it('saves how often interest is paid', async () => {
+    const { edit, get, dues } = await setup('terms-every', { terms });
+    await success(await edit({ terms: { ...terms, interestEveryMonths: 3 } }));
+    expect((await get<ContractLoanResponse>()).loan.interest).toEqual({ kind: 'monthly', day: 25, every: 3 });
+    expect((await dues()).rows.slice(0, 2).map((row) => row.date)).toEqual(['2027-03-25', '2027-06-25']);
+    expect((await edit({ requestId: 'bad', revision: 1, terms: { ...terms, interestEveryMonths: 0 } })).status).toBe(422);
+  });
+
   it('leaves the schedule alone when no terms are sent', async () => {
     const { edit, dues, schedule } = await setup('terms-untouched', { terms });
     await success(await edit({ name: 'New name', monthlyTarget: 20 }));

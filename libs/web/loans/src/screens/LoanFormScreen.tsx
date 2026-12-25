@@ -214,7 +214,8 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
               {wallets.error && <InlineError error={wallets.error} onRetry={() => { void wallets.refetch(); }} />}
             </>
           )}
-          <LoanTermsFields value={termsText} onChange={setTerms} incomplete={termsIncomplete} />
+          <LoanTermsFields value={termsText} onChange={setTerms} incomplete={termsIncomplete}
+            nextInterest={terms && (dues.find((due) => due.type === 'monthly' && due.date > today)?.date ?? null)} />
           {loan?.needsReview && (
             <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
               <LoanMigrationReview history={loan.history} />

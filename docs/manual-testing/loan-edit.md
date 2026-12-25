@@ -10,4 +10,5 @@ Seeded loan: **Techcombank – HĐ ưu đãi** (1.200.000.000₫, 6,5%, ngày 25
 6. Save. The loan page lists the next 6 dues, then **Xem tất cả … kỳ trả**.
 7. Edit only the name and save: the dues stay the same. Change the rate and save: unpaid future dues change, past and paid ones do not.
 8. Record an extra principal payment, then open **Sửa khoản vay** and save: the dues are recalculated on the new balance.
-9. **Tạo khoản vay** has the same fields. Leaving all of them empty still creates a loan without a schedule.
+9. Set **Kỳ trả lãi** to **3 tháng một lần**: the next interest date under it moves to a quarter counted from the start month. Save: interest rows appear every 3 months with the interest of all 3.
+10. **Tạo khoản vay** has the same fields. Leaving all of them empty still creates a loan without a schedule.

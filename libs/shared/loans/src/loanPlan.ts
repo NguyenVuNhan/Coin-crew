@@ -28,34 +28,37 @@ function periodInterest(principal: number, rateMicro: number, days: number): num
   return Number((BigInt(principal) * BigInt(rateMicro) * BigInt(days) + yearly / 2n) / yearly);
 }
 
-/** Interest dates after the start date, always ending on the end date. */
-function dueDates(startDate: string, endDate: string, dueDay: number): string[] {
+/** The due day of every month after the start date, ending on the end date. `offset` counts months from the start month. */
+function dueDates(startDate: string, endDate: string, dueDay: number): { date: string; offset: number }[] {
   const [year, month] = parts(startDate);
-  const dates: string[] = [];
+  const dates: { date: string; offset: number }[] = [];
   for (let offset = 0; ; offset++) {
     const index = year * 12 + month - 1 + offset;
     const date = clampedDate(Math.floor(index / 12), index % 12 + 1, dueDay);
-    if (date >= endDate) return [...dates, endDate];
-    if (date > startDate) dates.push(date);
+    if (date >= endDate) return [...dates, { date: endDate, offset }];
+    if (date > startDate) dates.push({ date, offset });
   }
 }
 
 /**
- * The full schedule for a loan: monthly interest, the yearly minimum principal on every 12th
- * due, and whatever is left on the end date. Interest is `monthly` and principal `annual`,
+ * The full schedule for a loan: interest every month or every few months, the yearly minimum
+ * principal, and whatever is left on the end date. Interest is `monthly` and principal `annual`,
  * because interest is paid from salary and principal from savings.
  */
 export function planLoanDues(input: LoanDuePlanInput): ObligationInput[] {
-  const { startDate, endDate, rateMicro, dueDay, minPrincipalPerYear, principal, today, saved } = input;
+  const { startDate, endDate, rateMicro, dueDay, minPrincipalPerYear, principal, today, saved,
+    interestEveryMonths = 1 } = input;
   if (!DATE.test(startDate) || !DATE.test(endDate) || endDate <= startDate || endDate <= today ||
       endDate > addMonthsClamped(startDate, MAX_LOAN_MONTHS) || !Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31 ||
+      !Number.isInteger(interestEveryMonths) || interestEveryMonths < 1 || interestEveryMonths > 12 ||
       ![rateMicro, minPrincipalPerYear, principal].every((value) => Number.isSafeInteger(value) && value >= 0)) {
     throw new RangeError('Invalid loan terms');
   }
 
   const kept = saved.filter((row) => row.date <= today || row.paidPrincipal > 0 || row.paidInterest > 0);
   const keptAnnual = kept.filter((row) => row.type === 'annual').sort(dueOrder);
-  const keptInterestMonths = new Set(kept.filter((row) => row.type === 'monthly').map((row) => row.date.slice(0, 7)));
+  const keptInterest = kept.filter((row) => row.type === 'monthly').map((row) => row.date).sort();
+  const keptInterestMonths = new Set(keptInterest.map((date) => date.slice(0, 7)));
   const rows: ObligationInput[] = kept.map(({ type, date, principal, interest }) => ({ type, date, principal, interest }));
 
   let balance = principal;
@@ -70,22 +73,31 @@ export function planLoanDues(input: LoanDuePlanInput): ObligationInput[] {
   applyKept(today);
   let previous = startDate;
   let yearStart = startDate;
-  dueDates(startDate, endDate, dueDay).forEach((date, index) => {
-    const yearly = (index + 1) % 12 === 0;
+  let accrued = 0;
+  dueDates(startDate, endDate, dueDay).forEach(({ date, offset }, index) => {
+    const onEndDate = date === endDate;
+    const paysInterest = onEndDate || interestEveryMonths === 1 || (offset > 0 && offset % interestEveryMonths === 0);
+    // With longer intervals the yearly principal falls on an interest date, so both are paid together.
+    const yearly = interestEveryMonths === 1 ? (index + 1) % 12 === 0 : offset > 0 && offset % 12 === 0;
+    // A kept due already covers interest up to its date.
+    const covered = keptInterest.filter((kept) => kept > previous && kept < date).at(-1);
+    if (covered) {
+      accrued = 0;
+      previous = covered;
+    }
+    accrued += periodInterest(balance, rateMicro, toDayNum(date) - toDayNum(previous));
+    const keptThisMonth = keptInterestMonths.has(date.slice(0, 7));
     if (date > today) {
-      const interest = periodInterest(balance, rateMicro, toDayNum(date) - toDayNum(previous));
-      if (interest > 0 && !keptInterestMonths.has(date.slice(0, 7))) {
-        rows.push({ type: 'monthly', date, principal: 0, interest });
-      }
+      if (paysInterest && accrued > 0 && !keptThisMonth) rows.push({ type: 'monthly', date, principal: 0, interest: accrued });
       applyKept(date);
       const coveredByKept = keptAnnual.some((row) => row.date > yearStart && row.date <= date);
-      const onEndDate = date === endDate;
       const due = onEndDate ? balance : yearly && !coveredByKept ? Math.min(minPrincipalPerYear, balance) : 0;
       if (due > 0 && !keptAnnual.some((row) => row.date === date)) {
         rows.push({ type: 'annual', date, principal: due, interest: 0 });
         balance -= due;
       }
     }
+    if (paysInterest || keptThisMonth) accrued = 0;
     if (yearly) yearStart = date;
     previous = date;
   });

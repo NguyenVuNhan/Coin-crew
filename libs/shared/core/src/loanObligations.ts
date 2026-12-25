@@ -27,6 +27,8 @@ export interface LoanRepaymentTerms {
   rateMicro: number;
   /** Day of the month interest is due, 1 to 31. Short months use their last day. */
   dueDay: number;
+  /** Months between interest payments, 1 to 12, counted from the start month. Monthly when left out. */
+  interestEveryMonths?: number;
   /** Principal the bank requires each year. Zero if none. */
   minPrincipalPerYear: number;
 }

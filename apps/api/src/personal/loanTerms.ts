@@ -11,13 +11,13 @@ const MAX_RATE_MICRO = 1_000_000;
 
 export function parseLoanTerms(value: unknown): LoanRepaymentTerms | undefined {
   if (value === undefined) return undefined;
-  const { rateMicro, dueDay, minPrincipalPerYear } = (value ?? {}) as Partial<Record<keyof LoanRepaymentTerms, unknown>>;
+  const { rateMicro, dueDay, minPrincipalPerYear, interestEveryMonths = 1 } = (value ?? {}) as Partial<Record<keyof LoanRepaymentTerms, unknown>>;
   const whole = (amount: unknown): amount is number => Number.isSafeInteger(amount) && (amount as number) >= 0;
   if (!whole(rateMicro) || rateMicro > MAX_RATE_MICRO || !whole(dueDay) || dueDay < 1 || dueDay > 31 ||
-      !whole(minPrincipalPerYear)) {
+      !whole(interestEveryMonths) || interestEveryMonths < 1 || interestEveryMonths > 12 || !whole(minPrincipalPerYear)) {
     throw new ApiError('VALIDATION', 422, 'Invalid loan terms');
   }
-  return { rateMicro, dueDay, minPrincipalPerYear };
+  return { rateMicro, dueDay, minPrincipalPerYear, interestEveryMonths };
 }
 
 export function duesFromTerms(
@@ -43,7 +43,10 @@ export async function prepareLoanTerms(
     .sort((a, b) => a.fromDate.localeCompare(b.fromDate)).at(-1);
   const items: BatchItem<'sqlite'>[] = [
     db.update(personalContractLoans).set({
-      interestJson: JSON.stringify({ kind: 'monthly', day: terms.dueDay }), minPrincipalPerYear: terms.minPrincipalPerYear,
+      interestJson: JSON.stringify({
+        kind: 'monthly', day: terms.dueDay, ...((terms.interestEveryMonths ?? 1) > 1 ? { every: terms.interestEveryMonths } : {}),
+      }),
+      minPrincipalPerYear: terms.minPrincipalPerYear,
     }).where(and(eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
   ];
   if (!current || current.partAMicro + current.partBMicro !== terms.rateMicro) {
