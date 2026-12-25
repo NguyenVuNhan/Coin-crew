@@ -106,7 +106,7 @@ describe('WalletForm redesigned layout, options, and locking', () => {
     expect(includeSwitch).toHaveAttribute('aria-checked', 'false');
 
     expect(screen.queryByText(/Enable wallet notification|Bật thông báo ví/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Link to a bank|Liên kết ngân hàng/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Bank for imports|Ngân hàng khi nhập giao dịch/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId('wallet-form-icon-trigger'));
     await user.click(await screen.findByTestId('wallet-icon-tab-bank'));
