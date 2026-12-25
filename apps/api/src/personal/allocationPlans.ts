@@ -27,7 +27,7 @@ import {
   type AllocPlanView,
   type LeanPreset,
 } from '@cc/core-allocation';
-import { loadCategoryWallets, loadPlanViews } from './allocationRun';
+import { loadCategoryWallets, loadPlanViews, planWalletIds } from './allocationRun';
 import { name1to40, parseJson } from './validate';
 
 const LEAN_PRESETS = new Set<LeanPreset>(['none', 'gentle', 'normal', 'strong', 'fastest']);
@@ -51,7 +51,6 @@ interface ParsedPlanInput {
   name: string;
   leanPreset: LeanPreset;
   roundStep: number;
-  priorityCapPct: number;
   sortOrder: number | undefined;
   trigger: AllocPlanTriggerView;
   fixed: ParsedFixedLine[];
@@ -122,10 +121,6 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     roundStep = body.roundStep;
   }
 
-  let priorityCapPct = 50;
-  if (body.priorityCapPct !== undefined) {
-    priorityCapPct = parseIntInRange(body.priorityCapPct, 0, 100, 'priorityCapPct');
-  }
 
   let sortOrder: number | undefined;
   if (body.sortOrder !== undefined) {
@@ -233,7 +228,6 @@ function parsePlanInput(body: unknown): ParsedPlanInput {
     name,
     leanPreset,
     roundStep,
-    priorityCapPct,
     sortOrder,
     trigger,
     fixed,
@@ -532,8 +526,12 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
 
+    const plans = await loadPlanViews(db, user.id);
+    const categories = plans.some((p) => p.kinds.some((k) => k.targetType === 'category' && k.services.length === 0))
+      ? await loadCategoryWallets(db, user.id)
+      : new Map<string, { name: string; walletIds: string[] }>();
     const body: AllocPlansResponse = {
-      plans: await loadPlanViews(db, user.id),
+      plans: plans.map((plan) => ({ ...plan, walletIds: planWalletIds(plan, categories) })),
     };
     return c.json(body, 200);
   });
@@ -562,7 +560,6 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
         isCurrent,
         leanPreset: input.leanPreset,
         roundStep: input.roundStep,
-        priorityCapPct: input.priorityCapPct,
         triggerRuleId: input.trigger.ruleId,
         triggerCategoryId: input.trigger.categoryId,
         triggerWalletId: input.trigger.walletId,
@@ -598,7 +595,6 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
         sortOrder,
         leanPreset: input.leanPreset,
         roundStep: input.roundStep,
-        priorityCapPct: input.priorityCapPct,
         trigger: input.trigger,
         fixed: fixedViews,
         kinds: kindViews,
@@ -631,7 +627,6 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
           name: input.name,
           leanPreset: input.leanPreset,
           roundStep: input.roundStep,
-          priorityCapPct: input.priorityCapPct,
           triggerRuleId: input.trigger.ruleId,
           triggerCategoryId: input.trigger.categoryId,
           triggerWalletId: input.trigger.walletId,
@@ -710,7 +705,6 @@ export function allocationPlansRoutes(): Hono<AppBindings> {
         sortOrder,
         leanPreset: input.leanPreset,
         roundStep: input.roundStep,
-        priorityCapPct: input.priorityCapPct,
         trigger: input.trigger,
         fixed: fixedViews,
         kinds: kindViews,

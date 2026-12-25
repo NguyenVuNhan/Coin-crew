@@ -39,9 +39,11 @@ import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { TransactionRow } from '@cc/web-shared/components/TransactionRow';
 import { WalletForm } from '../components/WalletForm';
+import { NewGoalSheet } from '../components/NewGoalSheet';
 import { HoldingsPie } from '@cc/web-reports/components/HoldingsPie';
 import { WalletSummary } from '../components/WalletSummary';
 import { SavingGoalCard } from '@cc/web-loans/components/SavingGoalCard';
+import { useGoalPaydayLine } from '@cc/web-allocation/data/goalPayday';
 import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
 import { CreditCheckPrompt } from '@cc/web-capture/components/inbox/CreditCheckPrompt';
 import { TransactionDetailContent } from './TransactionDetail';
@@ -99,10 +101,28 @@ export function WalletScreen(): JSX.Element {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [newGoalOpen, setNewGoalOpen] = useState(false);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<EntryView | null>(null);
   const [selectedGroupRow, setSelectedGroupRow] = useState<GroupRow | null>(null);
+
+  const paydayLine = useGoalPaydayLine({
+    walletId: wallet?.id ?? null,
+    goal: isSaving && wallet?.savingGoal ? wallet.savingGoal : null,
+    rate: {
+      currency: wallet?.currency ?? 'VND',
+      balance: wallet?.balance ?? 0,
+      vndValue: wallet?.vndValue ?? null,
+    },
+  });
+  const payday = paydayLine
+    ? {
+        text: paydayLine.text,
+        needsPlan: paydayLine.needsPlan,
+        hasPlan: paydayLine.state.kind !== 'no_plan',
+      }
+    : null;
 
   useEffect(() => {
     if (meQuery.isSuccess && user === null) {
@@ -223,7 +243,11 @@ export function WalletScreen(): JSX.Element {
             ) : (
               <DepositLockedLine total={lockedTotal} />
             )}
-            <SavingGoalCard wallet={wallet} />
+            <SavingGoalCard
+              wallet={wallet}
+              payday={payday}
+              onStartNew={() => setNewGoalOpen(true)}
+            />
 
             {mutationError && <InlineError error={mutationError} />}
 
@@ -327,6 +351,14 @@ export function WalletScreen(): JSX.Element {
               onClose={() => setEditOpen(false)}
               wallet={wallet}
             />
+
+            {isSaving && (
+              <NewGoalSheet
+                open={newGoalOpen}
+                onClose={() => setNewGoalOpen(false)}
+                wallet={wallet}
+              />
+            )}
 
             <Modal
               open={confirmDeleteOpen}

@@ -69,7 +69,19 @@ export const vi: Record<keyof typeof en, string> = {
   'wallets.saving': 'Tiết kiệm', // REVIEW
   'walletForm.goalTarget': 'Mục tiêu số tiền', // REVIEW
   'walletForm.goalAmount': 'Số tiền mục tiêu', // REVIEW
-  'walletForm.goalDate': 'Đạt trước ngày', // REVIEW
+  'walletForm.goalDate': 'Đạt trước ngày (không bắt buộc)', // REVIEW
+  'walletForm.goalClearDate': 'Bỏ ngày', // REVIEW
+  'walletForm.newGoalTitle': 'Đặt mục tiêu mới', // REVIEW
+  'walletForm.goalTips': 'Gợi ý đặt mục tiêu', // REVIEW
+  'walletForm.goalTipBuyTitle': 'Để dành mua gì đó?', // REVIEW
+  'walletForm.goalTipBuyBody': 'Nhập số tiền và ngày cần dùng.', // REVIEW
+  'walletForm.goalTipEmergencyTitle': 'Quỹ dự phòng?', // REVIEW
+  'walletForm.goalTipEmergencyBody': 'Đặt khoảng 6 tháng chi tiêu, để trống ngày và chia tỷ lệ cho ví này trong kế hoạch.', // REVIEW
+  'walletForm.goalTipEmergencyBodyAmount': 'Đặt khoảng 6 tháng chi tiêu (≈ {amount}), để trống ngày và chia tỷ lệ cho ví này trong kế hoạch.', // REVIEW
+  'walletForm.goalTipInvestTitle': 'Đầu tư hoặc gửi tiết kiệm?', // REVIEW
+  'walletForm.goalTipInvestBody': 'Không cần đặt mục tiêu.', // REVIEW
+  'walletForm.goalTipLoanTitle': 'Trả nợ khoản vay?', // REVIEW
+  'walletForm.goalTipLoanBody': 'Nhập kỳ trả tiếp theo và ngày đến hạn. Khoản vay vẫn quản lý ở mục Định kỳ.', // REVIEW
   'wallets.archived': 'Đã lưu trữ', // REVIEW
   'wallets.defaultBadge': 'Mặc định', // REVIEW
   'wallets.noRate': 'chưa có tỷ giá', // REVIEW

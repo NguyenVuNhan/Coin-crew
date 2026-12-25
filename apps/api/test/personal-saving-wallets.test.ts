@@ -42,6 +42,8 @@ describe('saving wallets and savingGoal API (§18.1, §18.7)', () => {
     expect(wallet.savingGoal).toEqual({
       targetAmount: 20_000_000,
       targetDate: '2027-06-30',
+      reached: false,
+      saved: 5_000_000,
     });
 
     const listRes = await getWallets(sid);
@@ -66,6 +68,8 @@ describe('saving wallets and savingGoal API (§18.1, §18.7)', () => {
     expect(wallet.savingGoal).toEqual({
       targetAmount: 100_000_000,
       targetDate: '2028-01-15',
+      reached: false,
+      saved: 0,
     });
 
     const listRes = await getWallets(sid);
@@ -95,6 +99,8 @@ describe('saving wallets and savingGoal API (§18.1, §18.7)', () => {
     expect(updated.savingGoal).toEqual({
       targetAmount: 80_000_000,
       targetDate: '2028-06-01',
+      reached: false,
+      saved: 10_000_000,
     });
 
     const renameRes = await patchWallet(wallet.id, sid, { name: 'Quỹ ô tô' });
@@ -104,6 +110,8 @@ describe('saving wallets and savingGoal API (§18.1, §18.7)', () => {
     expect(renamed.savingGoal).toEqual({
       targetAmount: 80_000_000,
       targetDate: '2028-06-01',
+      reached: false,
+      saved: 10_000_000,
     });
 
     const clearRes = await patchWallet(wallet.id, sid, { savingGoal: null });

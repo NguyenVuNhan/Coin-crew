@@ -28,6 +28,7 @@ import {
   transactions,
   trips,
 } from '@cc/api-db/schema';
+import { markReachedGoals } from '@cc/api-db/savingGoals';
 import { personalActivityStmt, personalBatchActivityStmt } from '@cc/api-db/personalActivity';
 import { commitPersonalWrite, personalBumpStatement, personalVersionExpr } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -590,6 +591,7 @@ export const captureKindHandler: PlannedKindHandler = {
     const extra: BatchItem<'sqlite'>[] = [
       personalBumpStatement(db, userId),
       ...prepared.items(personalVersionExpr(userId)),
+      markReachedGoals(db, userId),
       ...learningStmts,
     ];
 

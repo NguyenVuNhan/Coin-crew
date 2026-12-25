@@ -124,12 +124,6 @@ test('seed creates three loans, one other-paid, and a loan-linked fund', () => {
     const balance = fundWallet.start_amount + inflows - outflows;
     assert.equal(balance, 310000000);
 
-    const allocFund = db
-      .prepare('SELECT * FROM personal_alloc_wallets WHERE wallet_id = ?')
-      .get(fundWallet.id);
-    assert.ok(allocFund, 'Quỹ nhà must have a personal_alloc_wallets (#122 fund) row');
-    assert.equal(allocFund.fund_priority, 1);
-
     const houseSettings = db
       .prepare('SELECT * FROM personal_wallet_settings WHERE wallet_id = ?')
       .get(fundWallet.id);
@@ -137,7 +131,14 @@ test('seed creates three loans, one other-paid, and a loan-linked fund', () => {
     const houseGoal = db
       .prepare('SELECT * FROM personal_saving_goals WHERE wallet_id = ?')
       .get(fundWallet.id);
-    assert.equal(houseGoal, undefined, 'Quỹ nhà must have no target goal');
+    assert.equal(houseGoal.target_amount, 300000000);
+    assert.equal(houseGoal.target_date, null, 'Quỹ nhà has a goal without a date');
+
+    // Finished goal: reached, then spent.
+    const phoneGoal = db
+      .prepare("SELECT g.* FROM personal_saving_goals g JOIN personal_wallets w ON w.id = g.wallet_id WHERE w.user_id = ? AND w.name = 'Điện thoại mới'")
+      .get(OWNER.id);
+    assert.ok(phoneGoal.reached_at, 'Điện thoại mới must be finished');
 
     // Target-goal saving wallet: Quỹ du lịch (30.000.000₫ by ~6 months from now).
     const travelWallet = db

@@ -121,7 +121,6 @@ const monthlyPlan: AllocPlanView = {
   sortOrder: 0,
   leanPreset: 'normal',
   roundStep: 10_000,
-  priorityCapPct: 50,
   trigger: { ruleId: null, categoryId: null, walletId: 'w-bank', dayOfMonth: 26 },
   fixed: [],
   kinds: [
@@ -148,6 +147,7 @@ const paydayPlannedItem: PlannedItemView = {
 function makeSuggestion(): SuggestResponse {
   return {
     total: 60_000_000,
+    unallocated: 0,
     plan: monthlyPlan,
     billsWindowEnd: '2027-01-26',
     lines: [

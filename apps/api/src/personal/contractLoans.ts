@@ -15,7 +15,6 @@ import {
   personalLoanPaymentAllocations,
   personalLoanPrincipalAnchors,
   personalLoanSettings,
-  personalSavingGoals,
   personalTransactions,
   personalWalletSettings,
   personalWallets,
@@ -854,11 +853,9 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
       id: personalWallets.id,
       kind: personalWalletSettings.kind,
       archivedAt: personalWalletSettings.archivedAt,
-      savingGoalWalletId: personalSavingGoals.walletId,
     })
     .from(personalWallets)
     .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
-    .leftJoin(personalSavingGoals, eq(personalSavingGoals.walletId, personalWallets.id))
     .where(and(eq(personalWallets.id, fundWalletId), eq(personalWallets.userId, userId)))
     .get();
   if (!wallet) {
@@ -869,9 +866,6 @@ async function verifyFundWallet(db: Db, userId: string, fundWalletId: string | n
   }
   if (wallet.archivedAt !== null) {
     throw new ApiError('VALIDATION', 422, 'Fund wallet is archived');
-  }
-  if (wallet.savingGoalWalletId !== null) {
-    throw new ApiError('VALIDATION', 422, 'Saving wallet has its own goal');
   }
 }
 

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
-import type { AllocPlanInput, AllocPlanView, AllocWalletView } from '@cc/core-allocation';
+import type { AllocPlanInput, AllocPlanView } from '@cc/core-allocation';
 import type { AssetView, CategoryView, HoldingView, RecurringRuleView, ReportData, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
@@ -215,7 +215,6 @@ const monthlyPlan: AllocPlanView = {
   sortOrder: 0,
   leanPreset: 'normal',
   roundStep: 10_000,
-  priorityCapPct: 50,
   trigger: { ruleId: null, categoryId: 'cat-salary', walletId: 'w-bank' },
   fixed: [
     { id: 'fix-house', kindId: null, walletId: 'w-house', ruleId: null, amount: 40_000_000 },
@@ -243,22 +242,6 @@ const cautiousPlan: AllocPlanView = {
   sortOrder: 1,
   leanPreset: 'gentle',
 };
-
-const allocWallets: AllocWalletView[] = [
-  {
-    walletId: 'w-house',
-    fund: {
-      target: 480_000_000,
-      targetCurrency: 'VND',
-      dueMmdd: '12-20',
-      priority: false,
-    },
-  },
-  {
-    walletId: 'w-emergency',
-    fund: null,
-  },
-];
 
 function makeMonthlyReport(avgMonthlySpent: number): ReportData {
   return {
@@ -322,7 +305,6 @@ function setupPlansApi(overrides?: {
   return mockApi({
     'GET /api/me': () => Response.json(meOn),
     'GET /api/me/personal/allocation/plans': () => Response.json({ plans }),
-    'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
     'GET /api/me/personal/wallets': () => Response.json({ wallets }),
     'GET /api/me/personal/categories': () =>
       Response.json({ categories: planCategories, recentIds: [] }),
@@ -884,69 +866,6 @@ describe('AllocPlansScreen pickers (reused wallet / category / amount components
     await user.click(within(list).getByTestId('wallet-option-w-ssi'));
 
     expect(await screen.findByTestId('alloc-service-pct-w-ssi')).toHaveValue('0');
-  });
-});
-
-describe('WalletAllocSection inside WalletForm', () => {
-  it('toggles fund block, offers "6 tháng chi tiêu" (6 × avg monthly spending rounded to step) for emergency fund without a date, and reveals day row + payday line on "Hạn mỗi năm"', async () => {
-    const user = userEvent.setup();
-    const emergencyWallet = wallets.find((w) => w.id === 'w-emergency')!;
-    const avgMonthly = 12_345_678; // 6 × 12_345_678 = 74_074_068 → rounded to 10_000 = 74_070_000
-    const savedBodies: unknown[] = [];
-
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-        'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
-      'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [monthlyPlan] }),
-      'GET /api/me/personal/wallets': () => Response.json({ wallets }),
-      'GET /api/me/personal/categories': () => Response.json({ categories }),
-      'GET /api/me/personal/tags': () => Response.json({ tags: [] }),
-      'GET /api/me/personal/group-settings': () =>
-        Response.json({ settings: { defaultGroupCategoryId: null, countLoans: false } }),
-      'GET /api/me/personal/recurring/rules': () => Response.json({ rules }),
-      'GET /api/me/personal/report': () => Response.json(makeMonthlyReport(avgMonthly)),
-      'PUT /api/me/personal/allocation/wallets/w-emergency': (init?: RequestInit) => {
-        const parsed = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-        savedBodies.push(parsed);
-        return Response.json({
-          wallet: { walletId: 'w-emergency', ...parsed },
-        });
-      },
-    });
-
-    renderVi('/wallets', <WalletForm open onClose={() => {}} wallet={emergencyWallet} />);
-
-    expect(await screen.findByTestId('wallet-alloc-section')).toBeInTheDocument();
-    expect(screen.queryByTestId('wallet-alloc-fund-block')).not.toBeInTheDocument();
-
-    // Toggle "Là một quỹ" ON
-    const fundSwitch = screen.getByTestId('wallet-alloc-is-fund');
-    await user.click(fundSwitch);
-    expect(await screen.findByTestId('wallet-alloc-fund-block')).toBeInTheDocument();
-
-    // Emergency fund without a date offers "6 tháng chi tiêu" rounded to 10.000₫ (74.070.000₫)
-    const offerBtn = await screen.findByTestId('wallet-alloc-six-months');
-    expect(offerBtn).toHaveTextContent('6 tháng chi tiêu');
-    expect(offerBtn).toHaveTextContent('74.070.000₫');
-
-    await user.click(offerBtn);
-    expect(screen.getByTestId('wallet-alloc-target')).toHaveValue('74070000');
-
-    // Switch to "Hạn mỗi năm" → reveals day row and "cần … lần này" line
-    await user.click(screen.getByTestId('wallet-alloc-due-yearly'));
-    expect(await screen.findByTestId('wallet-alloc-due-row')).toBeInTheDocument();
-    const paydayLine = await screen.findByTestId('wallet-alloc-payday-line');
-    expect(paydayLine).toHaveTextContent('cần');
-    expect(paydayLine).toHaveTextContent('lần này');
-  });
-
-  it('does not render WalletAllocSection when creating a new wallet', () => {
-    mockApi({
-      'GET /api/me': () => Response.json(meOn),
-    });
-
-    renderVi('/wallets', <WalletForm open onClose={() => {}} />);
-    expect(screen.queryByTestId('wallet-alloc-section')).not.toBeInTheDocument();
   });
 });
 

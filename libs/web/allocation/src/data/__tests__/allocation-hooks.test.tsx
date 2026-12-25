@@ -10,8 +10,6 @@ import type {
   AllocPlanResponse,
   AllocPlansResponse,
   AllocPlanView,
-  AllocWalletResponse,
-  AllocWalletsResponse,
   BreakdownResponse,
   DistributionResponse,
   SuggestRequest,
@@ -28,15 +26,12 @@ import {
 import {
   ALLOC_DISTRIBUTION_KEY,
   ALLOC_PLANS_KEY,
-  ALLOC_WALLETS_KEY,
   useAcceptSuggestion,
   useAllocPlans,
-  useAllocWallets,
   useBreakdown,
   useDeleteAllocPlan,
   useDistribution,
   useSaveAllocPlan,
-  useSaveAllocWallet,
   useSetCurrentPlan,
   useSetWalletRate,
   useSuggestion,
@@ -89,7 +84,6 @@ const samplePlan: AllocPlanView = {
   sortOrder: 0,
   leanPreset: 'normal',
   roundStep: 10_000,
-  priorityCapPct: 50,
   trigger: { ruleId: null, categoryId: 'cat-salary', walletId: 'w-bank' },
   fixed: [],
   kinds: [
@@ -124,51 +118,6 @@ describe('allocation data hooks', () => {
       'wallet',
     ]);
     expect(spy).not.toHaveBeenCalledWith({ queryKey: PERSONAL_CATEGORIES_KEY });
-  });
-
-  it('fetches allocation wallets and saves wallet fund settings', async () => {
-    const walletsRes: AllocWalletsResponse = {
-      wallets: [{ walletId: 'w-house', fund: null }],
-    };
-    const savedRes: AllocWalletResponse = {
-      wallet: {
-        walletId: 'w-house',
-        fund: { target: 480_000_000, targetCurrency: 'VND', dueMmdd: '12-20', priority: false },
-      },
-    };
-
-    const { calls } = mockApi({
-      'GET /api/me/personal/allocation/wallets': walletsRes,
-      'PUT /api/me/personal/allocation/wallets/w-house': savedRes,
-    });
-
-    const qc = makeQueryClient();
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    const wrapper = makeWrapper(qc);
-
-    const { result: listHook } = renderHook(() => useAllocWallets(), { wrapper });
-    await waitFor(() => expect(listHook.current.isSuccess).toBe(true));
-    expect(listHook.current.data).toEqual(walletsRes);
-
-    const { result: saveHook } = renderHook(() => useSaveAllocWallet(), { wrapper });
-    await act(async () => {
-      await saveHook.current.mutateAsync({
-        walletId: 'w-house',
-        fund: { target: 480_000_000, targetCurrency: 'VND', dueMmdd: '12-20', priority: false },
-      });
-    });
-
-    expect(calls[1]).toMatchObject({
-      method: 'PUT',
-      path: '/api/me/personal/allocation/wallets/w-house',
-      body: {
-        fund: { target: 480_000_000, targetCurrency: 'VND', dueMmdd: '12-20', priority: false },
-      },
-    });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_WALLETS_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_DISTRIBUTION_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ALLOC_PLANS_KEY });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: WALLETS_KEY });
   });
 
   it('set rate invalidates wallets, distribution and personal summary', async () => {
@@ -308,6 +257,7 @@ describe('allocation data hooks', () => {
     const suggestInput: SuggestRequest = { amount: 10_000_000, planId: 'plan-1' };
     const suggestRes: SuggestResponse = {
       total: 10_000_000,
+      unallocated: 0,
       lines: [
         {
           key: 'kind:kind-sav',

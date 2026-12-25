@@ -60,7 +60,8 @@ describe('WalletForm — saving wallet', () => {
     expect(screen.getByTestId('wallet-form-submit')).toBeDisabled();
 
     await user.type(screen.getByTestId('wallet-form-goal-amount-input'), '50000000');
-    expect(screen.getByTestId('wallet-form-submit')).toBeDisabled();
+    // The date is optional.
+    expect(screen.getByTestId('wallet-form-submit')).toBeEnabled();
     await user.type(screen.getByTestId('wallet-form-goal-date'), '2027-12-31');
     expect(screen.getByTestId('wallet-form-submit')).toBeEnabled();
 
@@ -126,7 +127,7 @@ describe('WalletForm — saving wallet', () => {
   it('clears an existing amount goal when switched off', async () => {
     const user = userEvent.setup();
     const wallet = savingWallet({
-      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
+      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31', reached: false, saved: 0 },
     });
     const { calls } = mockApi({
       'PATCH /api/me/personal/wallets/w-save': { wallet },
@@ -144,7 +145,7 @@ describe('WalletForm — saving wallet', () => {
   it('editing a saving wallet keeps its amount goal', async () => {
     const user = userEvent.setup();
     const wallet = savingWallet({
-      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
+      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31', reached: false, saved: 0 },
     });
     const { calls } = mockApi({
       'PATCH /api/me/personal/wallets/w-save': () => Response.json({ wallet }),
@@ -177,7 +178,7 @@ function renderWallet(wallet: WalletDetailView, extra: Record<string, unknown> =
 describe('WalletScreen — saving goal card', () => {
   it('amount goal shows progress, remaining, date and a monthly amount', async () => {
     renderWallet(
-      savingWallet({ savingGoal: { targetAmount: 50_000_000, targetDate: '2099-12-31' } }),
+      savingWallet({ savingGoal: { targetAmount: 50_000_000, targetDate: '2099-12-31', reached: false, saved: 20_000_000 } }),
     );
 
     const card = await screen.findByTestId('wallet-goal-card');
@@ -192,7 +193,7 @@ describe('WalletScreen — saving goal card', () => {
       savingWallet({
         balance: 60_000_000,
         vndValue: 60_000_000,
-        savingGoal: { targetAmount: 50_000_000, targetDate: '2099-12-31' },
+        savingGoal: { targetAmount: 50_000_000, targetDate: '2099-12-31', reached: true, saved: 60_000_000 },
       }),
     );
 
@@ -245,7 +246,7 @@ describe('WalletForm — kind switch on a wallet with entries (#123 §18)', () =
     const user = userEvent.setup();
     const wallet = savingWallet({
       entryCount: 2,
-      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31' },
+      savingGoal: { targetAmount: 50_000_000, targetDate: '2027-12-31', reached: false, saved: 0 },
     });
     const { calls } = mockApi({
       'PATCH /api/me/personal/wallets/w-save': { wallet: { ...wallet, kind: 'everyday', savingGoal: null } },

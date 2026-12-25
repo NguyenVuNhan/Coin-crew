@@ -2,6 +2,7 @@ export type ReasonCode =
   | 'fixed'
   | 'fixed_rule'
   | 'bill'
+  | 'goal'
   | 'priority_fund'
   | 'on_target'
   | 'under'
@@ -30,6 +31,8 @@ export interface RuleAdvice {
 
 export interface Suggestion {
   total: number;
+  /** Money no line could take because every goal was full; it stays in the source wallet. */
+  unallocated: number;
   lines: SuggestLine[];
   transfers: {
     walletId: string;

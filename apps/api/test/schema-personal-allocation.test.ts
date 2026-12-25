@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import {
-  personalAllocWallets,
   personalAllocPlans,
   personalAllocPlanLines,
   personalAllocPlanServices,
@@ -36,8 +35,7 @@ async function seedWallet(id: string, userId: string, name: string): Promise<voi
 }
 
 describe('personal allocation tables (0042)', () => {
-  it('all five tables exist with their columns in order, and personal_alloc_kinds is gone', async () => {
-    expect(personalAllocWallets.walletId).toBeDefined();
+  it('the four tables exist with their columns in order; personal_alloc_kinds and personal_alloc_wallets are gone', async () => {
     expect(personalAllocPlans.id).toBeDefined();
     expect(personalAllocPlanLines.id).toBeDefined();
     expect(personalAllocPlanServices.planId).toBeDefined();
@@ -45,15 +43,7 @@ describe('personal allocation tables (0042)', () => {
 
     expect(await colsOf('personal_alloc_kinds')).toEqual([]);
 
-    expect(await colsOf('personal_alloc_wallets')).toEqual([
-      'wallet_id',
-      'user_id',
-      'fund_target',
-      'fund_target_currency',
-      'fund_due_mmdd',
-      'fund_priority',
-      'updated_at',
-    ]);
+    expect(await colsOf('personal_alloc_wallets')).toEqual([]);
 
     expect(await colsOf('personal_alloc_plans')).toEqual([
       'id',
@@ -258,13 +248,6 @@ describe('personal allocation tables (0042)', () => {
       .run();
 
     await env.DB.prepare(
-      `INSERT INTO personal_alloc_wallets (wallet_id, user_id, fund_target, fund_target_currency, fund_priority, updated_at)
-       VALUES ('w-alloc-cas', 'u-alloc-cas', 100000000, 'VND', 1, ?)`,
-    )
-      .bind(NOW)
-      .run();
-
-    await env.DB.prepare(
       `INSERT INTO personal_alloc_plan_lines (id, plan_id, user_id, line_type, sort_order, wallet_id, amount)
        VALUES ('ln-cas-1', 'pl-cas-1', 'u-alloc-cas', 'fixed', 0, 'w-alloc-cas', 40000000)`,
     ).run();
@@ -282,7 +265,6 @@ describe('personal allocation tables (0042)', () => {
     await env.DB.prepare("DELETE FROM personal_wallets WHERE id = 'w-alloc-cas'").run();
 
     const tables = [
-      'personal_alloc_wallets',
       'personal_alloc_plan_lines',
       'personal_alloc_plan_services',
       'personal_wallet_rates',

@@ -9,6 +9,7 @@ import {
   personalTransactions,
   personalWallets,
 } from '@cc/api-db/schema';
+import { markReachedGoals } from '@cc/api-db/savingGoals';
 import { personalBumpStatement, personalVersionExpr } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
@@ -76,6 +77,7 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
       const extra: BatchItem<'sqlite'>[] = [
         personalBumpStatement(db, userId),
         ...prepared.items(personalVersionExpr(userId)),
+        markReachedGoals(db, userId),
       ];
 
       if (item.ruleId) {
@@ -196,6 +198,7 @@ export const plannedKinds: Record<string, PlannedKindHandler> = {
       const extra: BatchItem<'sqlite'>[] = [
         personalBumpStatement(db, userId),
         ...prepared.items(personalVersionExpr(userId)),
+        markReachedGoals(db, userId),
       ];
 
       const inEntry = prepared.entries.find((e) => e.type === 'transfer_in');

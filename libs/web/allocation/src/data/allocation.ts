@@ -11,9 +11,6 @@ import type {
   AllocPlanInput,
   AllocPlanResponse,
   AllocPlansResponse,
-  AllocWalletFundView,
-  AllocWalletResponse,
-  AllocWalletsResponse,
   BreakdownResponse,
   DistributionResponse,
   SuggestRequest,
@@ -31,16 +28,10 @@ import {
   PERSONAL_SUMMARY_KEY,
 } from '@cc/web-data-access/personalMoney';
 
-export const ALLOC_WALLETS_KEY = ['me', 'personal', 'allocation', 'wallets'] as const;
 export const ALLOC_PLANS_KEY = ['me', 'personal', 'allocation', 'plans'] as const;
 export const ALLOC_DISTRIBUTION_KEY = ['me', 'personal', 'allocation', 'distribution'] as const;
 export const ALLOC_BREAKDOWN_KEY = ['me', 'personal', 'allocation', 'breakdown'] as const;
 export const ALLOC_SUGGEST_KEY = ['me', 'personal', 'allocation', 'suggest'] as const;
-
-export interface SaveAllocWalletInput {
-  walletId: string;
-  fund: AllocWalletFundView | null;
-}
 
 export interface SetWalletRateInput {
   walletId: string;
@@ -67,34 +58,6 @@ async function invalidateAllocationCore(queryClient: QueryClient): Promise<void>
     queryClient.invalidateQueries({ queryKey: PERSONAL_PLANNED_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_INBOX_KEY }),
   ]);
-}
-
-export function useAllocWallets(opts?: {
-  enabled?: boolean;
-}): UseQueryResult<AllocWalletsResponse, ApiClientError> {
-  return useQuery<AllocWalletsResponse, ApiClientError>({
-    queryKey: ALLOC_WALLETS_KEY,
-    queryFn: () => apiFetch<AllocWalletsResponse>('/api/me/personal/allocation/wallets'),
-    enabled: opts?.enabled ?? true,
-  });
-}
-
-export function useSaveAllocWallet() {
-  const queryClient = useQueryClient();
-
-  return useMutation<AllocWalletResponse, ApiClientError, SaveAllocWalletInput>({
-    mutationFn: ({ walletId, fund }) =>
-      apiSend<AllocWalletResponse>(
-        `/api/me/personal/allocation/wallets/${encodeURIComponent(walletId)}`,
-        'PUT',
-        { fund },
-      ),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ALLOC_WALLETS_KEY }),
-        invalidateAllocationCore(queryClient),
-      ]),
-  });
 }
 
 export function useSetWalletRate() {

@@ -44,7 +44,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_services').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
-  await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
   await env.DB.prepare('DELETE FROM personal_category_visibility').run();
   await env.DB.prepare('DELETE FROM personal_recurring_rules').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
@@ -111,7 +110,7 @@ describe('personal allocation plans CRUD', () => {
     expect(list.plans).toEqual([]);
   });
 
-  it('validates leanPreset, roundStep, and priorityCapPct with 422', async () => {
+  it('validates leanPreset and roundStep with 422', async () => {
     const { sid } = await setupUser('u-plan-422-opts', 'Owner');
     const k1 = await createKind(sid, 'ETF');
 
@@ -131,18 +130,6 @@ describe('personal allocation plans CRUD', () => {
       roundStep: 5000,
     });
     expect(badStep.status).toBe(422);
-
-    const badCapLow = await postJson('/api/me/personal/allocation/plans', sid, {
-      ...base,
-      priorityCapPct: -1,
-    });
-    expect(badCapLow.status).toBe(422);
-
-    const badCapHigh = await postJson('/api/me/personal/allocation/plans', sid, {
-      ...base,
-      priorityCapPct: 101,
-    });
-    expect(badCapHigh.status).toBe(422);
   });
 
   it('returns 404 when fixed line or kind/service/trigger references another user resource', async () => {
@@ -193,7 +180,6 @@ describe('personal allocation plans CRUD', () => {
       name: 'Lương tháng',
       leanPreset: 'normal',
       roundStep: 10000,
-      priorityCapPct: 50,
       trigger: {
         categoryId: 'u-plan-crud:salary',
         walletId: wSalary,
@@ -227,7 +213,6 @@ describe('personal allocation plans CRUD', () => {
       name: 'Thưởng Tết',
       leanPreset: 'strong',
       roundStep: 100000,
-      priorityCapPct: 25,
       kinds: [{ targetType: 'category', targetId: kEtf, targetBps: 10000 }],
     } satisfies AllocPlanInput);
     expect(p2Res.status).toBe(201);
@@ -242,7 +227,6 @@ describe('personal allocation plans CRUD', () => {
         name: 'Lương tháng v2',
         leanPreset: 'gentle',
         roundStep: 1000,
-        priorityCapPct: 40,
         fixed: [],
         kinds: [
           { targetType: 'category', targetId: kStocks, targetBps: 6000, services: [{ walletId: wVps, bps: 10000 }] },

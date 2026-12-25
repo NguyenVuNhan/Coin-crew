@@ -376,7 +376,6 @@ describe('AllocConfirmScreen', () => {
       sortOrder: 0,
       leanPreset: 'normal',
       roundStep: 10_000,
-      priorityCapPct: 50,
       trigger: { ruleId: null, categoryId: null, walletId: 'w-salary' },
       fixed: [],
       kinds: [{ targetType: 'category', targetId: 'k-sav', targetBps: 10000, services: [{ walletId: 'w-sav', bps: 10000 }] }],
@@ -384,6 +383,7 @@ describe('AllocConfirmScreen', () => {
     };
     const suggestion: SuggestResponse = {
       total: 3_000_000,
+      unallocated: 0,
       plan,
       billsWindowEnd: '2027-01-31',
       lines: [

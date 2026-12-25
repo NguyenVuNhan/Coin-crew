@@ -9,7 +9,6 @@ import {
   personalAllocPlanLoans,
   personalAllocPlanServices,
   personalAllocPlans,
-  personalAllocWallets,
   personalAssets,
   personalCategories,
   personalCategoryVisibility,
@@ -32,13 +31,17 @@ import {
   type HeldEntry,
   type HeldTarget,
   type KindWallets,
+  type SuggestGoal,
   type SuggestInput,
   type SuggestPlan,
 } from '@cc/api-domain';
 import {
   allocTargetKey,
-  nextDueDate,
-  yearlyFundNeed,
+  goalMissing,
+  goalMode,
+  goalNeed,
+  paydaysUntil,
+  toVnd,
   type AcceptResponse,
   type AllocPlanFixedLineView,
   type AllocPlanKindLineView,
@@ -79,7 +82,7 @@ import {
   snapshotEntries,
   type BatchPreviewItem,
 } from './activityLog';
-import { loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
+import { toSavingGoalView, loadCachedWalletsSummary, type CachedWalletsSummary } from './wallets';
 import { parseJson, requireDate } from './validate';
 import { chunk } from './importWrite';
 import { plannedKinds, type PlannedItemRow } from './planned';
@@ -97,13 +100,6 @@ function addOneMonthYmd(ymd: string): string {
   const maxDay = new Date(Date.UTC(nextYear, nextMonth, 0)).getUTCDate();
   const clampedDay = Math.min(day, maxDay);
   return `${String(nextYear).padStart(4, '0')}-${String(nextMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
-}
-
-function estimateMonthlyPaydaysLeft(today: string, dueDate: string): number {
-  const [ty, tm, td] = today.split('-').map(Number);
-  const [dy, dm, dd] = dueDate.split('-').map(Number);
-  const months = ((dy ?? 1970) - (ty ?? 1970)) * 12 + ((dm ?? 1) - (tm ?? 1));
-  return Math.max(1, months + ((dd ?? 1) >= (td ?? 1) ? 1 : 0));
 }
 
 /** The user's plans with their lines and services; `planId` or `currentOnly` narrows to one. */
@@ -127,7 +123,6 @@ export async function loadPlanViews(
         sortOrder: personalAllocPlans.sortOrder,
         leanPreset: personalAllocPlans.leanPreset,
         roundStep: personalAllocPlans.roundStep,
-        priorityCapPct: personalAllocPlans.priorityCapPct,
         triggerRuleId: personalAllocPlans.triggerRuleId,
         triggerCategoryId: personalAllocPlans.triggerCategoryId,
         triggerWalletId: personalAllocPlans.triggerWalletId,
@@ -228,7 +223,6 @@ export async function loadPlanViews(
     sortOrder: p.sortOrder,
     leanPreset: p.leanPreset,
     roundStep: p.roundStep,
-    priorityCapPct: p.priorityCapPct,
     trigger: {
       ruleId: p.triggerRuleId,
       categoryId: p.triggerCategoryId,
@@ -370,6 +364,21 @@ function effectiveServices(
     rest -= extra;
     return { walletId, bps: base + extra };
   });
+}
+
+/** Every wallet a plan can give money to, so the web can say whether a goal is in the plan. */
+export function planWalletIds(
+  plan: AllocPlanView,
+  categories: Map<string, { walletIds: string[] }>,
+): string[] {
+  const ids = new Set<string>();
+  for (const f of plan.fixed) if (f.walletId !== null) ids.add(f.walletId);
+  for (const k of plan.kinds) {
+    if (k.services.length > 0) k.services.forEach((s) => ids.add(s.walletId));
+    else if (k.targetType === 'wallet') ids.add(k.targetId);
+    else if (k.targetType === 'category') categories.get(k.targetId)?.walletIds.forEach((id) => ids.add(id));
+  }
+  return [...ids];
 }
 
 async function loadAssetNames(db: Db, userId: string): Promise<{ id: string; name: string }[]> {
@@ -916,24 +925,12 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     const [
       summary,
       assetRows,
-      allocWallets,
       plans,
       earmarkRows,
       activeRules,
     ] = await Promise.all([
       loadCachedWalletsSummary(db, user.id),
       loadAssetNames(db, user.id),
-      db
-        .select({
-          walletId: personalAllocWallets.walletId,
-          fundTarget: personalAllocWallets.fundTarget,
-          fundTargetCurrency: personalAllocWallets.fundTargetCurrency,
-          fundDueMmdd: personalAllocWallets.fundDueMmdd,
-          fundPriority: personalAllocWallets.fundPriority,
-        })
-        .from(personalAllocWallets)
-        .where(eq(personalAllocWallets.userId, user.id))
-        .all(),
       loadPlanViews(
         db,
         user.id,
@@ -985,7 +982,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     }
 
     const assetById = new Map(assetRows.map((a) => [a.id, a]));
-    const allocWalletById = new Map(allocWallets.map((w) => [w.walletId, w]));
     const nameOf = targetNamer(categories, assetRows, summary.wallets);
     const earmarks = parseEarmarks(earmarkRows);
 
@@ -1020,8 +1016,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     const skippedNoticeLines: SuggestLine[] = [];
     const activeFixed: SuggestPlan['fixed'] = [];
-    const yearlyFunds: SuggestInput['yearlyFunds'] = [];
-    const yearlyNeedByFixedId = new Map<string, number>();
     const linkedRuleIds = new Set<string>();
 
     for (const f of selectedPlan.fixed) {
@@ -1044,25 +1038,6 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       const w = walletById.get(f.walletId)!;
       const linkedRule = f.ruleId ? ruleById.get(f.ruleId) : undefined;
       const resolvedAmount = linkedRule ? linkedRule.draft.amount : (f.amount ?? 0);
-
-      const allocW = allocWalletById.get(f.walletId);
-      if (allocW && allocW.fundTarget !== null && allocW.fundDueMmdd !== null) {
-        const dueDate = nextDueDate(allocW.fundDueMmdd, today);
-        const paydaysLeft = triggerRule
-          ? Math.max(1, occurrencesBetween(triggerRule.schedule, today, dueDate).length)
-          : estimateMonthlyPaydaysLeft(today, dueDate);
-        const saved = summary.vndValues.get(f.walletId) ?? 0;
-        const need = yearlyFundNeed({
-          target: allocW.fundTarget,
-          saved,
-          dueMmdd: allocW.fundDueMmdd,
-          today,
-          paydaysLeft,
-          step: selectedPlan.roundStep,
-        });
-        yearlyFunds.push({ fixedId: f.id, need });
-        yearlyNeedByFixedId.set(f.id, need);
-      }
 
       activeFixed.push({
         id: f.id,
@@ -1120,26 +1095,8 @@ export function allocationRunRoutes(): Hono<AppBindings> {
     for (const f of activeFixed) {
       const planFixed = selectedPlan.fixed.find((pf) => pf.id === f.id);
       const fixedKindId = planFixed?.kindId ?? soleKindOfWallet(f.walletId);
-      const effectiveAmount = yearlyNeedByFixedId.get(f.id) ?? f.amount;
-      if (fixedKindId !== null && planKindIds.has(fixedKindId) && effectiveAmount > 0) {
-        suggestHeld.push({ kindId: fixedKindId, walletId: f.walletId, vnd: effectiveAmount });
-      }
-    }
-
-    // Priority funds (no dueMmdd, priority = 1, missing > 0)
-    const priorityFunds: SuggestInput['priorityFunds'] = [];
-    for (const aw of allocWallets) {
-      if (!aw.fundPriority || aw.fundTarget === null || aw.fundDueMmdd !== null) continue;
-      if (!isActiveWallet(aw.walletId)) continue;
-      const vndValue = summary.vndValues.get(aw.walletId) ?? null;
-      if (vndValue === null) continue;
-      const missing = aw.fundTarget - Math.max(0, vndValue);
-      if (missing > 0) {
-        priorityFunds.push({
-          walletId: aw.walletId,
-          kindId: soleKindOfWallet(aw.walletId),
-          missing,
-        });
+      if (fixedKindId !== null && planKindIds.has(fixedKindId) && f.amount > 0) {
+        suggestHeld.push({ kindId: fixedKindId, walletId: f.walletId, vnd: f.amount });
       }
     }
 
@@ -1152,6 +1109,8 @@ export function allocationRunRoutes(): Hono<AppBindings> {
 
     const bills: SuggestInput['bills'] = [];
     const recurringToKinds: SuggestInput['recurringToKinds'] = [];
+    /** Automatic transfers into a wallet that no plan line shows. */
+    const incomingByWallet = new Map<string, number>();
 
     for (const r of parsedRules) {
       if (r.type === 'income') continue;
@@ -1184,10 +1143,12 @@ export function allocationRunRoutes(): Hono<AppBindings> {
             amount: totalAmount,
             dueOn,
           });
-        } else if (
-          effectiveSourceWalletId !== null &&
-          r.draft.walletId === effectiveSourceWalletId
-        ) {
+          continue;
+        }
+        if (destWalletId !== null) {
+          incomingByWallet.set(destWalletId, (incomingByWallet.get(destWalletId) ?? 0) + totalAmount);
+        }
+        if (effectiveSourceWalletId !== null && r.draft.walletId === effectiveSourceWalletId) {
           bills.push({
             ruleId: r.id,
             label: r.draft.note ?? walletById.get(destWalletId ?? '')?.name ?? 'Chuyển khoản định kỳ',
@@ -1212,10 +1173,48 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       }
     }
 
+    const goals: SuggestGoal[] = [];
+    for (const w of summary.wallets) {
+      if (w.archived || w.id === effectiveSourceWalletId) continue;
+      const balance = summary.walletBalances.get(w.id) ?? w.startAmount;
+      const goal = toSavingGoalView(w.savingGoal, balance);
+      if (goal === null) continue;
+      const missing = toVnd(goalMissing(goal), {
+        currency: w.currency,
+        balance,
+        vndValue: summary.vndValues.get(w.id) ?? null,
+      });
+      const mode = goalMode(goal, today);
+      // Without a rate the goal can't be compared with a VND payday, unless it is already finished.
+      if (missing === null && mode !== 'finished') continue;
+      goals.push({
+        walletId: w.id,
+        kindId: soleKindOfWallet(w.id),
+        mode,
+        missing: missing ?? 0,
+        need:
+          mode === 'dated' && goal.targetDate !== null
+            ? goalNeed({
+                missing: missing ?? 0,
+                paydaysLeft: paydaysUntil(
+                  {
+                    schedule: triggerRule?.schedule ?? null,
+                    dayOfMonth: selectedPlan.trigger.dayOfMonth ?? null,
+                  },
+                  today,
+                  goal.targetDate,
+                ),
+                step: selectedPlan.roundStep,
+              })
+            : 0,
+        dueOn: goal.targetDate,
+        incoming: incomingByWallet.get(w.id) ?? 0,
+      });
+    }
+
     const suggestPlan: SuggestPlan = {
       leanPreset: selectedPlan.leanPreset,
       roundStep: selectedPlan.roundStep,
-      priorityCapPct: selectedPlan.priorityCapPct,
       fixed: activeFixed,
       kinds: suggestKinds,
     };
@@ -1224,8 +1223,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
       amount,
       plan: suggestPlan,
       held: suggestHeld,
-      priorityFunds,
-      yearlyFunds,
+      goals,
       bills,
       recurringToKinds,
     };

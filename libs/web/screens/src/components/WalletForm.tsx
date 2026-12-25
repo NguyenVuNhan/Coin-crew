@@ -13,8 +13,11 @@ import {
 } from '@cc/core';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
+import type { GoalWalletRate } from '@cc/core-allocation';
 import { useSetWalletCredit } from '@cc/web-capture/data/captureKeys';
 import { useAddWallet, useUpdateWallet } from '@cc/web-data-access/personalMoney';
+import { activeDepositsTotal } from '@cc/web-loans/components/DepositList';
+import { useDeposits } from '@cc/web-loans/data/termDeposits';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -23,14 +26,13 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
-import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
 import { BankPickerSheet } from '@cc/web-shared/components/BankPickerSheet';
 import { CurrencyBadge } from '@cc/web-shared/components/CurrencyBadge';
 import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerSheet';
 import { WalletIcon, resolveWalletIcon } from '@cc/web-shared/components/WalletIcon';
+import { SavingGoalFields, goalDraftFrom, readGoalDraft, type GoalDraft } from './SavingGoalFields';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '@cc/web-shared/lib/bankApps';
-import { WalletAllocSection } from '@cc/web-allocation/components/WalletAllocSection';
 import {
   caretAfterGrouping,
   formatMinorInput,
@@ -79,8 +81,6 @@ function bankCodeFromIcon(icon: string): string | null {
   return bank ? bank.code.toUpperCase() : appId.toUpperCase();
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 const KIND_LABEL_KEY = {
   everyday: 'wallets.everyday',
   investment: 'wallets.investment',
@@ -128,8 +128,6 @@ export function WalletForm({
   const creditLimitSectionId = useId();
   const creditLimitErrorId = useId();
   const excludeId = useId();
-  const goalToggleId = useId();
-  const goalDateId = useId();
 
   const [name, setName] = useState(wallet?.name ?? '');
   const [kind, setKind] = useState<WalletKind>(wallet?.kind ?? initialKind ?? 'everyday');
@@ -147,11 +145,9 @@ export function WalletForm({
   const [excludeFromReports, setExcludeFromReports] = useState<boolean>(
     Boolean(wallet?.excludeFromReports),
   );
-  const [hasGoal, setHasGoal] = useState(Boolean(wallet?.savingGoal));
-  const [goalAmountText, setGoalAmountText] = useState(() =>
-    wallet?.savingGoal ? formatKeypadValue(wallet.savingGoal.targetAmount, wallet.currency) : '',
+  const [goalDraft, setGoalDraft] = useState<GoalDraft>(() =>
+    goalDraftFrom(wallet?.savingGoal, wallet?.currency ?? 'VND'),
   );
-  const [goalDate, setGoalDate] = useState(wallet?.savingGoal?.targetDate ?? '');
   /** Set once a create succeeded, so a retry after a failed credit limit update does not add the wallet again. */
   const [createdWalletId, setCreatedWalletId] = useState<string | null>(null);
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
@@ -172,11 +168,7 @@ export function WalletForm({
       setIcon(wallet?.icon ?? 'bg-avatar-5');
       setLinkedBankCode(wallet?.linkedBankCode ?? null);
       setExcludeFromReports(Boolean(wallet?.excludeFromReports));
-      setHasGoal(Boolean(wallet?.savingGoal));
-      setGoalAmountText(
-        wallet?.savingGoal ? formatKeypadValue(wallet.savingGoal.targetAmount, wallet.currency) : '',
-      );
-      setGoalDate(wallet?.savingGoal?.targetDate ?? '');
+      setGoalDraft(goalDraftFrom(wallet?.savingGoal, wallet?.currency ?? 'VND'));
       setCreatedWalletId(null);
       setCurrencyPickerOpen(false);
       setIconPickerOpen(false);
@@ -189,10 +181,15 @@ export function WalletForm({
   }, [open, wallet, initialKind, addWallet, updateWallet, setWalletCredit]);
 
   const isSaving = kind === 'saving';
-  const goalAmount = hasGoal && goalAmountText.trim()
-    ? evaluateAmountExpression(goalAmountText.trim(), currency)
-    : null;
-  const goalComplete = !isSaving || !hasGoal || (goalAmount !== null && DATE_RE.test(goalDate));
+  const goalResult = readGoalDraft(goalDraft, currency);
+  const goalComplete = !isSaving || goalResult.valid;
+
+  const shouldQueryDeposits = Boolean(open && wallet && isSaving && !wallet.savingGoal);
+  const depositsQuery = useDeposits(wallet?.id, { enabled: shouldQueryDeposits });
+  const depositsTotal =
+    shouldQueryDeposits && depositsQuery.isSuccess
+      ? activeDepositsTotal(depositsQuery.data.deposits)
+      : 0;
 
   const trimmedAmount = amountText.trim();
   const hasMinus = trimmedAmount.startsWith('-') || trimmedAmount.startsWith('−');
@@ -279,10 +276,33 @@ export function WalletForm({
       linkedBankCode)
     : null;
 
-  const savingGoalInput =
-    isSaving && hasGoal && goalAmount !== null
-      ? { targetAmount: goalAmount, targetDate: goalDate }
-      : null;
+  const savingGoalInput = isSaving ? goalResult.input : null;
+
+  const goalSaved = wallet
+    ? wallet.savingGoal
+      ? wallet.savingGoal.saved
+      : wallet.balance + depositsTotal
+    : (resolvedAmount ?? 0);
+
+  const goalRate: GoalWalletRate = wallet
+    ? {
+        currency: wallet.currency,
+        balance: wallet.balance,
+        vndValue: wallet.vndValue,
+      }
+    : {
+        currency,
+        balance: resolvedAmount ?? 0,
+        vndValue: currency === 'VND' ? (resolvedAmount ?? 0) : (resolvedCostVnd ?? null),
+      };
+
+  const goalReached = Boolean(
+    wallet?.savingGoal?.reached &&
+      goalResult.valid &&
+      goalResult.input !== null &&
+      goalResult.input.targetAmount === wallet.savingGoal.targetAmount &&
+      goalResult.input.targetDate === wallet.savingGoal.targetDate,
+  );
 
   const finishCreate = (walletId: string) => {
     if (showCreditLimit && resolvedCreditLimit !== null) {
@@ -457,41 +477,15 @@ export function WalletForm({
           </div>
 
           {isSaving && (
-            <div className="fsl-field flex flex-col gap-1.5" data-testid="wallet-form-goal">
-              <div className="flex min-h-11 items-center justify-between gap-3">
-                <Label htmlFor={goalToggleId}>{t('walletForm.goalTarget')}</Label>
-                <Switch
-                  id={goalToggleId}
-                  data-testid="wallet-form-goal-target"
-                  checked={hasGoal}
-                  onCheckedChange={setHasGoal}
-                />
-              </div>
-              {hasGoal && (
-                <div className="flex flex-col gap-3 pt-1">
-                  <AmountField
-                    label={t('walletForm.goalAmount')}
-                    testId="wallet-form-goal-amount"
-                    inputTestId="wallet-form-goal-amount-input"
-                    currency={currency}
-                    value={goalAmountText}
-                    onChange={setGoalAmountText}
-                  />
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor={goalDateId}>{t('walletForm.goalDate')}</Label>
-                    <Input
-                      id={goalDateId}
-                      data-testid="wallet-form-goal-date"
-                      type="date"
-                      className="fsl-input text-base min-h-11 tabular-nums"
-                      value={goalDate}
-                      onChange={(e) => setGoalDate(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-
-            </div>
+            <SavingGoalFields
+              draft={goalDraft}
+              onChange={setGoalDraft}
+              currency={currency}
+              walletId={wallet?.id ?? null}
+              saved={goalSaved}
+              reached={goalReached}
+              rate={goalRate}
+            />
           )}
 
           {/* Row 2: Currency */}
@@ -684,7 +678,6 @@ export function WalletForm({
 
           {activeError && <InlineError error={activeError} />}
         </form>
-        {wallet && <WalletAllocSection walletId={wallet.id} />}
       </Sheet>
 
       <CurrencyPickerSheet

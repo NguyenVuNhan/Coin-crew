@@ -198,7 +198,6 @@ const monthlyPlan: AllocPlanView = {
   sortOrder: 0,
   leanPreset: 'normal',
   roundStep: 10_000,
-  priorityCapPct: 50,
   trigger: { ruleId: null, categoryId: null, walletId: 'w-bank' },
   fixed: [
     { id: 'fix-house', kindId: null, walletId: 'w-house', ruleId: 'rule-house', amount: 40_000_000 },
@@ -259,6 +258,7 @@ const billRule: RecurringRuleView = {
 function makeSuggestion(overrides: Partial<SuggestResponse> = {}): SuggestResponse {
   return {
     total: 50_000_000,
+    unallocated: 0,
     plan: monthlyPlan,
     billsWindowEnd: '2026-12-31',
     lines: [

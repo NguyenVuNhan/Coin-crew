@@ -36,7 +36,8 @@ type MissingRefReason = 'missing_wallet' | 'missing_category' | 'missing_asset';
  * 1 (sync bump)
  * + per recorded entry (1 insert, +1 for transfers, +tags per row, +balance delta statements: 1 per wallet touched, +1 if a non-VND transfer, +1 activity log)
  * + 1 per waiting/check-in/paused item
- * + 1 rule update.
+ * + 1 rule update
+ * + 1 check for saving goals the entries filled.
  */
 export function estimateStatements(plan: RunPlan, draft: RecurringDraft): number {
   const tagCount = draft.tags.length;
@@ -51,7 +52,7 @@ export function estimateStatements(plan: RunPlan, draft: RecurringDraft): number
     plan.wait.length +
     (plan.openCheckIn ? 1 : 0) +
     (plan.pause !== null ? 1 : 0) +
-    1
+    2
   );
 }
 
@@ -254,7 +255,7 @@ export async function applyRule(
       );
     }
 
-    const used = 6 + 1 + pauseStmts.length;
+    const used = 6 + 2 + pauseStmts.length;
     if (used > statementBudget) {
       return 'over_budget';
     }
@@ -287,7 +288,7 @@ export async function applyRule(
 
   // The statement budget counts reads too: rule + tags, the four ref lookups, the check-in count.
   const readsSoFar = 6 + (openCheckInRow ? 1 : 0);
-  const fixedWrites = 4; // sync bump, rule update, a check-in or paused item, a check-in dismissal
+  const fixedWrites = 5; // sync bump, saving goal check, rule update, a check-in or paused item, a check-in dismissal
   const room = statementBudget - readsSoFar - fixedWrites;
   const emptyPlan: RunPlan = { record: [], wait: [], nextDueOn: null, openCheckIn: false, pause: null };
   const perOccurrence = askMe

@@ -61,6 +61,6 @@ describe('retired allocation plan loan lines', () => {
     };
     expect((await postJson(path, sid, staleBody)).status).toBe(422);
     expect((await putJson(`${path}/${plan.id}`, sid, staleBody)).status).toBe(422);
-    expect((await json<AllocPlansResponse>(await call(path, as(sid)))).plans).toEqual([plan]);
+    expect((await json<AllocPlansResponse>(await call(path, as(sid)))).plans).toEqual([{ ...plan, walletIds: expect.any(Array) }]);
   });
 });
