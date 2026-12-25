@@ -41,6 +41,19 @@ async function totals(sid: string, walletId: string) {
 }
 
 describe('cash reservations', () => {
+  it('lets the starting balance change only while it still covers reserved cash', async () => {
+    const { sid, walletId } = await setup('reservation-start-balance');
+    const { id } = await purpose(sid);
+    expect((await movement(sid, id, walletId, 'claim')).status).toBe(200);
+
+    const edit = (startAmount: number) => postJson(`${base}/wallets/${walletId}`, sid, { startAmount }, 'PATCH');
+    expect((await edit(39 * M)).status).toBe(409);
+    expect(await totals(sid, walletId)).toMatchObject({ availableMinor: 20 * M, reservedMinor: 40 * M });
+
+    expect((await edit(45 * M)).status).toBe(200);
+    expect(await totals(sid, walletId)).toMatchObject({ availableMinor: 5 * M, reservedMinor: 40 * M });
+  });
+
   it('races two 40M claims against 60M', async () => {
     const { sid, walletId } = await setup('reservation-race');
     const a = await purpose(sid, 'purpose-a');

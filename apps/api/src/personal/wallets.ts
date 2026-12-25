@@ -1243,12 +1243,12 @@ export function walletRoutes(): Hono<AppBindings> {
 
     try {
       if (nextCurrency !== currentCurrency || nextStartAmount !== currentStartAmount) {
-        const guard = await prepareWalletReservationUpdate(
+        const guards = await prepareWalletReservationUpdate(
           db, user.id, walletId,
           { startAmount: currentStartAmount, currency: currentCurrency },
           { startAmount: nextStartAmount, currency: nextCurrency },
         );
-        await commitReservationAwareWrite(db, user.id, () => [guard, ...stmts]);
+        await commitReservationAwareWrite(db, user.id, () => [...guards, ...stmts]);
       } else {
         await db.batch([stmts[0]!, ...stmts.slice(1)]);
       }

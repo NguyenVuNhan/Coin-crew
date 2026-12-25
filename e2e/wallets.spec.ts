@@ -64,6 +64,43 @@ test.describe('Wallets & Term Deposits (PM-15)', () => {
     }
   });
 
+  test('edit the starting balance of an existing wallet', async ({ browser }) => {
+    const context = await createActorContext(browser, PHONE_VI);
+    const page = await context.newPage();
+
+    try {
+      await signIn(page, { sub: 'e2e-pm-start-balance', name: 'Nhan' });
+      const { cash } = await setupNhanBook(page, { tcbStart: 1_000_000, cashStart: 0 });
+
+      const openEditForm = async () => {
+        await page.getByTestId('wallet-menu-btn').click();
+        await page.getByRole('button', { name: /^(Edit wallet|Sửa ví)$/ }).click();
+        await expect(page.getByTestId('wallet-form')).toBeVisible();
+      };
+
+      await page.goto(`/wallets/${cash.id}`);
+      // The second edit covers an account that already has a saved change.
+      for (const [typed, shown] of [['750000', '750.000₫'], ['1200000', '1.200.000₫']] as const) {
+        await openEditForm();
+        await page.getByTestId('wallet-form-amount').fill(typed);
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => r.url().includes(`/api/me/personal/wallets/${cash.id}`) && r.request().method() === 'PATCH'),
+          page.getByTestId('wallet-form-submit').click(),
+        ]);
+        expect(response.status()).toBe(200);
+        await expect(page.getByTestId('wallet-form')).toHaveCount(0);
+        await expect(page.getByTestId('wallet-summary')).toContainText(shown);
+      }
+
+      await page.reload();
+      await expect(page.getByTestId('wallet-summary')).toContainText('1.200.000₫');
+      const saved = (await getWallets(page)).find((w) => w.id === cash.id);
+      expect(saved).toMatchObject({ startAmount: 1_200_000, balance: 1_200_000 });
+    } finally {
+      await context.close();
+    }
+  });
+
   test('open a saving wallet and create a term deposit', async ({ browser }) => {
     const context = await createActorContext(browser, PHONE_VI);
     const page = await context.newPage();

@@ -425,11 +425,12 @@ export async function loadWalletReservationTotals(db: Db, userId: string) {
   };
 }
 
+/** Returns the guard in an array: a bare Drizzle statement is thenable, so awaiting this would run it outside the batch. */
 export async function prepareWalletReservationUpdate(
   db: Db, userId: string, walletId: string,
   prior: { startAmount: number; currency: string },
   next: { startAmount: number; currency: string },
-): Promise<WriteItem> {
+): Promise<WriteItem[]> {
   const ledger = await loadReservationLedger(db, userId, [walletId]);
   const wallet = ledger.wallets.get(walletId);
   if (!wallet || wallet.startAmount !== prior.startAmount || wallet.currency !== prior.currency) throw conflict();
@@ -440,7 +441,7 @@ export async function prepareWalletReservationUpdate(
   if (totals.reservedMinor > 0 && totals.availableMinor + next.startAmount - prior.startAmount < 0) {
     throw conflict('The new wallet balance would use reserved cash.');
   }
-  return requireSnapshot(db, userId, ledger, true);
+  return [requireSnapshot(db, userId, ledger, true)];
 }
 
 interface CashDelta {
