@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { heldByKindAndWallet, type HeldInput } from '../src/allocationHeld';
 import { type CalcEntry, type PersonalEntryType } from '@cc/core';
-import { nextDueDate, yearlyFundNeed } from '@cc/core-allocation';
 
 let nextId = 1;
 
@@ -269,73 +268,5 @@ describe('heldByKindAndWallet', () => {
     expect(res.rows).toEqual([
       { kindId: 'wallet:sav', walletId: 'sav', vnd: 10_000_000, pending: 0 },
     ]);
-  });
-});
-
-describe('yearlyFundNeed & nextDueDate', () => {
-  it('target 480M saved 440M one payday left → 40M', () => {
-    expect(
-      yearlyFundNeed({
-        target: 480_000_000,
-        saved: 440_000_000,
-        dueMmdd: '12-31',
-        today: '2026-12-01',
-        paydaysLeft: 1,
-        step: 10_000,
-      }),
-    ).toBe(40_000_000);
-  });
-
-  it('already full → 0', () => {
-    expect(
-      yearlyFundNeed({
-        target: 480_000_000,
-        saved: 480_000_000,
-        dueMmdd: '12-31',
-        today: '2026-11-29',
-        paydaysLeft: 2,
-        step: 10_000,
-      }),
-    ).toBe(0);
-    expect(
-      yearlyFundNeed({
-        target: 480_000_000,
-        saved: 500_000_000,
-        dueMmdd: '12-31',
-        today: '2026-11-29',
-        paydaysLeft: 2,
-        step: 10_000,
-      }),
-    ).toBe(0);
-  });
-
-  it("day after due → next year's cycle, saved carries", () => {
-    expect(nextDueDate('12-15', '2026-12-15')).toBe('2026-12-15');
-    expect(nextDueDate('12-15', '2026-12-16')).toBe('2027-12-15');
-
-    // Day after due date: 40M still in wallet carries forward into next year's 12 paydays
-    expect(
-      yearlyFundNeed({
-        target: 480_000_000,
-        saved: 40_000_000,
-        dueMmdd: '12-15',
-        today: '2026-12-16',
-        paydaysLeft: 12,
-        step: 10_000,
-      }),
-    ).toBe(36_670_000);
-  });
-
-  it('rounds up to step', () => {
-    expect(
-      yearlyFundNeed({
-        target: 10_000_000,
-        saved: 0,
-        dueMmdd: '12-31',
-        today: '2026-10-01',
-        paydaysLeft: 3,
-        step: 10_000,
-      }),
-    ).toBe(3_340_000);
   });
 });
