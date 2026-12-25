@@ -154,6 +154,8 @@ export const vi: Record<keyof typeof en, string> = {
   'wallet.goalReached': 'Đã đủ', // REVIEW
   'wallet.goalPerMonth': '≈ {amount}/tháng', // REVIEW
   'wallet.goalRemaining': 'Còn thiếu', // REVIEW
+  'wallet.goalStartNew': 'Đặt mục tiêu mới', // REVIEW
+  'wallet.goalOpenPlan': 'Mở kế hoạch', // REVIEW
   'loans.sectionTitle': 'Khoản vay', // REVIEW
   'loans.addShort': '+ Thêm', // REVIEW
   'loans.addLoan': 'Thêm khoản vay', // REVIEW

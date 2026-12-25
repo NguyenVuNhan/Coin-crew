@@ -1,9 +1,13 @@
 import type { JSX, ReactNode } from 'react';
+import { Link } from 'react-router';
 import { formatMoney, type CurrencyCode, type WalletDetailView, type WalletSavingGoal } from '@cc/core';
 import { useT } from '../copy';
+import { Button } from '@cc/web-ui/components/Button';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { cn } from '@cc/web-ui/lib/utils';
 import { todayLocal } from '@cc/web-util/localDate';
+
+type PaydayLine = { text: string; needsPlan: boolean; hasPlan: boolean };
 
 function formatFullDate(ymd: string): string {
   const [y, m, d] = ymd.split('-');
@@ -85,12 +89,44 @@ function CardShell({ children }: { children: ReactNode }): JSX.Element {
   );
 }
 
-function TargetGoal({ wallet, goal }: { wallet: WalletDetailView; goal: WalletSavingGoal }): JSX.Element {
+function PaydayNote({ payday }: { payday: PaydayLine }): JSX.Element {
   const t = useT();
-  const have = wallet.balance;
-  const reached = have >= goal.targetAmount;
+  return (
+    <div className="flex flex-col">
+      <p data-testid="wallet-goal-payday" className="m-0 text-sm text-muted-foreground">
+        {payday.text}
+      </p>
+      {payday.needsPlan && (
+        <Link
+          to="/allocation/plans"
+          data-testid="wallet-goal-open-plan"
+          className="inline-flex items-center self-start min-h-11 text-sm font-semibold text-primary hover:underline underline-offset-4"
+        >
+          {t('wallet.goalOpenPlan')}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function TargetGoal({
+  wallet,
+  goal,
+  payday,
+  onStartNew,
+}: {
+  wallet: WalletDetailView;
+  goal: WalletSavingGoal;
+  payday: PaydayLine | null;
+  onStartNew: () => void;
+}): JSX.Element {
+  const t = useT();
+  const have = goal.saved;
+  const finished = goal.targetDate !== null && goal.reached;
+  const reached = finished || have >= goal.targetAmount;
   const remaining = Math.max(0, goal.targetAmount - have);
   const months = goal.targetDate === null ? null : monthsUntil(todayLocal(), goal.targetDate);
+  const showMonthly = months !== null && (payday === null || !payday.hasPlan);
   const amount = formatMoney(goal.targetAmount, wallet.currency);
   const targetHeading =
     goal.targetDate === null
@@ -108,12 +144,14 @@ function TargetGoal({ wallet, goal }: { wallet: WalletDetailView; goal: WalletSa
         {reached && <ReachedPill />}
       </div>
       <p className="m-0 text-base font-semibold text-foreground tabular-nums">{targetHeading}</p>
-      <GoalProgress
-        pct={percent(have, goal.targetAmount)}
-        reached={reached}
-        label={targetHeading}
-        valueText={targetValueText}
-      />
+      {!finished && (
+        <GoalProgress
+          pct={percent(have, goal.targetAmount)}
+          reached={reached}
+          label={targetHeading}
+          valueText={targetValueText}
+        />
+      )}
       {!reached && (
         <div className="flex items-baseline justify-between gap-2 text-sm">
           <span className="text-muted-foreground">{t('wallet.goalRemaining')}</span>
@@ -124,7 +162,7 @@ function TargetGoal({ wallet, goal }: { wallet: WalletDetailView; goal: WalletSa
             >
               {formatMoney(remaining, wallet.currency)}
             </span>
-            {months !== null && (
+            {showMonthly && (
               <span
                 data-testid="wallet-goal-monthly"
                 className="text-xs text-muted-foreground tabular-nums"
@@ -137,11 +175,33 @@ function TargetGoal({ wallet, goal }: { wallet: WalletDetailView; goal: WalletSa
           </span>
         </div>
       )}
+      {!wallet.archived && payday !== null && <PaydayNote payday={payday} />}
+      {finished && !wallet.archived && (
+        <Button
+          variant="secondary"
+          block
+          data-testid="wallet-goal-start-new"
+          onClick={onStartNew}
+        >
+          {t('wallet.goalStartNew')}
+        </Button>
+      )}
     </CardShell>
   );
 }
 
-export function SavingGoalCard({ wallet }: { wallet: WalletDetailView }): JSX.Element | null {
-  if (wallet.kind !== 'saving' || !wallet.savingGoal) return null;
-  return <TargetGoal wallet={wallet} goal={wallet.savingGoal} />;
+export function SavingGoalCard(p: {
+  wallet: WalletDetailView;
+  payday: { text: string; needsPlan: boolean; hasPlan: boolean } | null;
+  onStartNew: () => void;
+}): JSX.Element | null {
+  if (p.wallet.kind !== 'saving' || !p.wallet.savingGoal) return null;
+  return (
+    <TargetGoal
+      wallet={p.wallet}
+      goal={p.wallet.savingGoal}
+      payday={p.payday}
+      onStartNew={p.onStartNew}
+    />
+  );
 }

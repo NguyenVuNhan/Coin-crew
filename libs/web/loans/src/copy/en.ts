@@ -152,6 +152,8 @@ export const en = {
   'wallet.goalReached': 'Goal reached',
   'wallet.goalPerMonth': '≈ {amount}/month',
   'wallet.goalRemaining': 'Still to save',
+  'wallet.goalStartNew': 'Start a new goal',
+  'wallet.goalOpenPlan': 'Open plan',
   'loans.sectionTitle': 'Loans',
   'loans.addShort': '+ Add',
   'loans.addLoan': 'Add loan',
