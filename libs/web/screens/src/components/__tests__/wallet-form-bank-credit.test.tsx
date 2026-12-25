@@ -19,7 +19,7 @@ describe('WalletForm bank link and credit limit', () => {
 
     renderAt(<WalletForm open onClose={() => {}} />);
 
-    expect(screen.queryByText(/Link to a bank|Liên kết ngân hàng/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Bank for imports|Ngân hàng khi nhập giao dịch/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('wallet-form-bank-link')).not.toBeInTheDocument();
 
     await user.type(screen.getByTestId('wallet-form-name'), 'VCB');

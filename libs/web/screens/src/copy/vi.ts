@@ -380,9 +380,9 @@ export const vi: Record<keyof typeof en, string> = {
   'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
   'walletForm.creditLimitHint': 'Tùy chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
   'walletForm.addCreditLimit': 'Thêm hạn mức tín dụng',
-  'walletForm.bankLink': 'Liên kết ngân hàng', // REVIEW
-  'walletForm.bankLinkNone': 'Chưa liên kết', // REVIEW
-  'walletForm.bankLinkClear': 'Bỏ liên kết', // REVIEW
+  'walletForm.bankLink': 'Ngân hàng khi nhập giao dịch', // REVIEW
+  'walletForm.bankLinkNone': 'Chưa chọn', // REVIEW
+  'walletForm.bankLinkClear': 'Bỏ chọn', // REVIEW
   'fx.ageToday': 'hôm nay', // REVIEW
   'fx.ageDays': '{n} ngày trước', // REVIEW
   'fx.ageMonths': '{n} tháng trước', // REVIEW

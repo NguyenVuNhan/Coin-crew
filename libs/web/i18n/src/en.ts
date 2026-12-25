@@ -567,7 +567,7 @@ export const en = {
   'entry.noteUsesOnly': '{n} times',
   'entry.categoryFromNote': 'from the note',
   'entry.groupRow': 'Group',
-  'visibility.walletSheetTitle': 'Shown in this wallet',
+  'visibility.walletSheetTitle': 'Wallet categories',
   'visibility.categories': 'Categories',
   'visibility.expense': 'Expense',
   'visibility.income': 'Income',
