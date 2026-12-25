@@ -65,6 +65,7 @@
 - **Files involved:** `WalletsScreen.tsx:1-381`, `WalletScreen.tsx:1-405`, `WalletVisibilitySheet.tsx:1-416`, `DepositSheet.tsx:1-460`, `libs/web/data-access/src/termDeposits.ts`, `apps/api/src/personal/wallets.ts`, `apps/api/src/personal/visibility.ts`, `apps/api/src/personal/termDeposits.ts`, `apps/api/src/personal/balanceCache.ts`.
 - **Happy-path cost:** **2 taps, 2 screens** to inspect a wallet (SpendingBook -> `Tất cả ví` -> wallet); **4 taps** to edit visibility or start a term deposit.
 - **Success end state:** Wallet created/edited/reordered/archived/deleted, visibility rules updated (`PUT /api/me/personal/wallets/:id/visibility`), or term deposit recorded/closed.
+- **Missed by the audit, since replaced (2026-12-25):** `WalletForm` also showed a "Use for allocation / Is a fund" block on every wallet. It is gone. A saving wallet has one goal (amount, optional date) that the payday suggestion follows. Design: `docs/superpowers/specs/2026-12-25-saving-goal-payday-design.md`.
 
 ### PM-J5: Categories & Tags Management
 - **Trigger / Entry:** `PersonalSettingsMenu` gear on SpendingBook header (`SpendingBook.tsx:570`, `PersonalSettingsMenu.tsx:71-88`) -> `/personal/categories` or `/personal/tags`.

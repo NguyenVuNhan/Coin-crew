@@ -6,7 +6,6 @@ import {
   setBookEnabled,
   signIn,
   todayIso,
-  typeAmount,
   type WalletRecord,
 } from './group-shares-helpers';
 
@@ -49,9 +48,9 @@ test('saving goal: payday fills it, it stays finished after spending, and a new 
     await expect(page.getByTestId('wallet-alloc-section')).toHaveCount(0);
     await page.getByTestId('wallet-form-goal-target').click();
     await page.getByTestId('wallet-form-goal-tips').click();
-    await expect(page.getByText('Quỹ khẩn cấp?')).toBeVisible();
+    await expect(page.getByText('Quỹ dự phòng?')).toBeVisible();
     await page.keyboard.press('Escape');
-    await typeAmount(page, page.getByTestId('wallet-form-goal-amount-input'), '12000000');
+    await page.getByTestId('wallet-form-goal-amount-input').fill('12000000');
     await expect(page.getByTestId('wallet-form-goal-payday')).toBeVisible();
     await page.getByTestId('wallet-form-goal-date').fill(yearsFromNow(1));
     await page.getByTestId('wallet-form-amount').fill('0');
@@ -95,7 +94,7 @@ test('saving goal: payday fills it, it stays finished after spending, and a new 
     await page.getByTestId('wallet-goal-start-new').click();
     await expect(page.getByTestId('new-goal-sheet')).toBeVisible();
     await expect(page.getByTestId('wallet-form-goal-date')).toHaveValue('');
-    await typeAmount(page, page.getByTestId('wallet-form-goal-amount-input'), '12000000');
+    await page.getByTestId('wallet-form-goal-amount-input').fill('12000000');
     await page.getByTestId('wallet-form-goal-date').fill(yearsFromNow(1));
     const [saved] = await Promise.all([
       page.waitForResponse((r) => r.url().includes(`/api/me/personal/wallets/${phone.id}`) && r.request().method() === 'PATCH'),

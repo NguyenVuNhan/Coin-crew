@@ -101,7 +101,7 @@ describe('WalletScreen — saving goal card & NewGoalSheet', () => {
     );
 
     const card = await screen.findByTestId('wallet-goal-card');
-    expect(within(card).getByTestId('wallet-goal-payday')).toHaveTextContent(
+    expect(await within(card).findByTestId('wallet-goal-payday')).toHaveTextContent(
       /Payday will suggest about .* until 31\/12\/2099/,
     );
   });
@@ -124,7 +124,7 @@ describe('WalletScreen — saving goal card & NewGoalSheet', () => {
     );
 
     const card = await screen.findByTestId('wallet-goal-card');
-    expect(within(card).getByTestId('wallet-goal-payday')).toHaveTextContent(
+    expect(await within(card).findByTestId('wallet-goal-payday')).toHaveTextContent(
       "Not in your allocation plan, so payday won't add to it",
     );
     expect(within(card).getByTestId('wallet-goal-open-plan')).toHaveAttribute(
