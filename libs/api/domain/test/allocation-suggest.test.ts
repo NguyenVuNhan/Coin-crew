@@ -344,6 +344,19 @@ describe('buildSuggestion', () => {
     expect(res.lines[2]?.kindId).toBe('etf');
   });
 
+  it('still advises lowering automatic transfers when they exceed the free money', () => {
+    const res = buildSuggestion(
+      makeBaseInput({
+        amount: 1_000_000,
+        recurringToKinds: [
+          { ruleId: 'r-cry', label: '', kindId: 'cry', walletId: 'w-cry', amount: 2_000_000, dueOn: '2027-01-10' },
+        ],
+      }),
+    );
+    expect(res.lines.map((l) => [l.key, l.amount, l.reason])).toEqual([['recurring:r-cry', 1_000_000, 'short']]);
+    expect(res.advice).toEqual([{ ruleId: 'r-cry', kindId: 'cry', current: 2_000_000, suggested: 90_000 }]);
+  });
+
   it('amount below fixed lines → later fixed lines short, no split lines, total === amount', () => {
     const plan = makeOwnerPlan({
       fixed: [

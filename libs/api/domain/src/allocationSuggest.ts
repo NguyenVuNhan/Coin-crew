@@ -316,7 +316,9 @@ export function buildSuggestion(
   };
   const recurringTotal = activeRecurring.reduce((s, r) => s + Math.round(r.amount), 0);
   let splitFloor = 0;
-  if (free > 0 && recurringTotal > free) {
+  // Too little for the transfers: nothing is split, but the advice still compares with the money there was.
+  const shortOf = recurringTotal > free ? free : 0;
+  if (shortOf > 0) {
     // They exceed the free money: pay in dueOn order, the rest is 'short'.
     const byDate = [...activeRecurring].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
     for (const r of byDate) {
@@ -368,7 +370,8 @@ export function buildSuggestion(
     const services = k.services.filter((s) => !outOfSplit.has(s.walletId));
     return services.length > 0 ? [{ ...k, services }] : [];
   });
-  if (free > 0 && kinds.length > 0) {
+  const splitMoney = shortOf > 0 ? shortOf : free;
+  if (splitMoney > 0 && kinds.length > 0) {
     const heldByKind = new Map<string, number>();
     const heldByKindWallet = new Map<string, Map<string, number>>();
     for (const h of input.held) {
@@ -469,8 +472,8 @@ export function buildSuggestion(
       })
       .map((k) => k.kindId);
 
-    const rawKindExact = leanShares(kindInputs, free, plan.leanPreset);
-    const rawKindRounded = roundParts(rawKindExact, free, step, kindTieOrder);
+    const rawKindExact = leanShares(kindInputs, splitMoney, plan.leanPreset);
+    const rawKindRounded = roundParts(rawKindExact, splitMoney, step, kindTieOrder);
 
     // Advice (§8.4): when R_i > unconstrained share_i
     for (const k of kinds) {
@@ -512,7 +515,7 @@ export function buildSuggestion(
       kindTieOrder,
     );
 
-    for (const k of kinds) {
+    for (const k of shortOf > 0 ? [] : kinds) {
       const kindAmount = kindRounded.get(k.kindId) ?? 0;
       const info = kindReasonInfo.get(k.kindId) ?? { reason: 'on_target' as const };
       const kindFloor = kindFloors.get(k.kindId) ?? 0;
@@ -606,7 +609,6 @@ export function buildSuggestion(
         }
       }
     }
-
   }
 
   // 6. Apply manual locks (§9)
