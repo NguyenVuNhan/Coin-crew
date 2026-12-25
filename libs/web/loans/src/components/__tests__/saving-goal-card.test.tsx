@@ -201,25 +201,15 @@ describe('SavingGoalCard', () => {
       saved: 0,
     });
 
-    const { rerender } = renderCard(wallet, null);
-    expect(screen.getByTestId('wallet-goal-monthly')).toBeInTheDocument();
-
-    rerender(
-      <SavingGoalCard
-        wallet={wallet}
-        payday={{ text: 'No plan yet', needsPlan: true, hasPlan: false }}
-        onStartNew={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId('wallet-goal-monthly')).toBeInTheDocument();
-
-    rerender(
-      <SavingGoalCard
-        wallet={wallet}
-        payday={{ text: 'Payday will suggest about 4.000.000₫ until 25/06/2027', needsPlan: false, hasPlan: true }}
-        onStartNew={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId('wallet-goal-monthly')).not.toBeInTheDocument();
+    const cases = [
+      [null, true],
+      [{ text: 'No plan yet', needsPlan: true, hasPlan: false }, true],
+      [{ text: 'Payday will suggest', needsPlan: false, hasPlan: true }, false],
+    ] as const;
+    for (const [payday, shown] of cases) {
+      const { unmount } = renderCard(wallet, payday);
+      expect(screen.queryAllByTestId('wallet-goal-monthly')).toHaveLength(shown ? 1 : 0);
+      unmount();
+    }
   });
 });

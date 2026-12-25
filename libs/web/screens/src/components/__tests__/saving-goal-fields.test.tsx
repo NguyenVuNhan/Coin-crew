@@ -263,8 +263,8 @@ describe('WalletForm & SavingGoalFields', () => {
     expect(tipsBtn).toHaveAttribute('aria-label', 'Goal tips');
     await user.click(tipsBtn);
 
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Buying something?');
+    const dialog = (await screen.findByText('Buying something?')).closest<HTMLElement>('[role="dialog"]')!;
+    expect(dialog).not.toContainElement(screen.getByTestId('wallet-form-name'));
     expect(dialog).toHaveTextContent('Emergency fund?');
     expect(dialog).toHaveTextContent(`about 6 months of spending (≈ ${formatVnd(60_000_000)})`);
     expect(dialog).toHaveTextContent('Investing or bank saving?');
