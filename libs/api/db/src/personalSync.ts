@@ -2,6 +2,7 @@ import { nowIso } from '@cc/api-util/ids';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from './client';
+import { markReachedGoals } from './savingGoals';
 import { personalSyncDeletions, personalSyncState } from './schema';
 
 /** SQL expression resolving to the user's current personal sync version. */
@@ -30,7 +31,7 @@ export function personalBumpStatement(db: Db, userId: string): BatchItem<'sqlite
     }) as unknown as BatchItem<'sqlite'>;
 }
 
-/** Commits a personal write batch by bumping the user's version and running the built statements. */
+/** Commits a personal write batch: bumps the user's version, runs the built statements, then marks goals they filled. */
 export async function commitPersonalWrite(
   db: Db,
   userId: string,
@@ -39,6 +40,7 @@ export async function commitPersonalWrite(
   await db.batch([
     personalBumpStatement(db, userId),
     ...build(personalVersionExpr(userId)),
+    markReachedGoals(db, userId),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 }
 

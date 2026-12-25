@@ -150,6 +150,7 @@ export const vi: Record<keyof typeof en, string> = {
   'loanExpense.none': 'Không',
   'wallet.goalTitle': 'Mục tiêu tiết kiệm', // REVIEW
   'wallet.goalTarget': 'Đạt {amount} trước {date}', // REVIEW
+  'wallet.goalTargetNoDate': 'Đạt {amount}', // REVIEW
   'wallet.goalReached': 'Đã đủ', // REVIEW
   'wallet.goalPerMonth': '≈ {amount}/tháng', // REVIEW
   'wallet.goalRemaining': 'Còn thiếu', // REVIEW

@@ -834,15 +834,13 @@ describe('personal contract loan routes', () => {
       )
     ).wallet;
 
-    // I2 API: saving wallet with its own amount goal is rejected with 422
+    // A saving wallet with its own goal can also be a loan's fund wallet
     const goalPostRes = await postJson(
       '/api/me/personal/loans',
       sid,
       sampleLoanInput({ fundWalletId: savingWithGoal.id }),
     );
-    expect(goalPostRes.status).toBe(422);
-    const goalPostBody = await json<{ error?: { message?: string } }>(goalPostRes);
-    expect(goalPostBody.error?.message).toBe('Saving wallet has its own goal');
+    expect(goalPostRes.status).toBe(201);
 
     // Create three loans pointing at the three non-goal saving wallets
     const loanArchive = (
@@ -873,14 +871,21 @@ describe('personal contract loan routes', () => {
       )
     ).loan;
 
-    // PUT with saving wallet that has its own goal -> 422
+    // PUT with a saving wallet that has its own goal works too; then point the loan back
     const goalPutRes = await postJson(
       `/api/me/personal/loans/${loanArchive.id}`,
       sid,
       sampleLoanInput({ name: 'HĐ archive', fundWalletId: savingWithGoal.id }),
       'PUT',
     );
-    expect(goalPutRes.status).toBe(422);
+    expect(goalPutRes.status).toBe(200);
+    const putBackRes = await postJson(
+      `/api/me/personal/loans/${loanArchive.id}`,
+      sid,
+      sampleLoanInput({ name: 'HĐ archive', fundWalletId: savingForArchive.id }),
+      'PUT',
+    );
+    expect(putBackRes.status).toBe(200);
 
     // 1. Archive -> loan.fundWalletId becomes null
     const archiveRes = await postJson(

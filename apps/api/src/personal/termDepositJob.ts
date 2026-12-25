@@ -88,7 +88,7 @@ export async function runTermDeposits(
   for (let i = 0; i < due.length; i++) {
     const { deposit: dueDeposit, walletName } = due[i]!;
     const { id, userId, walletId } = dueDeposit;
-    if (statements + MATURITY_READ_COST + ENSURE_COST + 5 > TERM_DEPOSIT_STATEMENT_BUDGET) {
+    if (statements + MATURITY_READ_COST + ENSURE_COST + 6 > TERM_DEPOSIT_STATEMENT_BUDGET) {
       console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
       break;
     }
@@ -141,7 +141,8 @@ export async function runTermDeposits(
             now: nowStr,
           });
       const items = [reservations.guard(db), ...stmts, ...reservations.statements(db), activityStmt];
-      const cost = ENSURE_COST + 1 + items.length;
+      // +2: the sync bump and the saving goal check that commitPersonalWrite adds.
+      const cost = ENSURE_COST + 2 + items.length;
       if (statements + cost > TERM_DEPOSIT_STATEMENT_BUDGET) {
         console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
         break;

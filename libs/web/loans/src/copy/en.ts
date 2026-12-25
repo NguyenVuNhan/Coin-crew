@@ -148,6 +148,7 @@ export const en = {
   'loanExpense.none': 'None',
   'wallet.goalTitle': 'Saving goal',
   'wallet.goalTarget': 'Reach {amount} by {date}',
+  'wallet.goalTargetNoDate': 'Reach {amount}',
   'wallet.goalReached': 'Goal reached',
   'wallet.goalPerMonth': '≈ {amount}/month',
   'wallet.goalRemaining': 'Still to save',

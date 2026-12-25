@@ -1982,7 +1982,7 @@ export const personalAllocPlanLoans = sqliteTable(
   ],
 );
 
-/** Saving target (amount + date) for a saving wallet (0046, #123 §18.7). */
+/** Saving target (amount, optional date) for a saving wallet (0046, #123 §18.7; date optional since 0057). */
 export const personalSavingGoals = sqliteTable(
   'personal_saving_goals',
   {
@@ -1993,7 +1993,9 @@ export const personalSavingGoals = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     targetAmount: integer('target_amount').notNull(),
-    targetDate: text('target_date').notNull(),
+    targetDate: text('target_date'),
+    /** When a dated goal was first full; it then stays finished after the money is spent (0057). */
+    reachedAt: text('reached_at'),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [

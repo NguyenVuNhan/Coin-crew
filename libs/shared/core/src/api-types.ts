@@ -575,7 +575,19 @@ export type WalletKind = 'everyday' | 'investment' | 'saving';
 
 export interface WalletSavingGoal {
   targetAmount: number;
-  targetDate: string;
+  /** Null: no date, so the goal refills whenever money is taken out. */
+  targetDate: string | null;
+  /** A dated goal that was full once. It stays true after the money is spent. */
+  reached: boolean;
+  /** Wallet balance plus active term deposits, in the wallet's currency. */
+  saved: number;
+}
+
+export interface WalletSavingGoalInput {
+  targetAmount: number;
+  targetDate: string | null;
+  /** Starts the goal again even when the amount and date are the same. */
+  restart?: true;
 }
 
 export interface WalletView {
@@ -621,7 +633,7 @@ export interface CreateWalletInput {
   icon?: string | null;
   excludeFromReports?: boolean;
   linkedBankCode?: string | null;
-  savingGoal?: WalletSavingGoal | null;
+  savingGoal?: WalletSavingGoalInput | null;
 }
 
 export interface UpdateWalletInput {
@@ -636,7 +648,7 @@ export interface UpdateWalletInput {
   currency?: CurrencyCode;
   excludeFromReports?: boolean;
   linkedBankCode?: string | null;
-  savingGoal?: WalletSavingGoal | null;
+  savingGoal?: WalletSavingGoalInput | null;
 }
 
 export interface CreateWalletResponse {

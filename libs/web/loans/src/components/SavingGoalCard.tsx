@@ -90,11 +90,12 @@ function TargetGoal({ wallet, goal }: { wallet: WalletDetailView; goal: WalletSa
   const have = wallet.balance;
   const reached = have >= goal.targetAmount;
   const remaining = Math.max(0, goal.targetAmount - have);
-  const months = monthsUntil(todayLocal(), goal.targetDate);
-  const targetHeading = t('wallet.goalTarget', {
-    amount: formatMoney(goal.targetAmount, wallet.currency),
-    date: formatFullDate(goal.targetDate),
-  });
+  const months = goal.targetDate === null ? null : monthsUntil(todayLocal(), goal.targetDate);
+  const amount = formatMoney(goal.targetAmount, wallet.currency);
+  const targetHeading =
+    goal.targetDate === null
+      ? t('wallet.goalTargetNoDate', { amount })
+      : t('wallet.goalTarget', { amount, date: formatFullDate(goal.targetDate) });
   const targetValueText = t('loans.planner.billSavedOf', {
     saved: formatMoney(have, wallet.currency),
     bill: formatMoney(goal.targetAmount, wallet.currency),
