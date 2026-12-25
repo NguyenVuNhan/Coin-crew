@@ -570,7 +570,7 @@ export const vi: Record<MessageKey, string> = {
   'entry.noteUsesOnly': '{n} lần', // REVIEW
   'entry.categoryFromNote': 'theo ghi chú', // REVIEW
   'entry.groupRow': 'Nhóm', // REVIEW
-  'visibility.walletSheetTitle': 'Hiện trong ví này', // REVIEW
+  'visibility.walletSheetTitle': 'Danh mục của ví', // REVIEW
   'visibility.categories': 'Danh mục', // REVIEW
   'visibility.expense': 'Chi', // REVIEW
   'visibility.income': 'Thu', // REVIEW

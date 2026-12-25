@@ -452,6 +452,37 @@ describe('personal wallets — more wallets, kinds, currencies, archive, reorder
     expect(summaryIncl.income).toEqual([{ currency: 'VND', amount: 800_000 }]);
   });
 
+  it.each([
+    { currency: 'VND', kind: 'everyday', startAmount: 0, next: 5_000_000, startCostVnd: null },
+    { currency: 'VND', kind: 'saving', startAmount: 1_000_000, next: 0, startCostVnd: null },
+    { currency: 'VND', kind: 'everyday', startAmount: 1_000_000, next: -70_000, startCostVnd: null },
+    { currency: 'USD', kind: 'investment', startAmount: 0, next: 10_000, startCostVnd: 2_500_000 },
+  ])('PATCH changes the starting balance of a $currency $kind wallet from $startAmount to $next', async (c) => {
+    const userId = `u-start-${c.currency}-${c.kind}-${c.startAmount}-${c.next}`;
+    const sid = await memberSid(userId, 'Start');
+    await switchOn(userId);
+    const created = (
+      await json<WalletDetailResponse>(
+        await addWallet(sid, {
+          name: 'Wallet',
+          currency: c.currency,
+          kind: c.kind,
+          startAmount: c.startAmount,
+        }),
+      )
+    ).wallet;
+
+    const res = await patchWallet(created.id, sid, { startAmount: c.next, startCostVnd: c.startCostVnd });
+    expect(res.status).toBe(200);
+
+    // A second edit runs with the sync row the first one created.
+    const again = await patchWallet(created.id, sid, { startAmount: c.next + 1, startCostVnd: c.startCostVnd });
+    expect(again.status).toBe(200);
+
+    const { wallets } = await json<WalletDetailsResponse>(await getWallets(sid));
+    expect(wallets[0]).toMatchObject({ startAmount: c.next + 1, balance: c.next + 1 });
+  });
+
   it('another account gets 404 when patching excludeFromReports', async () => {
     const sidOwner = await memberSid('u-excl-owner', 'ExclOwner');
     await switchOn('u-excl-owner');

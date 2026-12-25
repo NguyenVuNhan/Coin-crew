@@ -121,3 +121,53 @@ export function formatMinorInput(minor: number, currency: CurrencyCode): string 
   const frac = abs % 100;
   return frac === 0 ? `${sign}${whole}` : `${sign}${whole}.${String(frac).padStart(2, '0')}`;
 }
+
+const GROUPED_RE = /^[-\u2212]?\d{1,3}(?:\.\d{3})+$/;
+
+function groupDigits(text: string): string {
+  return text
+    .replace(/\./g, '')
+    .replace(/^([-\u2212]?)0+(?=\d)/, '$1')
+    .replace(/\B(?=(\d{3})+$)/g, '.');
+}
+
+/**
+ * Free-text amount fields: groups a plain number as it is typed (`2000000` -> `2.000.000`).
+ * Shorthand such as `1.5tr` stays as typed, so its dot is never taken for a thousands dot.
+ * `previous` tells a dot we added (`2.000` -> `2.00`) from one the person typed (`1.` -> `1.5`).
+ */
+export function groupAmountInput(next: string, previous: string, code: CurrencyCode): string {
+  if (CURRENCIES[code].decimals > 0) return next;
+  if (/^[-\u2212]?\d+$/.test(next)) return groupDigits(next);
+  if (!GROUPED_RE.test(previous) || GROUPED_RE.test(next)) return next;
+
+  if (/^[-\u2212]?[\d.]+$/.test(next)) {
+    const singleEdit = Math.abs(next.length - previous.length) === 1;
+    return singleEdit && next !== `${previous}.` ? groupDigits(next) : next;
+  }
+  // A suffix after a grouped number: `1.000.000k` does not parse, `1000000k` does.
+  const suffix = next.startsWith(previous) ? next.slice(previous.length) : '';
+  return /^[\skt]/i.test(suffix) ? previous.replace(/\./g, '') + suffix : next;
+}
+
+/** Where the caret goes after grouping: the same digits stay on its right, and it sits before a dot, not after. */
+export function caretAfterGrouping(raw: string, caret: number, grouped: string): number {
+  let digitsRight = raw.slice(caret).replace(/\D/g, '').length;
+  let position = grouped.length;
+  while (digitsRight > 0 && position > 0) {
+    position -= 1;
+    if (/\d/.test(grouped.charAt(position))) digitsRight -= 1;
+  }
+  return grouped.charAt(position - 1) === '.' ? position - 1 : position;
+}
+
+/** True for a number written out in full, which needs no preview; false for shorthand (`50k`, `1,5tr`). */
+export function isPlainAmountText(text: string): boolean {
+  return /^[-\u2212]?\s*\d[\d.,\s]*$/.test(text.trim());
+}
+
+/** Moves a typed amount to another currency: thousands dots only stay where a dot can't be a decimal mark. */
+export function regroupForCurrency(text: string, from: CurrencyCode, to: CurrencyCode): string {
+  const plain = CURRENCIES[from].decimals === 0 && GROUPED_RE.test(text) ? text.replace(/\./g, '') : text;
+  return groupAmountInput(plain, '', to);
+}

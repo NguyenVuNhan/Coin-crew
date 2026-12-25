@@ -1,4 +1,4 @@
-import { useState, useId, useRef, useEffect, type JSX, type FormEvent } from 'react';
+import { useState, useId, useRef, useEffect, type ChangeEvent, type JSX, type FormEvent } from 'react';
 import {
   BANK_APPS,
   BANKS,
@@ -31,11 +31,44 @@ import { WalletIcon, resolveWalletIcon } from '@cc/web-shared/components/WalletI
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '@cc/web-shared/lib/bankApps';
 import { WalletAllocSection } from '@cc/web-allocation/components/WalletAllocSection';
-import { formatMinorInput } from '@cc/web-util/amountInput';
+import {
+  caretAfterGrouping,
+  formatMinorInput,
+  groupAmountInput,
+  isPlainAmountText,
+  regroupForCurrency,
+} from '@cc/web-util/amountInput';
 
 export { walletIconClass } from '@cc/web-shared/components/WalletIcon';
 
 const ZERO_TEXT_RE = /^(?:0+(?:[.,]0{1,2})?)?$/;
+
+function startAmountText(wallet: WalletDetailView | undefined): string {
+  return wallet
+    ? groupAmountInput(formatMinorInput(wallet.startAmount, wallet.currency), '', wallet.currency)
+    : '';
+}
+
+function startCostText(wallet: WalletDetailView | undefined): string {
+  return wallet?.startCostVnd ? groupAmountInput(String(wallet.startCostVnd), '', 'VND') : '';
+}
+
+/** The field's new text with thousands dots. Written to the input here so React leaves the caret where we put it. */
+function readGroupedAmount(
+  e: ChangeEvent<HTMLInputElement>,
+  previous: string,
+  currency: CurrencyCode,
+): string {
+  const input = e.target;
+  const raw = input.value;
+  const grouped = groupAmountInput(raw, previous, currency);
+  if (grouped !== raw) {
+    const caret = caretAfterGrouping(raw, input.selectionStart ?? raw.length, grouped);
+    input.value = grouped;
+    input.setSelectionRange(caret, caret);
+  }
+  return grouped;
+}
 
 function bankCodeFromIcon(icon: string): string | null {
   if (!icon.startsWith('bank:')) return null;
@@ -101,12 +134,8 @@ export function WalletForm({
   const [name, setName] = useState(wallet?.name ?? '');
   const [kind, setKind] = useState<WalletKind>(wallet?.kind ?? initialKind ?? 'everyday');
   const [currency, setCurrency] = useState<CurrencyCode>(wallet?.currency ?? 'VND');
-  const [amountText, setAmountText] = useState(() =>
-    wallet ? formatMinorInput(wallet.startAmount, wallet.currency) : '',
-  );
-  const [costVndText, setCostVndText] = useState(() =>
-    wallet?.startCostVnd ? String(wallet.startCostVnd) : '',
-  );
+  const [amountText, setAmountText] = useState(() => startAmountText(wallet));
+  const [costVndText, setCostVndText] = useState(() => startCostText(wallet));
   const [creditLimitText, setCreditLimitText] = useState('');
   const [creditLimitDirty, setCreditLimitDirty] = useState(false);
   const [creditLimitOpen, setCreditLimitOpen] = useState(isEdit);
@@ -135,8 +164,8 @@ export function WalletForm({
       setName(wallet?.name ?? '');
       setKind(wallet?.kind ?? initialKind ?? 'everyday');
       setCurrency(wallet?.currency ?? 'VND');
-      setAmountText(wallet ? formatMinorInput(wallet.startAmount, wallet.currency) : '');
-      setCostVndText(wallet?.startCostVnd ? String(wallet.startCostVnd) : '');
+      setAmountText(startAmountText(wallet));
+      setCostVndText(startCostText(wallet));
       setCreditLimitText('');
       setCreditLimitDirty(false);
       setCreditLimitOpen(Boolean(wallet));
@@ -508,7 +537,7 @@ export function WalletForm({
                 className="fsl-input fsl-input--amount pr-14 text-base font-semibold tabular-nums"
                 aria-describedby={!isAmountValid ? amountErrorId : undefined}
                 value={amountText}
-                onChange={(e) => setAmountText(e.target.value)}
+                onChange={(e) => setAmountText(readGroupedAmount(e, amountText, currency))}
               />
               <span
                 aria-hidden="true"
@@ -517,7 +546,7 @@ export function WalletForm({
                 {currencyInfo.symbol}
               </span>
             </div>
-            {trimmedAmount !== '' && isAmountValid && resolvedAmount !== null && (
+            {trimmedAmount !== '' && !isPlainAmountText(trimmedAmount) && isAmountValid && resolvedAmount !== null && (
               <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
                 {formatMoney(resolvedAmount, currency)}
               </div>
@@ -539,9 +568,9 @@ export function WalletForm({
                 inputMode="decimal"
                 className="fsl-input fsl-input--amount text-base font-semibold tabular-nums"
                 value={costVndText}
-                onChange={(e) => setCostVndText(e.target.value)}
+                onChange={(e) => setCostVndText(readGroupedAmount(e, costVndText, 'VND'))}
               />
-              {trimmedCostVnd !== '' && isCostVndValid && resolvedCostVnd !== null && (
+              {trimmedCostVnd !== '' && !isPlainAmountText(trimmedCostVnd) && isCostVndValid && resolvedCostVnd !== null && (
                 <div className="text-sm font-semibold tabular-nums text-muted-foreground">
                   {formatVnd(resolvedCostVnd)}
                 </div>
@@ -588,11 +617,11 @@ export function WalletForm({
                   aria-describedby={!isCreditLimitValid ? creditLimitErrorId : undefined}
                   value={creditLimitText}
                   onChange={(e) => {
-                    setCreditLimitText(e.target.value);
+                    setCreditLimitText(readGroupedAmount(e, creditLimitText, currency));
                     setCreditLimitDirty(true);
                   }}
                 />
-                {trimmedCreditLimit !== '' && isCreditLimitValid && resolvedCreditLimit !== null && (
+                {trimmedCreditLimit !== '' && !isPlainAmountText(trimmedCreditLimit) && isCreditLimitValid && resolvedCreditLimit !== null && (
                   <div className="fsl-amount-preview text-sm font-semibold tabular-nums text-muted-foreground">
                     {formatMoney(resolvedCreditLimit, currency)}
                   </div>
@@ -662,7 +691,11 @@ export function WalletForm({
         open={currencyPickerOpen}
         onClose={() => setCurrencyPickerOpen(false)}
         value={currency}
-        onSelect={setCurrency}
+        onSelect={(next) => {
+          setAmountText((text) => regroupForCurrency(text, currency, next));
+          setCreditLimitText((text) => regroupForCurrency(text, currency, next));
+          setCurrency(next);
+        }}
       />
 
       <WalletIconPickerSheet
