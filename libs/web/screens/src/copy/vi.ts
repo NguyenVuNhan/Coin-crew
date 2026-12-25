@@ -71,6 +71,7 @@ export const vi: Record<keyof typeof en, string> = {
   'walletForm.goalAmount': 'Số tiền mục tiêu', // REVIEW
   'walletForm.goalDate': 'Đạt trước ngày (không bắt buộc)', // REVIEW
   'walletForm.goalClearDate': 'Bỏ ngày', // REVIEW
+  'walletForm.newGoalTitle': 'Đặt mục tiêu mới', // REVIEW
   'walletForm.goalTips': 'Gợi ý đặt mục tiêu', // REVIEW
   'walletForm.goalTipBuyTitle': 'Để dành mua gì đó?', // REVIEW
   'walletForm.goalTipBuyBody': 'Nhập số tiền và ngày cần dùng.', // REVIEW

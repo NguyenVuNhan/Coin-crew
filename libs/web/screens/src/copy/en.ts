@@ -69,6 +69,7 @@ export const en = {
   'walletForm.goalAmount': 'Target amount',
   'walletForm.goalDate': 'Reach by (optional)',
   'walletForm.goalClearDate': 'Clear date',
+  'walletForm.newGoalTitle': 'Start a new goal',
   'walletForm.goalTips': 'Goal tips',
   'walletForm.goalTipBuyTitle': 'Buying something?',
   'walletForm.goalTipBuyBody': 'Set the amount and the date you need it.',

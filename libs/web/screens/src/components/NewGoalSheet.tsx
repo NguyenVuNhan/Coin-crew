@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react';
 import type { WalletDetailView } from '@cc/core';
 import { useUpdateWallet } from '@cc/web-data-access/personalMoney';
-import { useT as useLoansT } from '@cc/web-loans/copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -21,7 +20,6 @@ export function NewGoalSheet(p: {
 }): JSX.Element {
   const { open, onClose, wallet } = p;
   const t = useT();
-  const tLoans = useLoansT();
   const formId = useId();
   const updateWallet = useUpdateWallet();
 
@@ -64,7 +62,7 @@ export function NewGoalSheet(p: {
     <Sheet
       open={open}
       onClose={onClose}
-      title={tLoans('wallet.goalStartNew')}
+      title={t('walletForm.newGoalTitle')}
       footer={
         <Button
           type="submit"
