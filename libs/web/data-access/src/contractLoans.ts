@@ -27,6 +27,7 @@ import type {
   LoanObligationsInput,
   LoanObligationsResponse,
   LoanOverview,
+  LoanRepaymentTerms,
   ManualLoanInput,
   ManualLoanResponse,
 } from '@cc/core';
@@ -64,6 +65,8 @@ export interface UpdateManualLoanInput {
   scheduledEndDate: string | null;
   startDate?: string;
   confirmReview?: boolean;
+  /** Saves the loan details and recalculates unpaid future dues. */
+  terms?: LoanRepaymentTerms;
   requestId?: string;
 }
 

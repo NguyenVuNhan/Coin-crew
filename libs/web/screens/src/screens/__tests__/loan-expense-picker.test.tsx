@@ -152,7 +152,7 @@ it('uses the main expense amount directly for monthly interest without a duplica
   const user = userEvent.setup();
   const api = setup();
   open('/entries/new?loanId=home&dueId=monthly&part=interest');
-  expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent('Monthly interest');
+  expect(await screen.findByTestId('entry-loan-purpose-row')).toHaveTextContent('Interest payment');
   expect(screen.queryByLabelText('Principal')).toBeNull();
   expect(screen.queryByLabelText('Interest')).toBeNull();
   expect(screen.queryByRole('switch', { name: 'Paid by someone else' })).toBeNull();

@@ -19,6 +19,8 @@ import {
   baselineAnchor, loanAmount, loanOperationInput, loanPrincipalAt, prepareLoanExpenseSnapshot, runLoanOperation,
   type LoadedLoanHistory,
 } from './loanHistory';
+import { dueView, paidByDue, replaceDues } from './loanObligations';
+import { duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
 import { loadReservationOverview } from './loanReadiness';
 import { loadReservationLedger, reservationWriteVersion } from './reservations';
 import { name1to40, parseJson, requireDate } from './validate';
@@ -134,15 +136,30 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Invalid review confirmation');
     }
     const confirmReview = body.confirmReview === true;
+    const terms = parseLoanTerms(body.terms);
     const result = await runLoanOperation(db, userId, loanId, command,
-      ['update-manual', name, monthlyTarget, scheduledEndDate, startDate ?? null, confirmReview], async (state, now) => {
+      ['update-manual', name, monthlyTarget, scheduledEndDate, startDate ?? null, confirmReview,
+        ...(terms ? [terms] : [])], async (state, now) => {
         if (scheduledEndDate && scheduledEndDate < baselineAnchor(state).date) {
           throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
         }
         const { reservationId } = state.settings;
+        const termWrites: WriteItem[] = [];
+        if (terms) {
+          const today = vnDate(new Date(now));
+          const loan = { startDate: startDate ?? state.loan.startDate, today };
+          const paid = paidByDue(state.payments);
+          const rows = duesFromTerms(terms, {
+            ...loan, endDate: scheduledEndDate, principal: loanPrincipalAt(state, today),
+            saved: state.dues.map((row) => dueView(row, paid.get(row.id))),
+          });
+          termWrites.push(...await prepareLoanTerms(db, userId, loanId, terms, loan),
+            ...replaceDues(db, userId, loanId, now, state.dues, rows));
+        }
         return {
           result: { loanId, revision: command.revision + 1 },
           items: () => [
+            ...termWrites,
             db.update(personalContractLoans).set({ name, ...(startDate ? { startDate } : {}), updatedAt: now }).where(and(
               eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
             db.update(personalLoanSettings).set({

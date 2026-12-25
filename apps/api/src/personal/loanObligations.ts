@@ -25,8 +25,9 @@ import type {
   ManualLoanResponse,
   ObligationInput,
 } from '@cc/core';
-import { loadLoanHistory, loanPrincipalAt, requireActiveLoan, requireLoanHistory } from './loanHistory';
+import { loadLoanHistory, loanPrincipalAt, requireActiveLoan, requireLoanHistory, type LoadedLoanHistory } from './loanHistory';
 import { prepareLoanBorrowIncome } from './contractLoanPayments';
+import { duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type DueRow = typeof personalLoanObligations.$inferSelect;
@@ -80,7 +81,8 @@ function parseRows(value: unknown): ObligationInput[] {
   }).sort((a, b) => dueKey(a).localeCompare(dueKey(b)));
 }
 
-function parseManualLoan(value: unknown): Required<Omit<ManualLoanInput, 'openingWalletId'>> & Pick<ManualLoanInput, 'openingWalletId'> {
+function parseManualLoan(value: unknown): Required<Omit<ManualLoanInput, 'openingWalletId' | 'terms'>> &
+  Pick<ManualLoanInput, 'openingWalletId' | 'terms'> {
   const body = requireObject(value);
   const openingDate = requireDate(body.openingDate);
   const openingPrincipal = wholeNonnegative(body.openingPrincipal, 'opening principal');
@@ -94,6 +96,7 @@ function parseManualLoan(value: unknown): Required<Omit<ManualLoanInput, 'openin
   if (scheduledEndDate && scheduledEndDate < openingDate) {
     throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
   }
+  const terms = parseLoanTerms(body.terms);
   return {
     requestId: requestIdFrom(body.requestId),
     name: name1to40(body.name),
@@ -103,6 +106,7 @@ function parseManualLoan(value: unknown): Required<Omit<ManualLoanInput, 'openin
     scheduledEndDate,
     ...(openingWalletId !== undefined ? { openingWalletId: openingWalletId.trim() } : {}),
     rows: body.rows === undefined ? [] : parseRows(body.rows),
+    ...(terms ? { terms } : {}),
   };
 }
 
@@ -128,10 +132,9 @@ function scheduleResponse(
   return { revision, rows, futurePrincipalExceedsOutstanding: futurePrincipal > outstanding };
 }
 
-async function loadSchedule(db: Db, userId: string, loanId: string, today: string) {
-  const history = requireLoanHistory(await loadLoanHistory(db, userId, loanId));
+export function paidByDue(payments: LoadedLoanHistory['payments']) {
   const paid = new Map<string, { principal: number; interest: number }>();
-  for (const payment of history.payments) {
+  for (const payment of payments) {
     if (payment.obligationId) {
       const total = paid.get(payment.obligationId) ?? { principal: 0, interest: 0 };
       total.principal += payment.principal;
@@ -139,20 +142,32 @@ async function loadSchedule(db: Db, userId: string, loanId: string, today: strin
       paid.set(payment.obligationId, total);
     }
   }
+  return paid;
+}
+
+async function loadSchedule(db: Db, userId: string, loanId: string, today: string) {
+  const history = requireLoanHistory(await loadLoanHistory(db, userId, loanId));
   return {
     history,
     revision: history.settings.revision,
     rows: history.dues.sort((a, b) => dueKey(a).localeCompare(dueKey(b))),
-    paid,
+    paid: paidByDue(history.payments),
     outstanding: loanPrincipalAt(history, today),
   };
 }
 
-function dueView(row: DueRow, paid?: { principal: number; interest: number }): LoanObligationView {
+export function dueView(row: DueRow, paid?: { principal: number; interest: number }): LoanObligationView {
   return {
     id: row.id, type: row.type, date: row.date, principal: row.principal, interest: row.interest,
     paidPrincipal: paid?.principal ?? 0, paidInterest: paid?.interest ?? 0,
   };
+}
+
+function dueDelete(db: Db, userId: string, loanId: string, ids: string[]) {
+  return db.delete(personalLoanObligations).where(and(
+    eq(personalLoanObligations.userId, userId), eq(personalLoanObligations.loanId, loanId),
+    sql`${personalLoanObligations.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+  ));
 }
 
 function dueInsert(db: Db, userId: string, loanId: string, now: string, rows: DueRow[]) {
@@ -166,6 +181,24 @@ function dueInsert(db: Db, userId: string, loanId: string, now: string, rows: Du
     target: [personalLoanObligations.userId, personalLoanObligations.loanId, personalLoanObligations.type, personalLoanObligations.date],
     set: { principal: sql`excluded.principal`, interest: sql`excluded.interest`, updatedAt: now },
   });
+}
+
+/** Writes that turn the saved schedule into `rows`. A due keeps its identity when its type and date match. */
+export function replaceDues(
+  db: Db, userId: string, loanId: string, now: string, saved: readonly DueRow[], rows: readonly ObligationInput[],
+): BatchItem<'sqlite'>[] {
+  const byKey = new Map(saved.map((row) => [dueKey(row), row]));
+  const changed: DueRow[] = [];
+  for (const row of rows) {
+    const existing = byKey.get(dueKey(row));
+    byKey.delete(dueKey(row));
+    if (existing && existing.principal === row.principal && existing.interest === row.interest) continue;
+    changed.push({ ...row, id: existing?.id ?? newId(), userId, loanId, createdAt: existing?.createdAt ?? now, updatedAt: now });
+  }
+  const items: BatchItem<'sqlite'>[] = [];
+  if (byKey.size) items.push(dueDelete(db, userId, loanId, [...byKey.values()].map((row) => row.id)));
+  if (changed.length) items.push(dueInsert(db, userId, loanId, now, changed));
+  return items;
 }
 
 async function takeReceipt<T>(db: Db, userId: string, requestId: string, fingerprint: string): Promise<T | undefined> {
@@ -217,9 +250,9 @@ export function loanObligationRoutes(): Hono<AppBindings> {
   app.post('/me/personal/loans/manual', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
-    const { requestId, rows, openingWalletId, ...details } = parseManualLoan(await parseJson(c));
+    const { requestId, rows: enteredRows, openingWalletId, terms, ...details } = parseManualLoan(await parseJson(c));
     const fingerprint = await sha256Hex(JSON.stringify(['manual-loan',
-      openingWalletId ? { ...details, openingWalletId } : details, rows]));
+      openingWalletId ? { ...details, openingWalletId } : details, enteredRows, ...(terms ? [terms] : [])]));
     const replay = await takeReceipt<ManualLoanResponse>(db, user.id, requestId, fingerprint);
     if (replay) return c.json(replay, 201);
 
@@ -228,6 +261,9 @@ export function loanObligationRoutes(): Hono<AppBindings> {
     const userId = user.id;
     const loanId = newId();
     const reservationId = newId();
+    const rows = terms ? duesFromTerms(terms, {
+      startDate: details.openingDate, endDate: details.scheduledEndDate, principal: details.openingPrincipal, today, saved: [],
+    }) : enteredRows;
     const dues = rows.map((row) => ({ ...row, id: newId(), userId, loanId, createdAt: now, updatedAt: now }));
     const opening = {
       id: newId(), loanId, userId, date: details.openingDate, principal: details.openingPrincipal,
@@ -259,6 +295,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       }),
       db.insert(personalLoanPrincipalAnchors).values(opening),
     ];
+    if (terms) statements.push(...await prepareLoanTerms(db, userId, loanId, terms, { startDate: details.openingDate, today }));
     if (dues.length) statements.push(dueInsert(db, userId, loanId, now, dues));
     return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result,
       (version) => [...statements, ...(openingIncome?.items(version) ?? [])]), 201);
@@ -317,12 +354,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
         revision: result.revision, updatedAt: now,
       }).where(and(eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId))),
     ];
-    if (removed.length) {
-      statements.push(db.delete(personalLoanObligations).where(and(
-        eq(personalLoanObligations.userId, userId), eq(personalLoanObligations.loanId, loanId),
-        sql`${personalLoanObligations.id} IN (SELECT value FROM json_each(${JSON.stringify(removed)}))`,
-      )));
-    }
+    if (removed.length) statements.push(dueDelete(db, userId, loanId, removed));
     if (changed.length) statements.push(dueInsert(db, userId, loanId, now, changed));
     return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result, () => statements, { loanId, revision }));
   });

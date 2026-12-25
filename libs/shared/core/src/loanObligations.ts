@@ -21,6 +21,18 @@ export interface LoanObligationsResponse {
   futurePrincipalExceedsOutstanding: boolean;
 }
 
+/** What the owner enters so the app can work out the dues. */
+export interface LoanRepaymentTerms {
+  /** Yearly interest rate in millionths (65_000 = 6.5%). */
+  rateMicro: number;
+  /** Day of the month interest is due, 1 to 31. Short months use their last day. */
+  dueDay: number;
+  /** Months between interest payments, 1 to 12, counted from the start month. Monthly when left out. */
+  interestEveryMonths?: number;
+  /** Principal the bank requires each year. Zero if none. */
+  minPrincipalPerYear: number;
+}
+
 export interface ManualLoanInput {
   requestId: string;
   name: string;
@@ -30,6 +42,8 @@ export interface ManualLoanInput {
   monthlyTarget: number;
   scheduledEndDate?: string | null;
   rows?: readonly ObligationInput[];
+  /** Builds the schedule from these terms. Needs `scheduledEndDate` and replaces `rows`. */
+  terms?: LoanRepaymentTerms;
 }
 
 export interface ManualLoanResponse {

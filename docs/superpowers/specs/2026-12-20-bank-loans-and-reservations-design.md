@@ -1,5 +1,7 @@
 # Bank loans and savings reservations
 
+> **Changed 2026-12-25:** the schedule builder is gone. The owner enters the start and end dates, rate, interest due day and yearly minimum principal, and the app works out the dues, suggests a minimum monthly saving and estimates the completion month. This replaces “No funding wallet or rate required”, “No … generated interest schedules” and the repeat shortcuts below. Past dues and dues with payments still never change.
+
 20 December 2026 · Proposed for approval
 
 ## What changes

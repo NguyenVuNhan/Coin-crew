@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { change, history, housePath, loan, loanApi, loansPath, readiness, renderLoanForm } from './loanRegressionFixtures';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('creates a loan with monthly and annual bank amounts and a savings target without creating or linking a wallet', async () => {
+it('creates a loan from its terms and a savings target without creating or linking a wallet', async () => {
   const api = loanApi({ [`POST ${loansPath}/manual`]: { loan, reservationId: 'house-reserves' }, 'GET /api/me/personal/wallets': { wallets: [] } });
   renderLoanForm('/loans/new');
   const save = await screen.findByRole('button', { name: 'Create loan' });
@@ -13,31 +13,19 @@ it('creates a loan with monthly and annual bank amounts and a savings target wit
   change('Start date', '2026-01-01');
   change('Opening principal', '580000000');
   change('Monthly savings target', '40000000');
-  change('First due date', '2028-01-31');
-  change('Interest', '3000000');
-  change('Number of months', '2');
-  fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
-  expect(within(screen.getByRole('list', { name: 'Due preview' })).getByText('29/02/2028')).toBeVisible();
+  expect(save).toBeEnabled();
+  change('Bank scheduled end date', '2046-01-01');
   expect(save).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
-  change('Due type', 'annual');
-  change('First due date', '2028-01-31');
-  change('Number of years', '1');
-  change('Principal', '110000000');
-  fireEvent.change(screen.getAllByLabelText('Interest', { exact: true })[0]!, { target: { value: '10000000' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Preview dues' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Apply preview' }));
+  change('Rate (%/year)', '6,5');
+  change('Interest due day', '25');
+  change('Minimum principal / year', '20000000');
   fireEvent.click(save);
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/loans/house'));
   expect(api.calls.filter(({ method }) => method === 'POST')).toEqual([{
     method: 'POST', path: `${loansPath}/manual`, body: {
       requestId: expect.any(String), name: 'House loan', openingDate: '2026-01-01',
-      openingPrincipal: 580_000_000, monthlyTarget: 40_000_000, scheduledEndDate: null,
-      rows: expect.arrayContaining([
-        { type: 'annual', date: '2028-01-31', principal: 110_000_000, interest: 10_000_000 },
-        { type: 'monthly', date: '2028-01-31', principal: 0, interest: 3_000_000 },
-        { type: 'monthly', date: '2028-02-29', principal: 0, interest: 3_000_000 },
-      ]),
+      openingPrincipal: 580_000_000, monthlyTarget: 40_000_000, scheduledEndDate: '2046-01-01', rows: [],
+      terms: { rateMicro: 65_000, dueDay: 25, minPrincipalPerYear: 20_000_000 },
     },
   }]);
 });

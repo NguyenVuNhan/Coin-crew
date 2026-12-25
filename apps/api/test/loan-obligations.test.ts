@@ -1,6 +1,5 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { expandDues } from '@cc/core-loans';
 import { type LoanObligationsResponse, type ManualLoanInput, type ManualLoanResponse } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { postJson, switchOn } from './personal-helpers';
@@ -45,17 +44,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('manual loan obligations', () => {
-  it('clamps month end and keeps independent dues', () => {
-    const months = expandDues({ type: 'monthly', startDate: '2028-01-31', lastDate: '2028-03-31', principal: 0, interest: 5 });
-    const years = expandDues({ type: 'annual', startDate: '2028-02-29', lastDate: '2032-02-29', principal: 80, interest: 20 });
-    expect(months.map((due) => due.date)).toEqual(['2028-01-31', '2028-02-29', '2028-03-31']);
-    expect(years.map((due) => due.date)).toEqual(['2028-02-29', '2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29']);
-    expect([...months, ...years].filter((due) => due.date === '2028-02-29').map((due) => due.date))
-      .toEqual(['2028-02-29', '2028-02-29']);
-    expect(months[1]?.principal).toBe(0);
-    expect(() => expandDues({ type: 'monthly', startDate: '2028-01-31', lastDate: '2028-02-28', principal: 0, interest: 5 })).toThrow();
-  });
-
   it('opens a loan with a purpose, anchor and both same-day dues, and replays the same request', async () => {
     const sid = await personalSession('loan-open');
     const [first, retry] = await Promise.all([openLoan(sid), openLoan(sid)]);

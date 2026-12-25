@@ -15,6 +15,7 @@ export const owner = {
 };
 export const loan = {
   id: 'house', name: 'House loan', startDate: '2026-01-01', archivedAt: null,
+  rates: [], interest: { kind: 'dates', dates: [] }, minPrincipalPerYear: 0,
   state: { principalLeft: 580_000_000 },
 };
 export const annual: LoanObligationView = {

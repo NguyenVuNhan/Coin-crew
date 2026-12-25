@@ -1,9 +1,8 @@
 import { useId, useState, type FormEvent, type RefObject } from 'react';
-import { vnDate, type LoanHistoryView, type LoanObligationView, type ObligationInput } from '@cc/core';
+import { vnDate, type LoanHistoryView, type LoanObligationView } from '@cc/core';
 import { useT } from '../copy';
 import {
-  useLoanHistory, useLoanObligations, useRecordManualLoanPayment, useSaveLoanObligations,
-  useSettleManualLoan,
+  useLoanHistory, useRecordManualLoanPayment, useSettleManualLoan,
 } from '@cc/web-data-access/contractLoans';
 import { RadioGroup, RadioGroupItem } from '@cc/web-ui/components/ui/radio-group';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -17,85 +16,10 @@ import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/nativ
 import { AmountField } from '@cc/web-shared/components/AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
-import { dueKey, ScheduleEditor, validSchedule } from './ScheduleEditor';
 
 interface SheetProps {
   loanId: string;
   onClose: () => void;
-}
-
-export function EditLoanScheduleSheet({ loanId, onClose }: SheetProps) {
-  const t = useT();
-  const schedule = useLoanObligations(loanId);
-  if (schedule.data) {
-    return <EditLoadedSchedule loanId={loanId} onClose={onClose} current={schedule.data}
-      refreshing={schedule.isFetching} refreshError={schedule.error} refresh={schedule.refetch} />;
-  }
-  return (
-    <Sheet open onClose={onClose} title={t('loanManual.editSchedule')}>
-      {schedule.error ? <InlineError error={schedule.error} onRetry={schedule.refetch} /> : <SkeletonList rows={3} />}
-    </Sheet>
-  );
-}
-
-type Schedule = { revision: number; rows: LoanObligationView[] };
-
-function rebaseSchedule(draft: ObligationInput[], base: Schedule, current: Schedule) {
-  if (base.revision === current.revision) return draft;
-  const original = new Map(base.rows.map((row) => [dueKey(row), row]));
-  const changed = new Set(draft.map(dueKey));
-  const merged = new Map<string, ObligationInput>(current.rows.map((row) => [dueKey(row), row]));
-  for (const key of original.keys()) {
-    if (!changed.has(key)) merged.delete(key);
-  }
-  const seen = new Set<string>();
-  const duplicates: ObligationInput[] = [];
-  for (const row of draft) {
-    const key = dueKey(row);
-    const old = original.get(key);
-    const latest = merged.get(key);
-    if (seen.has(key)) duplicates.push(row);
-    else if (!old || row.principal !== old.principal || row.interest !== old.interest) {
-      merged.set(key, {
-        ...row,
-        principal: old && latest && row.principal === old.principal ? latest.principal : row.principal,
-        interest: old && latest && row.interest === old.interest ? latest.interest : row.interest,
-      });
-    }
-    seen.add(key);
-  }
-  return [...merged.values(), ...duplicates].sort((a, b) => dueKey(a).localeCompare(dueKey(b)));
-}
-
-function EditLoadedSchedule({ loanId, onClose, current, refreshing, refreshError, refresh }: SheetProps & {
-  current: Schedule;
-  refreshing: boolean;
-  refreshError: Error | null;
-  refresh: () => unknown;
-}) {
-  const t = useT();
-  const save = useSaveLoanObligations(loanId);
-  const [draft, setDraft] = useState<{ base: Schedule; rows: ObligationInput[] }>(() => ({ base: current, rows: current.rows }));
-  const [previewPending, setPreviewPending] = useState(false);
-  const review = useLoanReconfirmation(current.revision, save.error);
-  const rows = rebaseSchedule(draft.rows, draft.base, current);
-  const valid = !previewPending && !refreshing && !refreshError && (!review.required || review.confirmed) && validSchedule(rows, current.rows);
-
-  return (
-    <Sheet open onClose={onClose} title={t('loanManual.editSchedule')}
-      footer={<Button block loading={save.isPending} disabled={!valid || save.isPending}
-        onClick={() => {
-          if (!valid) return;
-          save.mutate({ rows: rows.map(({ type, date, principal, interest }) => ({ type, date, principal, interest })),
-            revision: current.revision }, { onSuccess: onClose });
-        }}>{t('personalEntry.save')}</Button>}>
-      <ScheduleEditor rows={rows} onChange={(next) => setDraft({ base: current, rows: next })}
-        savedRows={current.rows} onPreviewChange={setPreviewPending} />
-      {save.error && <InlineError error={save.error} />}
-      {refreshError && <InlineError error={refreshError} onRetry={refresh} />}
-      <LoanReconfirmation review={review} disabled={Boolean(refreshError || refreshing || save.isPending)} />
-    </Sheet>
-  );
 }
 
 export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFocusRef, refreshing }: SheetProps & {

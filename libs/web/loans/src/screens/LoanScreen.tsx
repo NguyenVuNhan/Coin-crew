@@ -72,7 +72,7 @@ function LoanDetail({ loan, overview, history, refreshing }: {
           <div className="space-y-2 rounded-xl bg-warning-soft p-3.5 text-sm text-warning-foreground">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold">{t('loanManual.reviewNeeded')}</span>
-              {needsReview && <Button variant="secondary" href={editHref}>{t('loanManual.edit')}</Button>}
+              <Button variant="secondary" href={editHref}>{t('loanManual.edit')}</Button>
             </div>
             {needsReview && <LoanMigrationReview history={history} />}
             {overview.futurePrincipalExceedsOutstanding && <p className="m-0">{t('loanManual.inconsistent')}</p>}
