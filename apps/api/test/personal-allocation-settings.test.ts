@@ -2,8 +2,6 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
   AllocPlansResponse,
-  AllocWalletResponse,
-  AllocWalletsResponse,
   WalletRateResponse,
 } from '@cc/core-allocation';
 import type { CategoriesResponse, WalletDetailResponse, WalletDetailView } from '@cc/core';
@@ -44,7 +42,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_services').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
-  await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
   await env.DB.prepare('DELETE FROM personal_tags').run();
@@ -67,81 +64,6 @@ describe('personal allocation settings & wallet rate routes', () => {
     expect(
       (await postJson('/api/me/personal/allocation/kinds', sid, { name: 'Tiết kiệm' })).status,
     ).toBe(404);
-  });
-
-  it('saves and updates wallet fund settings; a legacy kindId in the body is ignored', async () => {
-    const { sid } = await setupUser('u-alloc-wallet', 'AllocWallet');
-
-    const wallet = (
-      await json<WalletDetailResponse>(
-        await addWallet(sid, {
-          name: 'Tiết kiệm nhà',
-          currency: 'VND',
-          startAmount: 100_000_000,
-          startDate: '2026-01-01',
-        }),
-      )
-    ).wallet;
-
-    const putRes = await postJson(
-      `/api/me/personal/allocation/wallets/${wallet.id}`,
-      sid,
-      {
-        kindId: 'legacy-kind-id',
-        fund: {
-          target: 480_000_000,
-          targetCurrency: 'VND',
-          dueMmdd: '12-25',
-          priority: false,
-        },
-      },
-      'PUT',
-    );
-    expect(putRes.status).toBe(200);
-    const saved = (await json<AllocWalletResponse>(putRes)).wallet;
-    expect(saved).toEqual({
-      walletId: wallet.id,
-      fund: {
-        target: 480_000_000,
-        targetCurrency: 'VND',
-        dueMmdd: '12-25',
-        priority: false,
-      },
-    });
-
-    const listRes = await call('/api/me/personal/allocation/wallets', as(sid));
-    expect(listRes.status).toBe(200);
-    const listBody = await json<AllocWalletsResponse>(listRes);
-    expect(listBody.wallets).toEqual([saved]);
-
-    // Invalid dueMmdd -> 422
-    const badDate = await postJson(
-      `/api/me/personal/allocation/wallets/${wallet.id}`,
-      sid,
-      {
-        fund: {
-          target: 60_000_000,
-          targetCurrency: 'VND',
-          dueMmdd: '02-30',
-          priority: true,
-        },
-      },
-      'PUT',
-    );
-    expect(badDate.status).toBe(422);
-
-    // Clear fund
-    const clearRes = await postJson(
-      `/api/me/personal/allocation/wallets/${wallet.id}`,
-      sid,
-      { fund: null },
-      'PUT',
-    );
-    expect(clearRes.status).toBe(200);
-    expect((await json<AllocWalletResponse>(clearRes)).wallet).toEqual({
-      walletId: wallet.id,
-      fund: null,
-    });
   });
 
   it('sets a rate on an unrated USDT wallet so it appears in GET /me/personal/wallets with vndValue, and rejects 409 if already rated', async () => {
@@ -241,13 +163,6 @@ describe('personal allocation settings & wallet rate routes', () => {
     await switchOn('u-alloc-off', 0);
 
     const responses = await Promise.all([
-      call('/api/me/personal/allocation/wallets', as(sid)),
-      postJson(
-        '/api/me/personal/allocation/wallets/any-wallet',
-        sid,
-        { fund: null },
-        'PUT',
-      ),
       postJson('/api/me/personal/wallets/any-wallet/rate', sid, { vndAmount: 1_000_000 }, 'PUT'),
     ]);
 
@@ -256,7 +171,7 @@ describe('personal allocation settings & wallet rate routes', () => {
     }
   });
 
-  it('returns 404 when a second account accesses another user wallet setting or rate (rule 6)', async () => {
+  it('returns 404 when a second account sets the rate of another account (rule 6)', async () => {
     const { sid: sidA } = await setupUser('u-alloc-owner-a', 'OwnerA');
     const { sid: sidB } = await setupUser('u-alloc-other-b', 'OtherB');
 
@@ -270,45 +185,6 @@ describe('personal allocation settings & wallet rate routes', () => {
         }),
       )
     ).wallet;
-
-    const walletB = (
-      await json<WalletDetailResponse>(
-        await addWallet(sidB, {
-          name: 'Ví VND B',
-          currency: 'VND',
-          startAmount: 5_000_000,
-          startDate: '2026-01-01',
-        }),
-      )
-    ).wallet;
-
-    // B cannot PUT allocation settings on A's wallet
-    expect(
-      (
-        await postJson(
-          `/api/me/personal/allocation/wallets/${walletA.id}`,
-          sidB,
-          { fund: null },
-          'PUT',
-        )
-      ).status,
-    ).toBe(404);
-
-    // B's own wallet settings never list A's wallet
-    expect(
-      (
-        await postJson(
-          `/api/me/personal/allocation/wallets/${walletB.id}`,
-          sidB,
-          { fund: null },
-          'PUT',
-        )
-      ).status,
-    ).toBe(200);
-    const listB = await json<AllocWalletsResponse>(
-      await call('/api/me/personal/allocation/wallets', as(sidB)),
-    );
-    expect(listB.wallets.map((w) => w.walletId)).toEqual([walletB.id]);
 
     // B cannot set a rate on A's wallet
     expect(

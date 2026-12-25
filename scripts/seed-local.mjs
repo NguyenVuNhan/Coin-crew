@@ -980,9 +980,10 @@ export function buildLoanSeedSql(owners, now) {
       wallet_id: houseFundWallet, user_id: uid, kind: 'saving', start_cost_vnd: null,
       icon: null, sort_order: 104, archived_at: null, updated_at: setup,
     }));
-    out.push(personalInsert('personal_alloc_wallets', {
-      wallet_id: houseFundWallet, user_id: uid, fund_target: 300000000,
-      fund_target_currency: 'VND', fund_due_mmdd: null, fund_priority: 1, updated_at: setup,
+    // A goal without a date that is already full (310M of 300M).
+    out.push(personalInsert('personal_saving_goals', {
+      wallet_id: houseFundWallet, user_id: uid, target_amount: 300000000,
+      target_date: null, reached_at: null, updated_at: setup,
     }));
     out.push(personalInsert('personal_loan_fund_settings', {
       wallet_id: houseFundWallet, user_id: uid, cover_months: 12, stress_micro: 20000,
@@ -1013,7 +1014,23 @@ export function buildLoanSeedSql(owners, now) {
     }));
     out.push(personalInsert('personal_saving_goals', {
       wallet_id: travelWallet, user_id: uid, target_amount: 30000000,
-      target_date: travelTargetDate, updated_at: setup,
+      target_date: travelTargetDate, reached_at: null, updated_at: setup,
+    }));
+
+    // --- Finished goal ("Điện thoại mới"): 15.000.000₫ was reached and spent, so the wallet is empty again.
+    const phoneWallet = lid('w-phone');
+    out.push(personalInsert('personal_wallets', {
+      id: phoneWallet, user_id: uid, name: 'Điện thoại mới', currency: 'VND',
+      start_amount: 0, start_date: '2024-03-15', is_default: 0,
+      created_at: setup, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_wallet_settings', {
+      wallet_id: phoneWallet, user_id: uid, kind: 'saving', start_cost_vnd: null,
+      icon: null, sort_order: 111, archived_at: null, updated_at: setup,
+    }));
+    out.push(personalInsert('personal_saving_goals', {
+      wallet_id: phoneWallet, user_id: uid, target_amount: 15000000,
+      target_date: travelTargetDate, reached_at: setup, updated_at: setup,
     }));
 
     // --- Loan tags (reused if the owner already has same-named tags).
@@ -1761,7 +1778,6 @@ const RESET_SQL = [
   ['personal_alloc_plan_lines', "DELETE FROM personal_alloc_plan_lines WHERE id LIKE 'seed-%' OR plan_id LIKE 'seed-%';"],
   ['personal_alloc_plans', "DELETE FROM personal_alloc_plans WHERE id LIKE 'seed-%';"],
   ['personal_recurring_rules', "DELETE FROM personal_recurring_rules WHERE id LIKE 'seed-%';"],
-  ['personal_alloc_wallets', "DELETE FROM personal_alloc_wallets WHERE wallet_id LIKE 'seed-%';"],
   ['personal_saving_goals', "DELETE FROM personal_saving_goals WHERE wallet_id LIKE 'seed-%';"],
   ['personal_loan_fund_settings', "DELETE FROM personal_loan_fund_settings WHERE wallet_id LIKE 'seed-%';"],
   ['personal_contract_loan_part_defaults', "DELETE FROM personal_contract_loan_part_defaults WHERE loan_id LIKE 'seed-%';"],

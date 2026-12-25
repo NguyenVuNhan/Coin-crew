@@ -323,7 +323,6 @@ export function AllocPlansScreen(): JSX.Element {
   const [name, setName] = useState('');
   const [leanPreset, setLeanPreset] = useState<LeanPreset>('normal');
   const [roundStep, setRoundStep] = useState<number>(10_000);
-  const [priorityCapPct, setPriorityCapPct] = useState<number>(50);
   const [trigger, setTrigger] = useState<TriggerDraft>({
     ruleId: null,
     categoryId: null,
@@ -366,7 +365,6 @@ export function AllocPlansScreen(): JSX.Element {
     name: plan?.name ?? t('alloc.newPlan'),
     leanPreset: plan?.leanPreset ?? 'normal',
     roundStep: plan?.roundStep ?? 10_000,
-    priorityCapPct: plan?.priorityCapPct ?? 50,
     trigger: {
       ruleId: plan?.trigger.ruleId ?? null,
       categoryId: plan?.trigger.categoryId ?? null,
@@ -399,7 +397,6 @@ export function AllocPlansScreen(): JSX.Element {
     setName(draft.name);
     setLeanPreset(draft.leanPreset);
     setRoundStep(draft.roundStep);
-    setPriorityCapPct(draft.priorityCapPct);
     setTrigger(draft.trigger);
     setFixedLines(draft.fixedLines);
     setKindsDraft(draft.kindsDraft);
@@ -564,7 +561,7 @@ export function AllocPlansScreen(): JSX.Element {
     }
   }, [focusKindId, kindsDraft]);
 
-  const draft = { name, leanPreset, roundStep, priorityCapPct, trigger, fixedLines, kindsDraft };
+  const draft = { name, leanPreset, roundStep, trigger, fixedLines, kindsDraft };
   const draftSnapshot = JSON.stringify(draft);
   const latestDraftSnapshot = useRef(draftSnapshot);
   useLayoutEffect(() => {
@@ -780,7 +777,6 @@ export function AllocPlansScreen(): JSX.Element {
       name: name.trim(),
       leanPreset,
       roundStep,
-      priorityCapPct,
       trigger: {
         ruleId: trigger.ruleId,
         categoryId: trigger.categoryId,

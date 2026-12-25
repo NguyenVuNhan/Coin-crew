@@ -1462,28 +1462,6 @@ export const exchangeRatesCache = sqliteTable('exchange_rates_cache', {
   ratesJson: text('rates_json').notNull(),
   fetchedAt: text('fetched_at').notNull(),
 });
-/** Allocation fund settings per personal wallet (0042, #122). */
-export const personalAllocWallets = sqliteTable(
-  'personal_alloc_wallets',
-  {
-    walletId: text('wallet_id')
-      .primaryKey()
-      .references(() => personalWallets.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    fundTarget: integer('fund_target'),
-    fundTargetCurrency: text('fund_target_currency'),
-    fundDueMmdd: text('fund_due_mmdd'),
-    fundPriority: integer('fund_priority').notNull().default(0),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (t) => [
-    index('personal_alloc_wallets_user_idx').on(t.userId),
-    check('personal_alloc_wallets_fund_priority_check', sql`${t.fundPriority} IN (0, 1)`),
-  ],
-);
-
 /** Saved personal allocation plans (0042, #122). */
 export const personalAllocPlans = sqliteTable(
   'personal_alloc_plans',

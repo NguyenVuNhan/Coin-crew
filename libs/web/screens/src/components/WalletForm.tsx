@@ -30,7 +30,6 @@ import { CurrencyPickerSheet } from '@cc/web-shared/components/CurrencyPickerShe
 import { WalletIcon, resolveWalletIcon } from '@cc/web-shared/components/WalletIcon';
 import { WalletIconPickerSheet } from './WalletIconPickerSheet';
 import { deviceBankApps } from '@cc/web-shared/lib/bankApps';
-import { WalletAllocSection } from '@cc/web-allocation/components/WalletAllocSection';
 import {
   caretAfterGrouping,
   formatMinorInput,
@@ -684,7 +683,6 @@ export function WalletForm({
 
           {activeError && <InlineError error={activeError} />}
         </form>
-        {wallet && <WalletAllocSection walletId={wallet.id} />}
       </Sheet>
 
       <CurrencyPickerSheet

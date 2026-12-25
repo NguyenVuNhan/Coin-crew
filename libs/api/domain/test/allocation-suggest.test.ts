@@ -5,7 +5,6 @@ function makeOwnerPlan(overrides?: Partial<SuggestPlan>): SuggestPlan {
   return {
     leanPreset: 'normal',
     roundStep: 10_000,
-    priorityCapPct: 50,
     fixed: [],
     kinds: [
       {
@@ -42,8 +41,6 @@ function makeBaseInput(overrides?: Partial<SuggestInput>): SuggestInput {
     amount: 1_000_000,
     plan: makeOwnerPlan(),
     held: OWNER_HELD,
-    priorityFunds: [],
-    yearlyFunds: [],
     bills: [],
     recurringToKinds: [],
     ...overrides,
@@ -99,34 +96,6 @@ describe('buildSuggestion', () => {
     expect(byKind.get('sav')).toBe(7_810_000);
     expect(byKind.get('cry')).toBe(940_000);
     expect(byKind.get('stk')).toBe(1_250_000);
-  });
-
-  it('yearlyFunds replaces fixed line amount', () => {
-    const plan = makeOwnerPlan({
-      fixed: [
-        {
-          id: 'f-house',
-          walletId: 'w-house',
-          amount: 10_000_000,
-          ruleId: null,
-          label: 'Trả nợ nhà',
-        },
-      ],
-    });
-    const res = buildSuggestion(
-      makeBaseInput({
-        amount: 50_000_000,
-        plan,
-        yearlyFunds: [{ fixedId: 'f-house', need: 40_000_000 }],
-      }),
-    );
-    const fixedLine = res.lines.find((l) => l.section === 'fixed');
-    expect(fixedLine?.amount).toBe(40_000_000);
-    const splitSum = res.lines
-      .filter((l) => l.section === 'split')
-      .reduce((s, l) => s + l.amount, 0);
-    expect(splitSum).toBe(10_000_000);
-    expect(res.total).toBe(50_000_000);
   });
 
   it('fixed linked to a rule is not also a bill', () => {
@@ -192,32 +161,10 @@ describe('buildSuggestion', () => {
     expect(res.total).toBe(10_000_000);
   });
 
-  it('priority fund capped at 50%', () => {
-    const res = buildSuggestion(
-      makeBaseInput({
-        amount: 10_000_000,
-        priorityFunds: [{ walletId: 'w-emg', kindId: 'sav', missing: 30_000_000 }],
-      }),
-    );
-
-    const pfLine = res.lines.find((l) => l.reason === 'priority_fund');
-    expect(pfLine).toBeDefined();
-    expect(pfLine?.amount).toBe(5_000_000);
-    expect(pfLine?.walletId).toBe('w-emg');
-    expect(pfLine?.kindId).toBe('sav');
-
-    const splitSum = res.lines
-      .filter((l) => l.section === 'split')
-      .reduce((s, l) => s + l.amount, 0);
-    expect(splitSum).toBe(5_000_000);
-    expect(res.total).toBe(10_000_000);
-  });
-
   it('recurring buy below share', () => {
     const plan: SuggestPlan = {
       leanPreset: 'none',
       roundStep: 10_000,
-      priorityCapPct: 50,
       fixed: [],
       kinds: [
         {
@@ -245,8 +192,6 @@ describe('buildSuggestion', () => {
       amount: 10_000_000,
       plan,
       held: [],
-      priorityFunds: [],
-      yearlyFunds: [],
       bills: [],
       recurringToKinds: [
         {
@@ -270,7 +215,6 @@ describe('buildSuggestion', () => {
     const plan: SuggestPlan = {
       leanPreset: 'none',
       roundStep: 10_000,
-      priorityCapPct: 50,
       fixed: [],
       kinds: [
         {
@@ -298,8 +242,6 @@ describe('buildSuggestion', () => {
       amount: 10_000_000,
       plan,
       held: [],
-      priorityFunds: [],
-      yearlyFunds: [],
       bills: [],
       recurringToKinds: [
         {
@@ -337,7 +279,6 @@ describe('buildSuggestion', () => {
     const plan: SuggestPlan = {
       leanPreset: 'none',
       roundStep: 10_000,
-      priorityCapPct: 50,
       fixed: [],
       kinds: [
         {
@@ -359,8 +300,6 @@ describe('buildSuggestion', () => {
       amount: 2_500_000,
       plan,
       held: [],
-      priorityFunds: [],
-      yearlyFunds: [],
       bills: [],
       recurringToKinds: [
         {
@@ -439,7 +378,6 @@ describe('buildSuggestion', () => {
     const plan: SuggestPlan = {
       leanPreset: 'normal',
       roundStep: 10_000,
-      priorityCapPct: 50,
       fixed: [],
       kinds: [
         {
@@ -462,8 +400,6 @@ describe('buildSuggestion', () => {
         { kindId: 'stk', walletId: 'w-vcbf', vnd: 20_000_000 },
         { kindId: 'stk', walletId: 'w-old', vnd: 15_000_000 },
       ],
-      priorityFunds: [],
-      yearlyFunds: [],
       bills: [],
       recurringToKinds: [],
     });
@@ -487,7 +423,6 @@ describe('buildSuggestion', () => {
     const plan: SuggestPlan = {
       leanPreset: 'none',
       roundStep: 10_000,
-      priorityCapPct: 50,
       fixed: [],
       kinds: [
         {
@@ -515,8 +450,6 @@ describe('buildSuggestion', () => {
       amount: 10_000_000,
       plan,
       held: [],
-      priorityFunds: [],
-      yearlyFunds: [],
       bills: [],
       recurringToKinds: [],
     });

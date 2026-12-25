@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AllocPlanView, AllocWalletView } from '@cc/core-allocation';
+import type { AllocPlanView } from '@cc/core-allocation';
 import type { CategoryView, RecurringRuleView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
@@ -73,7 +73,6 @@ const monthlyPlan: AllocPlanView = {
   sortOrder: 0,
   leanPreset: 'normal',
   roundStep: 10_000,
-  priorityCapPct: 50,
   trigger: { ruleId: null, categoryId: 'cat-salary', walletId: 'w-bank' },
   fixed: [],
   kinds: [{ targetType: 'category', targetId: 'k-sav', targetBps: 10000, services: [] }],
@@ -88,13 +87,10 @@ const cautiousPlan: AllocPlanView = {
   leanPreset: 'gentle',
 };
 
-const allocWallets: AllocWalletView[] = [{ walletId: 'w-bank', fund: null }];
-
 function setupApi() {
   return mockApi({
     'GET /api/me': () => Response.json(meOn),
     'GET /api/me/personal/allocation/plans': () => Response.json({ plans: [monthlyPlan, cautiousPlan] }),
-    'GET /api/me/personal/allocation/wallets': () => Response.json({ wallets: allocWallets }),
     'GET /api/me/personal/wallets': () => Response.json({ wallets }),
     'GET /api/me/personal/categories': () => Response.json({ categories, recentIds: [] }),
     'GET /api/me/personal/recurring/rules': () => Response.json({ rules }),

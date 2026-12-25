@@ -55,6 +55,7 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.reason.fixed': 'Cố định', // REVIEW
   'alloc.reason.fixed_rule': 'Cố định · đã có lệnh định kỳ', // REVIEW
   'alloc.reason.bill': 'Hóa đơn đến {date}', // REVIEW
+  'alloc.staysInWallet': 'Ở lại trong {wallet}', // REVIEW
   'alloc.reason.goal': 'Mục tiêu tiết kiệm', // REVIEW
   'alloc.reason.priority_fund': 'Ưu tiên lấp đầy', // REVIEW
   'alloc.reason.on_target': 'Gần đúng mục tiêu', // REVIEW
@@ -118,19 +119,6 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.triggerWallet': 'Ví nhận', // REVIEW
   'alloc.pickWalletFirst': 'Chọn ví trước', // REVIEW
   'alloc.addServiceWallet': 'Thêm ví', // REVIEW
-  'alloc.emergencySixMonths': '6 tháng chi tiêu', // REVIEW
-  'alloc.walletSectionTitle': 'Dùng cho phân bổ', // REVIEW
-  'alloc.walletIsFundLabel': 'Là một quỹ', // REVIEW
-  'alloc.fundTargetLabel': 'Mục tiêu', // REVIEW
-  'alloc.fundTargetHint':
-    'Gốc năm nay + lãi bạn ước tính. Sau này phần vay nhà sẽ tự điền.', // REVIEW
-  'alloc.fundNoDue': 'Không hạn', // REVIEW
-  'alloc.fundYearlyDue': 'Hạn mỗi năm', // REVIEW
-  'alloc.fundDueRangeLabel': 'Khoảng ngày', // REVIEW
-  'alloc.fundDueYearly': '{date} hằng năm', // REVIEW
-  'alloc.fundPaydayLine':
-    'Đã có {saved}. Còn {count} lần lương đến hạn → cần {need} lần này.', // REVIEW
-  'alloc.fundPriorityLabel': 'Ưu tiên lấp đầy', // REVIEW
   'alloc.rateTitle': 'Đặt tỷ giá cho {wallet}', // REVIEW
   'alloc.ratePrompt': 'Ví đang có {amount}. Số này đáng bao nhiêu tiền Việt?', // REVIEW
   'alloc.rateImplied': '≈ 1 {currency} = {rate} · chỉ dùng cho tiền trong ví trước hôm nay', // REVIEW

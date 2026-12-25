@@ -105,7 +105,6 @@ afterEach(async () => {
   await env.DB.prepare('DELETE FROM personal_alloc_plan_services').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plan_lines').run();
   await env.DB.prepare('DELETE FROM personal_alloc_plans').run();
-  await env.DB.prepare('DELETE FROM personal_alloc_wallets').run();
   await env.DB.prepare('DELETE FROM personal_category_visibility').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();

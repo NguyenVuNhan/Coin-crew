@@ -34,10 +34,8 @@ function suggest(
   return buildSuggestion(
     {
       amount,
-      plan: { leanPreset: 'none', roundStep: 10_000, priorityCapPct: 50, fixed: fixedLines, kinds },
+      plan: { leanPreset: 'none', roundStep: 10_000, fixed: fixedLines, kinds },
       held: [],
-      priorityFunds: [],
-      yearlyFunds: [],
       bills: [],
       recurringToKinds: [],
       goals,
@@ -203,9 +201,9 @@ describe('saving goals in the payday suggestion', () => {
       const amount = int(30 * M);
       const s = buildSuggestion({
         amount,
-        plan: { leanPreset: leans[int(5)]!, roundStep: 10_000, priorityCapPct: 50, fixed: fixedLines, kinds },
+        plan: { leanPreset: leans[int(5)]!, roundStep: 10_000, fixed: fixedLines, kinds },
         held: kinds.flatMap((k) => k.services.map((x) => ({ kindId: k.kindId, walletId: x.walletId, vnd: int(50 * M) }))),
-        priorityFunds: [], yearlyFunds: [], bills: [], recurringToKinds, goals,
+        bills: [], recurringToKinds, goals,
       });
       for (const l of s.lines) expect(Number.isInteger(l.amount) && l.amount >= 0, `case ${i} ${l.key} ${l.amount}`).toBe(true);
       expect(s.total + s.unallocated, `case ${i}`).toBe(amount);

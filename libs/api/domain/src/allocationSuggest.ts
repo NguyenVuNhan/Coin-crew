@@ -5,7 +5,6 @@ import { boundShares } from './boundShares';
 export interface SuggestPlan {
   leanPreset: LeanPreset;
   roundStep: number;
-  priorityCapPct: number;
   fixed: {
     id: string;
     walletId: string;
@@ -38,8 +37,6 @@ export interface SuggestInput {
   amount: number;
   plan: SuggestPlan;
   held: { kindId: string; walletId: string; vnd: number }[];
-  priorityFunds: { walletId: string; kindId: string | null; missing: number }[];
-  yearlyFunds: { fixedId: string; need: number }[];
   goals?: SuggestGoal[];
   bills: { ruleId: string; label: string; amount: number }[];
   recurringToKinds: {
@@ -63,15 +60,6 @@ export class AllocLockError extends Error {
 }
 
 const FLOAT_EPSILON = 1e-6;
-
-function roundToStep(raw: number, step: number, maxAllowed: number): number {
-  if (raw <= 0 || maxAllowed <= 0) return 0;
-  let effStep = Math.max(1, Math.floor(step));
-  if (raw < effStep && effStep > 1000) effStep = 1000;
-  if (raw < effStep && effStep > 1) effStep = 1;
-  const rounded = Math.round(raw / effStep) * effStep;
-  return Math.max(0, Math.min(maxAllowed, rounded));
-}
 
 /** Rounds shares to the step. Amounts pinned at a limit stay exact, and nothing is rounded past its cap. */
 function roundBounded(
@@ -213,11 +201,6 @@ export function buildSuggestion(
   const advice: RuleAdvice[] = [];
   let free = amount;
 
-  const yearlyNeedByFixedId = new Map<string, number>();
-  for (const yf of input.yearlyFunds) {
-    yearlyNeedByFixedId.set(yf.fixedId, Math.max(0, Math.round(yf.need)));
-  }
-
   const linkedRuleIds = new Set<string>();
   for (const f of plan.fixed) {
     if (f.ruleId !== null) linkedRuleIds.add(f.ruleId);
@@ -251,9 +234,7 @@ export function buildSuggestion(
   for (const f of plan.fixed) {
     const typed = f.ruleId === null;
     if (typed && outOfSplit.has(f.walletId)) continue;
-    let requested = yearlyNeedByFixedId.has(f.id)
-      ? yearlyNeedByFixedId.get(f.id)!
-      : Math.max(0, Math.round(f.amount));
+    let requested = Math.max(0, Math.round(f.amount));
     const room = typed ? roomOf.get(f.walletId) : undefined;
     if (room !== undefined) {
       requested = Math.min(requested, room);
@@ -286,36 +267,7 @@ export function buildSuggestion(
     }
   }
 
-  // 2. Priority funds (§8.2)
-  if (free > 0 && input.priorityFunds.length > 0) {
-    const capFraction = Math.max(0, Math.min(100, plan.priorityCapPct)) / 100;
-    let priorityBudget = Math.floor(free * capFraction);
-
-    for (const pf of input.priorityFunds) {
-      if (free <= 0 || priorityBudget <= 0) break;
-      const missing = Math.max(0, Math.round(pf.missing));
-      if (missing <= 0) continue;
-
-      const maxTake = Math.min(priorityBudget, free);
-      const raw = Math.min(missing, maxTake);
-      const take = roundToStep(raw, step, maxTake);
-      if (take <= 0) continue;
-
-      free -= take;
-      priorityBudget -= take;
-      lines.push({
-        key: `priority:${pf.walletId}`,
-        section: 'fixed',
-        kindId: pf.kindId,
-        walletId: pf.walletId,
-        amount: take,
-        reason: 'priority_fund',
-        locked: false,
-      });
-    }
-  }
-
-  // 3. Bills due before next payday (§8.3)
+  // 2. Bills due before next payday (§8.3)
   if (free > 0 && input.bills.length > 0) {
     for (const b of input.bills) {
       if (linkedRuleIds.has(b.ruleId)) continue;
@@ -349,7 +301,7 @@ export function buildSuggestion(
     }
   }
 
-  // 4. Transfers and buys that happen on their own come before goals (§8.3).
+  // 3. Transfers and buys that happen on their own come before goals (§8.3).
   const automaticLines = new Set<string>();
   const pushRecurring = (r: (typeof activeRecurring)[number], paid: number): void => {
     lines.push({
@@ -385,7 +337,7 @@ export function buildSuggestion(
     }
   }
 
-  // 5. Dated goals, earliest date first
+  // 4. Dated goals, earliest date first
   const datedGoals = [...goals.values()]
     .filter((g) => g.mode === 'dated')
     .sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? ''));
@@ -405,7 +357,7 @@ export function buildSuggestion(
     });
   }
 
-  // 6. Split the rest by kind (§8.1, §8.3, §8.4) and service (§8.1, §8.5)
+  // 5. Split the rest by kind (§8.1, §8.3, §8.4) and service (§8.1, §8.5)
   const lineCaps = new Map<string, number>();
   const splitRecurring = activeRecurring.filter((r) => !outOfSplit.has(r.walletId));
   for (const [walletId, room] of roomOf) {
@@ -657,7 +609,7 @@ export function buildSuggestion(
 
   }
 
-  // 7. Apply manual locks (§9)
+  // 6. Apply manual locks (§9)
   if (locks && locks.size > 0) {
     applyLocks(lines, amount, step, locks, lineCaps, automaticLines);
   }

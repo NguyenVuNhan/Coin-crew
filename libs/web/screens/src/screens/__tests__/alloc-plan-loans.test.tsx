@@ -100,7 +100,6 @@ const basePlanNoFixed: AllocPlanView = {
   sortOrder: 0,
   leanPreset: 'normal',
   roundStep: 10_000,
-  priorityCapPct: 50,
   trigger: { ruleId: null, categoryId: null, walletId: 'w-bank' },
   fixed: [],
   kinds: [

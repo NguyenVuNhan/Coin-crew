@@ -6,7 +6,6 @@
   "exports": {
     "./components/AllocPlanLoanReview": "./src/components/AllocPlanLoanReview.tsx",
     "./components/DistributionTab": "./src/components/DistributionTab.tsx",
-    "./components/WalletAllocSection": "./src/components/WalletAllocSection.tsx",
     "./copy": "./src/copy/index.ts",
     "./data/allocation": "./src/data/allocation.ts",
     "./screens/AllocConfirmScreen": "./src/screens/AllocConfirmScreen.tsx",

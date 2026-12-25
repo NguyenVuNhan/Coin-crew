@@ -2,26 +2,6 @@ import type { AllocTargetType, CurrencyCode, PlannedItemView } from '@cc/core';
 import type { LeanPreset } from './allocation';
 import type { ReasonCode, Suggestion } from './allocationSuggest';
 
-export interface AllocWalletFundView {
-  target: number;
-  targetCurrency: CurrencyCode;
-  dueMmdd: string | null;
-  priority: boolean;
-}
-
-export interface AllocWalletView {
-  walletId: string;
-  fund: AllocWalletFundView | null;
-}
-
-export interface AllocWalletResponse {
-  wallet: AllocWalletView;
-}
-
-export interface AllocWalletsResponse {
-  wallets: AllocWalletView[];
-}
-
 export interface WalletRateView {
   walletId: string;
   forAmount: number;
@@ -79,11 +59,12 @@ export interface AllocPlanView {
   sortOrder: number;
   leanPreset: LeanPreset;
   roundStep: number;
-  priorityCapPct: number;
   trigger: AllocPlanTriggerView;
   fixed: AllocPlanFixedLineView[];
   kinds: AllocPlanKindLineView[];
   loans?: AllocPlanLoanLineView[]; // optional: absent in older fixtures; API responses always include it
+  /** Every wallet this plan can give money to. Sent by the plans list only. */
+  walletIds?: string[];
 }
 
 export interface AllocPlansResponse {
@@ -98,7 +79,6 @@ export interface AllocPlanInput {
   name: string;
   leanPreset?: LeanPreset;
   roundStep?: number;
-  priorityCapPct?: number;
   sortOrder?: number;
   trigger?: {
     ruleId?: string | null;
