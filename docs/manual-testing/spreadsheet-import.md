@@ -78,7 +78,7 @@ Seeded by `npm run seed:local -- --reset` (`scripts/seed-local.mjs`), once per s
   - `31/11/2026` → **"Ngày không đọc được: 31/11/2026"**
   - Empty amounts → **"Thiếu số tiền"**
   - `abc` → **"Số tiền không đọc được: abc"**
-  - Also check the `1.70762E+10` row for the **"Mã tham chiếu bị Excel đổi"** warning.
+- [ ] **Changed reference.** The file's `1.70762E+10` row shows a note under the counts: **"Mã tham chiếu bị Excel đổi · 1"**, with what that means and how to avoid it. The row can still be sent. Send it, then choose the same file again: the note is gone, because the row is already imported.
 
 ---
 

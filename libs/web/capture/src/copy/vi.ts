@@ -373,6 +373,8 @@ export const vi: Record<keyof typeof en, string> = {
   'import.reason.no_asset': 'Thiếu mã tài sản', // REVIEW
   'import.reason.no_quantity': 'Thiếu số lượng', // REVIEW
   'import.reason.bad_currency': 'Tiền tệ không rõ: {value}', // REVIEW
+  'import.referenceChanged': 'Mã tham chiếu bị Excel đổi · {count}', // REVIEW
+  'import.referenceChangedNote': 'Vẫn nhập được các dòng này. Nếu có hai khoản giống hệt nhau thì chỉ giữ một. Để tránh, hãy tải lại tệp từ ngân hàng rồi chọn luôn, đừng mở bằng Excel trước.', // REVIEW
   'import.sendingProgress': '{sent} / {total} khoản', // REVIEW
   'import.sendingNote': 'Có thể rời trang này; mở lại cùng tệp để gửi tiếp.', // REVIEW
   'import.source.sheet': 'Sheet', // REVIEW
