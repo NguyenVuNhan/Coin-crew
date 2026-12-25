@@ -57,6 +57,14 @@ export const vi: Record<keyof typeof en, string> = {
   'alloc.reason.bill': 'Hóa đơn đến {date}', // REVIEW
   'alloc.staysInWallet': 'Ở lại trong {wallet}', // REVIEW
   'alloc.reason.goal': 'Mục tiêu tiết kiệm', // REVIEW
+  'alloc.goalLine.dated': 'Ngày lương sẽ gợi ý khoảng {amount} đến {date}', // REVIEW
+  'alloc.goalLine.in_plan': 'Được chia theo kế hoạch phân bổ đến khi đầy', // REVIEW
+  'alloc.goalLine.not_in_plan': 'Chưa có trong kế hoạch phân bổ nên ngày lương không thêm tiền', // REVIEW
+  'alloc.goalLine.no_plan': 'Chưa có kế hoạch phân bổ nên ngày lương không thêm tiền', // REVIEW
+  'alloc.goalLine.date_passed': 'Đã qua ngày đặt ra. Giờ chia theo kế hoạch phân bổ đến khi đầy', // REVIEW
+  'alloc.goalLine.finished': 'Đã đạt mục tiêu nên ngày lương không thêm nữa', // REVIEW
+  'alloc.goalLine.full': 'Đã đầy tạm thời. Ngày lương sẽ thêm lại khi bạn dùng bớt', // REVIEW
+  'alloc.goalLine.no_rate': 'Chưa đổi được mục tiêu sang VND nên ngày lương bỏ qua', // REVIEW
   'alloc.reason.priority_fund': 'Ưu tiên lấp đầy', // REVIEW
   'alloc.reason.on_target': 'Gần đúng mục tiêu', // REVIEW
   'alloc.reason.under': 'Đang dưới mục tiêu {pct}% nên được nhiều hơn', // REVIEW

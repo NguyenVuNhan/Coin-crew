@@ -8,6 +8,7 @@
     "./components/DistributionTab": "./src/components/DistributionTab.tsx",
     "./copy": "./src/copy/index.ts",
     "./data/allocation": "./src/data/allocation.ts",
+    "./data/goalPayday": "./src/data/goalPayday.ts",
     "./screens/AllocConfirmScreen": "./src/screens/AllocConfirmScreen.tsx",
     "./screens/AllocPlansScreen": "./src/screens/AllocPlansScreen.tsx",
     "./screens/AllocSuggestScreen": "./src/screens/AllocSuggestScreen.tsx"
