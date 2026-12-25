@@ -424,7 +424,9 @@ export function AllocSuggestScreen(): JSX.Element {
     const decorateLine = (line: SuggestLine) => {
       const lineId = line.key.startsWith('fixed:') ? line.key.slice('fixed:'.length) : undefined;
       const reason =
-        lineId !== undefined || line.reason === 'priority_fund' ? line.reason : undefined;
+        lineId !== undefined || line.reason === 'priority_fund' || line.reason === 'goal'
+          ? line.reason
+          : undefined;
       return { lineId, reason };
     };
 
@@ -437,7 +439,7 @@ export function AllocSuggestScreen(): JSX.Element {
             (l) => l.walletId === tr.walletId && l.kindId === part.kindId && l.amount > 0,
           );
           const hasDecorated = matching.some(
-            (l) => l.key.startsWith('fixed:') || l.reason === 'priority_fund',
+            (l) => l.key.startsWith('fixed:') || l.reason === 'priority_fund' || l.reason === 'goal',
           );
           if (!hasDecorated) {
             decoratedParts.push({ kindId: part.kindId, amount: part.amount });
@@ -595,7 +597,9 @@ export function AllocSuggestScreen(): JSX.Element {
           disabled={
             lockMismatchDiff !== null ||
             acceptMutation.isPending ||
-            !effectiveSourceWalletId
+            !effectiveSourceWalletId ||
+            // A queued payday can still be accepted when every goal is full; otherwise it would wait forever.
+            (transferLines.length === 0 && !itemIdParam)
           }
           loading={acceptMutation.isPending}
           onClick={handleAccept}
@@ -729,7 +733,11 @@ export function AllocSuggestScreen(): JSX.Element {
                           >
                             <span className="size-9 rounded-full bg-secondary text-secondary-foreground grid place-items-center shrink-0">
                               <Icon
-                                name={line.reason === 'priority_fund' ? 'piggyBank' : 'house'}
+                                name={
+                                  line.key.startsWith('goal:') || line.reason === 'priority_fund'
+                                    ? 'piggyBank'
+                                    : 'house'
+                                }
                                 size={18}
                               />
                             </span>
@@ -985,6 +993,25 @@ export function AllocSuggestScreen(): JSX.Element {
                   })}
                 </GroupedList>
               </section>
+            )}
+
+            {/* Leftover money staying in the source wallet */}
+            {displaySuggestion.unallocated > 0 && (
+              <GroupedList>
+                <div
+                  data-testid="alloc-unallocated"
+                  className="flex items-center justify-between gap-3 px-4 py-3 min-h-11"
+                >
+                  <span className="text-sm font-semibold text-foreground truncate">
+                    {t('alloc.staysInWallet', {
+                      wallet: sourceWalletName ?? t('alloc.freeTitle'),
+                    })}
+                  </span>
+                  <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap shrink-0">
+                    {formatMoney(displaySuggestion.unallocated, 'VND')}
+                  </span>
+                </div>
+              </GroupedList>
             )}
 
             {/* Advice card — only when advice.length > 0 */}
