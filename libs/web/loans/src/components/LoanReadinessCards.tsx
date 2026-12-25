@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { formatMoney, type LoanOverview, type LoanObligationView } from '@cc/core';
 import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -192,11 +192,17 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
   );
 }
 
+/** A calculated schedule runs for years, so the page opens on the next few unpaid dues. */
+const SHORT_DUES = 6;
+
 export function LoanDues({ loanId, overview, today, archived, editHref }: {
   loanId: string; overview: LoanOverview; today: string; archived: boolean; editHref?: string;
 }) {
   const t = useT();
+  const [showAll, setShowAll] = useState(false);
   const dues = [...overview.obligations].sort((a, b) => a.date.localeCompare(b.date));
+  const unpaid = dues.filter(unpaidDue);
+  const shown = showAll || dues.length <= SHORT_DUES ? dues : (unpaid.length ? unpaid : dues).slice(0, SHORT_DUES);
   return (
     <LoanCard title={t('loanManual.schedule')}>
       {dues.length === 0 ? (
@@ -208,7 +214,7 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
         </div>
       ) : (
         <ul className="divide-y divide-border">
-          {dues.map((due) => {
+          {shown.map((due) => {
             const principal = due.principal - due.paidPrincipal;
             const interest = due.interest - due.paidInterest;
             const overdue = due.date < today && unpaidDue(due);
@@ -247,6 +253,9 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
             );
           })}
         </ul>
+      )}
+      {shown.length < dues.length && (
+        <Button variant="ghost" block onClick={() => setShowAll(true)}>{t('loanManual.showAllDues', { count: dues.length })}</Button>
       )}
     </LoanCard>
   );

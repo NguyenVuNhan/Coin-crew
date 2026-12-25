@@ -32,30 +32,23 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     expect(savingRes.ok()).toBe(true);
     const { wallet: savingWallet } = (await savingRes.json()) as { wallet: { id: string } };
 
-    // 1. Create a manual loan on /loans/new with monthly and annual bank schedule rows.
+    // 1. Create a manual loan on /loans/new from its terms, and estimate when the savings target clears it.
     await page.goto('/loans/new');
     await expect(page.getByRole('heading', { name: 'Create loan' })).toBeVisible();
 
     await page.getByLabel('Loan name').fill('Home Loan');
     await page.getByLabel('Start date').fill('2026-01-01');
-    await expect(page.getByLabel('First due date')).toHaveValue('2026-02-01');
     await page.getByLabel('Opening principal').fill('580000000');
     await page.getByLabel('Monthly savings target').fill('40000000');
 
-    await page.getByLabel('First due date').fill('2027-06-20');
-    await page.getByRole('textbox', { name: 'Interest', exact: true }).fill('3000000');
-    await page.getByLabel('Number of months').fill('1');
-    await page.getByRole('button', { name: 'Preview dues' }).click();
-    await page.getByRole('button', { name: 'Apply preview' }).click();
-
-    await page.getByLabel('Due type').selectOption('annual');
-    await expect(page.getByLabel('First due date')).toHaveValue('2027-01-01');
-    await page.getByLabel('First due date').fill('2027-06-20');
-    await page.getByRole('textbox', { name: 'Principal', exact: true }).fill('110000000');
-    await page.getByRole('textbox', { name: 'Interest', exact: true }).first().fill('10000000');
-    await page.getByLabel('Number of years').fill('1');
-    await page.getByRole('button', { name: 'Preview dues' }).click();
-    await page.getByRole('button', { name: 'Apply preview' }).click();
+    const endYear = new Date().getUTCFullYear() + 10;
+    await page.getByLabel('Bank scheduled end date').fill(`${endYear}-01-01`);
+    await page.getByLabel('Rate (%/year)').fill('6.5');
+    await page.getByLabel('Interest due day').fill('20');
+    await page.getByLabel('Minimum principal / year').fill('50000000');
+    await expect(page.getByTestId('loan-suggested-target')).toContainText('₫');
+    await page.getByRole('button', { name: 'Estimate completion date' }).click();
+    await expect(page.getByTestId('loan-estimate')).toContainText('Paid off around');
 
     const saveBtn = page.getByRole('button', { name: 'Create loan' });
     await expect(saveBtn).toBeEnabled();
