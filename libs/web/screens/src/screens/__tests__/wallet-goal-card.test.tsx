@@ -102,7 +102,7 @@ describe('WalletScreen — saving goal card & NewGoalSheet', () => {
 
     const card = await screen.findByTestId('wallet-goal-card');
     expect(await within(card).findByTestId('wallet-goal-payday')).toHaveTextContent(
-      /Payday will suggest about .* until 31\/12\/2099/,
+      /Each payday will suggest about .* until 31\/12\/2099/,
     );
   });
 

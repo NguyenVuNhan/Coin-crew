@@ -55,7 +55,7 @@ export const en = {
   'alloc.reason.bill': 'Bills until {date}',
   'alloc.staysInWallet': 'Stays in {wallet}',
   'alloc.reason.goal': 'Saving goal',
-  'alloc.goalLine.dated': 'Payday will suggest about {amount} until {date}',
+  'alloc.goalLine.dated': 'Each payday will suggest about {amount} until {date}',
   'alloc.goalLine.in_plan': "Gets its share of your plan until it's full",
   'alloc.goalLine.not_in_plan': "Not in your allocation plan, so payday won't add to it",
   'alloc.goalLine.no_plan': "You have no allocation plan yet, so payday won't add to it",

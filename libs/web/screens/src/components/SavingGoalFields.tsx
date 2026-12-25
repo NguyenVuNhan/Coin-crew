@@ -1,4 +1,4 @@
-import { useId, useState, type JSX } from 'react';
+import { useId, useRef, useState, type JSX } from 'react';
 import {
   formatVnd,
   type CurrencyCode,
@@ -79,7 +79,8 @@ function GoalTipsPopover(): JSX.Element {
         </UiButton>
       </PopoverTrigger>
       <PopoverContent
-        align="start"
+        collisionPadding={16}
+        aria-label={t('walletForm.goalTips')}
         className="w-[min(calc(100vw-2rem),18rem)] gap-3 p-4"
       >
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0 text-sm leading-snug text-popover-foreground">
@@ -119,6 +120,7 @@ export function SavingGoalFields(p: {
   const t = useT();
   const goalToggleId = useId();
   const goalDateId = useId();
+  const dateRef = useRef<HTMLInputElement>(null);
 
   const parsed = readGoalDraft(draft, currency);
   const goalFacts: GoalFacts | null =
@@ -144,7 +146,7 @@ export function SavingGoalFields(p: {
       <div className="flex min-h-11 items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1">
           <Label htmlFor={hideSwitch ? undefined : goalToggleId}>
-            {t('walletForm.goalTarget')}
+            {hideSwitch ? t('walletForm.goalTips') : t('walletForm.goalTarget')}
           </Label>
           <GoalTipsPopover />
         </div>
@@ -159,19 +161,24 @@ export function SavingGoalFields(p: {
       </div>
       {showFields && (
         <div className="flex flex-col gap-3 pt-1">
-          <AmountField
-            label={t('walletForm.goalAmount')}
-            testId="wallet-form-goal-amount"
-            inputTestId="wallet-form-goal-amount-input"
-            currency={currency}
-            value={draft.amountText}
-            onChange={(amountText) => onChange({ ...draft, amountText })}
-          />
+          {/* Stacked, so eight digits fit on a phone; outlined, because the sheet is white like the field. */}
+          <div className="rounded-xl border border-border">
+            <AmountField
+              stacked
+              label={t('walletForm.goalAmount')}
+              testId="wallet-form-goal-amount"
+              inputTestId="wallet-form-goal-amount-input"
+              currency={currency}
+              value={draft.amountText}
+              onChange={(amountText) => onChange({ ...draft, amountText })}
+            />
+          </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={goalDateId}>{t('walletForm.goalDate')}</Label>
             <div className="flex items-center gap-2">
               <Input
                 id={goalDateId}
+                ref={dateRef}
                 data-testid="wallet-form-goal-date"
                 type="date"
                 className="fsl-input flex-1 text-base min-h-11 tabular-nums"
@@ -184,7 +191,11 @@ export function SavingGoalFields(p: {
                   variant="ghost"
                   data-testid="wallet-form-goal-clear-date"
                   className="shrink-0"
-                  onClick={() => onChange({ ...draft, date: '' })}
+                  onClick={() => {
+                    onChange({ ...draft, date: '' });
+                    // The button is about to disappear; keep the keyboard where it was working.
+                    dateRef.current?.focus();
+                  }}
                 >
                   {t('walletForm.goalClearDate')}
                 </Button>

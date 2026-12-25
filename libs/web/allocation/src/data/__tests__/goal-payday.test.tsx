@@ -188,7 +188,7 @@ describe('useGoalPaydayLine', () => {
     await waitFor(() => expect(result.current).not.toBeNull());
     expect(result.current).toEqual({
       state: { kind: 'dated', amount: 2_000_000, date: '2027-06-20' },
-      text: `Payday will suggest about ${formatMoney(2_000_000, 'VND')} until 20/06/2027`,
+      text: `Each payday will suggest about ${formatMoney(2_000_000, 'VND')} until 20/06/2027`,
       needsPlan: false,
     });
   });

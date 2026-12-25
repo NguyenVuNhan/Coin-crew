@@ -143,7 +143,7 @@ A finished goal shows "Goal reached" and a **Start a new goal** button (Owner), 
 
 | Case | Text (English) |
 |---|---|
-| Date set | Payday will suggest about {amount} until {date} |
+| Date set | Each payday will suggest about {amount} until {date} |
 | No date, in the plan | Gets its share of your plan until it's full |
 | No date, not in the plan | Not in your allocation plan, so payday won't add to it |
 | No plan at all | You have no allocation plan yet, so payday won't add to it |

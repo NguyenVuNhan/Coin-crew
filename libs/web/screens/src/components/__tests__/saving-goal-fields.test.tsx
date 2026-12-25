@@ -306,7 +306,7 @@ describe('WalletForm & SavingGoalFields', () => {
 
     const line = await screen.findByTestId('wallet-form-goal-payday');
     expect(line).toHaveTextContent(
-      `Payday will suggest about ${formatMoney(2_000_000, 'VND')} until 20/06/2027`,
+      `Each payday will suggest about ${formatMoney(2_000_000, 'VND')} until 20/06/2027`,
     );
   });
 
@@ -380,7 +380,7 @@ describe('WalletForm & SavingGoalFields', () => {
     await user.type(amountInput, '18000000');
 
     expect(await screen.findByTestId('wallet-form-goal-payday')).toHaveTextContent(
-      `Payday will suggest about ${formatMoney(3_000_000, 'VND')} until 20/06/2027`,
+      `Each payday will suggest about ${formatMoney(3_000_000, 'VND')} until 20/06/2027`,
     );
   });
 
@@ -415,7 +415,7 @@ describe('WalletForm & SavingGoalFields', () => {
     );
 
     expect(screen.queryByTestId('wallet-form-goal-target')).not.toBeInTheDocument();
-    expect(screen.getByText('Amount goal')).toBeInTheDocument();
+    expect(screen.getByText('Goal tips')).toBeInTheDocument();
     expect(screen.getByTestId('wallet-form-goal-tips')).toBeInTheDocument();
     expect(screen.getByTestId('wallet-form-goal-amount-input')).toBeInTheDocument();
     expect(screen.getByTestId('wallet-form-goal-date')).toBeInTheDocument();
