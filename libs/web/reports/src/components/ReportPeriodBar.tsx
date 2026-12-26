@@ -86,8 +86,13 @@ export function ReportPeriodBar({
 
   return (
     <div className="flex flex-col gap-2 w-full">
-      {/* 4-mode tabs */}
-      <Tabs value={query.mode} onValueChange={handleModeChange} className="w-full">
+      {/* 4-mode tabs: manual activation stops focus return from reopening Custom */}
+      <Tabs
+        value={query.mode}
+        activationMode="manual"
+        onValueChange={handleModeChange}
+        className="w-full"
+      >
         <TabsList className="grid w-full grid-cols-4 group-data-horizontal/tabs:h-auto min-h-11 p-1">
           <TabsTrigger value="week" className="min-h-11 text-sm">
             {t('reports.modeWeek')}
@@ -158,6 +163,7 @@ export function ReportPeriodBar({
         open={isSheetOpen}
         onClose={() => setIsSheetOpen(false)}
         title={t('reports.modeCustom')}
+        autoFocusField
       >
         <div className="space-y-4 p-4">
           <div className="space-y-2">

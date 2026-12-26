@@ -2,7 +2,16 @@ import type { ReportPeriodMode, ReportPeriodWindow, ReportQuery } from '@cc/core
 import { getLang } from '@cc/web-i18n';
 import type { useT } from '../copy';
 import { todayLocal } from '@cc/web-util/localDate';
-import { addDaysUtc, diffDaysUtc } from '@cc/core';
+import { addDaysUtc, diffDaysUtc, formatYmd, parseYmd } from '@cc/core';
+
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidYmd(ymd: string | null): ymd is string {
+  if (!ymd || !YMD_RE.test(ymd)) return false;
+  const [y, m, d] = parseYmd(ymd);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return formatYmd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()) === ymd;
+}
 
 // --- Pure UTC Date Arithmetic Helpers ---
 
@@ -72,8 +81,18 @@ export function parseReportQueryFromSearch(search: string, today?: string): Repo
   } else if (mode === 'custom') {
     const rawFrom = params.get('from');
     const rawTo = params.get('to');
-    result.from = rawFrom && /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : `${t.slice(0, 7)}-01`;
-    result.to = rawTo && /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : t;
+    if (
+      isValidYmd(rawFrom) &&
+      isValidYmd(rawTo) &&
+      rawFrom <= rawTo &&
+      diffDaysUtc(rawFrom, rawTo) + 1 <= 366
+    ) {
+      result.from = rawFrom;
+      result.to = rawTo;
+    } else {
+      result.mode = 'month';
+      result.month = t.slice(0, 7);
+    }
   }
 
   return result;
