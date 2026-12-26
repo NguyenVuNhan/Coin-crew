@@ -544,6 +544,18 @@ export function EntryPage(): JSX.Element {
   const foldAmountOpen = fold.isOpen('amount');
   const effectiveKeypadOpen = !isMousePointer && keypadOpen;
   const showFormLists = !(foldAmountOpen && effectiveKeypadOpen);
+  // The phone Save bar is fixed and grows with its summary lines: keep its real height free under the page.
+  const [saveBarHeight, setSaveBarHeight] = useState(0);
+  const barRoom = !isWide && !effectiveKeypadOpen && saveBarHeight > 0 ? saveBarHeight + 16 : null;
+  useEffect(() => {
+    if (barRoom === null) return;
+    const root = document.documentElement;
+    // Focusing a field (tap, Tab or scrollIntoView) then stops it above the bar, not under it.
+    root.style.scrollPaddingBottom = `${barRoom}px`;
+    return () => {
+      root.style.scrollPaddingBottom = '';
+    };
+  }, [barRoom]);
   const { announce, announceSoon, region: liveRegion } = useLiveAnnouncer();
 
   useEffect(() => {
@@ -4589,6 +4601,7 @@ export function EntryPage(): JSX.Element {
           'flex-1 mx-auto w-full max-w-[480px] lg:max-w-[880px] px-4 py-4 flex flex-col gap-4',
           !effectiveKeypadOpen && 'pb-24 lg:pb-6',
         )}
+        style={barRoom === null ? undefined : { paddingBottom: Math.max(96, barRoom) }}
       >
         {isLoading ? (
           <SkeletonList rows={4} />
@@ -5657,7 +5670,7 @@ export function EntryPage(): JSX.Element {
           </div>
         ) : !isWide ? (
           <div ref={saveBarRef} className="contents">
-            <BottomBar>
+            <BottomBar onHeight={setSaveBarHeight}>
               {saveSection}
             </BottomBar>
           </div>
