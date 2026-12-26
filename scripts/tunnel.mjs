@@ -23,7 +23,7 @@ export function tunnelCommand(provider, origin) {
   return `concurrently --kill-others ${web} "npm run dev -w @cc/api -- --ip 0.0.0.0 --var APP_ORIGIN:${origin}"`;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const provider = process.argv[2] === 'ngrok' ? 'ngrok' : 'dsm';
   const root = fileURLToPath(new URL('..', import.meta.url));
   const file = new URL(`../${LOCAL_FILE}`, import.meta.url);
