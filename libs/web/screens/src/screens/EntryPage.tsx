@@ -29,10 +29,14 @@ import {
   type RecurringSchedule,
   type TripView,
   type WalletDetailView,
+  addDaysUtc,
+  addMonthsClamped,
+  depositDays,
   depositInterest,
 } from '@cc/core';
 import { computeShares, owedLines } from '@cc/core-groups';
 import { parseQuantity, quantityInputDecimals } from '@cc/core-capture';
+import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { usePlatform } from '@cc/web-platform';
 import { currentMonthLocal, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
@@ -55,7 +59,7 @@ import {
   useReverseLoanAction,
 } from '@cc/web-data-access/contractLoans';
 import { useEvents } from '@cc/web-data-access/events';
-import { useCreateDeposit, useDeleteDeposit, type CreateDepositInput } from '@cc/web-loans/data/termDeposits';
+import { useCreateDeposit, useDeleteDeposit, useDeposits, type CreateDepositInput } from '@cc/web-loans/data/termDeposits';
 import { useReservations } from '@cc/web-loans/data/reservations';
 import {
   useConfirmPlanned,
@@ -105,7 +109,7 @@ import { EntryReservationReview, type ReserveEntryReview } from '@cc/web-loans/c
 import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '@cc/web-loans/components/ReservationFunding';
 import { DepositReservation } from '@cc/web-loans/components/DepositReservation';
 import { DepositLoanRow } from '@cc/web-loans/components/DepositLoanRow';
-import { depositTermLabel } from '@cc/web-loans/components/DepositList';
+import { depositRateText as depositRateTextValue, depositTermLabel } from '@cc/web-loans/components/DepositList';
 import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
@@ -205,6 +209,7 @@ import { EntryWalletSheet } from '../components/entry/EntryWalletSheet';
 import { LeaveEntryModal } from '../components/entry/LeaveEntryModal';
 
 export function EntryPage(): JSX.Element {
+  const [lang] = useLang();
   const t = useT();
   const platform = usePlatform();
   const { id } = useParams<{ id: string }>();
@@ -992,6 +997,16 @@ export function EntryPage(): JSX.Element {
       setDepositLoanId(null);
     }
   }, [walletDefaultsApplied, depositLoanId, selectedWallet]);
+  const saveAgainId =
+    !isEdit && !isPlannedConfirm && !isRuleEdit ? searchParams.get('saveAgain') || null : null;
+  const saveAgainWalletId = saveAgainId
+    ? searchParams.get('wallet') || selectedWallet?.id || undefined
+    : undefined;
+  const saveAgainQuery = useDeposits(saveAgainWalletId, {
+    status: 'all',
+    enabled: Boolean(saveAgainId && saveAgainWalletId),
+  });
+  const saveAgainAppliedRef = useRef<string | null>(null);
   const [depositFunding, setDepositFunding] = useState<{ walletId: string; purposeId: string; lots: ReservationLotSelection[] } | null>(null);
   const [reviewDepositFunding, setReviewDepositFunding] = useState(false);
   const [carryReservation, setCarryReservation] = useState(() => Boolean(searchParams.get('reservation')));
@@ -1683,7 +1698,8 @@ export function EntryPage(): JSX.Element {
     enabled:
       supportsContractLoan ||
       (isTransferMode && !isEdit && !isPlannedConfirm) ||
-      isBorrowEligibleContext,
+      isBorrowEligibleContext ||
+      Boolean(saveAgainId),
   });
   const activeLoans = useMemo(
     () => (loansQuery.data?.loans ?? []).filter((l) => !l.archivedAt),
@@ -2797,6 +2813,65 @@ export function EntryPage(): JSX.Element {
   const purposeRows = reservationQuery.data?.reservations ?? [];
   const availableDepositCash = reservationQuery.data?.wallets.find(({ walletId }) => walletId === selectedWallet?.id)?.availableMinor ??
     selectedWallet?.balance ?? 0;
+  useEffect(() => {
+    if (!saveAgainId || saveAgainAppliedRef.current === saveAgainId) return;
+    if (!walletDefaultsApplied || !isDepositMode || depositNeedsVnd || !selectedWallet) return;
+    if (!saveAgainQuery.data || reservationQuery.isLoading) return;
+    const dep = saveAgainQuery.data.deposits.find((d) => d.id === saveAgainId);
+    if (!dep) {
+      saveAgainAppliedRef.current = saveAgainId;
+      return;
+    }
+    if (dep.loanId && loansQuery.isLoading) return;
+    saveAgainAppliedRef.current = saveAgainId;
+
+    const prefillAmount = Math.max(0, Math.min(dep.returnAmount, availableDepositCash));
+    if (prefillAmount > 0 && !primaryExpr.trim()) {
+      setPrimaryExpr(formatKeypadValue(prefillAmount, 'VND'));
+      setKeypadOpen(false);
+    }
+    if (!depositRateText.trim()) {
+      setDepositRateText(depositRateTextValue(dep.rateBps, lang));
+    }
+    const today = todayLocal();
+    if (depositEndDate === null && depositStartDate === today) {
+      const [sy, sm] = dep.startDate.split('-').map(Number);
+      const [ey, em] = dep.endDate.split('-').map(Number);
+      const months = (ey! - sy!) * 12 + (em! - sm!);
+      const nextEnd =
+        months > 0 && addMonthsClamped(dep.startDate, months) === dep.endDate
+          ? addMonthsClamped(today, months)
+          : addDaysUtc(today, Math.max(1, depositDays(dep.startDate, dep.endDate)));
+      setDepositStartDate(today);
+      setDepositEndDate(nextEnd);
+    }
+    if (
+      !urlReservationId &&
+      dep.loanId &&
+      !depositLoanId &&
+      loansQuery.data?.loans.some((l) => l.id === dep.loanId && !l.archivedAt)
+    ) {
+      setDepositLoanId(dep.loanId);
+    }
+  }, [
+    saveAgainId,
+    walletDefaultsApplied,
+    isDepositMode,
+    depositNeedsVnd,
+    selectedWallet,
+    saveAgainQuery.data,
+    reservationQuery.isLoading,
+    loansQuery.isLoading,
+    loansQuery.data,
+    availableDepositCash,
+    primaryExpr,
+    depositRateText,
+    depositStartDate,
+    depositEndDate,
+    urlReservationId,
+    depositLoanId,
+    lang,
+  ]);
   const eligibleDepositLots = cashLots(reservationQuery.data?.lots, selectedWallet?.id, depositStartDate);
   const reservedDepositLots = depositPurpose === null ? [] : eligibleDepositLots.filter(
     ({ location }) => location.purposeId === depositPurpose,

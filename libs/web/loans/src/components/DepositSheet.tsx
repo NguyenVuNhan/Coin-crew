@@ -397,6 +397,17 @@ export function DepositSheet({
             {deleteDeposit.error && <InlineError error={deleteDeposit.error} />}
 
             <div className="flex flex-col gap-2 pt-1">
+              {!active && (
+                <Button
+                  variant="secondary"
+                  block
+                  href={`/entries/new?type=expense&wallet=${encodeURIComponent(deposit.walletId)}&saveAgain=${encodeURIComponent(deposit.id)}`}
+                  data-testid="deposit-save-again"
+                  onClick={onClose}
+                >
+                  {t('loanSavings.saveAgain')}
+                </Button>
+              )}
               {active && (
                 <>
                   {canAssignReservation && depositPurpose && reservations.data && (
