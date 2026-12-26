@@ -6,6 +6,7 @@ export interface EntryDraft {
   categoryId: string | null;
   note: string;
   dateTime: string;
+  timeAuto: boolean;
   walletId: string;
   chosenPeopleIds: string[];
   iAmPartOfThis: boolean;
@@ -38,6 +39,7 @@ export function readEntryDraft(type: DraftEntryTab, now = Date.now()): EntryDraf
       categoryId: typeof parsed.categoryId === 'string' ? parsed.categoryId : null,
       note: typeof parsed.note === 'string' ? parsed.note : '',
       dateTime: typeof parsed.dateTime === 'string' ? parsed.dateTime : '',
+      timeAuto: parsed.timeAuto === true,
       walletId: typeof parsed.walletId === 'string' ? parsed.walletId : '',
       chosenPeopleIds: Array.isArray(parsed.chosenPeopleIds)
         ? parsed.chosenPeopleIds.filter((id): id is string => typeof id === 'string')
@@ -50,9 +52,10 @@ export function readEntryDraft(type: DraftEntryTab, now = Date.now()): EntryDraf
   }
 }
 
-export function writeEntryDraft(type: DraftEntryTab, draft: Omit<EntryDraft, 'savedAt'>): void {
+export function writeEntryDraft(type: DraftEntryTab, draft: Omit<EntryDraft, 'savedAt' | 'timeAuto'> & { timeAuto?: boolean }): void {
   try {
     const payload: EntryDraft = {
+      timeAuto: false,
       ...draft,
       savedAt: Date.now(),
     };

@@ -109,7 +109,7 @@ describe('EntryPage critique step 3 — date row', () => {
     await openDetails(user);
     // Owner: no quick chips while the date is today; the day is picked on the date value.
     pickEntryDate('2026-11-16');
-    expect(screen.getByTestId('entry-date-row')).toHaveTextContent('Hôm qua · 08:20');
+    expect(screen.getByTestId('entry-date-value')).toHaveAccessibleName('Ngày: Hôm qua');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => {
@@ -118,6 +118,6 @@ describe('EntryPage critique step 3 — date row', () => {
       ).toBeDefined();
     });
     const post = calls.find((c) => c.method === 'POST' && c.path.includes('/personal/transactions'));
-    expect(post?.body).toMatchObject({ date: '2026-11-16', time: '08:20' });
+    expect(post?.body).toMatchObject({ date: '2026-11-16', time: null });
   });
 });
