@@ -501,14 +501,14 @@ export function DepositLoanRow(props: {
 - Modify: `libs/web/screens/src/screens/EntryPage.tsx`, `libs/web/loans/src/components/DepositSheet.tsx`, `libs/web/loans/src/components/DepositList.tsx`, `libs/web/screens/src/screens/WalletScreen.tsx`
 - Test: `libs/web/screens/src/screens/__tests__/entry-deposit-loan.test.tsx`, `libs/web/loans/src/components/__tests__/deposit-sheet-loan.test.tsx`
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - Form: `sends the chosen loan`; `sends no loanId when none is chosen`; `shows the loan row instead of Reserve for`; `keeps the old card when the address has a reservation` (the wallet's Reinvest shortcut); `changing to a wallet that is not a saving wallet drops the loan`; `the loan payment tab is unchanged`.
   - Sheet: `shows the loan's name and links to it`; `edits the loan and sends it only when changed`; `sends null when removed`; `an ended saving shows the loan but cannot change it`; `closing early or deleting says it stops counting`; `the old reserve button shows only for a saving that still has a purpose`.
   - List: `shows the loan's name as a pill`.
-- [ ] **Step 2: Form.** Keep the choice in its own state, separate from `payingLoan` and `useEntryLoan`, which mean "pay a loan". Read a starting value from the `saveFor` address parameter, never from `loanId`. Render `DepositLoanRow` where `DepositReservation` is; keep `DepositReservation` only when the address has `reservation`. `ownCashUsed = depositHasEverydayPayer ? 0 : depositAmount`.
-- [ ] **Step 3: Sheet and list.** Loan row in edit mode with `replacesDepositId={deposit.id}`. `ownCashUsed` is 0 when another wallet pays, `Math.max(0, amount - deposit.amount)` when own cash paid before and still does, and `amount` when own cash takes over. Find names in `useLoans()`; show nothing when the loan is not in the list. Add `depositLoan.stopsCounting` to the close and delete dialogs of an active linked saving.
-- [ ] **Step 4: Coordinator runs** the web-loans and web-screens tests. Expected: new tests pass. Old tests that look for the "Reserve for" picker on a new deposit may fail; list them for Task 9.
-- [ ] **Step 5: Commit** `feat(entries): save for a loan` and `feat(deposits): show and change a saving's loan`.
+- [x] **Step 2: Form.** Keep the choice in its own state, separate from `payingLoan` and `useEntryLoan`, which mean "pay a loan". Read a starting value from the `saveFor` address parameter, never from `loanId`. Render `DepositLoanRow` where `DepositReservation` is; keep `DepositReservation` only when the address has `reservation`. `ownCashUsed = depositHasEverydayPayer ? 0 : depositAmount`.
+- [x] **Step 3: Sheet and list.** Loan row in edit mode with `replacesDepositId={deposit.id}`. `ownCashUsed` is 0 when another wallet pays, `Math.max(0, amount - deposit.amount)` when own cash paid before and still does, and `amount` when own cash takes over. Find names in `useLoans()`; show nothing when the loan is not in the list. Add `depositLoan.stopsCounting` to the close and delete dialogs of an active linked saving.
+- [x] **Step 4: Coordinator runs** the web-loans and web-screens tests. Expected: new tests pass. Old tests that look for the "Reserve for" picker on a new deposit may fail; list them for Task 9.
+- [x] **Step 5: Commit** `feat(entries): save for a loan` and `feat(deposits): show and change a saving's loan`.
 
 **Done when:** a saving can be opened, linked, changed and unlinked at 375px width.
 
@@ -545,6 +545,8 @@ export function DepositLoanRow(props: {
 **Done when:** a renewal takes two taps and keeps its loan.
 
 ### Task 9: Seed, old tests, end-to-end and test note (Codex)
+
+**Known after Task 6:** three old tests fail as expected: `wallet-reservation.test.tsx` (`selects House loan below the amount…`, `assigns an existing locked deposit…`) and `entry-deposit-cash-wallet.test.tsx` (`2,000,000 free plus 10,000,000 reserved…`).
 
 **Files:**
 - Modify: `scripts/seed-local.mjs` (one active and one recently ended saving linked to the active manual loan), `scripts/seed-local-manual-loan.test.mjs`, the old web tests listed by Task 6
