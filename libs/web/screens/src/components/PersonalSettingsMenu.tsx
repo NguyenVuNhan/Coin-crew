@@ -245,6 +245,7 @@ export function PersonalSettingsMenu(): JSX.Element {
               </div>
               {groupSettingsQuery.data ? <Switch
                 id={countLoansSwitchId}
+                squash
                 data-testid="personal-settings-count-loans"
                 checked={countLoansChecked}
                 aria-describedby={countLoansHintId}
