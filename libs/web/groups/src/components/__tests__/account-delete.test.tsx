@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AccountMenu } from '@cc/web-shared/components/AccountMenu';
 import { Home } from '../../screens/Home';
@@ -18,6 +18,7 @@ const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -34,8 +35,19 @@ describe('account deletion', () => {
     });
     renderAt(<AccountMenu />);
     await userEvent.click(await screen.findByRole('button', { name: 'Account' }));
-    await userEvent.click(await screen.findByTestId('account-delete-row'));
+    const row = await screen.findByTestId('account-delete-row');
+    await userEvent.click(row);
+    vi.useFakeTimers();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    act(() => vi.advanceTimersByTime(1900));
+    fireEvent.keyUp(row, { key: 'Enter' });
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.queryByTestId('account-delete-confirm')).not.toBeInTheDocument();
+    fireEvent.keyDown(row, { key: ' ' });
+    act(() => vi.advanceTimersByTime(2000));
+    vi.useRealTimers();
     expect(await screen.findByText(/permanently deleted on/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/api/me/delete')).toBe(false);
     expect(screen.queryByTestId('account-delete-pending')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('account-delete-confirm'));

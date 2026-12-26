@@ -18,9 +18,92 @@ env:
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
-  check:
-    # The name stays as it was so required status checks keep matching; it now also lints and builds.
-    name: Typecheck and tests
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      nx_base: ${{ steps.plan.outputs.nx_base }}
+      nx_head: ${{ steps.plan.outputs.nx_head }}
+      run_lint_typecheck_build: ${{ steps.plan.outputs.run_lint_typecheck_build }}
+      run_api: ${{ steps.plan.outputs.run_api }}
+      run_web_screens: ${{ steps.plan.outputs.run_web_screens }}
+      run_web_groups: ${{ steps.plan.outputs.run_web_groups }}
+      other_test_projects: ${{ steps.plan.outputs.other_test_projects }}
+      e2e_mode: ${{ steps.plan.outputs.e2e_mode }}
+      e2e_specs: ${{ steps.plan.outputs.e2e_specs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Sets NX_BASE/NX_HEAD: the PR's merge base, or the last successful run on main.
+      - uses: nrwl/nx-set-shas@v4
+      - name: Run CI script tests
+        run: node --test scripts/select-e2e.test.mjs scripts/report-e2e-failure.test.mjs scripts/check-branch-name.test.mjs
+      - name: Compute affected plan
+        id: plan
+        run: |
+          set -euo pipefail
+
+          affected_all=$(npx nx show projects --affected)
+          affected_lint=$(npx nx show projects --affected --with-target=lint)
+          affected_typecheck=$(npx nx show projects --affected --with-target=typecheck)
+          affected_build=$(npx nx show projects --affected --with-target=build)
+          affected_ltb=$(printf '%s\n%s\n%s\n' "$affected_lint" "$affected_typecheck" "$affected_build" | sed '/^$/d' | sort -u)
+
+          run_lint_typecheck_build=false
+          if [[ -n "$affected_ltb" ]]; then
+            run_lint_typecheck_build=true
+          fi
+
+          affected_test=$(npx nx show projects --affected --with-target=test)
+          run_api=false
+          run_web_screens=false
+          run_web_groups=false
+          other_test_list=()
+
+          while IFS= read -r project; do
+            [[ -z "$project" ]] && continue
+            case "$project" in
+              @cc/api)
+                run_api=true
+                ;;
+              @cc/web-screens)
+                run_web_screens=true
+                ;;
+              @cc/web-groups)
+                run_web_groups=true
+                ;;
+              *)
+                other_test_list+=("$project")
+                ;;
+            esac
+          done <<< "$affected_test"
+
+          other_test_projects=""
+          if (( ${#other_test_list[@]} > 0 )); then
+            other_test_projects=$(IFS=,; echo "${other_test_list[*]}")
+          fi
+
+          {
+            echo "nx_base=${NX_BASE}"
+            echo "nx_head=${NX_HEAD}"
+            echo "run_lint_typecheck_build=${run_lint_typecheck_build}"
+            echo "run_api=${run_api}"
+            echo "run_web_screens=${run_web_screens}"
+            echo "run_web_groups=${run_web_groups}"
+            echo "other_test_projects=${other_test_projects}"
+          } >> "$GITHUB_OUTPUT"
+
+          changed_files=$(git diff --name-only "$NX_BASE" "$NX_HEAD" || true)
+          AFFECTED_PROJECTS="$affected_all" CHANGED_FILES="$changed_files" node scripts/select-e2e.mjs
+
+  lint-typecheck-build:
+    needs: plan
+    if: needs.plan.outputs.run_lint_typecheck_build == 'true'
     runs-on: ubuntu-latest
     env:
       # The Zalo build needs an API origin; nothing built here is deployed.
@@ -34,14 +117,48 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Sets NX_BASE/NX_HEAD: the PR's merge base, or the last successful run on main.
-      - uses: nrwl/nx-set-shas@v4
       # Lint runs through Nx so the import rule sees the project graph.
-      - run: npx nx affected -t lint typecheck build
-      - run: npx nx affected -t test --parallel=1
+      - run: npx nx affected -t lint typecheck build --base=${{ needs.plan.outputs.nx_base }} --head=${{ needs.plan.outputs.nx_head }}
 
-  e2e:
-    name: End-to-end golden path
+  test-api:
+    needs: plan
+    if: needs.plan.outputs.run_api == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - working-directory: apps/api
+        run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  test-web-screens:
+    needs: plan
+    if: needs.plan.outputs.run_web_screens == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - working-directory: libs/web/screens
+        run: npx vitest run --shard=${{ matrix.shard }}/2
+
+  test-web-groups:
+    needs: plan
+    if: needs.plan.outputs.run_web_groups == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,11 +167,121 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npx nx run @cc/web-groups:test
+
+  test-other:
+    needs: plan
+    if: needs.plan.outputs.other_test_projects != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx nx run-many -t test --projects=${{ needs.plan.outputs.other_test_projects }} --parallel=3
+
+  check:
+    # The name stays as it was so required status checks keep matching.
+    name: Typecheck and tests
+    needs: [plan, lint-typecheck-build, test-api, test-web-screens, test-web-groups, test-other]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require plan and all check jobs to pass
+        run: |
+          if [[ "${{ needs.plan.result }}" != "success" ]]; then
+            echo "::error::plan job did not succeed (result=${{ needs.plan.result }})"
+            exit 1
+          fi
+          for pair in \
+            "lint-typecheck-build=${{ needs.lint-typecheck-build.result }}" \
+            "test-api=${{ needs.test-api.result }}" \
+            "test-web-screens=${{ needs.test-web-screens.result }}" \
+            "test-web-groups=${{ needs.test-web-groups.result }}" \
+            "test-other=${{ needs.test-other.result }}"; do
+            job="${pair%%=*}"
+            result="${pair#*=}"
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "::error::$job did not succeed (result=$result)"
+              exit 1
+            fi
+          done
+          echo "All check jobs succeeded or were skipped."
+
+  e2e-affected:
+    needs: plan
+    if: needs.plan.outputs.e2e_mode == 'affected'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @cc/web
       # playwright.config.ts uses the installed Chrome (channel 'chrome'); GitHub's Ubuntu runners ship it.
-      - run: npm run e2e
+      - name: Run affected E2E specs
+        env:
+          E2E_SPECS: ${{ needs.plan.outputs.e2e_specs }}
+        run: |
+          read -ra specs <<< "$E2E_SPECS"
+          npx playwright test "${specs[@]}"
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces
+          name: playwright-traces-affected
           path: test-results/
           retention-days: 7
+
+  e2e-full:
+    needs: plan
+    if: needs.plan.outputs.e2e_mode == 'full'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @cc/web
+      # playwright.config.ts uses the installed Chrome (channel 'chrome'); GitHub's Ubuntu runners ship it.
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-shard-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+
+  e2e:
+    # The name stays as it was so required status checks keep matching.
+    name: End-to-end golden path
+    needs: [plan, e2e-affected, e2e-full]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require plan and all E2E jobs to pass
+        run: |
+          if [[ "${{ needs.plan.result }}" != "success" ]]; then
+            echo "::error::plan job did not succeed (result=${{ needs.plan.result }})"
+            exit 1
+          fi
+          for pair in \
+            "e2e-affected=${{ needs.e2e-affected.result }}" \
+            "e2e-full=${{ needs.e2e-full.result }}"; do
+            job="${pair%%=*}"
+            result="${pair#*=}"
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "::error::$job did not succeed (result=$result)"
+              exit 1
+            fi
+          done
+          echo "All E2E jobs succeeded or were skipped."

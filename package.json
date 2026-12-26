@@ -6,6 +6,7 @@
     "libs/*/*"
   ],
   "scripts": {
+    "prepare": "node -e \"try{require('node:child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\"",
     "setup": "node scripts/orca-setup.mjs",
     "seed:local": "node scripts/seed-local.mjs",
     "test": "nx run-many -t test --parallel=1",
