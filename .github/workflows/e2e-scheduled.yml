@@ -1,0 +1,76 @@
+name: Scheduled full E2E
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-scheduled
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @cc/web
+      # playwright.config.ts uses the installed Chrome (channel 'chrome'); GitHub's Ubuntu runners ship it.
+      - run: npx playwright test --shard=${{ matrix.shard }}/4 --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/results-shard-${{ matrix.shard }}.json
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results-shard-${{ matrix.shard }}
+          path: test-results/results-shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-shard-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+
+  report:
+    needs: [e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - if: needs.e2e.result != 'success'
+        uses: actions/checkout@v7
+      - if: needs.e2e.result != 'success'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: needs.e2e.result != 'success'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: e2e-results-shard-*
+          path: e2e-results
+          merge-multiple: true
+      - if: needs.e2e.result != 'success'
+        run: node scripts/report-e2e-failure.mjs --results-dir e2e-results --shards 4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
