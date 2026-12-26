@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { formatMoney, type LoanOverview, type LoanObligationView } from '@cc/core';
 import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
@@ -13,7 +13,7 @@ export function loanEntryHref(loanId: string, part: 'principal' | 'interest' | '
 }
 
 export function unpaidDue(due: LoanObligationView) {
-  return due.principal > due.paidPrincipal || due.interest > due.paidInterest;
+  return due.principal > (due.paidPrincipal ?? 0) || due.interest > (due.paidInterest ?? 0);
 }
 
 export function LoanCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -137,7 +137,7 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
                   <dl className="m-0 border-t border-border pt-2">
                     <Metric
                       label={`${t('loanManual.nextMonthly')} · ${loanDateLabel(upcoming.date)}`}
-                      value={upcoming.interest - upcoming.paidInterest}
+                      value={upcoming.interest - (upcoming.paidInterest ?? 0)}
                     />
                   </dl>
                 )}
@@ -192,17 +192,21 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
   );
 }
 
-/** A calculated schedule runs for years, so the page opens on the next few unpaid dues. */
-const SHORT_DUES = 6;
+function currentDues(dues: LoanObligationView[], today: string) {
+  // Pick the previous installment before checking payments so older arrears never replace it.
+  const previous = dues.filter((due) => due.date < today).at(-1);
+  const next = dues.find((due) => due.date >= today && unpaidDue(due));
+  const shown = previous && unpaidDue(previous) ? [previous] : [];
+  if (next) shown.push(next);
+  return shown;
+}
 
 export function LoanDues({ loanId, overview, today, archived, editHref }: {
   loanId: string; overview: LoanOverview; today: string; archived: boolean; editHref?: string;
 }) {
   const t = useT();
-  const [showAll, setShowAll] = useState(false);
   const dues = [...overview.obligations].sort((a, b) => a.date.localeCompare(b.date));
-  const unpaid = dues.filter(unpaidDue);
-  const shown = showAll || dues.length <= SHORT_DUES ? dues : (unpaid.length ? unpaid : dues).slice(0, SHORT_DUES);
+  const shown = currentDues(dues, today);
   return (
     <LoanCard title={t('loanManual.schedule')}>
       {dues.length === 0 ? (
@@ -215,10 +219,10 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
       ) : (
         <ul className="divide-y divide-border">
           {shown.map((due) => {
-            const principal = due.principal - due.paidPrincipal;
-            const interest = due.interest - due.paidInterest;
-            const overdue = due.date < today && unpaidDue(due);
-            const partial = unpaidDue(due) && (due.paidPrincipal > 0 || due.paidInterest > 0);
+            const principal = Math.max(0, due.principal - (due.paidPrincipal ?? 0));
+            const interest = Math.max(0, due.interest - (due.paidInterest ?? 0));
+            const overdue = due.date < today;
+            const partial = due.paidPrincipal > 0 || due.paidInterest > 0;
             const coverage = overview.annualGaps.find((bill) => bill.id === due.id);
 
             return (
@@ -229,7 +233,6 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
                     <time className="tabular-nums text-muted-foreground" dateTime={due.date}>{loanDateLabel(due.date)}</time>
                     {overdue && <Pill tone="warning">{t('loanManual.overdue')}</Pill>}
                     {partial && <Pill tone="neutral">{t('loanManual.partial')}</Pill>}
-                    {!unpaidDue(due) && <Pill tone="success">{t('loanManual.paid')}</Pill>}
                   </div>
                   <Amount value={principal + interest} size="sm" />
                 </div>
@@ -243,7 +246,7 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
                     )}
                   </dl>
                 )}
-                {!archived && unpaidDue(due) && (
+                {!archived && (
                   <div className="flex flex-wrap gap-2">
                     {principal > 0 && <Button variant="secondary" href={loanEntryHref(loanId, 'principal', due.id)}>{t('loanManual.recordPrincipal')}</Button>}
                     {interest > 0 && <Button variant="secondary" href={loanEntryHref(loanId, 'interest', due.id)}>{t('loanManual.recordInterest')}</Button>}
@@ -253,9 +256,6 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
             );
           })}
         </ul>
-      )}
-      {shown.length < dues.length && (
-        <Button variant="ghost" block onClick={() => setShowAll(true)}>{t('loanManual.showAllDues', { count: dues.length })}</Button>
       )}
     </LoanCard>
   );

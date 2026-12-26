@@ -149,20 +149,56 @@ it('needs complete terms once one is edited, but not to rename a loan without th
   expect(patch(api)).not.toHaveProperty('terms');
 });
 
-it('shows the next dues on the loan page and the rest on request', async () => {
-  const dues = Array.from({ length: 20 }, (_, index) => ({
-    ...due, id: `d${index}`, type: 'monthly', principal: 0, interest: M, date: `20${27 + Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}-25`,
-  }));
+async function openSchedule(dues: Partial<LoanObligationView>[]) {
   mockApi({
     'GET /api/me': { user: { id: 'owner', consentAt: '2026-01-01T00:00:00.000Z' } },
     [`GET ${detail}`]: { loan }, [`GET ${detail}/history`]: history,
     [`GET ${detail}/readiness`]: { ...overview, obligations: dues },
   });
   renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
-  const list = within((await screen.findByRole('heading', { name: 'Bank schedule' })).closest('section')!);
-  expect(list.getAllByRole('listitem')).toHaveLength(6);
-  fireEvent.click(list.getByRole('button', { name: 'Show all 20 dues' }));
-  expect(list.getAllByRole('listitem')).toHaveLength(20);
+  return within((await screen.findByRole('heading', { name: 'Bank schedule' })).closest('section')!);
+}
+
+it('shows just the first upcoming payment before the schedule starts', async () => {
+  const dues = Array.from({ length: 20 }, (_, index) => ({
+    ...due, id: `d${index}`, date: `${2027 + index}-01-25`,
+  }));
+  const list = await openSchedule(dues);
+  expect(list.getAllByRole('listitem')).toHaveLength(1);
+  expect(list.getByRole('link')).toHaveAttribute('href', '/entries/new?loanId=house&dueId=d0&part=principal');
+  expect(list.queryByRole('button', { name: /View full schedule/ })).toBeNull();
+});
+
+const previous = { ...due, id: 'previous', date: '2026-11-25', interest: M };
+const today = { ...due, id: 'today', date: '2026-12-25' };
+
+it('keeps an unconfirmed previous payment beside the one due today in date order', async () => {
+  const list = await openSchedule([due, today, { ...previous, paidInterest: undefined, paidPrincipal: undefined }]);
+  const rows = list.getAllByRole('listitem');
+  expect(rows).toHaveLength(2);
+  expect(within(rows[0]!).getByText('Overdue')).toBeVisible();
+  expect(list.getByRole('link', { name: 'Record interest' })).toHaveAttribute('href', '/entries/new?loanId=house&dueId=previous&part=interest');
+  expect(within(rows[1]!).getByRole('link')).toHaveAttribute('href', '/entries/new?loanId=house&dueId=today&part=principal');
+});
+
+it('never substitutes an older missed payment for a fully paid previous installment', async () => {
+  const list = await openSchedule([{ ...due, id: 'older', date: '2026-10-25' },
+    { ...previous, paidPrincipal: previous.principal, paidInterest: M }, due]);
+  expect(list.getAllByRole('listitem')).toHaveLength(1);
+  expect(list.getByRole('link')).toHaveAttribute('href', '/entries/new?loanId=house&dueId=end&part=principal');
+});
+
+it('keeps only the last installment after the end date while interest remains', async () => {
+  const list = await openSchedule([{ ...previous, paidPrincipal: previous.principal }, { ...due, date: '2026-10-25' }]);
+  expect(list.getByText('Partly paid')).toBeVisible();
+  expect(list.getByRole('link')).toHaveTextContent('Record interest');
+});
+
+it('hides the final installment when paid', async () => {
+  const list = await openSchedule([{ ...previous, paidPrincipal: previous.principal, paidInterest: M }]);
+  expect(list.queryByRole('listitem')).toBeNull();
+  expect(list.queryByText('No bank dues entered yet.')).toBeNull();
+  expect(list.queryByRole('button', { name: /View full schedule/ })).toBeNull();
 });
 
 it.each([['Start date', ''], ['Bank scheduled end date', '2090-01-01'], ['Interest due day', '45']])(
