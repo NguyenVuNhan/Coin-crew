@@ -9,7 +9,7 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@cc/web-ui/components/ui/toggle-group';
 import { todayLocal } from '@cc/web-util/localDate';
 import { finishTime, typeTime } from '@cc/web-util/timeInput';
-import { formatEntryDayLabel } from './EntryDateRow';
+import { formatEntryDayLabel } from './entryDateLabels';
 
 type Value = { date: string; time: string | null };
 type Draft = Value & { timeAuto: boolean };

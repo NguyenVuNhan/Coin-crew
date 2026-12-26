@@ -1,5 +1,6 @@
+import { pickEntryDate } from '../../test/pickEntryDate';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
@@ -232,9 +233,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
     await openDetails(user);
 
     // Set entry date to 2026-11-05
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-11-05' },
-    });
+    pickEntryDate('2026-11-05');
 
     await user.click(screen.getByTestId('entry-repeat'));
     expect(screen.getByTestId('repeat-option-month')).toHaveTextContent('Ngày 5 hàng tháng');
@@ -298,9 +297,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
     await clickCategoryTile(user, 'category-tile-cat-rent');
     await openDetails(user);
 
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-11-30' },
-    });
+    pickEntryDate('2026-11-30');
 
     await user.click(screen.getByTestId('entry-repeat'));
     expect(screen.getByTestId('repeat-option-month')).toHaveTextContent('Ngày cuối hàng tháng');
@@ -350,9 +347,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
     await clickCategoryTile(user, 'category-tile-cat-rent');
     await openDetails(user);
 
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-11-10' },
-    });
+    pickEntryDate('2026-11-10');
 
     await user.click(screen.getByTestId('entry-repeat'));
     await user.click(screen.getByTestId('repeat-option-custom'));
@@ -401,9 +396,7 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
     await openDetails(user);
 
     // 2026-11-02 is Monday (1)
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-11-02' },
-    });
+    pickEntryDate('2026-11-02');
 
     await user.click(screen.getByTestId('entry-repeat'));
     await user.click(screen.getByTestId('repeat-option-custom'));
@@ -543,8 +536,8 @@ describe('EntryPage — RepeatField and rule create/edit', () => {
     );
     expect(screen.getByTestId('rule-edit-title')).toHaveTextContent('Sửa quy tắc');
 
-    // Date is read-only (no native date picker input)
-    expect(screen.queryByTestId('entry-date-picker')).toBeNull();
+    // Date is read-only (no date picker button)
+    expect(screen.getByTestId('entry-date-value')).not.toHaveRole('button');
 
     // "Không lặp" is not offered in edit mode
     await user.click(screen.getByTestId('entry-repeat'));

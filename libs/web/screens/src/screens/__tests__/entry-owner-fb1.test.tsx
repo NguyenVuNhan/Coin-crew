@@ -248,7 +248,7 @@ describe('EntryPage — B9 owner feedback round 1', () => {
     expect(dateRow.className).not.toContain('bg-warning-soft');
   });
 
-  it('item 3: hides quick date chips when date is today and shows them after picking yesterday', async () => {
+  it('item 3: keeps quick dates in the picker for both today and yesterday', async () => {
     const user = userEvent.setup();
     setupApi();
 
@@ -256,14 +256,12 @@ describe('EntryPage — B9 owner feedback round 1', () => {
     await finishAmount(user, '50000');
 
     await screen.findByTestId('entry-date-row');
-    expect(screen.queryByTestId('entry-date-chip-quick')).toBeNull();
-    expect(screen.queryByTestId('entry-date-chip-pick')).toBeNull();
-
-    const dateOverlay = screen.getByTestId('entry-date-overlay-value');
-    fireEvent.change(dateOverlay, { target: { value: MOCK_YESTERDAY } });
-
-    expect(await screen.findByTestId('entry-date-chip-quick')).toBeInTheDocument();
-    expect(screen.getByTestId('entry-date-chip-pick')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Hôm qua' })).toBeNull();
+    fireEvent.click(screen.getByTestId('entry-date-value'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Hôm qua' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
+    expect(screen.getByTestId('entry-date-value')).toHaveTextContent('Hôm qua');
+    expect(screen.queryByRole('radio', { name: 'Hôm nay' })).toBeNull();
   });
 
   it('item 4: renders entry-cho-ai before entry-extras in DOM order', async () => {

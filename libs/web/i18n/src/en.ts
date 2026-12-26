@@ -526,8 +526,6 @@ export const en = {
   'entryDate.future': 'This day is still to come. The wallet balance changes as soon as you save.',
   'entryDate.done': 'Done',
   'entryDate.yesterday': 'Yesterday',
-  'entryDate.chipPick': 'Pick a date',
-  'entryDate.changeTime': 'Change time',
   'entryDate.rowLabel': 'Date: {value}',
   'entryDate.rowAria': '{day}, {time}',
   'entryDate.dayFormat': '{weekday} {day} {month}',

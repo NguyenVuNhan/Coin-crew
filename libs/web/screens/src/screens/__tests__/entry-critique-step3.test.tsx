@@ -1,5 +1,6 @@
+import { pickEntryDate } from '../../test/pickEntryDate';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -107,7 +108,7 @@ describe('EntryPage critique step 3 — date row', () => {
     await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     // Owner: no quick chips while the date is today; the day is picked on the date value.
-    fireEvent.change(screen.getByTestId('entry-date-overlay-value'), { target: { value: '2026-11-16' } });
+    pickEntryDate('2026-11-16');
     expect(screen.getByTestId('entry-date-row')).toHaveTextContent('Hôm qua · 08:20');
     await user.click(screen.getByTestId('entry-save-btn'));
 

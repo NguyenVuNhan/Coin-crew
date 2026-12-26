@@ -1,28 +1,22 @@
-import { useRef, type JSX, type Ref } from 'react';
+import { useState, type JSX, type Ref } from 'react';
 import { useT } from '@cc/web-i18n';
-import type { MessageKey } from '@cc/web-i18n/en';
+import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
-import { todayLocal } from '@cc/web-util/localDate';
+import { DateTimePickerSheet } from './DateTimePickerSheet';
+import { formatEntryDayLabel } from './entryDateLabels';
+
+export { formatEntryDayLabel, formatHeldDayLabel } from './entryDateLabels';
 
 export interface EntryDateRowProps {
   /** `YYYY-MM-DD` */
   date: string;
   /** `HH:MM`, or null when there is no time. */
   time: string | null;
-  onChange(next: { date: string; time: string | null }): void;
+  timeAuto?: boolean;
+  onChange(next: { date: string; time: string | null; timeAuto: boolean }): void;
   showTime?: boolean;
   /** Injected "now" for tests; defaults to the current time. */
   now?: Date;
-}
-
-function parseDay(date: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!m) return null;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
-
-function shiftDay(now: Date, days: number): string {
-  return todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
 }
 
 export function openPicker(el: HTMLInputElement | null): void {
@@ -88,184 +82,41 @@ export function PickerOverlay({
   );
 }
 
-const chipClass =
-  'min-h-11 px-3 inline-flex items-center rounded-full bg-muted text-sm font-semibold text-foreground border-0 cursor-pointer';
-
-/** Formats a `YYYY-MM-DD` date as "Hôm nay" / "Hôm qua" / localized date string. */
-export function formatEntryDayLabel(
-  date: string,
-  t: ReturnType<typeof useT>,
-  now?: Date,
-): string {
-  const current = now ?? new Date();
-  const today = todayLocal(current);
-  const yesterday = shiftDay(current, -1);
-
-  const parsed = parseDay(date);
-  if (date === today) return t('entryDate.today');
-  if (date === yesterday) return t('entryDate.yesterday');
-  if (parsed) {
-    const sameYear = parsed.getFullYear() === current.getFullYear();
-    return t(sameYear ? 'entryDate.dayFormat' : 'entryDate.dayFormatYear', {
-      weekday: t(`entryDate.wd.${parsed.getDay()}` as MessageKey),
-      day: parsed.getDate(),
-      month: t(`entryDate.mon.${parsed.getMonth()}` as MessageKey),
-      year: parsed.getFullYear(),
-    });
-  }
-  return date;
-}
-
-/**
- * Formats a `YYYY-MM-DD` date for the held-date pill and save snackbar:
- * yesterday -> lower-case relative word + `dd/MM` (e.g. "hôm qua 18/12"); older days -> `dd/MM`.
- */
-export function formatHeldDayLabel(
-  date: string,
-  t: ReturnType<typeof useT>,
-  now?: Date,
-): string {
-  const current = now ?? new Date();
-  const parsed = parseDay(date);
-  if (!parsed) return date;
-  const ddMM = `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}`;
-  const today = todayLocal(current);
-  const yesterday = shiftDay(current, -1);
-  if (date === today) return `${t('entryDate.today').toLocaleLowerCase()} ${ddMM}`;
-  if (date === yesterday) return `${t('entryDate.yesterday').toLocaleLowerCase()} ${ddMM}`;
-  return ddMM;
-}
-
-/** One compact "Ngày" row: readable value, a yesterday chip, and native pickers kept out of sight. */
 export function EntryDateRow({
-  date,
-  time,
-  onChange,
-  showTime = true,
-  now,
+  date, time, timeAuto = false, onChange, showTime = true, now,
 }: EntryDateRowProps): JSX.Element {
   const t = useT();
-  const dateRef = useRef<HTMLInputElement>(null);
-  const timeRef = useRef<HTMLInputElement>(null);
-
-  const current = now ?? new Date();
-  const today = todayLocal(current);
-  const yesterday = shiftDay(current, -1);
-
-  const dayText = formatEntryDayLabel(date, t, current);
-
-  const shownTime = showTime && time ? time : null;
-  const isToday = date === today;
-  const isYesterday = date === yesterday;
+  const [open, setOpen] = useState(false);
+  const day = formatEntryDayLabel(date, t, now);
+  const shownTime = showTime && time;
 
   return (
-    <div
-      className="w-full px-4 py-2 flex flex-col gap-1"
-      data-testid="entry-date-row"
-    >
-      <div className="min-h-11 flex items-center justify-between gap-3">
+    <div data-testid="entry-date-row" className="w-full">
+      <button
+        type="button"
+        data-testid="entry-date-value"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={t('entryDate.rowLabel', {
+          value: shownTime ? t('entryDate.rowAria', { day, time: shownTime }) : day,
+        })}
+        onClick={() => setOpen(true)}
+        className="min-h-11 px-4 py-2 w-full flex items-center justify-between gap-3 text-left bg-transparent border-0 cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <span className="text-sm font-medium text-muted-foreground shrink-0">{t('personalEntry.date')}</span>
-        <span className="flex items-center justify-end gap-1 shrink-0 whitespace-nowrap text-base font-medium text-foreground">
-          <span className="relative inline-flex">
-            <button
-              type="button"
-              data-testid="entry-date-value"
-              aria-label={t('entryDate.rowLabel', {
-                value: shownTime ? t('entryDate.rowAria', { day: dayText, time: shownTime }) : dayText,
-              })}
-              onClick={() => openPicker(dateRef.current)}
-              className="min-h-11 bg-transparent border-0 p-0 text-base font-medium text-foreground cursor-pointer"
-            >
-              {dayText}
-            </button>
-            <PickerOverlay
-              type="date"
-              testId="entry-date-overlay-value"
-              value={date}
-              onValue={(v) => onChange({ date: v, time })}
-            />
-          </span>
-          {shownTime && (
-            <>
-              <span aria-hidden="true" className="mx-1 text-muted-foreground">
-                {' · '}
-              </span>
-              <span className="relative inline-flex">
-                <button
-                  type="button"
-                  data-testid="entry-time-value"
-                  aria-label={t('entryDate.changeTime')}
-                  onClick={() => openPicker(timeRef.current)}
-                  className="min-h-11 bg-transparent border-0 p-0 text-base font-medium tabular-nums text-foreground cursor-pointer"
-                >
-                  {shownTime}
-                </button>
-                <PickerOverlay
-                  type="time"
-                  testId="entry-time-overlay-value"
-                  value={time ?? ''}
-                  onValue={(v) => onChange({ date, time: v.slice(0, 5) })}
-                />
-              </span>
-            </>
-          )}
+        <span className="flex items-center gap-1.5 text-base font-medium text-foreground tabular-nums">
+          {shownTime ? `${day} · ${shownTime}` : day}
+          <Icon name="chevronRight" size={18} className="text-muted-foreground shrink-0" />
         </span>
-      </div>
-      {!isToday && (
-        <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            data-testid="entry-date-chip-quick"
-            onClick={() => onChange({ date: isYesterday ? today : yesterday, time })}
-            className={chipClass}
-          >
-            {isYesterday ? t('entryDate.today') : t('entryDate.yesterday')}
-          </button>
-          <span className="relative inline-flex">
-            <button
-              type="button"
-              data-testid="entry-date-chip-pick"
-              onClick={() => openPicker(dateRef.current)}
-              className={chipClass}
-            >
-              {t('entryDate.chipPick')}
-            </button>
-            <PickerOverlay
-              type="date"
-              testId="entry-date-overlay-chip"
-              value={date}
-              onValue={(v) => onChange({ date: v, time })}
-            />
-          </span>
-        </div>
-      )}
-
-      <Input
-        ref={dateRef}
-        type="date"
-        data-testid="entry-date-picker"
-        aria-hidden="true"
-        tabIndex={-1}
-        className="sr-only h-px w-px border-0 p-0"
-        value={date}
-        onChange={(e) => {
-          if (e.target.value) onChange({ date: e.target.value, time });
-        }}
+      </button>
+      <DateTimePickerSheet
+        value={{ date, time }}
+        timeAuto={timeAuto}
+        showTime={showTime}
+        open={open}
+        onOpenChange={setOpen}
+        onChange={onChange}
       />
-      {showTime && (
-        <Input
-          ref={timeRef}
-          type="time"
-          data-testid="entry-time-picker"
-          aria-hidden="true"
-          tabIndex={-1}
-          className="sr-only h-px w-px border-0 p-0"
-          value={time ?? ''}
-          onChange={(e) => {
-            if (e.target.value) onChange({ date, time: e.target.value.slice(0, 5) });
-          }}
-        />
-      )}
     </div>
   );
 }

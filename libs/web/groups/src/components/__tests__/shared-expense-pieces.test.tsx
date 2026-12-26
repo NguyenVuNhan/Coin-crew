@@ -248,8 +248,10 @@ describe('SharedDetailsCard', () => {
 
     const dateRow = screen.getByTestId('entry-date-row');
     expect(dateRow).toBeInTheDocument();
-    expect(screen.queryByTestId('entry-time-picker')).toBeNull();
-    fireEvent.change(screen.getByTestId('entry-date-picker'), { target: { value: '2026-11-20' } });
+    fireEvent.click(screen.getByTestId('entry-date-value'));
+    expect(screen.queryByRole('textbox', { name: 'Giờ' })).toBeNull();
+    fireEvent.click(screen.getByText('20', { selector: '[role="gridcell"]' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
     expect(onDateChange).toHaveBeenCalledWith('2026-11-20');
 
     expect(card.lastElementChild).toBe(screen.getByTestId('wallet-slot'));

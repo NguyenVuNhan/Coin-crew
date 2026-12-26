@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AssetView, CategoryView, EntryInput, EntryView, WalletDetailView } from '@cc/core';
+import { Sheet } from '@cc/web-ui/components/Sheet';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
 import { App } from '../../App';
@@ -86,7 +87,7 @@ const baseEntry: EntryView = {
 };
 
 describe('TransactionDetail datetime editing', () => {
-  it('expands datetime editor and updates date and time for a standard entry', async () => {
+  it('opens picker directly and updates date and time for a standard entry', async () => {
     const patches: Array<Extract<EntryInput, { type: 'expense' | 'income' }>> = [];
 
     mockApi({
@@ -117,26 +118,28 @@ describe('TransactionDetail datetime editing', () => {
     expect(row).toHaveTextContent('16/11/2026 · 12:30');
 
     await userEvent.click(row);
-    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-11-10' },
-    });
+    fireEvent.click(screen.getByText('10', { selector: '[role="gridcell"]' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]!.date).toBe('2026-11-10');
     expect(patches[0]!.time).toBe('12:30');
     expect(row).toHaveTextContent('10/11/2026 · 12:30');
 
-    fireEvent.change(screen.getByTestId('entry-time-picker'), {
+    await userEvent.click(row);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Giờ' }), {
       target: { value: '18:45' },
     });
+    expect(patches).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[1]!.date).toBe('2026-11-10');
     expect(patches[1]!.time).toBe('18:45');
     expect(row).toHaveTextContent('10/11/2026 · 18:45');
   });
 
-  it('allows adding a time when entry.time is null', async () => {
+  it('returns to the details sheet without saving a timeAuto-only change, then allows adding a time', async () => {
     let patchedBody: Extract<EntryInput, { type: 'expense' | 'income' }> | null = null;
     const noTimeEntry: EntryView = { ...baseEntry, id: 'tx-dt-null', time: null };
 
@@ -153,12 +156,14 @@ describe('TransactionDetail datetime editing', () => {
     });
 
     renderAt(
-      <TransactionDetailContent
-        entry={noTimeEntry}
-        wallets={wallets}
-        categories={categories}
-        onDone={vi.fn()}
-      />,
+      <Sheet open title="Chi tiết" onClose={vi.fn()}>
+        <TransactionDetailContent
+          entry={noTimeEntry}
+          wallets={wallets}
+          categories={categories}
+          onDone={vi.fn()}
+        />
+      </Sheet>,
     );
     act(() => setLang('vi'));
 
@@ -166,9 +171,17 @@ describe('TransactionDetail datetime editing', () => {
     expect(row).toHaveTextContent('16/11/2026');
 
     await userEvent.click(row);
-    fireEvent.change(screen.getByTestId('entry-time-picker'), {
+    expect(screen.getByRole('textbox', { name: 'Giờ' })).toHaveValue('');
+    fireEvent.click(screen.getByRole('radio', { name: 'Không ghi giờ' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
+    expect(screen.getByRole('dialog', { name: 'Chi tiết' })).toBeInTheDocument();
+    expect(patchedBody).toBeNull();
+
+    await userEvent.click(row);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Giờ' }), {
       target: { value: '09:15' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
 
     await waitFor(() => expect(patchedBody).not.toBeNull());
     expect(patchedBody!.date).toBe('2026-11-16');
@@ -212,9 +225,8 @@ describe('TransactionDetail datetime editing', () => {
 
     const row = screen.getByTestId('entry-row-field-datetime');
     await userEvent.click(row);
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-11-12' },
-    });
+    fireEvent.click(screen.getByText('12', { selector: '[role="gridcell"]' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
 
     await waitFor(() => expect(patchedBody).not.toBeNull());
     expect(patchedBody!.type).toBe('buy');

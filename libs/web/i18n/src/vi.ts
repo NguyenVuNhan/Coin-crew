@@ -529,8 +529,6 @@ export const vi: Record<MessageKey, string> = {
   'entryDate.future': 'Ngày này chưa tới. Số dư ví sẽ đổi ngay khi bạn lưu.', // REVIEW
   'entryDate.done': 'Xong', // REVIEW
   'entryDate.yesterday': 'Hôm qua', // REVIEW
-  'entryDate.chipPick': 'Chọn ngày', // REVIEW
-  'entryDate.changeTime': 'Đổi giờ', // REVIEW
   'entryDate.rowLabel': 'Ngày: {value}', // REVIEW
   'entryDate.rowAria': '{day}, {time}', // REVIEW
   'entryDate.dayFormat': '{weekday}, {day}/{month}', // REVIEW
