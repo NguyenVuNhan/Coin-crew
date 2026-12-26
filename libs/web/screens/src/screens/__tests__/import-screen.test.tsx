@@ -1,8 +1,9 @@
+import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { GEMINI_INSTRUCTION, type ImportCheckInput, type ImportCheckResult } from '@cc/core-capture';
+import type { ImportCheckInput, ImportCheckResult } from '@cc/core-capture';
 import { type CategoryView, type WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { renderAt, mockApi } from '../../test/render';
@@ -135,14 +136,12 @@ describe('ImportScreen', () => {
 
     await screen.findByTestId('import-map-continue');
 
-    const outSelect = screen.getByTestId('import-map-field-out') as HTMLSelectElement;
-    const inSelect = screen.getByTestId('import-map-field-in') as HTMLSelectElement;
+    const outSelect = screen.getByTestId('import-map-field-out');
+    const inSelect = screen.getByTestId('import-map-field-in');
 
     // In messy.csv: 0=Ngày giao dịch, 1=Nội dung, 2=Ghi nợ, 3=Ghi có, 4=Số tham chiếu
-    expect(outSelect.value).toBe('2');
-    expect(inSelect.value).toBe('3');
-    expect(outSelect.selectedOptions[0]?.textContent).toBe('Ghi nợ');
-    expect(inSelect.selectedOptions[0]?.textContent).toBe('Ghi có');
+    expect(outSelect).toHaveTextContent('Ghi nợ');
+    expect(inSelect).toHaveTextContent('Ghi có');
 
     // 3 readable rows + 3 unreadable rows in messy.csv
     const previewRows = screen.getAllByTestId('import-map-preview-row');
@@ -276,10 +275,9 @@ describe('ImportScreen', () => {
     });
     fireEvent.click(screen.getByTestId('import-read-paste'));
 
-    const walletQuestion = (await screen.findByTestId(
+    const walletQuestion = await screen.findByTestId(
       'import-question-wallet-VCB 1111',
-    )) as HTMLSelectElement;
-    expect(walletQuestion.value).toBe('');
+    );
     expect(within(walletQuestion).getByText('Để sau')).toBeTruthy();
 
     const sendBtn = screen.getByTestId('import-send') as HTMLButtonElement;
@@ -326,7 +324,7 @@ describe('ImportScreen', () => {
     expect(screen.getByText(/Vượt giới hạn hôm nay/i)).toBeTruthy();
   });
 
-  it('copy button calls navigator.clipboard.writeText(GEMINI_INSTRUCTION)', async () => {
+  it('copies the exact Gmail preview with inclusive calendar dates after each change', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', {
       ...window.navigator,
@@ -337,11 +335,41 @@ describe('ImportScreen', () => {
     renderImportVi();
 
     const copyBtn = await screen.findByTestId('import-copy-instruction');
+    const start = screen.getByLabelText('Ngày bắt đầu');
+    const end = screen.getByLabelText('Ngày kết thúc');
+    const preview = screen.getByTestId('import-gemini-instruction');
+    fireEvent.change(start, { target: { value: '2024-02-29' } });
+    fireEvent.change(end, { target: { value: '2024-03-10' } });
+    expect(preview).toHaveTextContent('between 2024-02-29 and 2024-03-10 (inclusive)');
+    expect(preview).toHaveTextContent('CoinCrew import 2024-02-29 to 2024-03-10');
+    expect(preview.textContent).not.toMatch(/\[(START|END) DATE\]/);
     fireEvent.click(copyBtn);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(preview.textContent));
 
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(GEMINI_INSTRUCTION);
-    });
+    fireEvent.change(start, { target: { value: '2024-03-10' } });
+    expect(preview).toHaveTextContent('between 2024-03-10 and 2024-03-10 (inclusive)');
+    fireEvent.click(copyBtn);
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(preview.textContent));
+  });
+
+  it('withholds the prompt and prevents copying missing or reversed dates', async () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
+    mockApi(baseApiRoutes());
+    renderImportVi();
+    const copyBtn = await screen.findByTestId('import-copy-instruction');
+    const start = screen.getByLabelText('Ngày bắt đầu');
+    const end = screen.getByLabelText('Ngày kết thúc');
+    for (const [field, value] of [[start, ''], [end, ''], [start, '2025-01-01'], [end, '2024-12-31']] as const) {
+      fireEvent.change(field, { target: { value } });
+      expect(copyBtn).toBeDisabled();
+      expect(screen.queryByTestId('import-gemini-instruction')).toBeNull();
+      fireEvent.click(copyBtn);
+    }
+    expect(screen.getByRole('alert')).toHaveTextContent('Ngày kết thúc');
+    expect(writeText).not.toHaveBeenCalled();
+    fireEvent.change(end, { target: { value: '2025-01-02' } });
+    expect(copyBtn).toBeEnabled();
   });
 
   it('redirects away from /inbox/import when personal switch is off', async () => {
@@ -456,9 +484,8 @@ describe('ImportScreen', () => {
     expect(categoryGroup).toHaveTextContent('Thu · “Other”');
 
     // Choose create option for wallet and expense category (via category sheet)
-    fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
-      target: { value: '__create__' },
-    });
+    await userEvent.click(screen.getByTestId('import-question-wallet-VCB 1111'));
+    await userEvent.click(screen.getByRole('option', { name: 'Tạo ví “VCB 1111”' }));
     fireEvent.click(screen.getByTestId('import-question-category-expense-OTHER'));
     const catSheet = await screen.findByTestId('import-category-sheet');
     fireEvent.click(within(catSheet).getByTestId('import-category-create'));
@@ -504,11 +531,13 @@ describe('ImportScreen', () => {
     expect(screen.getByTestId('import-map-hint')).toHaveTextContent('Chọn cột Ngày và Số tiền');
 
     // Picking only date still keeps Continue disabled
-    fireEvent.change(screen.getByTestId('import-map-field-date'), { target: { value: '0' } });
+    await userEvent.click(screen.getByTestId('import-map-field-date'));
+    await userEvent.click(screen.getByRole('option', { name: 'Col A' }));
     expect(continueBtn.disabled).toBe(true);
 
     // Picking amount enables Continue
-    fireEvent.change(screen.getByTestId('import-map-field-amount'), { target: { value: '1' } });
+    await userEvent.click(screen.getByTestId('import-map-field-amount'));
+    await userEvent.click(screen.getByRole('option', { name: 'Col B' }));
     expect(continueBtn.disabled).toBe(false);
     expect(screen.queryByTestId('import-map-hint')).toBeNull();
   });
@@ -613,9 +642,8 @@ describe('ImportScreen', () => {
     expect(previewRow).toHaveTextContent('VCB 1111');
     expect(previewRow).not.toHaveTextContent('Thẻ VCB');
 
-    fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
-      target: { value: 'w-vcb' },
-    });
+    await userEvent.click(screen.getByTestId('import-question-wallet-VCB 1111'));
+    await userEvent.click(screen.getByRole('option', { name: 'Thẻ VCB' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('import-check-preview-row')).toHaveTextContent('Thẻ VCB');

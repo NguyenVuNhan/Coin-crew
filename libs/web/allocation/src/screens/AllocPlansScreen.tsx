@@ -32,7 +32,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
@@ -1010,19 +1010,16 @@ export function AllocPlansScreen(): JSX.Element {
               {t('alloc.plansSectionTitle')}
             </h2>
             {plans.length > 1 && (
-              <div className="relative flex items-center gap-1 px-2 min-h-11 rounded-lg focus-within:ring-2 focus-within:ring-ring text-sm font-semibold text-primary">
-                {t('alloc.allPlans', { count: plans.length })}
-                <Icon name="chevronDown" size={16} />
-                <NativeSelect
-                  aria-label={t('alloc.allPlans', { count: plans.length })}
-                  className="absolute inset-0 w-full opacity-0 [&_select]:cursor-pointer"
-                  value={selectedId ?? ''}
-                  onChange={(event) => handleSelectPlan(plans.find((plan) => plan.id === event.target.value))}
-                >
-                  {selectedId === 'new' && <NativeSelectOption value="new">{t('alloc.newPlan')}</NativeSelectOption>}
-                  {plans.map((plan) => <NativeSelectOption key={plan.id} value={plan.id}>{plan.name}</NativeSelectOption>)}
-                </NativeSelect>
-              </div>
+              <FormSelect
+                triggerLabel={t('alloc.allPlans', { count: plans.length })}
+                aria-label={t('alloc.allPlans', { count: plans.length })}
+                className="w-auto border-0 bg-transparent px-2 text-sm font-semibold text-primary"
+                value={selectedId ?? ''}
+                onValueChange={(value) => handleSelectPlan(plans.find((plan) => plan.id === value))}
+              >
+                {selectedId === 'new' && <FormSelectOption value="new">{t('alloc.newPlan')}</FormSelectOption>}
+                {plans.map((plan) => <FormSelectOption key={plan.id} value={plan.id}>{plan.name}</FormSelectOption>)}
+              </FormSelect>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -1810,12 +1807,12 @@ export function AllocPlansScreen(): JSX.Element {
           {trigger.dayOfMonth !== null && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="alloc-trigger-day-select">{t('alloc.triggerDayLabel')}</Label>
-              <NativeSelect
+              <FormSelect
                 id="alloc-trigger-day-select"
                 data-testid="alloc-trigger-day-select"
                 value={String(trigger.dayOfMonth)}
-                onChange={(e) => {
-                  const day = Number(e.target.value);
+                onValueChange={(value) => {
+                  const day = Number(value);
                   setTrigger((prev) => ({
                     ...prev,
                     ruleId: null,
@@ -1825,11 +1822,11 @@ export function AllocPlansScreen(): JSX.Element {
                 }}
               >
                 {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                  <NativeSelectOption key={d} value={String(d)}>
+                  <FormSelectOption key={d} value={String(d)}>
                     {String(d)}
-                  </NativeSelectOption>
+                  </FormSelectOption>
                 ))}
-              </NativeSelect>
+              </FormSelect>
             </div>
           )}
 

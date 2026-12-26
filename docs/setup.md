@@ -143,6 +143,31 @@ One-time setup for the DSM route (this machine and the DSM on the same network):
 
 The DSM route makes `wrangler dev` listen on all interfaces (`--ip 0.0.0.0`), so the firewall rule in step 2 is what keeps it off the rest of the network.
 
+### 3.2 Keep one local database for DSM preview
+
+Use `npm run preview` when you want the accounts, sessions, fixtures and manual edits at the DSM URL to follow you between worktrees. The launcher uses Node 24 or newer and stores D1 under `%LOCALAPPDATA%\CoinCrew\preview\state` on Windows or `~/.local/share/CoinCrew/preview/state` elsewhere. Use the same OS account for every checkout. Ordinary `npm run dev`, `npm run tunnel`, `npm run seed:local -- --reset`, and `npm run e2e` still use their own checkout-local stores.
+
+**First cutover.** Choose the local checkout whose current data should become the shared preview. Install dependencies and configure the DSM origin and local OAuth settings as in 3.1. If starting without data, apply the local migrations in that checkout, sign in there and run `npm run seed:local` once while it is still the fresh local setup. Stop the chosen checkout's server gracefully and confirm port 8787 is free. From that checkout run:
+
+```sh
+npm run preview -- --init
+npm run preview
+```
+
+`--init` uses SQLite's backup API to snapshot the checkout's local D1, including committed WAL data. It checks integrity, migration history and the presence of a signed-in user before publishing a copy. It refuses to replace an existing shared state. The source checkout and other checkouts' data remain available separately. Each shared launch keeps a new snapshot under `CoinCrew/preview/backups`. Those files contain local account and session data. Keep them private and outside Git.
+
+**Switch worktrees.** Stop the current preview with Ctrl+C and wait for Wrangler to exit. From the target checkout, run `npm run preview`. The launcher builds and serves that checkout's web app and Worker on the existing DSM origin and port. If the branch predates the launcher, run it by absolute path from the target checkout. Pass `--settings-from` if the target lacks the DSM settings and `.dev.vars`. This uses the settings checkout's local configuration while serving the target code.
+
+```powershell
+node C:/path/to/launcher-checkout/scripts/preview.mjs --settings-from C:/path/to/configured-checkout
+```
+
+**Schema compatibility.** The launcher requires the same migration filenames and contents as at initialization and checks the D1 migration ledger on every start. Backward, forward and divergent schemas are refused before serving. Use a compatible branch for the shared preview and rehearse schema changes with an isolated copy. Before deliberately moving the shared preview to a newer schema, stop it, keep its last snapshot and archive the complete stopped state. Apply reviewed local migrations to a scratch copy of that snapshot and verify it there. Once approved, use that copy as the checkout-local D1 for a new `--init` after moving the old shared state aside. Keep the archived state and its matching checkout for rollback.
+
+**Recovery.** If a branch fails to start, return to the last working checkout and launch it against the same state. If the shared database needs restoring, stop the preview and move its entire `state` directory to a new recovery name. Choose a dated backup that includes `schema.json`. Copy that manifest to a new `state` directory and copy the backup's SQLite file under `state/v3/d1/miniflare-D1DatabaseObject/` with its original filename. Start a checkout with the matching migrations. This restores the data as of that snapshot. After an abnormal exit, if `preview.lock` remains, check that its recorded process and Wrangler have exited and that port 8787 is free before removing the stale lock.
+
+**Manual check.** Open the DSM URL, confirm the expected account and a known fixture, and make a reversible edit. Stop the preview and start a compatible checkout at the same URL. Verify the session, fixture and edit survived. To return to the checkout-local tunnel after a failed first cutover, stop the shared launcher and run `npm run tunnel` from the original checkout.
+
 ## 4. Deploy to Cloudflare
 
 ### 4.1 Create the database

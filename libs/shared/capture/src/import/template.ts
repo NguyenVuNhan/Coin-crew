@@ -15,7 +15,7 @@ export const TEMPLATE_HEADERS: readonly ImportField[] = [
   'reference',
 ] as const;
 
-export const GEMINI_INSTRUCTION = `Search my Gmail for every email about money moving in or out of my accounts between [START DATE] and [END DATE]. Include:
+export const GEMINI_INSTRUCTION = `Search my Gmail for every email about money moving in or out of my accounts between [START DATE] and [END DATE] (inclusive). Include:
 - bank transaction alerts (balance change / "biến động số dư"), from any bank
 - e-wallet receipts (MoMo, ZaloPay, ShopeePay, VNPay, etc.)
 - shop and service invoices or payment receipts

@@ -21,7 +21,7 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Filter chips | `ui/toggle-group`, `ui/toggle` | |
 | Switch views | `ui/tabs` | `role="tab"` |
 | On/off, tick | `ui/switch`, `ui/checkbox` | |
-| Short dropdown | `ui/native-select` | `<select>`; `ui/select` only for rich options |
+| Dropdown field | `FormSelect`, `FormSelectOption` (wrap `ui/select`) | `<select>`, `ui/native-select` |
 | Searchable list | `ui/command` | |
 | Text field | `ui/input`, `ui/textarea`, `ui/input-group`, `ui/label` | `<input>`, `<label>` |
 | Money typed in | `AmountField` from `@cc/web-shared`, `AmountKeypad` | |

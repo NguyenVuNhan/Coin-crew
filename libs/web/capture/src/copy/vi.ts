@@ -419,7 +419,11 @@ export const vi: Record<keyof typeof en, string> = {
   'import.fileCardHeading': 'Tệp CSV hoặc Excel (.xlsx)', // REVIEW
   'import.orDivider': 'hoặc', // REVIEW
   'import.pasteLabel': 'Dán dữ liệu từ bảng tính', // REVIEW
-  'import.geminiSteps': '1. Sao chép câu lệnh · 2. Dán vào Gemini (đã bật Gmail) · 3. Tải bảng về rồi chọn tệp ở trên', // REVIEW
+  'import.startDate': 'Ngày bắt đầu', // REVIEW
+  'import.endDate': 'Ngày kết thúc', // REVIEW
+  'import.datesRequired': 'Chọn đủ hai ngày để sao chép câu lệnh.', // REVIEW
+  'import.datesReversed': 'Ngày kết thúc phải trùng hoặc sau ngày bắt đầu.', // REVIEW
+  'import.geminiSteps': '1. Chọn ngày và sao chép câu lệnh · 2. Dán vào Gemini (đã bật Gmail) · 3. Tải bảng về rồi chọn tệp ở trên', // REVIEW
   'import.resumeHint': 'Chọn lại cùng tệp ở trên để gửi tiếp', // REVIEW
   'import.copyFailed': 'Không sao chép được', // REVIEW
   'import.copiedUnreadable': 'Đã sao chép các dòng lỗi', // REVIEW

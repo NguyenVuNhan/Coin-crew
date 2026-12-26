@@ -510,6 +510,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
           <Switch
             id={bookSwitchId}
             data-testid="account-book"
+            squash
             checked={bookChecked}
             onCheckedChange={(checked) =>
               setPersonalArea.mutate(checked, {

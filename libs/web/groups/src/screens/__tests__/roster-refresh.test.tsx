@@ -119,13 +119,13 @@ describe('the roster catches up with changes made in another window', () => {
       renderAt(<ExpenseForm />, newRoute);
       await userEvent.type(await screen.findByLabelText('What for'), 'Bánh tráng nướng, chợ đêm');
       await userEvent.type(screen.getByLabelText('Amount'), '240.000');
-      await userEvent.selectOptions(screen.getByLabelText('Paid by'), PIDS.C);
+      await userEvent.click(screen.getByLabelText('Paid by'));
+      await userEvent.click(screen.getByRole('option', { name: 'Chi' }));
       removed = true;
       act(() => {
         window.dispatchEvent(new Event('focus'));
       });
-      await waitFor(() => expect(screen.getByLabelText('Paid by')).toHaveValue(''));
-      expect(screen.getByRole('option', { name: 'Choose who paid' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText('Paid by')).toHaveTextContent('Choose who paid'));
       // Save stays enabled for a missing field and points at it (GR-4): tapping it focuses "Paid by", sends nothing.
       await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
       expect(screen.getByLabelText('Paid by')).toHaveFocus();

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
-  GEMINI_INSTRUCTION,
   guessMapping,
   headerFingerprint,
   isTemplateHeader,
@@ -263,8 +262,8 @@ export function ImportScreen(): JSX.Element {
     [handleGridLoaded, t],
   );
 
-  const handleCopyInstruction = useCallback(async () => {
-    const ok = await copyText(GEMINI_INSTRUCTION);
+  const handleCopyInstruction = useCallback(async (instruction: string) => {
+    const ok = await copyText(instruction);
     if (ok) {
       setToast(t('import.copiedInstruction'));
       return;
@@ -382,7 +381,7 @@ export function ImportScreen(): JSX.Element {
             instructionRef={instructionRef}
             onPickFile={() => void handlePickFile()}
             onReadPaste={handleReadPaste}
-            onCopyInstruction={() => void handleCopyInstruction()}
+            onCopyInstruction={handleCopyInstruction}
           />
         )}
 

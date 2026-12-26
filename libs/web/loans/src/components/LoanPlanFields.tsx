@@ -6,7 +6,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@cc/web-ui/components/ui/input-group';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { useT } from '../copy';
 import { loanDateLabel } from './LoanReadinessCards';
 import type { LoanTermsText } from './loanTermsForm';
@@ -36,6 +36,7 @@ export function LoanTermsFields({ value, onChange, incomplete, nextInterest }: {
   nextInterest: string | null;
 }) {
   const t = useT();
+  const intervalId = useId();
   const set = (change: Partial<LoanTermsText>) => onChange({ ...value, ...change });
   return (
     <>
@@ -55,16 +56,14 @@ export function LoanTermsFields({ value, onChange, incomplete, nextInterest }: {
         </Label>
       </div>
       <div className="grid gap-1">
-        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-          {t('loanManual.interestEvery')}
-          <NativeSelect value={value.every} onChange={(event) => set({ every: event.target.value })}>
-            {Array.from({ length: 12 }, (_, index) => index + 1).map((months) => (
-              <NativeSelectOption key={months} value={String(months)}>
-                {months === 1 ? t('loanManual.everyMonth') : t('loanManual.everyMonths', { count: months })}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Label>
+        <Label htmlFor={intervalId} className="text-sm font-semibold">{t('loanManual.interestEvery')}</Label>
+        <FormSelect id={intervalId} value={value.every} onValueChange={(every) => set({ every })}>
+          {Array.from({ length: 12 }, (_, index) => index + 1).map((months) => (
+            <FormSelectOption key={months} value={String(months)}>
+              {months === 1 ? t('loanManual.everyMonth') : t('loanManual.everyMonths', { count: months })}
+            </FormSelectOption>
+          ))}
+        </FormSelect>
         {nextInterest && (
           <p className="m-0 text-xs tabular-nums text-muted-foreground">{t('loanManual.nextMonthly')}: {loanDateLabel(nextInterest)}</p>
         )}
