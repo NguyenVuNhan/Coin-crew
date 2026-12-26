@@ -579,10 +579,11 @@ export function useUpdateGroupSettings() {
   return useMutation<GroupSettingsResponse, ApiClientError, UpdateGroupSettingsInput>({
     mutationFn: (input: UpdateGroupSettingsInput) =>
       apiSend<GroupSettingsResponse>('/api/me/personal/group-settings', 'PUT', input),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      queryClient.setQueryData<GroupSettingsResponse>(PERSONAL_GROUP_SETTINGS_KEY, result);
+      void invalidateMoney(queryClient);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: PERSONAL_GROUP_SETTINGS_KEY }),
-        invalidateMoney(queryClient),
         requestTxCopySync(),
       ]);
     },

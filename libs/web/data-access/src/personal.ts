@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  MeResponse,
   WalletsResponse,
   CreateWalletInput,
   CreateWalletResponse,
@@ -17,11 +18,20 @@ export function useSetPersonalArea() {
       apiSend<{ enabled: boolean }>('/api/me/personal', 'PATCH', { enabled }),
     onSuccess: async (result) => {
       writePersonalHint(result.enabled);
+      queryClient.setQueryData<MeResponse>(['me'], (prev) => {
+        if (!prev) return prev;
+        if (result.enabled) return { ...prev, personalArea: true };
+        const { personalArea: _, ...rest } = prev;
+        return rest;
+      });
       if (!result.enabled) {
+        void queryClient.cancelQueries({ queryKey: ['me', 'personal'] });
         const me = queryClient.getQueryData<{ user?: { id: string } | null }>(['me']);
         if (me?.user?.id) {
-          await forgetTxCopy(me.user.id);
-          await forgetGroupCopy(me.user.id);
+          await Promise.all([
+            forgetTxCopy(me.user.id),
+            forgetGroupCopy(me.user.id),
+          ]);
         }
       }
       await queryClient.invalidateQueries({ queryKey: ['me'], exact: true });

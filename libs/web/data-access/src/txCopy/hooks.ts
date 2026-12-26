@@ -154,7 +154,12 @@ class TxCopyController {
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
-      const store = await openTxCopyStore(this.userId);
+      const store = await openTxCopyStore(this.userId, {
+        onClose: () => {
+          this.store = null;
+          this.initPromise = null;
+        },
+      });
       if (this.disposed) return null;
       if (!store) {
         this.unavailable = true;
@@ -162,14 +167,20 @@ class TxCopyController {
         return null;
       }
       this.store = store;
-      const snapshot = await store.load();
-      if (this.disposed) return null;
-      if (snapshot && snapshot.state.ready) {
-        this.publish({ status: 'ready', snapshot });
-      } else {
-        this.publish(LOADING_STATE);
+      try {
+        const snapshot = await store.load();
+        if (this.disposed) return null;
+        if (snapshot && snapshot.state.ready) {
+          this.publish({ status: 'ready', snapshot });
+        } else {
+          this.publish(LOADING_STATE);
+        }
+        return store;
+      } catch {
+        if (this.store === store) this.store = null;
+        this.initPromise = null;
+        return null;
       }
-      return store;
     })();
 
     return this.initPromise;
