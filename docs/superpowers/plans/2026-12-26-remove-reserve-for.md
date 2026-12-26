@@ -659,17 +659,17 @@ export async function commitWithWriteReceipt<T>(
 **Interfaces:**
 - Produces: `maturityStmts(db, userId, d, now)` without the `reservations` argument.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `an old app can still open a deposit with a purpose and lots`: `reservationId` and `fundingLots` sent → 201, no movement row.
   - `a deposit larger than the paying wallet's balance is refused`: 422 `depositExceedsBalance`, for its own cash and for `cashWalletId`.
   - `money assigned from a group counts as the paying wallet's cash` → 201.
   - `a deposit reserved in the past still matures, closes early and can be edited` → success for each.
   - `two closes at once return the money once`: the second is refused with 409.
   - `interest of an ended deposit can be edited like other income` → 200.
-- [ ] **Step 2: Remove the code.** Read `personalWriteVersion` before loading the deposit in open, edit, close, delete and the job, and put `requireWriteVersion` where `reservations.guard` was. Replace `availableCash(id)` with `walletBalanceToday(db, userId, id)` and keep the add-back of the current amount for an unchanged payer. Drop `checkCash`. Keep the note, tags and dates from the two merged branches untouched. In fingerprints, `requestId` stays the last key.
-- [ ] **Step 3: Lower `MATURITY_READ_COST`** to the real number of reads and state the count in its comment.
-- [ ] **Step 4: Run** the deposit, linked-deposit and job tests, then the whole API suite. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor(api): run bank deposits without reservations`.
+- [x] **Step 2: Remove the code.** Read `personalWriteVersion` before loading the deposit in open, edit, close, delete and the job, and put `requireWriteVersion` where `reservations.guard` was. Replace `availableCash(id)` with `walletBalanceToday(db, userId, id)` and keep the add-back of the current amount for an unchanged payer. Drop `checkCash`. Keep the note, tags and dates from the two merged branches untouched. In fingerprints, `requestId` stays the last key.
+- [x] **Step 3: Lower `MATURITY_READ_COST`** to the real number of reads and state the count in its comment.
+- [x] **Step 4: Run** the deposit, linked-deposit and job tests, then the whole API suite. Expected: PASS.
+- [x] **Step 5: Commit** `refactor(api): run bank deposits without reservations`.
 
 **Done when:** `depositReservations.ts` is gone and all deposit tests pass.
 
@@ -693,7 +693,7 @@ export async function commitWithWriteReceipt<T>(
   - `a new loan creates no purpose`: `personal_reservations` is empty and `loan.reservationId` is `null`.
   - `a loan with no linked saving shows zero saved` and still lists its bills.
   - `the readiness answer keeps the old field names`: contains `totalReserved`, `freshContributions`, `earnedInterest: 0`, `reservationId: null`, `holdingsByWallet` and a safe-integer `surplusSnapshotVersion`.
-- [ ] **Step 2: Remove the code.** Settle keeps its fingerprint array, with `?? null` for missing old fields. Drop the version snapshot there; the loan revision check stays. Stop sending the review reason `confirm-reservations`, but keep its type until PR 3. In `wallets.ts` remove `reservationTotals`, the holdings check on delete and `prepareWalletReservationUpdate`; keep `commitGuardedWrite` with a version guard when the starting amount or currency changes.
+- [ ] **Step 2: Remove the code.** Delete `depositReservations.ts` too: Task 12 kept it because `loanSettings.ts` still used it. Settle keeps its fingerprint array, with `?? null` for missing old fields. Drop the version snapshot there; the loan revision check stays. Stop sending the review reason `confirm-reservations`, but keep its type until PR 3. In `wallets.ts` remove `reservationTotals`, the holdings check on delete and `prepareWalletReservationUpdate`; keep `commitGuardedWrite` with a version guard when the starting amount or currency changes.
 - [ ] **Step 3: Remove `reservationId`** from `personalLoanSettings` in `schema.ts`, so PR 3 can drop the column while this version is still running. Keep the three reservation tables in the schema for the purge.
 - [ ] **Step 4: Run** the whole API suite and typecheck. Expected: PASS.
 - [ ] **Step 5: Commit** `refactor(api): settle and show loans without reservations` and `refactor(api): retire the reservation routes`.
