@@ -8,7 +8,7 @@ import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
 import { mockMedia } from '../../test/media';
-import { finishAmount } from '../../test/entry';
+import { finishAmount, clickCategoryTile } from '../../test/entry';
 import { NavHistoryProvider } from '@cc/web-shared/lib/navHistory';
 import { UndoSnackbarHost, hideUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { EntryPage } from '../EntryPage';
@@ -33,7 +33,7 @@ function setup(entry = expense) {
       { ...wallet, id: 'saving', name: 'Savings', kind: 'saving', balance: 100_000 },
       { ...wallet, id: 'gold', name: 'Gold', kind: 'investment', balance: 0 },
     ] },
-    'GET /api/me/personal/assets': { assets: [{ id: 'metal', name: 'Metal', unit: 'g', decimals: 2, hidden: false, sortOrder: 0 }] },
+    'GET /api/me/personal/assets': { assets: [{ id: 'metal', name: 'Metal', groupName: 'Metals', unit: 'g', decimals: 2, hidden: false, sortOrder: 0 }] },
     'GET /api/me/personal/holdings': { holdings: [] },
     'POST /api/me/personal/deposits': { deposit: { id: 'deposit' } },
     'GET /api/me/personal/categories': { categories: [{ id: 'cat', type: 'expense', name: 'Banking', icon: 'house', parentId: null, sortOrder: 0, hidden: false }], recentIds: ['cat'] },
@@ -67,6 +67,7 @@ function open(route: string, entry?: EntryView) {
             <Routes>
               <Route path="/entries/new" element={<EntryPage />} />
               <Route path="/entries/:id/edit" element={<EntryPage />} />
+              <Route path="/trips" element={<div>Trips</div>} />
               <Route path="/book" element={<div>Book</div>} />
               <Route path="/" element={<div>Book</div>} />
               <Route path="/loans/home" element={<div>Loan detail</div>} />
@@ -92,6 +93,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   hideUndo();
 });
+
 const save = () => screen.getByTestId('entry-save-btn');
 
 function expectNoFunding(body: unknown) {
@@ -138,4 +140,36 @@ it("a buy larger than the payer's cash shows the shortfall and can still be save
   await user.click(save());
   await waitFor(() => expect(api.calls.find(c => c.method === 'POST' && c.path === path)?.body)
     .toMatchObject({ type: 'buy', cashWalletId: 'bank' }));
+});
+
+it.each(['expense', 'transfer'])('%s saves in one tap without requesting reservations', async type => {
+  const user = userEvent.setup();
+  const api = setup();
+  open('/entries/new?type=' + type + '&wallet=bank');
+  await finishAmount(user, '50000');
+  if (type === 'expense') await clickCategoryTile(user, 'category-tile-cat');
+  await user.click(save());
+  await waitFor(() => expect(api.calls.filter(c => c.method === 'POST' && c.path === path)).toHaveLength(1));
+  expect(api.calls.some(c => c.path.includes('/reservations'))).toBe(false);
+});
+
+it('a yearly loan payment has no reserved cash field', async () => {
+  setup();
+  open('/entries/new?loanId=home&dueId=annual&part=principal');
+  expect(await screen.findByLabelText('Principal')).toHaveValue('110.000.000');
+  expect(screen.queryByLabelText('Use loan savings')).toBeNull();
+});
+
+it('undoing a loan expense sends no reservation fields', async () => {
+  const user = userEvent.setup();
+  const api = setup(linked);
+  open('/entries/original/edit', linked);
+  await user.click(await screen.findByRole('button', { name: 'Remove bank loan' }));
+  await user.click(screen.getByRole('button', { name: 'Unlink payment' }));
+  await user.click(save());
+  await user.click(await screen.findByRole('button', { name: 'Undo' }));
+  const writes = () => api.calls.filter(c => c.method === 'PATCH');
+  await waitFor(() => expect(writes()).toHaveLength(2));
+  expect(writes()[1]?.body).toMatchObject({ loanAllocation: { loanId: 'home' } });
+  expectNoFunding(writes()[1]?.body);
 });
