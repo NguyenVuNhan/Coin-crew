@@ -3,13 +3,10 @@ import {
   formatMoney,
   principalAt,
   type ContractLoanBase,
-  type EntryReservationInput,
   type EntryView,
   type LoanExpenseAllocation,
   type LoanHistoryView,
   type LoanObligationView,
-  type LoanOverview,
-  type ReservationLot,
 } from '@cc/core';
 import { useLoanHistory, useLoanReadiness } from '@cc/web-data-access/contractLoans';
 import { useT } from '../copy';
@@ -21,7 +18,6 @@ import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { AmountField } from '@cc/web-shared/components/AmountField';
-import { cashLots } from './ReservationFunding';
 import { loanBaseline, parseLoanAmount } from './ManualLoanFields';
 import { loanDateLabel } from './LoanReadinessCards';
 
@@ -59,20 +55,17 @@ function formatPartDefault(n: number): string {
 }
 
 export function useEntryLoan({
-  enabled, loans, entry, initialLoanId, initialDueId, initialPart, amount, date, walletId, fx, editing, reservationLots,
+  enabled, loans, entry, initialLoanId, initialDueId, initialPart, amount, date, fx,
 }: {
   enabled: boolean;
   loans: ContractLoanBase[];
-  entry: (EntryView & EntryReservationInput) | null;
+  entry: EntryView | null;
   initialLoanId: string | null;
   initialDueId: string | null;
   initialPart: string | null;
   amount: number | null;
   date: string;
-  walletId: string | undefined;
   fx: boolean;
-  editing: boolean;
-  reservationLots?: readonly ReservationLot[];
 }) {
   const original = entry?.loanAllocation;
   const [chosenLoan, setChosenLoan] = useState<string | null>();
@@ -80,7 +73,6 @@ export function useEntryLoan({
   const loan = loans.find(({ id }) => id === loanId) ?? null;
   const [chosenPurpose, setPurpose] = useState<string>();
   const [parts, setParts] = useState<PartText>({});
-  const [reserve, setReserve] = useState<{ walletId: string; value: string }>();
   const readiness = useLoanReadiness(enabled && loan && !loan.archivedAt ? loan.id : null);
   const history = useLoanHistory(enabled && loan && !loan.archivedAt ? loan.id : null);
   const changingLoan = Boolean(original && loanId !== original.loanId);
@@ -150,52 +142,26 @@ export function useEntryLoan({
     ? principalBeforePayment(previousHistory.data, oldBaseline.date, original?.id)
     : undefined;
 
-  const originalReserve = entry?.reservationPayments?.[0];
-  const originalReleases = entry?.reservationReleases ?? [];
-  const originalDebitUnchanged = entry?.walletId === walletId && entry?.date === date && entry?.amount === amount;
-  const existingReleaseAmount = originalReleases.reduce((sum, release) => sum + release.amount, 0);
-  const canUseReserve = Boolean(readiness.data?.reservationId && (due?.type === 'annual' || extraPrincipal));
-  const holdsCash = (wallet: LoanOverview['holdingsByWallet'][number]) => wallet.holdings
-    .filter((holding) => holding.kind === 'cash' && holding.availableNow)
-    .reduce((sum, holding) => sum + holding.amount, 0);
-  const wallets = readiness.data?.holdingsByWallet ?? [];
-  const matching = reservationLots
-    ? cashLots(reservationLots, walletId, date)
-      .filter(({ location }) => location.purposeId === readiness.data?.reservationId)
-      .reduce((sum, lot) => sum + lot.amount, 0)
-    : wallets.filter((wallet) => wallet.walletId === walletId).reduce((sum, wallet) => sum + holdsCash(wallet), 0);
-  const matchingElsewhere = wallets.some((wallet) => wallet.walletId !== walletId && holdsCash(wallet) > 0);
-  const previousInThisWallet = sameLoan && walletId === entry?.walletId ? originalReserve?.amount ?? 0 : 0;
-  const maxReserve = canUseReserve ? Math.min(matching + previousInThisWallet, Math.max(0, total - existingReleaseAmount)) : 0;
-  const reserveText = reserve?.walletId === walletId && reserve ? reserve.value
-    : formatPartDefault(editing ? previousInThisWallet : maxReserve);
-  const reservedAmount = canUseReserve ? parseLoanAmount(reserveText || '0') : 0;
-  const preservesReserve = editing && reserve === undefined && (
-    !originalReserve || (sameLoan && canUseReserve && previousInThisWallet === originalReserve.amount)
-  );
   const previousLoanRevision = changingLoan ? previousHistory.data?.revision : undefined;
   const loadError = readiness.isError || history.isError || previousHistory.isError;
   const loanReady = Boolean(loan && readiness.data && history.data && !loadError);
   const overPrincipal = principal + extraPrincipal > availablePrincipal;
   const overDue = Boolean(due && limits && (principal > limits.principal || interest > limits.interest || principal + interest <= 0));
   const mismatch = amount !== null && total > 0 && total !== amount;
-  const overReserve = canUseReserve && (reservedAmount === null || reservedAmount > maxReserve);
   const validParts = displayedParts.length > 0 && !Object.values(parsed).includes(null) &&
     Number.isSafeInteger(total) && total > 0 && total === amount &&
     !overPrincipal && !overDue;
-  const canSave = enabled && !fx && loanReady && validParts && !strictBackdate && !previousBackdate && !overReserve;
+  const canSave = enabled && !fx && loanReady && validParts && !strictBackdate && !previousBackdate;
   const allocation: LoanExpenseAllocation | null = loan && history.data && canSave ? {
     loanId: loan.id, dueId: due?.id ?? null, principal, extraPrincipal, interest, fee,
     revision: history.data.revision,
     ...(baselinePrincipal === undefined ? {} : { baselinePrincipal }),
-    ...(preservesReserve || reservedAmount === null ? {} : { reservedAmount }),
   } : null;
 
   const selectLoan = (id: string | null) => {
     setChosenLoan(id);
     setPurpose(id === original?.loanId ? undefined : '');
     setParts({});
-    setReserve(undefined);
   };
 
   const retry = () => {
@@ -209,11 +175,11 @@ export function useEntryLoan({
     selectLoan, isOther: false,
     ready: loanReady, loadError, loadErrorObject: readiness.error ?? history.error ?? previousHistory.error,
     retry, validParts, total, amount,
-    overPrincipal, overDue, mismatch, overReserve,
+    overPrincipal, overDue, mismatch,
     strictBackdate: strictBackdate ? baseline : undefined,
     previousBackdate: previousBackdate ? oldBaseline : undefined,
     refreshing: readiness.isFetching || history.isFetching || previousHistory.isFetching,
-    selectPurpose: (value: string) => { setPurpose(value); setParts({}); setReserve(undefined); },
+    selectPurpose: (value: string) => { setPurpose(value); setParts({}); },
     setPart: (key: Part, value: string) => setParts((current) => ({ ...current, [key]: value })),
     allocation,
     blocked: Boolean(
@@ -227,12 +193,6 @@ export function useEntryLoan({
       ? principalBeforePayment(history.data, baseline.date, sameLoan?.id) : undefined,
     undoPreviousBaselinePrincipal: previousSameDay && oldBaseline && previousHistory.data
       ? principalBeforePayment(previousHistory.data, oldBaseline.date, original?.id) : undefined,
-    canUseReserve, maxReserve, reserveText, reservedAmount: reservedAmount ?? 0, matchingElsewhere,
-    setReserve: (value: string) => setReserve({ walletId: walletId ?? '', value }),
-    fundingReturns: Boolean(originalReserve && changingLoan && (loanId || !originalDebitUnchanged)),
-    usedMatchingCash: Boolean(originalReserve),
-    unlinkReleases: originalReserve && originalDebitUnchanged ? [...originalReleases, originalReserve] : undefined,
-    funding: [...originalReleases, ...(entry?.reservationPayments ?? [])],
     availablePrincipal,
   };
 }
@@ -242,18 +202,16 @@ export interface EntryLoanRowProps {
   payment: ReturnType<typeof useEntryLoan>;
   editing: boolean;
   eligible: boolean;
-  reservationNames: ReadonlyMap<string, string>;
   onUseTotal(amount: number): void;
   fundingShortfall: number;
   reconfirm?: () => void;
 }
 
 export function EntryLoanRow({
-  loans, payment, editing, eligible, reservationNames, onUseTotal, fundingShortfall, reconfirm,
+  loans, payment, editing, eligible, onUseTotal, fundingShortfall, reconfirm,
 }: EntryLoanRowProps) {
   const t = useT();
   const errorId = useId();
-  const reserveHintId = useId();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [purposeOpen, setPurposeOpen] = useState(false);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
@@ -321,7 +279,6 @@ export function EntryLoanRow({
     if (strictBackdate) return t('loanExpense.errBackdate', { date: loanDateLabel(strictBackdate.date) });
     if (previousBackdate) return t('loanExpense.errBackdate', { date: loanDateLabel(previousBackdate.date) });
     if (fundingShortfall > 0) return t('loanExpense.shortfall', { amount: vnd(fundingShortfall) });
-    if (payment.overReserve) return t('loanExpense.errOverReserve', { limit: vnd(payment.maxReserve) });
     if (!payment.purpose) return null;
     if (payment.overPrincipal) return t('loanExpense.errOverPrincipal', { limit: vnd(payment.availablePrincipal) });
     if (payment.overDue) return t('loanExpense.errOverDue');
@@ -402,14 +359,6 @@ export function EntryLoanRow({
           </div>
 
           <div className="grid gap-3 border-t border-border px-4 py-3">
-            {payment.funding.map(({ reservationId, amount }, index) => (
-              <p key={`${reservationId}:${index}`} className="m-0 text-xs tabular-nums text-muted-foreground">
-                {t('loanExpense.priorFunding', { amount: vnd(amount), purpose: reservationNames.get(reservationId) ?? t('reservation.reservedFunds') })}
-              </p>
-            ))}
-            {payment.fundingReturns && (
-              <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.relinkFunding')}</p>
-            )}
             {reconfirm && (
               <div className="space-y-2 rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground" role="alert">
                 <p className="m-0">{t('loanExpense.reconfirmHint')}</p>
@@ -515,27 +464,6 @@ export function EntryLoanRow({
                   </span>
                   <Amount value={remainingAfter} size="sm" />
                 </div>
-
-                {payment.canUseReserve && (payment.maxReserve > 0 || payment.reservedAmount > 0 || payment.matchingElsewhere) && (
-                  <div className="grid gap-1.5 border-t border-border pt-3">
-                    <AmountField
-                      stacked
-                      currency="VND"
-                      label={t('loanExpense.useReserved')}
-                      value={payment.reserveText}
-                      onChange={(next) => payment.setReserve(next)}
-                      parseValue={parseLoanAmount}
-                      describedBy={reserveHintId}
-                      errorId={payment.overReserve ? errorId : undefined}
-                    />
-                    <p id={reserveHintId} className="m-0 text-xs tabular-nums text-muted-foreground">
-                      {t('loanExpense.fundingLimit', { amount: vnd(payment.maxReserve) })}
-                    </p>
-                    {payment.matchingElsewhere && (
-                      <p className="m-0 text-xs text-muted-foreground">{t('loanExpense.otherWallet')}</p>
-                    )}
-                  </div>
-                )}
 
                 {errorMessage && (
                   <div id={errorId} role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -643,7 +571,7 @@ export function EntryLoanRow({
       {unlinkOpen && (
         <Modal open onClose={() => setUnlinkOpen(false)} title={t('loanExpense.unlinkTitle')}>
           <p className="text-sm text-muted-foreground">
-            {t(payment.usedMatchingCash ? 'loanExpense.unlinkRelease' : 'loanExpense.unlinkBody')}
+            {t('loanExpense.unlinkBody')}
           </p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setUnlinkOpen(false)}>{t('common.cancel')}</Button>
