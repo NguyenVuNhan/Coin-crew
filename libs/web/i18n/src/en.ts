@@ -102,6 +102,7 @@ export const en = {
   'privacy.sections.retention.title': '6. How long data is kept',
   'privacy.sections.retention.body': 'Your data is retained until you delete the trip, remove your bank account, or request the deletion of your account.',
   'accountDelete.row': 'Delete account',
+  'accountDelete.hold': 'Hold for 2 seconds (Space or Enter)',
   'accountDelete.title': 'Delete your account?',
   'accountDelete.warnData': 'Everything in Spending book, your sign-ins, bank details and notifications are permanently deleted on {date}.',
   'accountDelete.warnShared': 'In shared groups your name and payments stay, so nobody else\'s balance changes.',

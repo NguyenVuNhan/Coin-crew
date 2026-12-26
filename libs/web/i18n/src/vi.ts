@@ -105,6 +105,7 @@ export const vi: Record<MessageKey, string> = {
   'privacy.sections.retention.title': '6. Thời gian lưu trữ dữ liệu',
   'privacy.sections.retention.body': 'Dữ liệu được lưu cho đến khi bạn xóa nhóm, xóa thông tin ngân hàng hoặc yêu cầu xóa tài khoản.',
   'accountDelete.row': 'Xóa tài khoản', // REVIEW
+  'accountDelete.hold': 'Giữ 2 giây (phím cách hoặc Enter)', // REVIEW
   'accountDelete.title': 'Xóa tài khoản của bạn?', // REVIEW
   'accountDelete.warnData': 'Toàn bộ dữ liệu trong Sổ chi tiêu, các cách đăng nhập, thông tin ngân hàng và thông báo sẽ bị xóa vĩnh viễn vào {date}.', // REVIEW
   'accountDelete.warnShared': 'Trong các nhóm chung, tên và các khoản thanh toán của bạn vẫn được giữ để số dư của người khác không thay đổi.', // REVIEW
