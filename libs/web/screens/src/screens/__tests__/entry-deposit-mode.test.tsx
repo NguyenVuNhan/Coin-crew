@@ -550,3 +550,39 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('EntryPage — tags on a deposit', () => {
+  it('shows the tags row with the note and sends a new tag', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'GET /api/me/personal/tags': { tags: [] },
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+
+    const row = await screen.findByTestId('entry-row-field-tags');
+    expect(screen.getByTestId('entry-essentials')).toContainElement(row);
+    await user.click(row);
+    await user.type(screen.getByTestId('tag-input-field'), 'Mua xe{Enter}');
+    expect(row).toHaveTextContent('#Mua xe');
+
+    await user.type(screen.getByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-6'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(depositPosts(calls)[0]!.body).toMatchObject({ tags: ['Mua xe'] });
+  });
+
+  it('leaves tags out of the request when none are added', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({ 'POST /api/me/personal/deposits': { deposit: { id: 'd1' } } });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-6'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(depositPosts(calls)[0]!.body).not.toHaveProperty('tags');
+  });
+});

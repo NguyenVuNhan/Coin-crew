@@ -21,6 +21,7 @@ import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/loca
 import { AmountField, evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
 import { CashWalletRow } from '@cc/web-shared/components/CashWalletRow';
 import { useCashWallet } from '@cc/web-shared/lib/useCashWallet';
+import { TagInput } from '@cc/web-shared/components/TagInput';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
 import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
@@ -78,6 +79,7 @@ export function DepositSheet({
   const [endDate, setEndDate] = useState<string | null>(null);
   const [rateText, setRateText] = useState('');
   const [noteText, setNoteText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
   const [closeDate, setCloseDate] = useState(() => todayLocal());
 
@@ -163,6 +165,7 @@ export function DepositSheet({
     setEndDate(d.endDate);
     setRateText(depositRateText(d.rateBps, lang));
     setNoteText(d.note ?? '');
+    setTags(d.tags ?? []);
     setEditError(null);
     resetCashWallet();
     updateDeposit.reset();
@@ -232,6 +235,9 @@ export function DepositSheet({
     if (!deposit || !canSave || endDate === null || rateBps === null) return;
     const note = noteText.trim();
     const payerChanged = nextCashWalletId !== savedCashWalletId;
+    const savedTags = deposit.tags ?? [];
+    // Sent only when changed, so saving other fields never rewrites them.
+    const tagsChanged = tags.length !== savedTags.length || tags.some((tag, i) => tag !== savedTags[i]);
     updateDeposit.mutate(
       {
         id: deposit.id,
@@ -242,6 +248,7 @@ export function DepositSheet({
           endDate,
           note: note === '' ? null : note,
           ...(payerChanged ? { cashWalletId: nextCashWalletId } : {}),
+          ...(tagsChanged ? { tags } : {}),
         },
       },
       {
@@ -329,6 +336,17 @@ export function DepositSheet({
                     className="m-0 font-medium text-foreground text-right break-words min-w-0"
                   >
                     {deposit.note}
+                  </dd>
+                </div>
+              )}
+              {deposit.tags && deposit.tags.length > 0 && (
+                <div className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                  <dt className="text-muted-foreground shrink-0">{t('personalEntry.tags')}</dt>
+                  <dd
+                    data-testid="deposit-tags"
+                    className="m-0 font-medium text-foreground text-right break-words min-w-0"
+                  >
+                    {deposit.tags.map((tag) => `#${tag}`).join(' ')}
                   </dd>
                 </div>
               )}
@@ -449,6 +467,10 @@ export function DepositSheet({
                 onChange={(e) => setNoteText(e.target.value)}
                 className="text-base min-h-11 border-0 shadow-none px-0 focus-visible:ring-0"
               />
+            </div>
+            <div className="rounded-xl bg-card border border-border flex flex-col gap-2 px-4 py-3">
+              <span className="text-sm font-medium text-muted-foreground">{t('personalEntry.tags')}</span>
+              <TagInput value={tags} onChange={setTags} />
             </div>
             {updateDeposit.error && editError === null && <InlineError error={updateDeposit.error} />}
           </div>

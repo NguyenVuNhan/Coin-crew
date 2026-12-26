@@ -6,7 +6,9 @@ import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalTermDeposits,
   personalReservationHoldings,
+  personalTags,
   personalTransactions,
+  personalTransactionTags,
   personalWallets,
   personalWalletSettings,
 } from '@cc/api-db/schema';
@@ -32,10 +34,10 @@ import {
 } from '@cc/core';
 import { entryChanges } from '@cc/api-domain';
 import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
-import type { WalletInfo } from './entryWrite';
+import { planTags, type WalletInfo } from './entryWrite';
 import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from './activityLog';
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
-import { parseNote } from './entryInput';
+import { parseNote, parseTags } from './entryInput';
 import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec } from './linkedMove';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
@@ -58,8 +60,28 @@ function asItem(q: unknown): BatchItem<'sqlite'> {
   return q as BatchItem<'sqlite'>;
 }
 
+/** Tag names on deposits' opening transactions, keyed by that transaction's id. */
+async function loadDepositTags(db: Db, userId: string, txId?: string): Promise<Map<string, string[]>> {
+  const rows = await db
+    .select({ txId: personalTransactionTags.transactionId, name: personalTags.name })
+    .from(personalTermDeposits)
+    .innerJoin(personalTransactionTags, eq(personalTransactionTags.transactionId, personalTermDeposits.depositTxId))
+    .innerJoin(personalTags, eq(personalTags.id, personalTransactionTags.tagId))
+    .where(and(
+      eq(personalTermDeposits.userId, userId),
+      txId ? eq(personalTermDeposits.depositTxId, txId) : undefined,
+    ))
+    .orderBy(sql`${personalTransactionTags}.rowid asc`)
+    .all();
+  const byTx = new Map<string, string[]>();
+  for (const row of rows) byTx.set(row.txId, [...(byTx.get(row.txId) ?? []), row.name]);
+  return byTx;
+}
+
 export function toDepositView(
-  d: DepositRow & { reservationId?: string | null; actualInterest?: number | null; cashWalletId?: string | null },
+  d: DepositRow & {
+    reservationId?: string | null; actualInterest?: number | null; cashWalletId?: string | null; tags?: string[];
+  },
 ): TermDepositView {
   const interest =
     d.status === 'closed_early' ? d.actualInterest ?? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
@@ -73,6 +95,7 @@ export function toDepositView(
     startDate: d.startDate,
     endDate: d.endDate,
     note: d.note ?? null,
+    tags: d.tags ?? [],
     status: d.status,
     interest,
     returnAmount: d.amount + interest,
@@ -353,6 +376,8 @@ function parseDepositInput(raw: unknown): TermDepositInput {
     startDate: requireDate(b.startDate),
     endDate: requireDate(b.endDate),
     note: parseNote(b.note),
+    // Stays undefined when not sent, so an older client's request fingerprint is unchanged.
+    tags: b.tags === undefined ? undefined : parseTags(b.tags),
     ...parseReservationInput(b),
   };
 }
@@ -422,9 +447,11 @@ export function termDepositRoutes(): Hono<AppBindings> {
       .orderBy(asc(personalTermDeposits.endDate), asc(personalTermDeposits.createdAt))
       .all();
 
+    const tags = await loadDepositTags(db, user.id);
     const body: TermDepositsResponse = {
-      deposits: rows.map(({ deposit, reservationId, actualInterest, cashWalletId }) =>
-        toDepositView({ ...deposit, reservationId, actualInterest, cashWalletId })),
+      deposits: rows.map(({ deposit, reservationId, actualInterest, cashWalletId }) => toDepositView({
+        ...deposit, reservationId, actualInterest, cashWalletId, tags: tags.get(deposit.depositTxId),
+      })),
     };
     return c.json(body, 200);
   });
@@ -490,6 +517,8 @@ export function termDepositRoutes(): Hono<AppBindings> {
       } else {
         reservations.checkCash(maturity ? maturity.interest : -row.amount);
       }
+      const { tags, insertStmts: tagStmts } = await planTags(db, user.id, input.tags ?? [], now);
+      const tagNames = tags.map((t) => t.name);
       const v = personalVersionExpr(user.id);
       const linkedSpec: LinkedMoveSpec | null =
         cashWallet && legIds
@@ -551,7 +580,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
               action: 'entry_added',
               origin: 'deposit',
               transactionId: row.depositTxId,
-              details: { entry: snapshot },
+              details: { entry: { ...snapshot, tags: tagNames } },
               device,
               now,
             }),
@@ -562,19 +591,23 @@ export function termDepositRoutes(): Hono<AppBindings> {
       return {
         items: [
           reservations.guard(db, true),
+          ...tagStmts,
           db.insert(personalTransactions).values({
             id: row.depositTxId, userId: user.id, walletId: row.walletId, type: 'expense', amount: row.amount,
             categoryId: fixedCategoryId(user.id, TERM_DEPOSIT_CATEGORY_KEY), transferId: null,
             date: row.startDate, time: null, note: DEPOSIT_NOTE, excludeFromReports: 1, source: 'manual',
             externalRef: null, createdAt: now, updatedAt: now, syncVersion: v,
           }),
+          ...tags.map((tag) => db.insert(personalTransactionTags).values({
+            transactionId: row.depositTxId, tagId: tag.id,
+          })),
           db.insert(personalTermDeposits).values(row),
           ...(linkedSpec ? linkedMoveStmts(db, user.id, null, linkedSpec, v, now) : []),
           ...(maturity?.stmts ?? []),
           ...reservations.statements(db),
           ...activityStmts,
         ],
-        result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId, cashWalletId }) },
+        result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId, cashWalletId, tags: tagNames }) },
       };
     });
     return c.json(result, 201);
@@ -597,6 +630,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       startDate: b.startDate === undefined ? undefined : requireDate(b.startDate),
       endDate: b.endDate === undefined ? undefined : requireDate(b.endDate),
       note: b.note === undefined ? undefined : parseNote(b.note),
+      tags: b.tags === undefined ? undefined : parseTags(b.tags),
       ...parseReservationInput(b),
     };
     const result = await writeDeposit(db, user.id, now, patch.requestId, ['edit-deposit', id, patch], async () => {
@@ -731,6 +765,21 @@ export function termDepositRoutes(): Hono<AppBindings> {
         ? reservations.statements(db, undefined, [currentLinked!.outId, currentLinked!.inId])
         : reservations.statements(db);
 
+      const currentTags = (await loadDepositTags(db, user.id, current.depositTxId)).get(current.depositTxId) ?? [];
+      const planned = patch.tags === undefined ? null : await planTags(db, user.id, patch.tags, now);
+      const nextTags = planned?.tags.map((t) => t.name) ?? currentTags;
+      const tagsChanged = JSON.stringify([...nextTags].sort()) !== JSON.stringify([...currentTags].sort());
+      const tagStmts: BatchItem<'sqlite'>[] = planned && tagsChanged
+        ? [
+            ...planned.insertStmts,
+            asItem(db.delete(personalTransactionTags)
+              .where(eq(personalTransactionTags.transactionId, current.depositTxId))),
+            ...planned.tags.map((tag) => asItem(db.insert(personalTransactionTags).values({
+              transactionId: current.depositTxId, tagId: tag.id,
+            }))),
+          ]
+        : [];
+
       const activityStmts: BatchItem<'sqlite'>[] = [];
       if (maturity) {
         if (maturity.row.interestTxId) {
@@ -781,7 +830,8 @@ export function termDepositRoutes(): Hono<AppBindings> {
             );
           }
         }
-      } else if (legsChanged) {
+      }
+      if (tagsChanged || (!maturity && legsChanged)) {
         const snapshots = await snapshotWithDbTags(db, user.id, [
           {
             id: current.depositTxId,
@@ -800,7 +850,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
         ]);
         const before = snapshots.get(current.depositTxId);
         if (before) {
-          const after = { ...before, amount: updated.amount, date: updated.startDate };
+          const after = { ...before, amount: updated.amount, date: updated.startDate, tags: nextTags };
           const changes = entryChanges(before, after);
           if (nextCashWalletId !== currentCashWalletId) {
             const previous = currentCashWalletId
@@ -841,13 +891,15 @@ export function termDepositRoutes(): Hono<AppBindings> {
           ...(maturity?.stmts ?? []),
           ...reservationStmts,
           ...(removingLegs ? linkedStmts : []),
-            ...activityStmts,
+          ...tagStmts,
+          ...activityStmts,
         ],
         result: {
           deposit: toDepositView({
             ...(maturity?.row ?? updated),
             reservationId,
             cashWalletId: nextCashWalletId,
+            tags: nextTags,
           }),
         },
       };
@@ -887,6 +939,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       const closing = depositReturnStmts(db, user.id, current, now, reservations, { date, interest, status: 'closed_early' });
       reservations.checkCash(current.amount + interest);
       const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
+      const tags = (await loadDepositTags(db, user.id, current.depositTxId)).get(current.depositTxId);
 
       const activityStmts: BatchItem<'sqlite'>[] = [];
       if (closing.row.interestTxId) {
@@ -945,6 +998,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
             ...closing.row,
             reservationId,
             cashWalletId: currentLinked?.outWalletId ?? null,
+            tags,
           }),
         },
       };
