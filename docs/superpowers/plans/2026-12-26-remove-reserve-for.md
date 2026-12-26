@@ -392,8 +392,8 @@ export async function loadLoanSavings(db: Db, userId: string,
   Promise<Awaited<ReturnType<typeof loadReservationOverview>> & { returnedSavings: LoanReturnedSaving[] }>;
 ```
 
-- [ ] **Step 1: Write the schema test:** `old savings have no loan`; `deleting the loan keeps the saving and clears the link`; `an unknown loan is refused` (`/FOREIGN KEY/`).
-- [ ] **Step 2: Write the migration** and add the column to the drizzle table. The owner check is in the server, because SQLite cannot add a two-column foreign key to an existing table.
+- [x] **Step 1: Write the schema test:** `old savings have no loan`; `deleting the loan keeps the saving and clears the link`; `an unknown loan is refused` (`/FOREIGN KEY/`).
+- [x] **Step 2: Write the migration** and add the column to the drizzle table. The owner check is in the server, because SQLite cannot add a two-column foreign key to an existing table.
 
 ```sql
 -- The loan a term deposit saves for.
@@ -402,8 +402,8 @@ ALTER TABLE `personal_term_deposits` ADD COLUMN `loan_id` text REFERENCES `perso
 CREATE INDEX `personal_term_deposits_loan_idx` ON `personal_term_deposits` (`user_id`,`loan_id`) WHERE `loan_id` IS NOT NULL;
 ```
 
-- [ ] **Step 3: Run** the schema test, `migration-guard`, `schema-term-deposits` and the purge tests; commit `feat(db): let a term deposit save for a loan`.
-- [ ] **Step 4: Write the failing loan tests** through the API with fake time `2026-12-20`, as in `loan-readiness.test.ts`. Set `loan_id` with SQL. Monthly target 40M.
+- [x] **Step 3: Run** the schema test, `migration-guard`, `schema-term-deposits` and the purge tests; commit `feat(db): let a term deposit save for a loan`.
+- [x] **Step 4: Write the failing loan tests** through the API with fake time `2026-12-20`, as in `loan-readiness.test.ts`. Set `loan_id` with SQL. Monthly target 40M.
   - `counts active savings in every wallet`: 60M and 40M in two wallets → `totalReserved` 100M, two `holdingsByWallet` rows, `earnedInterest` 0. Cash in those wallets is not counted.
   - `linking changes no debt`: `outstandingPrincipal` and the payment count stay the same.
   - `a saving that ends before the bill keeps it covered`: 120M ends 10 June, bill of 120M on 20 June, time set to 11 June after running the job → `totalReserved` 0, `returnedSavings` has one row, the bill's `covered` is 120M.
@@ -413,16 +413,16 @@ CREATE INDEX `personal_term_deposits_loan_idx` ON `personal_term_deposits` (`use
   - `counts only new savings this month`: one case through the API, with the renewal from Task 1 → 20M.
   - `a loan without linked savings still reads its reservation`: same figures as before, `returnedSavings` empty.
   - `settling unlinks active savings only`: the active saving loses `loan_id`, the ended one keeps it, both keep amount, dates and status.
-- [ ] **Step 5: Implement `loadLinkedSavings`.**
+- [x] **Step 5: Implement `loadLinkedSavings`.**
   - Read the loan's savings with the interest actually credited (`interest_tx_id`) and whether a linked move paid for it (`parent_tx_id = deposit_tx_id AND type = 'transfer_out'`, as `GET /deposits` does). `returned.date` is the principal transaction's date.
   - Payments are `personal_loan_payment_allocations` of this loan joined to their transaction for wallet and amount.
   - Load wallet balances only when some saving ended in the last 31 days.
   - Active saving: readiness holding `{ amount, availableOn: endDate }`, also when the end date has passed. Display rows keep today's shape.
   - Returned saving: readiness holding `{ amount, availableOn: returnedOn }`, not in `holdingsByWallet` or `totalReserved`.
   - Read `personalSyncState.version` last and return it as `version`, so the retry in `loadOverview` catches a write in between.
-- [ ] **Step 6: Use `loadLoanSavings`** in `loadOverview` and in the settle route's surplus comparison. Add the unlink statement to the settle batch. Releasing or keeping the reservation stays as it is.
-- [ ] **Step 7: Run** the new tests plus `loan-readiness`, `loan-settings` and `term-deposit-job`, all unmodified. Expected: PASS.
-- [ ] **Step 8: Commit** `feat(api): work out loan savings from linked deposits` and `feat(api): unlink savings when a loan is settled`.
+- [x] **Step 6: Use `loadLoanSavings`** in `loadOverview` and in the settle route's surplus comparison. Add the unlink statement to the settle batch. Releasing or keeping the reservation stays as it is.
+- [x] **Step 7: Run** the new tests plus `loan-readiness`, `loan-settings` and `term-deposit-job`, all unmodified. Expected: PASS.
+- [x] **Step 8: Commit** `feat(api): work out loan savings from linked deposits` and `feat(api): unlink savings when a loan is settled`.
 
 **Done when:** new and old loan tests pass, and a loan without linked savings answers as before.
 
