@@ -472,15 +472,17 @@ export function EntryPage(): JSX.Element {
     const parsed = new Date(y, m - 1, d);
     return parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d ? raw : null;
   });
+  const startDay = initialCarry?.date && /^\d{4}-\d{2}-\d{2}$/.test(initialCarry.date)
+    ? initialCarry.date
+    : urlDate;
+  const held = isHoldableNewEntry && !startDay ? getHeldDateTime() : null;
   const [dateTime, setDateTime] = useState(() => {
+    if (held) return held;
     const now = nowDatetimeLocal();
-    const timePart = now.split('T')[1] ?? '00:00';
-    if (initialCarry?.date && /^\d{4}-\d{2}-\d{2}$/.test(initialCarry.date)) {
-      return `${initialCarry.date}T${timePart}`;
-    }
-    if (urlDate) return `${urlDate}T${timePart}`;
-    return isHoldableNewEntry ? (getHeldDateTime() ?? now) : now;
+    return startDay && !isTodayLocal(now, startDay) ? startDay : now;
   });
+  // Only explicitly chosen times are held across new entries.
+  const [timeAuto, setTimeAuto] = useState(!isEdit && !held?.includes('T'));
   const dateHeld =
     isHoldableNewEntry && (getHeldDateTime() !== null || urlDate !== null) && !isTodayLocal(dateTime, todayLocal());
   const [repeatValue, setRepeatValue] = useState<RepeatValue | null>(() => {
@@ -694,8 +696,9 @@ export function EntryPage(): JSX.Element {
       }
     }
 
-    const hhmm = entry.time && /^\d{2}:\d{2}/.test(entry.time) ? entry.time.slice(0, 5) : '00:00';
-    setDateTime(`${entry.date}T${hhmm}`);
+    const hhmm = entry.time && /^\d{2}:\d{2}/.test(entry.time) ? entry.time.slice(0, 5) : null;
+    setDateTime(hhmm ? `${entry.date}T${hhmm}` : entry.date);
+    setTimeAuto(false);
     setNote(entry.note ?? '');
     setTags(entry.tags);
     setExcludeFromReports(entry.excludeFromReports);
@@ -813,7 +816,8 @@ export function EntryPage(): JSX.Element {
       setPrimaryExpr(formatKeypadValue(d.amount, wCurrency));
     }
 
-    setDateTime(`${plannedItem.dueOn}T00:00`);
+    setDateTime(plannedItem.dueOn);
+    setTimeAuto(true);
     setNote(d.note ?? '');
     setTags(d.tags ?? []);
     setExcludeFromReports(Boolean(d.excludeFromReports));
@@ -895,8 +899,9 @@ export function EntryPage(): JSX.Element {
       }
     }
 
-    const { dateTime: vnDt } = isoToVnDateTime(d.occurredAt, captureItem.dueOn);
-    setDateTime(vnDt);
+    const captured = isoToVnDateTime(d.occurredAt, captureItem.dueOn);
+    setDateTime(captured.time ? captured.dateTime : captured.date);
+    setTimeAuto(false);
 
     const baseNote = d.note ?? d.merchant ?? '';
     setNote(baseNote);
@@ -1620,7 +1625,8 @@ export function EntryPage(): JSX.Element {
     }
 
     setPrimaryExpr(formatKeypadValue(directExpense.amount, 'VND'));
-    setDateTime(`${directExpense.spentOn}T00:00`);
+    setDateTime(directExpense.spentOn);
+    setTimeAuto(false);
     setNote(directExpense.description);
     setTags(link?.tagIds ?? []);
     setExcludeFromReports(link?.excludeFromReports ?? false);
@@ -3849,6 +3855,7 @@ export function EntryPage(): JSX.Element {
         categoryId,
         note,
         dateTime,
+        timeAuto,
         walletId,
         chosenPeopleIds: Array.from(quickSplit.chosen),
         iAmPartOfThis,
@@ -3863,6 +3870,7 @@ export function EntryPage(): JSX.Element {
     categoryId,
     note,
     dateTime,
+    timeAuto,
     walletId,
     quickSplit.chosen,
     iAmPartOfThis,
@@ -3875,7 +3883,10 @@ export function EntryPage(): JSX.Element {
     if (!pendingDraft) return;
     setPrimaryExpr(pendingDraft.primaryExpr);
     setNote(pendingDraft.note);
-    if (pendingDraft.dateTime) setDateTime(pendingDraft.dateTime);
+    if (pendingDraft.dateTime) {
+      setDateTime(pendingDraft.dateTime);
+      setTimeAuto(pendingDraft.timeAuto);
+    }
     const draftWalletId = pendingDraft.walletId;
     const draftWallet = draftWalletId
       ? allWallets.find((w) => w.id === draftWalletId)
@@ -4932,6 +4943,7 @@ export function EntryPage(): JSX.Element {
                 onClick={() => {
                   releaseHeldDateTime();
                   setDateTime(nowDatetimeLocal());
+                  setTimeAuto(true);
                   setKeypadFocusToken((n) => n + 1);
                 }}
                 className="self-start inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full bg-warning-soft text-warning-foreground text-sm font-semibold border-0 cursor-pointer"
@@ -5335,13 +5347,15 @@ export function EntryPage(): JSX.Element {
                       <EntryDateRow
                         date={dateTime.split('T')[0] ?? ''}
                         time={dateTime.split('T')[1]?.slice(0, 5) || null}
+                        timeAuto={timeAuto}
                         showTime
                         onChange={(next) => {
-                          const nextValue = `${next.date}T${next.time ?? '00:00'}`;
+                          const nextValue = next.time ? `${next.date}T${next.time}` : next.date;
+                          setTimeAuto(next.timeAuto);
                           setDateTime(nextValue);
                           if (isHoldableNewEntry) {
                             if (!isTodayLocal(next.date, todayLocal())) {
-                              holdDateTime(nextValue);
+                              holdDateTime(next.timeAuto ? next.date : nextValue);
                             } else {
                               releaseHeldDateTime();
                             }

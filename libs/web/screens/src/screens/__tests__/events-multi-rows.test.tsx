@@ -1,5 +1,6 @@
+import { pickEntryDate } from '../../test/pickEntryDate';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -634,11 +635,10 @@ describe('Multiple events on Sổ chi tiêu and in the expense form', () => {
     expect(screen.getByTestId('entry-event-row')).toHaveTextContent('Thêm vào Đà Lạt');
 
     // Move date to 2026-11-27 (still during Đà Lạt, now also in Tết's lead-up)
-    if (!screen.queryByTestId('entry-date-overlay-value')) {
+    if (!screen.queryByTestId('entry-date-value')) {
       await openDetails(user);
     }
-    const datePicker = await screen.findByTestId('entry-date-overlay-value');
-    fireEvent.change(datePicker, { target: { value: '2026-11-27' } });
+    pickEntryDate('2026-11-27');
 
     // Tết lead-up appears, and Đà Lạt stays off
     const rowTet = await screen.findByTestId('entry-event-row-ev-tet-lead');

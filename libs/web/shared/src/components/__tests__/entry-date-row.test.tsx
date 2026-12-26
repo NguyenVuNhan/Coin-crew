@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { setLang } from '@cc/web-i18n';
 import { EntryDateRow } from '../EntryDateRow';
@@ -60,7 +60,8 @@ describe('EntryDateRow formatting', () => {
     setup('2026-11-17', '08:20', 'vi', false);
     expect(screen.getByTestId('entry-date-row')).not.toHaveTextContent('08:20');
     expect(screen.queryByRole('button', { name: 'Đổi giờ' })).toBeNull();
-    expect(screen.queryByTestId('entry-time-picker')).toBeNull();
+    fireEvent.click(screen.getByTestId('entry-date-value'));
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('has no time part when time is null', () => {
@@ -70,93 +71,58 @@ describe('EntryDateRow formatting', () => {
 });
 
 describe('EntryDateRow behaviour', () => {
-  it('shows no quick chips while the date is today (owner: chips only after the date changes)', () => {
-    setup('2026-11-17', '08:20');
-    expect(screen.queryByTestId('entry-date-chip-quick')).toBeNull();
-    expect(screen.queryByTestId('entry-date-chip-pick')).toBeNull();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const open = () => fireEvent.click(screen.getByTestId('entry-date-value'));
+  const done = () => fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
+
+  it('has one button for the whole row, including when away from today', () => {
+    setup('2026-11-16', '08:20');
+    const row = screen.getByRole('button');
+    expect(row).toHaveAccessibleName('Ngày: Hôm qua, 08:20');
+    expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+    open();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('Hôm qua chip, once the date has changed, sets yesterday and keeps the time', () => {
+  it.each([
+    ['2026-11-12', 'Hôm qua', '2026-11-16'],
+    ['2026-11-16', 'Hôm nay', '2026-11-17'],
+  ])('keeps the time when changing %s to %s', (start, chip, date) => {
+    const onChange = setup(start, '08:20');
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: chip }));
+    expect(onChange).not.toHaveBeenCalled();
+    done();
+    expect(onChange).toHaveBeenCalledWith({ date, time: '08:20', timeAuto: false });
+  });
+
+  it.each([1, 3, 4])('keeps the time when picking November %i', day => {
     const onChange = setup('2026-11-12', '08:20');
-    fireEvent.click(screen.getByRole('button', { name: 'Hôm qua' }));
-    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-16', time: '08:20' });
+    open();
+    fireEvent.click(screen.getByText(String(day), { selector: '[role="gridcell"]' }));
+    done();
+    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-0' + day, time: '08:20', timeAuto: false });
   });
 
-  it('chip flips to Hôm nay when the date is yesterday', () => {
-    const onChange = setup('2026-11-16', '08:20');
-    expect(screen.queryByRole('button', { name: 'Hôm qua' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Hôm nay' }));
-    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-17', time: '08:20' });
-  });
-
-  it('changing the date picker keeps the time', () => {
-    const onChange = setup('2026-11-17', '08:20');
-    fireEvent.change(screen.getByTestId('entry-date-picker'), { target: { value: '2026-11-01' } });
-    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-01', time: '08:20' });
-  });
-
-  it('changing the time keeps the date', () => {
+  it.each(['14:45', '21:05'])('keeps the date when typing %s', time => {
     const onChange = setup('2026-11-12', '08:20');
-    fireEvent.change(screen.getByTestId('entry-time-picker'), { target: { value: '14:45' } });
-    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-12', time: '14:45' });
+    open();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: time } });
+    done();
+    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-12', time, timeAuto: false });
   });
 
-  it('Chọn ngày and Đổi giờ open the hidden pickers (focus + click fallback)', () => {
-    setup('2026-11-12', '08:20');
-    const dateInput = screen.getByTestId('entry-date-picker') as HTMLInputElement;
-    const timeInput = screen.getByTestId('entry-time-picker') as HTMLInputElement;
-    const dateClick = vi.spyOn(dateInput, 'click');
-    const timeClick = vi.spyOn(timeInput, 'click');
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn ngày' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Đổi giờ' }));
-    expect(dateClick).toHaveBeenCalled();
-    expect(timeClick).toHaveBeenCalled();
-  });
-
-  it('exposes accessible names and hides the native inputs', () => {
-    setup('2026-11-12', '08:20');
-    expect(screen.getByRole('button', { name: /^Ngày: .*, 08:20$/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hôm qua' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chọn ngày' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Đổi giờ' })).toBeInTheDocument();
-    for (const id of ['entry-date-picker', 'entry-time-picker']) {
-      const el = screen.getByTestId(id);
-      expect(el).toHaveAttribute('aria-hidden', 'true');
-      expect(el).toHaveAttribute('tabindex', '-1');
-    }
-  });
-});
-
-describe('EntryDateRow tap-through pickers (iOS Safari only opens a picker from a real tapped input)', () => {
-  it('lays a transparent native input over the date value, the time and Chọn ngày', () => {
-    setup('2026-11-12', '08:20');
-    const ids = ['entry-date-overlay-value', 'entry-time-overlay-value', 'entry-date-overlay-chip'];
-    for (const id of ids) {
-      const el = screen.getByTestId(id);
-      expect(el.tagName).toBe('INPUT');
-      expect(el).toHaveAttribute('aria-hidden', 'true');
-      expect(el).toHaveAttribute('tabindex', '-1');
-      expect(el.className).toContain('absolute');
-      expect(el.className).toContain('inset-0');
-      expect(el.className).toContain('opacity-0');
-      expect(el.className).not.toContain('sr-only');
-    }
-    expect(screen.getByTestId('entry-date-overlay-value')).toHaveAttribute('type', 'date');
-    expect(screen.getByTestId('entry-time-overlay-value')).toHaveAttribute('type', 'time');
-  });
-
-  it('a value picked on an overlay reaches onChange', () => {
-    const onChange = setup('2026-11-12', '08:20');
-    fireEvent.change(screen.getByTestId('entry-date-overlay-chip'), { target: { value: '2026-11-03' } });
-    expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-03', time: '08:20' });
-    fireEvent.change(screen.getByTestId('entry-date-overlay-value'), { target: { value: '2026-11-04' } });
-    expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-04', time: '08:20' });
-    fireEvent.change(screen.getByTestId('entry-time-overlay-value'), { target: { value: '21:05' } });
-    expect(onChange).toHaveBeenLastCalledWith({ date: '2026-11-12', time: '21:05' });
-  });
-
-  it('has no time overlay when time is hidden', () => {
-    setup('2026-11-17', '08:20', 'vi', false);
-    expect(screen.queryByTestId('entry-time-overlay-value')).toBeNull();
+  it('passes automatic time through the picker', () => {
+    const onChange = vi.fn();
+    render(<EntryDateRow date="2026-11-17" time="08:20" timeAuto onChange={onChange} />);
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'Hôm qua' }));
+    done();
+    expect(onChange).toHaveBeenCalledWith({ date: '2026-11-16', time: null, timeAuto: true });
   });
 });

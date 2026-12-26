@@ -1,3 +1,4 @@
+import { pickEntryDate } from '../../test/pickEntryDate';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -465,8 +466,7 @@ describe('EntryPage critique step 1 (save safety)', () => {
     await clickCategoryTile(user, 'category-tile-cat-food');
     await openDetails(user);
     await user.type(screen.getByTestId('entry-note-input'), 'Cà phê');
-    fireEvent.change(screen.getByTestId('entry-date-picker'), { target: { value: '2026-11-15' } });
-    fireEvent.change(screen.getByTestId('entry-time-picker'), { target: { value: '14:30' } });
+    pickEntryDate('2026-11-15', '14:30');
     await user.click(screen.getByTestId('entry-save-btn'));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -475,8 +475,10 @@ describe('EntryPage critique step 1 (save safety)', () => {
     const walletRow = screen.getByTestId('entry-wallet-row');
     expect(walletRow).toHaveTextContent('Tiền mặt');
     expect(walletRow).toHaveAccessibleName(/Tiền mặt/);
-    expect(screen.getByTestId('entry-date-picker')).toHaveValue('2026-11-15');
-    expect(screen.getByTestId('entry-time-picker')).toHaveValue('14:30');
+    fireEvent.click(screen.getByTestId('entry-date-value'));
+    expect(screen.getByRole('gridcell', { selected: true })).toHaveAccessibleName(/15 tháng 11.*2026/);
+    expect(screen.getByRole('textbox', { name: 'Giờ' })).toHaveValue('14:30');
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
     expect(screen.getByTestId('entry-note-input')).toHaveValue('Cà phê');
   });
 
