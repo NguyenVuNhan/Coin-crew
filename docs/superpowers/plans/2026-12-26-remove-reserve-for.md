@@ -686,17 +686,17 @@ export async function commitWithWriteReceipt<T>(
   - Settle input: `requestId`, `revision`, `confirmSettlement`, `cancelFutureDues`. `surplus`, `expectedSurplus` and `surplusSnapshotVersion` are optional and ignored.
   - `retiredReservationRoutes(): Hono<AppBindings>`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `an old app sees nothing reserved`: `GET /me/personal/reservations` → `{ reservations: [], lots: [], wallets: [...] }`, each wallet with `reservedMinor` 0, `availableMinor` equal to `liquidMinor` (the wallet's balance) and its real `lockedMinor`.
   - `an old app gets a clear answer when it reserves`: `POST /reservations` and `POST /reservations/:id/movements` → 409 `CONFLICT`, message `Reserving money was removed. Refresh the app.`
   - `settles without a surplus choice`, `settles with the old fields and a wrong total`, and `settling unlinks active savings and leaves balances alone`.
   - `a new loan creates no purpose`: `personal_reservations` is empty and `loan.reservationId` is `null`.
   - `a loan with no linked saving shows zero saved` and still lists its bills.
   - `the readiness answer keeps the old field names`: contains `totalReserved`, `freshContributions`, `earnedInterest: 0`, `reservationId: null`, `holdingsByWallet` and a safe-integer `surplusSnapshotVersion`.
-- [ ] **Step 2: Remove the code.** Delete `depositReservations.ts` too: Task 12 kept it because `loanSettings.ts` still used it. Settle keeps its fingerprint array, with `?? null` for missing old fields. Drop the version snapshot there; the loan revision check stays. Stop sending the review reason `confirm-reservations`, but keep its type until PR 3. In `wallets.ts` remove `reservationTotals`, the holdings check on delete and `prepareWalletReservationUpdate`; keep `commitGuardedWrite` with a version guard when the starting amount or currency changes.
-- [ ] **Step 3: Remove `reservationId`** from `personalLoanSettings` in `schema.ts`, so PR 3 can drop the column while this version is still running. Keep the three reservation tables in the schema for the purge.
-- [ ] **Step 4: Run** the whole API suite and typecheck. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor(api): settle and show loans without reservations` and `refactor(api): retire the reservation routes`.
+- [x] **Step 2: Remove the code.** Delete `depositReservations.ts` too: Task 12 kept it because `loanSettings.ts` still used it. Settle keeps its fingerprint array, with `?? null` for missing old fields. Drop the version snapshot there; the loan revision check stays. Stop sending the review reason `confirm-reservations`, but keep its type until PR 3. In `wallets.ts` remove `reservationTotals`, the holdings check on delete and `prepareWalletReservationUpdate`; keep `commitGuardedWrite` with a version guard when the starting amount or currency changes.
+- [x] **Step 3: Remove `reservationId`** from `personalLoanSettings` in `schema.ts`, so PR 3 can drop the column while this version is still running. Keep the three reservation tables in the schema for the purge.
+- [x] **Step 4: Run** the whole API suite and typecheck. Expected: PASS.
+- [x] **Step 5: Commit** `refactor(api): settle and show loans without reservations` and `refactor(api): retire the reservation routes`.
 
 **Done when:** in `apps/api/src`, only `retiredReservations.ts`, `purgeLoanLedger.ts`, ignored-field notes and the old wire names mention reservations.
 

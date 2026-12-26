@@ -77,7 +77,6 @@ function settlementSchedule(
   return items;
 }
 
-
 export function loanSettingsRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
