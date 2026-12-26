@@ -1,4 +1,4 @@
-import { useRef, type JSX } from 'react';
+import { useRef, type JSX, type Ref } from 'react';
 import { useT } from '@cc/web-i18n';
 import type { MessageKey } from '@cc/web-i18n/en';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -45,23 +45,32 @@ export function openPicker(el: HTMLInputElement | null): void {
  * nothing), so pointer taps go straight to this input. Keyboard and screen-reader users keep the
  * button underneath (this overlay is aria-hidden and out of the tab order).
  */
-function PickerOverlay({
+export function PickerOverlay({
+  ref,
   type,
   testId,
   value,
+  min,
+  max,
   onValue,
 }: {
+  ref?: Ref<HTMLInputElement>;
   type: 'date' | 'time';
   testId: string;
   value: string;
+  min?: string;
+  max?: string;
   onValue(next: string): void;
 }): JSX.Element {
   return (
     <Input
+      ref={ref}
       type={type}
       data-testid={testId}
       aria-hidden="true"
       tabIndex={-1}
+      min={min}
+      max={max}
       value={value}
       onClick={(e) => {
         // Desktop Chrome only opens the picker from its icon; open it from anywhere on the target.
