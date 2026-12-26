@@ -19,7 +19,7 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await signIn(page, { sub: 'e2e-loans-manual', name: 'Nhan', email: 'loans-manual@example.com' });
     await setBookEnabled(page, true);
 
-    const day = todayIso();
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     const cashRes = await page.request.post('/api/me/personal/wallets', {
       data: { name: 'Everyday Cash', currency: 'VND', kind: 'everyday', startAmount: 50_000_000, startDate: '2026-01-01' },
     });
@@ -58,6 +58,18 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     const loanId = page.url().split('/loans/')[1]!;
     await expect(page.getByRole('heading', { name: 'Home Loan' })).toBeVisible();
     await expect(page.getByText('580.000.000₫').first()).toBeVisible();
+
+    const schedule = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bank schedule' }) });
+    const dates = schedule.locator('time');
+    await expect(schedule.getByRole('button', { name: /View full schedule/ })).toBeVisible();
+    const readDates = () => dates.evaluateAll((times) => times.map((time) => time.getAttribute('datetime')!));
+    const preview = await readDates();
+    await schedule.getByRole('button', { name: /View full schedule/ }).click();
+    await expect(dates.nth(2)).toBeVisible();
+    const all = await readDates();
+    const next = all.findIndex((date) => date >= day);
+    expect(next).toBeGreaterThanOrEqual(0);
+    expect(preview).toEqual(all.slice(Math.max(0, next - 1), next + 1));
 
     // 2. Retired routes redirect cleanly to /recurring (loan list).
     await page.goto('/loans/plans');
@@ -285,6 +297,10 @@ test('reserve from Book plus and pay once', async ({ browser }) => {
     // Verify loan principal dropped from 500M to 390M (110M principal paid).
     await page.goto(`/loans/${loan.id}`);
     await expect(page.getByText('390.000.000₫').first()).toBeVisible();
+    const schedule = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bank schedule' }) });
+    await schedule.getByRole('button', { name: 'View full schedule (1)' }).click();
+    await expect(schedule.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(schedule.getByRole('link')).toHaveCount(0);
   } finally {
     await enContext.close();
   }

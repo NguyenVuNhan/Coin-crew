@@ -38,7 +38,7 @@ export const en = {
   'loanManual.suggestedNeedsTerms': 'Fill in the loan details above to see a suggested minimum.',
   'loanManual.estimate': 'Estimate completion date',
   'loanManual.paidOffAround': 'Paid off around {month}',
-  'loanManual.showAllDues': 'Show all {count} dues',
+  'loanManual.showAllDues': 'View full schedule ({count})',
   'loanManual.readinessSummary': 'Savings & readiness',
   'loanManual.assumptionsToggle': 'How this estimate is calculated',
   'loanManual.reviewNeeded': 'Needs review',
