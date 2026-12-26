@@ -553,12 +553,12 @@ export function DepositLoanRow(props: {
 - Modify: `scripts/seed-local.mjs` (one active and one recently ended saving linked to the active manual loan), `scripts/seed-local-manual-loan.test.mjs`, the old web tests listed by Task 6
 - Create: `e2e/loan-savings.spec.ts`, `docs/manual-testing/loan-savings.md`
 
-- [ ] **Step 1: Seed** the two savings and assert the links in the seed test.
-- [ ] **Step 2: Update the old tests** listed by Task 6 to the loan row. List each changed case in the report.
-- [ ] **Step 3: Write the end-to-end test** `save for a loan, get the warning, close early, save again`, at 375×812. Assert the saved total, that the debt did not change, `deposit-loan-warning`, that saving still works, the returned line after closing, and the loan being filled in again.
-- [ ] **Step 4: Run** `npm run e2e -- e2e/loan-savings.spec.ts e2e/loans.spec.ts`, `node --test scripts/*.test.mjs`, `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint`. Expected: PASS.
-- [ ] **Step 5: Write the test note** (at most 15 checkboxes) in the style of `saving-goal-payday.md`.
-- [ ] **Step 6: Commit** `test: cover savings linked to a loan`.
+- [x] **Step 1: Seed** the two savings and assert the links in the seed test.
+- [x] **Step 2: Update the old tests** listed by Task 6 to the loan row. List each changed case in the report.
+- [x] **Step 3: Write the end-to-end test** `save for a loan, get the warning, close early, save again`, at 375×812. Assert the saved total, that the debt did not change, `deposit-loan-warning`, that saving still works, the returned line after closing, and the loan being filled in again.
+- [x] **Step 4: Run** `npm run e2e -- e2e/loan-savings.spec.ts e2e/loans.spec.ts`, `node --test scripts/*.test.mjs`, `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint`. Expected: PASS.
+- [x] **Step 5: Write the test note** (at most 15 checkboxes) in the style of `saving-goal-payday.md`.
+- [x] **Step 6: Commit** `test: cover savings linked to a loan`.
 
 **Done when:** all commands pass. Then the coordinator runs the impeccable critique and audit and fixes findings before PR 2 is stacked on top.
 
