@@ -131,7 +131,6 @@ async function seedRule(owner: string, walletId: string, categoryId: string, amo
   return id;
 }
 
-
 it('advances an affordable recurring catch-up within the 44-statement limit', async () => {
   const owner = 'reserved-recurring-budget';
   const { walletId, expense: { categoryId } } = await setup(owner);
@@ -197,7 +196,7 @@ async function ledgerCounts(owner: string) {
   return Object.fromEntries(ledgerTables.map((table, index) => [table, counts[index]]));
 }
 
-it('syncs only the current ownerâ€™s payment components and preserves the wallet debit', async () => {
+it('syncs only the current owner’s payment components and preserves the wallet debit', async () => {
   const owner = await book('sync-payment');
   const other = await book('sync-other', 0);
   const reset = await owner.read<SyncResponse>('sync?groups=show');
@@ -225,7 +224,7 @@ it('syncs only the current ownerâ€™s payment components and preserves the w
   expect(await other.read<SyncResponse>(deltaQuery)).toMatchObject({ removedIds: [] });
 });
 
-it('purges the due ownerâ€™s restricted ledger dependencies and preserves the other owner', async () => {
+it('purges the due owner’s restricted ledger dependencies and preserves the other owner', async () => {
   await book('purge-ledger');
   await book('keep-ledger');
   const keep = await ledgerCounts('keep-ledger');
