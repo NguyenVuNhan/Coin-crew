@@ -27,6 +27,7 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Money typed in | `AmountField` from `@cc/web-shared`, `AmountKeypad` | |
 | Money shown | `Amount` | |
 | Button or link button | `Button` | `ui/button`, unless an icon-only size is needed |
+| Destructive action requiring a 2-second hold | `HoldButton` (with `useHoldKeyGuard`) | |
 | Sheet or dialog | `Sheet`, `Modal`, `ActionSheet` | `ui/drawer`, `ui/dialog`, `ui/responsive-sheet` directly |
 | Menu, small pop-up | `ui/dropdown-menu`, `ui/popover` | |
 | Status or count | `Pill`; `ListModeChip` for "Show all / mine" | `ui/badge` |

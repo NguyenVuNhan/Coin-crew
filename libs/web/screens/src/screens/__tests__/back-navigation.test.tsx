@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useNavigationType } from 'react-router';
 import type { ExpenseView, MyActivityItem, TripView } from '@cc/core';
@@ -634,7 +634,15 @@ describe('finished steps', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Group settings' })).toBeInTheDocument();
 
     const archiveBtn = await screen.findByRole('button', { name: 'Archive group' });
-    await userEvent.click(archiveBtn);
+    archiveBtn.focus();
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(archiveBtn, { isPrimary: true, button: 0, pointerId: 1 });
+      act(() => vi.advanceTimersByTime(2000));
+      fireEvent.pointerUp(archiveBtn, { isPrimary: true, button: 0, pointerId: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Archive group' }));
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/t/t-1'));

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider, Route, Routes, useLocation } from 'react-router';
@@ -12,9 +12,22 @@ import { tripView, PIDS } from '@cc/web-shared/test/fixtures';
 import { Settings } from '../Settings';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+function holdButton(element: HTMLElement) {
+  element.focus();
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(element, { isPrimary: true, button: 0, pointerId: 1 });
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.pointerUp(element, { isPrimary: true, button: 0, pointerId: 1 });
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 const at = { route: '/t/t-1/settings', path: '/t/:tripId/settings' };
 
@@ -33,6 +46,29 @@ function LocationProbe() {
 }
 
 describe('Settings Archive & Leave confirmation modals', () => {
+  it('short tap and interrupted hold on Archive group open nothing and send no archive request', async () => {
+    const { calls } = mockApi({
+      'GET /api/trips/t-1': tripView(),
+      'POST /api/trips/t-1/archive': null,
+    });
+
+    renderAt(<Settings />, at);
+
+    const trigger = await screen.findByRole('button', { name: 'Archive group' });
+    await userEvent.click(trigger);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    vi.useFakeTimers();
+    fireEvent.keyDown(trigger, { key: ' ' });
+    act(() => vi.advanceTimersByTime(1900));
+    fireEvent.keyUp(trigger, { key: ' ' });
+    act(() => vi.advanceTimersByTime(2000));
+    vi.useRealTimers();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.path === '/api/trips/t-1/archive')).toBe(false);
+  });
+
   it('Archive shows a Modal without window.confirm, cancel does nothing, confirm calls the API', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
     const { calls } = mockApi({
@@ -43,12 +79,13 @@ describe('Settings Archive & Leave confirmation modals', () => {
     renderAt(<Settings />, at);
 
     const trigger = await screen.findByRole('button', { name: 'Archive group' });
-    await userEvent.click(trigger);
+    holdButton(trigger);
 
     expect(confirmSpy).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', {
       name: 'Nobody will be able to change this trip until you unarchive it. Archive it?',
     });
+    expect(calls.some((c) => c.path === '/api/trips/t-1/archive')).toBe(false);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
@@ -57,7 +94,7 @@ describe('Settings Archive & Leave confirmation modals', () => {
     expect(calls.some((c) => c.path === '/api/trips/t-1/archive')).toBe(false);
     expect(trigger).toHaveFocus();
 
-    await userEvent.click(trigger);
+    holdButton(trigger);
     const reopened = await screen.findByRole('dialog', {
       name: 'Nobody will be able to change this trip until you unarchive it. Archive it?',
     });

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TripView } from '@cc/core';
 import { formatDeleteDate } from '@cc/web-util/time';
@@ -9,9 +9,22 @@ import { Settings } from '../Settings';
 import { DeletePendingBanner } from '../../components/DeletePendingBanner';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+function holdButton(element: HTMLElement) {
+  element.focus();
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(element, { isPrimary: true, button: 0, pointerId: 1 });
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.pointerUp(element, { isPrimary: true, button: 0, pointerId: 1 });
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 const at = { route: '/t/t-1/settings', path: '/t/:tripId/settings' };
 
@@ -78,15 +91,38 @@ describe('Deleting an archived group in Settings', () => {
     expect(screen.queryByRole('button', { name: 'Delete group' })).toBeNull();
   });
 
+  it('short tap and interrupted hold on Delete group open nothing and send no delete request', async () => {
+    const { calls } = mockApi({
+      'GET /api/trips/t-1': archivedOrganiserView(),
+      'POST /api/trips/t-1/delete': () => Response.json({ deleteAfter: new Date(Date.now() + 30 * 86_400_000).toISOString() }),
+    });
+    renderAt(<Settings />, at);
+    const trigger = await screen.findByRole('button', { name: 'Delete group' });
+
+    await userEvent.click(trigger);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    vi.useFakeTimers();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    act(() => vi.advanceTimersByTime(1900));
+    fireEvent.keyUp(trigger, { key: 'Enter' });
+    act(() => vi.advanceTimersByTime(2000));
+    vi.useRealTimers();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.path === '/api/trips/t-1/delete')).toBe(false);
+  });
+
   it('clicking Delete group opens the Sheet with the Spending book, 30-day date, and People warnings', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
-    mockApi({ 'GET /api/trips/t-1': archivedOrganiserView() });
+    const { calls } = mockApi({ 'GET /api/trips/t-1': archivedOrganiserView() });
     renderAt(<Settings />, at);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete group' }));
+    holdButton(await screen.findByRole('button', { name: 'Delete group' }));
     expect(confirmSpy).not.toHaveBeenCalled();
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete "Đà Lạt · Oct 2026"?' });
+    expect(calls.some((c) => c.path === '/api/trips/t-1/delete')).toBe(false);
     const expectedDate = formatDeleteDate(new Date(Date.now() + 30 * 86_400_000).toISOString(), 'en');
 
     expect(within(dialog).getByText('Transactions in this group stop counting in Spending book right away.')).toBeInTheDocument();
@@ -97,7 +133,7 @@ describe('Deleting an archived group in Settings', () => {
   it('shows unsettled-balance callout when suggestions or says_paid payments exist, and hides it when both are empty', async () => {
     mockApi({ 'GET /api/trips/t-1': archivedOrganiserView({ suggestions: [], payments: [] }) });
     const cleanRender = renderAt(<Settings />, at);
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete group' }));
+    holdButton(await screen.findByRole('button', { name: 'Delete group' }));
     const cleanDialog = await screen.findByRole('dialog', { name: 'Delete "Đà Lạt · Oct 2026"?' });
     expect(
       within(cleanDialog).queryByText(/This group still has unsettled balances/),
@@ -111,7 +147,7 @@ describe('Deleting an archived group in Settings', () => {
       }),
     });
     const waitingRender = renderAt(<Settings />, at);
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete group' }));
+    holdButton(await screen.findByRole('button', { name: 'Delete group' }));
     const waitingDialog = await screen.findByRole('dialog', { name: 'Delete "Đà Lạt · Oct 2026"?' });
     expect(
       within(waitingDialog).getByText(
@@ -134,7 +170,7 @@ describe('Deleting an archived group in Settings', () => {
     });
 
     renderAt(<Settings />, at);
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete group' }));
+    holdButton(await screen.findByRole('button', { name: 'Delete group' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete "Đà Lạt · Oct 2026"?' });
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete in 30 days' }));

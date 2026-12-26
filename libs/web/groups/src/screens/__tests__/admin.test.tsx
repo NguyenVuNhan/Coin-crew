@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActivityItem, TripView } from '@cc/core';
 import { renderAt, mockApi } from '@cc/web-shared/test/render';
@@ -10,9 +10,22 @@ import { People } from '../People';
 import { Activity } from '../Activity';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+function holdButton(element: HTMLElement) {
+  element.focus();
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(element, { isPrimary: true, button: 0, pointerId: 1 });
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.pointerUp(element, { isPrimary: true, button: 0, pointerId: 1 });
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 const at = (screenName: string) => ({ route: `/t/t-1/${screenName}`, path: `/t/:tripId/${screenName}` });
 
@@ -68,11 +81,11 @@ describe('Settings', () => {
   it('asks before archiving', async () => {
     const { calls } = mockApi({ 'GET /api/trips/t-1': tripView(), 'POST /api/trips/t-1/archive': null });
     renderAt(<Settings />, at('settings'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive group' }));
+    holdButton(await screen.findByRole('button', { name: 'Archive group' }));
     const first = await screen.findByRole('dialog');
     await userEvent.click(within(first).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Archive group' }));
+    holdButton(screen.getByRole('button', { name: 'Archive group' }));
     const second = await screen.findByRole('dialog');
     await userEvent.click(within(second).getByRole('button', { name: 'Archive group' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/trips/t-1/archive')).toBe(true));

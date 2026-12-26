@@ -18,6 +18,7 @@ import { DeleteGroupSheet } from '../components/DeleteGroupSheet';
 import { RenameGroupSheet } from '../components/RenameGroupSheet';
 import { DeletePendingBanner } from '../components/DeletePendingBanner';
 import { Button } from '@cc/web-ui/components/Button';
+import { HoldButton, useHoldKeyGuard } from '@cc/web-ui/components/HoldButton';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
@@ -49,6 +50,7 @@ export function Settings() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const holdKeyRef = useHoldKeyGuard(archiveOpen || deleteOpen);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const setGroupTheme = useSetGroupTheme(tripId ?? '');
@@ -291,17 +293,19 @@ export function Settings() {
                     <h2 className={cn('fsl-settings__heading m-0 text-sm font-semibold text-muted-foreground')} id={headingId}>
                       {t('settings.dangerZone')}
                     </h2>
-                    <Button
-                      variant="secondary"
-                      block
-                      className={cn('fsl-settings__delete', DANGER_OUTLINE_CLASS)}
-                      onClick={() => {
+                    <HoldButton
+                      variant="button"
+                      icon="trash"
+                      label={t('settings.deleteGroup')}
+                      hint={t('accountDelete.hold')}
+                      active={!deleteOpen}
+                      className="fsl-settings__delete"
+                      onComplete={(key) => {
+                        holdKeyRef.current = key;
                         setCancelSuccess(false);
                         setDeleteOpen(true);
                       }}
-                    >
-                      {t('settings.deleteGroup')}
-                    </Button>
+                    />
                     <p className={cn('fsl-settings__hint m-0 text-sm text-muted-foreground')}>{t('settings.deleteGroupHint')}</p>
                     <DeleteGroupSheet
                       open={deleteOpen}
@@ -321,15 +325,19 @@ export function Settings() {
             <h2 className={cn('fsl-settings__heading m-0 text-sm font-semibold text-muted-foreground')} id={headingId}>
               {t('settings.dangerZone')}
             </h2>
-            <Button
-              variant="secondary"
-              block
-              loading={archiving}
-              className={cn('fsl-settings__archive', DANGER_OUTLINE_CLASS)}
-              onClick={() => setArchiveOpen(true)}
-            >
-              {t('settings.archive')}
-            </Button>
+            <HoldButton
+              variant="button"
+              icon="archive"
+              label={t('settings.archive')}
+              hint={t('accountDelete.hold')}
+              disabled={archiving}
+              active={!archiveOpen}
+              className="fsl-settings__archive"
+              onComplete={(key) => {
+                holdKeyRef.current = key;
+                setArchiveOpen(true);
+              }}
+            />
             <p className={cn('fsl-settings__hint m-0 text-sm text-muted-foreground')}>{t('settings.archiveHint')}</p>
             <Modal
               open={archiveOpen}
