@@ -57,16 +57,17 @@ export function loanSavings(input: LoanSavingsInput): { newThisMonth: number; re
     let remaining = amount;
     if (event.kind === 'payment' || (event.kind === 'opening' && !event.paidFromOther)) {
       const cutoff = addDaysUtc(date, -RETURNED_DAYS);
-      while (remaining > 0) {
-        const lot = queue[0];
-        if (!lot) break;
+      for (const lot of [...queue]) {
+        if (remaining <= 0) break;
+        // Closed on the day it opened: its own money cannot have paid for it.
+        if (lot.depositId === id) continue;
         if (lot.returnedOn >= cutoff) {
           const used = Math.min(remaining, lot.amount);
           remaining -= used;
           lot.amount -= used;
           if (lot.amount > 0) break;
         }
-        queue.shift();
+        queue.splice(queue.indexOf(lot), 1);
       }
     }
     if (event.kind === 'opening' && date.startsWith(today.slice(0, 7))) fresh.set(id, remaining);

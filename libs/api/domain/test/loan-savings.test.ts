@@ -79,3 +79,13 @@ it('applies same-day payments after returns and before openings', () => {
   check([mature, { ...b, startDate: '2026-12-10' }], 0, 40, 0,
     [{ date: '2026-12-10', amount: 120 * M }]);
 });
+
+it('a saving closed on the day it started shows as come back and is not new', () => {
+  check([{ ...closed, startDate: '2026-12-15' }], 40, 0, 40);
+});
+
+it('closing and saving again on one day counts once', () => {
+  check([{ ...closed, startDate: '2026-12-15' }, { ...b, startDate: '2026-12-15' }], 0, 40, 0);
+  // Whatever the order of the ids.
+  check([{ ...closed, startDate: '2026-12-15', id: 'z' }, { ...b, startDate: '2026-12-15' }], 0, 40, 0);
+});

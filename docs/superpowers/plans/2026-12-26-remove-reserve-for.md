@@ -294,6 +294,7 @@ export function loanSavings(input: LoanSavingsInput): { newThisMonth: number; re
 - A return adds a lot (wallet, amount, date).
 - A payment uses lots of its wallet, oldest first.
 - An opening paid from own cash uses lots of its wallet in the same way. What it could not take from lots is its new part. An opening paid from another wallet is all new and uses no lots.
+- An opening never uses the lot of its own saving, which exists when a saving is closed on the day it started.
 - Only lots returned 0 to 31 days before the event can be used.
 - `newThisMonth` = new parts of savings started this month, minus what is left in lots of savings that also started this month (at most their own new part), never below 0.
 - `returned` = lots at most 31 days old, newest first, together never more than the wallet's balance (never below 0). Leave out empty ones.
