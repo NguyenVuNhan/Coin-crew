@@ -735,7 +735,12 @@ function DeleteAccountRow({ active, onHeld }: { active: boolean; onHeld: (key: H
       data-testid="account-delete-row"
       aria-describedby={hint}
       aria-label={t('accountDelete.row')}
-      className="fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete relative h-auto min-h-11 justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-left text-base font-normal text-danger hover:bg-accent hover:text-danger select-none touch-pan-y"
+      className={cn(
+        'fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete h-auto min-h-11 justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-left text-base font-normal select-none touch-pan-y motion-reduce:transition-none motion-reduce:animate-none',
+        holding
+          ? 'bg-destructive text-primary-foreground hover:bg-destructive hover:text-primary-foreground dark:hover:bg-destructive motion-safe:transition-[background-color] motion-safe:duration-[2000ms] motion-safe:ease-linear motion-safe:animate-[fsl-hold-ink_2000ms_step-end_both]'
+          : 'bg-transparent text-danger hover:bg-accent hover:text-danger motion-safe:transition-[color,background-color] motion-safe:duration-150 motion-safe:ease-out',
+      )}
       onContextMenu={(event) => event.preventDefault()}
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return;
@@ -769,14 +774,10 @@ function DeleteAccountRow({ active, onHeld }: { active: boolean; onHeld: (key: H
       <Icon name="trash" size={20} />
       <span>
         {t('accountDelete.row')}
-        <span id={hint} className="block text-sm text-muted-foreground">{t('accountDelete.hold')}</span>
+        <span id={hint} className={cn('block text-sm', !holding && 'text-muted-foreground')}>
+          {t('accountDelete.hold')}
+        </span>
       </span>
-      <span
-        aria-hidden="true"
-        className={cn('absolute inset-x-3 bottom-0 h-1 origin-left rounded-full bg-danger',
-          holding ? 'scale-x-100 motion-safe:transition-transform ease-linear' : 'scale-x-0')}
-        style={{ transitionDuration: holding ? `${HOLD_MS}ms` : '0ms' }}
-      />
     </Button>
   );
 }

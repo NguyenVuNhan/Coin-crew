@@ -255,6 +255,13 @@
   100% { transform: rotate(var(--spark-angle)) translate(18px) scale(0); opacity: 0; }
 }
 
+/* Hold-to-delete button ink: dark foreground while the fill builds, matching light text once it nears solid red. */
+@keyframes fsl-hold-ink {
+  0% { color: var(--foreground); }
+  72% { color: var(--primary-foreground); }
+  100% { color: var(--primary-foreground); }
+}
+
 /* Crew meme card animations (spec 2026-11-13-attendance-reliability). */
 @keyframes fsl-meme-aw-in {
   from { opacity: 0; transform: translateY(18px) scale(0.94) rotateX(30deg); }
