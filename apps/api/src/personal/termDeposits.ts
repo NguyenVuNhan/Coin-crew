@@ -39,6 +39,7 @@ import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from '.
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseNote, parseTags } from './entryInput';
 import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec } from './linkedMove';
+import { loadLoanHistory, requireActiveLoan, requireLoanHistory } from './loanHistory';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
 import { DepositReservations, loadDepositReservations } from './depositReservations';
@@ -87,6 +88,7 @@ export function toDepositView(
     d.status === 'closed_early' ? d.actualInterest ?? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
   return {
     id: d.id,
+    loanId: d.loanId ?? null,
     reservationId: d.reservationId ?? null,
     walletId: d.walletId,
     cashWalletId: d.cashWalletId ?? null,
@@ -363,6 +365,10 @@ function parseCashWalletId(value: unknown): string | null | undefined {
   return value;
 }
 
+function parseLoanId(value: unknown): string | null | undefined {
+  return value === null ? null : optionalId(value, 'loanId');
+}
+
 function parseDepositInput(raw: unknown): TermDepositInput {
   const b = requireObject(raw);
   if (typeof b.walletId !== 'string' || b.walletId.length === 0) {
@@ -376,8 +382,9 @@ function parseDepositInput(raw: unknown): TermDepositInput {
     startDate: requireDate(b.startDate),
     endDate: requireDate(b.endDate),
     note: parseNote(b.note),
-    // Stays undefined when not sent, so an older client's request fingerprint is unchanged.
+    // Stay undefined when not sent, so an older client's request fingerprint is unchanged.
     tags: b.tags === undefined ? undefined : parseTags(b.tags),
+    loanId: parseLoanId(b.loanId),
     ...parseReservationInput(b),
   };
 }
@@ -485,6 +492,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (cashWallet) {
         requireCashWallet(parentWallet, cashWallet);
       }
+      const loanId = input.loanId ?? null;
+      if (loanId) {
+        requireActiveLoan(requireLoanHistory(await loadLoanHistory(db, user.id, loanId)));
+      }
       const reservationId = input.reservationId ?? null;
       if (reservationId) await requireReservationPurpose(db, user.id, reservationId);
       const endedAlready = input.endDate <= today;
@@ -499,7 +510,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       await ensureFixedCategories(db, user.id);
 
       const row: DepositRow = {
-        loanId: null,
+        loanId,
         id: newId(), userId: user.id, walletId: input.walletId, amount: input.amount, rateBps: input.rateBps,
         startDate: input.startDate, endDate: input.endDate, status: 'active', depositTxId: newId(),
         principalTxId: null, interestTxId: null, remindedBeforeFor: endedAlready ? input.endDate : null,
@@ -632,6 +643,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       endDate: b.endDate === undefined ? undefined : requireDate(b.endDate),
       note: b.note === undefined ? undefined : parseNote(b.note),
       tags: b.tags === undefined ? undefined : parseTags(b.tags),
+      loanId: parseLoanId(b.loanId),
       ...parseReservationInput(b),
     };
     const result = await writeDeposit(db, user.id, now, patch.requestId, ['edit-deposit', id, patch], async () => {
@@ -662,6 +674,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
         note: patch.note === undefined ? current.note : patch.note,
       };
       assertValid(next, today);
+      const nextLoanId = patch.loanId === undefined ? current.loanId : patch.loanId;
+      if (nextLoanId && nextLoanId !== current.loanId) {
+        requireActiveLoan(requireLoanHistory(await loadLoanHistory(db, user.id, nextLoanId)));
+      }
       if (next.reservationId) await requireReservationPurpose(db, user.id, next.reservationId);
 
       const parentWallet = await loadWalletInfoAllowArchived(db, user.id, walletId);
@@ -700,8 +716,8 @@ export function termDepositRoutes(): Hono<AppBindings> {
       }
 
       const updated: DepositRow = {
-        ...current, amount: next.amount, rateBps: next.rateBps, startDate: next.startDate, endDate: next.endDate,
-        note: next.note ?? null, updatedAt: now,
+        ...current, loanId: nextLoanId, amount: next.amount, rateBps: next.rateBps,
+        startDate: next.startDate, endDate: next.endDate, note: next.note ?? null, updatedAt: now,
       };
       const payerModeChanged = Boolean(nextCashWalletId) !== Boolean(currentCashWalletId);
       if (
@@ -883,6 +899,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
             .where(and(eq(personalTransactions.id, current.depositTxId), eq(personalTransactions.userId, user.id))),
           db.update(personalTermDeposits)
             .set({
+              loanId: updated.loanId,
               amount: updated.amount, rateBps: updated.rateBps, startDate: updated.startDate, endDate: updated.endDate,
               note: updated.note, updatedAt: now,
               ...(endedAlready ? { remindedBeforeFor: updated.endDate, remindedDayFor: updated.endDate } : {}),
