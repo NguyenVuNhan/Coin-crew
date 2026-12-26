@@ -23,6 +23,7 @@ import {
   useUpdateWallet,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
+import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useDeposits } from '@cc/web-loans/data/termDeposits';
 import { useReservations } from '@cc/web-loans/data/reservations';
 import type { RowAction } from '@cc/web-ui/components/ActionRow';
@@ -77,6 +78,8 @@ export function WalletScreen(): JSX.Element {
   const reservations = useReservations({ enabled: wallet?.currency === 'VND' });
   const depositsQuery = useDeposits(id, { enabled: Boolean(isSaving && id) });
   const deposits = isSaving ? (depositsQuery.data?.deposits ?? []) : [];
+  const hasLinkedDeposit = deposits.some((d) => Boolean(d.loanId));
+  const loansQuery = useLoans({ enabled: Boolean(isSaving && id && hasLinkedDeposit) });
   const lockedTotal = activeDepositsTotal(deposits);
   const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
 
@@ -255,6 +258,7 @@ export function WalletScreen(): JSX.Element {
               <DepositList
                 walletId={wallet.id}
                 deposits={deposits}
+                loans={loansQuery.data?.loans}
                 purposes={reservations.data?.reservations}
                 loading={depositsQuery.isPending}
                 error={depositsQuery.error}

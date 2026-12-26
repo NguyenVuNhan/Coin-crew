@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react';
+import { Link } from 'react-router';
 import { formatVnd, type TermDepositView } from '@cc/core';
+import { useLoans } from '@cc/web-data-access/contractLoans';
 import {
   useAssignDeposit,
   useCloseDeposit,
@@ -24,6 +26,7 @@ import { useCashWallet } from '@cc/web-shared/lib/useCashWallet';
 import { TagInput } from '@cc/web-shared/components/TagInput';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
+import { DepositLoanRow } from './DepositLoanRow';
 import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
 import { DepositReservation } from './DepositReservation';
 
@@ -63,6 +66,7 @@ export function DepositSheet({
   const deleteDeposit = useDeleteDeposit();
   const assignDeposit = useAssignDeposit();
   const reservations = useReservations({ enabled: open && deposit !== null });
+  const loansQuery = useLoans({ enabled: open && deposit !== null });
   const walletsQuery = useWalletDetails({ enabled: open && deposit !== null });
   const { reset: resetUpdate } = updateDeposit;
   const { reset: resetClose } = closeDeposit;
@@ -80,12 +84,17 @@ export function DepositSheet({
   const [rateText, setRateText] = useState('');
   const [noteText, setNoteText] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [loanId, setLoanId] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [closeDate, setCloseDate] = useState(() => todayLocal());
 
   const active = deposit?.status === 'active';
   const depositPurpose = deposit?.reservationId ?? null;
   const reservationName = reservations.data?.reservations.find(({ id }) => id === depositPurpose)?.name;
+  const savedLoanId = deposit?.loanId ?? null;
+  const savedLoan = savedLoanId
+    ? (loansQuery.data?.loans.find((l) => l.id === savedLoanId) ?? null)
+    : null;
   const amount = evaluateAmountExpression(amountText, 'VND') ?? 0;
 
   const allWallets = walletsQuery.data?.wallets ?? [];
@@ -132,6 +141,7 @@ export function DepositSheet({
     if (!open) {
       setMode('view');
       setConfirm(null);
+      setLoanId(null);
       setEditError(null);
       resetCashWallet();
       // Errors belong to the deposit they were about, not the next one opened.
@@ -166,6 +176,7 @@ export function DepositSheet({
     setRateText(depositRateText(d.rateBps, lang));
     setNoteText(d.note ?? '');
     setTags(d.tags ?? []);
+    setLoanId(d.loanId ?? null);
     setEditError(null);
     resetCashWallet();
     updateDeposit.reset();
@@ -201,6 +212,12 @@ export function DepositSheet({
   const sameEverydayPayer =
     nextCashWalletId !== null && nextCashWalletId === savedCashWalletId;
   const ownAfterEveryday = nextCashWalletId === null && savedCashWalletId !== null;
+  const loanOwnCashUsed =
+    nextCashWalletId !== null
+      ? 0
+      : savedCashWalletId === null
+        ? Math.max(0, amount - (deposit?.amount ?? 0))
+        : amount;
   const editBalance = sameEverydayPayer
     ? nextPayerAvailable + (deposit?.amount ?? 0)
     : nextCashWalletId !== null
@@ -235,6 +252,7 @@ export function DepositSheet({
     if (!deposit || !canSave || endDate === null || rateBps === null) return;
     const note = noteText.trim();
     const payerChanged = nextCashWalletId !== savedCashWalletId;
+    const loanChanged = loanId !== savedLoanId;
     const savedTags = deposit.tags ?? [];
     // Sent only when changed, so saving other fields never rewrites them.
     const tagsChanged = tags.length !== savedTags.length || tags.some((tag, i) => tag !== savedTags[i]);
@@ -248,6 +266,7 @@ export function DepositSheet({
           endDate,
           note: note === '' ? null : note,
           ...(payerChanged ? { cashWalletId: nextCashWalletId } : {}),
+          ...(loanChanged ? { loanId } : {}),
           ...(tagsChanged ? { tags } : {}),
         },
       },
@@ -311,6 +330,22 @@ export function DepositSheet({
               {deposit.cashWalletId && savedPayerWallet && (
                 <DetailRow label={t('personalEntry.paidFrom')} value={savedPayerWallet.name} />
               )}
+              {savedLoan && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <dt className="text-muted-foreground">{t('depositLoan.label')}</dt>
+                  <dd className="m-0 font-medium text-right">
+                    <Link
+                      to={`/loans/${encodeURIComponent(savedLoan.id)}`}
+                      data-testid="deposit-loan-link"
+                      onClick={onClose}
+                      className="inline-flex min-h-11 items-center gap-1 -my-2.5 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                    >
+                      <span>{savedLoan.name}</span>
+                      <Icon name="chevronRight" size={16} className="shrink-0" />
+                    </Link>
+                  </dd>
+                </div>
+              )}
               {reservationName && <DetailRow label={t('reservation.reserveFor')} value={reservationName} />}
               {deposit.status !== 'closed_early' && (
                 <DetailRow
@@ -362,15 +397,26 @@ export function DepositSheet({
             {deleteDeposit.error && <InlineError error={deleteDeposit.error} />}
 
             <div className="flex flex-col gap-2 pt-1">
+              {!active && (
+                <Button
+                  variant="secondary"
+                  block
+                  href={`/entries/new?type=expense&wallet=${encodeURIComponent(deposit.walletId)}&saveAgain=${encodeURIComponent(deposit.id)}`}
+                  data-testid="deposit-save-again"
+                  onClick={onClose}
+                >
+                  {t('loanSavings.saveAgain')}
+                </Button>
+              )}
               {active && (
                 <>
-                  {canAssignReservation && reservations.data && (
+                  {canAssignReservation && depositPurpose && reservations.data && (
                     <Button type="button" variant="secondary" block onClick={() => {
                       setAssignPurpose(depositPurpose);
                       assignDeposit.reset();
                       setConfirm('assign');
                     }}>
-                      {t(depositPurpose ? 'reservation.assignDeposit' : 'reservation.depositAssign')}
+                      {t('reservation.assignDeposit')}
                     </Button>
                   )}
                   <Button
@@ -441,6 +487,19 @@ export function DepositSheet({
                   }}
                   reason={null}
                   savedWallet={savedPayerWallet}
+                />
+              </div>
+            )}
+            {active && (
+              <div className="empty:hidden [&>div>div:first-child]:border [&>div>div:first-child]:border-border">
+                <DepositLoanRow
+                  value={loanId}
+                  onChange={setLoanId}
+                  walletId={deposit.walletId}
+                  startDate={startDate}
+                  endDate={endDate}
+                  ownCashUsed={loanOwnCashUsed}
+                  replacesDepositId={deposit.id}
                 />
               </div>
             )}
@@ -534,6 +593,7 @@ export function DepositSheet({
                 date: formatDayMonthYear(closeDate),
                 interest: formatVnd(deposit.interest),
               })}
+              {active && savedLoan && ` ${t('depositLoan.stopsCounting', { name: savedLoan.name })}`}
             </p>
           )}
           <div className="flex justify-end gap-2">
@@ -593,6 +653,7 @@ export function DepositSheet({
                       })
                     : t('deposit.deleteBodyActive', { amount: formatVnd(deposit.amount) })
                   : t('deposit.deleteBodyDone')}
+                {active && savedLoan && ` ${t('depositLoan.stopsCounting', { name: savedLoan.name })}`}
               </p>
             </>
           )}

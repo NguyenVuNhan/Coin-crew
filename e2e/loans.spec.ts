@@ -214,7 +214,7 @@ test('reserve from Book plus and pay once', async ({ browser }) => {
     expect(dep2Res.ok(), `create dep2 failed: ${dep2Res.status()} ${await dep2Res.text()}`).toBe(true);
 
     // 1. Open Book plus in English, switch wallet to savings -> tab reads "Deposit", record a 10M deposit reserved for the loan.
-    await page.goto('/entries/new?type=expense');
+    await page.goto(`/entries/new?type=expense&reservation=${reservationId}`);
     await expect(page.getByTestId('entry-tab-expense')).toHaveText('Expense');
 
     await typeAmount(page, PHONE_EN, '10000000');
@@ -225,7 +225,7 @@ test('reserve from Book plus and pay once', async ({ browser }) => {
     await page.getByTestId('deposit-rate').fill('5.5');
     await page.getByTestId('deposit-term-3').click();
     await page.getByTestId('reservation-picker').click();
-    await page.getByRole('button', { name: 'House Loan' }).click();
+    await page.getByRole('button', { name: 'House Loan', exact: true }).click();
 
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/me/personal/deposits') && r.request().method() === 'POST'),

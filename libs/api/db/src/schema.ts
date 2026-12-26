@@ -2009,8 +2009,10 @@ export const personalTermDeposits = sqliteTable(
     closedAt: text('closed_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    loanId: text('loan_id').references(() => personalContractLoans.id, { onDelete: 'set null' }),
   },
   (t) => [
+    index('personal_term_deposits_loan_idx').on(t.userId, t.loanId).where(sql`${t.loanId} IS NOT NULL`),
     index('personal_term_deposits_user_status_end_idx').on(t.userId, t.status, t.endDate),
     index('personal_term_deposits_status_end_idx').on(t.status, t.endDate),
     uniqueIndex('personal_term_deposits_owner_wallet_id_uq').on(t.userId, t.walletId, t.id),
