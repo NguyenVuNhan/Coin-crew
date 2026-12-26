@@ -2,6 +2,28 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { createActorContext, createTrip, PHONE_VI, signIn } from './group-shares-helpers';
 
 async function holdButton(page: Page, locator: Locator) {
+  await expect(locator).toBeVisible();
+  await locator.scrollIntoViewIfNeeded();
+  await locator.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        let prev = el.getBoundingClientRect();
+        let stableFrames = 0;
+        const check = () => {
+          const next = el.getBoundingClientRect();
+          const same =
+            next.x === prev.x &&
+            next.y === prev.y &&
+            next.width === prev.width &&
+            next.height === prev.height;
+          stableFrames = same ? stableFrames + 1 : 0;
+          prev = next;
+          if (stableFrames >= 2) resolve();
+          else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }),
+  );
   const box = await locator.boundingBox();
   if (!box) throw new Error('Hold button not visible');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
