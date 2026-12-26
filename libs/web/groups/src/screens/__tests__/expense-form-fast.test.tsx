@@ -85,7 +85,8 @@ describe('ExpenseForm fast entry (GR-4)', () => {
       const titleInput = await screen.findByLabelText('What for');
       await userEvent.type(titleInput, 'Cà phê sáng');
       await userEvent.type(screen.getByLabelText('Amount'), '120k');
-      await userEvent.selectOptions(screen.getByLabelText('Paid by'), PIDS.A);
+      await userEvent.click(screen.getByLabelText('Paid by'));
+      await userEvent.click(screen.getByRole('option', { name: 'An' }));
       await userEvent.click(screen.getByRole('radio', { name: 'Shares' }));
 
       await userEvent.click(screen.getByTestId('expense-save-and-add'));
@@ -103,7 +104,7 @@ describe('ExpenseForm fast entry (GR-4)', () => {
       expect(screen.getByTestId('location')).toHaveTextContent(/^\/t\/t-1\/expenses\/new$/);
       expect(screen.getByLabelText('What for')).toHaveValue('');
       expect(screen.getByLabelText('Amount')).toHaveValue('');
-      expect(screen.getByLabelText('Paid by')).toHaveValue(PIDS.A);
+      expect(screen.getByLabelText('Paid by')).toHaveTextContent('An');
       expect(screen.getByRole('radio', { name: 'Shares' })).toBeChecked();
       expect(screen.getByLabelText('What for')).toHaveFocus();
       expect(await screen.findByText('Saved')).toBeInTheDocument();
@@ -157,7 +158,7 @@ describe('ExpenseForm fast entry (GR-4)', () => {
       expect(await screen.findByTestId('expense-draft-notice')).toHaveTextContent('Your unsaved expense is back.');
       expect(screen.getByLabelText('What for')).toHaveValue('Taxi sân bay');
       expect(screen.getByLabelText('Amount')).toHaveValue('350k');
-      expect(screen.getByLabelText('Paid by')).toHaveValue(PIDS.B);
+      expect(screen.getByLabelText('Paid by')).toHaveTextContent('Bình');
       expect(screen.getByRole('radio', { name: 'Percent' })).toBeChecked();
 
       await userEvent.click(screen.getByTestId('expense-draft-discard'));
@@ -165,7 +166,7 @@ describe('ExpenseForm fast entry (GR-4)', () => {
       expect(screen.queryByTestId('expense-draft-notice')).not.toBeInTheDocument();
       expect(screen.getByLabelText('What for')).toHaveValue('');
       expect(screen.getByLabelText('Amount')).toHaveValue('');
-      expect(screen.getByLabelText('Paid by')).toHaveValue(PIDS.M);
+      expect(screen.getByLabelText('Paid by')).toHaveTextContent('Minh (me)');
       expect(screen.getByRole('radio', { name: 'Equally' })).toBeChecked();
       expect(readExpenseDraft('t-1')).toBeNull();
     });

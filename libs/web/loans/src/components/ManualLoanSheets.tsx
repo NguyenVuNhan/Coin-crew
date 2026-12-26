@@ -12,7 +12,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { AmountField } from '@cc/web-shared/components/AmountField';
 import { formatLoanDayMonthSmart } from './LoansSection';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
@@ -79,15 +79,15 @@ export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFoc
       footer={<Button type="submit" form={form} block loading={save.isPending} disabled={!valid || save.isPending}>{t('loanManual.savePayment')}</Button>}>
       <form id={form} onSubmit={submit} className="grid gap-4">
         <LoanActionDate value={date} onChange={setDate} />
-        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-          {t('loanManual.selectDue')}
-          <NativeSelect className="w-full min-h-11" value={dueId} onChange={(event) => selectDue(event.target.value)}>
-            <NativeSelectOption value="">{t('loanManual.noDue')}</NativeSelectOption>
-            {outstandingDues.map((row) => <NativeSelectOption key={row.id} value={row.id}>
+        <div className="grid min-w-0 gap-1">
+          <Label htmlFor={form + '-select'} className="text-sm font-semibold">{t('loanManual.selectDue')}</Label>
+          <FormSelect id={form + '-select'} value={dueId} onValueChange={selectDue}>
+            <FormSelectOption value="">{t('loanManual.noDue')}</FormSelectOption>
+            {outstandingDues.map((row) => <FormSelectOption key={row.id} value={row.id}>
               {t(row.type === 'monthly' ? 'loanManual.monthly' : 'loanManual.annual')} · {formatLoanDayMonthSmart(row.date, '')}
-            </NativeSelectOption>)}
-          </NativeSelect>
-        </Label>
+            </FormSelectOption>)}
+          </FormSelect>
+        </div>
         {due?.type !== 'monthly' && <AmountField stacked currency="VND"
           label={t(due ? 'loanManual.principal' : 'loanManual.extraPrincipal')}
           value={principalText} onChange={setPrincipal} parseValue={parseLoanAmount} />}

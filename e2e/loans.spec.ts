@@ -24,7 +24,6 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
       data: { name: 'Everyday Cash', currency: 'VND', kind: 'everyday', startAmount: 50_000_000, startDate: '2026-01-01' },
     });
     expect(cashRes.ok()).toBe(true);
-    const { wallet: cashWallet } = (await cashRes.json()) as { wallet: { id: string } };
 
     const savingRes = await page.request.post('/api/me/personal/wallets/add', {
       data: { name: 'House Reserve Savings', currency: 'VND', kind: 'saving', startAmount: 100_000_000, startDate: '2026-01-01' },
@@ -60,16 +59,31 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await expect(page.getByText('580.000.000₫').first()).toBeVisible();
 
     const schedule = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bank schedule' }) });
-    const dates = schedule.locator('time');
-    await expect(schedule.getByRole('button', { name: /View full schedule/ })).toBeVisible();
-    const readDates = () => dates.evaluateAll((times) => times.map((time) => time.getAttribute('datetime')!));
-    const preview = await readDates();
-    await schedule.getByRole('button', { name: /View full schedule/ }).click();
-    await expect(dates.nth(2)).toBeVisible();
-    const all = await readDates();
-    const next = all.findIndex((date) => date >= day);
-    expect(next).toBeGreaterThanOrEqual(0);
-    expect(preview).toEqual(all.slice(Math.max(0, next - 1), next + 1));
+    const nextDue = schedule.locator('time');
+    await expect(schedule).toBeVisible();
+    await expect(nextDue).toHaveCount(1);
+    expect(Date.parse((await nextDue.getAttribute('datetime'))!)).toBeGreaterThanOrEqual(Date.parse(day));
+    await expect(schedule.getByRole('link', { name: 'Record interest' })).toBeVisible();
+    await expect(schedule.getByRole('button', { name: /View full schedule/ })).toHaveCount(0);
+
+    // The interest interval supports keyboard selection and survives a fresh edit.
+    await page.goto(`/loans/${loanId}/edit`);
+    const interval = page.getByRole('combobox', { name: 'Interest paid' });
+    await expect(interval).toHaveText('Every month');
+    await interval.press('Enter');
+    await expect(page.getByRole('option')).toHaveCount(12);
+    await page.keyboard.press('End');
+    await expect(page.getByRole('option', { name: 'Every 12 months' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(interval).toHaveText('Every 12 months');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(`/loans/${loanId}`);
+    await page.goto(`/loans/${loanId}/edit`);
+    await expect(interval).toHaveText('Every 12 months');
+    await interval.click();
+    await page.getByRole('option', { name: 'Every month', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(`/loans/${loanId}`);
 
     // 2. Retired routes redirect cleanly to /recurring (loan list).
     await page.goto('/loans/plans');
@@ -85,7 +99,8 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     const drawDialog = page.getByRole('dialog', { name: 'Additional disbursement' });
     await expect(drawDialog).toBeVisible();
     await drawDialog.getByLabel('Draw amount').fill('20tr');
-    await drawDialog.getByLabel('Receiving wallet').selectOption(cashWallet.id);
+    await drawDialog.getByLabel('Receiving wallet').click();
+    await page.getByRole('option', { name: 'Everyday Cash' }).click();
     await drawDialog.getByRole('button', { name: 'Record disbursement' }).click();
     await expect(drawDialog).toHaveCount(0);
     await expect(page.getByText('600.000.000₫').first()).toBeVisible();
@@ -298,8 +313,9 @@ test('reserve from Book plus and pay once', async ({ browser }) => {
     await page.goto(`/loans/${loan.id}`);
     await expect(page.getByText('390.000.000₫').first()).toBeVisible();
     const schedule = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bank schedule' }) });
-    await schedule.getByRole('button', { name: 'View full schedule (1)' }).click();
-    await expect(schedule.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(schedule).toBeVisible();
+    await expect(schedule.getByRole('button', { name: /View full schedule/ })).toHaveCount(0);
+    await expect(schedule.locator('time')).toHaveCount(0);
     await expect(schedule.getByRole('link')).toHaveCount(0);
   } finally {
     await enContext.close();

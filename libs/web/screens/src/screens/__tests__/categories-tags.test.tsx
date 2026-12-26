@@ -143,9 +143,10 @@ describe('Personal settings: Categories & Tags', () => {
 
     const moveSelect = screen.getByTestId('category-move-select');
     // Cannot move to itself
-    expect(within(moveSelect).queryByRole('option', { name: 'Ăn uống' })).not.toBeInTheDocument();
+    await user.click(moveSelect);
+    expect(within(screen.getByRole('listbox')).queryByRole('option', { name: 'Ăn uống' })).not.toBeInTheDocument();
 
-    await user.selectOptions(moveSelect, 'c-invest');
+    await user.click(screen.getByRole('option', { name: 'Đầu tư' }));
     await user.click(screen.getByTestId('category-move-confirm'));
 
     await waitFor(() => expect(screen.queryByText('Ăn uống')).not.toBeInTheDocument());

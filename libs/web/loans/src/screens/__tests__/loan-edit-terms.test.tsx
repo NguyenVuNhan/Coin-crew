@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { LoanObligationView } from '@cc/core';
 import { LoanFormScreen } from '../LoanFormScreen';
 import { LoanScreen } from '../LoanScreen';
@@ -103,8 +104,15 @@ it('sends the terms when a loan detail changes', async () => {
 
 it('lets interest be paid once every few months and shows the next date', async () => {
   const api = openForm();
-  expect(await screen.findByLabelText('Interest paid')).toHaveValue('1');
-  change('Interest paid', '3');
+  const user = userEvent.setup();
+  const interval = await screen.findByRole('combobox', { name: 'Interest paid' });
+  expect(interval).toHaveTextContent('Every month');
+  await user.click(interval);
+  const choices = within(await screen.findByRole('listbox'));
+  expect(choices.getAllByRole('option')).toHaveLength(12);
+  expect(choices.getByRole('option', { name: 'Every 12 months' })).toBeInTheDocument();
+  await user.click(choices.getByRole('option', { name: 'Every 3 months' }));
+  expect(interval).toHaveTextContent('Every 3 months');
   expect(screen.getByText('Next interest payment: 25/03/2027')).toBeInTheDocument();
   save();
   await waitFor(() => expect(patch(api)).toHaveProperty('terms', {
@@ -114,7 +122,7 @@ it('lets interest be paid once every few months and shows the next date', async 
 
 it('fills in a saved interest interval', async () => {
   openForm({}, { interest: { kind: 'monthly', day: 25, every: 6 } });
-  expect(await screen.findByLabelText('Interest paid')).toHaveValue('6');
+  expect(await screen.findByRole('combobox', { name: 'Interest paid' })).toHaveTextContent('Every 6 months');
   expect(screen.getByLabelText('Interest due day')).toHaveValue('25');
 });
 
@@ -151,15 +159,14 @@ async function openSchedule(dues: Partial<LoanObligationView>[]) {
   return within((await screen.findByRole('heading', { name: 'Bank schedule' })).closest('section')!);
 }
 
-it('shows just the first upcoming payment before the schedule starts and keeps the full schedule on request', async () => {
+it('shows just the first upcoming payment before the schedule starts', async () => {
   const dues = Array.from({ length: 20 }, (_, index) => ({
     ...due, id: `d${index}`, date: `${2027 + index}-01-25`,
   }));
   const list = await openSchedule(dues);
   expect(list.getAllByRole('listitem')).toHaveLength(1);
   expect(list.getByRole('link')).toHaveAttribute('href', '/entries/new?loanId=house&dueId=d0&part=principal');
-  fireEvent.click(list.getByRole('button', { name: 'View full schedule (20)' }));
-  expect(list.getAllByRole('listitem')).toHaveLength(20);
+  expect(list.queryByRole('button', { name: /View full schedule/ })).toBeNull();
 });
 
 const previous = { ...due, id: 'previous', date: '2026-11-25', interest: M };
@@ -191,8 +198,7 @@ it('hides the final installment when paid', async () => {
   const list = await openSchedule([{ ...previous, paidPrincipal: previous.principal, paidInterest: M }]);
   expect(list.queryByRole('listitem')).toBeNull();
   expect(list.queryByText('No bank dues entered yet.')).toBeNull();
-  fireEvent.click(list.getByRole('button', { name: 'View full schedule (1)' }));
-  expect(list.getByText('Paid')).toBeVisible();
+  expect(list.queryByRole('button', { name: /View full schedule/ })).toBeNull();
 });
 
 it.each([['Start date', ''], ['Bank scheduled end date', '2090-01-01'], ['Interest due day', '45']])(

@@ -58,8 +58,7 @@ it('keeps fresh contributions, maturity coverage, and each named wallet holding 
   expect(section('Annual coverage').getByText(/Up to 6 months/)).toBeVisible();
   const schedule = section('Bank schedule');
   expect(schedule.queryByText('Still needed by 20/06/2031')).toBeNull();
-  fireEvent.click(schedule.getByRole('button', { name: 'View full schedule (2)' }));
-  expect(schedule.getByText('Still needed by 20/06/2031').parentElement).toHaveTextContent('60.000.000');
+  expect(schedule.queryByRole('button', { name: /View full schedule/ })).toBeNull();
   const holdings = section('Reserved holdings');
   expect(holdings.getByRole('heading', { name: 'House savings' })).toBeVisible();
   expect(holdings.getByRole('heading', { name: 'Other bank' })).toBeVisible();

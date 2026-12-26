@@ -25,7 +25,8 @@ it('previews 200tr as 200 million in the chosen wallet and sends no transaction 
   const api = loanApi({ [`POST ${housePath}/disbursements`]: { history } });
   renderLoan();
   const dialog = await openDraw();
-  change('Receiving wallet', cash.id);
+  await userEvent.click(screen.getByLabelText('Receiving wallet'));
+  await userEvent.click(await screen.findByRole('option', { name: cash.name }));
   change('Draw amount', '200tr');
   expect(dialog.getByText(/Principal left: 580\.000\.000.*780\.000\.000.*House savings.*200\.000\.000/)).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: 'Record disbursement' }));
@@ -46,7 +47,8 @@ it('requires an explicit baseline figure before changing principal on the openin
   renderLoan();
   const dialog = await openDraw();
   change('Date', '2026-01-01');
-  change('Receiving wallet', cash.id);
+  await userEvent.click(screen.getByLabelText('Receiving wallet'));
+  await userEvent.click(await screen.findByRole('option', { name: cash.name }));
   change('Draw amount', '200000000');
   const save = dialog.getByRole('button', { name: 'Record disbursement' });
   expect(save).toBeDisabled();

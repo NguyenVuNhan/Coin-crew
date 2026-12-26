@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -135,14 +136,12 @@ describe('ImportScreen', () => {
 
     await screen.findByTestId('import-map-continue');
 
-    const outSelect = screen.getByTestId('import-map-field-out') as HTMLSelectElement;
-    const inSelect = screen.getByTestId('import-map-field-in') as HTMLSelectElement;
+    const outSelect = screen.getByTestId('import-map-field-out');
+    const inSelect = screen.getByTestId('import-map-field-in');
 
     // In messy.csv: 0=Ngày giao dịch, 1=Nội dung, 2=Ghi nợ, 3=Ghi có, 4=Số tham chiếu
-    expect(outSelect.value).toBe('2');
-    expect(inSelect.value).toBe('3');
-    expect(outSelect.selectedOptions[0]?.textContent).toBe('Ghi nợ');
-    expect(inSelect.selectedOptions[0]?.textContent).toBe('Ghi có');
+    expect(outSelect).toHaveTextContent('Ghi nợ');
+    expect(inSelect).toHaveTextContent('Ghi có');
 
     // 3 readable rows + 3 unreadable rows in messy.csv
     const previewRows = screen.getAllByTestId('import-map-preview-row');
@@ -276,10 +275,9 @@ describe('ImportScreen', () => {
     });
     fireEvent.click(screen.getByTestId('import-read-paste'));
 
-    const walletQuestion = (await screen.findByTestId(
+    const walletQuestion = await screen.findByTestId(
       'import-question-wallet-VCB 1111',
-    )) as HTMLSelectElement;
-    expect(walletQuestion.value).toBe('');
+    );
     expect(within(walletQuestion).getByText('Để sau')).toBeTruthy();
 
     const sendBtn = screen.getByTestId('import-send') as HTMLButtonElement;
@@ -456,9 +454,8 @@ describe('ImportScreen', () => {
     expect(categoryGroup).toHaveTextContent('Thu · “Other”');
 
     // Choose create option for wallet and expense category (via category sheet)
-    fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
-      target: { value: '__create__' },
-    });
+    await userEvent.click(screen.getByTestId('import-question-wallet-VCB 1111'));
+    await userEvent.click(screen.getByRole('option', { name: 'Tạo ví “VCB 1111”' }));
     fireEvent.click(screen.getByTestId('import-question-category-expense-OTHER'));
     const catSheet = await screen.findByTestId('import-category-sheet');
     fireEvent.click(within(catSheet).getByTestId('import-category-create'));
@@ -504,11 +501,13 @@ describe('ImportScreen', () => {
     expect(screen.getByTestId('import-map-hint')).toHaveTextContent('Chọn cột Ngày và Số tiền');
 
     // Picking only date still keeps Continue disabled
-    fireEvent.change(screen.getByTestId('import-map-field-date'), { target: { value: '0' } });
+    await userEvent.click(screen.getByTestId('import-map-field-date'));
+    await userEvent.click(screen.getByRole('option', { name: 'Col A' }));
     expect(continueBtn.disabled).toBe(true);
 
     // Picking amount enables Continue
-    fireEvent.change(screen.getByTestId('import-map-field-amount'), { target: { value: '1' } });
+    await userEvent.click(screen.getByTestId('import-map-field-amount'));
+    await userEvent.click(screen.getByRole('option', { name: 'Col B' }));
     expect(continueBtn.disabled).toBe(false);
     expect(screen.queryByTestId('import-map-hint')).toBeNull();
   });
@@ -613,9 +612,8 @@ describe('ImportScreen', () => {
     expect(previewRow).toHaveTextContent('VCB 1111');
     expect(previewRow).not.toHaveTextContent('Thẻ VCB');
 
-    fireEvent.change(screen.getByTestId('import-question-wallet-VCB 1111'), {
-      target: { value: 'w-vcb' },
-    });
+    await userEvent.click(screen.getByTestId('import-question-wallet-VCB 1111'));
+    await userEvent.click(screen.getByRole('option', { name: 'Thẻ VCB' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('import-check-preview-row')).toHaveTextContent('Thẻ VCB');
