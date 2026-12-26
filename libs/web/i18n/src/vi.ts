@@ -510,6 +510,24 @@ export const vi: Record<MessageKey, string> = {
   'categories.save': 'Lưu', // REVIEW
   'loanDebt.splitMismatch': 'Cách chia chưa khớp với số tiền', // REVIEW
   'entryDate.today': 'Hôm nay', // REVIEW
+  'entryDate.title': 'Ngày và giờ', // REVIEW
+  'entryDate.twoDaysAgo': 'Hôm kia', // REVIEW
+  'entryDate.previousMonth': 'Tháng trước', // REVIEW
+  'entryDate.nextMonth': 'Tháng sau', // REVIEW
+  'entryDate.previousYear': 'Năm trước', // REVIEW
+  'entryDate.nextYear': 'Năm sau', // REVIEW
+  'entryDate.time': 'Giờ', // REVIEW
+  'entryDate.timeHint': 'Giờ theo dạng 24 giờ, ví dụ 1430', // REVIEW
+  'entryDate.now': 'Bây giờ', // REVIEW
+  'entryDate.oneHourAgo': '1 giờ trước', // REVIEW
+  'entryDate.twoHoursAgo': '2 giờ trước', // REVIEW
+  'entryDate.noTime': 'Không ghi giờ', // REVIEW
+  'entryDate.morning': 'Sáng', // REVIEW
+  'entryDate.noon': 'Trưa', // REVIEW
+  'entryDate.afternoon': 'Chiều', // REVIEW
+  'entryDate.evening': 'Tối', // REVIEW
+  'entryDate.future': 'Ngày này chưa tới. Số dư ví sẽ đổi ngay khi bạn lưu.', // REVIEW
+  'entryDate.done': 'Xong', // REVIEW
   'entryDate.yesterday': 'Hôm qua', // REVIEW
   'entryDate.chipPick': 'Chọn ngày', // REVIEW
   'entryDate.changeTime': 'Đổi giờ', // REVIEW

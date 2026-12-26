@@ -19,6 +19,7 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Pick one, dot beside a label | `ui/radio-group` | `role="radio"` |
 | Pick one, whole tile or row | `ChoiceGroup` | `role="radio"` |
 | Filter chips | `ui/toggle-group`, `ui/toggle` | |
+| Choose a single calendar day | `MonthCalendar` with month and year navigation | |
 | Switch views | `ui/tabs` | `role="tab"` |
 | Horizontal tabs with a sliding active pill | `GlidingTabsList` with `ui/tabs` | |
 | On/off, tick | `ui/switch`, `ui/checkbox` | |
@@ -57,6 +58,7 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | A planned or suggested entry | `PlannedItemCard` |
 | Filter a transaction list | `TransactionFilters`, `FilterPickView` |
 | Amount, date or tags in a form | `AmountField` with `AmountKeypadDock`, `EntryDateRow`, `TagInput` |
+| Pick an entry date and optional time | `DateTimePickerSheet` |
 | Exchange rate, currency mark | `FxRateStrip`, `CurrencyRateSheet`, `CurrencyBadge` |
 | Send feedback | `FeedbackButton` |
 | Wallet or asset picture | `WalletIcon`, `AssetIcon` |

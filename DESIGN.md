@@ -455,6 +455,9 @@ A sanctioned own world inside CoinCrew: shareable 1080×1920 group chat trophy i
 Round initial avatars, 28 / 36 / 96px, in a soft pastel fill with dark text of the same hue. The tone comes from a hash (FNV-1a) of the normalised name, so accents, capitals and spacing don't change it and a group spreads over all six tones. A profile photo replaces them when there is one. Groups show overlapping stacks.
 
 ### Inputs / Fields
+- `MonthCalendar` shows one Monday-first month with a filled selection and an outline around today. The heading opens a month chooser with year controls.
+- `DateTimePickerSheet` in `@cc/web-shared` combines the calendar with day shortcuts and optional 24-hour time entry. The pinned Done button summarizes and applies the draft.
+
 - **Style:** a white fill, a Field Edge outline, 20px corners, 44px tall, 16px text, 12px side padding.
 - **Focus:** the outline turns Jade, with a 3px soft Jade ring.
 - **Error:** Lychee outline and ring. Messages appear inline (`InlineError`), next to what failed.
