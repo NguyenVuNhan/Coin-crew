@@ -729,6 +729,18 @@ function DeleteAccountRow({ active, onHeld }: { active: boolean; onHeld: (key: H
     hold.current = { input, timer };
   }
 
+  const renderContent = (hintId?: string) => (
+    <>
+      <Icon name="trash" size={20} />
+      <span>
+        {t('accountDelete.row')}
+        <span id={hintId} className={cn('block text-sm', hintId && 'text-muted-foreground')}>
+          {t('accountDelete.hold')}
+        </span>
+      </span>
+    </>
+  );
+
   return (
     <Button
       variant="ghost"
@@ -736,9 +748,9 @@ function DeleteAccountRow({ active, onHeld }: { active: boolean; onHeld: (key: H
       aria-describedby={hint}
       aria-label={t('accountDelete.row')}
       className={cn(
-        'fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete h-auto min-h-11 justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-left text-base font-normal select-none touch-pan-y motion-reduce:transition-none motion-reduce:animate-none',
+        'fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete relative h-auto min-h-11 justify-start gap-2 overflow-hidden whitespace-normal rounded-lg px-3 py-2 text-left text-base font-normal select-none touch-pan-y motion-reduce:transition-none',
         holding
-          ? 'bg-destructive text-primary-foreground hover:bg-destructive hover:text-primary-foreground dark:hover:bg-destructive motion-safe:transition-[background-color] motion-safe:duration-[2000ms] motion-safe:ease-linear motion-safe:animate-[fsl-hold-ink_2000ms_step-end_both]'
+          ? 'bg-danger-soft text-danger hover:bg-danger-soft hover:text-danger dark:hover:bg-danger-soft transition-none'
           : 'bg-transparent text-danger hover:bg-accent hover:text-danger motion-safe:transition-[color,background-color] motion-safe:duration-150 motion-safe:ease-out',
       )}
       onContextMenu={(event) => event.preventDefault()}
@@ -771,12 +783,18 @@ function DeleteAccountRow({ active, onHeld }: { active: boolean; onHeld: (key: H
         if (hold.current?.input === event.key) cancel();
       }}
     >
-      <Icon name="trash" size={20} />
-      <span>
-        {t('accountDelete.row')}
-        <span id={hint} className={cn('block text-sm', !holding && 'text-muted-foreground')}>
-          {t('accountDelete.hold')}
-        </span>
+      {renderContent(hint)}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-0 flex items-center justify-start gap-2 rounded-[inherit] bg-destructive px-3 py-2 text-primary-foreground motion-reduce:hidden',
+          holding
+            ? 'opacity-100 [clip-path:inset(0_0_0_0)] motion-safe:transition-[clip-path] motion-safe:ease-linear'
+            : 'opacity-0 [clip-path:inset(0_100%_0_0)] motion-safe:transition-[clip-path,opacity] motion-safe:duration-150 motion-safe:ease-out',
+        )}
+        style={{ transitionDuration: holding ? `${HOLD_MS}ms` : undefined }}
+      >
+        {renderContent()}
       </span>
     </Button>
   );
