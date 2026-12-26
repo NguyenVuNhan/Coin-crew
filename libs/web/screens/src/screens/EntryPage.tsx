@@ -2830,6 +2830,7 @@ export function EntryPage(): JSX.Element {
             ? { fundingLots: depositSelection }
             : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
+          ...(tags.length ? { tags } : {}),
         }
       : null;
   const renewalCandidate: CreateDepositInput | null =
@@ -5248,6 +5249,16 @@ export function EntryPage(): JSX.Element {
                     noteCategoryInfo={noteCategoryInfo}
                     handlePickNoteSuggestion={handlePickNoteSuggestion}
                   />
+
+                  {/* A deposit has no extras list: its tags sit with the note. */}
+                  {isDepositMode && (
+                    <EntryTagsRow
+                      tagsExpanded={tagsExpanded}
+                      setTagsExpanded={setTagsExpanded}
+                      tags={tags}
+                      setTags={setTags}
+                    />
+                  )}
 
                   {!isTransferMode &&
                     !isContractLoanOtherPayer &&

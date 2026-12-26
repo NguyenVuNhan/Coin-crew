@@ -310,3 +310,44 @@ describe('DepositSheet — Trả từ', () => {
     );
   });
 });
+
+describe('DepositSheet — tags', () => {
+  const patches = (calls: { method: string; body?: unknown }[]) =>
+    calls.filter((c) => c.method === 'PATCH').map((c) => c.body as Record<string, unknown>);
+
+  it('shows tags, and does not send them when only the note changes', async () => {
+    const user = userEvent.setup();
+    const dep = makeDeposit({ tags: ['Car'] });
+    const { calls } = renderSheet(dep, undefined, {
+      'GET /api/me/personal/tags': { tags: [] },
+      'PATCH /api/me/personal/deposits/d-1': { deposit: dep },
+    });
+
+    expect(await screen.findByTestId('deposit-tags')).toHaveTextContent('#Car');
+    await user.click(screen.getByTestId('deposit-edit'));
+    expect(screen.getByTestId('tag-chip-Car')).toBeInTheDocument();
+    await user.type(screen.getByTestId('deposit-edit-note'), 'ACB');
+    await user.click(screen.getByTestId('deposit-edit-save'));
+
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0]).not.toHaveProperty('tags');
+  });
+
+  it('sends the new list when a tag is removed and another added', async () => {
+    const user = userEvent.setup();
+    const dep = makeDeposit({ tags: ['Car'] });
+    const { calls } = renderSheet(dep, undefined, {
+      'GET /api/me/personal/tags': { tags: [] },
+      'PATCH /api/me/personal/deposits/d-1': { deposit: dep },
+    });
+
+    await screen.findByTestId('deposit-tags');
+    await user.click(screen.getByTestId('deposit-edit'));
+    await user.click(screen.getByRole('button', { name: /Car/ }));
+    await user.type(screen.getByTestId('tag-input-field'), 'House{Enter}');
+    await user.click(screen.getByTestId('deposit-edit-save'));
+
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0]).toMatchObject({ tags: ['House'] });
+  });
+});

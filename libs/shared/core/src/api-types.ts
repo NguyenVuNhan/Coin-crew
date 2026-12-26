@@ -1451,6 +1451,8 @@ export interface TermDepositInput {
   startDate: string;
   endDate: string;
   note?: string | null;
+  /** Tags of the opening transaction. In a patch, omission preserves them and [] removes them. */
+  tags?: string[];
   /** The whole deposit's purpose. In a patch, null releases it and omission preserves it. */
   reservationId?: string | null;
   /** Previously tracked cash to roll into the deposit. Unfunded principal is fresh cash. */
