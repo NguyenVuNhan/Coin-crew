@@ -139,11 +139,20 @@ test('allocation: switch on, 50/30/20 plan, Báo cáo → Phân bổ, Chia 1.000
 
     // Báo cáo → Phân bổ shows bars.
     await page.goto('/reports');
+    const incomeTab = page.getByRole('tab', { name: 'Thu chi', exact: true });
+    await expect(incomeTab).toHaveAttribute('aria-selected', 'true');
     await page.getByTestId('alloc-tab').click();
+    await expect(page).toHaveURL(/\/reports\?view=alloc$/);
 
     await expect(page.getByTestId(`alloc-bar-${savingsKey}`)).toBeVisible();
     await expect(page.getByTestId(`alloc-bar-${etfKey}`)).toBeVisible();
     await expect(page.getByTestId(`alloc-bar-${stocksKey}`)).toBeVisible();
+
+    await incomeTab.click();
+    await expect(page).toHaveURL(/\/reports$/);
+    await expect(page.getByTestId('alloc-free-amount')).toBeHidden();
+    await page.getByTestId('alloc-tab').click();
+    await expect(page.getByTestId(`alloc-bar-${savingsKey}`)).toBeVisible();
 
     // "Chia" 1.000.000 → suggestion lines sum 1.000.000.
     await page.getByTestId('alloc-free-amount').fill('1000000');
