@@ -8,7 +8,7 @@ import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import type { ImportPreviewContext } from '../../lib/importPreview';
 import { ImportPreviewList } from './ImportPreviewSection';
@@ -125,11 +125,11 @@ export function ImportMapping({
 
   const renderColumnOptions = () => (
     <>
-      <NativeSelectOption value="">{t('import.noColumn')}</NativeSelectOption>
+      <FormSelectOption value="">{t('import.noColumn')}</FormSelectOption>
       {headers.map((h, idx) => (
-        <NativeSelectOption key={idx} value={String(idx)}>
+        <FormSelectOption key={idx} value={String(idx)}>
           {h || `#${idx + 1}`}
-        </NativeSelectOption>
+        </FormSelectOption>
       ))}
     </>
   );
@@ -143,29 +143,29 @@ export function ImportMapping({
           <Label htmlFor="import-map-date" className="text-sm font-semibold text-foreground">
             {t('import.field.date')}
           </Label>
-          <NativeSelect
+          <FormSelect
             id="import-map-date"
             data-testid="import-map-field-date"
             value={mapping.columns.date !== undefined ? String(mapping.columns.date) : ''}
-            onChange={(e) => setColumn('date', e.target.value)}
+            onValueChange={(value) => setColumn('date', value)}
           >
             {renderColumnOptions()}
-          </NativeSelect>
+          </FormSelect>
         </div>
 
         <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-amount-style" className="text-sm font-semibold text-foreground">
             {t('import.field.amountStyle')}
           </Label>
-          <NativeSelect
+          <FormSelect
             id="import-map-amount-style"
             data-testid="import-map-amount-style"
             value={mapping.amountStyle}
-            onChange={(e) => setAmountStyle(e.target.value as 'signed' | 'in_out')}
+            onValueChange={(value) => setAmountStyle(value as 'signed' | 'in_out')}
           >
-            <NativeSelectOption value="signed">{t('import.amountStyleSigned')}</NativeSelectOption>
-            <NativeSelectOption value="in_out">{t('import.amountStyleInOut')}</NativeSelectOption>
-          </NativeSelect>
+            <FormSelectOption value="signed">{t('import.amountStyleSigned')}</FormSelectOption>
+            <FormSelectOption value="in_out">{t('import.amountStyleInOut')}</FormSelectOption>
+          </FormSelect>
         </div>
 
         {mapping.amountStyle === 'signed' ? (
@@ -173,14 +173,14 @@ export function ImportMapping({
             <Label htmlFor="import-map-amount" className="text-sm font-semibold text-foreground">
               {t('import.field.amountColumn')}
             </Label>
-            <NativeSelect
+            <FormSelect
               id="import-map-amount"
               data-testid="import-map-field-amount"
               value={mapping.columns.amount !== undefined ? String(mapping.columns.amount) : ''}
-              onChange={(e) => setColumn('amount', e.target.value)}
+              onValueChange={(value) => setColumn('amount', value)}
             >
               {renderColumnOptions()}
-            </NativeSelect>
+            </FormSelect>
           </div>
         ) : (
           <>
@@ -188,37 +188,37 @@ export function ImportMapping({
               <Label htmlFor="import-map-out" className="text-sm font-semibold text-foreground">
                 {t('import.field.outColumn')}
               </Label>
-              <NativeSelect
+              <FormSelect
                 id="import-map-out"
                 data-testid="import-map-field-out"
                 value={mapping.outColumn !== undefined ? String(mapping.outColumn) : ''}
-                onChange={(e) =>
+                onValueChange={(value) =>
                   onChange({
                     ...mapping,
-                    outColumn: e.target.value === '' ? undefined : Number(e.target.value),
+                    outColumn: value === '' ? undefined : Number(value),
                   })
                 }
               >
                 {renderColumnOptions()}
-              </NativeSelect>
+              </FormSelect>
             </div>
             <div className="flex flex-col gap-1.5 px-4 py-3">
               <Label htmlFor="import-map-in" className="text-sm font-semibold text-foreground">
                 {t('import.field.inColumn')}
               </Label>
-              <NativeSelect
+              <FormSelect
                 id="import-map-in"
                 data-testid="import-map-field-in"
                 value={mapping.inColumn !== undefined ? String(mapping.inColumn) : ''}
-                onChange={(e) =>
+                onValueChange={(value) =>
                   onChange({
                     ...mapping,
-                    inColumn: e.target.value === '' ? undefined : Number(e.target.value),
+                    inColumn: value === '' ? undefined : Number(value),
                   })
                 }
               >
                 {renderColumnOptions()}
-              </NativeSelect>
+              </FormSelect>
             </div>
           </>
         )}
@@ -227,47 +227,47 @@ export function ImportMapping({
           <Label htmlFor="import-map-description" className="text-sm font-semibold text-foreground">
             {t('import.field.description')}
           </Label>
-          <NativeSelect
+          <FormSelect
             id="import-map-description"
             data-testid="import-map-field-description"
             value={mapping.columns.description !== undefined ? String(mapping.columns.description) : ''}
-            onChange={(e) => setColumn('description', e.target.value)}
+            onValueChange={(value) => setColumn('description', value)}
           >
             {renderColumnOptions()}
-          </NativeSelect>
+          </FormSelect>
         </div>
 
         <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-reference" className="text-sm font-semibold text-foreground">
             {t('import.field.reference')}
           </Label>
-          <NativeSelect
+          <FormSelect
             id="import-map-reference"
             data-testid="import-map-field-reference"
             value={mapping.columns.reference !== undefined ? String(mapping.columns.reference) : ''}
-            onChange={(e) => setColumn('reference', e.target.value)}
+            onValueChange={(value) => setColumn('reference', value)}
           >
             {renderColumnOptions()}
-          </NativeSelect>
+          </FormSelect>
         </div>
 
         <div className="flex flex-col gap-1.5 px-4 py-3">
           <Label htmlFor="import-map-wallet-mode" className="text-sm font-semibold text-foreground">
             {t('import.field.wallet')}
           </Label>
-          <NativeSelect
+          <FormSelect
             id="import-map-wallet-mode"
             data-testid="import-map-wallet-mode"
             value={mapping.walletForAll ?? '__by_column__'}
-            onChange={(e) => setWalletMode(e.target.value)}
+            onValueChange={setWalletMode}
           >
-            <NativeSelectOption value="__by_column__">{t('import.walletByColumn')}</NativeSelectOption>
+            <FormSelectOption value="__by_column__">{t('import.walletByColumn')}</FormSelectOption>
             {activeWallets.map((w) => (
-              <NativeSelectOption key={w.id} value={w.name}>
+              <FormSelectOption key={w.id} value={w.name}>
                 {t('import.walletAllOption', { wallet: w.name })}
-              </NativeSelectOption>
+              </FormSelectOption>
             ))}
-          </NativeSelect>
+          </FormSelect>
         </div>
 
         {mapping.walletForAll === null && (
@@ -275,14 +275,14 @@ export function ImportMapping({
             <Label htmlFor="import-map-wallet" className="text-sm font-semibold text-foreground">
               {t('import.field.walletColumn')}
             </Label>
-            <NativeSelect
+            <FormSelect
               id="import-map-wallet"
               data-testid="import-map-field-wallet"
               value={mapping.columns.wallet !== undefined ? String(mapping.columns.wallet) : ''}
-              onChange={(e) => setColumn('wallet', e.target.value)}
+              onValueChange={(value) => setColumn('wallet', value)}
             >
               {renderColumnOptions()}
-            </NativeSelect>
+            </FormSelect>
           </div>
         )}
       </GroupedList>
@@ -305,14 +305,14 @@ export function ImportMapping({
               >
                 {t(`import.field.${field}`)}
               </Label>
-              <NativeSelect
+              <FormSelect
                 id={`import-map-${field}`}
                 data-testid={`import-map-field-${field}`}
                 value={mapping.columns[field] !== undefined ? String(mapping.columns[field]) : ''}
-                onChange={(e) => setColumn(field, e.target.value)}
+                onValueChange={(value) => setColumn(field, value)}
               >
                 {renderColumnOptions()}
-              </NativeSelect>
+              </FormSelect>
             </div>
           ))}
         </GroupedList>
@@ -368,20 +368,20 @@ export function ImportMapping({
             >
               {t('import.numberStyleLabel')}
             </Label>
-            <NativeSelect
+            <FormSelect
               id="import-map-number-style"
               data-testid="import-map-number-style"
               value={mapping.numberStyle}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 onChange({
                   ...mapping,
-                  numberStyle: e.target.value as ImportMapping['numberStyle'],
+                  numberStyle: value as ImportMapping['numberStyle'],
                 })
               }
             >
-              <NativeSelectOption value="vi">{t('import.numberStyleVi')}</NativeSelectOption>
-              <NativeSelectOption value="en">{t('import.numberStyleEn')}</NativeSelectOption>
-            </NativeSelect>
+              <FormSelectOption value="vi">{t('import.numberStyleVi')}</FormSelectOption>
+              <FormSelectOption value="en">{t('import.numberStyleEn')}</FormSelectOption>
+            </FormSelect>
           </div>
           <div className="flex flex-col gap-1">
             <Label
@@ -390,21 +390,21 @@ export function ImportMapping({
             >
               {t('import.dateOrderLabel')}
             </Label>
-            <NativeSelect
+            <FormSelect
               id="import-map-date-order"
               data-testid="import-map-date-order"
               value={mapping.dateOrder}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 onChange({
                   ...mapping,
-                  dateOrder: e.target.value as ImportMapping['dateOrder'],
+                  dateOrder: value as ImportMapping['dateOrder'],
                 })
               }
             >
-              <NativeSelectOption value="dmy">{t('import.dateOrderDmy')}</NativeSelectOption>
-              <NativeSelectOption value="ymd">{t('import.dateOrderYmd')}</NativeSelectOption>
-              <NativeSelectOption value="mdy">{t('import.dateOrderMdy')}</NativeSelectOption>
-            </NativeSelect>
+              <FormSelectOption value="dmy">{t('import.dateOrderDmy')}</FormSelectOption>
+              <FormSelectOption value="ymd">{t('import.dateOrderYmd')}</FormSelectOption>
+              <FormSelectOption value="mdy">{t('import.dateOrderMdy')}</FormSelectOption>
+            </FormSelect>
           </div>
         </div>
       </section>

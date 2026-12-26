@@ -9,6 +9,8 @@ import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Label } from '@cc/web-ui/components/ui/label';
+import { Input } from '@cc/web-ui/components/ui/input';
+import { todayLocal } from '@cc/web-util/localDate';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
 
@@ -19,7 +21,7 @@ export interface ImportEntryProps {
   instructionRef?: RefObject<HTMLPreElement | null>;
   onPickFile: () => void;
   onReadPaste: (text: string) => void;
-  onCopyInstruction: () => void;
+  onCopyInstruction: (instruction: string) => void;
 }
 
 function statusTone(status: ImportView['status']): 'neutral' | 'success' | 'warning' {
@@ -39,6 +41,18 @@ export function ImportEntry({
 }: ImportEntryProps): JSX.Element {
   const t = useT();
   const [pasteText, setPasteText] = useState('');
+  const [end, setEnd] = useState(() => todayLocal());
+  const [start, setStart] = useState(() => end.slice(0, 8) + '01');
+  // Native date fields can accept years longer than the prompt's YYYY-MM-DD format.
+  const validStart = start.length === 10;
+  const validEnd = end.length === 10;
+  const reversed = validStart && validEnd && start > end;
+  const dateError = !validStart || !validEnd
+    ? t('import.datesRequired')
+    : reversed ? t('import.datesReversed') : null;
+  const instruction = dateError
+    ? null
+    : GEMINI_INSTRUCTION.replaceAll('[START DATE]', start).replaceAll('[END DATE]', end);
   const hasPreviousImports = imports.length > 0;
 
   return (
@@ -135,18 +149,53 @@ export function ImportEntry({
           <p className="m-0 text-xs text-muted-foreground leading-relaxed">
             {t('import.geminiSteps')}
           </p>
-          <pre
-            ref={instructionRef}
-            data-testid="import-gemini-instruction"
-            className="m-0 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs text-foreground font-sans leading-relaxed"
-          >
-            {GEMINI_INSTRUCTION}
-          </pre>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-1">
+              <Label htmlFor="import-start">{t('import.startDate')}</Label>
+              <Input
+                id="import-start"
+                type="date"
+                required
+                value={start}
+                aria-invalid={!validStart || reversed}
+                aria-describedby={dateError ? 'import-date-error' : undefined}
+                onChange={(event) => setStart(event.target.value)}
+              />
+            </div>
+            <div className="grid min-w-0 gap-1">
+              <Label htmlFor="import-end">{t('import.endDate')}</Label>
+              <Input
+                id="import-end"
+                type="date"
+                required
+                value={end}
+                aria-invalid={!validEnd || reversed}
+                aria-describedby={dateError ? 'import-date-error' : undefined}
+                onChange={(event) => setEnd(event.target.value)}
+              />
+            </div>
+          </div>
+          {dateError ? (
+            <div id="import-date-error">
+              <InlineError error={ownError(dateError)} />
+            </div>
+          ) : (
+            <pre
+              ref={instructionRef}
+              data-testid="import-gemini-instruction"
+              className="m-0 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs text-foreground font-sans leading-relaxed"
+            >
+              {instruction}
+            </pre>
+          )}
           <Button
             variant="secondary"
             block
             data-testid="import-copy-instruction"
-            onClick={onCopyInstruction}
+            disabled={!instruction}
+            onClick={() => {
+              if (instruction) onCopyInstruction(instruction);
+            }}
           >
             <Icon name="copy" size={16} />
             <span>{t('import.copyInstruction')}</span>

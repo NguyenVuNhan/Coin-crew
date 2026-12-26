@@ -22,7 +22,8 @@ describe('fund checks in the forms', () => {
   it('at 0₫, choosing Group fund says so at once and keeps Save disabled (spec §9.1)', async () => {
     mockApi({ 'GET /api/trips/t-1': atBalance(0) });
     renderAt(<ExpenseForm />, newRoute);
-    await userEvent.selectOptions(await screen.findByLabelText('Paid by'), 'Group fund · 0₫');
+    await userEvent.click(await screen.findByLabelText('Paid by'));
+    await userEvent.click(screen.getByRole('option', { name: 'Group fund · 0₫' }));
     expect(screen.getByText('The fund has only 0₫. Lower the amount or choose who paid.')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('What for'), 'Nước sau trận');
     expect(screen.getByRole('button', { name: 'Add expense' })).toBeDisabled();
@@ -34,7 +35,8 @@ describe('fund checks in the forms', () => {
   it('with money in the fund, nothing is said until an amount is typed', async () => {
     mockApi({ 'GET /api/trips/t-1': atBalance(400000) });
     renderAt(<ExpenseForm />, newRoute);
-    await userEvent.selectOptions(await screen.findByLabelText('Paid by'), 'Group fund · 400.000₫');
+    await userEvent.click(await screen.findByLabelText('Paid by'));
+    await userEvent.click(screen.getByRole('option', { name: 'Group fund · 400.000₫' }));
     expect(screen.queryByText(overLimit)).toBeNull();
     expect(screen.queryByText(/^Fund after this/)).toBeNull();
   });

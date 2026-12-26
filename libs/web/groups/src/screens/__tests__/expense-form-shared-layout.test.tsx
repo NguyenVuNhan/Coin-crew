@@ -190,7 +190,8 @@ describe('ExpenseForm shared layout', () => {
     mockApi({ 'GET /api/trips/t-1': sportFundView() });
     renderAt(<ExpenseForm />, newRoute);
 
-    await userEvent.selectOptions(await screen.findByTestId('shared-payer-row'), '__fund__');
+    await userEvent.click(await screen.findByTestId('shared-payer-row'));
+    await userEvent.click(screen.getByRole('option', { name: /Group fund/ }));
 
     expect(screen.getByText('Paid from the group fund')).toBeInTheDocument();
     expect(screen.getByText('Nobody owes a share.')).toBeInTheDocument();

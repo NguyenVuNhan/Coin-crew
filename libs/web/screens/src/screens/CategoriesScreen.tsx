@@ -19,7 +19,7 @@ import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Snackbar } from '@cc/web-ui/components/Snackbar';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
@@ -705,23 +705,22 @@ export function CategoriesScreen(): JSX.Element {
                 <Label htmlFor="delete-parent-target-select">
                   {t('categories.moveChildrenTargetLabel')}
                 </Label>
-                <NativeSelect
+                <FormSelect
                   id="delete-parent-target-select"
                   value={deleteParentState.targetParentId}
-                  onChange={(e) =>
+                  onValueChange={(value) =>
                     setDeleteParentState((prev) =>
-                      prev ? { ...prev, targetParentId: e.target.value } : null,
+                      prev ? { ...prev, targetParentId: value } : null,
                     )
                   }
                   data-testid="delete-parent-target-select"
-                  className="w-full min-h-11 text-base"
                 >
                   {deleteParentOtherParents.map((p) => (
-                    <NativeSelectOption key={p.id} value={p.id}>
+                    <FormSelectOption key={p.id} value={p.id}>
                       {p.name}
-                    </NativeSelectOption>
+                    </FormSelectOption>
                   ))}
-                </NativeSelect>
+                </FormSelect>
               </div>
             )}
 
@@ -733,23 +732,22 @@ export function CategoriesScreen(): JSX.Element {
                     count: deleteParentState.directTxCount,
                   })}
                 </Label>
-                <NativeSelect
+                <FormSelect
                   id="delete-parent-tx-move-select"
                   value={deleteParentState.moveToId}
-                  onChange={(e) =>
+                  onValueChange={(value) =>
                     setDeleteParentState((prev) =>
-                      prev ? { ...prev, moveToId: e.target.value } : null,
+                      prev ? { ...prev, moveToId: value } : null,
                     )
                   }
                   data-testid="delete-parent-tx-move-select"
-                  className="w-full min-h-11 text-base"
                 >
                   {deleteParentTxTargets.map((target) => (
-                    <NativeSelectOption key={target.id} value={target.id}>
+                    <FormSelectOption key={target.id} value={target.id}>
                       {target.name}
-                    </NativeSelectOption>
+                    </FormSelectOption>
                   ))}
-                </NativeSelect>
+                </FormSelect>
               </div>
             )}
 
@@ -797,19 +795,18 @@ export function CategoriesScreen(): JSX.Element {
             <div className="flex flex-col gap-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="category-move-select">{t('categories.moveToOther')}</Label>
-                <NativeSelect
+                <FormSelect
                   id="category-move-select"
                   value={moveToId}
-                  onChange={(e) => setMoveToId(e.target.value)}
+                  onValueChange={setMoveToId}
                   data-testid="category-move-select"
-                  className="w-full min-h-11 text-base"
                 >
                   {moveTargets.map((target) => (
-                    <NativeSelectOption key={target.id} value={target.id}>
+                    <FormSelectOption key={target.id} value={target.id}>
                       {target.name}
-                    </NativeSelectOption>
+                    </FormSelectOption>
                   ))}
-                </NativeSelect>
+                </FormSelect>
               </div>
               <Button
                 variant="danger"
