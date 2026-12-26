@@ -141,3 +141,24 @@ it('a loan without linked savings still reads its reservation', async () => {
     totalReserved: 20 * M, freshContributions: 20 * M, annualGaps: [{ covered: 20 * M }], returnedSavings: [],
   });
 });
+
+it('settling unlinks active savings only', async () => {
+  const { sid, loan, path, deposit, read } = await setup(300 * M, 0);
+  const ended = await deposit(60 * M, '2026-12-10', '2026-11-01');
+  const active = await deposit(40 * M, maturity);
+  const rows = async () => (await env.DB.prepare(`SELECT id, loan_id, amount, start_date, end_date, status
+    FROM personal_term_deposits WHERE user_id = ? ORDER BY start_date`).bind(owner).all()).results;
+  const before = await rows();
+  expect(before).toMatchObject([
+    { id: ended, loan_id: loan.id, status: 'matured' },
+    { id: active, loan_id: loan.id, status: 'active' },
+  ]);
+  const { totalReserved, surplusSnapshotVersion } = await read();
+  expect(totalReserved).toBe(40 * M);
+  const response = await postJson(path + '/settle', sid, {
+    requestId: 'settle', revision: 0, confirmSettlement: true, cancelFutureDues: false,
+    surplus: 'keep', expectedSurplus: totalReserved, surplusSnapshotVersion,
+  });
+  expect(response.status).toBe(200);
+  expect(await rows()).toEqual([before[0], { ...before[1], loan_id: null }]);
+});
