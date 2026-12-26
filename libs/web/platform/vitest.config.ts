@@ -6,6 +6,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
-    maxWorkers: 2,
+    maxWorkers: process.platform === 'win32' ? 2 : undefined,
   },
 });
