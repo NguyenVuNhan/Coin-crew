@@ -2139,7 +2139,6 @@ export const personalLoanSettings = sqliteTable(
   {
     loanId: text('loan_id').primaryKey().notNull(),
     userId: text('user_id').notNull(),
-    reservationId: text('reservation_id'),
     monthlyTarget: integer('monthly_target'),
     scheduledEndDate: text('scheduled_end_date'),
     cutoverDate: text('cutover_date'),
@@ -2151,9 +2150,7 @@ export const personalLoanSettings = sqliteTable(
   },
   (t) => [
     foreignKey({ columns: [t.userId, t.loanId], foreignColumns: [personalContractLoans.userId, personalContractLoans.id] }).onDelete('restrict'),
-    foreignKey({ columns: [t.userId, t.reservationId], foreignColumns: [personalReservations.userId, personalReservations.id] }).onDelete('restrict'),
     index('personal_loan_settings_owner_idx').on(t.userId, t.loanId),
-    uniqueIndex('personal_loan_settings_reservation_uq').on(t.userId, t.reservationId),
     check('personal_loan_settings_target_check', sql`${t.monthlyTarget} IS NULL OR (${wholeVnd(t.monthlyTarget)})`),
     check('personal_loan_settings_revision_check', sql`${t.revision} >= 0`),
     check('personal_loan_settings_review_check', sql`${t.needsReview} IN (0, 1)`),

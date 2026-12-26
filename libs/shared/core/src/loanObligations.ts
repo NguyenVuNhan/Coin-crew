@@ -54,7 +54,7 @@ export interface ManualLoanResponse {
     openingPrincipal: number;
     monthlyTarget: number;
     scheduledEndDate: string | null;
-    reservationId: string;
+    reservationId: string | null;
   };
   schedule: LoanObligationsResponse;
 }

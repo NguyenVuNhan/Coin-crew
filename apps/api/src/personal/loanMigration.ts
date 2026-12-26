@@ -59,7 +59,7 @@ async function affectedPlans(db: Db, userId: string, loanId: string) {
 }
 
 function migrationReview({ state, missingEstimate }: ReturnType<typeof legacyState>, affectedPlanIds: string[]) {
-  const reviewReasons: LoanMigrationReviewReason[] = ['confirm-schedule', 'confirm-monthly-target', 'confirm-reservations'];
+  const reviewReasons: LoanMigrationReviewReason[] = ['confirm-schedule', 'confirm-monthly-target'];
   if (state.figureDiff) reviewReasons.push('bank-figure-conflict');
   if (missingEstimate) reviewReasons.push('missing-legacy-estimate');
   if (affectedPlanIds.length) reviewReasons.push('allocation-plan-links');
@@ -164,7 +164,6 @@ export async function migrateLoan(db: Db, loanId: string, asOf: string, dryRun: 
     db.insert(personalLoanSettings).select(db.select({
       loanId: personalLoanPrincipalAnchors.loanId,
       userId: personalLoanPrincipalAnchors.userId,
-      reservationId: sql<null>`null`.as('reservation_id'),
       monthlyTarget: sql<null>`null`.as('monthly_target'),
       scheduledEndDate: sql<string | null>`${scheduledEndDate}`.as('scheduled_end_date'),
       cutoverDate: personalLoanPrincipalAnchors.date,
