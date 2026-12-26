@@ -105,7 +105,7 @@ describe('ExpenseForm', () => {
     expect(await screen.findByText('A group member checks it before it counts.')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('What for'), 'Bánh tráng nướng, chợ đêm');
     await userEvent.type(screen.getByLabelText('Amount'), '180k');
-    expect(screen.getByLabelText('Paid by')).toHaveValue(PIDS.C);
+    expect(screen.getByLabelText('Paid by')).toHaveTextContent('Chi');
     await userEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/t\/t-1$/));
     const body = calls.find((c) => c.method === 'POST')?.body as Record<string, unknown>;

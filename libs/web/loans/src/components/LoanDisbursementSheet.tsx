@@ -8,7 +8,7 @@ import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { AmountField } from '@cc/web-shared/components/AmountField';
 import { BaselineField, LoanActionDate, LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmation } from './ManualLoanFields';
 
@@ -57,13 +57,13 @@ export function LoanDisbursementSheet({ onClose, loanId, history, finalFocusRef,
         <p className="text-sm text-muted-foreground">{t('loanManual.reviewDraw')}</p>
         <AmountField stacked required currency="VND" label={t('loanManual.drawAmount')} value={amountText} onChange={setAmount} parseValue={parseLoanAmount} sanitizeValue={(raw) => raw} />
         <LoanActionDate value={date} onChange={setDate} />
-        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-          {t('loanManual.receivingWallet')}
-          <NativeSelect className="w-full min-h-11" value={walletId} onChange={(event) => setWallet(event.target.value)} required>
-            <NativeSelectOption value="">{t('loanManual.chooseWallet')}</NativeSelectOption>
-            {available.map((candidate) => <NativeSelectOption key={candidate.id} value={candidate.id}>{candidate.name}</NativeSelectOption>)}
-          </NativeSelect>
-        </Label>
+        <div className="grid min-w-0 gap-1">
+          <Label htmlFor={form + '-select'} className="text-sm font-semibold">{t('loanManual.receivingWallet')}</Label>
+          <FormSelect id={form + '-select'} value={walletId} onValueChange={setWallet} required placeholder={t('loanManual.chooseWallet')}>
+            <FormSelectOption value="">{t('loanManual.chooseWallet')}</FormSelectOption>
+            {available.map((candidate) => <FormSelectOption key={candidate.id} value={candidate.id}>{candidate.name}</FormSelectOption>)}
+          </FormSelect>
+        </div>
         <Label className="grid gap-1 text-sm font-semibold">
           {t('loanManual.note')}
           <Input value={note} onChange={(event) => setNote(event.target.value)} />
