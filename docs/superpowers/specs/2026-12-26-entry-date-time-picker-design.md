@@ -1,9 +1,10 @@
 # Entry date and time picker
 
-Date: 2026-12-26. Status: **draft, waiting for the owner's approval**.
+Date: 2026-12-26. Status: **D1, D2 and D3 approved by the owner on 2026-12-26; building waits for the owner's go-ahead**.
 
 - **Decided by the owner:** the time is picked with quick choices plus typing (option A; wheels and an hour/minute grid were the alternatives).
-- **Chosen by the designer, not yet confirmed by the owner:** everything else. Three choices change the result and need a clear yes: D1, D2 and D3 below. They were put to the owner on 2026-12-26 and no answer came back before this was written.
+- **Confirmed by the owner on 2026-12-26:** D1, D2 and D3 below, all as recommended, together with the picker in the mockup.
+- **Chosen by the designer:** the remaining details.
 
 Mockup (standalone page, not in the repo): `C:\Users\NvN\AppData\Roaming\orca\chat-scratch\4fea7b5fedae5d56571ac9455b0d4bf7\picker-design-2a.html`. Where it differs from this document, this document wins.
 
@@ -19,13 +20,11 @@ What is awkward today (`EntryDateRow`, seen at 375 px and 1280 px, plus the code
 
 **Goal:** setting when an entry happened takes one or two taps after opening the picker, looks the same everywhere, and never saves a time nobody chose.
 
-## Decisions that need the owner
+## Decisions confirmed by the owner
 
 **D1. A day other than today has no time until you pick one.** Today the current clock time is saved. With this change the entry is saved with `time: null`, and the row shows only "Hôm qua". This changes what is saved for new entries; existing entries are not touched. The API, the lists and the duplicate check already handle `null`: such an entry sorts last within its day.
-*If the answer is no:* keep the clock time when the day changes and leave out the `timeAuto` rule. "Không ghi giờ" can stay as a choice.
 
 **D2. Future days stay allowed,** as today, with a note in the picker: the wallet balance changes on saving, not on that day.
-*If the answer is no:* disable days after today in the calendar and drop the note. Existing future entries must still open.
 
 **D3. Where it is used.**
 
