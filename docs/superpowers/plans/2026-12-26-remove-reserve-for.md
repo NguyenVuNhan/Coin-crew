@@ -468,9 +468,9 @@ export function DepositLoanRow(props: {
 }): JSX.Element | null;
 ```
 
-- [ ] **Step 1: Write the failing tests:** `shows nothing when there is no active loan and no value`; `one loan is chosen with one tap`; `several loans open a picker without settled ones`; `the remove button clears it`; `warns when the saving ends after an uncovered bill` (text contains `20/06/2027`); `no warning for an ended saving, or while the loan is loading or fails to load`.
-- [ ] **Step 2: Build it** in a `rounded-xl bg-card` block. Follow the closed and chosen rows of `EntryLoanRow` (house icon, name, remove button), without its payment fields. The picker is `Sheet` with `ChoiceGroup`. Test IDs: `deposit-loan-row`, `deposit-loan-option-<id>`, `deposit-loan-remove`, `deposit-loan-warning`. The warning is `<p role="status">` with the classes of the one in `DepositReservation.tsx`; dates use `formatDayMonthYear`. Show `depositLoan.hint` under a chosen loan.
-- [ ] **Step 3: Add this copy exactly.**
+- [x] **Step 1: Write the failing tests:** `shows nothing when there is no active loan and no value`; `one loan is chosen with one tap`; `several loans open a picker without settled ones`; `the remove button clears it`; `warns when the saving ends after an uncovered bill` (text contains `20/06/2027`); `no warning for an ended saving, or while the loan is loading or fails to load`.
+- [x] **Step 2: Build it** in a `rounded-xl bg-card` block. Follow the closed and chosen rows of `EntryLoanRow` (house icon, name, remove button), without its payment fields. The picker is `Sheet` with `ChoiceGroup`. Test IDs: `deposit-loan-row`, `deposit-loan-option-<id>`, `deposit-loan-remove`, `deposit-loan-warning`. The warning is `<p role="status">` with the classes of the one in `DepositReservation.tsx`; dates use `formatDayMonthYear`. Show `depositLoan.hint` under a chosen loan.
+- [x] **Step 3: Add this copy exactly.**
 
 | Key | en | vi |
 |---|---|---|
@@ -488,8 +488,8 @@ export function DepositLoanRow(props: {
 | `loanSavings.returned` | {amount} came back to {wallet} on {date}. It is ready for the next payment. | {amount} đã về ví {wallet} ngày {date}, sẵn sàng cho kỳ trả tới. |
 | `loanSavings.saveAgain` | Save again | Gửi lại |
 
-- [ ] **Step 4: Coordinator runs** the web-loans tests and typecheck. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(loans): choose a loan for a term deposit`.
+- [x] **Step 4: Coordinator runs** the web-loans tests and typecheck. Expected: PASS.
+- [x] **Step 5: Commit** `feat(loans): choose a loan for a term deposit`.
 
 **Done when:** the row works alone at 375px width and both languages have the same keys.
 
