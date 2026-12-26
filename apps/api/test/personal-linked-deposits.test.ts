@@ -13,7 +13,6 @@ import {
   type WalletDetailsResponse,
 } from '@cc/core';
 import { type CaptureKeyCreated } from '@cc/core-capture';
-import { type ReservationsResponse } from '@cc/core-loans';
 import { runTermDeposits } from '../src/personal/termDepositJob';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
@@ -71,12 +70,6 @@ async function balanceOf(sid: string, walletId: string): Promise<number> {
   return wallets.find((w) => w.id === walletId)!.balance;
 }
 
-async function reservationsOf(sid: string): Promise<ReservationsResponse> {
-  const res = await call(`${base}/reservations`, as(sid));
-  expect(res.status).toBe(200);
-  return json<ReservationsResponse>(res);
-}
-
 async function createDeposit(sid: string, body: unknown): Promise<Response> {
   return postJson(`${base}/deposits`, sid, body);
 }
@@ -125,9 +118,6 @@ async function monthReport(sid: string, today: string): Promise<ReportData> {
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  await env.DB.prepare('DELETE FROM personal_reservation_movements').run();
-  await env.DB.prepare('DELETE FROM personal_reservation_holdings').run();
-  await env.DB.prepare('DELETE FROM personal_reservations').run();
   await env.DB.prepare('DELETE FROM personal_write_receipts').run();
   await env.DB.prepare('DELETE FROM personal_capture_flags').run();
   await env.DB.prepare('DELETE FROM personal_capture_raw').run();
@@ -263,34 +253,16 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
     expect(await balanceOf(sid, tk)).toBe(20_000_000 + expectedInterest);
   });
 
-  it('rejects more than bank unreserved cash with 422 depositExceedsBalance, including when already ended', async () => {
+  it('rejects more than bank cash with 422 depositExceedsBalance, including when already ended', async () => {
     const { sid, bank, tk } = await setup('u-ldep-over', { bankStart: 42_500_000 });
     const today = vnDate(new Date());
     const endDate = addMonthsClamped(today, 3);
 
-    // Reserve 30,000,000 in bank -> unreserved = 12,500,000
-    const purpose = (
-      await json<{ reservation: { id: string } }>(
-        await postJson(`${base}/reservations`, sid, { name: 'Emergency', requestId: 'p-1' }),
-      )
-    ).reservation.id;
-    expect(
-      (
-        await postJson(`${base}/reservations/${purpose}/movements`, sid, {
-          kind: 'reserve',
-          requestId: 'r-1',
-          date: today,
-          walletId: bank,
-          amount: 30_000_000,
-        })
-      ).status,
-    ).toBe(200);
-
-    // Active deposit exceeding unreserved cash -> 422 depositExceedsBalance
+    // Active deposit exceeding cash -> 422 depositExceedsBalance
     const r1 = await createDeposit(sid, {
       walletId: tk,
       cashWalletId: bank,
-      amount: 15_000_000,
+      amount: 42_500_001,
       rateBps: 500,
       startDate: today,
       endDate,
@@ -300,11 +272,11 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
       error: { code: 'VALIDATION', reason: 'depositExceedsBalance' },
     });
 
-    // Already-ended deposit exceeding unreserved cash -> also 422 depositExceedsBalance
+    // Already-ended deposit exceeding cash -> also 422 depositExceedsBalance
     const r2 = await createDeposit(sid, {
       walletId: tk,
       cashWalletId: bank,
-      amount: 15_000_000,
+      amount: 42_500_001,
       rateBps: 500,
       startDate: '2026-03-01',
       endDate: '2026-09-01',
@@ -314,7 +286,7 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
       error: { code: 'VALIDATION', reason: 'depositExceedsBalance' },
     });
 
-    // Within unreserved cash (12,500,000) succeeds
+    // Within cash (12,500,000) succeeds
     const ok = await createOk(sid, {
       walletId: tk,
       cashWalletId: bank,
@@ -421,45 +393,11 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
     expect(await balanceOf(sid, tk)).toBe(5_000_000);
   });
 
-  it('supports reservationId with everyday payer, rejects fundingLots, and leaves tk reserved cash untouched', async () => {
+  it('ignores a legacy purpose with an everyday payer', async () => {
     const { sid, bank, tk } = await setup('u-ldep-res', { bankStart: 42_500_000, tkStart: 15_000_000 });
     const today = vnDate(new Date());
     const endDate = addMonthsClamped(today, 6);
 
-    const house = (
-      await json<{ reservation: { id: string } }>(
-        await postJson(`${base}/reservations`, sid, { name: 'House', requestId: 'p-house' }),
-      )
-    ).reservation.id;
-
-    // Reserve 10,000,000 inside tk
-    expect(
-      (
-        await postJson(`${base}/reservations/${house}/movements`, sid, {
-          kind: 'reserve',
-          requestId: 'r-tk',
-          date: today,
-          walletId: tk,
-          amount: 10_000_000,
-        })
-      ).status,
-    ).toBe(200);
-    const tkLotId = (await reservationsOf(sid)).lots[0]!.id;
-
-    // fundingLots with an everyday payer gives 422
-    const bad = await createDeposit(sid, {
-      walletId: tk,
-      cashWalletId: bank,
-      amount: 20_000_000,
-      rateBps: 520,
-      startDate: today,
-      endDate,
-      reservationId: house,
-      fundingLots: [{ lotId: tkLotId, amount: 10_000_000 }],
-    });
-    expect(bad.status).toBe(422);
-
-    // reservationId without fundingLots assigns the whole deposit to house and leaves tk reserved cash untouched
     const dep = await createOk(sid, {
       walletId: tk,
       cashWalletId: bank,
@@ -467,29 +405,16 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
       rateBps: 520,
       startDate: today,
       endDate,
-      reservationId: house,
+      reservationId: 'old',
     });
-    expect(dep.reservationId).toBe(house);
+    expect(dep.reservationId).toBeNull();
     expect(dep.cashWalletId).toBe(bank);
 
-    const resState = await reservationsOf(sid);
-    expect(resState.wallets.find((w) => w.walletId === tk)).toMatchObject({
-      liquidMinor: 15_000_000,
-      reservedMinor: 10_000_000,
-      availableMinor: 5_000_000,
-      lockedMinor: 20_000_000,
-    });
-    expect(resState.wallets.find((w) => w.walletId === bank)).toMatchObject({
-      liquidMinor: 22_500_000,
-      reservedMinor: 0,
-      availableMinor: 22_500_000,
-    });
-    const depositLots = resState.lots.filter((l) => l.location.depositId === dep.id);
-    expect(depositLots.reduce((s, l) => s + l.amount, 0)).toBe(20_000_000);
-    expect(resState.lots.find((l) => l.id === tkLotId)?.location.depositId).toBeUndefined();
+    expect(await balanceOf(sid, tk)).toBe(15_000_000);
+    expect(await balanceOf(sid, bank)).toBe(22_500_000);
   });
 
-  it('PATCH edits amount, startDate, payer, and purpose while keeping leg ids where legs exist', async () => {
+  it('PATCH edits amount, startDate, and payer while keeping leg ids where legs exist', async () => {
     const { sid, bank, tk } = await setup('u-ldep-patch', { bankStart: 42_500_000, tkStart: 10_000_000 });
     const momo = (
       await json<WalletDetailResponse>(
@@ -552,16 +477,10 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
     expect(legsAfterPayer.find((l) => l.type === 'transfer_out')?.id).toBe(initialOutId);
     expect(legsAfterPayer.find((l) => l.type === 'transfer_in')?.id).toBe(initialInId);
 
-    // Assign purpose later still works
-    const house = (
-      await json<{ reservation: { id: string } }>(
-        await postJson(`${base}/reservations`, sid, { name: 'House', requestId: 'p-patch' }),
-      )
-    ).reservation.id;
-    const rPurpose = await patchDeposit(sid, dep.id, { reservationId: house });
+    const rPurpose = await patchDeposit(sid, dep.id, { reservationId: 'old' });
     expect(rPurpose.status).toBe(200);
     expect((await json<{ deposit: TermDepositView }>(rPurpose)).deposit).toMatchObject({
-      reservationId: house,
+      reservationId: null,
       cashWalletId: momo,
     });
 
@@ -689,40 +608,6 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
     const maturedLegs = await legsOf(matured.depositTxId);
     expect(await balanceOf(sid, bank)).toBe(22_500_000);
 
-    // Reserve some of the matured return in tk -> deleting must be blocked with 409
-    const purpose = (
-      await json<{ reservation: { id: string } }>(
-        await postJson(`${base}/reservations`, sid, { name: 'Goal', requestId: 'p-del' }),
-      )
-    ).reservation.id;
-    expect(
-      (
-        await postJson(`${base}/reservations/${purpose}/movements`, sid, {
-          kind: 'reserve',
-          requestId: 'r-del',
-          date: today,
-          walletId: tk,
-          amount: 10_000_000,
-        })
-      ).status,
-    ).toBe(200);
-
-    const blocked = await deleteDeposit(sid, matured.id);
-    expect(blocked.status).toBe(409);
-
-    // Release the reservation in tk, then delete succeeds and returns 20M to bank
-    expect(
-      (
-        await postJson(`${base}/reservations/${purpose}/movements`, sid, {
-          kind: 'release',
-          requestId: 'rel-del',
-          date: today,
-          walletId: tk,
-          amount: 10_000_000,
-        })
-      ).status,
-    ).toBe(200);
-
     expect((await deleteDeposit(sid, matured.id)).status).toBe(204);
     expect(await balanceOf(sid, bank)).toBe(42_500_000);
     expect(await balanceOf(sid, tk)).toBe(0);
@@ -809,40 +694,10 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
     expect(await legsOf(dep.depositTxId)).toHaveLength(2);
   });
 
-  it('detaches reservation movements on transfer_out leg when removing legs via PATCH', async () => {
+  it('restores payer balances when removing legs via PATCH', async () => {
     const { sid, bank, tk } = await setup('u-ldep-detach', { bankStart: 42_500_000, tkStart: 25_000_000 });
     const today = vnDate(new Date());
     const endDate = addMonthsClamped(today, 6);
-
-    const purpose = (
-      await json<{ reservation: { id: string } }>(
-        await postJson(`${base}/reservations`, sid, { name: 'Buffer', requestId: 'p-det' }),
-      )
-    ).reservation.id;
-
-    // Reserve then release 20M in bank so bank has a released-cash lot
-    expect(
-      (
-        await postJson(`${base}/reservations/${purpose}/movements`, sid, {
-          kind: 'reserve',
-          requestId: 'r-det-1',
-          date: today,
-          walletId: bank,
-          amount: 20_000_000,
-        })
-      ).status,
-    ).toBe(200);
-    expect(
-      (
-        await postJson(`${base}/reservations/${purpose}/movements`, sid, {
-          kind: 'release',
-          requestId: 'r-det-2',
-          date: today,
-          walletId: bank,
-          amount: 20_000_000,
-        })
-      ).status,
-    ).toBe(200);
 
     const dep = await createOk(sid, {
       walletId: tk,
@@ -852,15 +707,6 @@ describe('linked deposits API (paid from an everyday wallet)', () => {
       startDate: today,
       endDate,
     });
-    const outLegId = (await legsOf(dep.depositTxId)).find((l) => l.type === 'transfer_out')!.id;
-
-    // Spend movement should be recorded against outLegId, not depositTxId
-    const spendRows = await env.DB.prepare(
-      "SELECT transaction_id FROM personal_reservation_movements WHERE kind = 'spend'",
-    ).all<{ transaction_id: string | null }>();
-    expect(spendRows.results.map((r) => r.transaction_id)).toEqual([outLegId]);
-
-    // Switching to own cash removes the legs and detaches the movement cleanly
     const switched = await patchDeposit(sid, dep.id, { cashWalletId: null });
     expect(switched.status).toBe(200);
     expect(await legsOf(dep.depositTxId)).toHaveLength(0);

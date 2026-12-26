@@ -1,11 +1,10 @@
 import { Hono } from 'hono';
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalTermDeposits,
-  personalReservationHoldings,
   personalTags,
   personalTransactions,
   personalTransactionTags,
@@ -42,9 +41,7 @@ import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec
 import { loadLoanHistory, requireActiveLoan, requireLoanHistory } from './loanHistory';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
-import { DepositReservations, loadDepositReservations } from './depositReservations';
-import { loadReservationLedger, requireReservationPurpose } from './reservations';
-import { commitGuardedWrite, commitWithWriteReceipt, personalWriteVersion } from './writeGuards';
+import { commitGuardedWrite, commitWithWriteReceipt, personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 export type DepositRow = typeof personalTermDeposits.$inferSelect;
 
@@ -79,7 +76,7 @@ async function loadDepositTags(db: Db, userId: string, txId?: string): Promise<M
 
 export function toDepositView(
   d: DepositRow & {
-    reservationId?: string | null; actualInterest?: number | null; cashWalletId?: string | null; tags?: string[];
+    actualInterest?: number | null; cashWalletId?: string | null; tags?: string[];
   },
 ): TermDepositView {
   const interest =
@@ -87,7 +84,7 @@ export function toDepositView(
   return {
     id: d.id,
     loanId: d.loanId ?? null,
-    reservationId: d.reservationId ?? null,
+    reservationId: null,
     walletId: d.walletId,
     cashWalletId: d.cashWalletId ?? null,
     amount: d.amount,
@@ -116,21 +113,19 @@ export function maturityStmts(
   userId: string,
   d: DepositRow,
   now: string,
-  reservations: DepositReservations,
 ) {
-  return depositReturnStmts(db, userId, d, now, reservations, {
+  return depositReturnStmts(db, userId, d, now, {
     date: d.endDate, interest: depositInterest(d.amount, d.rateBps, d.startDate, d.endDate), status: 'matured',
   });
 }
 
 function depositReturnStmts(
-  db: Db, userId: string, d: DepositRow, now: string, reservations: DepositReservations,
+  db: Db, userId: string, d: DepositRow, now: string,
   { date, interest, status }: { date: string; interest: number; status: 'matured' | 'closed_early' },
 ) {
   const v = personalVersionExpr(userId);
   const principalTxId = newId();
   const interestTxId = interest > 0 ? newId() : null;
-  reservations.close(d, date, principalTxId, interestTxId, interest);
 
   const stmts: BatchItem<'sqlite'>[] = [
     asItem(
@@ -214,11 +209,7 @@ export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: str
     .where(
       and(
         eq(personalTermDeposits.userId, userId),
-        or(eq(personalTermDeposits.depositTxId, txId), eq(personalTermDeposits.principalTxId, txId),
-          and(eq(personalTermDeposits.interestTxId, txId), sql`EXISTS (
-            SELECT 1 FROM personal_reservation_movements m WHERE m.user_id = ${userId}
-              AND m.transaction_id = ${txId} AND m.kind = 'earnings'
-          )`)),
+        or(eq(personalTermDeposits.depositTxId, txId), eq(personalTermDeposits.principalTxId, txId)),
       ),
     )
     .get();
@@ -336,24 +327,6 @@ function optionalId(value: unknown, field: string): string | undefined {
   return value;
 }
 
-function parseReservationInput(b: Record<string, unknown>) {
-  const reservationId = b.reservationId === null ? null : optionalId(b.reservationId, 'reservationId');
-  let fundingLots: TermDepositInput['fundingLots'];
-  if (b.fundingLots !== undefined) {
-    if (!Array.isArray(b.fundingLots) || b.fundingLots.length > 50) {
-      throw new ApiError('VALIDATION', 422, 'Invalid deposit funding lots');
-    }
-    fundingLots = b.fundingLots.map((part) => {
-      const lot = requireObject(part);
-      const lotId = optionalId(lot.lotId, 'lotId');
-      const amount = requireInt(lot.amount, 'Invalid funding lot amount');
-      if (!lotId || amount <= 0) throw new ApiError('VALIDATION', 422, 'Invalid funding lot');
-      return { lotId, amount };
-    });
-  }
-  return { reservationId, fundingLots, requestId: optionalId(b.requestId, 'requestId') };
-}
-
 function parseCashWalletId(value: unknown): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
@@ -383,7 +356,7 @@ function parseDepositInput(raw: unknown): TermDepositInput {
     // Stay undefined when not sent, so an older client's request fingerprint is unchanged.
     tags: b.tags === undefined ? undefined : parseTags(b.tags),
     loanId: parseLoanId(b.loanId),
-    ...parseReservationInput(b),
+    requestId: optionalId(b.requestId, 'requestId'),
   };
 }
 
@@ -422,7 +395,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const rows = await db
       .select({
         deposit: personalTermDeposits,
-        reservationId: personalReservationHoldings.reservationId,
         actualInterest: personalTransactions.amount,
         cashWalletId: sql<string | null>`(
           SELECT pt.wallet_id FROM personal_transactions pt
@@ -433,11 +405,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
         )`,
       })
       .from(personalTermDeposits)
-      .leftJoin(personalReservationHoldings, and(
-        eq(personalReservationHoldings.userId, personalTermDeposits.userId),
-        eq(personalReservationHoldings.depositId, personalTermDeposits.id),
-        isNull(personalReservationHoldings.releasedAt),
-      ))
       .leftJoin(personalTransactions, and(
         eq(personalTransactions.userId, personalTermDeposits.userId),
         eq(personalTransactions.id, personalTermDeposits.interestTxId),
@@ -454,8 +421,8 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
     const tags = await loadDepositTags(db, user.id);
     const body: TermDepositsResponse = {
-      deposits: rows.map(({ deposit, reservationId, actualInterest, cashWalletId }) => toDepositView({
-        ...deposit, reservationId, actualInterest, cashWalletId, tags: tags.get(deposit.depositTxId),
+      deposits: rows.map(({ deposit, actualInterest, cashWalletId }) => toDepositView({
+        ...deposit, actualInterest, cashWalletId, tags: tags.get(deposit.depositTxId),
       })),
     };
     return c.json(body, 200);
@@ -473,16 +440,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       assertValid(input, today);
       const cashWalletId =
         input.cashWalletId && input.cashWalletId !== input.walletId ? input.cashWalletId : null;
-      if (cashWalletId && input.fundingLots?.length) {
-        throw new ApiError('VALIDATION', 422, 'Funding lots cannot be used with a cash wallet.');
-      }
-      const reservations = await loadDepositReservations(
-        db,
-        user.id,
-        input.walletId,
-        now,
-        cashWalletId ? [cashWalletId] : [],
-      );
+      const expectedVersion = await personalWriteVersion(db, user.id);
       const parentWallet = await requireDepositWallet(db, user.id, input.walletId);
       const cashWallet = cashWalletId
         ? await loadWalletInfoAllowArchived(db, user.id, cashWalletId)
@@ -494,11 +452,9 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (loanId) {
         requireActiveLoan(requireLoanHistory(await loadLoanHistory(db, user.id, loanId)));
       }
-      const reservationId = input.reservationId ?? null;
-      if (reservationId) await requireReservationPurpose(db, user.id, reservationId);
       const endedAlready = input.endDate <= today;
       if (cashWallet) {
-        if (input.amount > reservations.availableCash(cashWallet.id)) {
+        if (input.amount > await walletBalanceToday(db, user.id, cashWallet.id)) {
           throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
         }
       } else if (!endedAlready && input.amount > await walletBalanceToday(db, user.id, input.walletId)) {
@@ -516,17 +472,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
         createdAt: now, updatedAt: now,
       };
       const legIds = cashWallet ? { transferId: newId(), outId: newId(), inId: newId() } : null;
-      reservations.open(row, reservationId, input.fundingLots, row.startDate, Boolean(cashWallet));
-      if (cashWallet && legIds) {
-        reservations.spendFromCashWallet(cashWallet.id, row.amount, row.startDate, legIds.outId);
-      }
-      const maturity = endedAlready ? maturityStmts(db, user.id, row, now, reservations) : null;
-      if (cashWallet) {
-        reservations.checkCash(-row.amount, cashWallet.id);
-        if (maturity) reservations.checkCash(row.amount + maturity.interest, row.walletId);
-      } else {
-        reservations.checkCash(maturity ? maturity.interest : -row.amount);
-      }
+      const maturity = endedAlready ? maturityStmts(db, user.id, row, now) : null;
       const { tags, insertStmts: tagStmts } = await planTags(db, user.id, input.tags ?? [], now);
       const tagNames = tags.map((t) => t.name);
       const v = personalVersionExpr(user.id);
@@ -600,7 +546,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
       return {
         items: [
-          reservations.guard(db, true),
+          requireWriteVersion(db, user.id, expectedVersion),
           ...tagStmts,
           db.insert(personalTransactions).values({
             id: row.depositTxId, userId: user.id, walletId: row.walletId, type: 'expense', amount: row.amount,
@@ -614,10 +560,9 @@ export function termDepositRoutes(): Hono<AppBindings> {
           db.insert(personalTermDeposits).values(row),
           ...(linkedSpec ? linkedMoveStmts(db, user.id, null, linkedSpec, v, now) : []),
           ...(maturity?.stmts ?? []),
-          ...reservations.statements(db),
           ...activityStmts,
         ],
-        result: { deposit: toDepositView({ ...(maturity?.row ?? row), reservationId, cashWalletId, tags: tagNames }) },
+        result: { deposit: toDepositView({ ...(maturity?.row ?? row), cashWalletId, tags: tagNames }) },
       };
     });
     return c.json(result, 201);
@@ -642,28 +587,21 @@ export function termDepositRoutes(): Hono<AppBindings> {
       note: b.note === undefined ? undefined : parseNote(b.note),
       tags: b.tags === undefined ? undefined : parseTags(b.tags),
       loanId: parseLoanId(b.loanId),
-      ...parseReservationInput(b),
+      requestId: optionalId(b.requestId, 'requestId'),
     };
     const result = await writeDeposit(db, user.id, now, patch.requestId, ['edit-deposit', id, patch], async () => {
-      const initial = await loadDeposit(db, user.id, id);
-      const walletId = initial.walletId;
-      const currentLinked = await loadLinkedMove(db, user.id, initial.depositTxId);
+      const expectedVersion = await personalWriteVersion(db, user.id);
+      const current = await loadDeposit(db, user.id, id);
+      const walletId = current.walletId;
+      const currentLinked = await loadLinkedMove(db, user.id, current.depositTxId);
       const currentCashWalletId = currentLinked?.outWalletId ?? null;
       const rawNextCashWalletId =
         patch.cashWalletId === undefined ? currentCashWalletId : patch.cashWalletId;
       const nextCashWalletId =
         rawNextCashWalletId && rawNextCashWalletId !== walletId ? rawNextCashWalletId : null;
-      const extraWallets = [currentCashWalletId, nextCashWalletId].filter(
-        (w): w is string => w !== null,
-      );
-      const reservations = await loadDepositReservations(db, user.id, walletId, now, extraWallets);
-      const current = await loadDeposit(db, user.id, id);
       requireActive(current);
       if (patch.walletId !== undefined && patch.walletId !== walletId) {
         throw new ApiError('VALIDATION', 422, 'walletId cannot change');
-      }
-      if (nextCashWalletId && patch.fundingLots?.length) {
-        throw new ApiError('VALIDATION', 422, 'Funding lots cannot be used with a cash wallet.');
       }
       const next: TermDepositInput = {
         ...patch, walletId, cashWalletId: nextCashWalletId,
@@ -676,7 +614,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (nextLoanId && nextLoanId !== current.loanId) {
         requireActiveLoan(requireLoanHistory(await loadLoanHistory(db, user.id, nextLoanId)));
       }
-      if (next.reservationId) await requireReservationPurpose(db, user.id, next.reservationId);
 
       const parentWallet = await loadWalletInfoAllowArchived(db, user.id, walletId);
       const nextCashWallet = nextCashWalletId
@@ -695,11 +632,11 @@ export function termDepositRoutes(): Hono<AppBindings> {
         if (nextCashWallet.id === currentCashWalletId) {
           if (
             next.amount !== current.amount &&
-            next.amount > reservations.availableCash(nextCashWallet.id) + current.amount
+            next.amount > (await walletBalanceToday(db, user.id, nextCashWallet.id)) + current.amount
           ) {
             throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
           }
-        } else if (next.amount > reservations.availableCash(nextCashWallet.id)) {
+        } else if (next.amount > (await walletBalanceToday(db, user.id, nextCashWallet.id))) {
           throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
         }
       } else if (currentCashWalletId !== null) {
@@ -717,18 +654,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
         ...current, loanId: nextLoanId, amount: next.amount, rateBps: next.rateBps,
         startDate: next.startDate, endDate: next.endDate, note: next.note ?? null, updatedAt: now,
       };
-      const payerModeChanged = Boolean(nextCashWalletId) !== Boolean(currentCashWalletId);
-      if (
-        updated.amount !== current.amount ||
-        updated.startDate !== current.startDate ||
-        next.fundingLots !== undefined ||
-        payerModeChanged
-      ) {
-        reservations.correct(current, updated, next, today, Boolean(nextCashWallet));
-      }
-      if (next.reservationId !== undefined) reservations.assign(updated, next.reservationId, today);
-      const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
-
       const legIds = nextCashWallet
         ? currentLinked
           ? { transferId: currentLinked.transferId, outId: currentLinked.outId, inId: currentLinked.inId }
@@ -738,26 +663,9 @@ export function termDepositRoutes(): Hono<AppBindings> {
         nextCashWalletId !== currentCashWalletId ||
         updated.amount !== current.amount ||
         updated.startDate !== current.startDate;
-      if (currentLinked && legsChanged) {
-        reservations.reverseCashWalletSpend(currentLinked.outId, !nextCashWallet);
-      }
-      if (nextCashWallet && legIds && (!currentLinked || legsChanged)) {
-        reservations.spendFromCashWallet(nextCashWallet.id, updated.amount, updated.startDate, legIds.outId);
-      }
 
       if (endedAlready) await ensureFixedCategories(db, user.id);
-      const maturity = endedAlready ? maturityStmts(db, user.id, updated, now, reservations) : null;
-
-      const cashDeltas = new Map<string, number>();
-      const addDelta = (wid: string, d: number) => cashDeltas.set(wid, (cashDeltas.get(wid) ?? 0) + d);
-      addDelta(currentCashWalletId ?? walletId, current.amount);
-      addDelta(nextCashWalletId ?? walletId, -updated.amount);
-      if (maturity) {
-        addDelta(walletId, updated.amount + maturity.interest);
-      }
-      for (const [wid, delta] of cashDeltas) {
-        reservations.checkCash(delta, wid);
-      }
+      const maturity = endedAlready ? maturityStmts(db, user.id, updated, now) : null;
 
       const v = personalVersionExpr(user.id);
       const linkedSpec: LinkedMoveSpec | null =
@@ -776,9 +684,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
           : null;
       const removingLegs = Boolean(currentLinked && !linkedSpec);
       const linkedStmts = linkedMoveStmts(db, user.id, currentLinked, linkedSpec, v, now);
-      const reservationStmts = removingLegs
-        ? reservations.statements(db, undefined, [currentLinked!.outId, currentLinked!.inId])
-        : reservations.statements(db);
 
       const currentTags = (await loadDepositTags(db, user.id, current.depositTxId)).get(current.depositTxId) ?? [];
       const planned = patch.tags === undefined ? null : await planTags(db, user.id, patch.tags, now);
@@ -891,7 +796,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
       return {
         items: [
-          reservations.guard(db, true),
+          requireWriteVersion(db, user.id, expectedVersion),
           db.update(personalTransactions)
             .set({ amount: updated.amount, date: updated.startDate, syncVersion: v, updatedAt: now })
             .where(and(eq(personalTransactions.id, current.depositTxId), eq(personalTransactions.userId, user.id))),
@@ -905,7 +810,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
             .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
           ...(removingLegs ? [] : linkedStmts),
           ...(maturity?.stmts ?? []),
-          ...reservationStmts,
           ...(removingLegs ? linkedStmts : []),
           ...tagStmts,
           ...activityStmts,
@@ -913,7 +817,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
         result: {
           deposit: toDepositView({
             ...(maturity?.row ?? updated),
-            reservationId,
             cashWalletId: nextCashWalletId,
             tags: nextTags,
           }),
@@ -938,8 +841,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       requestId: optionalId(raw.requestId, 'requestId'),
     };
     const result = await writeDeposit(db, user.id, now, input.requestId, ['close-deposit', id, input], async () => {
-      const { walletId } = await loadDeposit(db, user.id, id);
-      const reservations = await loadDepositReservations(db, user.id, walletId, now);
+      const expectedVersion = await personalWriteVersion(db, user.id);
       const current = await loadDeposit(db, user.id, id);
       requireActive(current);
       const date = input.date ?? today;
@@ -952,9 +854,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       }
       await ensureFixedCategories(db, user.id);
       const currentLinked = await loadLinkedMove(db, user.id, current.depositTxId);
-      const closing = depositReturnStmts(db, user.id, current, now, reservations, { date, interest, status: 'closed_early' });
-      reservations.checkCash(current.amount + interest);
-      const reservationId = reservations.activeHolding(id)?.reservationId ?? null;
+      const closing = depositReturnStmts(db, user.id, current, now, { date, interest, status: 'closed_early' });
       const tags = (await loadDepositTags(db, user.id, current.depositTxId)).get(current.depositTxId);
 
       const activityStmts: BatchItem<'sqlite'>[] = [];
@@ -1008,11 +908,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
       }
 
       return {
-        items: [reservations.guard(db, true), ...closing.stmts, ...reservations.statements(db), ...activityStmts],
+        items: [requireWriteVersion(db, user.id, expectedVersion), ...closing.stmts, ...activityStmts],
         result: {
           deposit: toDepositView({
             ...closing.row,
-            reservationId,
             cashWalletId: currentLinked?.outWalletId ?? null,
             tags,
           }),
@@ -1056,20 +955,6 @@ export function termDepositRoutes(): Hono<AppBindings> {
         })
           .from(personalTransactions)
           .where(and(eq(personalTransactions.userId, user.id), inArray(personalTransactions.id, txIds)));
-        const cashDeltas = new Map<string, number>();
-        for (const { walletId, amount, type } of postings) {
-          cashDeltas.set(
-            walletId,
-            (cashDeltas.get(walletId) ?? 0) + (type === 'expense' || type === 'transfer_out' ? amount : -amount),
-          );
-        }
-        const ledger = await loadReservationLedger(db, user.id, [...cashDeltas.keys()]);
-        if (ledger.version !== expectedVersion) {
-          throw new ApiError('CONFLICT', 409, 'Deposit postings changed. Refresh and try again.');
-        }
-        const reservations = new DepositReservations(ledger, user.id, current.walletId, now);
-        reservations.remove(current, txIds);
-        for (const [walletId, delta] of cashDeltas) reservations.checkCash(delta, walletId);
 
         const activityStmts: BatchItem<'sqlite'>[] = [];
         // The money moved for a direct deposit belongs to it, so it isn't logged as entries of its own.
@@ -1130,8 +1015,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
 
         return {
           items: [
-            reservations.guard(db, true),
-            ...reservations.statements(db, { id, txIds }),
+            requireWriteVersion(db, user.id, expectedVersion),
             recordDeletions(db, user.id, sql`id IN (${sql.join(txIds.map((t) => sql`${t}`), sql`, `)})`),
             db.delete(personalTermDeposits)
               .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
