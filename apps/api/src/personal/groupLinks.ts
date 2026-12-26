@@ -38,7 +38,8 @@ import { ensureFixedCategories } from './fixedCategories';
 import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
-import { commitReservationAwareWrite, prepareEntryReservationWrite } from './reservations';
+import { prepareEntryReservationWrite } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 import { loadUserEvents } from './events';
 import { parseTags } from './entryInput';
 import { resolveTags } from './entryWrite';
@@ -605,7 +606,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
       deltas: [{ walletId: wallet.id, netDelta: -amount }],
       debit: { walletId: wallet.id, amount, transactionId: entryId, date: today },
     }) : undefined;
-    await commitReservationAwareWrite(db, user.id, (v) => [
+    await commitGuardedWrite(db, user.id, (v) => [
       ...(cash?.before ?? []),
       db.insert(personalTransactions).values({
         id: entryId,

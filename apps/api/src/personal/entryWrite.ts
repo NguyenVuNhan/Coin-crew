@@ -47,7 +47,8 @@ import {
   type LinkedMoveSpec,
 } from './linkedMove';
 import { prepareLoanExpenseChange } from './loanExpense';
-import { hasReservationMovements, prepareEntryReservationWrite, reservationWriteVersion } from './reservations';
+import { hasReservationMovements, prepareEntryReservationWrite } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 
 export interface EntryWriteOptions {
   source: 'manual' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
@@ -760,7 +761,7 @@ export async function prepareEntryWrite(
       transactionId: txId,
       expense: { type: input.type, currency: wallet.currency, amount: input.amount, date: input.date, hasFx: Boolean(fx) },
       allocation: input.loanAllocation,
-      expectedVersion: await reservationWriteVersion(db, userId),
+      expectedVersion: await personalWriteVersion(db, userId),
       requestId: input.requestId,
     }) : undefined;
     const loanPayment = loan?.funding ?? opts.loanReservationPayment;

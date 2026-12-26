@@ -25,7 +25,8 @@ import {
 } from '@cc/core';
 import { prepareEntryWrite } from './entryWrite';
 import { maybeQueueAllocSuggestion } from './allocationRun';
-import { commitReservationAwareWrite, EntryReservationBatch } from './reservations';
+import { EntryReservationBatch } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 
 const MAX_OCCURRENCES_PER_RUN = 31;
 
@@ -478,7 +479,7 @@ export async function applyRule(
   const stmts = [...cash.before, ...entryStmts, ...cash.after, ...extraStmts];
   const used = readsSoFar + cash.reads + entryReads + 1 + stmts.length;
   if (used > statementBudget) return 'over_budget';
-  await commitReservationAwareWrite(db, userId, () => stmts);
+  await commitGuardedWrite(db, userId, () => stmts);
 
   if (recordedIncomeEntries.length > 0) {
     for (const entry of recordedIncomeEntries) {

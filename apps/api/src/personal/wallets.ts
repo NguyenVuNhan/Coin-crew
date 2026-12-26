@@ -49,7 +49,8 @@ import {
 } from './tripCache';
 import { initWalletBalanceStmt, signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { name1to40, parseJson, requireDate } from './validate';
-import { commitReservationAwareWrite, prepareWalletReservationUpdate, walletReservedCash } from './reservations';
+import { prepareWalletReservationUpdate, walletReservedCash } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 
 interface StoredSavingGoal {
   targetAmount: number;
@@ -1303,7 +1304,7 @@ export function walletRoutes(): Hono<AppBindings> {
           { startAmount: currentStartAmount, currency: currentCurrency },
           { startAmount: nextStartAmount, currency: nextCurrency },
         );
-        await commitReservationAwareWrite(db, user.id, () => [...guards, ...stmts]);
+        await commitGuardedWrite(db, user.id, () => [...guards, ...stmts]);
       } else {
         await db.batch([stmts[0]!, ...stmts.slice(1), markReachedGoals(db, user.id)]);
       }

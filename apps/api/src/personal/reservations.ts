@@ -5,7 +5,6 @@ import { requirePersonal } from '@cc/api-auth/personal';
 import { getSessionUser } from '@cc/api-auth/session';
 import { getDb, type Db } from '@cc/api-db/client';
 import type { AppBindings } from '@cc/api-db/env';
-import { commitPersonalWrite } from '@cc/api-db/personalSync';
 import {
   personalReservationHoldings,
   personalReservationMovements,
@@ -13,9 +12,8 @@ import {
   personalSyncState,
   personalTermDeposits,
   personalWallets,
-  personalWriteReceipts,
 } from '@cc/api-db/schema';
-import { ApiError, isDbError } from '@cc/api-util/errors';
+import { ApiError } from '@cc/api-util/errors';
 import { newId, nowIso, sha256Hex } from '@cc/api-util/ids';
 import { adaptReservationMovement, replayReservations } from '@cc/api-domain';
 import {
@@ -35,31 +33,10 @@ import {
   type ReservationsResponse,
 } from '@cc/core-loans';
 import { name1to40, parseJson, requireDate } from './validate';
+import { commitWithWriteReceipt, requireWriteVersion, writeConflict } from './writeGuards';
 
 type WriteItem = BatchItem<'sqlite'>;
 const endOfLedger = '9999-12-31';
-const versionGuardError = 'NOT NULL constraint failed: personal_sync_state.version';
-
-function conflict(message = 'Cash or reservations changed. Refresh and try again.'): ApiError {
-  return new ApiError('CONFLICT', 409, message);
-}
-
-export async function commitReservationAwareWrite(
-  db: Db, userId: string, build: (v: SQL) => WriteItem[],
-): Promise<void> {
-  try {
-    await commitPersonalWrite(db, userId, build);
-  } catch (err) {
-    if (
-      isDbError(err, versionGuardError) ||
-      isDbError(err, 'NOT NULL constraint failed: personal_sync_deletions.version') ||
-      isDbError(err, 'NOT NULL constraint failed: personal_transactions.sync_version')
-    ) {
-      throw conflict();
-    }
-    throw err;
-  }
-}
 
 export function hasReservationMovements(userId: string): SQL<number> {
   return sql<number>`EXISTS (SELECT 1 FROM personal_reservation_movements WHERE user_id = ${userId})`;
@@ -225,15 +202,10 @@ export async function loadReservationLedger(db: Db, userId: string, walletIds?: 
 
 type Ledger = Awaited<ReturnType<typeof loadReservationLedger>>;
 
-export async function reservationWriteVersion(db: Db, userId: string): Promise<number> {
-  const row = await db.select({ version: personalSyncState.version }).from(personalSyncState)
-    .where(eq(personalSyncState.userId, userId)).get();
-  return row?.version ?? 0;
-}
-
 /** commitPersonalWrite has already incremented the version when this guard runs. */
 function requireSnapshot(db: Db, userId: string, ledger: Ledger, checkWallets: boolean): WriteItem {
-  const walletChanged = (checkWallets ? [...ledger.wallets.values()] : []).map((wallet) => sql`NOT EXISTS (
+  if (!checkWallets) return requireWriteVersion(db, userId, ledger.version);
+  const walletChanged = [...ledger.wallets.values()].map((wallet) => sql`NOT EXISTS (
     SELECT 1 FROM personal_wallets WHERE user_id = ${userId} AND id = ${wallet.id}
       AND currency = ${wallet.currency} AND ${walletCashExpression()} = ${wallet.liquid}
   )`);
@@ -302,7 +274,7 @@ export class ReservationWritePlan {
     let remaining = amount;
     for (const { lotId, amount: picked } of explicit ?? []) {
       if (picked > remaining || picked + (selected.get(lotId) ?? 0) > (available.find((lot) => lot.id === lotId)?.amount ?? 0)) {
-        throw conflict('Selected reservation lots are no longer available.');
+        throw writeConflict('Selected reservation lots are no longer available.');
       }
       selected.set(lotId, picked + (selected.get(lotId) ?? 0));
       remaining -= picked;
@@ -352,7 +324,7 @@ export class ReservationWritePlan {
       return replay(this, date);
     } catch (err) {
       if (this.nextMovements.length === 0) throw err;
-      throw conflict('Reservation history would no longer balance.');
+      throw writeConflict('Reservation history would no longer balance.');
     }
   }
 
@@ -395,7 +367,7 @@ export async function requireReservationPurpose(db: Db, userId: string, reservat
     eq(personalReservations.userId, userId), eq(personalReservations.id, reservationId),
   )).get();
   if (!row) throw new ApiError('NOT_FOUND', 404, 'Reservation not found');
-  if (row.archivedAt !== null) throw conflict('Reservation is archived.');
+  if (row.archivedAt !== null) throw writeConflict('Reservation is archived.');
   return row;
 }
 
@@ -433,13 +405,13 @@ export async function prepareWalletReservationUpdate(
 ): Promise<WriteItem[]> {
   const ledger = await loadReservationLedger(db, userId, [walletId]);
   const wallet = ledger.wallets.get(walletId);
-  if (!wallet || wallet.startAmount !== prior.startAmount || wallet.currency !== prior.currency) throw conflict();
+  if (!wallet || wallet.startAmount !== prior.startAmount || wallet.currency !== prior.currency) throw writeConflict();
   if (next.currency !== 'VND' && ledger.holdings.some((holding) => holding.walletId === walletId)) {
-    throw conflict('A wallet with reservation history must stay in VND.');
+    throw writeConflict('A wallet with reservation history must stay in VND.');
   }
   const totals = reservationTotalsForWallet(wallet, replay(ledger));
   if (totals.reservedMinor > 0 && totals.availableMinor + next.startAmount - prior.startAmount < 0) {
-    throw conflict('The new wallet balance would use reserved cash.');
+    throw writeConflict('The new wallet balance would use reserved cash.');
   }
   return [requireSnapshot(db, userId, ledger, true)];
 }
@@ -507,7 +479,7 @@ export class EntryReservationBatch {
     }
     for (const [id, delta] of deltas) {
       const wallet = this.projected.wallets.get(id);
-      if (!wallet) throw conflict();
+      if (!wallet) throw writeConflict();
       this.changedWalletIds.add(id);
       wallet.liquid += delta;
     }
@@ -559,7 +531,7 @@ async function planEntryReservations(
   db: Db, userId: string, ledger: Ledger, plan: ReservationWritePlan,
   input: EntryReservationWrite, deltas: ReadonlyMap<string, number>,
 ): Promise<void> {
-  if (input.expectedVersion !== undefined && ledger.version !== input.expectedVersion) throw conflict();
+  if (input.expectedVersion !== undefined && ledger.version !== input.expectedVersion) throw writeConflict();
   const { debit, reverseTransactionIds = [], deleteTransactions = false } = input;
   const funding = debit?.funding ?? [];
   const loanPayment = debit?.loanPayment;
@@ -588,7 +560,7 @@ async function planEntryReservations(
       await requireReservationPurpose(db, userId, part.reservationId);
       const source = plan.cash(fromWallet.id, part.reservationId);
       const { selected, remaining } = plan.select(source, date, part.amount, part.lots);
-      if (remaining) throw conflict('Insufficient selected reservation funds.');
+      if (remaining) throw writeConflict('Insufficient selected reservation funds.');
       if (toWallet) {
         plan.move('move', source, plan.cash(toWallet.id, part.reservationId), date, selected, transactionId);
       } else {
@@ -600,7 +572,7 @@ async function planEntryReservations(
       await requireReservationPurpose(db, userId, loanPayment.reservationId);
       const source = plan.cash(fromWallet.id, loanPayment.reservationId);
       const { selected, remaining } = plan.select(source, date, loanPayment.amount, loanPayment.lots);
-      if (remaining) throw conflict('Insufficient selected reservation funds.');
+      if (remaining) throw writeConflict('Insufficient selected reservation funds.');
       plan.move('payment', source, null, date, selected, transactionId);
     }
   }
@@ -638,7 +610,7 @@ export async function prepareReservationWrite(
   // Read the version before the purpose to keep the receipt's revision aligned with the write.
   const ledger = await loadReservationLedger(db, userId, [command.walletId]);
   const reservation = await requireReservationPurpose(db, userId, reservationId);
-  if (command.revision !== undefined && reservation.revision !== command.revision) throw conflict();
+  if (command.revision !== undefined && reservation.revision !== command.revision) throw writeConflict();
   const wallet = ledger.wallets.get(command.walletId);
   if (!wallet) throw new ApiError('NOT_FOUND', 404, 'Wallet not found');
   if (wallet.currency !== 'VND') throw new ApiError('VALIDATION', 422, 'Reservations require a VND wallet');
@@ -654,14 +626,14 @@ export async function prepareReservationWrite(
         fromHoldingId: null, toHoldingId: purpose.id, originMovementId: null, reversesMovementId: null, transactionId: null,
       });
     }
-    if (reservationTotalsForWallet(wallet, plan.state()).availableMinor < 0) throw conflict('Insufficient available cash.');
+    if (reservationTotalsForWallet(wallet, plan.state()).availableMinor < 0) throw writeConflict('Insufficient available cash.');
   } else {
     const destinationId = command.kind === 'move' ? command.toReservationId : null;
     if (destinationId === reservationId) throw new ApiError('VALIDATION', 422, 'Choose a different destination purpose');
     if (destinationId) await requireReservationPurpose(db, userId, destinationId);
     const destination = plan.cash(wallet.id, destinationId);
     const { selected, remaining } = plan.select(purpose, command.date, command.amount, command.lots);
-    if (remaining) throw conflict('Insufficient selected reservation funds.');
+    if (remaining) throw writeConflict('Insufficient selected reservation funds.');
     plan.move(command.kind, purpose, destination, command.date, selected, null);
   }
   return {
@@ -671,34 +643,6 @@ export async function prepareReservationWrite(
       movements: plan.nextMovements.map(({ sequence: _sequence, ...row }) => row),
     },
   };
-}
-
-export async function commitWithReservationReceipt<T>(
-  db: Db, userId: string, requestId: string, fingerprint: string, now: string,
-  prepare: () => Promise<{ items: WriteItem[]; result: T }>,
-): Promise<T> {
-  const receipt = async (): Promise<T | undefined> => {
-    const row = await db.select().from(personalWriteReceipts).where(and(
-      eq(personalWriteReceipts.userId, userId), eq(personalWriteReceipts.requestId, requestId),
-    )).get();
-    if (!row) return undefined;
-    if (row.fingerprint !== fingerprint) throw conflict('Request ID was already used for a different write.');
-    return JSON.parse(row.resultJson) as T;
-  };
-  const prior = await receipt();
-  if (prior !== undefined) return prior;
-  try {
-    const { items, result } = await prepare();
-    await commitReservationAwareWrite(db, userId, () => [
-      db.insert(personalWriteReceipts).values({ userId, requestId, fingerprint, resultJson: JSON.stringify(result), createdAt: now }),
-      ...items,
-    ]);
-    return result;
-  } catch (err) {
-    const replayed = await receipt();
-    if (replayed !== undefined) return replayed;
-    throw err;
-  }
 }
 
 export function reservationRoutes(): Hono<AppBindings> {
@@ -723,7 +667,7 @@ export function reservationRoutes(): Hono<AppBindings> {
     const requestId = id(body.requestId, 'requestId');
     const fingerprint = await sha256Hex(JSON.stringify(['create-reservation', name]));
     const now = nowIso();
-    const result = await commitWithReservationReceipt<ReservationResponse>(db, userId, requestId, fingerprint, now, async () => {
+    const result = await commitWithWriteReceipt<ReservationResponse>(db, userId, requestId, fingerprint, now, async () => {
       const reservation: Reservation = { id: newId(), userId, name, revision: 0, archivedAt: null, createdAt: now, updatedAt: now };
       return { items: [db.insert(personalReservations).values(reservation)], result: { reservation } };
     });
@@ -738,7 +682,7 @@ export function reservationRoutes(): Hono<AppBindings> {
     const { requestId, ...payload } = command;
     const fingerprint = await sha256Hex(JSON.stringify(['cash-movement', reservationId, payload]));
     const now = nowIso();
-    const result = await commitWithReservationReceipt(db, userId, requestId, fingerprint, now, () =>
+    const result = await commitWithWriteReceipt(db, userId, requestId, fingerprint, now, () =>
       prepareReservationWrite({ db, userId, reservationId, now }, command)
     );
     return c.json(result, 200);

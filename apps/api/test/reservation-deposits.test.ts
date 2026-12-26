@@ -5,7 +5,8 @@ import { vnDate, type TermDepositView } from '@cc/core';
 import { type ReservationsResponse } from '@cc/core-loans';
 import { runTermDeposits } from '../src/personal/termDepositJob';
 import { getDb } from '@cc/api-db/client';
-import { commitReservationAwareWrite, loadReservationLedger, ReservationWritePlan } from '../src/personal/reservations';
+import { loadReservationLedger, ReservationWritePlan } from '../src/personal/reservations';
+import { commitGuardedWrite } from '../src/personal/writeGuards';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, switchOn } from './personal-helpers';
 
@@ -287,7 +288,7 @@ describe('term deposit reservations', () => {
         fromHoldingId: null, originMovementId: null, reversesMovementId: null, transactionId: null,
       });
     }
-    await commitReservationAwareWrite(db, userId, () => [plan.guard(db), ...plan.items(db)]);
+    await commitGuardedWrite(db, userId, () => [plan.guard(db), ...plan.items(db)]);
     await deposit(await postJson(`${base}/deposits`, sid, {
       walletId, amount: 3_500_000, rateBps: 600, startDate: today, endDate: later, reservationId,
       fundingLots: plan.nextMovements.map(({ id }) => ({ lotId: id, amount: 100_000 })),

@@ -28,7 +28,7 @@ import {
   type ReservationLot,
 } from '@cc/core';
 import { loadLoanHistory, loanPrincipalAt, requireLoanHistory, type LoadedLoanHistory } from './loanHistory';
-import { reservationWriteVersion } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 import { loadLinkedSavings } from './loanSavings';
 import { requireDate } from './validate';
 
@@ -161,7 +161,7 @@ async function loadOverview(
 ): Promise<LoanOverview & { surplusSnapshotVersion: number }> {
   for (let attempt = 0; attempt < 3; attempt++) {
     // Payments can change principal, obligations and holdings in the same write.
-    const initialVersion = await reservationWriteVersion(db, userId);
+    const initialVersion = await personalWriteVersion(db, userId);
     const history = requireLoanHistory(await loadLoanHistory(db, userId, loanId));
     const { reservationId, monthlyTarget, scheduledEndDate, needsReview } = history.settings;
     const outstandingPrincipal = loanPrincipalAt(history, today);

@@ -108,7 +108,8 @@ import {
 import { loadGroupRows } from './groupShares';
 import { chunk } from './importWrite';
 import { plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
-import { commitReservationAwareWrite, loadEntryReservationFunding, prepareEntryReservationWrite } from './reservations';
+import { loadEntryReservationFunding, prepareEntryReservationWrite } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 import { parseJson } from './validate';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -2378,7 +2379,7 @@ export function inboxRoutes(): Hono<AppBindings> {
             ],
             debit,
           }) : undefined;
-          await commitReservationAwareWrite(db, user.id, () => [
+          await commitGuardedWrite(db, user.id, () => [
             ...(cash?.before ?? []),
             updateItemStmt,
             ...writeStmts,
@@ -3789,7 +3790,7 @@ export function inboxRoutes(): Hono<AppBindings> {
           .where(eq(personalCaptureFlags.itemId, item.id)) as unknown as BatchItem<'sqlite'>,
       );
 
-      await commitReservationAwareWrite(db, user.id, () => stmts);
+      await commitGuardedWrite(db, user.id, () => stmts);
       return c.json({ ok: true }, 200);
     }
 

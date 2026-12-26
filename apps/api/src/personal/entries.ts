@@ -78,9 +78,8 @@ import { optionalTime, parseJson, requireDate } from './validate';
 import { maybeSuggestRule } from './planned';
 import { maybeQueueAllocSuggestion } from './allocationRun';
 import { assertNotLinkedDepositTx } from './termDeposits';
-import {
-  loadEntryReservationFunding, parseEntryReservations, prepareEntryReservationWrite, reservationWriteVersion,
-} from './reservations';
+import { loadEntryReservationFunding, parseEntryReservations, prepareEntryReservationWrite } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 
 async function loadWalletFlagsMap(
   db: Db,
@@ -524,7 +523,7 @@ export function entryRoutes(): Hono<AppBindings> {
     db: Db, user: { id: string }, id: string,
     input: EntryInput, reservations: EntryReservationInput, now: string, device: string | null, requestId?: string,
   ) {
-    const expectedVersion = await reservationWriteVersion(db, user.id);
+    const expectedVersion = await personalWriteVersion(db, user.id);
     await assertNotLinkedLeg(db, user.id, id);
     await assertNotLinkedDepositTx(db, user.id, id);
     await assertNotManualDraw(db, user.id, id);
@@ -1573,7 +1572,7 @@ export function entryRoutes(): Hono<AppBindings> {
           ? items[1]!.transferId
           : null;
     const first = items[0]!;
-    const expectedVersion = await reservationWriteVersion(db, user.id);
+    const expectedVersion = await personalWriteVersion(db, user.id);
     const undo = (await Promise.all(itemIds.map((id) => loadExpenseUndo<ExpenseUndoSnapshot>(db, user.id, id))))
       .find((snapshot) => snapshot !== undefined);
     if (restoreToken && (!undo || undo.token !== restoreToken)) {

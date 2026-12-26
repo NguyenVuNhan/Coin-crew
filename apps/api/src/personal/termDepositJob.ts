@@ -19,7 +19,7 @@ import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
 import { ensureFixedCategories } from './fixedCategories';
 import { findDeposit, maturityStmts } from './termDeposits';
 import { loadDepositReservations } from './depositReservations';
-import { commitReservationAwareWrite } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 
 export const TERM_DEPOSIT_STATEMENT_BUDGET = 45;
 
@@ -149,7 +149,7 @@ export async function runTermDeposits(
       }
       statements += cost;
       await ensureFixedCategories(db, userId);
-      await commitReservationAwareWrite(db, userId, () => items);
+      await commitGuardedWrite(db, userId, () => items);
       matured += 1;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) continue;

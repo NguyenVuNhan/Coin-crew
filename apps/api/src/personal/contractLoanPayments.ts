@@ -54,7 +54,8 @@ import {
   runLoanOperation, validateLoanPayment,
   type LoanOperationInput, type LoanPaymentParts, type LoanPaymentRow,
 } from './loanHistory';
-import { parseEntryReservations, reservationWriteVersion } from './reservations';
+import { parseEntryReservations } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 import { loanExpenseFunding, loanExpenseView } from './loanExpense';
 import { assertNotLinkedDepositTx } from './termDeposits';
 import { parseJson, requireDate } from './validate';
@@ -241,7 +242,7 @@ async function saveManualPayment(
     let entryItems: (version: SQL) => BatchItem<'sqlite'>[] = () => [];
     if (transactionId) {
       // Bind the allocation to the expense snapshot, including funding changes through the entry path.
-      const expectedVersion = await reservationWriteVersion(db, userId);
+      const expectedVersion = await personalWriteVersion(db, userId);
       const transaction = await db.select({
         amount: personalTransactions.amount,
         type: personalTransactions.type,

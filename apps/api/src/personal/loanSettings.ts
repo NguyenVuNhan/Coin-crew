@@ -22,7 +22,8 @@ import {
 import { dueView, paidByDue, replaceDues } from './loanObligations';
 import { duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
 import { loadLoanSavings } from './loanReadiness';
-import { loadReservationLedger, reservationWriteVersion } from './reservations';
+import { loadReservationLedger } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type WriteItem = BatchItem<'sqlite'>;
@@ -197,7 +198,7 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
         const { reservationId } = state.settings;
         const snapshot = await loadLoanSavings(db, userId, { loanId, reservationId }, today, []);
         if (snapshot.totalReserved !== expectedSurplus ||
-            (snapshot.version ?? await reservationWriteVersion(db, userId)) !== surplusSnapshotVersion) {
+            (snapshot.version ?? await personalWriteVersion(db, userId)) !== surplusSnapshotVersion) {
           throw new ApiError('CONFLICT', 409, 'Reserved savings changed');
         }
         const release = surplus === 'release' && reservationId

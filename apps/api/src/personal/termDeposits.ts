@@ -43,10 +43,8 @@ import { loadLoanHistory, requireActiveLoan, requireLoanHistory } from './loanHi
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
 import { DepositReservations, loadDepositReservations } from './depositReservations';
-import {
-  commitReservationAwareWrite, commitWithReservationReceipt, loadReservationLedger,
-  requireReservationPurpose, reservationWriteVersion,
-} from './reservations';
+import { loadReservationLedger, requireReservationPurpose } from './reservations';
+import { commitGuardedWrite, commitWithWriteReceipt, personalWriteVersion } from './writeGuards';
 
 export type DepositRow = typeof personalTermDeposits.$inferSelect;
 
@@ -395,10 +393,10 @@ async function writeDeposit<T>(
 ): Promise<T> {
   if (requestId) {
     const fingerprint = await sha256Hex(JSON.stringify(payload));
-    return commitWithReservationReceipt(db, userId, requestId, fingerprint, now, prepare);
+    return commitWithWriteReceipt(db, userId, requestId, fingerprint, now, prepare);
   }
   const { items, result } = await prepare();
-  await commitReservationAwareWrite(db, userId, () => items);
+  await commitGuardedWrite(db, userId, () => items);
   return result;
 }
 
@@ -1033,7 +1031,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
     const now = nowIso();
     await writeDeposit(db, user.id, now, optionalId(c.req.query('requestId'), 'requestId'),
       ['delete-deposit', id], async () => {
-        const expectedVersion = await reservationWriteVersion(db, user.id);
+        const expectedVersion = await personalWriteVersion(db, user.id);
         const current = await loadDeposit(db, user.id, id);
         const currentLinked = await loadLinkedMove(db, user.id, current.depositTxId);
         const legIds = currentLinked ? [currentLinked.outId, currentLinked.inId] : [];

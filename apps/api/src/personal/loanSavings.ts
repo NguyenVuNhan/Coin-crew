@@ -12,7 +12,7 @@ import { ApiError } from '@cc/api-util/errors';
 import { addDaysUtc, type LoanOverviewWallet, type LoanReturnedSaving } from '@cc/core';
 import type { ReadinessHolding } from '@cc/core-loans';
 import type { loadReservationOverview } from './loanReadiness';
-import { reservationWriteVersion } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 import { loadCachedWalletsSummary } from './wallets';
 
 export async function loadLinkedSavings(
@@ -72,7 +72,7 @@ export async function loadLinkedSavings(
   for (const { amount, returnedOn } of returned) holdings.push({ amount, availableOn: returnedOn });
 
   // Read last so the caller can retry if a write overlapped any of the reads.
-  const version = await reservationWriteVersion(db, userId);
+  const version = await personalWriteVersion(db, userId);
   return {
     version, holdings, holdingsByWallet: [...byWallet.values()], totalReserved, earnedInterest: 0,
     freshContributions: newThisMonth, returnedSavings,

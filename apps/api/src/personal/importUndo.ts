@@ -35,7 +35,8 @@ import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { deleteTransactionStmts } from './entryDelete';
 import { prepareEntryWrite, type EntryWriteOptions } from './entryWrite';
 import { loadImportItemCounts, toImportView } from './importWrite';
-import { commitReservationAwareWrite, EntryReservationBatch } from './reservations';
+import { EntryReservationBatch } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 
 export type {
   ImportDetailView,
@@ -471,7 +472,7 @@ export async function undoImportStep(
       ) as unknown as BatchItem<'sqlite'>;
 
     const cash = reservations.statements();
-    await commitReservationAwareWrite(db, userId, () => [
+    await commitGuardedWrite(db, userId, () => [
       ...cash.before,
       ...cash.after, // Detach movement references before deleting their transactions.
       ...deleteStmts,
@@ -538,7 +539,7 @@ export async function undoImportStep(
       ) as unknown as BatchItem<'sqlite'>;
 
     const cash = reservations.statements();
-    await commitReservationAwareWrite(db, userId, (v) => [
+    await commitGuardedWrite(db, userId, (v) => [
       ...cash.before,
       ...preparedList.flatMap((p) => p.items(v)),
       ...cash.after,
