@@ -4,7 +4,6 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
   personalTransactionFx,
-  personalSyncDeletions,
   personalTransactions,
   personalTransactionTags,
   personalWallets,
@@ -25,7 +24,6 @@ import {
 import { assertNoOversell, loadWalletTrades, walletNeedsReplay } from './entryWrite';
 import { assertNotManualDraw, loadLegacyLoanExpense, loadLinkedLoanExpense, prepareLoanExpenseChange } from './loanExpense';
 import { prepareLoanExpenseSnapshot } from './loanHistory';
-import { prepareEntryReservationWrite } from './reservations';
 
 export interface DeleteTransactionOptions {
   now?: string;
@@ -56,19 +54,6 @@ export interface DeletedTransactionRow {
   kind: string | null;
   externalRef: string | null;
   source: string;
-}
-
-function recordDeletionsWithoutReservations(db: Db, userId: string, txIds: string[], now: string): BatchItem<'sqlite'> {
-  // A first reservation could race this deletion. A null version rolls back the whole batch.
-  return db.insert(personalSyncDeletions).select(sql`
-    SELECT user_id, id, CASE WHEN NOT EXISTS (
-      SELECT 1 FROM personal_reservation_movements WHERE user_id = ${userId}
-    ) THEN ${personalVersionExpr(userId)} END, ${now}
-    FROM personal_transactions WHERE user_id = ${userId} AND ${inArray(personalTransactions.id, txIds)}
-  `).onConflictDoUpdate({
-    target: [personalSyncDeletions.userId, personalSyncDeletions.transactionId],
-    set: { version: sql`excluded.version`, deletedAt: sql`excluded.deleted_at` },
-  });
 }
 
 export async function prepareTransactionDelete(
@@ -104,7 +89,6 @@ export async function prepareTransactionDelete(
       externalRef: personalTransactions.externalRef,
       source: personalTransactions.source,
       expectedVersion: sql<number>`coalesce(${personalVersionExpr(userId)}, 0)`,
-      hasReservations: sql<number>`EXISTS (SELECT 1 FROM personal_reservation_movements WHERE user_id = ${userId})`,
     })
     .from(personalTransactions)
     .innerJoin(personalWallets, eq(personalWallets.id, personalTransactions.walletId))
@@ -185,14 +169,6 @@ export async function prepareTransactionDelete(
   const deleteTouchesNonVndTransfer =
     sortedRows.some((r) => r.type === 'transfer_out' || r.type === 'transfer_in') &&
     sortedRows.some((r) => r.currency !== 'VND');
-  const cash = rows[0]!.hasReservations ? await prepareEntryReservationWrite(db, userId, now, {
-    expectedVersion: rows[0]!.expectedVersion,
-    deltas: sortedRows.map((row) => ({
-      walletId: row.walletId, netDelta: -signedPersonalAmount(row.type as PersonalEntryType, row.amount),
-    })),
-    reverseTransactionIds: txIds,
-    deleteTransactions: true,
-  }) : null;
 
   let activityStmts: BatchItem<'sqlite'>[] = [];
   if (opts?.activity !== false) {
@@ -238,8 +214,7 @@ export async function prepareTransactionDelete(
 
   const stmts: BatchItem<'sqlite'>[] = [
     ...loanStmts,
-    ...(cash ? [...cash.before, ...cash.after, recordDeletions(db, userId, inArray(personalTransactions.id, txIds))]
-      : [recordDeletionsWithoutReservations(db, userId, txIds, now)]),
+    recordDeletions(db, userId, inArray(personalTransactions.id, txIds)),
     db
       .delete(personalTransactionFx)
       .where(inArray(personalTransactionFx.transactionId, txIds)) as unknown as BatchItem<'sqlite'>,

@@ -25,7 +25,6 @@ import {
 } from '@cc/core';
 import { prepareEntryWrite } from './entryWrite';
 import { maybeQueueAllocSuggestion } from './allocationRun';
-import { EntryReservationBatch } from './reservations';
 import { commitGuardedWrite } from './writeGuards';
 
 const MAX_OCCURRENCES_PER_RUN = 31;
@@ -315,7 +314,7 @@ export async function applyRule(
     openCheckIn,
     maxOccurrences,
   };
-  let plan = planRuleRun(planInput);
+  const plan = planRuleRun(planInput);
 
   if (
     plan.record.length === 0 &&
@@ -333,20 +332,13 @@ export async function applyRule(
   }
 
   // Prepare occurrence writes (read-only; no writes until commitPersonalWrite)
-  const reservations = new EntryReservationBatch(db, userId, now, walletIds);
   const version = personalVersionExpr(userId);
   const entryStmts: BatchItem<'sqlite'>[] = [];
   const recordedIncomeEntries: EntryView[] = [];
   const readsForEntry = readsPerRecord(draft);
   let entryReads = 0;
-  let recorded = 0;
-  let cash = reservations.statements();
   for (const date of plan.record) {
-    const acceptedCost = readsSoFar + entryReads + cash.reads + cash.before.length +
-      cash.after.length + entryStmts.length + fixedWrites;
-    if (cash.reads && acceptedCost + readsForEntry > statementBudget) break;
-
-    const prepared = await prepareEntryWrite(reservations.entriesDb, userId, draftToEntryInput(draft, date), {
+    const prepared = await prepareEntryWrite(db, userId, draftToEntryInput(draft, date), {
       source: 'recurring',
       externalRef: `${ruleId}:${date}`,
       now,
@@ -354,24 +346,11 @@ export async function applyRule(
     });
     entryReads += readsForEntry;
     const items = prepared.items(version);
-    const candidateCash = reservations.statements();
-    const candidateCost = readsSoFar + entryReads + candidateCash.reads + candidateCash.before.length +
-      candidateCash.after.length + entryStmts.length + items.length + fixedWrites;
-    if (candidateCash.reads && candidateCost > statementBudget) break;
-
-    // Save the accepted prefix's SQL before planning the next occurrence.
-    cash = candidateCash;
     entryStmts.push(...items);
-    recorded += 1;
     if (draft.type === 'income') {
       recordedIncomeEntries.push(...prepared.entries);
     }
   }
-  if (recorded < plan.record.length) {
-    if (recorded === 0) return 'over_budget';
-    plan = { ...planRuleRun({ ...planInput, maxOccurrences: recorded }), pause: null };
-  }
-
   const extraStmts: BatchItem<'sqlite'>[] = [];
   const draftJson = JSON.stringify(draft);
 
@@ -476,8 +455,8 @@ export async function applyRule(
       ) as unknown as BatchItem<'sqlite'>,
   );
 
-  const stmts = [...cash.before, ...entryStmts, ...cash.after, ...extraStmts];
-  const used = readsSoFar + cash.reads + entryReads + 1 + stmts.length;
+  const stmts = [...entryStmts, ...extraStmts];
+  const used = readsSoFar + entryReads + 1 + stmts.length;
   if (used > statementBudget) return 'over_budget';
   await commitGuardedWrite(db, userId, () => stmts);
 
