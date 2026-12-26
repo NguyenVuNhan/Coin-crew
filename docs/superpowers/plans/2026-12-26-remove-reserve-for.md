@@ -437,11 +437,11 @@ CREATE INDEX `personal_term_deposits_loan_idx` ON `personal_term_deposits` (`use
 **Interfaces:**
 - Produces: `TermDepositInput.loanId?: string | null` (in a patch, `null` unlinks and leaving it out keeps the link) and `TermDepositView.loanId?: string | null`, always sent by the server.
 
-- [ ] **Step 1: Write the failing tests:** `opens a saving for a loan and returns it`; `links, changes and unlinks an active saving`; `an edit without loanId keeps the link`; `refuses a settled loan` 422 and `refuses someone else's loan` 404, both leaving no saving behind; `an ended saving cannot change its loan` 409; `a saving entered after it ended keeps its loan`; `closing early keeps the link as history`; `the same request sent twice opens one saving`; `a request without loanId keeps its old fingerprint` (insert a receipt made without the field, as `personal-deposit-tags.test.ts` treats tags).
-- [ ] **Step 2: Coordinator runs** the file. Expected: FAIL.
-- [ ] **Step 3: Implement.** Parse `loanId` with the existing `optionalId` rules, before the reservation fields, and keep it `undefined` when not sent. When a non-null loan is new or changed, check it with `requireActiveLoan(requireLoanHistory(await loadLoanHistory(…)))` inside `prepare`. Store it in the row and in the `PATCH` update, and return it from every `toDepositView` call. Do not touch loan revisions, payments or activity text.
-- [ ] **Step 4: Coordinator runs** the new test plus `personal-term-deposits`, `personal-linked-deposits`, `personal-deposit-tags`, `reservation-deposits`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(api): link a term deposit to a loan`.
+- [x] **Step 1: Write the failing tests:** `opens a saving for a loan and returns it`; `links, changes and unlinks an active saving`; `an edit without loanId keeps the link`; `refuses a settled loan` 422 and `refuses someone else's loan` 404, both leaving no saving behind; `an ended saving cannot change its loan` 409; `a saving entered after it ended keeps its loan`; `closing early keeps the link as history`; `the same request sent twice opens one saving`; `a request without loanId keeps its old fingerprint` (insert a receipt made without the field, as `personal-deposit-tags.test.ts` treats tags).
+- [x] **Step 2: Coordinator runs** the file. Expected: FAIL.
+- [x] **Step 3: Implement.** Parse `loanId` with the existing `optionalId` rules, before the reservation fields, and keep it `undefined` when not sent. When a non-null loan is new or changed, check it with `requireActiveLoan(requireLoanHistory(await loadLoanHistory(…)))` inside `prepare`. Store it in the row and in the `PATCH` update, and return it from every `toDepositView` call. Do not touch loan revisions, payments or activity text.
+- [x] **Step 4: Coordinator runs** the new test plus `personal-term-deposits`, `personal-linked-deposits`, `personal-deposit-tags`, `reservation-deposits`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(api): link a term deposit to a loan`.
 
 **Done when:** all cases pass and no loan payment row is ever written.
 
