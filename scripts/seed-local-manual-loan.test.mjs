@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { buildManualLoanSeedSql } from './seed-local.mjs';
+import { buildDepositSeedSql, buildLoanSeedSql, buildManualLoanSeedSql, buildPersonalSeedSql } from './seed-local.mjs';
 
 const dir = new URL('../apps/api/migrations/', import.meta.url);
 
@@ -28,5 +28,20 @@ test('seeds one payable current-format loan per owner, and only once', () => {
   });
   const dues = db.prepare('SELECT type, date FROM personal_loan_obligations ORDER BY date').all();
   assert.deepEqual(dues.map((d) => ({ ...d })), [{ type: 'monthly', date: '2026-12-09' }, { type: 'annual', date: '2026-12-22' }]);
+  const owners = [{ id: 'abcdef1234' }];
+  const savings = [
+    ...buildPersonalSeedSql(owners, now),
+    ...buildLoanSeedSql(owners, now),
+    ...buildDepositSeedSql(owners, now, { linkManualLoan: true }),
+  ].join('\n');
+  db.exec(savings);
+  db.exec(savings);
+  const linked = db.prepare(`SELECT d.status, d.end_date FROM personal_term_deposits d
+    JOIN personal_contract_loans l ON l.id = d.loan_id AND l.user_id = d.user_id
+    WHERE l.name = ? AND l.archived_at IS NULL ORDER BY d.end_date`).all(loan[0].name);
+  assert.deepEqual(linked.map(row => ({ ...row })), [
+    { status: 'matured', end_date: '2026-11-29' },
+    { status: 'active', end_date: '2026-12-07' },
+  ]);
   db.close();
 });

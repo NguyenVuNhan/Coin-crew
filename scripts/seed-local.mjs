@@ -1342,7 +1342,7 @@ export function buildPaidOffLoanSeedSql(owners, now) {
  * - "after-bill": ends 5 days after the next 25/12 bill (the planner shows the locked note),
  * - "matured": 01/03 → 01/09/2026, already back in the wallet with its principal and interest rows.
  */
-export function buildDepositSeedSql(owners, now, { hasParentTxId = true } = {}) {
+export function buildDepositSeedSql(owners, now, { hasParentTxId = true, linkManualLoan = false } = {}) {
   const VN = 7 * 3600000;
   const todayMs = Date.parse(now) + VN;
   const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -1398,9 +1398,13 @@ export function buildDepositSeedSql(owners, now, { hasParentTxId = true } = {}) 
 
     const directStart = addDays(today, -20);
     const deposits = [
-      { slug: 'soon', amount: 100000000, bps: 480, start: addMonths(addDays(today, 5), -6), end: addDays(today, 5), matured: false },
+      { slug: 'soon', linked: true, amount: 100000000, bps: 480, start: addMonths(addDays(today, 5), -6), end: addDays(today, 5), matured: false },
       { slug: 'after-bill', amount: 60000000, bps: 450, start: addMonths(addDays(nextBill, 5), -3), end: addDays(nextBill, 5), matured: false },
       { slug: 'matured', amount: 50000000, bps: 500, start: `${year}-03-01`, end: `${year}-09-01`, matured: true },
+      ...(linkManualLoan ? [{
+        slug: 'recent', linked: true, amount: 10000000, bps: 450,
+        start: addMonths(addDays(today, -3), -3), end: addDays(today, -3), matured: true,
+      }] : []),
       ...(hasParentTxId ? [{ slug: 'direct', amount: 20000000, bps: 520, start: directStart, end: addMonths(directStart, 6), matured: false, paidFrom: bankWallet }] : []),
     ];
     for (const d of deposits) {
@@ -1436,6 +1440,7 @@ export function buildDepositSeedSql(owners, now, { hasParentTxId = true } = {}) 
         out.push(tx(interestTx, 'income', interestOf(d.amount, d.bps, d.start, d.end), 'interest', d.end, 'Lãi tiết kiệm', 0, `deposit:${depositId}:interest`));
       }
       out.push(personalInsert('personal_term_deposits', {
+        ...(linkManualLoan && d.linked ? { loan_id: lid('repair') } : {}),
         id: did(d.slug), user_id: uid, wallet_id: wallet, amount: d.amount, rate_bps: d.bps,
         start_date: d.start, end_date: d.end, status: d.matured ? 'matured' : 'active',
         deposit_tx_id: depositTx, principal_tx_id: principalTx, interest_tx_id: interestTx,
@@ -1893,7 +1898,10 @@ function main() {
   const manualLoanSql = tables.has('personal_loan_settings') ? [...buildManualLoanSeedSql(owners, now), ...buildPaidOffLoanSeedSql(owners, now)] : [];
   const inboxPlanSql = personalSql.length > 0 && tables.has('personal_recurring_rules') && tables.has('personal_planned_items')
     ? buildInboxPlanSeedSql(owners, now, { hasPaydayPlan: loanSql.length > 0 }) : [];
-  const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now, { hasParentTxId }) : [];
+  const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now, {
+    hasParentTxId,
+    linkManualLoan: tables.has('personal_loan_settings') && tableColumns(target, 'personal_term_deposits').includes('loan_id'),
+  }) : [];
   const activitySql = tables.has('personal_activity') ? buildActivitySeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
