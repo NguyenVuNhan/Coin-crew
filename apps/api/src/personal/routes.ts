@@ -37,7 +37,7 @@ import { contractLoanPaymentRoutes } from './contractLoanPayments';
 import { loanReadinessRoutes } from './loanReadiness';
 import { loanSettingsRoutes } from './loanSettings';
 import { termDepositRoutes } from './termDeposits';
-import { reservationRoutes } from './reservations';
+import { retiredReservationRoutes } from './retiredReservations';
 
 export function personalRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
@@ -158,7 +158,7 @@ export function personalRoutes(): Hono<AppBindings> {
   app.route('/', loanReadinessRoutes());
   app.route('/', loanSettingsRoutes());
   app.route('/', termDepositRoutes());
-  app.route('/', reservationRoutes());
+  app.route('/', retiredReservationRoutes());
 
   return app;
 }

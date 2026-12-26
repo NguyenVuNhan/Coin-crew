@@ -5,7 +5,6 @@ import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalContractLoans,
-  personalReservationHoldings,
   personalSavingGoals,
   personalTermDeposits,
   personalTransactions,
@@ -33,10 +32,8 @@ import {
   type CurrencyCode,
   type Holding,
   type PersonalEntryType,
-  type ReservationWalletView,
   type WalletDetailView,
   type WalletKind,
-  type WalletReservationTotals,
   type WalletSavingGoal,
   type WalletSavingGoalInput,
   CLIENT_DATE_HEADER,
@@ -49,8 +46,7 @@ import {
 } from './tripCache';
 import { initWalletBalanceStmt, signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
 import { name1to40, parseJson, requireDate } from './validate';
-import { prepareWalletReservationUpdate, walletReservedCash } from './reservations';
-import { commitGuardedWrite } from './writeGuards';
+import { commitGuardedWrite, personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 interface StoredSavingGoal {
   targetAmount: number;
@@ -240,7 +236,7 @@ export async function loadCalc(
 
 export interface CachedWalletCalc extends LoadedCalcWallet {
   entryCount: number;
-  reservationTotals?: Omit<WalletReservationTotals, 'walletId'>;
+  lockedMinor: number;
 }
 
 export interface CachedWalletsSummary {
@@ -254,11 +250,10 @@ export interface CachedWalletsSummary {
 export async function loadCachedWalletsSummary(
   db: Db,
   userId: string,
-  includeReservations = false,
+  includeLocked = false,
 ): Promise<CachedWalletsSummary> {
   const totalsColumns = {
-    reservedMinor: includeReservations ? walletReservedCash(sql`${personalWallets.id}`, userId) : sql<number>`0`,
-    lockedMinor: includeReservations ? sql<number>`coalesce((
+    lockedMinor: includeLocked ? sql<number>`coalesce((
       SELECT sum(d.amount) FROM ${personalTermDeposits} d WHERE d.user_id = ${userId}
         AND d.wallet_id = ${personalWallets.id} AND d.status = 'active'
     ), 0)` : sql<number>`0`,
@@ -323,14 +318,9 @@ export async function loadCachedWalletsSummary(
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     entryCount: Number(r.entryCount ?? 0),
+    lockedMinor: r.lockedMinor,
   }));
 
-  const setReservationTotals = (wallet: CachedWalletCalc, index: number, personalNet: number): void => {
-    if (!includeReservations) return;
-    const { reservedMinor, lockedMinor } = walletRows[index]!;
-    const liquidMinor = wallet.startAmount + personalNet;
-    wallet.reservationTotals = { liquidMinor, availableMinor: liquidMinor - reservedMinor, reservedMinor, lockedMinor };
-  };
   const needsFullReplay = walletRows.some(
     (r) =>
       r.balWalletId === null ||
@@ -403,10 +393,9 @@ export async function loadCachedWalletsSummary(
       rates: rateRows,
     });
     const walletBalances = new Map<string, number>();
-    for (const [index, w] of wallets.entries()) {
+    for (const w of wallets) {
       w.entryCount = countByWallet.get(w.id) ?? 0;
       walletBalances.set(w.id, walletBalance(w, entries));
-      setReservationTotals(w, index, netByWallet.get(w.id) ?? 0);
     }
 
     const now = nowIso();
@@ -470,7 +459,6 @@ export async function loadCachedWalletsSummary(
     const w = wallets[i]!;
     const r = walletRows[i]!;
     const personalNet = Number(r.personalNet ?? 0);
-    setReservationTotals(w, i, personalNet);
     const groupDelta = w.currency === 'VND' ? (resolvedGroupDeltas.get(w.id) ?? 0) : 0;
     const balance = w.startAmount + personalNet + groupDelta;
     walletBalances.set(w.id, balance);
@@ -602,7 +590,7 @@ function toWalletView(
   entries: CalcEntry[],
   vndValues: Map<string, number | null>,
   entryCount: number,
-): ReservationWalletView {
+): WalletDetailView {
   const balance = walletBalance(w, entries);
   return {
     id: w.id,
@@ -622,10 +610,6 @@ function toWalletView(
     excludeFromReports: Boolean(w.excludeFromReports),
     linkedBankCode: w.linkedBankCode,
     savingGoal: toSavingGoalView(w.savingGoal, balance),
-    liquidMinor: balance,
-    availableMinor: balance,
-    reservedMinor: 0,
-    lockedMinor: 0,
   };
 }
 
@@ -639,7 +623,6 @@ export function walletRoutes(): Hono<AppBindings> {
     const { wallets: calcWallets, walletBalances, vndValues } = await loadCachedWalletsSummary(
       db,
       user.id,
-      true,
     );
 
     const wallets: WalletDetailView[] = calcWallets.map((w) => ({
@@ -660,7 +643,6 @@ export function walletRoutes(): Hono<AppBindings> {
       excludeFromReports: Boolean(w.excludeFromReports),
       linkedBankCode: w.linkedBankCode,
       savingGoal: toSavingGoalView(w.savingGoal, walletBalances.get(w.id) ?? w.startAmount),
-      ...w.reservationTotals,
     }));
 
     return c.json({ wallets }, 200);
@@ -965,6 +947,7 @@ export function walletRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
+    const version = await personalWriteVersion(db, user.id);
     const existing = await db
       .select({
         id: personalWallets.id,
@@ -1299,12 +1282,7 @@ export function walletRoutes(): Hono<AppBindings> {
 
     try {
       if (nextCurrency !== currentCurrency || nextStartAmount !== currentStartAmount) {
-        const guards = await prepareWalletReservationUpdate(
-          db, user.id, walletId,
-          { startAmount: currentStartAmount, currency: currentCurrency },
-          { startAmount: nextStartAmount, currency: nextCurrency },
-        );
-        await commitGuardedWrite(db, user.id, () => [...guards, ...stmts]);
+        await commitGuardedWrite(db, user.id, () => [requireWriteVersion(db, user.id, version), ...stmts]);
       } else {
         await db.batch([stmts[0]!, ...stmts.slice(1), markReachedGoals(db, user.id)]);
       }
@@ -1318,7 +1296,6 @@ export function walletRoutes(): Hono<AppBindings> {
     const { wallets: calcWallets, walletBalances, vndValues } = await loadCachedWalletsSummary(
       db,
       user.id,
-      true,
     );
     const updated = calcWallets.find((w) => w.id === walletId)!;
     const wallet: WalletDetailView = {
@@ -1341,7 +1318,7 @@ export function walletRoutes(): Hono<AppBindings> {
       savingGoal: toSavingGoalView(updated.savingGoal, walletBalances.get(updated.id) ?? updated.startAmount),
     };
 
-    return c.json({ wallet: { ...wallet, ...updated.reservationTotals } }, 200);
+    return c.json({ wallet }, 200);
   });
 
   app.delete('/me/personal/wallets/:id', requirePersonal, async (c) => {
@@ -1371,12 +1348,6 @@ export function walletRoutes(): Hono<AppBindings> {
     if (hasEntry) {
       throw new ApiError('IN_USE', 409, 'Wallet has entries.');
     }
-
-    const reservationReference = await db.select({ id: personalReservationHoldings.id })
-      .from(personalReservationHoldings).where(and(
-        eq(personalReservationHoldings.userId, user.id), eq(personalReservationHoldings.walletId, walletId),
-      )).get();
-    if (reservationReference) throw new ApiError('IN_USE', 409, 'Wallet has reservation history.');
 
     if (existing.isDefault === 1) {
       const other = await db
