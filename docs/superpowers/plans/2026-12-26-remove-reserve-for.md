@@ -711,11 +711,11 @@ Two commits: the deposit and cash part, then the save and loan part.
 **Interfaces:**
 - Produces: `useEntryLoan` without `reservationLots`, `funding`, `fundingReturns`, `unlinkReleases` and `reservedAmount`; `EntryLoanRow` without `reservationNames`.
 
-- [ ] **Step 1: Write the failing tests:** `a new deposit has no purpose picker and sends no reservation fields`; `an expense or transfer saves in one tap` and never requests `/reservations`; `a deposit larger than the balance shows deposit.onlyHave`; `a buy larger than the payer's cash shows the shortfall and can still be saved`; `a yearly loan payment has no reserved cash field`; `undoing a loan expense sends no reservation fields`.
-- [ ] **Step 2: Remove from `EntryPage`:** `useReservations`; the `reservation` URL parameter; purpose, lots, funding, carry and review state; the 409 funding branch in `handleSave`; `EntryReservationReview`; `DepositReservation`; the renewal card; `tradeCashBlocked`. Cash is always `wallet.balance`. Keep the shortfall hint, the paying-wallet picker, `DepositLoanRow`, "Save again", request IDs and safe retries.
-- [ ] **Step 3: Remove from `EntryLoanRow`** the reserved-cash input and prior funding lines. Keep the principal, interest and fee split and the loan re-check steps.
-- [ ] **Step 4: Coordinator runs** the web-screens tests. New tests pass; failures only in tests listed in Task 17.
-- [ ] **Step 5: Commit** `refactor(entries): remove reserved money from the entry form`.
+- [x] **Step 1: Write the failing tests:** `a new deposit has no purpose picker and sends no reservation fields`; `an expense or transfer saves in one tap` and never requests `/reservations`; `a deposit larger than the balance shows deposit.onlyHave`; `a buy larger than the payer's cash shows the shortfall and can still be saved`; `a yearly loan payment has no reserved cash field`; `undoing a loan expense sends no reservation fields`.
+- [x] **Step 2: Remove from `EntryPage`:** `useReservations`; the `reservation` URL parameter; purpose, lots, funding, carry and review state; the 409 funding branch in `handleSave`; `EntryReservationReview`; `DepositReservation`; the renewal card; `tradeCashBlocked`. Cash is always `wallet.balance`. Keep the shortfall hint, the paying-wallet picker, `DepositLoanRow`, "Save again", request IDs and safe retries.
+- [x] **Step 3: Remove from `EntryLoanRow`** the reserved-cash input and prior funding lines. Keep the principal, interest and fee split and the loan re-check steps.
+- [x] **Step 4: Coordinator runs** the web-screens tests. New tests pass; failures only in tests listed in Task 17.
+- [x] **Step 5: Commit** `refactor(entries): remove reserved money from the entry form`.
 
 **Done when:** a search for "reserv" in both files finds only "preserve".
 

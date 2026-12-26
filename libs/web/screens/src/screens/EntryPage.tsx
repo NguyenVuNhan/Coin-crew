@@ -5652,7 +5652,6 @@ export function EntryPage(): JSX.Element {
         }}
       />
 
-
       {/* Small-amount guard Modal */}
       <SmallAmountModal
         minor={smallAmountConfirm?.minor ?? null}
