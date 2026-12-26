@@ -14,7 +14,7 @@
 
 ## Decisions for the owner
 
-Building can start on the recommendations. Only the marked tasks change if you choose otherwise.
+**The owner approved all five recommendations on 2026-12-26.** Nothing below is open any more.
 
 1. **A saving ends on 10 June and the loan bill is due on 20 June. What should the loan page say in between?** Recommended: the money no longer counts as saved, but the page says it came back and is ready for that bill, so the bill is not shown as short. This lasts until you pay the loan, save it again or spend it, 31 days at most. The other choice is to stop counting completely; the bill then shows the full amount missing for those 10 days. (Tasks 1, 3, 7)
 2. **Should an ended saving have a "Save again" button that keeps the amount, term and loan?** Recommended: yes. Without it you choose the loan again each time, and forgetting it makes the money disappear from the loan page. (Task 8)
@@ -298,7 +298,7 @@ export function loanSavings(input: LoanSavingsInput): { newThisMonth: number; re
 - `newThisMonth` = new parts of savings started this month, minus what is left in lots of savings that also started this month (at most their own new part), never below 0.
 - `returned` = lots at most 31 days old, newest first, together never more than the wallet's balance (never below 0). Leave out empty ones.
 
-- [ ] **Step 1: Write the failing tests** (`M = 1_000_000`, today `2026-12-20`, one wallet unless stated). Saving `a` runs from June unless stated:
+- [x] **Step 1: Write the failing tests** (`M = 1_000_000`, today `2026-12-20`, one wallet unless stated). Saving `a` runs from June unless stated:
 
 | Test name | Input | `newThisMonth` | `returned` |
 |---|---|---|---|
@@ -313,10 +313,10 @@ export function loanSavings(input: LoanSavingsInput): { newThisMonth: number; re
 | `saving in another wallet does not use it` | `a` in wallet `v` returned 100M on 10 Dec; `b` in wallet `w` 100M own cash on 12 Dec; `v` holds 100M | 100M | 100M |
 | `linking an older saving adds nothing to this month` | active `a` 100M started in October | 0 | none |
 
-- [ ] **Step 2: Coordinator runs** `npx nx run @cc/api-domain:test`. Expected: FAIL, export missing.
-- [ ] **Step 3: Implement**, using the date helpers in `@cc/core`.
-- [ ] **Step 4: Coordinator runs the tests.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(api-domain): work out new and returned loan savings`.
+- [x] **Step 2: Coordinator runs** `npx nx run @cc/api-domain:test`. Expected: FAIL, export missing.
+- [x] **Step 3: Implement**, using the date helpers in `@cc/core`.
+- [x] **Step 4: Coordinator runs the tests.** Expected: PASS.
+- [x] **Step 5: Commit** `feat(api-domain): work out new and returned loan savings`.
 
 **Done when:** all rows pass; no other file changed except `index.ts`.
 
@@ -353,16 +353,16 @@ export interface LoanDepositDeadlineInput {
 export function loanDepositDeadline(input: LoanDepositDeadlineInput): string | null;
 ```
 
-- [ ] **Step 1: Write the failing tests** (today `2026-12-26`, one annual bill of 100M principal due `2027-06-20`, outstanding 500M):
+- [x] **Step 1: Write the failing tests** (today `2026-12-26`, one annual bill of 100M principal due `2027-06-20`, outstanding 500M):
   - `an uncovered bill is the deadline`: nothing saved → `'2027-06-20'`.
   - `another saving already covers the bill`: 100M ending `2027-03-01` → `null`.
   - `an edited saving does not cover its own bill`: the same with `replacesDepositId` set to it → `'2027-06-20'`.
   - `returned money covers the bill`: 100M returned → `null` with `ownCashUsed: 0`; `'2027-06-20'` with `ownCashUsed: 100M` in the same wallet; `null` with `ownCashUsed: 100M` in another wallet.
   - `no yearly bills means no deadline` → `null`.
-- [ ] **Step 2: Coordinator runs** `npx nx run @cc/core-loans:test`. Expected: FAIL, export missing.
-- [ ] **Step 3: Implement.** Follow `maturityWindow` in `libs/web/loans/src/components/DepositReservation.tsx`. Holdings are those with `availableNow` or `availableOn`, without `replacesDepositId`, plus returned savings with `availableOn: returnedOn`. Take `ownCashUsed` out of the wallet's returned savings first. Call `planReadiness` and return `latestMaturity`.
-- [ ] **Step 4: Coordinator runs the tests.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(core-loans): find when a saving ends too late`.
+- [x] **Step 2: Coordinator runs** `npx nx run @cc/core-loans:test`. Expected: FAIL, export missing.
+- [x] **Step 3: Implement.** Follow `maturityWindow` in `libs/web/loans/src/components/DepositReservation.tsx`. Holdings are those with `availableNow` or `availableOn`, without `replacesDepositId`, plus returned savings with `availableOn: returnedOn`. Take `ownCashUsed` out of the wallet's returned savings first. Call `planReadiness` and return `latestMaturity`.
+- [x] **Step 4: Coordinator runs the tests.** Expected: PASS.
+- [x] **Step 5: Commit** `feat(core-loans): find when a saving ends too late`.
 
 **Done when:** all cases pass and only the three source files changed.
 
