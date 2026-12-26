@@ -108,8 +108,7 @@ import {
 import { loadGroupRows } from './groupShares';
 import { chunk } from './importWrite';
 import { plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
-import { loadEntryReservationFunding, prepareEntryReservationWrite } from './reservations';
-import { commitGuardedWrite } from './writeGuards';
+import { commitGuardedWrite, personalWriteVersion, requireWriteVersion } from './writeGuards';
 import { parseJson } from './validate';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -1711,6 +1710,8 @@ export function inboxRoutes(): Hono<AppBindings> {
     const now = new Date().toISOString();
     const uniqueIds = [...new Set(body.ids)];
 
+    // All confirmations use these rows. Advance only for version bumps committed by this batch.
+    let expectedVersion = await personalWriteVersion(db, user.id);
     const [
       itemRows,
       walletRows,
@@ -2366,26 +2367,15 @@ export function inboxRoutes(): Hono<AppBindings> {
               ),
             ) as unknown as BatchItem<'sqlite'>;
 
-          const debit = entryInput.type === 'transfer' ? {
-            walletId: primaryWalletId, toWalletId: entryInput.toWalletId, amount: entryInput.amountSent,
-            transactionId: primaryTxId, date: entryInput.date,
-          } : entryInput.type === 'expense' || entryInput.type === 'buy' ? {
-            walletId: primaryWalletId, amount: entryInput.amount, transactionId: primaryTxId, date: entryInput.date,
-          } : undefined;
-          const cash = debit && primaryWalletCurrency === 'VND' ? await prepareEntryReservationWrite(db, user.id, now, {
-            deltas: [
-              { walletId: debit.walletId, netDelta: -debit.amount },
-              ...(debit.toWalletId ? [{ walletId: debit.toWalletId, netDelta: debit.amount }] : []),
-            ],
-            debit,
-          }) : undefined;
+          const spendsVnd = primaryWalletCurrency === 'VND' &&
+            (entryInput.type === 'transfer' || entryInput.type === 'expense' || entryInput.type === 'buy');
           await commitGuardedWrite(db, user.id, () => [
-            ...(cash?.before ?? []),
+            ...(spendsVnd ? [requireWriteVersion(db, user.id, expectedVersion)] : []),
             updateItemStmt,
             ...writeStmts,
-            ...(cash?.after ?? []),
             ...learningStmts,
           ]);
+          expectedVersion += 1;
 
           for (const createdTag of tagPlan.missing) {
             tagsByLower.set(createdTag.name.toLowerCase(), createdTag);
@@ -2460,6 +2450,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         ]);
         item.status = 'confirmed';
         if (entries && entries.length > 0) {
+          expectedVersion += 1;
           const primary =
             entries.find((e) => e.type === 'transfer_out') ?? entries[0]!;
           const other = entries.find((e) => e.id !== primary.id);
@@ -3663,23 +3654,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         );
 
         if (moveWallet && oldWallet && targetWallet) {
-          const netDelta = signedPersonalAmount(tx.type as PersonalEntryType, tx.amount);
-          const funding = await loadEntryReservationFunding(db, user.id, tx.id);
-          if (funding.reservationReleases || funding.reservationPayments || funding.reservationTransfers) {
-            throw new ApiError('CONFLICT', 409, 'Reallocate reservation funding before moving this transaction.');
-          }
-          const cash = await prepareEntryReservationWrite(db, user.id, now, {
-            expectedVersion: tx.version,
-            deltas: [
-              { walletId: oldWallet.id, netDelta: -netDelta },
-              { walletId: targetWallet.id, netDelta },
-            ],
-            reverseTransactionIds: [tx.id],
-            debit: netDelta < 0 ? {
-              walletId: targetWallet.id, amount: tx.amount, transactionId: tx.id, date: tx.date,
-            } : undefined,
-          });
-          stmts.unshift(...cash.before);
+          stmts.unshift(requireWriteVersion(db, user.id, tx.version));
           stmts.push(
             ...walletBalanceDeltaStmts(
               db,
@@ -3712,7 +3687,6 @@ export function inboxRoutes(): Hono<AppBindings> {
               ],
               now,
             ),
-            ...cash.after,
           );
         }
 
