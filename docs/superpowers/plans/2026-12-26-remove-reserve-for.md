@@ -631,12 +631,12 @@ export async function commitWithWriteReceipt<T>(
 - Consumes: `writeGuards.ts` (Task 10).
 - Produces: `prepareEntryWrite` options without `reservations` and `loanReservationPayment`; `WalletInfo` without `hasReservationMovements`; `prepareLoanExpenseChange` without `funding`; `loanExpenseFunding` deleted.
 
-- [ ] **Step 1: Write the failing tests.** Insert a purpose, a cash holding and a 40M contribution with SQL into a wallet holding 50M:
+- [x] **Step 1: Write the failing tests.** Insert a purpose, a cash holding and a 40M contribution with SQL into a wallet holding 50M:
   - `spending past the old reserved amount works`: a 45M expense, a 45M transfer and a 45M buy (each in its own case) → 201.
   - `old reservation fields are ignored`: an expense with `reservationReleases`, a transfer with `reservationTransfers`, and a loan payment with `reservedAmount` → success, and no new movement row.
   - `two edits from the same version`: the second is refused with 409 and the balance matches the first.
   - `a retry sent before the update still matches`: insert a receipt whose fingerprint is `sha256Hex(JSON.stringify(['entry','create',input,{}]))`; the same request returns the stored result.
-- [ ] **Step 2: Remove the code.**
+- [x] **Step 2: Remove the code.**
   - Creates that use the untracked path today keep `v` as the row version, with no guard.
   - Creates that always prepared cash today (trades with a paying wallet, inbox confirmations that spend VND, balance-check expenses) keep `requireWriteVersion`, with the version read before the rows.
   - Entry edits, inbox wallet moves and entry restores keep `requireWriteVersion`. Keep `prepareLoanExpenseSnapshot` where it runs today.
@@ -644,8 +644,8 @@ export async function commitWithWriteReceipt<T>(
   - Remove `EntryReservationBatch` from recurring and import undo, with its share of the statement budget.
   - Receipt fingerprints keep the constant `{}` where the parsed reservations were. For every other fingerprint, a request without reservation fields must produce the same string as before.
   - Old undo snapshots that contain `funding` must still load; ignore that part.
-- [ ] **Step 3: Run** `npm test -w @cc/api` and typecheck after each part. Expected: PASS.
-- [ ] **Step 4: Commit** `refactor(api): stop checking reservations when saving entries` (parts a, b, c).
+- [x] **Step 3: Run** `npm test -w @cc/api` and typecheck after each part. Expected: PASS.
+- [x] **Step 4: Commit** `refactor(api): stop checking reservations when saving entries` (parts a, b, c).
 
 **Done when:** none of the nine source files contains "reserv", apart from the ignored-field note and the word "preserve".
 
