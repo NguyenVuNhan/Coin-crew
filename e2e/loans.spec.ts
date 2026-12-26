@@ -58,6 +58,25 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await expect(page.getByRole('heading', { name: 'Home Loan' })).toBeVisible();
     await expect(page.getByText('580.000.000₫').first()).toBeVisible();
 
+    // The interest interval supports keyboard selection and survives a fresh edit.
+    await page.goto(`/loans/${loanId}/edit`);
+    const interval = page.getByRole('combobox', { name: 'Interest paid' });
+    await expect(interval).toHaveText('Every month');
+    await interval.press('Enter');
+    await expect(page.getByRole('option')).toHaveCount(12);
+    await page.keyboard.press('End');
+    await expect(page.getByRole('option', { name: 'Every 12 months' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(interval).toHaveText('Every 12 months');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(`/loans/${loanId}`);
+    await page.goto(`/loans/${loanId}/edit`);
+    await expect(interval).toHaveText('Every 12 months');
+    await interval.click();
+    await page.getByRole('option', { name: 'Every month', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(`/loans/${loanId}`);
+
     // 2. Retired routes redirect cleanly to /recurring (loan list).
     await page.goto('/loans/plans');
     await expect(page).toHaveURL(/\/recurring$/);
