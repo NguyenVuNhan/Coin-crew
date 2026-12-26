@@ -522,10 +522,10 @@ export function DepositLoanRow(props: {
 
 **Interfaces:** `LoanReadinessCards` gains `linked: boolean`. In PR 1 it is true when `reservationId` is `null`, or when a deposit in `useDeposits(undefined, { status: 'all' })` has this loan's ID.
 
-- [ ] **Step 1: Write the failing tests:** `lists linked savings per wallet with end dates`; `says money came back and is ready`, once per returned saving; `shows no such line when nothing came back or the field is missing`; `explains saved this month`; `shows loanSavings.empty when nothing is linked`; `a loan that still uses its reservation looks as before`.
-- [ ] **Step 2: Implement.** When `linked`: section title `loanSavings.title`, total `loanSavings.savedSoFar`, no "earnings" line, `loanSavings.monthRule` under "Saved this month" as `text-xs text-muted-foreground`, and the returned lines (test ID `loan-returned-<depositId>`) directly under the yearly bill's coverage.
-- [ ] **Step 3: Coordinator runs** the web-loans tests. Expected: PASS with no existing test changed.
-- [ ] **Step 4: Commit** `feat(loans): show linked savings on the loan page`.
+- [x] **Step 1: Write the failing tests:** `lists linked savings per wallet with end dates`; `says money came back and is ready`, once per returned saving; `shows no such line when nothing came back or the field is missing`; `explains saved this month`; `shows loanSavings.empty when nothing is linked`; `a loan that still uses its reservation looks as before`.
+- [x] **Step 2: Implement.** When `linked`: section title `loanSavings.title`, total `loanSavings.savedSoFar`, no "earnings" line, `loanSavings.monthRule` under "Saved this month" as `text-xs text-muted-foreground`, and the returned lines (test ID `loan-returned-<depositId>`) directly under the yearly bill's coverage.
+- [x] **Step 3: Coordinator runs** the web-loans tests. Expected: PASS with no existing test changed.
+- [x] **Step 4: Commit** `feat(loans): show linked savings on the loan page`.
 
 **Done when:** the page reads correctly at 375px in both languages.
 
