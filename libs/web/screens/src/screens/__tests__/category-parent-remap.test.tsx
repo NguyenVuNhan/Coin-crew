@@ -413,7 +413,8 @@ describe('CategoriesScreen parent remap & delete-parent flows', () => {
     const sheet = await screen.findByTestId('delete-parent-sheet');
     await user.click(within(sheet).getByTestId('delete-parent-mode-move'));
     const parentSelect = within(sheet).getByTestId('delete-parent-target-select');
-    await user.selectOptions(parentSelect, 'cat-food');
+    await user.click(parentSelect);
+    await user.click(screen.getByRole('option', { name: 'Ăn uống' }));
 
     // First submit reveals direct transactions inline while preserving chosen parent target
     await user.click(within(sheet).getByTestId('delete-parent-confirm'));
@@ -424,9 +425,10 @@ describe('CategoriesScreen parent remap & delete-parent flows', () => {
       'aria-checked',
       'true',
     );
-    expect((parentSelect as HTMLSelectElement).value).toBe('cat-food');
+    expect(parentSelect).toHaveTextContent('Ăn uống');
 
-    await user.selectOptions(txSelect, 'cat-tax');
+    await user.click(txSelect);
+    await user.click(screen.getByRole('option', { name: 'Thuế' }));
     await user.click(within(sheet).getByTestId('delete-parent-confirm'));
 
     await waitFor(() => expect(screen.queryByTestId('delete-parent-sheet')).toBeNull());

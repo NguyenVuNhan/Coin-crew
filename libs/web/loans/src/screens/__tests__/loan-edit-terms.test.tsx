@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { LoanObligationView } from '@cc/core';
 import { LoanFormScreen } from '../LoanFormScreen';
 import { LoanScreen } from '../LoanScreen';
@@ -103,8 +104,15 @@ it('sends the terms when a loan detail changes', async () => {
 
 it('lets interest be paid once every few months and shows the next date', async () => {
   const api = openForm();
-  expect(await screen.findByLabelText('Interest paid')).toHaveValue('1');
-  change('Interest paid', '3');
+  const user = userEvent.setup();
+  const interval = await screen.findByRole('combobox', { name: 'Interest paid' });
+  expect(interval).toHaveTextContent('Every month');
+  await user.click(interval);
+  const choices = within(await screen.findByRole('listbox'));
+  expect(choices.getAllByRole('option')).toHaveLength(12);
+  expect(choices.getByRole('option', { name: 'Every 12 months' })).toBeInTheDocument();
+  await user.click(choices.getByRole('option', { name: 'Every 3 months' }));
+  expect(interval).toHaveTextContent('Every 3 months');
   expect(screen.getByText('Next interest payment: 25/03/2027')).toBeInTheDocument();
   save();
   await waitFor(() => expect(patch(api)).toHaveProperty('terms', {
@@ -114,7 +122,7 @@ it('lets interest be paid once every few months and shows the next date', async 
 
 it('fills in a saved interest interval', async () => {
   openForm({}, { interest: { kind: 'monthly', day: 25, every: 6 } });
-  expect(await screen.findByLabelText('Interest paid')).toHaveValue('6');
+  expect(await screen.findByRole('combobox', { name: 'Interest paid' })).toHaveTextContent('Every 6 months');
   expect(screen.getByLabelText('Interest due day')).toHaveValue('25');
 });
 

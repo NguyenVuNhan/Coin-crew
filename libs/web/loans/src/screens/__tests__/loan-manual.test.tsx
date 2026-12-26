@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { LoanObligationView, LoanOverview } from '@cc/core';
@@ -73,7 +74,8 @@ it('records a third-party payment without a wallet and links fees to entry', asy
   fireEvent.click(screen.getByRole('button', { name: 'Paid by someone else' }));
   const form = screen.getByRole('dialog', { name: 'Paid by someone else' });
   expect(within(form).queryByLabelText(/wallet/i)).toBeNull();
-  change('Schedule due', 'june');
+  await userEvent.click(screen.getByLabelText('Schedule due'));
+  await userEvent.click(await screen.findByRole('option', { name: /20\/06/ }));
   change('Principal', '80000');
   const save = within(form).getByRole('button', { name: 'Record payment' });
   expect(save).toBeDisabled();
@@ -126,12 +128,18 @@ it('requires a receiving VND wallet for an additional disbursement', async () =>
   renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
   fireEvent.click(await screen.findByRole('button', { name: 'More' }));
   fireEvent.click(screen.getByRole('button', { name: 'Additional disbursement' }));
-  expect(await screen.findByRole('option', { name: 'Cash' })).toBeInTheDocument();
+  const wallet = screen.getByRole('combobox', { name: 'Receiving wallet' });
+  expect(wallet).toBeRequired();
+  expect(wallet).toHaveTextContent('Choose');
+  await userEvent.click(wallet);
+  expect(await screen.findByRole('option', { name: 'Cash' })).toBeVisible();
   expect(screen.queryByRole('option', { name: 'US dollars' })).toBeNull();
+  await userEvent.keyboard('{Escape}');
   change('Draw amount', '20000');
   const save = screen.getByRole('button', { name: 'Record disbursement' });
   expect(save).toBeDisabled();
-  change('Receiving wallet', 'cash');
+  await userEvent.click(screen.getByLabelText('Receiving wallet'));
+  await userEvent.click(await screen.findByRole('option', { name: 'Cash' }));
   fireEvent.click(save);
   await waitFor(() => expect(api.calls.find((call) => call.path === `${detail}/disbursements`)?.body).toMatchObject({
     revision: 7, walletId: 'cash', amount: 20_000,

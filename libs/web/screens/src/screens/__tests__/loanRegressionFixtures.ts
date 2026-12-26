@@ -77,6 +77,6 @@ export function section(title: string) {
 export async function openDraw() {
   fireEvent.click(await screen.findByRole('button', { name: 'More' }));
   fireEvent.click(screen.getByRole('button', { name: 'Additional disbursement' }));
-  await screen.findByRole('option', { name: cash.name });
+  await screen.findByRole('combobox', { name: 'Receiving wallet' });
   return within(screen.getByRole('dialog', { name: 'Additional disbursement' }));
 }

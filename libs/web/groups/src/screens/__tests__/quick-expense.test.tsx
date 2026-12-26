@@ -61,10 +61,11 @@ describe('Quick expenses (direct trip)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'New expense' })).toBeInTheDocument();
 
     const payerSelect = screen.getByLabelText('Paid by');
-    expect(payerSelect).toHaveValue('led-o');
+    expect(payerSelect).toHaveTextContent('An (me)');
 
-    await userEvent.selectOptions(payerSelect, 'led-m');
-    expect(payerSelect).toHaveValue('led-m');
+    await userEvent.click(payerSelect);
+    await userEvent.click(screen.getByRole('option', { name: 'Minh' }));
+    expect(payerSelect).toHaveTextContent('Minh');
   });
 
   it('The split starts with only me chosen', async () => {

@@ -24,7 +24,6 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
       data: { name: 'Everyday Cash', currency: 'VND', kind: 'everyday', startAmount: 50_000_000, startDate: '2026-01-01' },
     });
     expect(cashRes.ok()).toBe(true);
-    const { wallet: cashWallet } = (await cashRes.json()) as { wallet: { id: string } };
 
     const savingRes = await page.request.post('/api/me/personal/wallets/add', {
       data: { name: 'House Reserve Savings', currency: 'VND', kind: 'saving', startAmount: 100_000_000, startDate: '2026-01-01' },
@@ -73,7 +72,8 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     const drawDialog = page.getByRole('dialog', { name: 'Additional disbursement' });
     await expect(drawDialog).toBeVisible();
     await drawDialog.getByLabel('Draw amount').fill('20tr');
-    await drawDialog.getByLabel('Receiving wallet').selectOption(cashWallet.id);
+    await drawDialog.getByLabel('Receiving wallet').click();
+    await page.getByRole('option', { name: 'Everyday Cash' }).click();
     await drawDialog.getByRole('button', { name: 'Record disbursement' }).click();
     await expect(drawDialog).toHaveCount(0);
     await expect(page.getByText('600.000.000₫').first()).toBeVisible();
