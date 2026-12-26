@@ -13,6 +13,7 @@
     "lint": "nx run-many -t lint",
     "dev": "concurrently --kill-others \"npm run dev -w @cc/web\" \"npm run dev -w @cc/api\"",
     "e2e": "npm run build -w @cc/web && playwright test",
+    "preview": "node scripts/preview.mjs",
     "tunnel": "node scripts/tunnel.mjs",
     "tunnel:ngrok": "node scripts/tunnel.mjs ngrok"
   },
