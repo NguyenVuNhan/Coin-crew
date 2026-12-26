@@ -537,10 +537,10 @@ export function DepositLoanRow(props: {
 - Modify: `libs/web/loans/src/components/DepositSheet.tsx`, `libs/web/loans/src/components/LoanReadinessCards.tsx`, `libs/web/screens/src/screens/EntryPage.tsx`
 - Test: `libs/web/screens/src/screens/__tests__/entry-save-again.test.tsx`
 
-- [ ] **Step 1: Write the failing tests:** `an ended saving offers Save again` and an active one does not; `fills in amount, rate, term and loan`; `never fills in more than the wallet holds`; `starts today with the same number of months, or days`; `leaves out a settled loan`; `an unknown saving opens an empty form`; `changes nothing until Save is tapped`.
-- [ ] **Step 2: Implement.** A secondary `Button` in the sheet of an ended saving, and beside each returned line on the loan page. It opens `/entries/new?type=expense&wallet=<walletId>&saveAgain=<depositId>`. The form loads that saving once through `useDeposits(walletId, { status: 'all' })` and fills the fields, using `returnAmount`; do not overwrite anything the user has already changed.
-- [ ] **Step 3: Coordinator runs** the web-loans and web-screens tests. Expected: PASS.
-- [ ] **Step 4: Commit** `feat(deposits): save an ended deposit again`.
+- [x] **Step 1: Write the failing tests:** `an ended saving offers Save again` and an active one does not; `fills in amount, rate, term and loan`; `never fills in more than the wallet holds`; `starts today with the same number of months, or days`; `leaves out a settled loan`; `an unknown saving opens an empty form`; `changes nothing until Save is tapped`.
+- [x] **Step 2: Implement.** A secondary `Button` in the sheet of an ended saving, and beside each returned line on the loan page. It opens `/entries/new?type=expense&wallet=<walletId>&saveAgain=<depositId>`. The form loads that saving once through `useDeposits(walletId, { status: 'all' })` and fills the fields, using `returnAmount`; do not overwrite anything the user has already changed.
+- [x] **Step 3: Coordinator runs** the web-loans and web-screens tests. Expected: PASS.
+- [x] **Step 4: Commit** `feat(deposits): save an ended deposit again`.
 
 **Done when:** a renewal takes two taps and keeps its loan.
 
