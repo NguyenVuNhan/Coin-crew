@@ -42,7 +42,7 @@ jobs:
       # Sets NX_BASE/NX_HEAD: the PR's merge base, or the last successful run on main.
       - uses: nrwl/nx-set-shas@v4
       - name: Run CI script tests
-        run: node --test scripts/select-e2e.test.mjs scripts/report-e2e-failure.test.mjs
+        run: node --test scripts/select-e2e.test.mjs scripts/report-e2e-failure.test.mjs scripts/check-branch-name.test.mjs
       - name: Compute affected plan
         id: plan
         run: |
