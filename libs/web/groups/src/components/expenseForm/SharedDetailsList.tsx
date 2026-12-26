@@ -3,7 +3,7 @@ import { formatVnd, type PersonView, type TripView } from '@cc/core';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { fromEntryValue } from '@cc/web-util/splitInput';
 import { useT } from '../../copy';
 import { FUND_PAYER } from '../../lib/fundPayer';
@@ -82,13 +82,12 @@ export function SharedDetailsList({
           {t('expenseForm.paidBy')}
         </Label>
         <div className="relative flex items-center min-w-0">
-          <NativeSelect
+          <FormSelect
             id="expense-paid-by"
             data-testid="shared-payer-row"
-            className="fsl-select w-auto min-w-0 [&>select]:border-0 [&>select]:bg-transparent [&>select]:text-right [&>select]:font-semibold [&>select]:pl-0 [&>select]:pr-6 [&>[data-slot=native-select-icon]]:hidden"
+            className="fsl-select w-auto border-0 bg-transparent px-0 text-right font-semibold"
             value={payer}
-            onChange={(e) => {
-              const next = e.target.value;
+            onValueChange={(next) => {
               // The sport cost card turns into the plain Amount field: a total typed there carries over.
               if (next === FUND_PAYER && sportSelected && sportTotal > 0) {
                 setAmountText(fromEntryValue('amounts', sportTotal));
@@ -97,20 +96,19 @@ export function SharedDetailsList({
             }}
           >
             {payer === '' && (
-              <NativeSelectOption value="" disabled>
+              <FormSelectOption value="" disabled>
                 {t('expenseForm.choosePayer')}
-              </NativeSelectOption>
+              </FormSelectOption>
             )}
             {offerFund && (
-              <NativeSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</NativeSelectOption>
+              <FormSelectOption value={FUND_PAYER}>{t('fund.payerOption', { amount: formatVnd(available) })}</FormSelectOption>
             )}
             {formPeople.map((person) => (
-              <NativeSelectOption key={person.id} value={person.id}>
+              <FormSelectOption key={person.id} value={person.id}>
                 {person.id === me ? t('expenseForm.me', { name: person.name }) : person.name}
-              </NativeSelectOption>
+              </FormSelectOption>
             ))}
-          </NativeSelect>
-          <Icon name="chevronRight" size={18} className="pointer-events-none absolute right-0 text-muted-foreground shrink-0" />
+          </FormSelect>
         </div>
       </div>
     </GroupedList>

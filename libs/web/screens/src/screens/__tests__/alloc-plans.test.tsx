@@ -426,6 +426,25 @@ describe('AllocPlansScreen (/allocation/plans)', () => {
     expect(screen.getByTestId('alloc-meta-sheet')).toBeVisible();
   });
 
+  it('switches plans from All plans and selects the last available monthly trigger day', async () => {
+    const user = userEvent.setup();
+    setupPlansApi();
+    renderVi('/allocation/plans');
+    const plans = await screen.findByRole('combobox', { name: 'Tất cả kế hoạch (2)' });
+    await user.click(plans);
+    await user.click(screen.getByRole('option', { name: cautiousPlan.name }));
+    expect(screen.getByTestId('alloc-plan-chip-p-cautious')).toHaveAttribute('aria-pressed', 'true');
+    expect(plans).toHaveTextContent('Tất cả kế hoạch (2)');
+
+    await user.click(screen.getByTestId('alloc-adv-trigger'));
+    await user.click(await screen.findByTestId('alloc-trigger-mode-day'));
+    const day = screen.getByTestId('alloc-trigger-day-select');
+    await user.click(day);
+    expect(screen.getAllByRole('option')).toHaveLength(28);
+    await user.click(screen.getByRole('option', { name: '28' }));
+    expect(day).toHaveTextContent('28');
+  });
+
   it('keeps edits on reselection and asks before switching or creating a plan', async () => {
     const user = userEvent.setup();
     setupPlansApi();

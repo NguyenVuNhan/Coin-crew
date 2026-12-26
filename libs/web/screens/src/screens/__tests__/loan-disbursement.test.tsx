@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { cash, change, draw, history, housePath, loanApi, openDraw, readiness, renderLoan, section } from './loanRegressionFixtures';
@@ -23,7 +24,8 @@ it('records one revisioned draw with the wallet credit, refreshes its history, a
   const save = dialog.getByRole('button', { name: 'Record disbursement' });
   change('Draw amount', String(draw.amount));
   expect(save).toBeDisabled();
-  change('Receiving wallet', cash.id);
+  await userEvent.click(screen.getByLabelText('Receiving wallet'));
+  await userEvent.click(await screen.findByRole('option', { name: cash.name }));
   change('Date', draw.date);
   change('Note', '  Additional tranche  ');
   fireEvent.click(save);

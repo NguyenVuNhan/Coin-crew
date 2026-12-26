@@ -15,7 +15,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { categoryIconName } from '@cc/web-shared/lib/categoryIcon';
@@ -569,24 +569,24 @@ export function ImportCheck({
                         {t('import.rowCount', { count: formatImportCount(w.count) })}
                       </span>
                     </div>
-                    <NativeSelect
+                    <FormSelect
                       id={`import-q-wallet-${w.nameKey}`}
                       data-testid={`import-question-wallet-${w.nameKey}`}
                       value={walletAnswers[w.nameKey] ?? ''}
-                      onChange={(e) =>
-                        setWalletAnswers((prev) => ({ ...prev, [w.nameKey]: e.target.value }))
+                      onValueChange={(value) =>
+                        setWalletAnswers((prev) => ({ ...prev, [w.nameKey]: value }))
                       }
                     >
-                      <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
-                      <NativeSelectOption value="__create__">
+                      <FormSelectOption value="">{t('import.leaveForLater')}</FormSelectOption>
+                      <FormSelectOption value="__create__">
                         {t('import.createWalletOption', { name: w.name })}
-                      </NativeSelectOption>
+                      </FormSelectOption>
                       {activeWallets.map((wallet) => (
-                        <NativeSelectOption key={wallet.id} value={wallet.id}>
+                        <FormSelectOption key={wallet.id} value={wallet.id}>
                           {wallet.name}
-                        </NativeSelectOption>
+                        </FormSelectOption>
                       ))}
-                    </NativeSelect>
+                    </FormSelect>
                   </div>
                 ))}
                 {hiddenWalletsCount > 0 && (
@@ -627,19 +627,19 @@ export function ImportCheck({
                     {t('import.rowCount', { count: formatImportCount(unknown.noWalletCount) })}
                   </span>
                 </div>
-                <NativeSelect
+                <FormSelect
                   id="import-q-no-wallet"
                   data-testid="import-question-no-wallet"
                   value={noWalletAnswer}
-                  onChange={(e) => setNoWalletAnswer(e.target.value)}
+                  onValueChange={setNoWalletAnswer}
                 >
-                  <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
+                  <FormSelectOption value="">{t('import.leaveForLater')}</FormSelectOption>
                   {activeWallets.map((wallet) => (
-                    <NativeSelectOption key={wallet.id} value={wallet.id}>
+                    <FormSelectOption key={wallet.id} value={wallet.id}>
                       {wallet.name}
-                    </NativeSelectOption>
+                    </FormSelectOption>
                   ))}
-                </NativeSelect>
+                </FormSelect>
               </div>
             </div>
           )}
@@ -665,24 +665,24 @@ export function ImportCheck({
                           {t('import.rowCount', { count: formatImportCount(td.count) })}
                         </span>
                       </div>
-                      <NativeSelect
+                      <FormSelect
                         id={`import-q-transfer-${td.fromNameKey}`}
                         data-testid={`import-question-transfer-${td.fromNameKey}`}
                         value={transferDestAnswers[td.fromNameKey] ?? ''}
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setTransferDestAnswers((prev) => ({
                             ...prev,
-                            [td.fromNameKey]: e.target.value,
+                            [td.fromNameKey]: value,
                           }))
                         }
                       >
-                        <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
+                        <FormSelectOption value="">{t('import.leaveForLater')}</FormSelectOption>
                         {activeWallets.map((wallet) => (
-                          <NativeSelectOption key={wallet.id} value={wallet.id}>
+                          <FormSelectOption key={wallet.id} value={wallet.id}>
                             {wallet.name}
-                          </NativeSelectOption>
+                          </FormSelectOption>
                         ))}
-                      </NativeSelect>
+                      </FormSelect>
                     </div>
                   );
                 })}
@@ -830,12 +830,11 @@ export function ImportCheck({
                           {t('import.rowCount', { count: formatImportCount(a.count) })}
                         </span>
                       </div>
-                      <NativeSelect
+                      <FormSelect
                         id={`import-q-asset-${a.name}`}
                         data-testid={`import-question-asset-${a.name}`}
                         value={assetAnswers[a.name] ?? ''}
-                        onChange={(e) => {
-                          const nextVal = e.target.value;
+                        onValueChange={(nextVal) => {
                           const prevVal = assetAnswers[a.name] ?? '';
                           setAssetAnswers((prev) => ({ ...prev, [a.name]: nextVal }));
                           if (nextVal === '__create__') {
@@ -843,14 +842,14 @@ export function ImportCheck({
                           }
                         }}
                       >
-                        <NativeSelectOption value="">{t('import.leaveForLater')}</NativeSelectOption>
-                        <NativeSelectOption value="__create__">{createLabel}</NativeSelectOption>
+                        <FormSelectOption value="">{t('import.leaveForLater')}</FormSelectOption>
+                        <FormSelectOption value="__create__">{createLabel}</FormSelectOption>
                         {activeAssets.map((asset) => (
-                          <NativeSelectOption key={asset.id} value={asset.id}>
+                          <FormSelectOption key={asset.id} value={asset.id}>
                             {asset.name}
-                          </NativeSelectOption>
+                          </FormSelectOption>
                         ))}
-                      </NativeSelect>
+                      </FormSelect>
                     </div>
                   );
                 })}

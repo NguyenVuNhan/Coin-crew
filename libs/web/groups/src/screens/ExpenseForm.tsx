@@ -92,7 +92,7 @@ import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@cc/web-ui/components/ui/native-select';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { cn } from '@cc/web-ui/lib/utils';
 import { todayLocal } from '@cc/web-util/localDate';
 import { calculateSlotsDuration, extractRecentStartTimes, formatSlotsRange } from '../lib/courtTime';
@@ -1602,20 +1602,20 @@ function ExpenseFormContent({
               <Label htmlFor="sport-location" className="fsl-field-label text-foreground">
                 {t('sport.locationLabel')}
               </Label>
-              <NativeSelect
+              <FormSelect
                 id="sport-location"
                 className="fsl-select"
                 value={locationChoice}
-                onChange={(e) => setLocationChoice(e.target.value)}
+                onValueChange={setLocationChoice}
               >
-                <NativeSelectOption value="">—</NativeSelectOption>
+                <FormSelectOption value="">—</FormSelectOption>
                 {(view.locations ?? []).map((loc) => (
-                  <NativeSelectOption key={loc.id} value={loc.id}>
+                  <FormSelectOption key={loc.id} value={loc.id}>
                     {loc.name} · {loc.address}
-                  </NativeSelectOption>
+                  </FormSelectOption>
                 ))}
-                <NativeSelectOption value="__new__">{t('sport.addLocation')}</NativeSelectOption>
-              </NativeSelect>
+                <FormSelectOption value="__new__">{t('sport.addLocation')}</FormSelectOption>
+              </FormSelect>
             </div>
 
             {locationChoice === '__new__' && (

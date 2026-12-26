@@ -13,13 +13,17 @@ afterEach(() => {
 
 const newRoute = { route: '/t/t-1/expenses/new', path: '/t/:tripId/expenses/new' };
 const editRoute = (id: string) => ({ route: `/t/t-1/expenses/${id}/edit`, path: '/t/:tripId/expenses/:expenseId/edit' });
-const pickFund = async () => userEvent.selectOptions(await screen.findByLabelText('Paid by'), 'Group fund · 400.000₫');
+const pickFund = async () => {
+  await userEvent.click(await screen.findByLabelText('Paid by'));
+  await userEvent.click(screen.getByRole('option', { name: 'Group fund · 400.000₫' }));
+};
 
 describe('Paid by: Group fund', () => {
   it('admins get Group fund · 400.000₫ first in Paid by', async () => {
     mockApi({ 'GET /api/trips/t-1': sportFundView() });
     renderAt(<ExpenseForm />, newRoute);
-    const options = within(await screen.findByLabelText('Paid by')).getAllByRole('option');
+    await userEvent.click(await screen.findByLabelText('Paid by'));
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(options[0]).toHaveTextContent('Group fund · 400.000₫');
     // A new expense still starts with me paying.
     expect(screen.getByRole('option', { name: 'Minh (me)', selected: true })).toBeInTheDocument();
@@ -80,7 +84,8 @@ describe('Paid by: Group fund', () => {
     renderAt(<ExpenseForm />, newRoute);
     await userEvent.type(await screen.findByLabelText('Court'), '200k');
     await pickFund();
-    await userEvent.selectOptions(screen.getByLabelText('Paid by'), 'Minh (me)');
+    await userEvent.click(screen.getByLabelText('Paid by'));
+    await userEvent.click(screen.getByRole('option', { name: 'Minh (me)' }));
     expect(screen.getByRole('button', { name: /^Split between/ })).toBeInTheDocument();
     expect(screen.queryByText('Paid from the group fund')).toBeNull();
     // The sport cost card comes back as it was.
@@ -102,7 +107,7 @@ describe('Paid by: Group fund', () => {
     renderAt(<ExpenseForm />, editRoute('e-f1'));
     expect(await screen.findByText('Fund after this: 0₫')).toBeInTheDocument();
     // It opens on the fund, which can spend this expense's own amount again.
-    expect(screen.getByRole('option', { name: 'Group fund · 150.000₫', selected: true })).toBeInTheDocument();
+    expect(screen.getByLabelText('Paid by')).toHaveTextContent('Group fund · 150.000₫');
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() =>
@@ -119,14 +124,16 @@ describe('Paid by: Group fund', () => {
     mockApi({ 'GET /api/trips/t-1': sportMemberView() });
     renderAt(<ExpenseForm />, newRoute);
     const select = await screen.findByLabelText('Paid by');
-    expect(within(select).queryByRole('option', { name: /Group fund/ })).toBeNull();
+    await userEvent.click(select);
+    expect(within(screen.getByRole('listbox')).queryByRole('option', { name: /Group fund/ })).toBeNull();
   });
 
   it('no Group fund in a trip group', async () => {
     mockApi({ 'GET /api/trips/t-1': tripView() });
     renderAt(<ExpenseForm />, newRoute);
     const select = await screen.findByLabelText('Paid by');
-    expect(within(select).queryByRole('option', { name: /Group fund/ })).toBeNull();
+    await userEvent.click(select);
+    expect(within(screen.getByRole('listbox')).queryByRole('option', { name: /Group fund/ })).toBeNull();
   });
 
   it('a non-admin editing a fund-paid expense gets the not-yours screen', async () => {

@@ -24,7 +24,6 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
       data: { name: 'Everyday Cash', currency: 'VND', kind: 'everyday', startAmount: 50_000_000, startDate: '2026-01-01' },
     });
     expect(cashRes.ok()).toBe(true);
-    const { wallet: cashWallet } = (await cashRes.json()) as { wallet: { id: string } };
 
     const savingRes = await page.request.post('/api/me/personal/wallets/add', {
       data: { name: 'House Reserve Savings', currency: 'VND', kind: 'saving', startAmount: 100_000_000, startDate: '2026-01-01' },
@@ -59,6 +58,25 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await expect(page.getByRole('heading', { name: 'Home Loan' })).toBeVisible();
     await expect(page.getByText('580.000.000₫').first()).toBeVisible();
 
+    // The interest interval supports keyboard selection and survives a fresh edit.
+    await page.goto(`/loans/${loanId}/edit`);
+    const interval = page.getByRole('combobox', { name: 'Interest paid' });
+    await expect(interval).toHaveText('Every month');
+    await interval.press('Enter');
+    await expect(page.getByRole('option')).toHaveCount(12);
+    await page.keyboard.press('End');
+    await expect(page.getByRole('option', { name: 'Every 12 months' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(interval).toHaveText('Every 12 months');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(`/loans/${loanId}`);
+    await page.goto(`/loans/${loanId}/edit`);
+    await expect(interval).toHaveText('Every 12 months');
+    await interval.click();
+    await page.getByRole('option', { name: 'Every month', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(`/loans/${loanId}`);
+
     // 2. Retired routes redirect cleanly to /recurring (loan list).
     await page.goto('/loans/plans');
     await expect(page).toHaveURL(/\/recurring$/);
@@ -73,7 +91,8 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     const drawDialog = page.getByRole('dialog', { name: 'Additional disbursement' });
     await expect(drawDialog).toBeVisible();
     await drawDialog.getByLabel('Draw amount').fill('20tr');
-    await drawDialog.getByLabel('Receiving wallet').selectOption(cashWallet.id);
+    await drawDialog.getByLabel('Receiving wallet').click();
+    await page.getByRole('option', { name: 'Everyday Cash' }).click();
     await drawDialog.getByRole('button', { name: 'Record disbursement' }).click();
     await expect(drawDialog).toHaveCount(0);
     await expect(page.getByText('600.000.000₫').first()).toBeVisible();
