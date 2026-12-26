@@ -1,3 +1,4 @@
+import { pickEntryDate } from '../../test/pickEntryDate';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -242,12 +243,11 @@ describe('Review Round 1 — EntryPage, AddMenu, WalletForm', () => {
     expect(screen.queryByTestId('amount-keypad')).toBeNull();
     expect(amountBtn).toHaveAttribute('aria-expanded', 'false');
 
-    const dateInput = screen.getByTestId('entry-date-picker') as HTMLInputElement;
-    const timeInput = screen.getByTestId('entry-time-picker') as HTMLInputElement;
-    expect(dateInput.value).toBe('2026-11-10');
-    expect(timeInput.value).toBe('09:30');
-    fireEvent.change(dateInput, { target: { value: '2026-11-12' } });
-    fireEvent.change(timeInput, { target: { value: '14:45' } });
+    fireEvent.click(screen.getByTestId('entry-date-value'));
+    expect(screen.getByRole('gridcell', { selected: true })).toHaveAccessibleName(/10 tháng 11.*2026/);
+    expect(screen.getByRole('textbox', { name: 'Giờ' })).toHaveValue('09:30');
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
+    pickEntryDate('2026-11-12', '14:45');
 
     await user.click(amountBtn);
     expect(screen.getByTestId('amount-keypad')).toBeInTheDocument();

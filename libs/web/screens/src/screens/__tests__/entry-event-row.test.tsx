@@ -1,5 +1,6 @@
+import { pickEntryDate } from '../../test/pickEntryDate';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -287,11 +288,10 @@ function renderEntry(route = '/entries/new?type=expense', state?: unknown) {
 }
 
 async function changeDate(user: ReturnType<typeof userEvent.setup>, nextDate: string) {
-  if (!screen.queryByTestId('entry-date-overlay-value')) {
+  if (!screen.queryByTestId('entry-date-value')) {
     await openDetails(user);
   }
-  const input = await screen.findByTestId('entry-date-overlay-value');
-  fireEvent.change(input, { target: { value: nextDate } });
+  pickEntryDate(nextDate);
 }
 
 function setMockDate(ymd: string) {

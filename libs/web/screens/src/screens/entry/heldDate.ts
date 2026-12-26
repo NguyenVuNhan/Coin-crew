@@ -4,12 +4,12 @@
  */
 let heldDateTime: string | null = null;
 
-/** Returns the held `'YYYY-MM-DDTHH:mm'` value, or `null` when none is held. */
+/** Returns the held `'YYYY-MM-DD' or 'YYYY-MM-DDTHH:mm'` value, or `null` when none is held. */
 export function getHeldDateTime(): string | null {
   return heldDateTime;
 }
 
-/** Holds an absolute `'YYYY-MM-DDTHH:mm'` value for subsequent new entries. */
+/** Holds an absolute `'YYYY-MM-DD' or 'YYYY-MM-DDTHH:mm'` value for subsequent new entries. */
 export function holdDateTime(value: string): void {
   heldDateTime = value;
 }

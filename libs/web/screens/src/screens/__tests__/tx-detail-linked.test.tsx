@@ -455,9 +455,8 @@ describe('TransactionDetail linked moves', () => {
     act(() => setLang('vi'));
 
     await user.click(screen.getByTestId('entry-row-field-datetime'));
-    fireEvent.change(screen.getByTestId('entry-date-picker'), {
-      target: { value: '2026-12-19' },
-    });
+    fireEvent.click(screen.getByText('19', { selector: '[role="gridcell"]' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Xong/ }));
 
     await waitFor(() => {
       expect(patchedBody).not.toBeNull();

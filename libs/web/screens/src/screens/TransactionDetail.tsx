@@ -48,7 +48,8 @@ import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
 import { useDepositReminderDays } from '@cc/web-data-access/notifications';
 import { DepositRow, DepositStatusPill } from '@cc/web-loans/components/DepositList';
 import { DepositSheet } from '@cc/web-loans/components/DepositSheet';
-import { EntryDateRow, formatEntryDayLabel } from '@cc/web-shared/components/EntryDateRow';
+import { DateTimePickerSheet } from '@cc/web-shared/components/DateTimePickerSheet';
+import { formatEntryDayLabel } from '@cc/web-shared/components/EntryDateRow';
 import { fxRateText } from '@cc/web-shared/components/FxRateStrip';
 import { draftTitle } from '@cc/web-shared/components/PlannedItemCard';
 import { Screen } from '@cc/web-shared/components/Screen';
@@ -338,6 +339,7 @@ function TransactionDetailBody({
   };
 
   const saveDatetimePatch = (next: { date: string; time: string | null }) => {
+    if (next.date === localDate && next.time === localTime) return;
     if (isStandardEntry) {
       saveStandardPatch({ date: next.date, time: next.time });
       return;
@@ -478,10 +480,11 @@ function TransactionDetailBody({
       <button
         type="button"
         data-testid="entry-row-field-datetime"
-        aria-expanded={expanded === 'datetime'}
+        aria-haspopup={allocation ? undefined : 'dialog'}
+        aria-expanded={allocation ? undefined : expanded === 'datetime'}
         onClick={() => {
           if (allocation) handleEdit();
-          else setExpanded((curr) => (curr === 'datetime' ? null : 'datetime'));
+          else setExpanded('datetime');
         }}
         className={FIELD_ROW_CLASS}
       >
@@ -498,15 +501,13 @@ function TransactionDetailBody({
         </span>
       </button>
 
-      {expanded === 'datetime' && (
-        <div className="border-t border-border">
-          <EntryDateRow
-            date={localDate}
-            time={localTime ?? '00:00'}
-            onChange={saveDatetimePatch}
-          />
-        </div>
-      )}
+      <DateTimePickerSheet
+        value={{ date: localDate, time: localTime }}
+        timeAuto={false}
+        open={expanded === 'datetime'}
+        onOpenChange={(open) => setExpanded(open ? 'datetime' : null)}
+        onChange={saveDatetimePatch}
+      />
     </div>
   );
 
