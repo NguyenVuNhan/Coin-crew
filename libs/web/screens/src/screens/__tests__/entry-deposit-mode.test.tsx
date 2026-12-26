@@ -136,9 +136,17 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
   } as Parameters<typeof mockApi>[0]);
 }
 
-function renderEntryPage(route: string) {
+function renderEntryPage(route: string, options?: { mutationRetryDelay?: number }) {
   const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: 0 },
+      mutations: {
+        retry: false,
+        ...(options?.mutationRetryDelay !== undefined
+          ? { retryDelay: options.mutationRetryDelay }
+          : {}),
+      },
+    },
   });
   return render(
     <PlatformProvider platform={browserPlatform}>
@@ -470,7 +478,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
       'DELETE /api/me/personal/deposits/d1': () =>
         Response.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }),
     });
-    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav', { mutationRetryDelay: 0 });
     await finishAmount(user, '50000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5');
     await user.click(screen.getByTestId('deposit-term-1'));
