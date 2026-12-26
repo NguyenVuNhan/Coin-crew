@@ -612,10 +612,10 @@ export async function commitWithWriteReceipt<T>(
 ): Promise<T>;                                                                               // was commitWithReservationReceipt
 ```
 
-- [ ] **Step 1: Write the tests:** `a write after the version was read rolls everything back with 409`; `the same request ID returns the saved result once`; `the same request ID with other data is refused with 409`. Default conflict text: `Your data changed. Refresh and try again.`
-- [ ] **Step 2: Move the functions** with their bodies unchanged, rename the callers, and leave no old names behind.
-- [ ] **Step 3: Run** `npm test -w @cc/api` and typecheck. Expected: PASS with no existing test edited, unless it asserts the old conflict text.
-- [ ] **Step 4: Commit** `refactor(api): give version guards their own file`.
+- [x] **Step 1: Write the tests:** `a write after the version was read rolls everything back with 409`; `the same request ID returns the saved result once`; `the same request ID with other data is refused with 409`. Default conflict text: `Your data changed. Refresh and try again.`
+- [x] **Step 2: Move the functions** with their bodies unchanged, rename the callers, and leave no old names behind.
+- [x] **Step 3: Run** `npm test -w @cc/api` and typecheck. Expected: PASS with no existing test edited, unless it asserts the old conflict text.
+- [x] **Step 4: Commit** `refactor(api): give version guards their own file`.
 
 **Done when:** `git grep -E "commitReservationAwareWrite|reservationWriteVersion|commitWithReservationReceipt"` finds nothing.
 
