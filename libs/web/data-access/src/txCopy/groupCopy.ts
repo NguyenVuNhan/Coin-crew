@@ -48,9 +48,13 @@ interface GroupCopySchema extends DBSchema {
 const DB_VERSION = 1;
 const META_KEY = 'state';
 const OPENING_TIMEOUT_MS = 1500;
+const IDB_DELETE_BLOCKED_TIMEOUT_MS = 250;
+const IDB_DELETE_TIMEOUT_MS = 1500;
 
 /** Open connections by user id, so `deleteGroupCopy` can close them first. */
 const openConnections = new Map<string, IDBPDatabase<GroupCopySchema>>();
+/** Bumped on every `deleteGroupCopy`, so an in-flight `openDB` closes itself instead of blocking deletion. */
+const openingGeneration = new Map<string, number>();
 
 function dbName(userId: string): string {
   return `cc-group-copy-${userId}`;
@@ -94,13 +98,33 @@ function createGroupStore(db: IDBPDatabase<GroupCopySchema>): GroupCopyStore {
  * Opens the browser's IndexedDB copy of group rows for `userId`.
  * Returns `null` (never throws) when IndexedDB is unavailable or opening fails.
  */
-export async function openGroupCopyStore(userId: string): Promise<GroupCopyStore | null> {
+export async function openGroupCopyStore(
+  userId: string,
+  opts?: { onClose?: () => void },
+): Promise<GroupCopyStore | null> {
   if (typeof globalThis.indexedDB === 'undefined' || globalThis.indexedDB === null) {
     return null;
   }
 
+  const gen = openingGeneration.get(userId) ?? 0;
+  let openedDb: IDBPDatabase<GroupCopySchema> | null = null;
+  let timedOut = false;
+
+  const releaseConnection = (db: IDBPDatabase<GroupCopySchema> | IDBDatabase | null) => {
+    if (openedDb && openConnections.get(userId) === openedDb) {
+      openConnections.delete(userId);
+    }
+    try {
+      db?.close();
+    } catch {
+      // Closing an already-closing connection is a no-op.
+    }
+    opts?.onClose?.();
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const db = await openDB<GroupCopySchema>(dbName(userId), DB_VERSION, {
+    const openPromise = openDB<GroupCopySchema>(dbName(userId), DB_VERSION, {
       upgrade(upgradeDb) {
         if (!upgradeDb.objectStoreNames.contains('rows')) {
           upgradeDb.createObjectStore('rows', { keyPath: 'id' });
@@ -109,11 +133,43 @@ export async function openGroupCopyStore(userId: string): Promise<GroupCopyStore
           upgradeDb.createObjectStore('meta');
         }
       },
+      blocking(_currentVersion, _blockedVersion, event) {
+        // Another tab is deleting or upgrading this database: close immediately so it never hangs.
+        releaseConnection(openedDb ?? (event.target as IDBDatabase | null));
+      },
+      terminated() {
+        releaseConnection(null);
+      },
     });
+
+    const db = await Promise.race([
+      openPromise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve(null);
+        }, OPENING_TIMEOUT_MS);
+      }),
+    ]);
+
+    if (timer !== undefined) clearTimeout(timer);
+
+    if (!db) {
+      void openPromise.then((lateDb) => lateDb.close()).catch(() => {});
+      return null;
+    }
+
+    if (timedOut || (openingGeneration.get(userId) ?? 0) !== gen) {
+      db.close();
+      return null;
+    }
+
+    openedDb = db;
     openConnections.get(userId)?.close();
     openConnections.set(userId, db);
     return createGroupStore(db);
   } catch {
+    if (timer !== undefined) clearTimeout(timer);
     return null;
   }
 }
@@ -127,11 +183,33 @@ export async function deleteGroupCopy(userId: string): Promise<void> {
     return;
   }
 
+  openingGeneration.set(userId, (openingGeneration.get(userId) ?? 0) + 1);
+  let hardTimer: ReturnType<typeof setTimeout> | undefined;
+  let blockedTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     openConnections.get(userId)?.close();
     openConnections.delete(userId);
-    await deleteDB(dbName(userId));
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (hardTimer !== undefined) clearTimeout(hardTimer);
+        if (blockedTimer !== undefined) clearTimeout(blockedTimer);
+        resolve();
+      };
+      hardTimer = setTimeout(done, IDB_DELETE_TIMEOUT_MS);
+      void deleteDB(dbName(userId), {
+        blocked() {
+          if (blockedTimer === undefined) {
+            blockedTimer = setTimeout(done, IDB_DELETE_BLOCKED_TIMEOUT_MS);
+          }
+        },
+      }).then(done, done);
+    });
   } catch {
+    if (hardTimer !== undefined) clearTimeout(hardTimer);
+    if (blockedTimer !== undefined) clearTimeout(blockedTimer);
     // Best-effort: storage cleanup must never throw.
   }
 }
@@ -257,7 +335,12 @@ class GroupCopyController {
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
-      const store = await openGroupCopyStore(this.userId);
+      const store = await openGroupCopyStore(this.userId, {
+        onClose: () => {
+          this.store = null;
+          this.initPromise = null;
+        },
+      });
       if (this.disposed) return null;
       if (!store) {
         this.unavailable = true;
@@ -265,14 +348,20 @@ class GroupCopyController {
         return null;
       }
       this.store = store;
-      const snapshot = await store.load();
-      if (this.disposed) return null;
-      if (snapshot) {
-        this.publish({ status: 'ready', snapshot });
-      } else {
-        this.publish(LOADING_STATE);
+      try {
+        const snapshot = await store.load();
+        if (this.disposed) return null;
+        if (snapshot) {
+          this.publish({ status: 'ready', snapshot });
+        } else {
+          this.publish(LOADING_STATE);
+        }
+        return store;
+      } catch {
+        if (this.store === store) this.store = null;
+        this.initPromise = null;
+        return null;
       }
-      return store;
     })();
 
     return this.initPromise;

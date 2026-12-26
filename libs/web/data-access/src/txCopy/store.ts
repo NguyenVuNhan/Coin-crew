@@ -41,9 +41,14 @@ interface TxCopySchema extends DBSchema {
 }
 
 const DB_VERSION = 1;
+const IDB_OPEN_TIMEOUT_MS = 1500;
+const IDB_DELETE_BLOCKED_TIMEOUT_MS = 250;
+const IDB_DELETE_TIMEOUT_MS = 1500;
 
 /** Open connections by user id, so `deleteTxCopy` can close them first (an open connection blocks deletion). */
 const openConnections = new Map<string, IDBPDatabase<TxCopySchema>>();
+/** Bumped on every `deleteTxCopy`, so an in-flight `openDB` closes itself instead of blocking deletion. */
+const openingGeneration = new Map<string, number>();
 const STATE_KEY = 'state';
 
 function dbName(userId: string): string {
@@ -114,13 +119,33 @@ function createStore(db: IDBPDatabase<TxCopySchema>): TxCopyStore {
  * Opens the browser's IndexedDB copy of `/transactions` for `userId`.
  * Returns `null` (never throws) when IndexedDB is unavailable or opening fails.
  */
-export async function openTxCopyStore(userId: string): Promise<TxCopyStore | null> {
+export async function openTxCopyStore(
+  userId: string,
+  opts?: { onClose?: () => void },
+): Promise<TxCopyStore | null> {
   if (typeof globalThis.indexedDB === 'undefined' || globalThis.indexedDB === null) {
     return null;
   }
 
+  const gen = openingGeneration.get(userId) ?? 0;
+  let openedDb: IDBPDatabase<TxCopySchema> | null = null;
+  let timedOut = false;
+
+  const releaseConnection = (db: IDBPDatabase<TxCopySchema> | IDBDatabase | null) => {
+    if (openedDb && openConnections.get(userId) === openedDb) {
+      openConnections.delete(userId);
+    }
+    try {
+      db?.close();
+    } catch {
+      // Closing an already-closing connection is a no-op.
+    }
+    opts?.onClose?.();
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const db = await openDB<TxCopySchema>(dbName(userId), DB_VERSION, {
+    const openPromise = openDB<TxCopySchema>(dbName(userId), DB_VERSION, {
       upgrade(upgradeDb) {
         if (!upgradeDb.objectStoreNames.contains('entries')) {
           upgradeDb.createObjectStore('entries', { keyPath: 'id' });
@@ -132,11 +157,43 @@ export async function openTxCopyStore(userId: string): Promise<TxCopyStore | nul
           upgradeDb.createObjectStore('meta');
         }
       },
+      blocking(_currentVersion, _blockedVersion, event) {
+        // Another tab is deleting or upgrading this database: close immediately so it never hangs.
+        releaseConnection(openedDb ?? (event.target as IDBDatabase | null));
+      },
+      terminated() {
+        releaseConnection(null);
+      },
     });
+
+    const db = await Promise.race([
+      openPromise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve(null);
+        }, IDB_OPEN_TIMEOUT_MS);
+      }),
+    ]);
+
+    if (timer !== undefined) clearTimeout(timer);
+
+    if (!db) {
+      void openPromise.then((lateDb) => lateDb.close()).catch(() => {});
+      return null;
+    }
+
+    if (timedOut || (openingGeneration.get(userId) ?? 0) !== gen) {
+      db.close();
+      return null;
+    }
+
+    openedDb = db;
     openConnections.get(userId)?.close();
     openConnections.set(userId, db);
     return createStore(db);
   } catch {
+    if (timer !== undefined) clearTimeout(timer);
     return null;
   }
 }
@@ -150,11 +207,33 @@ export async function deleteTxCopy(userId: string): Promise<void> {
     return;
   }
 
+  openingGeneration.set(userId, (openingGeneration.get(userId) ?? 0) + 1);
+  let hardTimer: ReturnType<typeof setTimeout> | undefined;
+  let blockedTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     openConnections.get(userId)?.close();
     openConnections.delete(userId);
-    await deleteDB(dbName(userId));
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (hardTimer !== undefined) clearTimeout(hardTimer);
+        if (blockedTimer !== undefined) clearTimeout(blockedTimer);
+        resolve();
+      };
+      hardTimer = setTimeout(done, IDB_DELETE_TIMEOUT_MS);
+      void deleteDB(dbName(userId), {
+        blocked() {
+          if (blockedTimer === undefined) {
+            blockedTimer = setTimeout(done, IDB_DELETE_BLOCKED_TIMEOUT_MS);
+          }
+        },
+      }).then(done, done);
+    });
   } catch {
+    if (hardTimer !== undefined) clearTimeout(hardTimer);
+    if (blockedTimer !== undefined) clearTimeout(blockedTimer);
     // Best-effort: storage cleanup must never throw.
   }
 }
