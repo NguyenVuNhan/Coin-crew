@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LearnedResponse, MeResponse } from '@cc/core';
-import { GEMINI_INSTRUCTION } from '@cc/core-capture';
+import { todayLocal } from '@cc/web-util/localDate';
 import * as clipboard from '@cc/web-util/clipboard';
 import { mockApi, renderAt } from '../../test/render';
 import { fakePlatform } from '../../test/fakePlatform';
@@ -142,7 +142,10 @@ describe('CP-4: Zalo Mini App capture, import, and ratings fixes', () => {
     await user.click(copyBtn);
 
     await waitFor(() => {
-      expect(copySpy).toHaveBeenCalledWith(GEMINI_INSTRUCTION);
+      const today = todayLocal();
+      const preview = screen.getByTestId('import-gemini-instruction');
+      expect(preview).toHaveTextContent(`CoinCrew import ${today.slice(0, 8)}01 to ${today}`);
+      expect(copySpy).toHaveBeenCalledWith(preview.textContent);
     });
     expect(await screen.findByText('Instruction copied')).toBeInTheDocument();
   });
