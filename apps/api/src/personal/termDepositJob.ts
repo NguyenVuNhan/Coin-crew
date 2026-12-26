@@ -18,8 +18,7 @@ import { depositBeforeMessage, depositDayMessage } from '../notifications/push/d
 import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
 import { ensureFixedCategories } from './fixedCategories';
 import { findDeposit, maturityStmts } from './termDeposits';
-import { loadDepositReservations } from './depositReservations';
-import { commitGuardedWrite } from './writeGuards';
+import { commitGuardedWrite, personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 export const TERM_DEPOSIT_STATEMENT_BUDGET = 45;
 
@@ -31,8 +30,8 @@ const DEFAULT_LEAD_DAYS = 5;
 const REMINDER_TTL_SECONDS = 86400;
 /** ensureFixedCategories: one read, and at most one write batch. */
 const ENSURE_COST = 2;
-/** Snapshot reads (version, holdings, movements, wallet) plus deposit reload. */
-const MATURITY_READ_COST = 5;
+/** Two reads per due deposit: personal write version and deposit reload. */
+const MATURITY_READ_COST = 2;
 /** Devices read + `reminded_*_for` update. */
 const REMINDER_COST = 2;
 
@@ -87,17 +86,17 @@ export async function runTermDeposits(
   let matured = 0;
   for (let i = 0; i < due.length; i++) {
     const { deposit: dueDeposit, walletName } = due[i]!;
-    const { id, userId, walletId } = dueDeposit;
+    const { id, userId } = dueDeposit;
     if (statements + MATURITY_READ_COST + ENSURE_COST + 6 > TERM_DEPOSIT_STATEMENT_BUDGET) {
       console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
       break;
     }
     statements += MATURITY_READ_COST;
     try {
-      const reservations = await loadDepositReservations(db, userId, walletId, nowStr);
+      const expectedVersion = await personalWriteVersion(db, userId);
       const d = await findDeposit(db, userId, id);
       if (!d || d.status !== 'active' || d.endDate > today) continue;
-      const { stmts, row, interest } = maturityStmts(db, userId, d, nowStr, reservations);
+      const { stmts, row, interest } = maturityStmts(db, userId, d, nowStr);
       const activityStmt = row.interestTxId
         ? personalActivityStmt(db, {
             userId,
@@ -140,7 +139,7 @@ export async function runTermDeposits(
             device: null,
             now: nowStr,
           });
-      const items = [reservations.guard(db), ...stmts, ...reservations.statements(db), activityStmt];
+      const items = [requireWriteVersion(db, userId, expectedVersion), ...stmts, activityStmt];
       // +2: the sync bump and the saving goal check that commitPersonalWrite adds.
       const cost = ENSURE_COST + 2 + items.length;
       if (statements + cost > TERM_DEPOSIT_STATEMENT_BUDGET) {
