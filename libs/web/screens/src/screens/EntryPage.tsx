@@ -104,6 +104,7 @@ import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/we
 import { EntryReservationReview, type ReserveEntryReview } from '@cc/web-loans/components/EntryReservationReview';
 import { cashLots, FundingLine, ReservationLotEditor, selectCashLots, selectedEarnings, selectionTotal, validSelection } from '@cc/web-loans/components/ReservationFunding';
 import { DepositReservation } from '@cc/web-loans/components/DepositReservation';
+import { DepositLoanRow } from '@cc/web-loans/components/DepositLoanRow';
 import { depositTermLabel } from '@cc/web-loans/components/DepositList';
 import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
@@ -585,7 +586,7 @@ export function EntryPage(): JSX.Element {
       categoryRowRef.current?.focus();
       categoryRowRef.current?.scrollIntoView?.({ block: 'nearest' });
     } else if (target === 'reservation') {
-      document.querySelector<HTMLElement>('[data-testid="reservation-picker"]')?.focus();
+      document.querySelector<HTMLElement>('[data-testid="reservation-picker"], [data-testid="deposit-loan-row"]')?.focus();
     } else if (target === 'secondary') {
       secondaryButtonRef.current?.focus();
     } else if (target === 'asset') {
@@ -981,6 +982,16 @@ export function EntryPage(): JSX.Element {
   const [depositRateText, setDepositRateText] = useState('');
   const [urlReservationId] = useState(() => searchParams.get('reservation'));
   const [depositPurpose, setDepositPurpose] = useState(() => searchParams.get('reservation'));
+  const [depositLoanId, setDepositLoanId] = useState<string | null>(() =>
+    !isEdit && !isPlannedConfirm && !isRuleEdit && !searchParams.get('reservation')
+      ? searchParams.get('saveFor') || null
+      : null,
+  );
+  useEffect(() => {
+    if (walletDefaultsApplied && depositLoanId && selectedWallet && selectedWallet.kind !== 'saving') {
+      setDepositLoanId(null);
+    }
+  }, [walletDefaultsApplied, depositLoanId, selectedWallet]);
   const [depositFunding, setDepositFunding] = useState<{ walletId: string; purposeId: string; lots: ReservationLotSelection[] } | null>(null);
   const [reviewDepositFunding, setReviewDepositFunding] = useState(false);
   const [carryReservation, setCarryReservation] = useState(() => Boolean(searchParams.get('reservation')));
@@ -2825,8 +2836,14 @@ export function EntryPage(): JSX.Element {
           rateBps: depositRateBps,
           startDate: depositStartDate,
           endDate: depositEndDate,
-          ...(depositPurpose ? { reservationId: depositPurpose } : {}),
-          ...(!depositHasEverydayPayer && (selectedDepositLots || depositSelection.length)
+          ...(urlReservationId
+            ? depositPurpose
+              ? { reservationId: depositPurpose }
+              : {}
+            : depositLoanId
+              ? { loanId: depositLoanId }
+              : {}),
+          ...(urlReservationId && !depositHasEverydayPayer && (selectedDepositLots || depositSelection.length)
             ? { fundingLots: depositSelection }
             : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
@@ -5035,42 +5052,55 @@ export function EntryPage(): JSX.Element {
                     />
                   </div>
                 )}
-                <DepositReservation
-                  value={depositPurpose}
-                  onChange={(value) => {
-                    setDepositPurpose(value);
-                    setDepositFunding(null);
-                  }}
-                  startDate={depositStartDate}
-                  endDate={depositEndDate}
-                  proposedDeposit={depositHasEverydayPayer || depositSelectionInvalid ? undefined : { walletId: selectedWallet.id, amount: depositAmount, fundingLots: depositSelection }}
-                />
-                {!depositHasEverydayPayer && depositPurpose && depositAmount > 0 && (reservedDepositLots.length > 0 || depositReleasedUsed > 0) && (
-                  <div className="flex flex-col gap-2 rounded-xl bg-card px-4 py-3">
-                    <h2 className="m-0 text-sm font-semibold">{t('reservation.renewalFunding')}</h2>
-                    <dl className="m-0 flex flex-col gap-2">
-                      <FundingLine label={t('reservation.reservedFunds')} amount={depositReservedUsed} />
-                      {depositEarningsUsed > 0 && <FundingLine label={t('reservation.earnings')} amount={depositEarningsUsed} />}
-                      {depositReleasedUsed > 0 && <FundingLine label={t('reservation.previouslyReleased')} amount={depositReleasedUsed} />}
-                      <FundingLine label={t('reservation.newContribution')} amount={depositUnreservedUsed - depositReleasedUsed} />
-                      <FundingLine label={t('reservation.remainingReserved')} amount={Math.max(0, reservedDepositLots.reduce((sum, lot) => sum + lot.amount, 0) - depositReservedUsed)} />
-                    </dl>
-                    {reservedDepositLots.length > 0 && (
-                      <ReservationLotEditor
-                        lots={reservedDepositLots}
-                        selection={depositSelection}
-                        onChange={(lots) => setDepositFunding({ walletId: selectedWallet.id, purposeId: depositPurpose, lots })}
-                      />
+                {urlReservationId ? (
+                  <>
+                    <DepositReservation
+                      value={depositPurpose}
+                      onChange={(value) => {
+                        setDepositPurpose(value);
+                        setDepositFunding(null);
+                      }}
+                      startDate={depositStartDate}
+                      endDate={depositEndDate}
+                      proposedDeposit={depositHasEverydayPayer || depositSelectionInvalid ? undefined : { walletId: selectedWallet.id, amount: depositAmount, fundingLots: depositSelection }}
+                    />
+                    {!depositHasEverydayPayer && depositPurpose && depositAmount > 0 && (reservedDepositLots.length > 0 || depositReleasedUsed > 0) && (
+                      <div className="flex flex-col gap-2 rounded-xl bg-card px-4 py-3">
+                        <h2 className="m-0 text-sm font-semibold">{t('reservation.renewalFunding')}</h2>
+                        <dl className="m-0 flex flex-col gap-2">
+                          <FundingLine label={t('reservation.reservedFunds')} amount={depositReservedUsed} />
+                          {depositEarningsUsed > 0 && <FundingLine label={t('reservation.earnings')} amount={depositEarningsUsed} />}
+                          {depositReleasedUsed > 0 && <FundingLine label={t('reservation.previouslyReleased')} amount={depositReleasedUsed} />}
+                          <FundingLine label={t('reservation.newContribution')} amount={depositUnreservedUsed - depositReleasedUsed} />
+                          <FundingLine label={t('reservation.remainingReserved')} amount={Math.max(0, reservedDepositLots.reduce((sum, lot) => sum + lot.amount, 0) - depositReservedUsed)} />
+                        </dl>
+                        {reservedDepositLots.length > 0 && (
+                          <ReservationLotEditor
+                            lots={reservedDepositLots}
+                            selection={depositSelection}
+                            onChange={(lots) => setDepositFunding({ walletId: selectedWallet.id, purposeId: depositPurpose, lots })}
+                          />
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
-                {!depositHasEverydayPayer && reviewDepositFunding && (
-                  <Button type="button" variant="secondary" onClick={() => {
-                    setReviewDepositFunding(false);
-                    setValidationError(null);
-                  }}>
-                    {t('reservation.reviewUpdatedFunding')}
-                  </Button>
+                    {!depositHasEverydayPayer && reviewDepositFunding && (
+                      <Button type="button" variant="secondary" onClick={() => {
+                        setReviewDepositFunding(false);
+                        setValidationError(null);
+                      }}>
+                        {t('reservation.reviewUpdatedFunding')}
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <DepositLoanRow
+                    value={depositLoanId}
+                    onChange={setDepositLoanId}
+                    walletId={selectedWallet.id}
+                    startDate={depositStartDate}
+                    endDate={depositEndDate}
+                    ownCashUsed={depositHasEverydayPayer ? 0 : depositAmount}
+                  />
                 )}
                 <DepositFields
                   amount={depositAmount}
