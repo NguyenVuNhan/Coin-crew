@@ -8,7 +8,6 @@ import type {
   WalletDetailResponse,
   WalletDetailsResponse,
 } from '@cc/core';
-import type { ReservationsResponse } from '@cc/core-loans';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, switchOn } from './personal-helpers';
 
@@ -58,15 +57,6 @@ async function holdingOf(sid: string, walletId: string, assetId: string) {
   expect(res.status).toBe(200);
   const { holdings } = await json<HoldingsResponse>(res);
   return holdings.find((h) => h.walletId === walletId && h.assetId === assetId);
-}
-
-async function walletReservationTotals(sid: string, walletId: string) {
-  const res = await call('/api/me/personal/reservations', {
-    headers: { Cookie: `sid=${sid}` },
-  });
-  expect(res.status).toBe(200);
-  const body = await json<ReservationsResponse>(res);
-  return body.wallets.find((w) => w.walletId === walletId);
 }
 
 async function countUserTransactions(userId: string): Promise<number> {
@@ -121,9 +111,6 @@ async function setupFixture(userId: string, bankStart = 42_500_000, goldStart = 
 }
 
 afterEach(async () => {
-  await env.DB.prepare('DELETE FROM personal_reservation_movements').run();
-  await env.DB.prepare('DELETE FROM personal_reservation_holdings').run();
-  await env.DB.prepare('DELETE FROM personal_reservations').run();
   await env.DB.prepare('DELETE FROM personal_write_receipts').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
@@ -600,23 +587,8 @@ describe('personal linked trades — edit, delete and restore together', () => {
     expect(inLeg!.id).toBe(deleted.entries[2]!.id);
   });
 
-  it('with a reservation on bank, delete then restore leaves reservation totals unchanged', async () => {
+  it('restores the edited trade and paying wallet balance after deletion', async () => {
     const { sid, bank, gold, assetId } = await setupFixture('u-lte-res', 20_000_000, 0);
-
-    const { reservation } = await json<{ reservation: { id: string } }>(
-      await postJson('/api/me/personal/reservations', sid, { name: 'Emergency', requestId: 'res-1' }),
-    );
-    expect(
-      (
-        await postJson(`/api/me/personal/reservations/${reservation.id}/movements`, sid, {
-          kind: 'reserve',
-          walletId: bank,
-          amount: 5_000_000,
-          date,
-          requestId: 'res-move-1',
-        })
-      ).status,
-    ).toBe(200);
 
     const created = await json<EntriesResponse>(
       await createEntry(sid, {
@@ -631,15 +603,8 @@ describe('personal linked trades — edit, delete and restore together', () => {
     );
     const [parent] = created.entries;
 
-    const beforeDelete = await walletReservationTotals(sid, bank);
-    expect(beforeDelete).toMatchObject({
-      liquidMinor: 10_000_000,
-      reservedMinor: 5_000_000,
-      availableMinor: 5_000_000,
-    });
-
-    // Editing to an amount that would eat into reserved cash returns 409
-    const blockedEdit = await patchEntry(sid, parent!.id, {
+    expect(await balanceOf(sid, bank)).toBe(10_000_000);
+    const edited = await patchEntry(sid, parent!.id, {
       type: 'buy',
       walletId: gold,
       cashWalletId: bank,
@@ -648,25 +613,15 @@ describe('personal linked trades — edit, delete and restore together', () => {
       amount: 16_000_000,
       date,
     });
-    expect(blockedEdit.status).toBe(409);
-
-    // Delete restores available cash
+    expect(edited.status).toBe(200);
+    expect(await balanceOf(sid, bank)).toBe(4_000_000);
     const deleted = await json<EntriesResponse>(await deleteEntry(sid, parent!.id));
-    const afterDelete = await walletReservationTotals(sid, bank);
-    expect(afterDelete).toMatchObject({
-      liquidMinor: 20_000_000,
-      reservedMinor: 5_000_000,
-      availableMinor: 15_000_000,
-    });
-
-    // Restore brings reservation totals back to beforeDelete
+    expect(await balanceOf(sid, bank)).toBe(20_000_000);
     const restoreRes = await restoreEntries(sid, deleted.entries);
     expect(restoreRes.status).toBe(200);
-    const afterRestore = await walletReservationTotals(sid, bank);
-    expect(afterRestore).toEqual(beforeDelete);
-    expect(await balanceOf(sid, bank)).toBe(10_000_000);
+    expect(await balanceOf(sid, bank)).toBe(4_000_000);
     expect(await balanceOf(sid, gold)).toBe(0);
-    expect(await holdingOf(sid, gold, assetId)).toMatchObject({ quantity: 100, cost: 10_000_000 });
+    expect(await holdingOf(sid, gold, assetId)).toMatchObject({ quantity: 100, cost: 16_000_000 });
   });
 
   it('ordinary entries omit cashWalletId and linkedEntry in GET, PATCH, DELETE and restore', async () => {

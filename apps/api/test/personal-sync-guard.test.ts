@@ -41,13 +41,12 @@ describe('personal sync write guards', () => {
 
   it('entry receipts and ordinary guarded writes both reach the personal version bump', () => {
     const entry = files['../src/personal/entryReceipt.ts'];
-    const reservations = files['../src/personal/reservations.ts'];
     const guards = files['../src/personal/writeGuards.ts'];
     expect(entry).toMatch(/await commitWithWriteReceipt\(/);
     expect(entry).toMatch(/await commitGuardedWrite\(/);
     expect(guards).toMatch(/function commitWithWriteReceipt[\s\S]*?await commitGuardedWrite\(/);
     expect(guards).toMatch(/function commitGuardedWrite[\s\S]*?await commitPersonalWrite\(/);
-    for (const source of [entry, reservations, guards]) expect(source).not.toMatch(/\bdb\.batch\(\s*\[\s*db\.(insert|update|delete)\(/);
+    for (const source of [entry, guards]) expect(source).not.toMatch(/\bdb\.batch\(\s*\[\s*db\.(insert|update|delete)\(/);
   });
 
   it('transactions and transactionShares writes use commitTripWrite or guardedTripWrite', () => {

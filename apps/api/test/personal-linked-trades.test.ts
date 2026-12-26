@@ -94,9 +94,6 @@ async function setupFixture(userId: string, bankStart = 42_500_000, goldStart = 
 }
 
 afterEach(async () => {
-  await env.DB.prepare('DELETE FROM personal_reservation_movements').run();
-  await env.DB.prepare('DELETE FROM personal_reservation_holdings').run();
-  await env.DB.prepare('DELETE FROM personal_reservations').run();
   await env.DB.prepare('DELETE FROM personal_write_receipts').run();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
@@ -412,44 +409,7 @@ describe('personal linked trades — direct buys and sales', () => {
     expect(await balanceOf(sid, gold)).toBe(-5_000_000);
   });
 
-  it('blocks direct buy with 409 when it would eat into reserved cash in bank, and allows overdraft when unreserved', async () => {
-    const { sid, bank, gold, assetId } = await setupFixture('u-lt-res', 10_000_000, 0);
-
-    const { reservation } = await json<{ reservation: { id: string } }>(
-      await postJson('/api/me/personal/reservations', sid, { name: 'Emergency', requestId: 'res-1' }),
-    );
-    expect(
-      (
-        await postJson(`/api/me/personal/reservations/${reservation.id}/movements`, sid, {
-          kind: 'reserve',
-          walletId: bank,
-          amount: 9_000_000,
-          date,
-          requestId: 'res-move-1',
-        })
-      ).status,
-    ).toBe(200);
-
-    const blocked = await createEntry(sid, {
-      type: 'buy',
-      walletId: gold,
-      cashWalletId: bank,
-      assetId,
-      quantity: 100,
-      amount: 5_000_000,
-      date,
-    });
-    expect(blocked.status).toBe(409);
-
-    const countRow = await env.DB.prepare(
-      'SELECT count(*) AS n FROM personal_transactions WHERE user_id = ?',
-    )
-      .bind('u-lt-res')
-      .first<{ n: number }>();
-    expect(countRow?.n).toBe(0);
-    expect(await balanceOf(sid, bank)).toBe(10_000_000);
-
-    // Without reservations, a buy larger than bank's cash succeeds.
+  it('allows a direct buy to overdraw the paying wallet', async () => {
     const unres = await setupFixture('u-lt-unres', 10_000_000, 0);
     const allowed = await createEntry(unres.sid, {
       type: 'buy',
