@@ -145,13 +145,23 @@ export function LoanReadinessCards({ overview, today, archived, linked }: {
                       <li
                         key={item.depositId}
                         data-testid={`loan-returned-${item.depositId}`}
-                        className="rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
                       >
-                        {t('loanSavings.returned', {
-                          amount: formatMoney(item.amount, 'VND'),
-                          wallet: item.walletName,
-                          date: loanDateLabel(item.returnedOn),
-                        })}
+                        <span className="min-w-0 flex-1">
+                          {t('loanSavings.returned', {
+                            amount: formatMoney(item.amount, 'VND'),
+                            wallet: item.walletName,
+                            date: loanDateLabel(item.returnedOn),
+                          })}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          href={`/entries/new?type=expense&wallet=${encodeURIComponent(item.walletId)}&saveAgain=${encodeURIComponent(item.depositId)}`}
+                          data-testid={`loan-save-again-${item.depositId}`}
+                          className="min-h-11 shrink-0"
+                        >
+                          {t('loanSavings.saveAgain')}
+                        </Button>
                       </li>
                     ))}
                   </ul>
