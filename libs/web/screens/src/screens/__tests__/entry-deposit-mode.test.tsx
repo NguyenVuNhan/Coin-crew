@@ -514,4 +514,39 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(reason.id).not.toBe('');
     expect(screen.getByTestId('entry-save-btn')).toHaveAttribute('aria-describedby', reason.id);
   });
+
+  it('changing the end date with a term selected moves the start, updates interest and already-ended state', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '90000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5,2');
+    await user.click(screen.getByTestId('deposit-term-3'));
+
+    // Picking today as end with 3 months moves start back to 2026-09-11 (91 days).
+    fireEvent.change(screen.getByTestId('deposit-end-date-input'), {
+      target: { value: '2026-12-11' },
+    });
+
+    expect(screen.getByTestId('deposit-start-date-input')).toHaveValue('2026-09-11');
+    expect(screen.getByTestId('deposit-term-3')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('deposit-summary-title')).toHaveTextContent(
+      'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày 11/12/2026).',
+    );
+    expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
+
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(depositPosts(calls)[0]!.body).toMatchObject({
+      amount: 90_000_000,
+      startDate: '2026-09-11',
+      endDate: '2026-12-11',
+    });
+    // 90.000.000 × 5,2% × 91 days / 365 = 1.166.795₫.
+    expect(
+      await screen.findByText('Đã ghi khoản gửi đã đáo hạn · +1.166.795₫ lãi'),
+    ).toBeInTheDocument();
+  });
 });

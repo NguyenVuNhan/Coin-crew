@@ -1,14 +1,47 @@
-import { useId, useRef, type JSX } from 'react';
-import { addMonthsClamped, depositInterest, formatVnd } from '@cc/core';
+import { useId, useRef, useState, type JSX } from 'react';
+import {
+  addMonthsClamped,
+  daysInMonthUtc,
+  depositDays,
+  depositInterest,
+  formatVnd,
+  formatYmd,
+  parseYmd,
+  shiftYearMonth,
+} from '@cc/core';
 import { useT } from '../copy';
+import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
 import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
-import { formatEntryDayLabel, openPicker } from '@cc/web-shared/components/EntryDateRow';
+import {
+  PickerOverlay,
+  formatEntryDayLabel,
+  openPicker,
+} from '@cc/web-shared/components/EntryDateRow';
 
 export const DEPOSIT_TERM_MONTHS = [1, 3, 6, 12] as const;
+
+/** Find a start date whose clamped term of `months` lands on `endDate`, or null when none exists. */
+export function subtractMonthsExact(endDate: string, months: number): string | null {
+  const [ey, em, ed] = parseYmd(endDate);
+  const [sy, sm] = shiftYearMonth(ey, em, -months);
+  const candidate = formatYmd(sy, sm, Math.min(ed, daysInMonthUtc(sy, sm)));
+  return addMonthsClamped(candidate, months) === endDate ? candidate : null;
+}
+
+/** The preset term chip whose length matches `startDate` → `endDate`, or null. */
+export function matchingTerm(startDate: string, endDate: string | null): number | null {
+  if (endDate === null) return null;
+  return DEPOSIT_TERM_MONTHS.find((n) => addMonthsClamped(startDate, n) === endDate) ?? null;
+}
+
+const dateTriggerWrapClass =
+  'relative inline-flex -mr-2 rounded-lg transition-colors hover:bg-muted/50 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring';
+const dateButtonClass =
+  'min-h-11 px-2 inline-flex items-center gap-1 rounded-lg bg-transparent border-0 text-base font-medium cursor-pointer focus:outline-none';
 
 /** "5,2" or "5.2" (%/year) → 520 basis points; null when it isn't a rate. */
 export function parseRateBps(text: string): number | null {
@@ -56,16 +89,59 @@ export function DepositFields({
   const t = useT();
   const startRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLInputElement>(null);
+  // Tracks a pair where the user tapped the active chip to unselect it while keeping both dates.
+  const [unselectedKey, setUnselectedKey] = useState<string | null>(null);
+  const today = todayLocal();
   const rateBps = parseRateBps(rateText);
   const rateId = useId();
   const rateErrorId = useId();
   const rateBad = rateText.trim() !== '' && rateBps === null;
   const startLabel = formatEntryDayLabel(startDate, t);
   const endLabel = endDate ? formatDayMonthYear(endDate) : t('deposit.pickDate');
-  const ended = depositAlreadyEnded(endDate);
-  const termOf = (n: number) => endDate !== null && addMonthsClamped(startDate, n) === endDate;
+  const ended = depositAlreadyEnded(endDate, today);
+  const pairKey = `${startDate}|${endDate ?? ''}`;
+  const activeTerm = unselectedKey === pairKey ? null : matchingTerm(startDate, endDate);
   const showSummary = amount > 0 && endDate !== null && endDate > startDate && rateBps !== null;
   const interest = showSummary ? depositInterest(amount, rateBps, startDate, endDate) : 0;
+
+  const handleStartChange = (next: string) => {
+    setUnselectedKey(null);
+    onStartDate(next);
+    if (activeTerm !== null) {
+      onEndDate(addMonthsClamped(next, activeTerm));
+      return;
+    }
+    if (endDate !== null && next >= endDate) {
+      const prevDays = depositDays(startDate, endDate);
+      onEndDate(addDaysToDate(next, Math.max(1, prevDays)));
+    }
+  };
+
+  const handleEndChange = (next: string) => {
+    if (activeTerm !== null) {
+      const backStart = subtractMonthsExact(next, activeTerm);
+      if (backStart === null) {
+        setUnselectedKey(`${startDate}|${next}`);
+        onEndDate(next);
+        return;
+      }
+      setUnselectedKey(null);
+      onStartDate(backStart > today ? today : backStart);
+      onEndDate(next);
+      return;
+    }
+    setUnselectedKey(null);
+    onEndDate(next);
+  };
+
+  const handleTermClick = (n: number) => {
+    if (activeTerm === n) {
+      setUnselectedKey(pairKey);
+      return;
+    }
+    setUnselectedKey(null);
+    onEndDate(addMonthsClamped(startDate, n));
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,33 +180,24 @@ export function DepositFields({
 
         <div className="w-full px-4 py-2 min-h-11 flex items-center justify-between gap-3">
           <span className="text-sm font-medium text-muted-foreground shrink-0">{t('deposit.startDate')}</span>
-          <span className="relative inline-flex">
+          <span className={dateTriggerWrapClass}>
             <button
               type="button"
               data-testid="deposit-start-date"
               aria-label={`${t('deposit.startDate')}: ${startLabel}`}
               onClick={() => openPicker(startRef.current)}
-              className="min-h-11 bg-transparent border-0 p-0 text-base font-medium text-foreground cursor-pointer"
+              className={cn(dateButtonClass, 'text-foreground')}
             >
-              {startLabel}
+              <span>{startLabel}</span>
+              <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" aria-hidden="true" />
             </button>
-            <Input
+            <PickerOverlay
               ref={startRef}
               type="date"
-              aria-hidden="true"
-              tabIndex={-1}
-              data-testid="deposit-start-date-input"
-              max={todayLocal()}
+              testId="deposit-start-date-input"
+              max={today}
               value={startDate}
-              onChange={(e) => {
-                const next = e.target.value;
-                if (!next) return;
-                // A picked term follows the new start date.
-                const term = DEPOSIT_TERM_MONTHS.find((n) => termOf(n));
-                onStartDate(next);
-                if (term !== undefined) onEndDate(addMonthsClamped(next, term));
-              }}
-              className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0 appearance-none border-0 p-0 m-0 text-base shadow-none"
+              onValue={handleStartChange}
             />
           </span>
         </div>
@@ -139,14 +206,14 @@ export function DepositFields({
           <span className="text-sm font-medium text-muted-foreground">{t('deposit.term')}</span>
           <div className="grid grid-cols-2 min-[375px]:grid-cols-4 gap-2" role="group" aria-label={t('deposit.term')}>
             {DEPOSIT_TERM_MONTHS.map((n) => {
-              const on = termOf(n);
+              const on = activeTerm === n;
               return (
                 <button
                   key={n}
                   type="button"
                   data-testid={`deposit-term-${n}`}
                   aria-pressed={on}
-                  onClick={() => onEndDate(addMonthsClamped(startDate, n))}
+                  onClick={() => handleTermClick(n)}
                   className={cn(
                     'min-h-11 px-1 inline-flex items-center justify-center whitespace-nowrap rounded-full text-sm font-semibold border-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     on ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-muted/80',
@@ -161,31 +228,28 @@ export function DepositFields({
 
         <div className="w-full px-4 py-2 min-h-11 flex items-center justify-between gap-3">
           <span className="text-sm font-medium text-muted-foreground shrink-0">{t('deposit.endDate')}</span>
-          <span className="relative inline-flex">
+          <span className={dateTriggerWrapClass}>
             <button
               type="button"
               data-testid="deposit-end-date"
               aria-label={`${t('deposit.endDate')}: ${endLabel}`}
               onClick={() => openPicker(endRef.current)}
               className={cn(
-                'min-h-11 bg-transparent border-0 p-0 text-base font-medium tabular-nums cursor-pointer',
+                dateButtonClass,
+                'tabular-nums',
                 endDate ? 'text-foreground' : 'text-muted-foreground',
               )}
             >
-              {endLabel}
+              <span>{endLabel}</span>
+              <Icon name="chevronRight" size={16} className="text-muted-foreground shrink-0" aria-hidden="true" />
             </button>
-            <Input
+            <PickerOverlay
               ref={endRef}
               type="date"
-              aria-hidden="true"
-              tabIndex={-1}
-              data-testid="deposit-end-date-input"
-              min={addDaysToDate(startDate, 1)}
+              testId="deposit-end-date-input"
+              min={activeTerm === null ? addDaysToDate(startDate, 1) : undefined}
               value={endDate ?? ''}
-              onChange={(e) => {
-                if (e.target.value) onEndDate(e.target.value);
-              }}
-              className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0 appearance-none border-0 p-0 m-0 text-base shadow-none"
+              onValue={handleEndChange}
             />
           </span>
         </div>
