@@ -1,7 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntriesResponse, ManualLoanInput, ManualLoanResponse, TermDepositView } from '@cc/core';
-import type { ReservationsResponse } from '@cc/core-loans';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
@@ -11,7 +10,7 @@ const openingDate = '2026-12-01';
 const due = { type: 'monthly', date: today, principal: 0, interest: 20 } as const;
 const future = { type: 'monthly', date: '2027-01-20', principal: 0, interest: 30 } as const;
 const metadata = { requestId: 'edit', revision: 0, name: ' New name ', monthlyTarget: 80, scheduledEndDate: '2028-12-01' };
-const settlement = { requestId: 'settle', revision: 0, confirmSettlement: true, cancelFutureDues: false, surplus: 'keep' };
+const settlement = { requestId: 'settle', revision: 0, confirmSettlement: true, cancelFutureDues: false };
 
 async function session(owner: string) {
   const sid = await memberSid(owner);
@@ -67,10 +66,11 @@ async function principalExpense(owner: string, sid: string, loanId: string) {
   return { expense, entryId: entry!.id, entryPath: `${base}/transactions/${entry!.id}` };
 }
 
-async function reserve(sid: string, purpose: string, walletId: string, amount: number, date = today) {
-  await success(await postJson(`${base}/reservations/${purpose}/movements`, sid, {
-    walletId, kind: 'reserve', amount, date, requestId: purpose,
-  }));
+async function linkedDeposit(sid: string, loanId: string, walletId: string) {
+  const { deposit } = await success<{ deposit: TermDepositView }>(await postJson(`${base}/deposits`, sid, {
+    walletId, amount: 500, startDate: today, endDate: '2027-12-20', rateBps: 600, loanId, requestId: 'deposit',
+  }), 201);
+  return deposit;
 }
 
 beforeEach(() => {
@@ -92,7 +92,7 @@ describe('manual loan settings', () => {
       monthlyTarget: 80, scheduledEndDate: metadata.scheduledEndDate, needsReview: true, outstandingPrincipal: 100,
     });
     expect(await success(await read('/reservations'))).toMatchObject({
-      reservations: [{ id: loan.reservationId, name: 'New name' }],
+      reservations: [],
     });
     expect(await success(await get('/obligations'))).toMatchObject({ rows: schedule.rows });
     expect((await edit({ ...metadata, monthlyTarget: 90 })).status).toBe(409);
@@ -110,7 +110,7 @@ describe('manual loan settings', () => {
     expect((await postJson(`${path}/manual`, stranger, metadata, 'PATCH')).status).toBe(404);
     expect((await postJson(`${path}/settle`, stranger, command)).status).toBe(404);
     expect((await edit({ ...metadata, scheduledEndDate: '2026-11-30' })).status).toBe(422);
-    expect((await settle(settlement)).status).toBe(422);
+    expect((await settle({ ...settlement, cancelFutureDues: null })).status).toBe(422);
     expect((await settle({ ...command, confirmSettlement: false })).status).toBe(422);
     await env.DB.prepare('UPDATE personal_contract_loans SET archived_at = ? WHERE id = ?').bind(today, loan.id).run();
     expect((await edit(metadata)).status).toBe(422);
@@ -138,12 +138,10 @@ describe('manual loan settings', () => {
     });
   });
 
-  it('requires cancellation of remaining future dues and keeps the funded purpose active on its own', async () => {
-    const { sid, loan, schedule, settle, post, get, read, snapshot } = await setup('settings-keep', {
+  it('requires cancellation of remaining future dues', async () => {
+    const { loan, schedule, settle, post, get, read, snapshot } = await setup('settings-keep', {
       rows: [future, { ...future, date: '2027-02-20' }],
     });
-    const walletId = await savings(sid);
-    await reserve(sid, loan.reservationId, walletId, 300);
     await success(await post('payments', {
       requestId: 'early-interest', revision: 0, source: 'other', date: today, obligationId: schedule.rows[0]!.id, interest: 10,
     }), 201);
@@ -157,8 +155,7 @@ describe('manual loan settings', () => {
       rows: [{ id: schedule.rows[0]!.id, date: future.date, interest: 10, paidInterest: 10 }],
     });
     expect(await success(await read('/reservations'))).toMatchObject({
-      reservations: [{ id: loan.reservationId, name: 'House', archivedAt: null }],
-      lots: [{ amount: 300, location: { purposeId: loan.reservationId } }],
+      reservations: [], lots: [],
     });
   });
 
@@ -175,10 +172,10 @@ describe('manual loan settings', () => {
     });
   });
 
-  it('rolls back the receipt, schedule cancellation and release if archiving fails', async () => {
+  it('rolls back the receipt, schedule cancellation and unlinking if archiving fails', async () => {
     const { sid, loan, schedule, settle, get, read, snapshot } = await setup('settings-rollback', { rows: [future] });
     const walletId = await savings(sid);
-    await reserve(sid, loan.reservationId, walletId, 200);
+    const deposit = await linkedDeposit(sid, loan.id, walletId);
     const command = { ...settlement, cancelFutureDues: true, surplus: 'release', ...await snapshot() };
     await env.DB.prepare(`
       CREATE TRIGGER fail_loan_settlement BEFORE UPDATE OF archived_at ON personal_contract_loans
@@ -187,8 +184,8 @@ describe('manual loan settings', () => {
     try {
       expect((await settle(command)).status).toBe(500);
       expect(await success(await get('/obligations'))).toMatchObject({ rows: schedule.rows, revision: 0 });
-      expect(await success(await read('/reservations'))).toMatchObject({
-        lots: [{ amount: 200, location: { purposeId: loan.reservationId } }],
+      expect(await success(await read('/deposits'))).toMatchObject({
+        deposits: [{ id: deposit.id, loanId: loan.id, status: 'active', amount: 500 }],
       });
     } finally {
       await env.DB.prepare('DROP TRIGGER fail_loan_settlement').run();
@@ -196,71 +193,29 @@ describe('manual loan settings', () => {
     expect(await success(await settle(command))).toEqual({ loanId: loan.id, revision: 1 });
   });
 
-  it('releases cash and locked deposits with their origins and leaves other savings alone', async () => {
-    const { sid, loan, settle, read, snapshot } = await setup('settings-release');
-    const walletId = await savings(sid);
-    const { reservation: unrelated } = await success<{ reservation: { id: string } }>(await postJson(`${base}/reservations`, sid, {
-      name: 'Other', requestId: 'other',
-    }), 201);
-    await reserve(sid, unrelated.id, walletId, 100);
-    await reserve(sid, loan.reservationId, walletId, 200);
-    const { deposit } = await success<{ deposit: TermDepositView }>(await postJson(`${base}/deposits`, sid, {
-      walletId, amount: 500, startDate: today, endDate: '2027-12-20', rateBps: 600,
-      reservationId: loan.reservationId, requestId: 'deposit',
-    }), 201);
-    const before = await success<ReservationsResponse>(await read('/reservations'));
-    const command = { ...settlement, surplus: 'release', ...await snapshot() };
+  it('settles without a surplus choice', async () => {
+    const { loan, settle } = await setup('settings-simple');
+    expect(await success(await settle(settlement))).toEqual({ loanId: loan.id, revision: 1 });
+  });
+
+  it('settles with the old fields and a wrong total', async () => {
+    const { loan, settle } = await setup('settings-stale-surplus');
+    const command = { ...settlement, surplus: 'release', expectedSurplus: 200, surplusSnapshotVersion: 999 };
     expect(await success(await settle(command))).toEqual({ loanId: loan.id, revision: 1 });
     expect(await success(await settle(command))).toEqual({ loanId: loan.id, revision: 1 });
     expect((await settle({ ...command, surplus: 'keep' })).status).toBe(409);
-    const after = await success<ReservationsResponse>(await read('/reservations'));
-    expect(after.lots).toEqual(before.lots.map((lot) => lot.location.purposeId === loan.reservationId
-      ? { ...lot, location: { ...lot.location, purposeId: null } }
-      : lot));
-    expect(after.wallets).toEqual(expect.arrayContaining([
-      expect.objectContaining({ walletId, liquidMinor: 500, reservedMinor: 100, availableMinor: 400, lockedMinor: 500 }),
-    ]));
-    const priorPurpose = before.reservations.find(({ id }) => id === loan.reservationId)!;
-    expect(after.reservations.find(({ id }) => id === loan.reservationId)).toMatchObject({
-      archivedAt: expect.any(String), revision: priorPurpose.revision + 1,
-    });
-    expect(after.reservations.find(({ id }) => id === unrelated.id))
-      .toEqual(before.reservations.find(({ id }) => id === unrelated.id));
+  });
+
+  it('settling unlinks active savings and leaves balances alone', async () => {
+    const { sid, loan, settle, read } = await setup('settings-unlink');
+    const walletId = await savings(sid);
+    const deposit = await linkedDeposit(sid, loan.id, walletId);
+    const before = await success(await read('/wallets'));
+    expect(before).toMatchObject({ wallets: [{ id: walletId, balance: 500 }] });
+    expect(await success(await settle(settlement))).toEqual({ loanId: loan.id, revision: 1 });
+    expect(await success(await read('/wallets'))).toEqual(before);
     expect(await success(await read('/deposits'))).toMatchObject({
-      deposits: [expect.objectContaining({ id: deposit.id, status: 'active', amount: 500, reservationId: null })],
-    });
-  });
-
-  it('rejects a changed amount or changed holdings with the same amount', async () => {
-    const { sid, loan, settle, snapshot } = await setup('settings-stale-surplus');
-    const walletId = await savings(sid);
-    await reserve(sid, loan.reservationId, walletId, 200);
-    const initial = await snapshot();
-    expect((await settle({ ...settlement, ...initial, expectedSurplus: 199 })).status).toBe(409);
-    await success(await postJson(`${base}/deposits`, sid, {
-      walletId, amount: 200, startDate: today, endDate: '2027-12-20', rateBps: 600,
-      reservationId: loan.reservationId, requestId: 'deposit',
-      fundingLots: (await env.DB.prepare('SELECT id AS lotId, amount FROM personal_reservation_movements WHERE reservation_id = ?')
-        .bind(loan.reservationId).all()).results,
-    }), 201);
-    expect((await snapshot()).expectedSurplus).toBe(initial.expectedSurplus);
-    expect((await settle({ ...settlement, ...initial })).status).toBe(409);
-    expect((await settle({ ...settlement, ...await snapshot() })).status).toBe(200);
-  });
-
-  it('serializes settlement with reservation writes even when the original balance is empty', async () => {
-    const { sid, loan, settle, snapshot, read } = await setup('settings-first-reserve-race');
-    const walletId = await savings(sid);
-    const command = { ...settlement, surplus: 'release', ...await snapshot() };
-    const [closed, reserved] = await Promise.all([
-      settle(command),
-      postJson(`${base}/reservations/${loan.reservationId}/movements`, sid, {
-        walletId, kind: 'reserve', amount: 200, date: today, requestId: 'reserve-race',
-      }),
-    ]);
-    expect([closed.status, reserved.status].sort()).toEqual([200, 409]);
-    expect(await success(await read('/reservations'))).toMatchObject({
-      lots: closed.ok ? [] : [{ amount: 200, location: { purposeId: loan.reservationId } }],
+      deposits: [{ id: deposit.id, amount: 500, status: 'active', loanId: null }],
     });
   });
 

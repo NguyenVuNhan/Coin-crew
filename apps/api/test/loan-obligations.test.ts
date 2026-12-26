@@ -44,7 +44,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('manual loan obligations', () => {
-  it('opens a loan with a purpose, anchor and both same-day dues, and replays the same request', async () => {
+  it('a new loan creates no purpose, stores an anchor and both same-day dues, and replays the same request', async () => {
     const sid = await personalSession('loan-open');
     const [first, retry] = await Promise.all([openLoan(sid), openLoan(sid)]);
     expect(retry).toEqual(first);
@@ -53,13 +53,14 @@ describe('manual loan obligations', () => {
       { ...monthly, paidPrincipal: 0, paidInterest: 0 },
     ]);
     const stored = await env.DB.prepare(`
-      SELECT r.id, r.name, s.monthly_target, s.scheduled_end_date, a.date, a.principal, a.kind
+      SELECT (SELECT count(*) FROM personal_reservations) AS purposes, s.monthly_target, s.scheduled_end_date, a.date, a.principal, a.kind
       FROM personal_loan_settings s
-      JOIN personal_reservations r ON r.id = s.reservation_id AND r.user_id = s.user_id
       JOIN personal_loan_principal_anchors a ON a.loan_id = s.loan_id AND a.user_id = s.user_id
       WHERE s.loan_id = ?
     `).bind(first.loan.id).first();
-    expect(stored).toEqual({ id: first.loan.reservationId, name: 'House loan', monthly_target: 10,
+    expect(first.loan.reservationId).toBeNull();
+    expect(first.loan.name).toBe('House loan');
+    expect(stored).toEqual({ purposes: 0, monthly_target: 10,
       scheduled_end_date: null, date: '2025-12-20', principal: 100, kind: 'opening' });
     const mismatched = await postJson(`${loansPath}/manual`, sid, { ...manualLoan, openingPrincipal: 200 });
     expect(mismatched.status).toBe(409);

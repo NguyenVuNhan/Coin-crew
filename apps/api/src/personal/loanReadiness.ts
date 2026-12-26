@@ -1,32 +1,11 @@
 import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { getDb, type Db } from '@cc/api-db/client';
 import type { AppBindings } from '@cc/api-db/env';
 import { ApiError } from '@cc/api-util/errors';
-import {
-  personalReservationHoldings,
-  personalReservationMovements,
-  personalSyncState,
-  personalTermDeposits,
-  personalWallets,
-} from '@cc/api-db/schema';
-import {
-  adaptReservationMovement,
-  contributionForMonth,
-  replayReservations,
-  type ReservationMovement,
-} from '@cc/api-domain';
-import { planReadiness, type ReadinessHolding } from '@cc/core-loans';
-import {
-  vnDate,
-  type LoanObligationView,
-  type LoanOverview,
-  type LoanOverviewWallet,
-  type LoanReturnedSaving,
-  type ReservationLot,
-} from '@cc/core';
+import { planReadiness } from '@cc/core-loans';
+import { vnDate, type LoanObligationView, type LoanOverview } from '@cc/core';
 import { loadLoanHistory, loanPrincipalAt, requireLoanHistory, type LoadedLoanHistory } from './loanHistory';
 import { personalWriteVersion } from './writeGuards';
 import { loadLinkedSavings } from './loanSavings';
@@ -46,116 +25,6 @@ function obligationsAt({ dues, payments }: LoadedLoanHistory, today: string): Lo
   })).sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
 }
 
-function cashByOrigin(lots: readonly ReservationLot[], reservationId: string): Map<string, number> {
-  const cash = new Map<string, number>();
-  for (const { id, location, amount } of lots) {
-    if (location.purposeId !== reservationId || location.depositId || location.detachedDepositHoldingId) continue;
-    cash.set(id, (cash.get(id) ?? 0) + amount);
-  }
-  return cash;
-}
-
-function cashAvailability(
-  movements: readonly ReservationMovement[], dates: readonly string[], reservationId: string,
-  cash: ReadonlyMap<string, number>,
-): ReadinessHolding[] {
-  const holdings: ReadinessHolding[] = [];
-  const countedByOrigin = new Map<string, number>();
-  // Match historical liquid balances to today's lots. A late return or new reservation
-  // can cover arrears today without showing up as cash on the original deadline.
-  for (const date of dates) {
-    if (cash.size === 0) break;
-    const historicalCash = cashByOrigin(replayReservations(movements, date).lots, reservationId);
-    for (const [origin, available] of historicalCash) {
-      const total = Math.min(available, cash.get(origin) ?? 0);
-      const counted = countedByOrigin.get(origin) ?? 0;
-      if (total > counted) {
-        holdings.push({ amount: total - counted, availableOn: date });
-        countedByOrigin.set(origin, total);
-      }
-    }
-  }
-  for (const [origin, amount] of cash) {
-    const remaining = amount - (countedByOrigin.get(origin) ?? 0);
-    if (remaining > 0) holdings.push({ amount: remaining, availableOn: null });
-  }
-  return holdings;
-}
-
-export async function loadReservationOverview(
-  db: Db, userId: string, reservationId: string | null, today: string, pastDeadlines: readonly string[],
-) {
-  const holdings: ReadinessHolding[] = [];
-  const holdingsByWallet: LoanOverviewWallet[] = [];
-  let totalReserved = 0;
-  let earnedInterest = 0;
-  let freshContributions = 0;
-  let version: number | null = null;
-  if (reservationId !== null) {
-    const [rows, movements, depositRows, walletRows, versions] = await db.batch([
-      db.select().from(personalReservationHoldings).where(eq(personalReservationHoldings.userId, userId)),
-      db.select().from(personalReservationMovements).where(eq(personalReservationMovements.userId, userId)),
-      db.select({ id: personalTermDeposits.id, endDate: personalTermDeposits.endDate })
-        .from(personalTermDeposits).where(and(
-          eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.status, 'active'),
-        )),
-      db.select({ id: personalWallets.id, name: personalWallets.name })
-        .from(personalWallets).where(eq(personalWallets.userId, userId)),
-      db.select({ version: personalSyncState.version })
-        .from(personalSyncState).where(eq(personalSyncState.userId, userId)),
-    ]);
-    version = versions[0]?.version ?? 0;
-    const holdingRows = new Map(rows.map((row) => [row.id, row]));
-    const ledger = movements.map((movement) => adaptReservationMovement(movement, holdingRows));
-    const state = replayReservations(ledger, today);
-    freshContributions = contributionForMonth(state, reservationId, today.slice(0, 7));
-    holdings.push(...cashAvailability(ledger, pastDeadlines, reservationId, cashByOrigin(state.lots, reservationId)));
-
-    const deposits = new Map(depositRows.map((row) => [row.id, row]));
-    const names = new Map(walletRows.map((row) => [row.id, row.name]));
-    const byWallet = new Map<string, Map<string | null, number>>();
-    for (const { location, kind, amount } of state.lots) {
-      if (location.purposeId !== reservationId) continue;
-      const depositId = location.depositId ?? null;
-      // A detached deposit holding has no live asset. Its movements remain for audit.
-      if (location.detachedDepositHoldingId || (depositId !== null && !deposits.has(depositId))) continue;
-      const balances = byWallet.get(location.walletId) ?? new Map<string | null, number>();
-      balances.set(depositId, (balances.get(depositId) ?? 0) + amount);
-      byWallet.set(location.walletId, balances);
-      totalReserved += amount;
-      if (kind === 'earnings') earnedInterest += amount;
-    }
-    if (!Number.isSafeInteger(totalReserved)) {
-      throw new ApiError('VALIDATION', 422, 'Reserved balance exceeds the safe whole VND range');
-    }
-
-    for (const [walletId, balances] of byWallet) {
-      const wallet: LoanOverviewWallet = { walletId, walletName: names.get(walletId)!, holdings: [] };
-      for (const [depositId, amount] of balances) {
-        const maturityDate = depositId === null ? null : deposits.get(depositId)!.endDate;
-        const availableOn = maturityDate !== null && maturityDate >= today ? maturityDate : null;
-        if (availableOn !== null) holdings.push({ amount, availableOn });
-        wallet.holdings.push({
-          kind: depositId === null ? 'cash' : 'deposit',
-          depositId, amount, maturityDate, availableOn, availableNow: depositId === null,
-        });
-      }
-      holdingsByWallet.push(wallet);
-    }
-  }
-  return { version, holdings, holdingsByWallet, totalReserved, earnedInterest, freshContributions };
-}
-
-export async function loadLoanSavings(
-  db: Db, userId: string, loan: { loanId: string; reservationId: string | null },
-  today: string, pastDeadlines: readonly string[],
-): Promise<Awaited<ReturnType<typeof loadReservationOverview>> & { returnedSavings: LoanReturnedSaving[] }> {
-  const linked = await loadLinkedSavings(db, userId, loan.loanId, today);
-  if (linked) return linked;
-  const reservation = await loadReservationOverview(db, userId, loan.reservationId, today, pastDeadlines);
-  return { ...reservation, returnedSavings: [] };
-}
-
 async function loadOverview(
   db: Db, userId: string, loanId: string, today: string, startDate?: string,
 ): Promise<LoanOverview & { surplusSnapshotVersion: number }> {
@@ -163,7 +32,7 @@ async function loadOverview(
     // Payments can change principal, obligations and holdings in the same write.
     const initialVersion = await personalWriteVersion(db, userId);
     const history = requireLoanHistory(await loadLoanHistory(db, userId, loanId));
-    const { reservationId, monthlyTarget, scheduledEndDate, needsReview } = history.settings;
+    const { monthlyTarget, scheduledEndDate, needsReview } = history.settings;
     const outstandingPrincipal = loanPrincipalAt(history, today);
     const obligations = obligationsAt(history, today);
     const remaining = obligations.map((obligation) => ({
@@ -171,20 +40,18 @@ async function loadOverview(
       principalRemaining: Math.max(0, obligation.principal - obligation.paidPrincipal),
       interestRemaining: Math.max(0, obligation.interest - obligation.paidInterest),
     }));
-    const pastDeadlines = remaining.filter((due) => due.kind === 'annual' && due.date < today
-      && (due.principalRemaining > 0 || due.interestRemaining > 0)).map((due) => due.date);
-    const { holdings, version, ...reserves } = await loadLoanSavings(db, userId, { loanId, reservationId }, today, pastDeadlines);
-    if (version !== null && version !== initialVersion) continue;
+    const { holdings, version, ...savings } = await loadLinkedSavings(db, userId, loanId, today);
+    if (version !== initialVersion) continue;
     const futurePrincipal = remaining.reduce((sum, due) =>
       due.date >= today ? sum + BigInt(due.principalRemaining) : sum, 0n);
     return {
       ...planReadiness({
         today, startDate, outstandingPrincipal, monthlyTarget: monthlyTarget ?? 0,
-        freshContributions: reserves.freshContributions, holdings, obligations: remaining,
+        freshContributions: savings.freshContributions, holdings, obligations: remaining,
       }),
-      ...reserves,
+      ...savings,
       surplusSnapshotVersion: initialVersion,
-      outstandingPrincipal, scheduledEndDate, monthlyTarget, reservationId, obligations, needsReview,
+      outstandingPrincipal, scheduledEndDate, monthlyTarget, reservationId: null, obligations, needsReview,
       futurePrincipalExceedsOutstanding: futurePrincipal > outstandingPrincipal,
     };
   }

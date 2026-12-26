@@ -34,19 +34,12 @@ async function wallet(sid: string, name: string) {
   return (await json<{ wallet: { id: string } }>(response)).wallet.id;
 }
 
-async function deposit(sid: string, walletId: string, reservationId: string, amount: number, startDate: string, endDate: string) {
+async function deposit(sid: string, walletId: string, loanId: string, amount: number, startDate: string, endDate: string) {
   const response = await postJson(`${base}/deposits`, sid, {
-    walletId, amount, rateBps: 600, startDate, endDate, reservationId, requestId: `deposit-${endDate}`,
+    walletId, amount, rateBps: 600, startDate, endDate, loanId, requestId: `deposit-${endDate}`,
   });
   expect(response.status).toBe(201);
   return (await json<{ deposit: TermDepositView }>(response)).deposit.id;
-}
-
-async function reserve(sid: string, walletId: string, reservationId: string, amount: number, date: string) {
-  const response = await postJson(`${base}/reservations/${reservationId}/movements`, sid, {
-    kind: 'reserve', walletId, date, amount, requestId: `reserve-${date}`,
-  });
-  expect(response.ok).toBe(true);
 }
 
 function readiness(sid: string, loanId: string, query = '') {
@@ -61,7 +54,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('loan readiness', () => {
-  it('uses actual reserves once, excludes salary interest and caps the selected deposit term', async () => {
+  it('uses linked savings once, excludes salary interest and caps the selected deposit term', async () => {
     const sid = await session('readiness-owner');
     const foreign = await session('readiness-foreign');
     const { loan } = await openLoan(sid, [
@@ -71,29 +64,23 @@ describe('loan readiness', () => {
     ]);
     const savings = await wallet(sid, 'Savings');
     const secondBank = await wallet(sid, 'Second bank');
-    await reserve(sid, savings, loan.reservationId, 20 * M, '2026-12-02');
-    const otherPurpose = await postJson(`${base}/reservations`, sid, { name: 'Car', requestId: 'car' });
-    expect(otherPurpose.status).toBe(201);
-    const { reservation: car } = await json<{ reservation: { id: string } }>(otherPurpose);
-    await reserve(sid, savings, car.id, 50 * M, '2026-12-03');
-    const onTime = await deposit(sid, savings, loan.reservationId, 80 * M, '2026-11-01', june);
-    const late = await deposit(sid, secondBank, loan.reservationId, 10 * M, '2026-12-20', '2027-12-20');
+    const onTime = await deposit(sid, savings, loan.id, 80 * M, '2026-11-01', june);
+    const late = await deposit(sid, secondBank, loan.id, 10 * M, '2026-12-20', '2027-12-20');
     const result = await readiness(sid, loan.id);
     expect(result.status).toBe(200);
     expect(await json(result)).toMatchObject({
       outstandingPrincipal: 580 * M, annualGaps: [
-        { date: june, outstanding: 120 * M, covered: 100 * M, shortfall: 20 * M },
+        { date: june, outstanding: 120 * M, covered: 80 * M, shortfall: 40 * M },
         { date: nextJune, outstanding: 120 * M, covered: 0, shortfall: 120 * M },
       ],
       obligations: expect.arrayContaining([{ id: expect.any(String), type: 'monthly', date: june,
         principal: 0, interest: 30 * M, paidPrincipal: 0, paidInterest: 0 }]),
-      monthlyTarget: 40 * M, monthlyRemaining: 10 * M, freshContributions: 30 * M,
-      totalReserved: 110 * M, earnedInterest: 0, reservationId: loan.reservationId,
+      monthlyTarget: 40 * M, monthlyRemaining: 30 * M, freshContributions: 10 * M,
+      totalReserved: 90 * M, earnedInterest: 0, reservationId: null,
       latestMaturity: june, maxMonths: 6, maxDays: null, scheduledEndDate: nextJune,
       needsReview: false, futurePrincipalExceedsOutstanding: false,
       holdingsByWallet: expect.arrayContaining([
         expect.objectContaining({ walletId: savings, walletName: 'Savings', holdings: expect.arrayContaining([
-          expect.objectContaining({ kind: 'cash', amount: 20 * M, maturityDate: null, availableNow: true }),
           expect.objectContaining({ kind: 'deposit', depositId: onTime, amount: 80 * M,
             maturityDate: june, availableOn: june, availableNow: false }),
         ]) }),
@@ -115,8 +102,7 @@ describe('loan readiness', () => {
       { type: 'annual', date: '2026-12-11', principal: 0, interest: M },
     ]);
     const savings = await wallet(sid, 'Savings');
-    await reserve(sid, savings, loan.reservationId, 4 * M, '2026-12-08');
-    const locked = await deposit(sid, savings, loan.reservationId, 10 * M, '2026-12-01', '2027-06-20');
+    const locked = await deposit(sid, savings, loan.id, 10 * M, '2026-12-01', '2027-06-20');
     const close = await postJson(`${base}/deposits/${locked}/close`, sid, {
       date: '2026-12-12', interest: M, requestId: 'close',
     });
@@ -138,33 +124,31 @@ describe('loan readiness', () => {
     expect(await json(result)).toMatchObject({
       outstandingPrincipal: 578 * M,
       annualGaps: [
-        { outstanding: 15 * M, covered: 4 * M, shortfall: 11 * M, cashNeededNow: 0 },
+        { outstanding: 15 * M, covered: 0, shortfall: 15 * M, cashNeededNow: 4 * M },
         { outstanding: M, covered: 0, shortfall: M, cashNeededNow: M },
       ],
       obligations: [
         { id: dueId, paidPrincipal: 2 * M, paidInterest: M },
         { date: '2026-12-11', paidPrincipal: 0, paidInterest: 0 },
       ],
-      totalReserved: 15 * M, freshContributions: 14 * M, earnedInterest: M,
-      holdingsByWallet: [{ walletId: savings, holdings: [
-        expect.objectContaining({ kind: 'cash', amount: 15 * M, availableNow: true }),
-      ] }],
+      totalReserved: 0, freshContributions: 0, earnedInterest: 0, holdingsByWallet: [],
+      returnedSavings: [{ depositId: locked, walletId: savings, amount: 11 * M, returnedOn: '2026-12-12' }],
     });
   });
 
-  it('lists an unposted past maturity as locked without projecting its principal as available', async () => {
+  it('counts an unposted maturity toward its deadline while the deposit remains locked', async () => {
     const sid = await session('readiness-unposted-maturity');
     const maturityDate = '2026-12-21';
     const { loan } = await openLoan(sid, [
       { type: 'annual', date: maturityDate, principal: 10 * M, interest: 0 },
     ]);
     const savings = await wallet(sid, 'Savings');
-    const depositId = await deposit(sid, savings, loan.reservationId, 10 * M, '2026-12-01', maturityDate);
+    const depositId = await deposit(sid, savings, loan.id, 10 * M, '2026-12-01', maturityDate);
     vi.setSystemTime(new Date('2026-12-22T08:00:00Z'));
     const result = await readiness(sid, loan.id);
     expect(result.status).toBe(200);
     expect(await json(result)).toMatchObject({
-      annualGaps: [{ covered: 0, shortfall: 10 * M, cashNeededNow: 10 * M }],
+      annualGaps: [{ covered: 10 * M, shortfall: 0, cashNeededNow: 0 }],
       totalReserved: 10 * M, earnedInterest: 0,
       holdingsByWallet: [{ holdings: [
         { kind: 'deposit', depositId, amount: 10 * M, maturityDate, availableOn: null, availableNow: false },
