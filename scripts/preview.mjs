@@ -128,7 +128,13 @@ async function serve(wrangler, api, args) {
   const child = spawn(process.execPath, [wrangler, ...args], {
     cwd: api,
     stdio: 'inherit',
-    env: { ...process.env, CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'true', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false' },
+    env: {
+      ...process.env,
+      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'true',
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+      // Wrangler's local database explorer is intended for a private dev server.
+      X_LOCAL_EXPLORER: 'false',
+    },
   });
   // Ctrl+C reaches Wrangler in the foreground console too. Hold the lock until it exits.
   const handleInterrupt = () => {};
