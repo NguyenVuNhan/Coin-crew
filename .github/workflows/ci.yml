@@ -223,7 +223,12 @@ jobs:
       - run: npm ci
       - run: npm run build -w @cc/web
       # playwright.config.ts uses the installed Chrome (channel 'chrome'); GitHub's Ubuntu runners ship it.
-      - run: npx playwright test ${{ needs.plan.outputs.e2e_specs }}
+      - name: Run affected E2E specs
+        env:
+          E2E_SPECS: ${{ needs.plan.outputs.e2e_specs }}
+        run: |
+          read -ra specs <<< "$E2E_SPECS"
+          npx playwright test "${specs[@]}"
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

@@ -62,8 +62,9 @@ test('falls back to full for shared, api, screens, root config, ci, or shared e2
     { affectedProjects: ['@cc/web-ui', '@cc/web'], changedFiles: ['libs/web/ui/src/Button.tsx'] },
     { affectedProjects: ['@cc/web-screens', '@cc/web'], changedFiles: ['libs/web/screens/src/App.tsx'] },
     { affectedProjects: ['@cc/web'], changedFiles: ['package.json'] },
-    { affectedProjects: ['@cc/web'], changedFiles: ['.github/workflows/ci.yml'] },
-    { affectedProjects: ['@cc/web'], changedFiles: ['scripts/select-e2e.mjs'] },
+    { affectedProjects: [], changedFiles: ['.github/workflows/ci.yml'] },
+    { affectedProjects: [], changedFiles: ['.github/workflows/e2e-scheduled.yml'] },
+    { affectedProjects: [], changedFiles: ['scripts/select-e2e.mjs'] },
     { affectedProjects: [], changedFiles: ['e2e/group-shares-helpers.ts'] },
     { affectedProjects: [], changedFiles: ['playwright.config.ts'] },
   ];

@@ -60,6 +60,16 @@ export function parsePlaywrightFailures(reportsByShard, expectedShards) {
       continue;
     }
     walkSuites(report.suites, shard, [], '', failures);
+    if (Array.isArray(report.errors) && report.errors.length > 0) {
+      for (const err of report.errors) {
+        failures.push({
+          shard,
+          file: err?.location?.file ?? '',
+          title: 'Global / setup error',
+          error: err?.message ?? String(err),
+        });
+      }
+    }
   }
 
   return { failures, missingShards };
@@ -67,7 +77,8 @@ export function parsePlaywrightFailures(reportsByShard, expectedShards) {
 
 function formatErrorSnippet(error) {
   const firstLine = String(error ?? '').split('\n').find((line) => line.trim()) ?? '';
-  return firstLine.length > 240 ? `${firstLine.slice(0, 237)}...` : firstLine;
+  const sanitized = firstLine.replace(/\x1b\[[0-9;]*m/g, '').replace(/`/g, "'");
+  return sanitized.length > 240 ? `${sanitized.slice(0, 237)}...` : sanitized;
 }
 
 export function buildIssueContent({ failures, missingShards, runUrl, sha, date }) {

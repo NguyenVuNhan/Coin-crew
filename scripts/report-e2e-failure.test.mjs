@@ -251,3 +251,41 @@ test('buildIssueContent caps displayed failures at 50 and shows missingShards pr
   assert.doesNotMatch(body, /test 51\b/);
   assert.match(body, /\.\.\.and 5 more/);
 });
+
+test('parsePlaywrightFailures extracts top-level report.errors when suites is empty', () => {
+  const report = {
+    suites: [],
+    errors: [{ message: 'Timed out waiting for webServer' }],
+  };
+
+  const result = parsePlaywrightFailures(new Map([[1, report]]), 1);
+  assert.deepEqual(result.missingShards, []);
+  assert.deepEqual(result.failures, [
+    {
+      shard: 1,
+      file: '',
+      title: 'Global / setup error',
+      error: 'Timed out waiting for webServer',
+    },
+  ]);
+});
+
+test('buildIssueContent strips ANSI escapes and replaces backticks in error snippets', () => {
+  const { body } = buildIssueContent({
+    failures: [
+      {
+        shard: 1,
+        file: 'e2e/golden-path.spec.ts',
+        title: 'Golden path › loads',
+        error: '\x1b[31mExpected `foo` to equal `bar`\x1b[0m',
+      },
+    ],
+    missingShards: [],
+    runUrl: 'https://github.com/org/repo/actions/runs/1000',
+    sha: 'abcdef123456',
+    date: '2026-12-26',
+  });
+
+  assert.doesNotMatch(body, /\x1b\[/);
+  assert.match(body, /`Expected 'foo' to equal 'bar'`/);
+});

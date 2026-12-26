@@ -36,6 +36,7 @@ const ALLOCATION_SPECS = [
 const CAPTURE_SPECS = [
   'e2e/android-capture.spec.ts',
   'e2e/inbox.spec.ts',
+  'e2e/recurring.spec.ts',
   'e2e/spreadsheet-import.spec.ts',
 ];
 
@@ -59,8 +60,14 @@ export const FEATURE_SPECS = {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const CI_E2E_FILES = new Set([
+  '.github/workflows/ci.yml',
+  '.github/workflows/e2e-scheduled.yml',
+  'scripts/select-e2e.mjs',
+]);
+
 function normalizePath(value) {
-  return value.replace(/\\/g, '/').replace(/^\.\//, '').trim();
+  return value.replace(/\\/g, '/').trim().replace(/^\.\//, '');
 }
 
 function loadExistingSpecFiles() {
@@ -92,7 +99,7 @@ export function selectE2e({
 
   const hasWebOrApi = affected.has('@cc/web') || affected.has('@cc/api');
   const hasE2eOrPlaywright = files.some(
-    (file) => file.startsWith('e2e/') || file === 'playwright.config.ts',
+    (file) => file.startsWith('e2e/') || file === 'playwright.config.ts' || CI_E2E_FILES.has(file),
   );
 
   if (!hasWebOrApi && !hasE2eOrPlaywright) {
@@ -111,7 +118,7 @@ export function selectE2e({
       continue;
     }
 
-    if (/^e2e\/[^/]+\.spec\.ts$/.test(file)) {
+    if (/^e2e\/[A-Za-z0-9._-]+\.spec\.ts$/.test(file)) {
       if (existing.has(file)) {
         selected.add(file);
       }
