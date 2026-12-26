@@ -1,12 +1,51 @@
 import { test, expect } from '@playwright/test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createActorContext, PHONE_VI, saveShot, setupNhanBook, signIn } from './group-shares-helpers';
+import { createActorContext, MATRIX, PHONE_VI, saveShot, setupNhanBook, signIn } from './group-shares-helpers';
 
 // The owner's Gemini sheet (anonymised) and a messy bank export, imported on a 375px phone (#119).
 const fixtures = path.join(process.cwd(), 'libs/shared/capture/src/import/__fixtures__');
 const gemini = fs.readFileSync(path.join(fixtures, 'gemini-sheet.csv'), 'utf8');
 const messy = fs.readFileSync(path.join(fixtures, 'messy.csv'), 'utf8');
+
+for (const variant of MATRIX) {
+  test(`Gmail prompt copies selected dates on ${variant.size}`, async ({ browser }) => {
+    const context = await createActorContext(browser, variant);
+    try {
+      const page = await context.newPage();
+      await signIn(page, { sub: `e2e-prompt-${variant.size}`, name: 'Nhan' });
+      await setupNhanBook(page, { tcbStart: 0 });
+      // Capture writes without replacing the developer's system clipboard.
+      const writes: string[] = [];
+      await page.exposeFunction('captureCopy', (text: string) => { writes.push(text); });
+      await page.addInitScript(() => {
+        navigator.clipboard.writeText = (window as unknown as { captureCopy: typeof navigator.clipboard.writeText }).captureCopy;
+      });
+      await page.goto('/inbox/import');
+      const vi = variant.lang === 'vi';
+      const start = page.getByLabel(vi ? 'Ngày bắt đầu' : 'Start date');
+      const end = page.getByLabel(vi ? 'Ngày kết thúc' : 'End date');
+      const copy = page.getByTestId('import-copy-instruction');
+      const preview = page.getByTestId('import-gemini-instruction');
+      await start.fill('2024-02-29');
+      await end.fill('2024-03-10');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(variant.width);
+      await expect(preview).toContainText('CoinCrew import 2024-02-29 to 2024-03-10');
+      await copy.click();
+      await expect.poll(() => writes[0]).toBe(await preview.textContent());
+      await end.clear();
+      await expect(copy).toBeDisabled();
+      await end.fill('2024-02-28');
+      await expect(copy).toBeDisabled();
+      await end.fill('2024-02-29');
+      await expect(preview).toContainText('between 2024-02-29 and 2024-02-29 (inclusive)');
+      await copy.click();
+      await expect.poll(() => writes[1]).toBe(await preview.textContent());
+    } finally {
+      await context.close();
+    }
+  });
+}
 
 test('spreadsheet import: check, inbox group, confirm and undo', async ({ browser }, testInfo) => {
   test.setTimeout(240_000);
