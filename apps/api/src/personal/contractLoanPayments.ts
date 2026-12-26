@@ -54,9 +54,8 @@ import {
   runLoanOperation, validateLoanPayment,
   type LoanOperationInput, type LoanPaymentParts, type LoanPaymentRow,
 } from './loanHistory';
-import { parseEntryReservations } from './reservations';
 import { personalWriteVersion } from './writeGuards';
-import { loanExpenseFunding, loanExpenseView } from './loanExpense';
+import { loanExpenseView } from './loanExpense';
 import { assertNotLinkedDepositTx } from './termDeposits';
 import { parseJson, requireDate } from './validate';
 
@@ -222,9 +221,7 @@ async function saveManualPayment(
   const source = body.source;
   if (source !== 'wallet' && source !== 'other') throw new ApiError('VALIDATION', 422, 'Invalid source');
   const transactionId = body.transactionId == null ? null : requiredId(body.transactionId, 'transactionId');
-  const reservedAmount = body.reservedAmount === undefined ? undefined : loanAmount(body.reservedAmount);
-  if ((transactionId && (source !== 'wallet' || body.walletId != null || reservedAmount !== undefined)) ||
-    (source === 'other' && reservedAmount !== undefined)) {
+  if (transactionId && (source !== 'wallet' || body.walletId != null)) {
     throw new ApiError('VALIDATION', 422, 'Invalid transaction link');
   }
   return runLoanOperation(db, userId, loanId, command, ['payment', body], async (state, now) => {
@@ -241,7 +238,7 @@ async function saveManualPayment(
     let entry: EntryView | null = null;
     let entryItems: (version: SQL) => BatchItem<'sqlite'>[] = () => [];
     if (transactionId) {
-      // Bind the allocation to the expense snapshot, including funding changes through the entry path.
+      // Bind the allocation to the expense snapshot.
       const expectedVersion = await personalWriteVersion(db, userId);
       const transaction = await db.select({
         amount: personalTransactions.amount,
@@ -287,7 +284,6 @@ async function saveManualPayment(
       const savedTags = parseSavedTags(defaults?.tagsJson);
       const tags = ensurePartTag(body.tags !== undefined
         ? parseTags(body.tags) : savedTags.length ? savedTags : [contractTagName(state.loan.name), PART_TAG[part]], part);
-      const loanReservationPayment = loanExpenseFunding(state, parts, reservedAmount);
       const prepared = await prepareEntryWrite(db, userId, {
         type: 'expense', walletId, amount, date: parts.date, categoryId, tags,
         note: parseNote(body.note), time: null,
@@ -295,7 +291,6 @@ async function saveManualPayment(
           (defaults ? Boolean(defaults.excludeFromReports) : defaultExcludeForPart(part)),
       }, {
         source: 'manual', externalRef: ownedPaymentRef(id), now,
-        reservations: parseEntryReservations(body, 'expense'), loanReservationPayment,
         activity: { origin: 'loan', device },
       });
       entry = prepared.entries[0]!;

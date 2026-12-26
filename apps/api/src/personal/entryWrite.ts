@@ -22,11 +22,9 @@ import {
   type CurrencyCode,
   type EntryFx,
   type EntryInput,
-  type EntryReservationInput,
   type EntryView,
   type LinkedEntryRef,
   type PersonalEntryType,
-  type ReservationFunding,
   type WalletKind,
 } from '@cc/core';
 import { isValidQuantity } from '@cc/core-capture';
@@ -55,8 +53,6 @@ export interface EntryWriteOptions {
   now: string;
   /** Entry-page writes: a saving wallet takes no ordinary expense (term deposits and loan payments only). */
   rejectSavingExpense?: boolean;
-  reservations?: EntryReservationInput;
-  loanReservationPayment?: ReservationFunding;
   activity?: ActivityLogOption | false;
 }
 

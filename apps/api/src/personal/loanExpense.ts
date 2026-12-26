@@ -7,7 +7,7 @@ import {
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { newId } from '@cc/api-util/ids';
-import type { LoanExpenseAllocation, LoanExpenseAllocationView, ReservationFunding } from '@cc/core';
+import type { LoanExpenseAllocation, LoanExpenseAllocationView } from '@cc/core';
 import {
   assertLoanPrincipalHistory, baselineAnchor, insertLoanCorrection, loadLoanHistory, loanPrincipalAt, prepareBaselineConfirmation,
   prepareLoanExpenseSnapshot, prepareLoanRevisionWrite, requireActiveLoan, requireLoanHistory, validateLoanPayment,
@@ -110,7 +110,6 @@ export async function prepareLoanExpenseChange(
   const before: WriteItem[] = [prepareLoanExpenseSnapshot(db, userId, options.expectedVersion)];
   const after: WriteItem[] = [];
   let view: LoanExpenseAllocationView | undefined;
-  let funding: ReservationFunding | undefined;
   let removed: { row: LoanPaymentRow; revision: number; baselinePrincipal?: number } | undefined;
   const previous = existing?.row;
   const sameLoan = previous !== undefined && previous.loanId === allocation?.loanId;
@@ -150,7 +149,7 @@ export async function prepareLoanExpenseChange(
     if (!expense || expense.type !== 'expense' || expense.currency !== 'VND' || expense.hasFx) {
       throw new ApiError('VALIDATION', 422, 'Loan payment must match an actual VND expense');
     }
-    const { loanId, revision, baselinePrincipal, principal, interest, fee, dueId, reservedAmount } = allocation;
+    const { loanId, revision, baselinePrincipal, principal, interest, fee, dueId } = allocation;
     const obligationId = dueId ?? null;
     const extraPrincipal = (allocation.extraPrincipal ?? 0) + (obligationId ? 0 : principal);
     const saved: LoanPaymentRow = {
@@ -174,7 +173,6 @@ export async function prepareLoanExpenseChange(
       anchors: anchor ? [...state.anchors, anchor] : state.anchors,
       legacyPayments: state.legacyPayments.filter((row) => row.id !== legacy?.id),
     }, saved, sameLoan ? previous?.id : undefined);
-    funding = loanExpenseFunding(state, saved, reservedAmount);
     before.push(...prepareLoanRevisionWrite(db, userId, loanId, revision, now));
     if (anchor) before.push(...insertLoanCorrection(db, state, anchor));
     after.push(sameLoan
@@ -184,18 +182,7 @@ export async function prepareLoanExpenseChange(
       : db.insert(personalLoanPaymentAllocations).values(saved));
     view = loanExpenseView(saved, revision + 1);
   }
-  return { before, after, view, funding, removed };
-}
-
-export function loanExpenseFunding(
-  state: LoadedLoanHistory, parts: Pick<LoanPaymentRow, 'obligationId' | 'extraPrincipal'>, amount?: number,
-): ReservationFunding | undefined {
-  if (!amount) return undefined;
-  const due = state.dues.find((row) => row.id === parts.obligationId);
-  if (!state.settings.reservationId || (due?.type !== 'annual' && !parts.extraPrincipal)) {
-    throw new ApiError('VALIDATION', 422, 'This loan payment cannot use reserved cash');
-  }
-  return { reservationId: state.settings.reservationId, amount };
+  return { before, after, view, removed };
 }
 
 function checkRevision(state: LoadedLoanHistory, revision: number): void {
