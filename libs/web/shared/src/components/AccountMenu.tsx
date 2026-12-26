@@ -18,6 +18,7 @@ import { Avatar } from '@cc/web-ui/components/Avatar';
 import { LanguageButton } from '@cc/web-ui/components/LanguageButton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Button } from '@cc/web-ui/components/Button';
+import { HoldButton, useHoldKeyGuard } from '@cc/web-ui/components/HoldButton';
 import { Icon } from '@cc/web-ui/components/icons';
 import { AvatarCropModal } from '@cc/web-ui/components/AvatarCropModal';
 import { Pill } from '@cc/web-ui/components/Pill';
@@ -90,23 +91,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const deleteHoldKey = useRef<HoldKey | null>(null);
-  useEffect(() => {
-    if (!deleteOpen) return;
-    // Focus can move into the confirmation sheet before the held key is released.
-    function preventCarriedActivation(event: KeyboardEvent) {
-      if (event.key !== deleteHoldKey.current) return;
-      if (event.type === 'keyup' || event.repeat) event.preventDefault();
-      if (event.type === 'keyup' || !event.repeat) deleteHoldKey.current = null;
-    }
-    window.addEventListener('keydown', preventCarriedActivation, true);
-    window.addEventListener('keyup', preventCarriedActivation, true);
-    return () => {
-      deleteHoldKey.current = null;
-      window.removeEventListener('keydown', preventCarriedActivation, true);
-      window.removeEventListener('keyup', preventCarriedActivation, true);
-    };
-  }, [deleteOpen]);
+  const deleteHoldKey = useHoldKeyGuard(deleteOpen);
   const { menuRow } = useInstallVisibility();
   const setMyTheme = useSetMyTheme();
 
@@ -589,9 +574,15 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
           <Icon name="chevronRight" size={20} className="fsl-account-menu__chevron text-muted-foreground shrink-0" />
         </Link>
 
-        <DeleteAccountRow
+        <HoldButton
+          variant="row"
+          icon="trash"
+          label={t('accountDelete.row')}
+          hint={t('accountDelete.hold')}
           active={menuVisible}
-          onHeld={(key) => {
+          data-testid="account-delete-row"
+          className="fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete"
+          onComplete={(key) => {
             deleteHoldKey.current = key;
             setDeleteOpen(true);
           }}
@@ -685,117 +676,5 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
       {installSheet}
       {deleteSheet}
     </span>
-  );
-}
-
-const HOLD_MS = 2000;
-type HoldKey = ' ' | 'Enter';
-
-function DeleteAccountRow({ active, onHeld }: { active: boolean; onHeld: (key: HoldKey | null) => void }) {
-  const t = useT();
-  const hint = useId();
-  const hold = useRef<{ input: number | HoldKey; timer: number } | null>(null);
-  const [holding, setHolding] = useState(false);
-
-  function cancel() {
-    if (!hold.current) return;
-    window.clearTimeout(hold.current.timer);
-    hold.current = null;
-    setHolding(false);
-  }
-
-  useEffect(() => {
-    if (!active) return;
-    window.addEventListener('blur', cancel);
-    window.addEventListener('pagehide', cancel);
-    document.addEventListener('visibilitychange', cancel);
-    document.addEventListener('pointerdown', cancel, true);
-    return () => {
-      cancel();
-      window.removeEventListener('blur', cancel);
-      window.removeEventListener('pagehide', cancel);
-      document.removeEventListener('visibilitychange', cancel);
-      document.removeEventListener('pointerdown', cancel, true);
-    };
-  }, [active]);
-
-  function start(input: number | HoldKey) {
-    if (!active || hold.current) return;
-    setHolding(true);
-    const timer = window.setTimeout(() => {
-      cancel();
-      onHeld(typeof input === 'string' ? input : null);
-    }, HOLD_MS);
-    hold.current = { input, timer };
-  }
-
-  const renderContent = (hintId?: string) => (
-    <>
-      <Icon name="trash" size={20} />
-      <span>
-        {t('accountDelete.row')}
-        <span id={hintId} className={cn('block text-sm', hintId && 'text-muted-foreground')}>
-          {t('accountDelete.hold')}
-        </span>
-      </span>
-    </>
-  );
-
-  return (
-    <Button
-      variant="ghost"
-      data-testid="account-delete-row"
-      aria-describedby={hint}
-      aria-label={t('accountDelete.row')}
-      className={cn(
-        'fsl-account-menu__row fsl-account-menu__link fsl-account-menu__delete relative h-auto min-h-11 justify-start gap-2 overflow-hidden whitespace-normal rounded-lg px-3 py-2 text-left text-base font-normal select-none touch-pan-y motion-reduce:transition-none',
-        holding
-          ? 'bg-danger-soft text-danger hover:bg-danger-soft hover:text-danger dark:hover:bg-danger-soft transition-none'
-          : 'bg-transparent text-danger hover:bg-accent hover:text-danger motion-safe:transition-[color,background-color] motion-safe:duration-150 motion-safe:ease-out',
-      )}
-      onContextMenu={(event) => event.preventDefault()}
-      onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        event.currentTarget.setPointerCapture?.(event.pointerId);
-        start(event.pointerId);
-      }}
-      onPointerMove={(event) => {
-        if (hold.current?.input !== event.pointerId) return;
-        // Touch capture keeps delivering events even outside the row.
-        const rect = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX >= rect.right ||
-            event.clientY < rect.top || event.clientY >= rect.bottom) cancel();
-      }}
-      onPointerUp={cancel}
-      onPointerCancel={cancel}
-      onLostPointerCapture={cancel}
-      onPointerLeave={() => {
-        if (typeof hold.current?.input === 'number') cancel();
-      }}
-      onBlur={cancel}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') cancel();
-        if (event.key !== ' ' && event.key !== 'Enter') return;
-        event.preventDefault();
-        if (!event.repeat) start(event.key);
-      }}
-      onKeyUp={(event) => {
-        if (hold.current?.input === event.key) cancel();
-      }}
-    >
-      {renderContent(hint)}
-      <span
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute inset-0 flex items-center justify-start gap-2 rounded-[inherit] bg-destructive px-3 py-2 text-primary-foreground motion-reduce:hidden',
-          holding
-            ? 'opacity-100 [clip-path:inset(0_0_0_0)] motion-safe:transition-[clip-path] motion-safe:ease-linear'
-            : 'opacity-0 [clip-path:inset(0_100%_0_0)] motion-safe:transition-[clip-path,opacity] motion-safe:duration-150 motion-safe:ease-out',
-        )}
-        style={{ transitionDuration: holding ? `${HOLD_MS}ms` : undefined }}
-      >
-        {renderContent()}
-      </span>
-    </Button>
   );
 }

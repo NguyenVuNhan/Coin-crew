@@ -4,6 +4,7 @@ import {
   GalleryVerticalEnd,
   List,
   AlarmClock,
+  Archive,
   ArrowDownLeft,
   ArrowLeft,
   ArrowLeftRight,
@@ -131,7 +132,7 @@ export type IconName =
   | 'back' | 'settings' | 'userPlus' | 'userCheck' | 'share' | 'copy' | 'download' | 'check' | 'circleCheck'
   | 'x' | 'chevronLeft' | 'chevronRight' | 'chevronDown' | 'chevronUp' | 'info' | 'receipt' | 'suitcase' | 'map' | 'link'
   | 'qr' | 'clock' | 'users' | 'history' | 'bank' | 'language' | 'search' | 'edit' | 'ban' | 'merge'
-  | 'trash' | 'pie' | 'plus' | 'mars' | 'venus' | 'trophy' | 'rotateCcw' | 'repeat' | 'lightbulb' | 'camera' | 'shield' | 'swap' | 'piggyBank' | 'lock' | 'leaf'
+  | 'trash' | 'archive' | 'pie' | 'plus' | 'mars' | 'venus' | 'trophy' | 'rotateCcw' | 'repeat' | 'lightbulb' | 'camera' | 'shield' | 'swap' | 'piggyBank' | 'lock' | 'leaf'
   | 'star' | 'crown' | 'user' | 'home' | 'headset' | 'bell' | 'bellOff' | 'bell-off' | 'palette' | 'calendar'
   | 'calendar-check' | 'alarm-clock' | 'smartphone' | 'ellipsis' | 'ellipsisVertical' | 'squarePlus' | 'shareIos' | 'pause' | 'play'
   | 'wallet' | 'utensils' | 'bus' | 'shopping-bag' | 'heart-pulse' | 'trending-up' | 'landmark' | 'badge-percent'
@@ -187,6 +188,7 @@ const SHAPES: Record<IconName, LucideIcon> = {
   merge: Merge,
   headset: Headset,
   trash: Trash2,
+  archive: Archive,
   pie: PieChart,
   plus: Plus,
   mars: Mars,
