@@ -48,6 +48,7 @@ describe('personal term deposits schema (0049)', () => {
       'closed_at',
       'created_at',
       'updated_at',
+      'loan_id',
     ]);
 
     const idxRes = await env.DB.prepare(`PRAGMA index_list(personal_term_deposits)`).all<{

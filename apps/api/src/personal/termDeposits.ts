@@ -499,6 +499,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       await ensureFixedCategories(db, user.id);
 
       const row: DepositRow = {
+        loanId: null,
         id: newId(), userId: user.id, walletId: input.walletId, amount: input.amount, rateBps: input.rateBps,
         startDate: input.startDate, endDate: input.endDate, status: 'active', depositTxId: newId(),
         principalTxId: null, interestTxId: null, remindedBeforeFor: endedAlready ? input.endDate : null,
