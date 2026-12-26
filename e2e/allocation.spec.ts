@@ -221,3 +221,47 @@ test('allocation: personal switch off hides Phân bổ tab and blocks /allocatio
     await context.close();
   }
 });
+
+test('Reports tabs switch with the keyboard and keep the pill aligned across viewport sizes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lang', 'en'));
+  await signIn(page, { sub: 'e2e-reports-tabs', name: 'Reports tester' });
+  await setBookEnabled(page, true);
+  await page.goto('/reports');
+
+  const income = page.getByRole('tab', { name: 'Income & spending' });
+  const allocation = page.getByRole('tab', { name: 'Allocation', exact: true });
+  const pill = page.locator('[data-slot="tab-indicator"]');
+  const checkPill = async () => {
+    await expect.poll(() => pill.evaluate((indicator) => {
+      const selected = indicator.parentElement!.querySelector('[aria-selected="true"]')!;
+      const tab = selected.getBoundingClientRect();
+      const highlight = indicator.getBoundingClientRect();
+      return Math.max(
+        Math.abs(tab.left - highlight.left),
+        Math.abs(tab.top - highlight.top),
+        Math.abs(tab.width - highlight.width),
+        Math.abs(tab.height - highlight.height),
+      );
+    })).toBeLessThanOrEqual(1);
+  };
+
+  await expect(page.getByRole('tabpanel', { name: 'Income & spending' })).toContainText('No transactions in this period');
+  await checkPill();
+  await expect(pill).toHaveCSS('transition-duration', '0.2s');
+  await income.focus();
+  await income.press('ArrowRight');
+  await expect(page).toHaveURL(/\/reports\?view=alloc$/);
+  await expect(allocation).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Allocation' })).toContainText('No allocation plan yet');
+  await checkPill();
+
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await checkPill();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(pill).toHaveCSS('transition-duration', '0s');
+  await allocation.press('ArrowLeft');
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(income).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Income & spending' })).toContainText('No transactions in this period');
+  await checkPill();
+});

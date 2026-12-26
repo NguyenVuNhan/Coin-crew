@@ -14,7 +14,8 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Skeleton, SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Icon } from '@cc/web-ui/components/icons';
-import { Tabs, TabsList, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
+import { GlidingTabsList } from '@cc/web-ui/components/GlidingTabsList';
+import { Tabs, TabsContent, TabsTrigger } from '@cc/web-ui/components/ui/tabs';
 import { Screen } from '@cc/web-shared/components/Screen';
 import { ReportPeriodBar } from '../components/ReportPeriodBar';
 import { ReportFilterRow } from '../components/ReportFilterRow';
@@ -55,19 +56,23 @@ export function ReportsScreen({ allocation }: { allocation: ReactNode }): JSX.El
         <Tabs
           value={isAllocView ? 'alloc' : 'income'}
           onValueChange={(v) => switchView(v === 'alloc' ? 'alloc' : 'income')}
-          className="w-full"
+          className="w-full gap-4"
         >
-          <TabsList className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto min-h-11 p-1">
-            <TabsTrigger value="income" className="min-h-11 text-sm">
+          <GlidingTabsList className="grid w-full grid-cols-2 items-stretch group-data-horizontal/tabs:h-auto p-1">
+            <TabsTrigger value="income" className="h-full min-h-11 min-w-0 whitespace-normal">
               {t('alloc.tabIncome')}
             </TabsTrigger>
-            <TabsTrigger value="alloc" data-testid="alloc-tab" className="min-h-11 text-sm">
+            <TabsTrigger value="alloc" data-testid="alloc-tab" className="h-full min-h-11 min-w-0 whitespace-normal">
               {t('alloc.tabAlloc')}
             </TabsTrigger>
-          </TabsList>
+          </GlidingTabsList>
+          <TabsContent value="income" className="min-w-0 text-inherit focus-visible:outline-2 focus-visible:outline-ring data-active:flex data-active:flex-col data-active:gap-4">
+            <IncomeSpendingReport />
+          </TabsContent>
+          <TabsContent value="alloc" className="min-w-0 text-inherit focus-visible:outline-2 focus-visible:outline-ring">
+            {allocation}
+          </TabsContent>
         </Tabs>
-
-        {isAllocView ? allocation : <IncomeSpendingReport />}
       </div>
     </Screen>
   );

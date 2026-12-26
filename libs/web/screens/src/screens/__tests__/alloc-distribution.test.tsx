@@ -9,6 +9,10 @@ import { renderAt, mockApi } from '../../test/render';
 import { tripView } from '../../test/fixtures';
 import { App } from '../../App';
 
+// Route modules can be cold in Vitest. Load them before starting the interaction tests.
+import '@cc/web-reports/screens/ReportsScreen';
+import '@cc/web-allocation/components/DistributionTab';
+
 class FakeResizeObserver {
   private callback: ResizeObserverCallback;
   constructor(callback: ResizeObserverCallback) {
