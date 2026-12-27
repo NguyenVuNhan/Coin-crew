@@ -25,7 +25,6 @@ import {
 } from '@cc/web-data-access/personalMoney';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useDeposits } from '@cc/web-loans/data/termDeposits';
-import { useReservations } from '@cc/web-loans/data/reservations';
 import type { RowAction } from '@cc/web-ui/components/ActionRow';
 import { ActionSheet } from '@cc/web-ui/components/ActionSheet';
 import { Button } from '@cc/web-ui/components/Button';
@@ -55,7 +54,6 @@ import {
   DepositLockedLine,
 } from '@cc/web-loans/components/DepositList';
 import { DepositSheet } from '@cc/web-loans/components/DepositSheet';
-import { WalletReservations } from '@cc/web-loans/components/WalletReservations';
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -75,7 +73,6 @@ export function WalletScreen(): JSX.Element {
   const isInvestment = wallet?.kind === 'investment';
   const holdingsQuery = useHoldings(id, { enabled: Boolean(isInvestment && id) });
   const isSaving = wallet?.kind === 'saving';
-  const reservations = useReservations({ enabled: wallet?.currency === 'VND' });
   const depositsQuery = useDeposits(id, { enabled: Boolean(isSaving && id) });
   const deposits = isSaving ? (depositsQuery.data?.deposits ?? []) : [];
   const hasLinkedDeposit = deposits.some((d) => Boolean(d.loanId));
@@ -241,11 +238,7 @@ export function WalletScreen(): JSX.Element {
             <BalanceCheckPrompt walletId={wallet.id} />
             <CreditCheckPrompt wallet={wallet} />
             <WalletSummary wallet={wallet} withHoldings={Boolean(isInvestment && holdings.length > 0)} />
-            {wallet.currency === 'VND' && reservations.data ? (
-              <WalletReservations key={wallet.id} wallet={wallet} data={reservations.data} />
-            ) : (
-              <DepositLockedLine total={lockedTotal} />
-            )}
+            <DepositLockedLine total={lockedTotal} />
             <SavingGoalCard
               wallet={wallet}
               payday={payday}
@@ -259,7 +252,6 @@ export function WalletScreen(): JSX.Element {
                 walletId={wallet.id}
                 deposits={deposits}
                 loans={loansQuery.data?.loans}
-                purposes={reservations.data?.reservations}
                 loading={depositsQuery.isPending}
                 error={depositsQuery.error}
                 onRetry={() => void depositsQuery.refetch()}
@@ -422,7 +414,6 @@ export function WalletScreen(): JSX.Element {
               open={selectedDeposit !== null}
               onClose={() => setSelectedDeposit(null)}
               walletBalance={wallet.balance}
-              canAssignReservation={!wallet.archived}
             />
             <GroupRowSheet
               row={selectedGroupRow}

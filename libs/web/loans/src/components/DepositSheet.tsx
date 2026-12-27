@@ -3,12 +3,10 @@ import { Link } from 'react-router';
 import { formatVnd, type TermDepositView } from '@cc/core';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import {
-  useAssignDeposit,
   useCloseDeposit,
   useDeleteDeposit,
   useUpdateDeposit,
 } from '../data/termDeposits';
-import { useReservations } from '../data/reservations';
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
@@ -28,7 +26,6 @@ import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
 import { DepositLoanRow } from './DepositLoanRow';
 import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
-import { DepositReservation } from './DepositReservation';
 
 export interface DepositSheetProps {
   deposit: TermDepositView | null;
@@ -36,7 +33,6 @@ export interface DepositSheetProps {
   onClose(): void;
   /** Today's wallet balance (the deposit's own amount is already out of it). */
   walletBalance: number;
-  canAssignReservation?: boolean;
   /** Called after the deposit is deleted (its outgoing row is gone too). */
   onRemoved?(): void;
 }
@@ -49,7 +45,6 @@ export function DepositSheet({
   open,
   onClose,
   walletBalance,
-  canAssignReservation = true,
   onRemoved,
 }: DepositSheetProps): JSX.Element {
   const t = useT();
@@ -64,8 +59,6 @@ export function DepositSheet({
   const updateDeposit = useUpdateDeposit();
   const closeDeposit = useCloseDeposit();
   const deleteDeposit = useDeleteDeposit();
-  const assignDeposit = useAssignDeposit();
-  const reservations = useReservations({ enabled: open && deposit !== null });
   const loansQuery = useLoans({ enabled: open && deposit !== null });
   const walletsQuery = useWalletDetails({ enabled: open && deposit !== null });
   const { reset: resetUpdate } = updateDeposit;
@@ -76,8 +69,7 @@ export function DepositSheet({
   const focusNext = useRef<'amount' | 'edit' | null>(null);
 
   const [mode, setMode] = useState<Mode>('view');
-  const [confirm, setConfirm] = useState<'close' | 'delete' | 'assign' | null>(null);
-  const [assignPurpose, setAssignPurpose] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
   const [amountText, setAmountText] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState<string | null>(null);
@@ -89,8 +81,6 @@ export function DepositSheet({
   const [closeDate, setCloseDate] = useState(() => todayLocal());
 
   const active = deposit?.status === 'active';
-  const depositPurpose = deposit?.reservationId ?? null;
-  const reservationName = reservations.data?.reservations.find(({ id }) => id === depositPurpose)?.name;
   const savedLoanId = deposit?.loanId ?? null;
   const savedLoan = savedLoanId
     ? (loansQuery.data?.loans.find((l) => l.id === savedLoanId) ?? null)
@@ -111,23 +101,12 @@ export function DepositSheet({
         w.currency === 'VND' &&
         w.id !== deposit?.walletId,
     )
-    .map((wallet) => ({
-      wallet,
-      available:
-        reservations.data?.wallets.find((rw) => rw.walletId === wallet.id)?.availableMinor ??
-        wallet.balance,
-    }));
-
-  const ownResWallet = reservations.data?.wallets.find(({ walletId }) => walletId === deposit?.walletId);
-  const availableCash = ownResWallet?.availableMinor ?? walletBalance;
-  const ownCashForRow = ownResWallet
-    ? ownResWallet.availableMinor + ownResWallet.reservedMinor
-    : walletBalance;
+    .map((wallet) => ({ wallet, available: wallet.balance }));
 
   const cashWallet = useCashWallet({
     direction: 'from',
     ownWallet,
-    ownCash: ownCashForRow,
+    ownCash: walletBalance,
     everyday: everydayOptions.map((o) => ({ id: o.wallet.id, isDefault: o.wallet.isDefault })),
     lastUsedId: null,
     amount,
@@ -202,12 +181,7 @@ export function DepositSheet({
   const nextPayerWallet =
     nextPayerEntry?.wallet ??
     (savedPayerWallet?.id === nextCashWalletId ? savedPayerWallet : null);
-  const nextPayerAvailable = nextCashWalletId
-    ? (reservations.data?.wallets.find(({ walletId }) => walletId === nextCashWalletId)
-        ?.availableMinor ??
-      nextPayerWallet?.balance ??
-      0)
-    : availableCash;
+  const nextPayerAvailable = nextCashWalletId ? (nextPayerWallet?.balance ?? 0) : walletBalance;
 
   const sameEverydayPayer =
     nextCashWalletId !== null && nextCashWalletId === savedCashWalletId;
@@ -223,8 +197,8 @@ export function DepositSheet({
     : nextCashWalletId !== null
       ? nextPayerAvailable
       : ownAfterEveryday
-        ? availableCash
-        : availableCash + (deposit?.amount ?? 0);
+        ? walletBalance
+        : walletBalance + (deposit?.amount ?? 0);
   const rateBps = parseRateBps(rateText);
   // Only own cash skips the check for already-ended deposits; unchanged amount on same everyday payer never blocks.
   const overBalance = sameEverydayPayer
@@ -346,7 +320,6 @@ export function DepositSheet({
                   </dd>
                 </div>
               )}
-              {reservationName && <DetailRow label={t('reservation.reserveFor')} value={reservationName} />}
               {deposit.status !== 'closed_early' && (
                 <DetailRow
                   label={
@@ -410,15 +383,6 @@ export function DepositSheet({
               )}
               {active && (
                 <>
-                  {canAssignReservation && depositPurpose && reservations.data && (
-                    <Button type="button" variant="secondary" block onClick={() => {
-                      setAssignPurpose(depositPurpose);
-                      assignDeposit.reset();
-                      setConfirm('assign');
-                    }}>
-                      {t('reservation.assignDeposit')}
-                    </Button>
-                  )}
                   <Button
                     type="button"
                     variant="secondary"
@@ -478,7 +442,7 @@ export function DepositSheet({
                 <CashWalletRow
                   direction="from"
                   ownWallet={ownWallet}
-                  ownCash={ownCashForRow}
+                  ownCash={walletBalance}
                   wallets={everydayOptions}
                   value={cashWallet.value}
                   onPick={(next) => {
@@ -535,33 +499,6 @@ export function DepositSheet({
           </div>
         )}
       </Sheet>
-
-      {deposit && confirm === 'assign' && (
-        <Modal
-          open={open}
-          onClose={() => { if (!assignDeposit.isPending) setConfirm(null); }}
-          title={t('reservation.assignDeposit')}
-        >
-          <div className="flex flex-col gap-3">
-            <DepositReservation value={assignPurpose} onChange={setAssignPurpose} startDate={todayLocal()} endDate={deposit.endDate} />
-            {depositPurpose && !assignPurpose && <p className="m-0 text-sm text-muted-foreground">{t('reservation.depositRelease')}</p>}
-            {assignDeposit.error && <InlineError error={assignDeposit.error} />}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="ghost" disabled={assignDeposit.isPending} onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
-              <Button
-                type="button"
-                disabled={assignPurpose === depositPurpose}
-                loading={assignDeposit.isPending}
-                onClick={() => assignDeposit.mutate({ id: deposit.id, reservationId: assignPurpose }, {
-                  onSuccess: () => { setConfirm(null); onClose(); },
-                })}
-              >
-                {t(assignPurpose ? 'reservation.assignConfirm' : 'reservation.confirmRelease')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
 
       <Modal
         open={open && confirm === 'close'}
