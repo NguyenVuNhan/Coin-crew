@@ -779,7 +779,7 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify: `libs/api/db/src/schema.ts` (add `personalReservationArchive`), `apps/api/src/auth/purgeLoanLedger.ts`, `apps/api/test/setup.ts`
 - Test: `apps/api/test/migration-0060.test.ts`
 
-- [ ] **Step 1: Write the failing test** in the style of `migration-0057.test.ts`. Drop the archive table, seed a purpose linked to a loan, a cash holding, a deposit holding, a contribution, a move from it (`origin_movement_id`) and a reversal, then run the file. Tests:
+- [x] **Step 1: Write the failing test** in the style of `migration-0057.test.ts`. Drop the archive table, seed a purpose linked to a loan, a cash holding, a deposit holding, a contribution, a move from it (`origin_movement_id`) and a reversal, then run the file. Tests:
   - `links a saving reserved for a loan to that loan`; one that already has a loan keeps it; one reserved for a standalone purpose or a settled loan stays unlinked; an ended one is not touched.
   - `keeps a copy of every row`: archive count per `kind` equals the seeded counts, and `loan_link` holds the loan and purpose IDs.
   - `empties the old tables and frees the loan`: three counts are 0 and `reservation_id` is null.
@@ -787,7 +787,7 @@ Two commits: the deposit and cash part, then the save and loan part.
   - `an entry, deposit and wallet that were reserved can be deleted` through the API.
   - `works on empty tables`.
   - `deleting the account deletes the archive`.
-- [ ] **Step 2: Write the migration.**
+- [x] **Step 2: Write the migration.**
 
 ```sql
 -- A deposit reserved for a loan now saves for that loan.
@@ -835,9 +835,9 @@ DELETE FROM `personal_reservation_holdings`;
 DELETE FROM `personal_reservations`;
 ```
 
-- [ ] **Step 3: Run** the migration test, `loan-schema`, `migration-guard` and the purge tests. Expected: PASS.
-- [ ] **Step 4: Rehearse the way back.** On a scratch local database, apply `0060`, then run PR 1's server against it. Create a loan, an expense and a deposit, and settle a loan. Expected: all succeed. Record the result in the PR.
-- [ ] **Step 5: Commit** `feat(db): release and archive old reservations`.
+- [x] **Step 3: Run** the migration test, `loan-schema`, `migration-guard` and the purge tests. Expected: PASS.
+- [x] **Step 4: Rehearse the way back.** On a scratch local database, apply `0060`, then run PR 1's server against it. Create a loan, an expense and a deposit, and settle a loan. Expected: all succeed. Record the result in the PR.
+- [x] **Step 5: Commit** `feat(db): release and archive old reservations`.
 
 **Done when:** all tests pass and the way back was tried, not assumed.
 
