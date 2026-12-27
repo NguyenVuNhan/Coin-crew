@@ -846,10 +846,10 @@ DELETE FROM `personal_reservations`;
 **Files:**
 - Modify: `scripts/seed-local.mjs` (no reservation rows), `scripts/seed-local-manual-loan.test.mjs`, `e2e/loans.spec.ts`, `e2e/wallet-decides.spec.ts`, `e2e/wallets.spec.ts`, `docs/manual-testing/loan-savings.md`, and any mention found by `git grep -il "reservation" -- README.md DESIGN.md PRODUCT.md docs/navigation-map.md docs/manual-testing libs/web/ui/COMPONENTS.md`
 
-- [ ] **Step 1: Replace** `reserve from Book plus and pay once` with `save for a loan and pay a yearly bill`: open a saving for the loan, let it end, save it again with a top-up, close it, pay the bill, check that "saved this month" counted only the top-up and did not drop, settle, and check that a running saving is unlinked. Keep every check in that test that is not about reservations. In `wallets.spec.ts` assert the locked deposits line. In `wallet-decides.spec.ts` drop the reserved amounts and keep the paying-wallet checks.
-- [ ] **Step 2: Add an old-app case** to `e2e/loans.spec.ts`: post an expense with `reservationReleases` and a settlement with `surplus: 'keep'`; both succeed.
-- [ ] **Step 3: Run** `npm test`, the full `npm run e2e`, `npm run typecheck -- --skip-nx-cache` and `npm run lint`. Expected: PASS.
-- [ ] **Step 4: Commit** `test: cover loans and wallets without reservations`.
+- [x] **Step 1: Replace** `reserve from Book plus and pay once` with `save for a loan and pay a yearly bill`: open a saving for the loan, let it end, save it again with a top-up, close it, pay the bill, check that "saved this month" counted only the top-up and did not drop, settle, and check that a running saving is unlinked. Keep every check in that test that is not about reservations. In `wallets.spec.ts` assert the locked deposits line. In `wallet-decides.spec.ts` drop the reserved amounts and keep the paying-wallet checks.
+- [x] **Step 2: Add an old-app case** to `e2e/loans.spec.ts`: post an expense with `reservationReleases` and a settlement with `surplus: 'keep'`; both succeed.
+- [x] **Step 3: Run** `npm test`, the full `npm run e2e`, `npm run typecheck -- --skip-nx-cache` and `npm run lint`. Expected: PASS.
+- [x] **Step 4: Commit** `test: cover loans and wallets without reservations`.
 
 **Done when:** everything passes. Then the coordinator runs critique and audit, previews with the owner, runs the live count, merges, and runs the count again. Then redeploy the Mini App, to its testing slot first; the owner signs in for this.
 
