@@ -226,10 +226,9 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
   });
 
-  it('2,000,000 free plus 10,000,000 reserved starts on own cash and omits cashWalletId on save', async () => {
-    const user = userEvent.setup();
+  function setupReservedSavings() {
     const savWithReserved: WalletDetailView = { ...emptySavingWallet, balance: 12_000_000 };
-    const { calls } = setupApi([bankWallet, savWithReserved], {
+    return setupApi([bankWallet, savWithReserved], {
       'GET /api/me/personal/reservations': {
         reservations: [
           {
@@ -268,10 +267,20 @@ describe('EntryPage — deposit Trả từ', () => {
           },
         ],
       },
+      'GET /api/me/personal/loans': { loans: [{
+        id: 'loan', name: 'Mua nhà', archivedAt: null, state: { principalLeft: 120_000_000, interestAccrued: 0 },
+      }] },
+      'GET /api/me/personal/loans/loan/readiness': {
+        outstandingPrincipal: 120_000_000, monthlyTarget: 0, freshContributions: 0, holdingsByWallet: [], obligations: [],
+      },
       'POST /api/me/personal/deposits': { deposit: { id: 'd-2' } },
     });
+  }
 
-    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+  it('2,000,000 free plus 10,000,000 reserved starts on own cash and omits cashWalletId on save', async () => {
+    const user = userEvent.setup();
+    const { calls } = setupReservedSavings();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav&reservation=res-1');
     await finishAmount(user, '10000000');
 
     await waitFor(() =>
@@ -279,15 +288,37 @@ describe('EntryPage — deposit Trả từ', () => {
     );
     expect(screen.queryByTestId('entry-cash-wallet-reason')).toBeNull();
 
-    // Pick the reservation purpose so the reserved 10M can fund the deposit.
-    await user.click(screen.getByTestId('reservation-picker'));
-    await user.click(await screen.findByText('Mua nhà'));
+    expect(await screen.findByTestId('reservation-picker')).toHaveTextContent('Mua nhà');
     await user.type(screen.getByTestId('deposit-rate'), '5');
     await user.click(screen.getByTestId('deposit-term-3'));
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     const body = depositPosts(calls)[0]!.body as Record<string, unknown>;
+    expect(body).not.toHaveProperty('cashWalletId');
+  });
+
+  it('selecting a loan only allows free cash from the saving wallet', async () => {
+    const user = userEvent.setup();
+    const { calls } = setupReservedSavings();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '10000000');
+    expect(screen.getByTestId('entry-cash-wallet-row')).toHaveTextContent('Tiền trong ví Tiết kiệm');
+    expect(screen.queryByTestId('entry-cash-wallet-reason')).toBeNull();
+    await user.click(await screen.findByTestId('deposit-loan-row'));
+    expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('Mua nhà');
+    await user.type(screen.getByTestId('deposit-rate'), '5');
+    await user.click(screen.getByTestId('deposit-term-3'));
+    expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
+    expect(depositPosts(calls)).toHaveLength(0);
+
+    await user.click(screen.getByTestId('amount-display'));
+    for (let i = 0; i < 8; i++) await user.click(screen.getByTestId('key-back'));
+    await finishAmount(user, '2000000');
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    const body = depositPosts(calls)[0]!.body;
+    expect(body).toMatchObject({ amount: 2_000_000, loanId: 'loan' });
     expect(body).not.toHaveProperty('cashWalletId');
   });
 

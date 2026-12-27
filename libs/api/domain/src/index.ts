@@ -34,3 +34,4 @@ export * from './writeReceiptTypes';
 export * from './reservations';
 export * from './depositBills';
 export * from './personalActivity';
+export * from './loanSavings';

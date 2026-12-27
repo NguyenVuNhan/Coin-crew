@@ -69,17 +69,43 @@ afterEach(() => {
   localStorage.clear();
 });
 
+const loanOverview = {
+  [`GET ${path}/loans/loan/readiness`]: {
+    outstandingPrincipal: 120_000_000, monthlyTarget: 40_000_000, freshContributions: 30_000_000,
+    holdingsByWallet: [],
+    obligations: [{ id: 'due', date: '2027-06-20', type: 'annual', principal: 20_000_000, interest: 0, paidPrincipal: 0, paidInterest: 0 }],
+  },
+};
+
 it('selects House loan below the amount, warns on a long term, and saves the shorter term', async () => {
   const user = userEvent.setup();
-  const { calls } = setup();
+  const { calls } = setup(loanOverview);
   renderAt(<EntryPage />, { route: '/entries/new?type=expense&wallet=savings', path: '/entries/new' });
   await finishAmount(user, '10000000');
-  const picker = await screen.findByRole('button', { name: /Reserve for/ });
+  const picker = await screen.findByTestId('deposit-loan-row');
   expect(picker).toBeVisible();
   expect(picker.compareDocumentPosition(screen.getByTestId('deposit-rate')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   picker.focus();
   await user.keyboard('{Enter}');
-  await user.click(await screen.findByRole('button', { name: 'House loan' }));
+  expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent(house.name);
+  await user.type(screen.getByTestId('deposit-rate'), '5.2');
+  await user.click(screen.getByTestId('deposit-term-12'));
+  expect(await screen.findByTestId('deposit-loan-warning')).toHaveTextContent('20/06/2027');
+  expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
+  await user.click(screen.getByTestId('deposit-term-6'));
+  expect(screen.queryByTestId('deposit-loan-warning')).toBeNull();
+  await user.click(screen.getByTestId('entry-save-btn'));
+  await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
+    method: 'POST', path: `${path}/deposits`,
+    body: expect.objectContaining({ amount: 10_000_000, loanId: 'loan', endDate: '2027-06-20' }),
+  })));
+});
+
+it('legacy reservation link keeps House loan below the amount, warns on a long term, and saves the shorter term', async () => {
+  const user = userEvent.setup();
+  const { calls } = setup();
+  renderAt(<EntryPage />, { route: '/entries/new?type=expense&wallet=savings&reservation=house', path: '/entries/new' });
+  await finishAmount(user, '10000000');
   expect(await screen.findByTestId('reservation-monthly-remaining')).toHaveTextContent('10.000.000');
   await user.type(screen.getByTestId('deposit-rate'), '5.2');
   await user.click(screen.getByTestId('deposit-term-12'));
@@ -154,23 +180,26 @@ it('creates and selects a standalone purpose from the wallet picker', async () =
 it('assigns an existing locked deposit after confirmation and leaves it unchanged on cancel', async () => {
   const user = userEvent.setup();
   const { calls } = setup({
+    ...loanOverview,
     [`GET ${path}/deposits`]: { deposits: [lockedDeposit] },
-    [`PATCH ${path}/deposits/locked`]: { deposit: { ...lockedDeposit, reservationId: house.id } },
+    [`PATCH ${path}/deposits/locked`]: { deposit: { ...lockedDeposit, loanId: 'loan' } },
   });
   renderAt(<WalletScreen />, { route: '/wallets/savings', path: '/wallets/:id' });
   await user.click(await screen.findByTestId('deposit-row-locked'));
   const assign = async () => {
-    await user.click(await screen.findByRole('button', { name: 'Assign deposit' }));
-    await user.click(screen.getByRole('button', { name: /Reserve for/ }));
-    await user.click(screen.getByRole('button', { name: 'House loan' }));
+    await user.click(await screen.findByTestId('deposit-edit'));
+    const row = await screen.findByTestId('deposit-loan-row');
+    expect(row).toHaveTextContent('None');
+    await user.click(row);
+    expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent(house.name);
   };
   await assign();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(calls.some(({ method }) => method === 'PATCH')).toBe(false);
   await assign();
-  await user.click(screen.getByRole('button', { name: 'Save reservation' }));
+  await user.click(screen.getByTestId('deposit-edit-save'));
   await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
-    method: 'PATCH', path: `${path}/deposits/locked`, body: expect.objectContaining({ reservationId: house.id }),
+    method: 'PATCH', path: `${path}/deposits/locked`, body: expect.objectContaining({ loanId: 'loan' }),
   })));
 });
 

@@ -18,6 +18,14 @@ export interface LoanOverviewWallet {
   holdings: LoanOverviewHolding[];
 }
 
+export interface LoanReturnedSaving {
+  depositId: string;
+  walletId: string;
+  walletName: string;
+  amount: number;
+  returnedOn: string;
+}
+
 /** Response to GET /me/personal/loans/:id/readiness. Amounts are in whole VND. */
 export interface LoanOverview extends ReadinessResult {
   outstandingPrincipal: number;
@@ -29,6 +37,7 @@ export interface LoanOverview extends ReadinessResult {
   earnedInterest: number;
   reservationId: string | null;
   holdingsByWallet: LoanOverviewWallet[];
+  returnedSavings?: LoanReturnedSaving[];
   obligations: LoanObligationView[];
   needsReview: boolean;
   futurePrincipalExceedsOutstanding: boolean;

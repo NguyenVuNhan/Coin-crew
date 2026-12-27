@@ -6,6 +6,7 @@
   "exports": {
     "./components/DepositFields": "./src/components/DepositFields.tsx",
     "./components/DepositList": "./src/components/DepositList.tsx",
+    "./components/DepositLoanRow": "./src/components/DepositLoanRow.tsx",
     "./components/DepositReservation": "./src/components/DepositReservation.tsx",
     "./components/DepositSheet": "./src/components/DepositSheet.tsx",
     "./components/EntryLoanRow": "./src/components/EntryLoanRow.tsx",

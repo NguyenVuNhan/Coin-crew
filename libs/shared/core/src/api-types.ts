@@ -1453,6 +1453,8 @@ export interface TermDepositInput {
   note?: string | null;
   /** Tags of the opening transaction. In a patch, omission preserves them and [] removes them. */
   tags?: string[];
+  /** Loan this deposit saves for. In a patch, null unlinks it and omission keeps the link. */
+  loanId?: string | null;
   /** The whole deposit's purpose. In a patch, null releases it and omission preserves it. */
   reservationId?: string | null;
   /** Previously tracked cash to roll into the deposit. Unfunded principal is fresh cash. */
@@ -1467,8 +1469,10 @@ export interface TermDepositCloseInput {
   requestId?: string;
 }
 
-export interface TermDepositView extends Omit<TermDepositInput, 'reservationId' | 'fundingLots' | 'requestId'> {
+export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'reservationId' | 'fundingLots' | 'requestId'> {
   id: string;
+  /** The API returns this field. Older cached deposits can omit it. */
+  loanId?: string | null;
   /** The API returns this field. Older cached deposits can omit it. */
   reservationId?: string | null;
   status: TermDepositStatus;

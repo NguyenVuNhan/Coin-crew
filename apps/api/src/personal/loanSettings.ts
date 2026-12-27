@@ -21,7 +21,7 @@ import {
 } from './loanHistory';
 import { dueView, paidByDue, replaceDues } from './loanObligations';
 import { duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
-import { loadReservationOverview } from './loanReadiness';
+import { loadLoanSavings } from './loanReadiness';
 import { loadReservationLedger, reservationWriteVersion } from './reservations';
 import { name1to40, parseJson, requireDate } from './validate';
 
@@ -195,7 +195,7 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
         }
         const schedule = settlementSchedule(db, state, today, now, cancelFutureDues);
         const { reservationId } = state.settings;
-        const snapshot = await loadReservationOverview(db, userId, reservationId, today, []);
+        const snapshot = await loadLoanSavings(db, userId, { loanId, reservationId }, today, []);
         if (snapshot.totalReserved !== expectedSurplus ||
             (snapshot.version ?? await reservationWriteVersion(db, userId)) !== surplusSnapshotVersion) {
           throw new ApiError('CONFLICT', 409, 'Reserved savings changed');
@@ -209,6 +209,9 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
             prepareLoanExpenseSnapshot(db, userId, surplusSnapshotVersion),
             ...release,
             ...schedule,
+            db.update(personalTermDeposits).set({ loanId: null }).where(and(
+              eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.loanId, loanId),
+              eq(personalTermDeposits.status, 'active'))),
             db.update(personalContractLoans).set({ archivedAt: now, updatedAt: now }).where(and(
               eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
             ...(surplus === 'keep' ? [

@@ -37,8 +37,11 @@ function Metric({ label, value, shortfall = false }: { label: string; value: num
   );
 }
 
-export function LoanReadinessCards({ overview, today, archived }: { overview: LoanOverview; today: string; archived: boolean }) {
+export function LoanReadinessCards({ overview, today, archived, linked }: {
+  overview: LoanOverview; today: string; archived: boolean; linked: boolean;
+}) {
   const t = useT();
+  const returnedSavings = overview.returnedSavings ?? [];
   const upcoming = [...overview.obligations].sort((a, b) => a.date.localeCompare(b.date))
     .find((due) => due.type === 'monthly' && due.date >= today && unpaidDue(due));
   const nextAnnual = overview.annualGaps[0];
@@ -67,7 +70,7 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
         )}
       </section>
 
-      <LoanCard title={t(archived ? 'loanManual.holdings' : 'loanManual.readinessSummary')}>
+      <LoanCard title={t(archived ? (linked ? 'loanSavings.title' : 'loanManual.holdings') : 'loanManual.readinessSummary')}>
         <div className="divide-y divide-border">
           {!archived && (
             <>
@@ -90,6 +93,9 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
                       <Metric label={t('loanManual.target')} value={target} />
                       <Metric label={t('loanManual.monthlyRemaining')} value={overview.monthlyRemaining} />
                     </dl>
+                    {linked && (
+                      <p className="m-0 text-xs text-muted-foreground">{t('loanSavings.monthRule')}</p>
+                    )}
                   </>
                 )}
               </div>
@@ -133,6 +139,33 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
                 {!deadline && nextAnnual && (
                   <p className="m-0 text-xs text-muted-foreground">{t('loanManual.noDeadline')}</p>
                 )}
+                {linked && returnedSavings.length > 0 && (
+                  <ul className="m-0 list-none space-y-2 p-0 pt-1">
+                    {returnedSavings.map((item) => (
+                      <li
+                        key={item.depositId}
+                        data-testid={`loan-returned-${item.depositId}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
+                      >
+                        <span className="min-w-0 flex-1">
+                          {t('loanSavings.returned', {
+                            amount: formatMoney(item.amount, 'VND'),
+                            wallet: item.walletName,
+                            date: loanDateLabel(item.returnedOn),
+                          })}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          href={`/entries/new?type=expense&wallet=${encodeURIComponent(item.walletId)}&saveAgain=${encodeURIComponent(item.depositId)}`}
+                          data-testid={`loan-save-again-${item.depositId}`}
+                          className="min-h-11 shrink-0"
+                        >
+                          {t('loanSavings.saveAgain')}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {upcoming && (
                   <dl className="m-0 border-t border-border pt-2">
                     <Metric
@@ -162,13 +195,13 @@ export function LoanReadinessCards({ overview, today, archived }: { overview: Lo
           )}
 
           <div className={archived ? 'space-y-2' : 'space-y-2 pt-3'}>
-            {!archived && <h3 className="m-0 text-sm font-semibold">{t('loanManual.holdings')}</h3>}
+            {!archived && <h3 className="m-0 text-sm font-semibold">{t(linked ? 'loanSavings.title' : 'loanManual.holdings')}</h3>}
             <dl className="m-0">
-              <Metric label={t('loanManual.totalReserved')} value={overview.totalReserved} />
-              {overview.earnedInterest > 0 && <Metric label={t('loanManual.earnings')} value={overview.earnedInterest} />}
+              <Metric label={t(linked ? 'loanSavings.savedSoFar' : 'loanManual.totalReserved')} value={overview.totalReserved} />
+              {!linked && overview.earnedInterest > 0 && <Metric label={t('loanManual.earnings')} value={overview.earnedInterest} />}
             </dl>
             {overview.holdingsByWallet.length === 0 && (
-              <p className="m-0 text-sm text-muted-foreground">{t('loanManual.noHoldings')}</p>
+              <p className="m-0 text-sm text-muted-foreground">{t(linked ? 'loanSavings.empty' : 'loanManual.noHoldings')}</p>
             )}
             {overview.holdingsByWallet.map((wallet) => (
               <div key={wallet.walletId} className="border-t border-border pt-2">

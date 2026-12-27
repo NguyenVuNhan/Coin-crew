@@ -263,4 +263,17 @@ export const vi: Record<keyof typeof en, string> = {
   'deposit.closedSnack': 'Đã tất toán · {amount} về ví {date}', // REVIEW
   'deposit.deletedSnack': 'Đã xóa khoản gửi', // REVIEW
   'deposit.closeDate': 'Ngày tất toán', // REVIEW
+  'depositLoan.label': 'Để dành cho khoản vay',
+  'depositLoan.none': 'Không',
+  'depositLoan.pick': 'Tiết kiệm cho khoản vay nào?',
+  'depositLoan.remove': 'Bỏ liên kết với {name}',
+  'depositLoan.hint': 'Được tính cho khoản vay này đến khi đáo hạn. Sau đó tiền về ví.',
+  'depositLoan.endsAfterBill': 'Khoản gửi kết thúc sau kỳ trả nợ ngày {date}, kỳ này cần số tiền đó. Bạn vẫn có thể lưu.',
+  'depositLoan.stopsCounting': 'Khoản này sẽ không còn tính là tiền để dành cho {name}.',
+  'loanSavings.title': 'Tiết kiệm cho khoản vay này',
+  'loanSavings.savedSoFar': 'Đã để dành',
+  'loanSavings.empty': 'Chưa có khoản nào. Hãy chọn khoản vay này khi gửi tiết kiệm.',
+  'loanSavings.monthRule': 'Tính các khoản gửi mới trong tháng. Không tính tiền gửi lại từ khoản đã đáo hạn.',
+  'loanSavings.returned': '{amount} đã về ví {wallet} ngày {date}, sẵn sàng cho kỳ trả tới.',
+  'loanSavings.saveAgain': 'Gửi lại',
 };

@@ -24,10 +24,12 @@ import {
   type LoanObligationView,
   type LoanOverview,
   type LoanOverviewWallet,
+  type LoanReturnedSaving,
   type ReservationLot,
 } from '@cc/core';
 import { loadLoanHistory, loanPrincipalAt, requireLoanHistory, type LoadedLoanHistory } from './loanHistory';
 import { reservationWriteVersion } from './reservations';
+import { loadLinkedSavings } from './loanSavings';
 import { requireDate } from './validate';
 
 function obligationsAt({ dues, payments }: LoadedLoanHistory, today: string): LoanObligationView[] {
@@ -144,6 +146,16 @@ export async function loadReservationOverview(
   return { version, holdings, holdingsByWallet, totalReserved, earnedInterest, freshContributions };
 }
 
+export async function loadLoanSavings(
+  db: Db, userId: string, loan: { loanId: string; reservationId: string | null },
+  today: string, pastDeadlines: readonly string[],
+): Promise<Awaited<ReturnType<typeof loadReservationOverview>> & { returnedSavings: LoanReturnedSaving[] }> {
+  const linked = await loadLinkedSavings(db, userId, loan.loanId, today);
+  if (linked) return linked;
+  const reservation = await loadReservationOverview(db, userId, loan.reservationId, today, pastDeadlines);
+  return { ...reservation, returnedSavings: [] };
+}
+
 async function loadOverview(
   db: Db, userId: string, loanId: string, today: string, startDate?: string,
 ): Promise<LoanOverview & { surplusSnapshotVersion: number }> {
@@ -161,7 +173,7 @@ async function loadOverview(
     }));
     const pastDeadlines = remaining.filter((due) => due.kind === 'annual' && due.date < today
       && (due.principalRemaining > 0 || due.interestRemaining > 0)).map((due) => due.date);
-    const { holdings, version, ...reserves } = await loadReservationOverview(db, userId, reservationId, today, pastDeadlines);
+    const { holdings, version, ...reserves } = await loadLoanSavings(db, userId, { loanId, reservationId }, today, pastDeadlines);
     if (version !== null && version !== initialVersion) continue;
     const futurePrincipal = remaining.reduce((sum, due) =>
       due.date >= today ? sum + BigInt(due.principalRemaining) : sum, 0n);
