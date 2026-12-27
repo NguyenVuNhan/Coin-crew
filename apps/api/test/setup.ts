@@ -15,6 +15,7 @@ beforeEach(async () => {
     'personal_loan_obligations',
     'personal_loan_principal_anchors',
     'personal_loan_settings',
+    'personal_reservation_archive',
     'personal_reservation_movements',
     'personal_reservation_holdings',
     'personal_reservations',

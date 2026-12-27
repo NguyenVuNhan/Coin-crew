@@ -2031,6 +2031,17 @@ function wholeVnd(column: AnySQLiteColumn) {
   return sql`typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND 9007199254740991`;
 }
 
+export const personalReservationArchive = sqliteTable(
+  'personal_reservation_archive',
+  {
+    kind: text('kind', { enum: ['purpose', 'holding', 'movement', 'loan_link'] }).notNull(),
+    id: text('id').notNull(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    rowJson: text('row_json').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.id] })],
+);
+
 export const personalReservations = sqliteTable(
   'personal_reservations',
   {
