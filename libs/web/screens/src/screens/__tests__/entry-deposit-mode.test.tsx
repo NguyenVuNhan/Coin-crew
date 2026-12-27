@@ -226,6 +226,49 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
   });
 
+  it('starts the next deposit with the settings of the last one, but not its amount', async () => {
+    const user = userEvent.setup();
+    const { calls } = baseRoutes({
+      'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
+    });
+    const first = renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '20000000');
+    const rate = await screen.findByTestId('deposit-rate');
+    expect(rate).toHaveValue('');
+    await user.type(rate, '5,2');
+    await user.click(screen.getByTestId('deposit-term-6'));
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
+    expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
+    first.unmount();
+
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '30000000');
+    expect(await screen.findByTestId('deposit-rate')).toHaveValue('5,2');
+    expect(screen.getByTestId('deposit-term-6')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(depositPosts(calls)).toHaveLength(2));
+    expect(depositPosts(calls)[1]!.body).toMatchObject({
+      amount: 30_000_000,
+      rateBps: 520,
+      startDate: '2026-12-11',
+      endDate: '2027-06-11',
+    });
+  });
+
+  it('remembers nothing from a deposit that was not saved', async () => {
+    const user = userEvent.setup();
+    baseRoutes();
+    const first = renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '20000000');
+    await user.type(await screen.findByTestId('deposit-rate'), '5,2');
+    first.unmount();
+
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '30000000');
+    expect(await screen.findByTestId('deposit-rate')).toHaveValue('');
+  });
+
   it('blocks a deposit above the wallet balance without a request', async () => {
     const user = userEvent.setup();
     const { calls } = baseRoutes({

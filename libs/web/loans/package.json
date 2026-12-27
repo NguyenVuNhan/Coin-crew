@@ -9,6 +9,7 @@
     "./components/DepositLoanRow": "./src/components/DepositLoanRow.tsx",
     "./components/DepositSheet": "./src/components/DepositSheet.tsx",
     "./components/EntryLoanRow": "./src/components/EntryLoanRow.tsx",
+    "./components/lastDeposit": "./src/components/lastDeposit.ts",
     "./components/LoansSection": "./src/components/LoansSection.tsx",
     "./components/ManualLoanFields": "./src/components/ManualLoanFields.tsx",
     "./components/SavingGoalCard": "./src/components/SavingGoalCard.tsx",
