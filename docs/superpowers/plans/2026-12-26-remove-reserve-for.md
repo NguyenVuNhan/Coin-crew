@@ -725,10 +725,10 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify: `libs/web/screens/src/screens/WalletScreen.tsx`, `libs/web/loans/src/components/DepositSheet.tsx`, `libs/web/loans/src/components/DepositList.tsx`
 - Test: `libs/web/screens/src/screens/__tests__/wallet-no-reservation.test.tsx`
 
-- [ ] **Step 1: Write the failing tests:** `a VND saving wallet with a deposit shows the locked line` and no reserve button; `an everyday wallet shows neither`; `the deposit sheet has no purpose row or assign button`; `the deposit list has no purpose pill`; `editing a deposit limits the amount by the wallet balance`.
-- [ ] **Step 2: Remove** `useReservations`, `WalletReservations`, the `purposes` prop, `reservationName`, the "assign" modal and its mutation. Always render `<DepositLockedLine total={lockedTotal} />`. In `DepositSheet`, available cash is `wallet.balance` for any payer and `walletBalance` for its own cash.
-- [ ] **Step 3: Coordinator runs** the tests as in Task 14.
-- [ ] **Step 4: Commit** `refactor(wallets): remove reserved money from wallets and deposits`.
+- [x] **Step 1: Write the failing tests:** `a VND saving wallet with a deposit shows the locked line` and no reserve button; `an everyday wallet shows neither`; `the deposit sheet has no purpose row or assign button`; `the deposit list has no purpose pill`; `editing a deposit limits the amount by the wallet balance`.
+- [x] **Step 2: Remove** `useReservations`, `WalletReservations`, the `purposes` prop, `reservationName`, the "assign" modal and its mutation. Always render `<DepositLockedLine total={lockedTotal} />`. In `DepositSheet`, available cash is `wallet.balance` for any payer and `walletBalance` for its own cash.
+- [x] **Step 3: Coordinator runs** the tests as in Task 14.
+- [x] **Step 4: Commit** `refactor(wallets): remove reserved money from wallets and deposits`.
 
 **Done when:** the three files no longer mention reservations.
 
@@ -760,7 +760,7 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Delete from `libs/web/screens/src/screens/__tests__`: `wallet-reservation.test.tsx`, `entry-funding-recovery.test.tsx`
 - Delete: `reservationCommands.ts`, `reservationTypes.ts` and their exports in `libs/shared/loans/src`; `reservations.ts`, `reservationCommands.ts`, `reservationTypes.ts` and their exports in `libs/shared/core/src`
 - Modify: `libs/web/loans/package.json`, `libs/web/loans/src/data/termDeposits.ts` (drop `renewalFunding`), `DepositFields.tsx` (one copy key), `libs/web/data-access/src/{financialKeys,financialQueries,personalMoney,contractLoans}.ts`, `libs/shared/core/src/{api-types,loanExpense}.ts`, copy in `web-loans`, `web-screens`, `web-i18n`
-- Edit tests: `entry-cash-wallet`, `entry-deposit-cash-wallet`, `entry-deposit-loan`, `entry-saving-loan-payment`, `loan-disburse`, `loan-expense-picker`, `loan-form-v4`, `loan-opening-money`, `loanRegressionFixtures`, `tx-detail-linked`, `wallet-add-button`, `deposit-sheet-cash-wallet`, `term-deposits-hooks`, `loan-edit-terms`, `loan-manual`, `personal-money-invalidation`, `txCopy-hooks`, `copy-rows-fx`
+- Edit tests: `entry-cash-wallet`, `entry-deposit-cash-wallet`, `entry-deposit-loan`, `entry-saving-loan-payment`, `loan-disburse`, `loan-expense-picker`, `loan-form-v4`, `loan-opening-money`, `loanRegressionFixtures`, `tx-detail-linked`, `wallet-add-button`, `deposit-sheet-cash-wallet`, `deposit-sheet-loan`, `term-deposits-hooks`, `loan-edit-terms`, `loan-manual`, `personal-money-invalidation`, `txCopy-hooks`, `copy-rows-fx`
 
 - [ ] **Step 1: Before deleting a test file, move** each case that is not about reservations (safe retry of a deposit, refresh after reconnecting, paying wallet choice) to the nearest remaining test. List every deleted case in the report in one line each.
 - [ ] **Step 2: Rename** `reservation.projection` to `deposit.projection`, with the same text in both languages. Then delete every `reservation.*` key, `personalEntry.cashWalletReservedBlocked`, and the unused `loanManual.*` and `loanExpense.*` reservation keys, after a search shows no use.
