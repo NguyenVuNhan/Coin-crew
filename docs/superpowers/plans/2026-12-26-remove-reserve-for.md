@@ -762,11 +762,11 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify: `libs/web/loans/package.json`, `libs/web/loans/src/data/termDeposits.ts` (drop `renewalFunding`), `DepositFields.tsx` (one copy key), `libs/web/data-access/src/{financialKeys,financialQueries,personalMoney,contractLoans}.ts`, `libs/shared/core/src/{api-types,loanExpense}.ts`, copy in `web-loans`, `web-screens`, `web-i18n`
 - Edit tests: `entry-cash-wallet`, `entry-deposit-cash-wallet`, `entry-deposit-loan`, `entry-saving-loan-payment`, `loan-disburse`, `loan-expense-picker`, `loan-form-v4`, `loan-opening-money`, `loanRegressionFixtures`, `tx-detail-linked`, `wallet-add-button`, `deposit-sheet-cash-wallet`, `deposit-sheet-loan`, `term-deposits-hooks`, `loan-edit-terms`, `loan-manual`, `personal-money-invalidation`, `txCopy-hooks`, `copy-rows-fx`
 
-- [ ] **Step 1: Before deleting a test file, move** each case that is not about reservations (safe retry of a deposit, refresh after reconnecting, paying wallet choice) to the nearest remaining test. List every deleted case in the report in one line each.
-- [ ] **Step 2: Rename** `reservation.projection` to `deposit.projection`, with the same text in both languages. Then delete every `reservation.*` key, `personalEntry.cashWalletReservedBlocked`, and the unused `loanManual.*` and `loanExpense.*` reservation keys, after a search shows no use.
-- [ ] **Step 3: Delete the files and types.** Keep the wire fields on `LoanOverview` that the server still sends. Move any type `retiredReservations.ts` needs into that file.
-- [ ] **Step 4: Run** `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint` and `npm run build -w @cc/web`. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor: delete reservation components, types and copy`.
+- [x] **Step 1: Before deleting a test file, move** each case that is not about reservations (safe retry of a deposit, refresh after reconnecting, paying wallet choice) to the nearest remaining test. List every deleted case in the report in one line each.
+- [x] **Step 2: Rename** `reservation.projection` to `deposit.projection`, with the same text in both languages. Then delete every `reservation.*` key, `personalEntry.cashWalletReservedBlocked`, and the unused `loanManual.*` and `loanExpense.*` reservation keys, after a search shows no use.
+- [x] **Step 3: Delete the files and types.** Keep the wire fields on `LoanOverview` that the server still sends. Move any type `retiredReservations.ts` needs into that file.
+- [x] **Step 4: Run** `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint` and `npm run build -w @cc/web`. Expected: PASS.
+- [x] **Step 5: Commit** `refactor: delete reservation components, types and copy`.
 
 **Done when:** `git grep -il reservation -- libs/web` finds nothing, and `libs/shared` keeps only the wire fields and the `confirm-reservations` type.
 
