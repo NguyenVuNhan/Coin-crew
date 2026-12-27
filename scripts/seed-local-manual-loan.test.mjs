@@ -23,9 +23,10 @@ test('seeds one payable current-format loan per owner, and only once', () => {
     JOIN personal_loan_principal_anchors a ON a.loan_id = l.id`).all();
   assert.equal(loan.length, 1);
   assert.deepEqual({ ...loan[0] }, {
-    name: 'BIDV – Vay sửa nhà', reservation_id: 'seed-abcdef12-loan-repair-fund', needs_review: 0,
+    name: 'BIDV – Vay sửa nhà', reservation_id: null, needs_review: 0,
     principal: 200000000, kind: 'opening',
   });
+  assert.equal(db.prepare('SELECT count(*) AS n FROM personal_reservations').get().n, 0);
   const dues = db.prepare('SELECT type, date FROM personal_loan_obligations ORDER BY date').all();
   assert.deepEqual(dues.map((d) => ({ ...d })), [{ type: 'monthly', date: '2026-12-09' }, { type: 'annual', date: '2026-12-22' }]);
   const owners = [{ id: 'abcdef1234' }];

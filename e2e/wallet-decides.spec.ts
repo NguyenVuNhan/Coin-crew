@@ -315,7 +315,7 @@ test.describe('Wallet decides the add form', () => {
     }
   });
 
-  test('a savings wallet pays a loan from Chuyển with the money set aside for it', async ({ browser }) => {
+  test('a savings wallet pays a loan from Chuyển', async ({ browser }) => {
     const context = await createActorContext(browser, PHONE_VI);
     const page = await context.newPage();
 
@@ -334,15 +334,6 @@ test.describe('Wallet decides the add form', () => {
       });
       expect(loanRes.ok(), `create loan failed: ${loanRes.status()} ${await loanRes.text()}`).toBe(true);
       const { loan } = (await loanRes.json()) as { loan: { id: string } };
-      const readiness = (await (
-        await page.request.get(`/api/me/personal/loans/${loan.id}/readiness`)
-      ).json()) as { reservationId: string };
-      const reserveRes = await page.request.post(
-        `/api/me/personal/reservations/${readiness.reservationId}/movements`,
-        { data: { kind: 'reserve', requestId: 'e2e-wd-reserve', walletId: houseFund.id, amount: 40_000_000, date: today } },
-      );
-      expect(reserveRes.ok(), `reserve failed: ${reserveRes.status()}`).toBe(true);
-
       await page.goto(`/wallets/${houseFund.id}`);
       await page.getByTestId('app-nav-bar').getByTestId('nav-add').click();
       await expect(page.getByTestId('entry-tab-expense')).toHaveText('Gửi tiết kiệm');
@@ -365,8 +356,8 @@ test.describe('Wallet decides the add form', () => {
       ]);
       expect(saved.status(), await saved.text()).toBe(201);
 
-      const wallets = (await getWallets(page)) as Array<WalletRecord & { reservedMinor?: number }>;
-      expect(wallets.find((w) => w.id === houseFund.id)).toMatchObject({ balance: 25_000_000, reservedMinor: 15_000_000 });
+      const wallets = await getWallets(page);
+      expect(wallets.find((w) => w.id === houseFund.id)?.balance).toBe(25_000_000);
       expect(wallets.find((w) => w.id === tcb.id)?.balance).toBe(10_000_000);
     } finally {
       await context.close();
