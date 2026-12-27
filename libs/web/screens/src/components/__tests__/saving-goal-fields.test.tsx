@@ -439,7 +439,6 @@ describe('WalletForm & SavingGoalFields', () => {
             expectedInterest: 1_000_000,
             closedOn: null,
             actualInterest: null,
-            reservationId: null,
           },
         ],
       },

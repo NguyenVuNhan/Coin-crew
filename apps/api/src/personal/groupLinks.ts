@@ -38,7 +38,7 @@ import { ensureFixedCategories } from './fixedCategories';
 import { computeGroupsKey, loadGroupSettings } from './groupShares';
 import { loadCachedGroupRows } from './tripCache';
 import { signedPersonalAmount, walletBalanceDeltaStmts } from './balanceCache';
-import { commitReservationAwareWrite, prepareEntryReservationWrite } from './reservations';
+import { commitGuardedWrite, personalWriteVersion, requireWriteVersion } from './writeGuards';
 import { loadUserEvents } from './events';
 import { parseTags } from './entryInput';
 import { resolveTags } from './entryWrite';
@@ -567,6 +567,7 @@ export function groupLinkRoutes(): Hono<AppBindings> {
       return c.json({ entryId: null }, 200);
     }
 
+    const expectedVersion = await personalWriteVersion(db, user.id);
     const { wallets, walletBalances } = await loadCachedWalletsSummary(db, user.id);
     const wallet = wallets.find((w) => w.id === walletId);
     if (!wallet) {
@@ -601,12 +602,8 @@ export function groupLinkRoutes(): Hono<AppBindings> {
       quantity: null,
     };
 
-    const cash = type === 'expense' && wallet.currency === 'VND' ? await prepareEntryReservationWrite(db, user.id, now, {
-      deltas: [{ walletId: wallet.id, netDelta: -amount }],
-      debit: { walletId: wallet.id, amount, transactionId: entryId, date: today },
-    }) : undefined;
-    await commitReservationAwareWrite(db, user.id, (v) => [
-      ...(cash?.before ?? []),
+    await commitGuardedWrite(db, user.id, (v) => [
+      ...(type === 'expense' && wallet.currency === 'VND' ? [requireWriteVersion(db, user.id, expectedVersion)] : []),
       db.insert(personalTransactions).values({
         id: entryId,
         userId: user.id,
@@ -640,7 +637,6 @@ export function groupLinkRoutes(): Hono<AppBindings> {
         ],
         now,
       ),
-      ...(cash?.after ?? []),
       personalActivityStmt(db, {
         userId: user.id,
         action: 'entry_added',

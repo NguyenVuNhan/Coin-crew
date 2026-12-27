@@ -37,8 +37,8 @@ function Metric({ label, value, shortfall = false }: { label: string; value: num
   );
 }
 
-export function LoanReadinessCards({ overview, today, archived, linked }: {
-  overview: LoanOverview; today: string; archived: boolean; linked: boolean;
+export function LoanReadinessCards({ overview, today, archived }: {
+  overview: LoanOverview; today: string; archived: boolean;
 }) {
   const t = useT();
   const returnedSavings = overview.returnedSavings ?? [];
@@ -70,157 +70,152 @@ export function LoanReadinessCards({ overview, today, archived, linked }: {
         )}
       </section>
 
-      <LoanCard title={t(archived ? (linked ? 'loanSavings.title' : 'loanManual.holdings') : 'loanManual.readinessSummary')}>
-        <div className="divide-y divide-border">
-          {!archived && (
-            <>
-              <div className="space-y-2 pb-3">
-                <h3 className="m-0 text-sm font-semibold">{t('loanManual.target')}</h3>
-                {target === null ? (
-                  <p className="m-0 text-sm text-muted-foreground">{t('loanManual.targetMissing')}</p>
-                ) : (
-                  <>
-                    {target > 0 && (
-                      <progress
-                        max={target}
-                        value={Math.min(target, Math.max(0, overview.freshContributions))}
-                        aria-label={t('loanManual.contributions')}
-                        className="h-2 w-full accent-primary"
-                      />
-                    )}
-                    <dl className="m-0">
-                      <Metric label={t('loanManual.contributions')} value={overview.freshContributions} />
-                      <Metric label={t('loanManual.target')} value={target} />
-                      <Metric label={t('loanManual.monthlyRemaining')} value={overview.monthlyRemaining} />
-                    </dl>
-                    {linked && (
-                      <p className="m-0 text-xs text-muted-foreground">{t('loanSavings.monthRule')}</p>
-                    )}
-                  </>
+      {!archived && (
+        <LoanCard title={t('loanManual.readinessSummary')}>
+          <div className="divide-y divide-border">
+            <div className="space-y-2 pb-3">
+              <h3 className="m-0 text-sm font-semibold">{t('loanManual.target')}</h3>
+              {target === null ? (
+                <p className="m-0 text-sm text-muted-foreground">{t('loanManual.targetMissing')}</p>
+              ) : (
+                <>
+                  {target > 0 && (
+                    <progress
+                      max={target}
+                      value={Math.min(target, Math.max(0, overview.freshContributions))}
+                      aria-label={t('loanManual.contributions')}
+                      className="h-2 w-full accent-primary"
+                    />
+                  )}
+                  <dl className="m-0">
+                    <Metric label={t('loanManual.contributions')} value={overview.freshContributions} />
+                    <Metric label={t('loanManual.target')} value={target} />
+                    <Metric label={t('loanManual.monthlyRemaining')} value={overview.monthlyRemaining} />
+                  </dl>
+                  <p className="m-0 text-xs text-muted-foreground">{t('loanSavings.monthRule')}</p>
+                </>
+              )}
+            </div>
+
+            <div className="space-y-2 py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="m-0 text-sm font-semibold">{t('loanManual.annualCoverage')}</h3>
+                {nextAnnual && (
+                  <time className="text-xs font-semibold tabular-nums text-muted-foreground" dateTime={nextAnnual.date}>
+                    {loanDateLabel(nextAnnual.date)}
+                  </time>
                 )}
               </div>
+              {nextAnnual ? (
+                <dl className="m-0">
+                  <Metric label={t('loanManual.remaining')} value={nextAnnual.outstanding} />
+                  <Metric label={t('loanManual.covered')} value={nextAnnual.covered} />
+                </dl>
+              ) : (
+                <p className="m-0 text-sm text-muted-foreground">{t('loanManual.noDeadline')}</p>
+              )}
+              {deadline && (
+                <dl className="m-0">
+                  {deadline.date <= today ? (
+                    <Metric label={t('loanManual.cashNow')} value={deadline.cashNeededNow} shortfall={deadline.cashNeededNow > 0} />
+                  ) : (
+                    <>
+                      <Metric label={t('loanManual.annualGap', { date: loanDateLabel(deadline.date) })} value={deadline.shortfall} shortfall />
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-sm">
+                        <dt className="text-muted-foreground">{t('loanManual.latestMaturity')}</dt>
+                        <dd className="font-semibold tabular-nums">
+                          <time dateTime={deadline.date}>{loanDateLabel(deadline.date)}</time>
+                          {overview.maxDays !== null ? ` · ${t('loanManual.maxDays', { count: overview.maxDays })}` :
+                            overview.maxMonths !== null ? ` · ${t('loanManual.maxMonths', { count: overview.maxMonths })}` : ''}
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              )}
+              {!deadline && nextAnnual && (
+                <p className="m-0 text-xs text-muted-foreground">{t('loanManual.noDeadline')}</p>
+              )}
+              {returnedSavings.length > 0 && (
+                <ul className="m-0 list-none space-y-2 p-0 pt-1">
+                  {returnedSavings.map((item) => (
+                    <li
+                      key={item.depositId}
+                      data-testid={`loan-returned-${item.depositId}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
+                    >
+                      <span className="min-w-0 flex-1">
+                        {t('loanSavings.returned', {
+                          amount: formatMoney(item.amount, 'VND'),
+                          wallet: item.walletName,
+                          date: loanDateLabel(item.returnedOn),
+                        })}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        href={`/entries/new?type=expense&wallet=${encodeURIComponent(item.walletId)}&saveAgain=${encodeURIComponent(item.depositId)}`}
+                        data-testid={`loan-save-again-${item.depositId}`}
+                        className="min-h-11 shrink-0"
+                      >
+                        {t('loanSavings.saveAgain')}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {upcoming && (
+                <dl className="m-0 border-t border-border pt-2">
+                  <Metric
+                    label={`${t('loanManual.nextMonthly')} · ${loanDateLabel(upcoming.date)}`}
+                    value={upcoming.interest - (upcoming.paidInterest ?? 0)}
+                  />
+                </dl>
+              )}
+            </div>
 
-              <div className="space-y-2 py-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="m-0 text-sm font-semibold">{t('loanManual.annualCoverage')}</h3>
-                  {nextAnnual && (
-                    <time className="text-xs font-semibold tabular-nums text-muted-foreground" dateTime={nextAnnual.date}>
-                      {loanDateLabel(nextAnnual.date)}
-                    </time>
+            <div className="space-y-2 py-3">
+              <h3 className="m-0 text-sm font-semibold">{t('loanManual.projection')}</h3>
+              <p className="m-0 text-sm font-medium">{projection}</p>
+              {overview.scheduleIncomplete && (
+                <p className="m-0 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-foreground">
+                  {t('loanManual.incomplete')}
+                </p>
+              )}
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer select-none py-1 font-medium text-muted-foreground">
+                  {t('loanManual.assumptionsToggle')}
+                </summary>
+                <p className="m-0 pt-1">{t('loanManual.projectionAssumptions')}</p>
+              </details>
+            </div>
+
+            <div className="space-y-2 pt-3">
+              <h3 className="m-0 text-sm font-semibold">{t('loanSavings.title')}</h3>
+              <dl className="m-0">
+                <Metric label={t('loanSavings.savedSoFar')} value={overview.totalReserved} />
+              </dl>
+              {overview.holdingsByWallet.length === 0 && (
+                <p className="m-0 text-sm text-muted-foreground">{t('loanSavings.empty')}</p>
+              )}
+              {overview.holdingsByWallet.map((wallet) => (
+                <div key={wallet.walletId} className="border-t border-border pt-2">
+                  <h4 className="m-0 break-words text-xs font-semibold text-foreground">{wallet.walletName}</h4>
+                  <dl className="m-0">
+                    {wallet.holdings.map((holding) => {
+                      const kind = t('loanManual.locked');
+                      const maturity = holding.maturityDate ? t('loanManual.maturity', { date: loanDateLabel(holding.maturityDate) }) : null;
+                      return <Metric key={holding.depositId ?? 'cash'} label={maturity ? `${kind} · ${maturity}` : kind} value={holding.amount} />;
+                    })}
+                  </dl>
+                  {wallet.holdings.some((holding) => !holding.availableNow && !holding.availableOn) && (
+                    <p className="m-0 text-xs text-muted-foreground">{t('loanManual.availabilityPending')}</p>
                   )}
                 </div>
-                {nextAnnual ? (
-                  <dl className="m-0">
-                    <Metric label={t('loanManual.remaining')} value={nextAnnual.outstanding} />
-                    <Metric label={t('loanManual.covered')} value={nextAnnual.covered} />
-                  </dl>
-                ) : (
-                  <p className="m-0 text-sm text-muted-foreground">{t('loanManual.noDeadline')}</p>
-                )}
-                {deadline && (
-                  <dl className="m-0">
-                    {deadline.date <= today ? (
-                      <Metric label={t('loanManual.cashNow')} value={deadline.cashNeededNow} shortfall={deadline.cashNeededNow > 0} />
-                    ) : (
-                      <>
-                        <Metric label={t('loanManual.annualGap', { date: loanDateLabel(deadline.date) })} value={deadline.shortfall} shortfall />
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-sm">
-                          <dt className="text-muted-foreground">{t('loanManual.latestMaturity')}</dt>
-                          <dd className="font-semibold tabular-nums">
-                            <time dateTime={deadline.date}>{loanDateLabel(deadline.date)}</time>
-                            {overview.maxDays !== null ? ` · ${t('loanManual.maxDays', { count: overview.maxDays })}` :
-                              overview.maxMonths !== null ? ` · ${t('loanManual.maxMonths', { count: overview.maxMonths })}` : ''}
-                          </dd>
-                        </div>
-                      </>
-                    )}
-                  </dl>
-                )}
-                {!deadline && nextAnnual && (
-                  <p className="m-0 text-xs text-muted-foreground">{t('loanManual.noDeadline')}</p>
-                )}
-                {linked && returnedSavings.length > 0 && (
-                  <ul className="m-0 list-none space-y-2 p-0 pt-1">
-                    {returnedSavings.map((item) => (
-                      <li
-                        key={item.depositId}
-                        data-testid={`loan-returned-${item.depositId}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
-                      >
-                        <span className="min-w-0 flex-1">
-                          {t('loanSavings.returned', {
-                            amount: formatMoney(item.amount, 'VND'),
-                            wallet: item.walletName,
-                            date: loanDateLabel(item.returnedOn),
-                          })}
-                        </span>
-                        <Button
-                          variant="secondary"
-                          href={`/entries/new?type=expense&wallet=${encodeURIComponent(item.walletId)}&saveAgain=${encodeURIComponent(item.depositId)}`}
-                          data-testid={`loan-save-again-${item.depositId}`}
-                          className="min-h-11 shrink-0"
-                        >
-                          {t('loanSavings.saveAgain')}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {upcoming && (
-                  <dl className="m-0 border-t border-border pt-2">
-                    <Metric
-                      label={`${t('loanManual.nextMonthly')} · ${loanDateLabel(upcoming.date)}`}
-                      value={upcoming.interest - (upcoming.paidInterest ?? 0)}
-                    />
-                  </dl>
-                )}
-              </div>
-
-              <div className="space-y-2 py-3">
-                <h3 className="m-0 text-sm font-semibold">{t('loanManual.projection')}</h3>
-                <p className="m-0 text-sm font-medium">{projection}</p>
-                {overview.scheduleIncomplete && (
-                  <p className="m-0 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-foreground">
-                    {t('loanManual.incomplete')}
-                  </p>
-                )}
-                <details className="text-xs text-muted-foreground">
-                  <summary className="cursor-pointer select-none py-1 font-medium text-muted-foreground">
-                    {t('loanManual.assumptionsToggle')}
-                  </summary>
-                  <p className="m-0 pt-1">{t('loanManual.projectionAssumptions')}</p>
-                </details>
-              </div>
-            </>
-          )}
-
-          <div className={archived ? 'space-y-2' : 'space-y-2 pt-3'}>
-            {!archived && <h3 className="m-0 text-sm font-semibold">{t(linked ? 'loanSavings.title' : 'loanManual.holdings')}</h3>}
-            <dl className="m-0">
-              <Metric label={t(linked ? 'loanSavings.savedSoFar' : 'loanManual.totalReserved')} value={overview.totalReserved} />
-              {!linked && overview.earnedInterest > 0 && <Metric label={t('loanManual.earnings')} value={overview.earnedInterest} />}
-            </dl>
-            {overview.holdingsByWallet.length === 0 && (
-              <p className="m-0 text-sm text-muted-foreground">{t(linked ? 'loanSavings.empty' : 'loanManual.noHoldings')}</p>
-            )}
-            {overview.holdingsByWallet.map((wallet) => (
-              <div key={wallet.walletId} className="border-t border-border pt-2">
-                <h4 className="m-0 break-words text-xs font-semibold text-foreground">{wallet.walletName}</h4>
-                <dl className="m-0">
-                  {wallet.holdings.map((holding) => {
-                    const kind = t(holding.availableNow ? 'loanManual.liquid' : 'loanManual.locked');
-                    const maturity = holding.maturityDate ? t('loanManual.maturity', { date: loanDateLabel(holding.maturityDate) }) : null;
-                    return <Metric key={holding.depositId ?? 'cash'} label={maturity ? `${kind} · ${maturity}` : kind} value={holding.amount} />;
-                  })}
-                </dl>
-                {wallet.holdings.some((holding) => !holding.availableNow && !holding.availableOn) && (
-                  <p className="m-0 text-xs text-muted-foreground">{t('loanManual.availabilityPending')}</p>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      </LoanCard>
+        </LoanCard>
+      )}
     </>
   );
 }

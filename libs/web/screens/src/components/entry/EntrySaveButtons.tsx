@@ -1,5 +1,4 @@
 import type { JSX, RefObject } from 'react';
-import type { ReservationFunding } from '@cc/core';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { cn } from '@cc/web-ui/lib/utils';
@@ -13,7 +12,7 @@ export interface EntrySaveButtonsProps {
   saveDescribedBy: string | undefined;
   activeMinor: number | null;
   isContractLoanOtherPayer: boolean;
-  handleSave: (doneMinor: number, confirmedOverride?: { target: 'primary' | 'secondary'; minor: number }, confirmedFunding?: ReservationFunding[]) => Promise<void>;
+  handleSave: (doneMinor: number, confirmedOverride?: { target: 'primary' | 'secondary'; minor: number }) => Promise<void>;
   saveLabel: string;
   canSaveAndAdd: boolean;
 }

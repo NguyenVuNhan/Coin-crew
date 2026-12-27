@@ -11,7 +11,6 @@ import {
   personalLoanObligations,
   personalLoanPrincipalAnchors,
   personalLoanSettings,
-  personalReservations,
   personalWriteReceipts,
 } from '@cc/api-db/schema';
 import { ApiError, isDbError } from '@cc/api-util/errors';
@@ -260,7 +259,6 @@ export function loanObligationRoutes(): Hono<AppBindings> {
     const today = vnDate(new Date(now));
     const userId = user.id;
     const loanId = newId();
-    const reservationId = newId();
     const rows = terms ? duesFromTerms(terms, {
       startDate: details.openingDate, endDate: details.scheduledEndDate, principal: details.openingPrincipal, today, saved: [],
     }) : enteredRows;
@@ -277,7 +275,7 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       walletId: openingWalletId, amount: opening.principal, date: opening.date, loanName: details.name,
     }, now, `loan-opening:${opening.id}`, { origin: 'loan', device: c.get('deviceHash') ?? null }) : undefined;
     const result: ManualLoanResponse = {
-      loan: { id: loanId, reservationId, ...details },
+      loan: { id: loanId, reservationId: null, ...details },
       schedule: scheduleResponse(0, dues.map((row) => dueView(row)), today,
         principalAt({ anchors: [opening], draws: [], payments: [] }, today)),
     };
@@ -288,9 +286,8 @@ export function loanObligationRoutes(): Hono<AppBindings> {
         startDate: details.openingDate, endDate: details.openingDate,
         interestJson: JSON.stringify({ kind: 'dates', dates: [] }), createdAt: now, updatedAt: now,
       }),
-      db.insert(personalReservations).values({ id: reservationId, userId, name: details.name, createdAt: now, updatedAt: now }),
       db.insert(personalLoanSettings).values({
-        loanId, userId, reservationId, monthlyTarget: details.monthlyTarget, scheduledEndDate: details.scheduledEndDate,
+        loanId, userId, monthlyTarget: details.monthlyTarget, scheduledEndDate: details.scheduledEndDate,
         createdAt: now, updatedAt: now,
       }),
       db.insert(personalLoanPrincipalAnchors).values(opening),

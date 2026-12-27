@@ -929,7 +929,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
           loan, settings, anchors: anchorsByLoan.get(loan.id) ?? [], draws: bundle.disbursements,
           payments: allocationsByLoan.get(loan.id) ?? [], legacyPayments: bundle.payments, legacyFigures: bundle.figures,
         }, today);
-        return { ...historyLoanBase(bundle, principal), reservationId: settings.reservationId };
+        return { ...historyLoanBase(bundle, principal), reservationId: null };
       }
       return toLoanBase(loan, bundle.rates, bundle.fees, bundle.payments, bundle.figures, today, bundle.disbursements).base;
     });
@@ -1026,7 +1026,7 @@ export function contractLoanRoutes(): Hono<AppBindings> {
 
     const view: ContractLoanView = history ? {
       ...historyLoanBase(bundle, loanPrincipalAt(history, today)),
-      reservationId: history.settings.reservationId,
+      reservationId: null,
       ...loanViewMovements(bundle), upcoming: [], schedule: [], endLump: null,
     } : buildLoanView(bundle, today).view;
     const resBody: ContractLoanResponse = { loan: view };

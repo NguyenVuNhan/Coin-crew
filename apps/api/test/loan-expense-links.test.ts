@@ -28,16 +28,7 @@ async function setup(owner: string) {
     return json<ManualLoanResponse>(response);
   };
   const expense = { type: 'expense', walletId, categoryId: `${owner}:food`, amount: 25 * M, date };
-  const reserve = async () => {
-    const response = await write('reservations', { name: 'Other purpose', requestId: 'purpose' });
-    expect(response.status).toBe(201);
-    const { reservation } = await json<{ reservation: { id: string } }>(response);
-    expect((await write(`reservations/${reservation.id}/movements`, {
-      kind: 'reserve', requestId: 'reserve', amount: 40 * M, walletId, date,
-    })).status).toBe(200);
-    return reservation.id;
-  };
-  return { wallet, walletId, write, read, loan, expense, reserve };
+  return { wallet, walletId, write, read, loan, expense };
 }
 
 function allocation({ loan, schedule }: ManualLoanResponse, revision = 0) {
@@ -45,15 +36,14 @@ function allocation({ loan, schedule }: ManualLoanResponse, revision = 0) {
 }
 
 describe('loan expense links', () => {
-  it('links, reassigns, unlinks and deletes an expense funded elsewhere', async () => {
-    const { write, read, loan, expense, reserve } = await setup('expense-link');
+  it('links, reassigns, unlinks and deletes a tagged expense', async () => {
+    const { write, read, loan, expense } = await setup('expense-link');
     const first = await loan('First');
     const second = await loan('Second');
-    const purpose = await reserve();
     const { event } = await json<EventSavedResponse>(await write('events', {
       name: 'Trip', start: date, end: date, today: date, groupIds: [],
     }));
-    const command = { ...expense, tags: [event.tagName!], reservationReleases: [{ reservationId: purpose, amount: 5 * M }] };
+    const command = { ...expense, tags: [event.tagName!] };
     const created = await write('transactions', command);
     expect(created.status).toBe(201);
     const { entries: [entry] } = await json<EntriesResponse>(created);
@@ -61,23 +51,21 @@ describe('loan expense links', () => {
     expect((await write(path, { ...expense, requestId: 'link', loanAllocation: allocation(first) }, 'PATCH')).status).toBe(200);
     expect((await write(path, { ...expense, requestId: 'reassign', loanAllocation: allocation(second), previousLoanRevision: 1 }, 'PATCH')).status).toBe(200);
     expect(await json(await read(path))).toMatchObject({
-      entry: { tags: [event.tagName], loanAllocation: { loanId: second.loan.id, revision: 1 }, reservationReleases: command.reservationReleases },
+      entry: { tags: [event.tagName], loanAllocation: { loanId: second.loan.id, revision: 1 } },
     });
     expect(await json(await read(`loans/${first.loan.id}/obligations`))).toMatchObject({ revision: 2, rows: [{ paidPrincipal: 0 }] });
     expect((await write(path, { ...expense, requestId: 'unlink', loanAllocation: null, previousLoanRevision: 1 }, 'PATCH')).status).toBe(200);
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M, reservedMinor: 35 * M }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M }] });
     expect((await write(path, { requestId: 'delete' }, 'DELETE')).status).toBe(200);
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M, reservedMinor: 40 * M }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
   });
 
-  it('replays concurrent funded expense and transfer commands and rejects changed commands', async () => {
-    const { wallet, walletId, write, read, expense, reserve } = await setup('funded-entry-retry');
-    const purpose = await reserve();
+  it('replays concurrent expense and transfer commands and rejects changed commands', async () => {
+    const { wallet, walletId, write, read, expense } = await setup('funded-entry-retry');
     const toWalletId = await wallet('Destination', 0);
     const commands = [
-      { ...expense, requestId: 'expense', reservationReleases: [{ reservationId: purpose, amount: 5 * M }] },
-      { type: 'transfer', fromWalletId: walletId, toWalletId, date, amountSent: 5 * M, requestId: 'transfer',
-        reservationTransfers: [{ reservationId: purpose, amount: 5 * M }] },
+      { ...expense, requestId: 'expense' },
+      { type: 'transfer', fromWalletId: walletId, toWalletId, date, amountSent: 5 * M, requestId: 'transfer' },
     ];
     for (const command of commands) {
       const [first, again] = await Promise.all([write('transactions', command), write('transactions', command)]);
@@ -102,26 +90,22 @@ describe('loan expense links', () => {
       })).status).toBe(409);
     }
     expect(await json(await read('wallets'))).toMatchObject({ wallets: expect.arrayContaining([
-      expect.objectContaining({ id: walletId, balance: 30 * M, reservedMinor: 30 * M }),
-      expect.objectContaining({ id: toWalletId, balance: 5 * M, reservedMinor: 5 * M }),
+      expect.objectContaining({ id: walletId, balance: 30 * M }),
+      expect.objectContaining({ id: toWalletId, balance: 5 * M }),
     ]) });
   });
 
-  it('pays monthly interest from free cash and keeps the loan principal and reservation intact', async () => {
-    const { walletId, write, read, loan, expense } = await setup('monthly-interest-expense');
+  it('pays monthly interest and keeps the loan principal intact', async () => {
+    const { write, read, loan, expense } = await setup('monthly-interest-expense');
     const state = await loan('House', [{ type: 'monthly', date, principal: 0, interest: 5 * M }]);
-    expect((await write(`reservations/${state.loan.reservationId}/movements`, {
-      kind: 'reserve', requestId: 'reserve', amount: 40 * M, walletId, date,
-    })).status).toBe(200);
     const command = {
       ...expense, amount: 3 * M, requestId: 'monthly',
       loanAllocation: { ...allocation(state), principal: 0, interest: 3 * M },
     };
-    expect((await write('transactions', { ...command, loanAllocation: { ...command.loanAllocation, reservedAmount: M } })).status).toBe(422);
     expect((await write('transactions', command)).status).toBe(201);
     expect(await json(await read(`loans/${state.loan.id}/history`))).toMatchObject({ revision: 1, principal: 100 * M });
     expect(await json(await read(`loans/${state.loan.id}/obligations`))).toMatchObject({ rows: [{ paidInterest: 3 * M }] });
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 57 * M, reservedMinor: 40 * M }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 57 * M }] });
   });
 
   it('marks an existing expense as changed in sync when the loan endpoint links and unlinks it', async () => {
@@ -174,49 +158,46 @@ describe('loan expense links', () => {
     }] });
   });
 
-  it('rolls back a failed reserved payment and restores the matching reservation on linked deletion', async () => {
-    const { walletId, write, read, loan, expense } = await setup('loan-reserved-payment');
+  it('rejects a stale payment and replays linked deletion and legacy undo', async () => {
+    const { write, read, loan, expense } = await setup('loan-linked-payment');
     const state = await loan('House');
     const historyPath = `loans/${state.loan.id}/history`;
-    const reservationId = state.loan.reservationId!;
-    expect((await write(`reservations/${reservationId}/movements`, {
-      kind: 'reserve', requestId: 'reserve', amount: 13 * M, walletId, date,
-    })).status).toBe(200);
     const command = {
-      ...expense, requestId: 'pay', loanAllocation: { ...allocation(state), reservedAmount: 14 * M },
+      ...expense, requestId: 'pay', loanAllocation: allocation(state, 1),
     };
     expect((await write('transactions', command)).status).toBe(409);
     expect(await json(await read(historyPath))).toMatchObject({ revision: 0, principal: 100 * M, payments: [] });
-    const accepted = { ...command, loanAllocation: { ...command.loanAllocation, reservedAmount: 13 * M } };
+    const accepted = { ...command, loanAllocation: allocation(state) };
     const responses = await Promise.all([write('transactions', accepted), write('transactions', accepted)]);
     expect(responses.map((response) => response.status)).toEqual([201, 201]);
     const saved = await json<EntriesResponse>(responses[0]!);
     expect(await json(responses[1]!)).toEqual(saved);
     expect(await json(await read(historyPath))).toMatchObject({ revision: 1, principal: 80 * M });
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M, reservedMinor: 0 }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M }] });
     expect(await json(await read(`transactions/${saved.entries[0]!.id}`))).toMatchObject({
-      entry: { reservationPayments: [{ reservationId, amount: 13 * M }] },
+      entry: { loanAllocation: { loanId: state.loan.id, revision: 1 } },
     });
-    const movement = await env.DB.prepare("SELECT amount FROM personal_reservation_movements WHERE transaction_id = ? AND kind = 'payment'")
-      .bind(saved.entries[0]!.id).first<number>('amount');
-    expect(movement).toBe(13 * M);
     const path = `transactions/${saved.entries[0]!.id}`;
     const deletion = { requestId: 'delete', previousLoanRevision: 1 };
     const deleted = await write(path, deletion, 'DELETE');
     expect(deleted.status).toBe(200);
     expect(await json(await write(path, deletion, 'DELETE'))).toEqual(await json(deleted));
     expect(await json(await read(historyPath))).toMatchObject({ revision: 2, principal: 100 * M, payments: [] });
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M, reservedMinor: 13 * M }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
     const undo = await json<EntriesResponse>(await write(path, deletion, 'DELETE'));
     const consumed = await write('transactions', {
-      ...expense, amount: 13 * M, reservationReleases: [{ reservationId, amount: 13 * M }],
+      ...expense, amount: 13 * M,
     });
     expect(consumed.status).toBe(201);
     const competingEntry = (await json<EntriesResponse>(consumed)).entries[0]!;
-    expect((await write('transactions/restore', undo)).status).toBe(409);
+    expect((await write('transactions/restore', { ...undo, entries: [{ ...undo.entries[0], amount: competingEntry.amount }] })).status).toBe(409);
     expect(await json(await read(historyPath))).toMatchObject({ revision: 2, principal: 100 * M, payments: [] });
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 47 * M, reservedMinor: 0 }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 47 * M }] });
     expect((await write(`transactions/${competingEntry.id}`, {}, 'DELETE')).status).toBe(200);
+    const legacy = await env.DB.prepare(`UPDATE personal_write_receipts
+      SET result_json = json_set(result_json, '$.funding', json('{}')) WHERE fingerprint = ?`)
+      .bind(undo.restoreToken).run();
+    expect(legacy.meta.changes).toBe(1);
     const [restored, retried] = await Promise.all([
       write('transactions/restore', undo),
       write('transactions/restore', undo),
@@ -229,7 +210,7 @@ describe('loan expense links', () => {
     expect(await json(await read(`loans/${state.loan.id}/obligations`))).toMatchObject({
       rows: [{ paidPrincipal: 20 * M, paidInterest: 5 * M }],
     });
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M, reservedMinor: 0 }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 35 * M }] });
     expect((await json<ReportData>(await read('report?month=2026-12&today=2026-12-31'))).totals.spent).toBe(5 * M);
   });
 
@@ -251,7 +232,7 @@ describe('loan expense links', () => {
     expect((await write('transactions/restore', undo)).status).toBe(200);
   });
 
-  it('rejects a stale linked undo and keeps the deleted wallet debit and reservation reversed', async () => {
+  it('rejects a stale linked undo and keeps the deleted wallet debit reversed', async () => {
     const { write, read, loan, expense } = await setup('stale-loan-restore');
     const state = await loan('House');
     const saved = await json<EntriesResponse>(await write('transactions', {
@@ -268,14 +249,12 @@ describe('loan expense links', () => {
     expect(await json(await read(`loans/${state.loan.id}/history`))).toMatchObject({ principal: 100 * M, payments: [] });
   });
 
-  it('keeps an unrelated release when a linked expense date changes after cash arrives', async () => {
+  it('changes a linked expense date after cash arrives', async () => {
     const owner = 'dated-loan-funding';
-    const { write, read, loan, expense, reserve } = await setup(owner);
+    const { write, read, loan, expense } = await setup(owner);
     const state = await loan('House');
-    const reservationId = await reserve();
     const created = await write('transactions', {
       ...expense, requestId: 'pay', loanAllocation: allocation(state),
-      reservationReleases: [{ reservationId, amount: 5 * M }],
     });
     expect(created.status).toBe(201);
     const { entries: [entry] } = await json<EntriesResponse>(created);
@@ -287,9 +266,9 @@ describe('loan expense links', () => {
       ...expense, date: '2026-12-21', requestId: 'change-date', loanAllocation: allocation(state, 1),
     }, 'PATCH')).status).toBe(200);
     expect(await json(await read(path))).toMatchObject({
-      entry: { reservationReleases: [{ reservationId, amount: 5 * M }] },
+      entry: { date: '2026-12-21', loanAllocation: { loanId: state.loan.id, revision: 2 } },
     });
-    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 45 * M, reservedMinor: 35 * M }] });
+    expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 45 * M }] });
   });
 
   it('includes the fee of a direct extra principal and fee payment by default', async () => {

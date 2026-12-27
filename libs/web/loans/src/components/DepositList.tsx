@@ -93,7 +93,6 @@ export interface DepositRowProps {
   /** Leave out the days-left pill (when a status pill already sits beside the row). */
   hideDaysLeft?: boolean;
   loanName?: string;
-  reservationName?: string;
 }
 
 /** One deposit: end date and terms on the left; amount, interest and days left on the right. */
@@ -103,7 +102,6 @@ export function DepositRow({
   onOpen,
   hideDaysLeft = false,
   loanName,
-  reservationName,
 }: DepositRowProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
@@ -116,7 +114,6 @@ export function DepositRow({
     rate: depositRateText(deposit.rateBps, lang),
     start: formatDayMonthYear(deposit.startDate),
   });
-  const pillName = loanName ?? reservationName;
 
   return (
     <button
@@ -128,13 +125,13 @@ export function DepositRow({
       <span className="flex min-w-0 basis-40 flex-1 flex-col gap-0.5">
         <span className="text-sm font-semibold text-foreground tabular-nums break-words">{title}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
-        {pillName && (
+        {loanName && (
           <Pill
-            data-testid={loanName ? 'deposit-loan-pill' : undefined}
+            data-testid="deposit-loan-pill"
             tone="neutral"
             className="self-start max-w-full whitespace-normal break-words text-xs"
           >
-            {pillName}
+            {loanName}
           </Pill>
         )}
       </span>
@@ -174,7 +171,6 @@ export interface DepositListProps {
   /** Offer the "open a term deposit" row when nothing is in deposits (not for an archived wallet). */
   canStart?: boolean;
   loans?: readonly { id: string; name: string }[];
-  purposes?: readonly { id: string; name: string }[];
   onOpen(deposit: TermDepositView): void;
 }
 
@@ -187,7 +183,6 @@ export function DepositList({
   onRetry,
   canStart = true,
   loans,
-  purposes,
   onOpen,
 }: DepositListProps): JSX.Element | null {
   const t = useT();
@@ -257,7 +252,6 @@ export function DepositList({
             reminderDays={reminderDays}
             onOpen={onOpen}
             loanName={d.loanId ? loanList?.find(({ id }) => id === d.loanId)?.name : undefined}
-            reservationName={purposes?.find(({ id }) => id === d.reservationId)?.name}
           />
         ))}
       </GroupedList>

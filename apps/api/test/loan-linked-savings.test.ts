@@ -132,14 +132,15 @@ it('counts only new savings this month', async () => {
   expect(await read()).toMatchObject({ freshContributions: 20 * M, monthlyRemaining: 20 * M, returnedSavings: [] });
 });
 
-it('a loan without linked savings still reads its reservation', async () => {
-  const { sid, walletId, loan, read } = await setup();
-  expect((await postJson(`${base}/reservations/${loan.reservationId}/movements`, sid, {
-    kind: 'reserve', walletId, date: today, amount: 20 * M, requestId: 'reserve',
-  })).ok).toBe(true);
-  expect(await read()).toMatchObject({
-    totalReserved: 20 * M, freshContributions: 20 * M, annualGaps: [{ covered: 20 * M }], returnedSavings: [],
+it('a loan with no linked saving shows zero saved and still lists its bills', async () => {
+  const { read, schedule } = await setup();
+  const overview = await read();
+  expect(overview).toMatchObject({
+    totalReserved: 0, freshContributions: 0, earnedInterest: 0, reservationId: null,
+    holdingsByWallet: [], annualGaps: [{ covered: 0, shortfall: bill }], returnedSavings: [],
+    obligations: schedule.rows,
   });
+  expect(Number.isSafeInteger(overview.surplusSnapshotVersion)).toBe(true);
 });
 
 it('settling unlinks active savings only', async () => {

@@ -78,7 +78,6 @@ function parseLoanAllocation(value: unknown): LoanExpenseAllocation | null | und
     fee: loanAmount(allocation.fee ?? 0),
     revision: loanAmount(allocation.revision),
     baselinePrincipal: allocation.baselinePrincipal === undefined ? undefined : loanAmount(allocation.baselinePrincipal),
-    reservedAmount: allocation.reservedAmount === undefined ? undefined : loanAmount(allocation.reservedAmount),
   };
 }
 

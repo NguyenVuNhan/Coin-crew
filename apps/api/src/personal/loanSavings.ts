@@ -9,15 +9,14 @@ import {
 } from '@cc/api-db/schema';
 import { loanSavings, RETURNED_DAYS } from '@cc/api-domain';
 import { ApiError } from '@cc/api-util/errors';
-import { addDaysUtc, type LoanOverviewWallet, type LoanReturnedSaving } from '@cc/core';
+import { addDaysUtc, type LoanOverviewWallet } from '@cc/core';
 import type { ReadinessHolding } from '@cc/core-loans';
-import type { loadReservationOverview } from './loanReadiness';
-import { reservationWriteVersion } from './reservations';
+import { personalWriteVersion } from './writeGuards';
 import { loadCachedWalletsSummary } from './wallets';
 
 export async function loadLinkedSavings(
   db: Db, userId: string, loanId: string, today: string,
-): Promise<(Awaited<ReturnType<typeof loadReservationOverview>> & { returnedSavings: LoanReturnedSaving[] }) | null> {
+) {
   const principal = alias(transactions, 'principal');
   const interest = alias(transactions, 'interest');
   const rows = await db.select({
@@ -34,7 +33,6 @@ export async function loadLinkedSavings(
     .leftJoin(principal, and(eq(principal.userId, userId), eq(principal.id, deposits.principalTxId)))
     .leftJoin(interest, and(eq(interest.userId, userId), eq(interest.id, deposits.interestTxId)))
     .where(and(eq(deposits.userId, userId), eq(deposits.loanId, loanId)));
-  if (!rows.length) return null;
 
   const holdings: ReadinessHolding[] = [];
   const byWallet = new Map<string, LoanOverviewWallet>();
@@ -52,7 +50,7 @@ export async function loadLinkedSavings(
     byWallet.set(walletId, wallet);
   }
   if (!Number.isSafeInteger(totalReserved)) {
-    throw new ApiError('VALIDATION', 422, 'Reserved balance exceeds the safe whole VND range');
+    throw new ApiError('VALIDATION', 422, 'Savings balance exceeds the safe whole VND range');
   }
 
   const savings = rows.map(({ id, walletId, amount, startDate, paidFromOther, status, returnedOn, credited }) => ({
@@ -72,7 +70,7 @@ export async function loadLinkedSavings(
   for (const { amount, returnedOn } of returned) holdings.push({ amount, availableOn: returnedOn });
 
   // Read last so the caller can retry if a write overlapped any of the reads.
-  const version = await reservationWriteVersion(db, userId);
+  const version = await personalWriteVersion(db, userId);
   return {
     version, holdings, holdingsByWallet: [...byWallet.values()], totalReserved, earnedInterest: 0,
     freshContributions: newThisMonth, returnedSavings,

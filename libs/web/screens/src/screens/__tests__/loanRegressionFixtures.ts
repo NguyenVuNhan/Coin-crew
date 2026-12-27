@@ -24,7 +24,7 @@ export const annual: LoanObligationView = {
 };
 export const readiness: LoanReadinessResponse = {
   outstandingPrincipal: 580_000_000, scheduledEndDate: '2045-04-30', monthlyTarget: 40_000_000,
-  freshContributions: 30_000_000, totalReserved: 100_000_000, earnedInterest: 0, reservationId: 'house-reserves',
+  freshContributions: 30_000_000, totalReserved: 100_000_000, earnedInterest: 0, reservationId: null,
   holdingsByWallet: [], obligations: [annual], needsReview: false, futurePrincipalExceedsOutstanding: false,
   monthlyRemaining: 10_000_000,
   annualGaps: [{ id: annual.id, date: annual.date, outstanding: 120_000_000, covered: 100_000_000, shortfall: 20_000_000, cashNeededNow: 0 }],

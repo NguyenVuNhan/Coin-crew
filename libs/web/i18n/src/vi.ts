@@ -805,13 +805,6 @@ export const vi: Record<MessageKey, string> = {
   'category.investment-fee': 'Phí đầu tư', // REVIEW
   'category.dividend': 'Cổ tức', // REVIEW
   'personalEntry.depositTab': 'Gửi tiết kiệm',
-  'reservation.carryFunding': 'Nguồn tiền chuyển',
-  'reservation.newContribution': 'Tiền mới dành riêng',
-  'reservation.previouslyReleased': 'Tiền đã từng dành riêng',
-  'reservation.reservedFunds': 'Tiền dành riêng được dùng',
-  'reservation.earnings': 'Trong đó có lãi đã nhận',
-  'reservation.fundingLimit': 'Chọn số tiền trong phạm vi số dư và tổng giao dịch.',
-  'reservation.remainingReserved': 'Còn dành riêng trong ví này',
   'deposit.save': 'Lưu khoản tiết kiệm',
   'deposit.onlyHave': 'Ví chỉ còn {balance}.', // REVIEW
   'deposit.payerOnlyHave': '{wallet} chỉ còn {balance}.', // REVIEW

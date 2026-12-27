@@ -3,7 +3,6 @@ import type { en } from './en';
 // Vietnamese copy only this library uses. House style: the top of libs/web/i18n/src/vi.ts.
 export const vi: Record<keyof typeof en, string> = {
   'loanManual.borrowLinkHelp': 'Chọn khoản vay sẽ cộng số tiền này vào dư nợ gốc. Để ghi tiền vay ban đầu, chọn ví nhận tiền khi tạo khoản vay.',
-  'reservation.reviewUpdatedFunding': 'Xác nhận nguồn tiền mới',
   'loanExpense.deleteBody': 'Xóa khoản chi này sẽ hoàn tác khoản trả nợ và hoàn lại tiền tiết kiệm đã dùng.',
   'loanExpense.paymentDetails': 'Khoản trả nợ',
   'loanExpense.undoFailed': 'Không thể hoàn tác thay đổi khoản trả nợ. Hãy mở khoản chi để kiểm tra.',
@@ -167,7 +166,6 @@ export const vi: Record<keyof typeof en, string> = {
   'personalEntry.fixQuantity': 'Sửa số lượng để lưu', // REVIEW
   'personalEntry.cashWalletReason': '{wallet} chỉ còn {amount}, nên trả từ {payer}', // REVIEW
   'personalEntry.cashWalletShortfall': '{wallet} thiếu {amount}', // REVIEW
-  'personalEntry.cashWalletReservedBlocked': 'Khoản này sẽ dùng tới tiền đã dành riêng trong {wallet}', // REVIEW
   'personalEntry.tradeBuySummary': '{payer} −{amount} → ví {wallet} thêm {qty}', // REVIEW
   'personalEntry.tradeBuyOwnSummary': 'Ví {wallet}: −{amount}, thêm {qty}', // REVIEW
   'personalEntry.tradeSellSummary': 'Ví {wallet} −{qty} → {receiver} +{amount}', // REVIEW
@@ -405,9 +403,6 @@ export const vi: Record<keyof typeof en, string> = {
   'loans.linkLoanNone': 'Không gắn khoản vay', // REVIEW
   'loans.disbursementSaved': 'Đã ghi tiền vay vào ví', // REVIEW
   'personalEntry.depositOnlyHint': 'Trong ví tiết kiệm, tiền ra chỉ ghi là khoản gửi có kỳ hạn.', // REVIEW
-  'reservation.renewalFunding': 'Nguồn tiền gửi',
-  'reservation.fundingUnavailable': 'Ví không có đủ tiền có thể chi tiêu và tiền dành riêng phù hợp.',
-  'reservation.transferUnsupported': 'Giao dịch này không thể chuyển kèm tiền dành riêng.',
   'deposit.saveAmount': 'Gửi tiết kiệm · {amount}', // REVIEW
   'deposit.entrySummary': '{payer} −{amount} → ví {wallet}', // REVIEW
   'deposit.entrySummaryTerm': '{term} · lãi ước tính +{interest}', // REVIEW

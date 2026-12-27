@@ -1,7 +1,6 @@
 // English copy only this library uses. Every key here must also exist in vi.ts.
 export const en = {
   'loanManual.borrowLinkHelp': 'Selecting a loan adds this amount to its principal. For opening money, use Money received into when creating the loan.',
-  'reservation.reviewUpdatedFunding': 'Review updated funding',
   'loanExpense.deleteBody': 'Deleting this expense reverses its loan payment and restores any loan savings used.',
   'loanExpense.paymentDetails': 'Loan payment',
   'loanExpense.undoFailed': 'Could not undo the payment change. Open the expense to review it.',
@@ -165,7 +164,6 @@ export const en = {
   'personalEntry.fixQuantity': 'Fix the quantity to save',
   'personalEntry.cashWalletReason': "{wallet} has only {amount} left, so it's paid from {payer}",
   'personalEntry.cashWalletShortfall': '{wallet} is short by {amount}',
-  'personalEntry.cashWalletReservedBlocked': 'This would use money reserved in {wallet}',
   'personalEntry.tradeBuySummary': '{payer} −{amount} → {qty} added to {wallet}',
   'personalEntry.tradeBuyOwnSummary': '{wallet}: −{amount}, {qty} added',
   'personalEntry.tradeSellSummary': '{wallet} −{qty} → {receiver} +{amount}',
@@ -403,9 +401,6 @@ export const en = {
   'loans.linkLoanNone': 'No loan',
   'loans.disbursementSaved': 'Loan money recorded in the wallet',
   'personalEntry.depositOnlyHint': 'In a saving wallet, money out is recorded only as a term deposit.',
-  'reservation.renewalFunding': 'Deposit funding',
-  'reservation.fundingUnavailable': 'The selected wallet does not have enough spendable and eligible reserved cash.',
-  'reservation.transferUnsupported': 'This transfer cannot carry reserved cash.',
   'deposit.saveAmount': 'Deposit · {amount}',
   'deposit.entrySummary': '{payer} −{amount} → {wallet}',
   'deposit.entrySummaryTerm': '{term} · est. interest +{interest}',

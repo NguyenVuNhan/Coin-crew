@@ -33,7 +33,7 @@ export interface LoanOverview extends ReadinessResult {
   monthlyTarget: number | null;
   freshContributions: number;
   totalReserved: number;
-  /** Credited interest still in the reservation, including reinvested interest. */
+  /** Legacy interest field retained for older clients. */
   earnedInterest: number;
   reservationId: string | null;
   holdingsByWallet: LoanOverviewWallet[];

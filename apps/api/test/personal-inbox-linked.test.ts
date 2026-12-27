@@ -76,9 +76,6 @@ async function setupFixture(userId: string) {
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  await env.DB.prepare('DELETE FROM personal_reservation_movements').run();
-  await env.DB.prepare('DELETE FROM personal_reservation_holdings').run();
-  await env.DB.prepare('DELETE FROM personal_reservations').run();
   await env.DB.prepare('DELETE FROM personal_write_receipts').run();
   await env.DB.prepare('DELETE FROM personal_wallet_credit').run();
   await env.DB.prepare('DELETE FROM personal_capture_flags').run();

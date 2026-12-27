@@ -46,7 +46,7 @@ function makeEntryRow(overrides: Partial<SyncEntryRow> = {}): SyncEntryRow {
   };
 }
 
-describe('listFromCopy fx preservation', () => {
+describe('listFromCopy fx metadata', () => {
   it('preserves fx on foreign rows and omits fx key on plain rows', () => {
     const fx: EntryFx = {
       currency: 'CNY',

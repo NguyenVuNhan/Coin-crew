@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
@@ -22,11 +22,9 @@ import {
   type CurrencyCode,
   type EntryFx,
   type EntryInput,
-  type EntryReservationInput,
   type EntryView,
   type LinkedEntryRef,
   type PersonalEntryType,
-  type ReservationFunding,
   type WalletKind,
 } from '@cc/core';
 import { isValidQuantity } from '@cc/core-capture';
@@ -47,7 +45,7 @@ import {
   type LinkedMoveSpec,
 } from './linkedMove';
 import { prepareLoanExpenseChange } from './loanExpense';
-import { hasReservationMovements, prepareEntryReservationWrite, reservationWriteVersion } from './reservations';
+import { personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 export interface EntryWriteOptions {
   source: 'manual' | 'recurring' | 'capture' | 'allocation' | 'import_sheet';
@@ -55,8 +53,6 @@ export interface EntryWriteOptions {
   now: string;
   /** Entry-page writes: a saving wallet takes no ordinary expense (term deposits and loan payments only). */
   rejectSavingExpense?: boolean;
-  reservations?: EntryReservationInput;
-  loanReservationPayment?: ReservationFunding;
   activity?: ActivityLogOption | false;
 }
 
@@ -69,7 +65,6 @@ export interface WalletInfo {
   startDate: string;
   startCostVnd: number | null;
   archived: boolean;
-  hasReservationMovements?: boolean;
 }
 
 export function walletNeedsReplay(w: { currency: CurrencyCode; kind: WalletKind }): boolean {
@@ -92,7 +87,6 @@ export async function loadWalletsMap(
       kind: personalWalletSettings.kind,
       startCostVnd: personalWalletSettings.startCostVnd,
       archivedAt: personalWalletSettings.archivedAt,
-      hasReservationMovements: hasReservationMovements(userId),
     })
     .from(personalWallets)
     .leftJoin(personalWalletSettings, eq(personalWalletSettings.walletId, personalWallets.id))
@@ -110,7 +104,6 @@ export async function loadWalletsMap(
       startDate: r.startDate,
       startCostVnd: r.startCostVnd ?? null,
       archived: r.archivedAt !== null && r.archivedAt !== undefined,
-      hasReservationMovements: Boolean(r.hasReservationMovements),
     });
   }
 
@@ -126,11 +119,6 @@ export async function loadWalletsMap(
   }
 
   return map;
-}
-
-function entrySyncVersion(v: SQL, userId: string, untrackedDebit: boolean): SQL {
-  // Preserve the fast path for wallets without reservation history and abort if a movement raced the write.
-  return untrackedDebit ? sql`CASE WHEN NOT ${hasReservationMovements(userId)} THEN ${v} END` : v;
 }
 
 export async function requireCategory(
@@ -560,6 +548,7 @@ export async function prepareEntryWrite(
       input.cashWalletId && input.cashWalletId !== input.walletId
         ? input.cashWalletId
         : null;
+    const expectedVersion = cashWalletId ? await personalWriteVersion(db, userId) : undefined;
     const wallets = await loadWalletsMap(
       db,
       userId,
@@ -600,24 +589,6 @@ export async function prepareEntryWrite(
     assertNoOversell(wallet, nextTrades);
 
     const tagPlan = await planTags(db, userId, input.tags ?? [], now);
-    const untrackedDebit = cashWallet
-      ? false
-      : input.type === 'buy' && !wallet.hasReservationMovements;
-    const cash = cashWallet
-      ? await prepareEntryReservationWrite(db, userId, now, {
-          deltas: [{ walletId: cashWallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
-          debit:
-            input.type === 'buy'
-              ? { walletId: cashWallet.id, amount: input.amount, transactionId: txId, date: input.date }
-              : undefined,
-        })
-      : input.type === 'buy' && !untrackedDebit
-        ? await prepareEntryReservationWrite(db, userId, now, {
-            deltas: [{ walletId: wallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
-            debit: { walletId: wallet.id, amount: input.amount, transactionId: txId, date: input.date },
-          })
-        : null;
-
     const entry = buildEntryView({
       id: txId,
       wallet,
@@ -681,7 +652,7 @@ export async function prepareEntryWrite(
     });
 
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
-      ...(cash?.before ?? []),
+      ...(expectedVersion === undefined ? [] : [requireWriteVersion(db, userId, expectedVersion)]),
       ...tagPlan.insertStmts,
       db.insert(personalTransactions).values({
         id: txId,
@@ -701,7 +672,7 @@ export async function prepareEntryWrite(
         externalRef,
         createdAt: now,
         updatedAt: now,
-        syncVersion: entrySyncVersion(v, userId, untrackedDebit),
+        syncVersion: v,
       }) as unknown as BatchItem<'sqlite'>,
       ...tagPlan.tags.map(
         (t) =>
@@ -725,7 +696,6 @@ export async function prepareEntryWrite(
         now,
       ),
       ...assetCountDeltaStmts(db, userId, [{ assetId: input.assetId, delta: 1 }]),
-      ...(cash?.after ?? []),
       ...activityStmts,
     ];
 
@@ -760,21 +730,9 @@ export async function prepareEntryWrite(
       transactionId: txId,
       expense: { type: input.type, currency: wallet.currency, amount: input.amount, date: input.date, hasFx: Boolean(fx) },
       allocation: input.loanAllocation,
-      expectedVersion: await reservationWriteVersion(db, userId),
+      expectedVersion: await personalWriteVersion(db, userId),
       requestId: input.requestId,
     }) : undefined;
-    const loanPayment = loan?.funding ?? opts.loanReservationPayment;
-    const untrackedDebit = input.type === 'expense' && !wallet.hasReservationMovements &&
-      !opts.reservations?.reservationReleases?.length && !loanPayment;
-    const cash = input.type === 'expense' && !untrackedDebit ? await prepareEntryReservationWrite(db, userId, now, {
-      deltas: [{ walletId: wallet.id, netDelta: signedPersonalAmount(input.type, input.amount) }],
-      debit: input.type === 'expense' ? {
-        walletId: wallet.id, amount: input.amount, transactionId: txId, date: input.date,
-        funding: opts.reservations?.reservationReleases,
-        loanPayment,
-      } : undefined,
-    }) : null;
-
     const entry = buildEntryView({
       id: txId,
       wallet,
@@ -801,7 +759,6 @@ export async function prepareEntryWrite(
 
     const items = (v: SQL): BatchItem<'sqlite'>[] => [
       ...(loan?.before ?? []),
-      ...(cash?.before ?? []),
       ...tagPlan.insertStmts,
       db.insert(personalTransactions).values({
         id: txId,
@@ -819,7 +776,7 @@ export async function prepareEntryWrite(
         externalRef,
         createdAt: now,
         updatedAt: now,
-        syncVersion: entrySyncVersion(v, userId, untrackedDebit),
+        syncVersion: v,
       }) as unknown as BatchItem<'sqlite'>,
       ...(fx ? [fxInsertStmt(db, userId, txId, fx, now)] : []),
       ...tagPlan.tags.map(
@@ -842,7 +799,6 @@ export async function prepareEntryWrite(
         ],
         now,
       ),
-      ...(cash?.after ?? []),
     ];
 
     return {
@@ -874,17 +830,6 @@ export async function prepareEntryWrite(
   const transferId = newId();
   const outId = newId();
   const inId = newId();
-  const untrackedDebit = !fromWallet.hasReservationMovements && !opts.reservations?.reservationTransfers?.length;
-  const cash = !untrackedDebit ? await prepareEntryReservationWrite(db, userId, now, {
-    deltas: [
-      { walletId: fromWallet.id, netDelta: -input.amountSent },
-      { walletId: toWallet.id, netDelta: amountReceived },
-    ],
-    debit: {
-      walletId: fromWallet.id, toWalletId: toWallet.id, amount: input.amountSent, transactionId: outId,
-      date: input.date, funding: opts.reservations?.reservationTransfers,
-    },
-  }) : null;
   const excludeFromReports = input.excludeFromReports ?? true;
   const excludeInt = excludeFromReports ? 1 : 0;
   const outExternalRef = externalRef;
@@ -934,7 +879,6 @@ export async function prepareEntryWrite(
   });
 
   const items = (v: SQL): BatchItem<'sqlite'>[] => [
-    ...(cash?.before ?? []),
     ...tagPlan.insertStmts,
     db.insert(personalTransactions).values({
       id: outId,
@@ -952,7 +896,7 @@ export async function prepareEntryWrite(
       externalRef: outExternalRef,
       createdAt: now,
       updatedAt: now,
-      syncVersion: entrySyncVersion(v, userId, untrackedDebit),
+      syncVersion: v,
     }) as unknown as BatchItem<'sqlite'>,
     db.insert(personalTransactions).values({
       id: inId,
@@ -1008,7 +952,6 @@ export async function prepareEntryWrite(
     ...(fromWallet.currency !== 'VND' || toWallet.currency !== 'VND'
       ? [markAllNonVndOrInvestmentReplayStmt(db, userId, now)]
       : []),
-    ...(cash?.after ?? []),
     ...activityStmts,
   ];
 
@@ -1023,7 +966,7 @@ export async function writeEntry(
   opts: EntryWriteOptions,
 ): Promise<EntryView[]> {
   const requestId = 'requestId' in input ? input.requestId : undefined;
-  return commitEntryResult(db, userId, requestId, ['entry', 'create', input, opts.reservations], opts.now, async () => {
+  return commitEntryResult(db, userId, requestId, ['entry', 'create', input, {}], opts.now, async () => {
     const { items, entries } = await prepareEntryWrite(db, userId, input, opts);
     return { items, result: entries };
   });

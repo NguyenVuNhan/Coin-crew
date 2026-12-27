@@ -35,7 +35,7 @@ import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { deleteTransactionStmts } from './entryDelete';
 import { prepareEntryWrite, type EntryWriteOptions } from './entryWrite';
 import { loadImportItemCounts, toImportView } from './importWrite';
-import { commitReservationAwareWrite, EntryReservationBatch } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 
 export type {
   ImportDetailView,
@@ -47,7 +47,6 @@ export type {
 
 const MAX_LIST_IMPORTS = 50;
 // Keep each undo request well within the <= 50 D1 queries budget.
-// Leave room for reservation snapshot and reconciliation statements in each undo chunk.
 const UNDO_TX_BATCH = 4;
 // Each prepareEntryWrite call does 2..3 SELECTs + 3..5 batch statements (~6..8 queries).
 const UNDO_RESTORE_BATCH = 4;
@@ -424,7 +423,6 @@ export async function undoImportStep(
 
   if (confirmedWithTx.length > 0) {
     const deleteStmts: BatchItem<'sqlite'>[] = [];
-    const reservations = new EntryReservationBatch(db, userId, now);
     const seenDeletedTxIds = new Set<string>();
     const processedItemIds: string[] = [];
     let removedTxCount = 0;
@@ -433,7 +431,7 @@ export async function undoImportStep(
       processedItemIds.push(row.itemId);
       if (seenDeletedTxIds.has(row.transactionId)) continue;
       try {
-        const res = await deleteTransactionStmts(reservations.entriesDb, userId, row.transactionId, {
+        const res = await deleteTransactionStmts(db, userId, row.transactionId, {
           now,
           skipOversellCheck: true,
           activity: false,
@@ -470,10 +468,7 @@ export async function undoImportStep(
         and(eq(personalImports.id, importId), eq(personalImports.userId, userId)),
       ) as unknown as BatchItem<'sqlite'>;
 
-    const cash = reservations.statements();
-    await commitReservationAwareWrite(db, userId, () => [
-      ...cash.before,
-      ...cash.after, // Detach movement references before deleting their transactions.
+    await commitGuardedWrite(db, userId, () => [
       ...deleteStmts,
       deletePlannedStmt,
       updateImportStmt,
@@ -504,11 +499,10 @@ export async function undoImportStep(
     .all();
 
   if (replacedRows.length > 0) {
-    const reservations = new EntryReservationBatch(db, userId, now);
     const preparedList: Awaited<ReturnType<typeof prepareEntryWrite>>[] = [];
     for (const row of replacedRows) {
       const snap = JSON.parse(row.snapshot) as ReplacedTxSnapshot;
-      preparedList.push(await prepareEntryWrite(reservations.entriesDb, userId, snap.entry, {
+      preparedList.push(await prepareEntryWrite(db, userId, snap.entry, {
         source: snap.source,
         externalRef: snap.externalRef ?? null,
         now,
@@ -537,11 +531,8 @@ export async function undoImportStep(
         and(eq(personalImports.id, importId), eq(personalImports.userId, userId)),
       ) as unknown as BatchItem<'sqlite'>;
 
-    const cash = reservations.statements();
-    await commitReservationAwareWrite(db, userId, (v) => [
-      ...cash.before,
+    await commitGuardedWrite(db, userId, (v) => [
       ...preparedList.flatMap((p) => p.items(v)),
-      ...cash.after,
       deleteReplacedStmt,
       updateImportStmt,
     ]);

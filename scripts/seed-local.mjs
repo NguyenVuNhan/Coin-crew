@@ -1285,9 +1285,8 @@ export function buildManualLoanSeedSql(owners, now) {
         ...row, id: lid('repair'), name: 'BIDV – Vay sửa nhà', principal: 200000000,
         start_date: day(-60), end_date: day(-60), interest_json: '{"kind":"dates","dates":[]}', updated_at: setup,
       }),
-      personalInsert('personal_reservations', { ...row, id: lid('repair-fund'), name: 'BIDV – Vay sửa nhà', updated_at: setup }),
       personalInsert('personal_loan_settings', {
-        ...row, loan_id: lid('repair'), reservation_id: lid('repair-fund'), monthly_target: 5000000,
+        ...row, loan_id: lid('repair'), monthly_target: 5000000,
         scheduled_end_date: day(3 * 365), updated_at: setup,
       }),
       personalInsert('personal_loan_principal_anchors', {
@@ -1319,9 +1318,8 @@ export function buildPaidOffLoanSeedSql(owners, now) {
         ...row, id: lid('paid'), name: 'ACB – Vay mua xe (đã trả hết)', principal: 30000000,
         start_date: day(-90), end_date: day(-90), interest_json: '{"kind":"dates","dates":[]}', updated_at: setup,
       }),
-      personalInsert('personal_reservations', { ...row, id: lid('paid-fund'), name: 'ACB – Vay mua xe (đã trả hết)', updated_at: setup }),
       personalInsert('personal_loan_settings', {
-        ...row, loan_id: lid('paid'), reservation_id: lid('paid-fund'), monthly_target: 1000000,
+        ...row, loan_id: lid('paid'), monthly_target: 1000000,
         scheduled_end_date: day(300), updated_at: setup,
       }),
       personalInsert('personal_loan_principal_anchors', {

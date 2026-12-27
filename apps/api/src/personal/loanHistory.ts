@@ -25,7 +25,7 @@ import {
   type LoanHistoryPaymentParts,
   type LoanHistoryView,
 } from '@cc/core';
-import { commitReservationAwareWrite } from './reservations';
+import { commitGuardedWrite } from './writeGuards';
 
 export type LoanPaymentRow = typeof personalLoanPaymentAllocations.$inferSelect;
 type AnchorRow = typeof personalLoanPrincipalAnchors.$inferSelect;
@@ -369,7 +369,7 @@ export async function runLoanOperation<Result>(
     if (state.settings.revision !== command.revision) throw new ApiError('CONFLICT', 409, 'Loan changed');
     requireActiveLoan(state);
     const { result, items } = await build(state, now);
-    await commitReservationAwareWrite(db, userId, (version) => [
+    await commitGuardedWrite(db, userId, (version) => [
       db.insert(personalWriteReceipts).values({
         userId, requestId: command.requestId, fingerprint, resultJson: JSON.stringify(result), createdAt: now,
       }),

@@ -44,11 +44,11 @@ it('recovers a failed readiness request and shows the scheduled bank end date se
 it('keeps fresh contributions, maturity coverage, and each named wallet holding distinct', async () => {
   const second = { ...annual, id: 'second', date: '2031-06-20', principal: 60_000_000, interest: 0 };
   loanApi({ [`GET ${housePath}/readiness`]: {
-    ...readiness, freshContributions: 40_000_000, monthlyRemaining: 0, earnedInterest: 600_000,
+    ...readiness, freshContributions: 40_000_000, monthlyRemaining: 0,
     obligations: [annual, second],
     annualGaps: [...readiness.annualGaps, { id: second.id, date: second.date, outstanding: 60_000_000, covered: 0, shortfall: 60_000_000, cashNeededNow: 0 }],
     holdingsByWallet: [
-      { walletId: 'cash', walletName: 'House savings', holdings: [{ kind: 'cash', depositId: null, amount: 20_000_000, maturityDate: null, availableOn: null, availableNow: true }] },
+      { walletId: 'saving', walletName: 'House savings', holdings: [{ kind: 'deposit', depositId: 'saving', amount: 20_000_000, maturityDate: second.date, availableOn: second.date, availableNow: false }] },
       { walletId: 'deposit', walletName: 'Other bank', holdings: [{ kind: 'deposit', depositId: 'td', amount: 80_000_000, maturityDate: annual.date, availableOn: annual.date, availableNow: false }] },
     ],
   } });
@@ -59,11 +59,12 @@ it('keeps fresh contributions, maturity coverage, and each named wallet holding 
   const schedule = section('Bank schedule');
   expect(schedule.queryByText('Still needed by 20/06/2031')).toBeNull();
   expect(schedule.queryByRole('button', { name: /View full schedule/ })).toBeNull();
-  const holdings = section('Reserved holdings');
+  const holdings = section('Savings for this loan');
   expect(holdings.getByRole('heading', { name: 'House savings' })).toBeVisible();
   expect(holdings.getByRole('heading', { name: 'Other bank' })).toBeVisible();
   expect(holdings.getByText(/Locked deposit.*20\/06\/2030/).parentElement).toHaveTextContent('80.000.000');
-  expect(holdings.getByText('Credited interest held').parentElement).toHaveTextContent('600.000');
+  expect(holdings.getByText(/Locked deposit.*20\/06\/2031/).parentElement).toHaveTextContent('20.000.000');
+  expect(holdings.getByText('Saved so far').parentElement).toHaveTextContent('100.000.000');
 });
 
 it('shows missing bank inputs and gives no maturity recommendation when there are no entered deadlines', async () => {

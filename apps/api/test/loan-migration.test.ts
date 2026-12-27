@@ -265,7 +265,7 @@ describe('loan cutover on isolated D1', () => {
     const result = await migrateLoan(db, 'unconfigured', AS_OF, false);
     expect(result.principal).toBe(12_000_000);
     expect(result.reviewReasons).toEqual(expect.arrayContaining([
-      'missing-legacy-estimate', 'confirm-schedule', 'confirm-monthly-target', 'confirm-reservations',
+      'missing-legacy-estimate', 'confirm-schedule', 'confirm-monthly-target',
     ]));
     expect(await legacySnapshot(env.DB)).toMatchObject({ untouched: {
       personal_loan_obligations: [], personal_loan_payment_allocations: [],

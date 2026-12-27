@@ -612,10 +612,10 @@ export async function commitWithWriteReceipt<T>(
 ): Promise<T>;                                                                               // was commitWithReservationReceipt
 ```
 
-- [ ] **Step 1: Write the tests:** `a write after the version was read rolls everything back with 409`; `the same request ID returns the saved result once`; `the same request ID with other data is refused with 409`. Default conflict text: `Your data changed. Refresh and try again.`
-- [ ] **Step 2: Move the functions** with their bodies unchanged, rename the callers, and leave no old names behind.
-- [ ] **Step 3: Run** `npm test -w @cc/api` and typecheck. Expected: PASS with no existing test edited, unless it asserts the old conflict text.
-- [ ] **Step 4: Commit** `refactor(api): give version guards their own file`.
+- [x] **Step 1: Write the tests:** `a write after the version was read rolls everything back with 409`; `the same request ID returns the saved result once`; `the same request ID with other data is refused with 409`. Default conflict text: `Your data changed. Refresh and try again.`
+- [x] **Step 2: Move the functions** with their bodies unchanged, rename the callers, and leave no old names behind.
+- [x] **Step 3: Run** `npm test -w @cc/api` and typecheck. Expected: PASS with no existing test edited, unless it asserts the old conflict text.
+- [x] **Step 4: Commit** `refactor(api): give version guards their own file`.
 
 **Done when:** `git grep -E "commitReservationAwareWrite|reservationWriteVersion|commitWithReservationReceipt"` finds nothing.
 
@@ -631,12 +631,12 @@ export async function commitWithWriteReceipt<T>(
 - Consumes: `writeGuards.ts` (Task 10).
 - Produces: `prepareEntryWrite` options without `reservations` and `loanReservationPayment`; `WalletInfo` without `hasReservationMovements`; `prepareLoanExpenseChange` without `funding`; `loanExpenseFunding` deleted.
 
-- [ ] **Step 1: Write the failing tests.** Insert a purpose, a cash holding and a 40M contribution with SQL into a wallet holding 50M:
+- [x] **Step 1: Write the failing tests.** Insert a purpose, a cash holding and a 40M contribution with SQL into a wallet holding 50M:
   - `spending past the old reserved amount works`: a 45M expense, a 45M transfer and a 45M buy (each in its own case) → 201.
   - `old reservation fields are ignored`: an expense with `reservationReleases`, a transfer with `reservationTransfers`, and a loan payment with `reservedAmount` → success, and no new movement row.
   - `two edits from the same version`: the second is refused with 409 and the balance matches the first.
   - `a retry sent before the update still matches`: insert a receipt whose fingerprint is `sha256Hex(JSON.stringify(['entry','create',input,{}]))`; the same request returns the stored result.
-- [ ] **Step 2: Remove the code.**
+- [x] **Step 2: Remove the code.**
   - Creates that use the untracked path today keep `v` as the row version, with no guard.
   - Creates that always prepared cash today (trades with a paying wallet, inbox confirmations that spend VND, balance-check expenses) keep `requireWriteVersion`, with the version read before the rows.
   - Entry edits, inbox wallet moves and entry restores keep `requireWriteVersion`. Keep `prepareLoanExpenseSnapshot` where it runs today.
@@ -644,8 +644,8 @@ export async function commitWithWriteReceipt<T>(
   - Remove `EntryReservationBatch` from recurring and import undo, with its share of the statement budget.
   - Receipt fingerprints keep the constant `{}` where the parsed reservations were. For every other fingerprint, a request without reservation fields must produce the same string as before.
   - Old undo snapshots that contain `funding` must still load; ignore that part.
-- [ ] **Step 3: Run** `npm test -w @cc/api` and typecheck after each part. Expected: PASS.
-- [ ] **Step 4: Commit** `refactor(api): stop checking reservations when saving entries` (parts a, b, c).
+- [x] **Step 3: Run** `npm test -w @cc/api` and typecheck after each part. Expected: PASS.
+- [x] **Step 4: Commit** `refactor(api): stop checking reservations when saving entries` (parts a, b, c).
 
 **Done when:** none of the nine source files contains "reserv", apart from the ignored-field note and the word "preserve".
 
@@ -659,17 +659,17 @@ export async function commitWithWriteReceipt<T>(
 **Interfaces:**
 - Produces: `maturityStmts(db, userId, d, now)` without the `reservations` argument.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `an old app can still open a deposit with a purpose and lots`: `reservationId` and `fundingLots` sent → 201, no movement row.
   - `a deposit larger than the paying wallet's balance is refused`: 422 `depositExceedsBalance`, for its own cash and for `cashWalletId`.
   - `money assigned from a group counts as the paying wallet's cash` → 201.
   - `a deposit reserved in the past still matures, closes early and can be edited` → success for each.
   - `two closes at once return the money once`: the second is refused with 409.
   - `interest of an ended deposit can be edited like other income` → 200.
-- [ ] **Step 2: Remove the code.** Read `personalWriteVersion` before loading the deposit in open, edit, close, delete and the job, and put `requireWriteVersion` where `reservations.guard` was. Replace `availableCash(id)` with `walletBalanceToday(db, userId, id)` and keep the add-back of the current amount for an unchanged payer. Drop `checkCash`. Keep the note, tags and dates from the two merged branches untouched. In fingerprints, `requestId` stays the last key.
-- [ ] **Step 3: Lower `MATURITY_READ_COST`** to the real number of reads and state the count in its comment.
-- [ ] **Step 4: Run** the deposit, linked-deposit and job tests, then the whole API suite. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor(api): run bank deposits without reservations`.
+- [x] **Step 2: Remove the code.** Read `personalWriteVersion` before loading the deposit in open, edit, close, delete and the job, and put `requireWriteVersion` where `reservations.guard` was. Replace `availableCash(id)` with `walletBalanceToday(db, userId, id)` and keep the add-back of the current amount for an unchanged payer. Drop `checkCash`. Keep the note, tags and dates from the two merged branches untouched. In fingerprints, `requestId` stays the last key.
+- [x] **Step 3: Lower `MATURITY_READ_COST`** to the real number of reads and state the count in its comment.
+- [x] **Step 4: Run** the deposit, linked-deposit and job tests, then the whole API suite. Expected: PASS.
+- [x] **Step 5: Commit** `refactor(api): run bank deposits without reservations`.
 
 **Done when:** `depositReservations.ts` is gone and all deposit tests pass.
 
@@ -686,17 +686,17 @@ export async function commitWithWriteReceipt<T>(
   - Settle input: `requestId`, `revision`, `confirmSettlement`, `cancelFutureDues`. `surplus`, `expectedSurplus` and `surplusSnapshotVersion` are optional and ignored.
   - `retiredReservationRoutes(): Hono<AppBindings>`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `an old app sees nothing reserved`: `GET /me/personal/reservations` → `{ reservations: [], lots: [], wallets: [...] }`, each wallet with `reservedMinor` 0, `availableMinor` equal to `liquidMinor` (the wallet's balance) and its real `lockedMinor`.
   - `an old app gets a clear answer when it reserves`: `POST /reservations` and `POST /reservations/:id/movements` → 409 `CONFLICT`, message `Reserving money was removed. Refresh the app.`
   - `settles without a surplus choice`, `settles with the old fields and a wrong total`, and `settling unlinks active savings and leaves balances alone`.
   - `a new loan creates no purpose`: `personal_reservations` is empty and `loan.reservationId` is `null`.
   - `a loan with no linked saving shows zero saved` and still lists its bills.
   - `the readiness answer keeps the old field names`: contains `totalReserved`, `freshContributions`, `earnedInterest: 0`, `reservationId: null`, `holdingsByWallet` and a safe-integer `surplusSnapshotVersion`.
-- [ ] **Step 2: Remove the code.** Settle keeps its fingerprint array, with `?? null` for missing old fields. Drop the version snapshot there; the loan revision check stays. Stop sending the review reason `confirm-reservations`, but keep its type until PR 3. In `wallets.ts` remove `reservationTotals`, the holdings check on delete and `prepareWalletReservationUpdate`; keep `commitGuardedWrite` with a version guard when the starting amount or currency changes.
-- [ ] **Step 3: Remove `reservationId`** from `personalLoanSettings` in `schema.ts`, so PR 3 can drop the column while this version is still running. Keep the three reservation tables in the schema for the purge.
-- [ ] **Step 4: Run** the whole API suite and typecheck. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor(api): settle and show loans without reservations` and `refactor(api): retire the reservation routes`.
+- [x] **Step 2: Remove the code.** Delete `depositReservations.ts` too: Task 12 kept it because `loanSettings.ts` still used it. Settle keeps its fingerprint array, with `?? null` for missing old fields. Drop the version snapshot there; the loan revision check stays. Stop sending the review reason `confirm-reservations`, but keep its type until PR 3. In `wallets.ts` remove `reservationTotals`, the holdings check on delete and `prepareWalletReservationUpdate`; keep `commitGuardedWrite` with a version guard when the starting amount or currency changes.
+- [x] **Step 3: Remove `reservationId`** from `personalLoanSettings` in `schema.ts`, so PR 3 can drop the column while this version is still running. Keep the three reservation tables in the schema for the purge.
+- [x] **Step 4: Run** the whole API suite and typecheck. Expected: PASS.
+- [x] **Step 5: Commit** `refactor(api): settle and show loans without reservations` and `refactor(api): retire the reservation routes`.
 
 **Done when:** in `apps/api/src`, only `retiredReservations.ts`, `purgeLoanLedger.ts`, ignored-field notes and the old wire names mention reservations.
 
@@ -711,11 +711,11 @@ Two commits: the deposit and cash part, then the save and loan part.
 **Interfaces:**
 - Produces: `useEntryLoan` without `reservationLots`, `funding`, `fundingReturns`, `unlinkReleases` and `reservedAmount`; `EntryLoanRow` without `reservationNames`.
 
-- [ ] **Step 1: Write the failing tests:** `a new deposit has no purpose picker and sends no reservation fields`; `an expense or transfer saves in one tap` and never requests `/reservations`; `a deposit larger than the balance shows deposit.onlyHave`; `a buy larger than the payer's cash shows the shortfall and can still be saved`; `a yearly loan payment has no reserved cash field`; `undoing a loan expense sends no reservation fields`.
-- [ ] **Step 2: Remove from `EntryPage`:** `useReservations`; the `reservation` URL parameter; purpose, lots, funding, carry and review state; the 409 funding branch in `handleSave`; `EntryReservationReview`; `DepositReservation`; the renewal card; `tradeCashBlocked`. Cash is always `wallet.balance`. Keep the shortfall hint, the paying-wallet picker, `DepositLoanRow`, "Save again", request IDs and safe retries.
-- [ ] **Step 3: Remove from `EntryLoanRow`** the reserved-cash input and prior funding lines. Keep the principal, interest and fee split and the loan re-check steps.
-- [ ] **Step 4: Coordinator runs** the web-screens tests. New tests pass; failures only in tests listed in Task 17.
-- [ ] **Step 5: Commit** `refactor(entries): remove reserved money from the entry form`.
+- [x] **Step 1: Write the failing tests:** `a new deposit has no purpose picker and sends no reservation fields`; `an expense or transfer saves in one tap` and never requests `/reservations`; `a deposit larger than the balance shows deposit.onlyHave`; `a buy larger than the payer's cash shows the shortfall and can still be saved`; `a yearly loan payment has no reserved cash field`; `undoing a loan expense sends no reservation fields`.
+- [x] **Step 2: Remove from `EntryPage`:** `useReservations`; the `reservation` URL parameter; purpose, lots, funding, carry and review state; the 409 funding branch in `handleSave`; `EntryReservationReview`; `DepositReservation`; the renewal card; `tradeCashBlocked`. Cash is always `wallet.balance`. Keep the shortfall hint, the paying-wallet picker, `DepositLoanRow`, "Save again", request IDs and safe retries.
+- [x] **Step 3: Remove from `EntryLoanRow`** the reserved-cash input and prior funding lines. Keep the principal, interest and fee split and the loan re-check steps.
+- [x] **Step 4: Coordinator runs** the web-screens tests. New tests pass; failures only in tests listed in Task 17.
+- [x] **Step 5: Commit** `refactor(entries): remove reserved money from the entry form`.
 
 **Done when:** a search for "reserv" in both files finds only "preserve".
 
@@ -725,10 +725,10 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify: `libs/web/screens/src/screens/WalletScreen.tsx`, `libs/web/loans/src/components/DepositSheet.tsx`, `libs/web/loans/src/components/DepositList.tsx`
 - Test: `libs/web/screens/src/screens/__tests__/wallet-no-reservation.test.tsx`
 
-- [ ] **Step 1: Write the failing tests:** `a VND saving wallet with a deposit shows the locked line` and no reserve button; `an everyday wallet shows neither`; `the deposit sheet has no purpose row or assign button`; `the deposit list has no purpose pill`; `editing a deposit limits the amount by the wallet balance`.
-- [ ] **Step 2: Remove** `useReservations`, `WalletReservations`, the `purposes` prop, `reservationName`, the "assign" modal and its mutation. Always render `<DepositLockedLine total={lockedTotal} />`. In `DepositSheet`, available cash is `wallet.balance` for any payer and `walletBalance` for its own cash.
-- [ ] **Step 3: Coordinator runs** the tests as in Task 14.
-- [ ] **Step 4: Commit** `refactor(wallets): remove reserved money from wallets and deposits`.
+- [x] **Step 1: Write the failing tests:** `a VND saving wallet with a deposit shows the locked line` and no reserve button; `an everyday wallet shows neither`; `the deposit sheet has no purpose row or assign button`; `the deposit list has no purpose pill`; `editing a deposit limits the amount by the wallet balance`.
+- [x] **Step 2: Remove** `useReservations`, `WalletReservations`, the `purposes` prop, `reservationName`, the "assign" modal and its mutation. Always render `<DepositLockedLine total={lockedTotal} />`. In `DepositSheet`, available cash is `wallet.balance` for any payer and `walletBalance` for its own cash.
+- [x] **Step 3: Coordinator runs** the tests as in Task 14.
+- [x] **Step 4: Commit** `refactor(wallets): remove reserved money from wallets and deposits`.
 
 **Done when:** the three files no longer mention reservations.
 
@@ -739,17 +739,17 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify (type only): `SettleManualLoanInput` in `libs/web/data-access/src/contractLoans.ts`
 - Test: `libs/web/loans/src/screens/__tests__/loan-settle-simple.test.tsx`
 
-- [ ] **Step 1: Write the failing tests:** `settling asks only for confirmation` and sends no surplus fields; `says running savings will be unlinked` only when there are active linked savings; `a loan with no linked saving shows loanSavings.empty`; `a settled loan hides the savings card`; `an old review reason is skipped` (`confirm-reservations` draws nothing).
-- [ ] **Step 2: Implement.** `LoanReadinessCards` always uses the linked wording from Task 7; remove its `linked` prop and the "earnings" line. `LoanSettlementSheet` loses `reserved` and `surplusSnapshotVersion`, and uses `String(revision)` as its snapshot.
-- [ ] **Step 3: Set this copy.**
+- [x] **Step 1: Write the failing tests:** `settling asks only for confirmation` and sends no surplus fields; `says running savings will be unlinked` only when there are active linked savings; `a loan with no linked saving shows loanSavings.empty`; `a settled loan hides the savings card`; `an old review reason is skipped` (`confirm-reservations` draws nothing).
+- [x] **Step 2: Implement.** `LoanReadinessCards` always uses the linked wording from Task 7; remove its `linked` prop and the "earnings" line. `LoanSettlementSheet` loses `reserved` and `surplusSnapshotVersion`, and uses `String(revision)` as its snapshot.
+- [x] **Step 3: Set this copy.**
 
 | Key | en | vi |
 |---|---|---|
 | `loanSavings.settleUnlinks` | Savings still running will be unlinked from this loan. They keep running as usual. | Các khoản đang gửi sẽ được gỡ khỏi khoản vay này và vẫn gửi như bình thường. |
 | `loanManual.review` | Review the opening balance, monthly target and future dues. | Kiểm tra dư nợ ban đầu, mục tiêu tháng và các kỳ trả sắp tới. |
 
-- [ ] **Step 4: Coordinator runs** the web-loans tests as in Task 14.
-- [ ] **Step 5: Commit** `refactor(loans): settle and show loans with linked savings only`.
+- [x] **Step 4: Coordinator runs** the web-loans tests as in Task 14.
+- [x] **Step 5: Commit** `refactor(loans): settle and show loans with linked savings only`.
 
 **Done when:** no reservation wording is visible on the loan page, in settlement or in review.
 
@@ -760,13 +760,13 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Delete from `libs/web/screens/src/screens/__tests__`: `wallet-reservation.test.tsx`, `entry-funding-recovery.test.tsx`
 - Delete: `reservationCommands.ts`, `reservationTypes.ts` and their exports in `libs/shared/loans/src`; `reservations.ts`, `reservationCommands.ts`, `reservationTypes.ts` and their exports in `libs/shared/core/src`
 - Modify: `libs/web/loans/package.json`, `libs/web/loans/src/data/termDeposits.ts` (drop `renewalFunding`), `DepositFields.tsx` (one copy key), `libs/web/data-access/src/{financialKeys,financialQueries,personalMoney,contractLoans}.ts`, `libs/shared/core/src/{api-types,loanExpense}.ts`, copy in `web-loans`, `web-screens`, `web-i18n`
-- Edit tests: `entry-cash-wallet`, `entry-deposit-cash-wallet`, `entry-saving-loan-payment`, `loan-disburse`, `loan-expense-picker`, `loan-form-v4`, `loan-opening-money`, `loanRegressionFixtures`, `tx-detail-linked`, `wallet-add-button`, `deposit-sheet-cash-wallet`, `term-deposits-hooks`, `loan-edit-terms`, `loan-manual`, `personal-money-invalidation`, `txCopy-hooks`, `copy-rows-fx`
+- Edit tests: `entry-cash-wallet`, `entry-deposit-cash-wallet`, `entry-deposit-loan`, `entry-saving-loan-payment`, `loan-disburse`, `loan-expense-picker`, `loan-form-v4`, `loan-opening-money`, `loanRegressionFixtures`, `tx-detail-linked`, `wallet-add-button`, `deposit-sheet-cash-wallet`, `deposit-sheet-loan`, `term-deposits-hooks`, `loan-edit-terms`, `loan-manual`, `personal-money-invalidation`, `txCopy-hooks`, `copy-rows-fx`
 
-- [ ] **Step 1: Before deleting a test file, move** each case that is not about reservations (safe retry of a deposit, refresh after reconnecting, paying wallet choice) to the nearest remaining test. List every deleted case in the report in one line each.
-- [ ] **Step 2: Rename** `reservation.projection` to `deposit.projection`, with the same text in both languages. Then delete every `reservation.*` key, `personalEntry.cashWalletReservedBlocked`, and the unused `loanManual.*` and `loanExpense.*` reservation keys, after a search shows no use.
-- [ ] **Step 3: Delete the files and types.** Keep the wire fields on `LoanOverview` that the server still sends. Move any type `retiredReservations.ts` needs into that file.
-- [ ] **Step 4: Run** `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint` and `npm run build -w @cc/web`. Expected: PASS.
-- [ ] **Step 5: Commit** `refactor: delete reservation components, types and copy`.
+- [x] **Step 1: Before deleting a test file, move** each case that is not about reservations (safe retry of a deposit, refresh after reconnecting, paying wallet choice) to the nearest remaining test. List every deleted case in the report in one line each.
+- [x] **Step 2: Rename** `reservation.projection` to `deposit.projection`, with the same text in both languages. Then delete every `reservation.*` key, `personalEntry.cashWalletReservedBlocked`, and the unused `loanManual.*` and `loanExpense.*` reservation keys, after a search shows no use.
+- [x] **Step 3: Delete the files and types.** Keep the wire fields on `LoanOverview` that the server still sends. Move any type `retiredReservations.ts` needs into that file.
+- [x] **Step 4: Run** `npm test`, `npm run typecheck -- --skip-nx-cache`, `npm run lint` and `npm run build -w @cc/web`. Expected: PASS.
+- [x] **Step 5: Commit** `refactor: delete reservation components, types and copy`.
 
 **Done when:** `git grep -il reservation -- libs/web` finds nothing, and `libs/shared` keeps only the wire fields and the `confirm-reservations` type.
 
@@ -779,7 +779,7 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify: `libs/api/db/src/schema.ts` (add `personalReservationArchive`), `apps/api/src/auth/purgeLoanLedger.ts`, `apps/api/test/setup.ts`
 - Test: `apps/api/test/migration-0060.test.ts`
 
-- [ ] **Step 1: Write the failing test** in the style of `migration-0057.test.ts`. Drop the archive table, seed a purpose linked to a loan, a cash holding, a deposit holding, a contribution, a move from it (`origin_movement_id`) and a reversal, then run the file. Tests:
+- [x] **Step 1: Write the failing test** in the style of `migration-0057.test.ts`. Drop the archive table, seed a purpose linked to a loan, a cash holding, a deposit holding, a contribution, a move from it (`origin_movement_id`) and a reversal, then run the file. Tests:
   - `links a saving reserved for a loan to that loan`; one that already has a loan keeps it; one reserved for a standalone purpose or a settled loan stays unlinked; an ended one is not touched.
   - `keeps a copy of every row`: archive count per `kind` equals the seeded counts, and `loan_link` holds the loan and purpose IDs.
   - `empties the old tables and frees the loan`: three counts are 0 and `reservation_id` is null.
@@ -787,7 +787,7 @@ Two commits: the deposit and cash part, then the save and loan part.
   - `an entry, deposit and wallet that were reserved can be deleted` through the API.
   - `works on empty tables`.
   - `deleting the account deletes the archive`.
-- [ ] **Step 2: Write the migration.**
+- [x] **Step 2: Write the migration.**
 
 ```sql
 -- A deposit reserved for a loan now saves for that loan.
@@ -835,9 +835,9 @@ DELETE FROM `personal_reservation_holdings`;
 DELETE FROM `personal_reservations`;
 ```
 
-- [ ] **Step 3: Run** the migration test, `loan-schema`, `migration-guard` and the purge tests. Expected: PASS.
-- [ ] **Step 4: Rehearse the way back.** On a scratch local database, apply `0060`, then run PR 1's server against it. Create a loan, an expense and a deposit, and settle a loan. Expected: all succeed. Record the result in the PR.
-- [ ] **Step 5: Commit** `feat(db): release and archive old reservations`.
+- [x] **Step 3: Run** the migration test, `loan-schema`, `migration-guard` and the purge tests. Expected: PASS.
+- [x] **Step 4: Rehearse the way back.** On a scratch local database, apply `0060`, then run PR 1's server against it. Create a loan, an expense and a deposit, and settle a loan. Expected: all succeed. Record the result in the PR.
+- [x] **Step 5: Commit** `feat(db): release and archive old reservations`.
 
 **Done when:** all tests pass and the way back was tried, not assumed.
 
@@ -846,10 +846,10 @@ DELETE FROM `personal_reservations`;
 **Files:**
 - Modify: `scripts/seed-local.mjs` (no reservation rows), `scripts/seed-local-manual-loan.test.mjs`, `e2e/loans.spec.ts`, `e2e/wallet-decides.spec.ts`, `e2e/wallets.spec.ts`, `docs/manual-testing/loan-savings.md`, and any mention found by `git grep -il "reservation" -- README.md DESIGN.md PRODUCT.md docs/navigation-map.md docs/manual-testing libs/web/ui/COMPONENTS.md`
 
-- [ ] **Step 1: Replace** `reserve from Book plus and pay once` with `save for a loan and pay a yearly bill`: open a saving for the loan, let it end, save it again with a top-up, close it, pay the bill, check that "saved this month" counted only the top-up and did not drop, settle, and check that a running saving is unlinked. Keep every check in that test that is not about reservations. In `wallets.spec.ts` assert the locked deposits line. In `wallet-decides.spec.ts` drop the reserved amounts and keep the paying-wallet checks.
-- [ ] **Step 2: Add an old-app case** to `e2e/loans.spec.ts`: post an expense with `reservationReleases` and a settlement with `surplus: 'keep'`; both succeed.
-- [ ] **Step 3: Run** `npm test`, the full `npm run e2e`, `npm run typecheck -- --skip-nx-cache` and `npm run lint`. Expected: PASS.
-- [ ] **Step 4: Commit** `test: cover loans and wallets without reservations`.
+- [x] **Step 1: Replace** `reserve from Book plus and pay once` with `save for a loan and pay a yearly bill`: open a saving for the loan, let it end, save it again with a top-up, close it, pay the bill, check that "saved this month" counted only the top-up and did not drop, settle, and check that a running saving is unlinked. Keep every check in that test that is not about reservations. In `wallets.spec.ts` assert the locked deposits line. In `wallet-decides.spec.ts` drop the reserved amounts and keep the paying-wallet checks.
+- [x] **Step 2: Add an old-app case** to `e2e/loans.spec.ts`: post an expense with `reservationReleases` and a settlement with `surplus: 'keep'`; both succeed.
+- [x] **Step 3: Run** `npm test`, the full `npm run e2e`, `npm run typecheck -- --skip-nx-cache` and `npm run lint`. Expected: PASS.
+- [x] **Step 4: Commit** `test: cover loans and wallets without reservations`.
 
 **Done when:** everything passes. Then the coordinator runs critique and audit, previews with the owner, runs the live count, merges, and runs the count again. Then redeploy the Mini App, to its testing slot first; the owner signs in for this.
 

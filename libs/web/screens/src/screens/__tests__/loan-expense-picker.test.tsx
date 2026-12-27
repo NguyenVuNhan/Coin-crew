@@ -35,8 +35,8 @@ function setup(entry = expense) {
     'GET /api/me/personal/events': { events: [{ id: 'holiday', name: 'Holiday', tagId: 'holiday-tag', tagName: 'Holiday', start: date, end: date, countsFrom: date, stoppedAt: null, groupIds: [], budgetId: null, createdAt: date }] },
     'GET /api/me/personal/loans': { loans: [{ id: 'home', name: 'Home loan', archivedAt: null, state: { principalLeft: 580_000_000 } }] },
     'GET /api/me/personal/loans/home/readiness': {
-      obligations: [annual, monthly], outstandingPrincipal: 580_000_000, reservationId: 'home-fund',
-      holdingsByWallet: [{ walletId: 'bank', walletName: 'Bank', holdings: [{ kind: 'cash', amount: 20_000_000, availableNow: true }] }],
+      obligations: [annual, monthly], outstandingPrincipal: 580_000_000,
+      holdingsByWallet: [],
     },
     'GET /api/me/personal/loans/home/history': {
       revision: 8, principal: 580_000_000,
@@ -144,7 +144,7 @@ it('preselects an annual due and prevents overpayment before accepting a partial
   await clickCategoryTile(user, 'category-tile-cat');
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(api.calls.filter(({ method }) => method === 'POST')).toMatchObject([
-    { path, body: { amount: 5_000_000, tags: ['Holiday'], loanAllocation: { principal: 5_000_000, interest: 0, reservedAmount: 5_000_000 } } },
+    { path, body: { amount: 5_000_000, tags: ['Holiday'], loanAllocation: { principal: 5_000_000, interest: 0 } } },
   ]));
 });
 
@@ -175,21 +175,6 @@ it('confirms unlink and keeps the entry and its event', async () => {
     { path: `${path}/original`, body: { tags: ['Holiday'], loanAllocation: null, previousLoanRevision: 8 } },
   ]));
   expect(api.calls.some(({ method }) => method === 'DELETE')).toBe(false);
-});
-
-it('confirms the release when unlinking a payment whose original debit used matching reserved cash', async () => {
-  const user = userEvent.setup();
-  const used = { reservationId: 'home-fund', amount: 20_000_000, lots: [{ lotId: 'saved', amount: 20_000_000 }] };
-  const paid = { ...linked, reservationPayments: [used] };
-  const api = setup(paid);
-  open('/entries/original/edit', paid);
-  await user.click(await screen.findByRole('button', { name: 'Remove bank loan' }));
-  expect(screen.getByText(/loan savings used will be freed/i)).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Unlink payment' }));
-  await user.click(screen.getByTestId('entry-save-btn'));
-  await waitFor(() => expect(api.calls.filter(({ method }) => method === 'PATCH')).toMatchObject([
-    { path: `${path}/original`, body: { tags: ['Holiday'], loanAllocation: null, reservationReleases: [used] } },
-  ]));
 });
 
 it('records principal above the annual due as a separate component in the same expense', async () => {
@@ -223,8 +208,8 @@ it('deletes through the loan command and sends the original snapshot on Undo', a
 });
 
 it.each([
-  { part: 'fee', label: 'Bank fee', split: { fee: 2_000_000, extraPrincipal: 0, reservedAmount: 0 } },
-  { part: 'principal', label: 'Extra principal', split: { fee: 0, extraPrincipal: 2_000_000, reservedAmount: 2_000_000 } },
+  { part: 'fee', label: 'Bank fee', split: { fee: 2_000_000, extraPrincipal: 0 } },
+  { part: 'principal', label: 'Extra principal', split: { fee: 0, extraPrincipal: 2_000_000 } },
 ])('records $label from a loan link without a due', async ({ part, label, split }) => {
   const user = userEvent.setup();
   const api = setup();

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { getSessionUser } from '@cc/api-auth/session';
@@ -9,20 +9,16 @@ import {
   personalContractLoans,
   personalLoanObligations,
   personalLoanSettings,
-  personalReservations,
   personalTermDeposits,
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { vnDate } from '@cc/core';
-import { DepositReservations } from './depositReservations';
 import {
-  baselineAnchor, loanAmount, loanOperationInput, loanPrincipalAt, prepareLoanExpenseSnapshot, runLoanOperation,
+  baselineAnchor, loanAmount, loanOperationInput, loanPrincipalAt, runLoanOperation,
   type LoadedLoanHistory,
 } from './loanHistory';
 import { dueView, paidByDue, replaceDues } from './loanObligations';
 import { duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
-import { loadLoanSavings } from './loanReadiness';
-import { loadReservationLedger, reservationWriteVersion } from './reservations';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type WriteItem = BatchItem<'sqlite'>;
@@ -81,44 +77,6 @@ function settlementSchedule(
   return items;
 }
 
-async function releaseSurplus(
-  db: Db, userId: string, reservationId: string, today: string, now: string, surplusSnapshotVersion: number,
-) {
-  const ledger = await loadReservationLedger(db, userId);
-  if (ledger.version !== surplusSnapshotVersion) throw new ApiError('CONFLICT', 409, 'Reserved savings changed');
-  const holdings = ledger.holdings.filter((holding) => holding.reservationId === reservationId);
-  const archive = (incrementRevision: boolean) => db.update(personalReservations).set({
-    archivedAt: now,
-    updatedAt: now,
-    ...(incrementRevision && { revision: sql`${personalReservations.revision} + 1` }),
-  }).where(and(eq(personalReservations.userId, userId), eq(personalReservations.id, reservationId)));
-  // A contribution can race settlement even when the purpose has no holdings yet.
-  if (!holdings.length) return [archive(true)];
-  const ids = new Set(holdings.map(({ id }) => id));
-  const moves = ledger.movements.filter((row) => ids.has(row.fromHoldingId ?? '') || ids.has(row.toHoldingId ?? ''));
-  const moveIds = new Set(moves.map(({ id }) => id));
-  if (ledger.movements.some((row) =>
-    row.date > today && (moveIds.has(row.id) || moveIds.has(row.reversesMovementId ?? '')))) {
-    throw new ApiError('CONFLICT', 409, 'Resolve future-dated savings movements before releasing this reservation');
-  }
-
-  const plan = new DepositReservations(ledger, userId, holdings[0]!.walletId, now);
-  const depositIds = new Set(holdings.flatMap((row) => row.depositId && row.releasedAt === null ? [row.depositId] : []));
-  if (depositIds.size) {
-    const deposits = await db.select().from(personalTermDeposits).where(and(
-      eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.status, 'active'),
-      sql`${personalTermDeposits.id} IN (SELECT value FROM json_each(${JSON.stringify([...depositIds])}))`,
-    ));
-    for (const deposit of deposits) plan.assign(deposit, null, today);
-  }
-  for (const { id, amount, location } of plan.state(today).lots) {
-    if (location.purposeId !== reservationId || location.depositId || location.detachedDepositHoldingId) continue;
-    plan.move('release', plan.cash(location.walletId, reservationId), plan.cash(location.walletId, null),
-      today, [{ lotId: id, amount }], null);
-  }
-  return [...plan.statements(db), archive(plan.nextMovements.length === 0)];
-}
-
 export function loanSettingsRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
@@ -143,7 +101,6 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
         if (scheduledEndDate && scheduledEndDate < baselineAnchor(state).date) {
           throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
         }
-        const { reservationId } = state.settings;
         const termWrites: WriteItem[] = [];
         if (terms) {
           const today = vnDate(new Date(now));
@@ -165,10 +122,6 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
             db.update(personalLoanSettings).set({
               monthlyTarget, scheduledEndDate, ...(confirmReview && { needsReview: false }),
             }).where(and(eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId))),
-            ...(reservationId ? [db.update(personalReservations).set({
-              name, revision: sql`${personalReservations.revision} + 1`, updatedAt: now,
-            }).where(and(eq(personalReservations.userId, userId), eq(personalReservations.id, reservationId),
-              ne(personalReservations.name, name)))] : []),
           ],
         };
       });
@@ -181,43 +134,28 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
     const loanId = c.req.param('id');
     const body = requireBody(await parseJson(c));
     const command = loanOperationInput({ requestId: body.requestId, revision: body.revision });
-    const { confirmSettlement, cancelFutureDues, surplus } = body;
-    const expectedSurplus = loanAmount(body.expectedSurplus);
-    const surplusSnapshotVersion = loanAmount(body.surplusSnapshotVersion);
-    if (confirmSettlement !== true || typeof cancelFutureDues !== 'boolean' || (surplus !== 'keep' && surplus !== 'release')) {
-      throw new ApiError('VALIDATION', 422, 'Confirm settlement and choose what to do with surplus savings');
+    const { confirmSettlement, cancelFutureDues } = body;
+    if (confirmSettlement !== true || typeof cancelFutureDues !== 'boolean') {
+      throw new ApiError('VALIDATION', 422, 'Confirm settlement and specify whether to cancel future dues');
     }
     const result = await runLoanOperation(db, userId, loanId, command,
-      ['settle-manual', cancelFutureDues, surplus, expectedSurplus, surplusSnapshotVersion], async (state, now) => {
+      // Old surplus fields are ignored except when identifying retries.
+      ['settle-manual', cancelFutureDues, body.surplus ?? null, body.expectedSurplus ?? null,
+        body.surplusSnapshotVersion ?? null], async (state, now) => {
         const today = vnDate(new Date(now));
         if (loanPrincipalAt(state, today) !== 0) {
           throw new ApiError('VALIDATION', 422, 'Loan principal is still outstanding');
         }
         const schedule = settlementSchedule(db, state, today, now, cancelFutureDues);
-        const { reservationId } = state.settings;
-        const snapshot = await loadLoanSavings(db, userId, { loanId, reservationId }, today, []);
-        if (snapshot.totalReserved !== expectedSurplus ||
-            (snapshot.version ?? await reservationWriteVersion(db, userId)) !== surplusSnapshotVersion) {
-          throw new ApiError('CONFLICT', 409, 'Reserved savings changed');
-        }
-        const release = surplus === 'release' && reservationId
-          ? await releaseSurplus(db, userId, reservationId, today, now, surplusSnapshotVersion)
-          : [];
         return {
           result: { loanId, revision: command.revision + 1 },
           items: () => [
-            prepareLoanExpenseSnapshot(db, userId, surplusSnapshotVersion),
-            ...release,
             ...schedule,
             db.update(personalTermDeposits).set({ loanId: null }).where(and(
               eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.loanId, loanId),
               eq(personalTermDeposits.status, 'active'))),
             db.update(personalContractLoans).set({ archivedAt: now, updatedAt: now }).where(and(
               eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
-            ...(surplus === 'keep' ? [
-              db.update(personalLoanSettings).set({ reservationId: null }).where(and(
-                eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId))),
-            ] : []),
           ],
         };
       });
