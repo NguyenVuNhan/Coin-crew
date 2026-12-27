@@ -26,9 +26,6 @@ import {
   type RecurringSchedule,
   type TripView,
   type WalletDetailView,
-  addDaysUtc,
-  addMonthsClamped,
-  depositDays,
   depositInterest,
 } from '@cc/core';
 import { computeShares, owedLines } from '@cc/core-groups';
@@ -164,6 +161,7 @@ import {
   depositAlreadyEnded,
   parseRateBps,
 } from '@cc/web-loans/components/DepositFields';
+import { lastDeposit, rememberDeposit, sameTermEnd } from '@cc/web-loans/components/lastDeposit';
 import { SplitWithPeople, type GroupSplitOption } from '@cc/web-groups/components/quickShare/SplitWithPeople';
 import { SplitFold } from '@cc/web-groups/components/quickShare/SplitFold';
 import { PayerChip, type PayerOption } from '@cc/web-groups/components/quickShare/PayerChip';
@@ -978,9 +976,15 @@ export function EntryPage(): JSX.Element {
   const splitReasonId = useId();
   const tradeReasonId = useId();
   const saveAmountReasonId = useId();
-  const [depositStartDate, setDepositStartDate] = useState<string>(() => todayLocal());
-  const [depositEndDate, setDepositEndDate] = useState<string | null>(null);
-  const [depositRateText, setDepositRateText] = useState('');
+  // A new deposit starts with the settings of the last one; "save again" brings its own.
+  const [rememberedDeposit] = useState(() =>
+    isEdit || isPlannedConfirm || isRuleEdit || searchParams.get('saveAgain') ? null : lastDeposit(),
+  );
+  const [depositStartDate, setDepositStartDate] = useState<string>(
+    () => rememberedDeposit?.startDate ?? todayLocal(),
+  );
+  const [depositEndDate, setDepositEndDate] = useState<string | null>(rememberedDeposit?.endDate ?? null);
+  const [depositRateText, setDepositRateText] = useState(rememberedDeposit?.rateText ?? '');
   const [depositLoanId, setDepositLoanId] = useState<string | null>(() =>
     !isEdit && !isPlannedConfirm && !isRuleEdit
       ? searchParams.get('saveFor') || null
@@ -2769,15 +2773,8 @@ export function EntryPage(): JSX.Element {
     }
     const today = todayLocal();
     if (depositEndDate === null && depositStartDate === today) {
-      const [sy, sm] = dep.startDate.split('-').map(Number);
-      const [ey, em] = dep.endDate.split('-').map(Number);
-      const months = (ey! - sy!) * 12 + (em! - sm!);
-      const nextEnd =
-        months > 0 && addMonthsClamped(dep.startDate, months) === dep.endDate
-          ? addMonthsClamped(today, months)
-          : addDaysUtc(today, Math.max(1, depositDays(dep.startDate, dep.endDate)));
       setDepositStartDate(today);
-      setDepositEndDate(nextEnd);
+      setDepositEndDate(sameTermEnd(dep.startDate, dep.endDate, today));
     }
     if (
       dep.loanId &&
@@ -2851,6 +2848,11 @@ export function EntryPage(): JSX.Element {
     savingRef.current = true;
     try {
       const created = await createDeposit.mutateAsync(depositCommand);
+      rememberDeposit({
+        rateText: depositRateText,
+        startDate: depositCommand.startDate,
+        endDate: depositCommand.endDate,
+      });
       // No writeLastWallet: the next "+" should open on the everyday wallet, not the saving one.
       const createdId = created?.deposit?.id;
       showBudgetSaved({
