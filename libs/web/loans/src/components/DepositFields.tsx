@@ -22,7 +22,8 @@ import {
   openPicker,
 } from '@cc/web-shared/components/EntryDateRow';
 
-export const DEPOSIT_TERM_MONTHS = [1, 3, 6, 12] as const;
+/** Two full rows of four; any other term goes in as an end date. */
+export const DEPOSIT_TERM_MONTHS = [1, 3, 6, 12, 13, 18, 24, 36] as const;
 
 /** Find a start date whose clamped term of `months` lands on `endDate`, or null when none exists. */
 export function subtractMonthsExact(endDate: string, months: number): string | null {

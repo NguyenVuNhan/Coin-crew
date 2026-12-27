@@ -110,6 +110,26 @@ describe('DepositFields picker interaction', () => {
 });
 
 describe('DepositFields date linking', () => {
+  it('offers longer terms and keeps them apart from each other', async () => {
+    const user = userEvent.setup();
+    render(<ControlledDepositFields />);
+    const endInput = screen.getByTestId('deposit-end-date-input');
+
+    for (const [months, end] of [
+      [12, '2027-12-11'],
+      [13, '2028-01-11'],
+      [18, '2028-06-11'],
+      [24, '2028-12-11'],
+      [36, '2029-12-11'],
+    ] as const) {
+      await user.click(screen.getByTestId(`deposit-term-${months}`));
+      expect(endInput).toHaveValue(end);
+      expect(screen.getAllByRole('button', { pressed: true })).toEqual([
+        screen.getByTestId(`deposit-term-${months}`),
+      ]);
+    }
+  });
+
   it('keeps the selected term when moving either start or end date, and removes min on end while linked', async () => {
     const user = userEvent.setup();
     render(<ControlledDepositFields />);
