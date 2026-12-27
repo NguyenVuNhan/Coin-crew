@@ -739,17 +739,17 @@ Two commits: the deposit and cash part, then the save and loan part.
 - Modify (type only): `SettleManualLoanInput` in `libs/web/data-access/src/contractLoans.ts`
 - Test: `libs/web/loans/src/screens/__tests__/loan-settle-simple.test.tsx`
 
-- [ ] **Step 1: Write the failing tests:** `settling asks only for confirmation` and sends no surplus fields; `says running savings will be unlinked` only when there are active linked savings; `a loan with no linked saving shows loanSavings.empty`; `a settled loan hides the savings card`; `an old review reason is skipped` (`confirm-reservations` draws nothing).
-- [ ] **Step 2: Implement.** `LoanReadinessCards` always uses the linked wording from Task 7; remove its `linked` prop and the "earnings" line. `LoanSettlementSheet` loses `reserved` and `surplusSnapshotVersion`, and uses `String(revision)` as its snapshot.
-- [ ] **Step 3: Set this copy.**
+- [x] **Step 1: Write the failing tests:** `settling asks only for confirmation` and sends no surplus fields; `says running savings will be unlinked` only when there are active linked savings; `a loan with no linked saving shows loanSavings.empty`; `a settled loan hides the savings card`; `an old review reason is skipped` (`confirm-reservations` draws nothing).
+- [x] **Step 2: Implement.** `LoanReadinessCards` always uses the linked wording from Task 7; remove its `linked` prop and the "earnings" line. `LoanSettlementSheet` loses `reserved` and `surplusSnapshotVersion`, and uses `String(revision)` as its snapshot.
+- [x] **Step 3: Set this copy.**
 
 | Key | en | vi |
 |---|---|---|
 | `loanSavings.settleUnlinks` | Savings still running will be unlinked from this loan. They keep running as usual. | Các khoản đang gửi sẽ được gỡ khỏi khoản vay này và vẫn gửi như bình thường. |
 | `loanManual.review` | Review the opening balance, monthly target and future dues. | Kiểm tra dư nợ ban đầu, mục tiêu tháng và các kỳ trả sắp tới. |
 
-- [ ] **Step 4: Coordinator runs** the web-loans tests as in Task 14.
-- [ ] **Step 5: Commit** `refactor(loans): settle and show loans with linked savings only`.
+- [x] **Step 4: Coordinator runs** the web-loans tests as in Task 14.
+- [x] **Step 5: Commit** `refactor(loans): settle and show loans with linked savings only`.
 
 **Done when:** no reservation wording is visible on the loan page, in settlement or in review.
 
