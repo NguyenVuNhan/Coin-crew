@@ -3,7 +3,6 @@ import { useParams } from 'react-router';
 import { vnDate, type ContractLoanView, type LoanHistoryView } from '@cc/core';
 import { useT } from '../copy';
 import { useLoan, useLoanHistory, useLoanReadiness, type LoanReadinessResponse } from '@cc/web-data-access/contractLoans';
-import { useDeposits } from '../data/termDeposits';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -23,9 +22,8 @@ export function LoanScreen() {
   const loan = useLoan(id);
   const readiness = useLoanReadiness(id);
   const history = useLoanHistory(id);
-  const deposits = useDeposits(undefined, { status: 'all', enabled: Boolean(id) });
   const error = loan.error ?? readiness.error ?? history.error;
-  const refresh = () => { void loan.refetch(); void readiness.refetch(); void history.refetch(); void deposits.refetch(); };
+  const refresh = () => { void loan.refetch(); void readiness.refetch(); void history.refetch(); };
   if (error && (!loan.data || !readiness.data || !history.data)) {
     return <Screen title={loan.data?.loan.name ?? t('loans.sectionTitle')} back="/recurring">
       <InlineError error={error} onRetry={refresh} />
@@ -35,17 +33,15 @@ export function LoanScreen() {
     return <Screen title={t('loans.sectionTitle')} back="/recurring"><SkeletonList rows={5} /></Screen>;
   }
   const refreshing = loan.isFetching || history.isFetching || readiness.isFetching || Boolean(error);
-  const linked = readiness.data.reservationId === null
-    || (deposits.data?.deposits.some((deposit) => deposit.loanId === loan.data.loan.id) ?? false);
   return <LoanRefreshContext.Provider value={error ? { error, refresh } : null}>
-    <LoanDetail key={id} loan={loan.data.loan} overview={readiness.data} history={history.data} refreshing={refreshing} linked={linked} />
+    <LoanDetail key={id} loan={loan.data.loan} overview={readiness.data} history={history.data} refreshing={refreshing} />
   </LoanRefreshContext.Provider>;
 }
 
 type Action = 'more' | 'draw' | 'correction' | 'other' | 'settle';
 
-function LoanDetail({ loan, overview, history, refreshing, linked }: {
-  loan: ContractLoanView; overview: LoanReadinessResponse; history: LoanHistoryView; refreshing: boolean; linked: boolean;
+function LoanDetail({ loan, overview, history, refreshing }: {
+  loan: ContractLoanView; overview: LoanReadinessResponse; history: LoanHistoryView; refreshing: boolean;
 }) {
   const t = useT();
   const [action, setAction] = useState<Action>();
@@ -82,7 +78,7 @@ function LoanDetail({ loan, overview, history, refreshing, linked }: {
             {overview.futurePrincipalExceedsOutstanding && <p className="m-0">{t('loanManual.inconsistent')}</p>}
           </div>
         )}
-        <LoanReadinessCards overview={overview} today={today} archived={archived} linked={linked} />
+        <LoanReadinessCards overview={overview} today={today} archived={archived} />
         <LoanDues loanId={loan.id} overview={overview} today={today} archived={archived} editHref={editHref} />
         <LoanHistoryCard loanId={loan.id} history={history} archived={archived} refreshing={refreshing} />
         {!archived && zeroPrincipal && (
@@ -108,8 +104,8 @@ function LoanDetail({ loan, overview, history, refreshing, linked }: {
       {!archived && action === 'correction' && <BankFigureSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'other' && <OtherLoanPaymentSheet loanId={loan.id} onClose={close} history={history} dues={overview.obligations} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'settle' && (
-        <LoanSettlementSheet loanId={loan.id} onClose={close} revision={history.revision} reserved={overview.totalReserved}
-          surplusSnapshotVersion={overview.surplusSnapshotVersion} futureDues={futureDues}
+        <LoanSettlementSheet loanId={loan.id} onClose={close} revision={history.revision}
+          hasActiveSavings={overview.holdingsByWallet.length > 0} futureDues={futureDues}
           eligible={zeroPrincipal && !currentInterest} refreshing={refreshing} />
       )}
     </Screen>

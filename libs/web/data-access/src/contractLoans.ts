@@ -72,11 +72,8 @@ export interface UpdateManualLoanInput {
 
 export interface SettleManualLoanInput {
   revision: number;
-  expectedSurplus: number;
-  surplusSnapshotVersion: number;
   confirmSettlement: true;
   cancelFutureDues: boolean;
-  surplus: 'keep' | 'release';
   requestId?: string;
 }
 
