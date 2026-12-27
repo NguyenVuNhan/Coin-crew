@@ -151,9 +151,9 @@ test.describe('Wallets & Term Deposits (PM-15)', () => {
       // Verify deposit and locked term-deposit amount on the saving wallet screen
       await page.goto(`/wallets/${saving!.id}`);
       await expect(page.getByTestId('wallet-deposits')).toBeVisible();
-      const reservesRegion = page.getByRole('region', { name: 'Tiền mặt dành riêng' });
-      await expect(reservesRegion).toContainText('Tiền gửi có kỳ hạn');
-      await expect(reservesRegion).toContainText('5.000.000₫');
+      await expect(page.getByTestId('wallet-locked-line')).toHaveText(
+        '5.000.000₫ đang gửi có kỳ hạn, chưa tính vào số dư',
+      );
     } finally {
       await context.close();
     }

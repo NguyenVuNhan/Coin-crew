@@ -13,3 +13,5 @@ Start with the seeded **BIDV – Vay sửa nhà** loan and **Quỹ nhà** wallet
 9. Open the linked saving → **Tất toán trước hạn**. Check the message about the loan and confirm. Expect the principal back in the wallet and the saved total to drop by that amount.
 10. On the loan, tap **Gửi lại** beside the returned money. Check the wallet, amount, term and loan before saving again.
 11. Check that the returned line disappears, the debt stays the same and the same money does not count twice this month.
+12. Open **Quỹ nhà** again. Money in deposits shows as one locked line under the balance, and there is nothing to reserve, on the wallet, the new entry form or the loan.
+13. On a loan that can be settled, link a running saving, then tap **Tất toán khoản vay**. Check the sheet says running savings will be unlinked, confirm, and check that the saving keeps running without a loan name.
