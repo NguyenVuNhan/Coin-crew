@@ -93,7 +93,6 @@ describe('LoanReadinessCards', () => {
         overview={makeOverview({ earnedInterest: 5_000_000 })}
         today={today}
         archived={false}
-        linked
       />,
     );
 
@@ -137,7 +136,6 @@ describe('LoanReadinessCards', () => {
         })}
         today={today}
         archived={false}
-        linked
       />,
     );
 
@@ -163,7 +161,6 @@ describe('LoanReadinessCards', () => {
         overview={makeOverview({ returnedSavings: [] })}
         today={today}
         archived={false}
-        linked
       />,
     );
     expect(screen.queryByTestId(/^loan-returned-/)).not.toBeInTheDocument();
@@ -177,7 +174,6 @@ describe('LoanReadinessCards', () => {
         overview={withoutField}
         today={today}
         archived={false}
-        linked
       />,
     );
     expect(screen.queryByTestId(/^loan-returned-/)).not.toBeInTheDocument();
@@ -190,7 +186,6 @@ describe('LoanReadinessCards', () => {
         overview={makeOverview()}
         today={today}
         archived={false}
-        linked
       />,
     );
 
@@ -207,7 +202,6 @@ describe('LoanReadinessCards', () => {
         overview={makeOverview({ totalReserved: 0, holdingsByWallet: [] })}
         today={today}
         archived={false}
-        linked
       />,
     );
 
@@ -215,41 +209,6 @@ describe('LoanReadinessCards', () => {
       screen.getByText('No savings yet. Choose this loan when you add a saving.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No funds reserved yet.')).not.toBeInTheDocument();
-  });
-
-  it('a loan that still uses its reservation looks as before', () => {
-    renderAt(
-      <LoanReadinessCards
-        overview={makeOverview({
-          reservationId: 'purpose-1',
-          earnedInterest: 2_500_000,
-          holdingsByWallet: [],
-          returnedSavings: [
-            {
-              depositId: 'dep-ret-1',
-              walletId: 'w-a',
-              walletName: 'Vietcombank',
-              amount: 50_000_000,
-              returnedOn: '2026-06-10',
-            },
-          ],
-        })}
-        today={today}
-        archived={false}
-        linked={false}
-      />,
-    );
-
-    expect(screen.getByRole('heading', { name: 'Reserved holdings' })).toBeInTheDocument();
-    expect(screen.getByText('Total reserved')).toBeInTheDocument();
-    expect(screen.getByText('Credited interest held')).toBeInTheDocument();
-    expect(screen.getByText('2.500.000₫')).toBeInTheDocument();
-    expect(screen.getByText('No funds reserved yet.')).toBeInTheDocument();
-
-    expect(screen.queryByText('Savings for this loan')).not.toBeInTheDocument();
-    expect(screen.queryByText('Saved so far')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Money saved again/)).not.toBeInTheDocument();
-    expect(screen.queryByTestId(/^loan-returned-/)).not.toBeInTheDocument();
   });
 });
 

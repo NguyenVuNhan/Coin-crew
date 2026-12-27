@@ -4,8 +4,6 @@ import { useT } from '../copy';
 import {
   useLoanHistory, useRecordManualLoanPayment, useSettleManualLoan,
 } from '@cc/web-data-access/contractLoans';
-import { RadioGroup, RadioGroupItem } from '@cc/web-ui/components/ui/radio-group';
-import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { Sheet } from '@cc/web-ui/components/Sheet';
@@ -103,55 +101,36 @@ export function OtherLoanPaymentSheet({ loanId, onClose, history, dues, finalFoc
   );
 }
 
-export function LoanSettlementSheet({ loanId, onClose, revision, reserved, futureDues, surplusSnapshotVersion, eligible, refreshing }: SheetProps & {
+export function LoanSettlementSheet({ loanId, onClose, revision, hasActiveSavings, futureDues, eligible, refreshing }: SheetProps & {
   revision: number;
-  reserved: number;
+  hasActiveSavings: boolean;
   futureDues: boolean;
-  surplusSnapshotVersion: number;
   eligible: boolean;
   refreshing: boolean;
 }) {
   const t = useT();
   const baseId = useId();
   const save = useSettleManualLoan(loanId);
-  const snapshot = `${revision}:${reserved}:${surplusSnapshotVersion}`;
+  const snapshot = String(revision);
   const review = useLoanReconfirmation(snapshot, save.error);
-  const [surplus, setSurplus] = useState<'keep' | 'release'>();
   const [cancel, setCancel] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const valid = eligible && !refreshing && Number.isSafeInteger(surplusSnapshotVersion) &&
-    Boolean(surplus && confirmed && (!futureDues || cancel) && (!review.required || review.confirmed));
+  const valid = eligible && !refreshing && confirmed &&
+    (!futureDues || cancel) && (!review.required || review.confirmed);
 
   return (
     <Sheet open onClose={onClose} title={t('loanManual.settlement')} footer={
       <Button block loading={save.isPending} disabled={!valid || save.isPending}
         onClick={() => {
-          if (valid && surplus) {
-            const input = { revision, surplus, cancelFutureDues: cancel, confirmSettlement: true as const,
-              expectedSurplus: reserved, surplusSnapshotVersion };
+          if (valid) {
+            const input = { revision, cancelFutureDues: cancel, confirmSettlement: true as const };
             save.mutate(input, { onSuccess: onClose });
           }
         }}>
         {t('loanManual.confirmSettlement')}
       </Button>
     }>
-      <RadioGroup
-        value={surplus ?? ''}
-        onValueChange={(next) => setSurplus(next as 'keep' | 'release')}
-        aria-labelledby={`${baseId}-surplus`}
-        className="gap-2 text-sm"
-      >
-        <span id={`${baseId}-surplus`} className="font-semibold">{t('loanManual.surplus')}</span>
-        <Amount value={reserved} size="md" tone="neutral" />
-        <Label htmlFor={`${baseId}-keep`} className="flex min-h-11 items-center gap-2 font-normal cursor-pointer">
-          <RadioGroupItem id={`${baseId}-keep`} value="keep" />
-          {t('loanManual.keepSurplus')}
-        </Label>
-        <Label htmlFor={`${baseId}-release`} className="flex min-h-11 items-center gap-2 font-normal cursor-pointer">
-          <RadioGroupItem id={`${baseId}-release`} value="release" />
-          {t('loanManual.releaseSurplus')}
-        </Label>
-      </RadioGroup>
+      {hasActiveSavings && <p className="text-sm">{t('loanSavings.settleUnlinks')}</p>}
       {futureDues && <Label htmlFor={`${baseId}-cancel`} className="flex min-h-11 items-center gap-2 text-sm font-normal">
         <Checkbox id={`${baseId}-cancel`} checked={cancel} onCheckedChange={(checked) => setCancel(checked === true)} />
         {t('loanManual.cancelFuture')}
