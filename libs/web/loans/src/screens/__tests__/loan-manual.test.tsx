@@ -10,10 +10,9 @@ const path = '/api/me/personal/loans';
 const detail = `${path}/house`;
 const owner = { user: { id: 'owner', consentAt: '2026-01-01T00:00:00.000Z' } };
 const due: LoanObligationView = { id: 'june', type: 'annual', date: '2030-06-20', principal: 50_000, interest: 10_000, paidPrincipal: 0, paidInterest: 0 };
-const overview: LoanOverview & { surplusSnapshotVersion: number } = {
-  surplusSnapshotVersion: 3,
+const overview: LoanOverview = {
   outstandingPrincipal: 60_000, scheduledEndDate: null, monthlyTarget: 10_000,
-  freshContributions: 4_000, totalReserved: 20_000, earnedInterest: 0, reservationId: 'purpose',
+  freshContributions: 4_000, totalReserved: 20_000, earnedInterest: 0, reservationId: null,
   holdingsByWallet: [], obligations: [due], needsReview: false, futurePrincipalExceedsOutstanding: false,
   monthlyRemaining: 6_000, annualGaps: [{ id: 'june', date: due.date, outstanding: 60_000, covered: 20_000, shortfall: 40_000, cashNeededNow: 0 }],
   latestMaturity: due.date, maxMonths: 6, maxDays: null, scheduleIncomplete: true,
@@ -51,18 +50,17 @@ it('links a dated due and confirms a principal correction against the loan revis
   }));
 });
 
-it('requires a surplus decision and confirmation before settling', async () => {
+it('requires confirmation before settling', async () => {
   const ready = { ...overview, outstandingPrincipal: 0, obligations: [] };
   const api = detailApi({ [`POST ${detail}/settle`]: { loanId: 'house', revision: 8 } }, ready);
   renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
   fireEvent.click(await screen.findByRole('button', { name: 'Settle loan' }));
   const confirm = screen.getByRole('button', { name: 'Confirm settlement' });
   expect(confirm).toBeDisabled();
-  fireEvent.click(screen.getByLabelText('Keep as a standalone reservation'));
   fireEvent.click(screen.getByLabelText('I confirm this loan is settled'));
   fireEvent.click(confirm);
   await waitFor(() => expect(api.calls.find((call) => call.path === `${detail}/settle`)?.body).toMatchObject({
-    revision: 7, confirmSettlement: true, cancelFutureDues: false, surplus: 'keep', expectedSurplus: 20_000, surplusSnapshotVersion: 3,
+    revision: 7, confirmSettlement: true, cancelFutureDues: false,
   }));
 });
 
@@ -189,28 +187,6 @@ it('reconfirms a correction against the refreshed balance and revision', async (
   fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
   await waitFor(() => expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toMatchObject({
     revision: 8, principalLeft: 58_000,
-  }));
-});
-
-it('requires settlement reconfirmation when reserved funds change', async () => {
-  let version = 3;
-  const ready = { ...overview, outstandingPrincipal: 0, obligations: [] };
-  const api = detailApi({
-    [`GET ${detail}/readiness`]: () => Response.json({ ...ready, totalReserved: version === 3 ? 20_000 : 21_000, surplusSnapshotVersion: version }),
-    [`POST ${detail}/settle`]: () => ++version === 4 ? conflict() : Response.json({ loanId: 'house', revision: 8 }),
-  }, ready);
-  renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
-  fireEvent.click(await screen.findByRole('button', { name: 'Settle loan' }));
-  fireEvent.click(screen.getByLabelText('Keep as a standalone reservation'));
-  fireEvent.click(screen.getByLabelText('I confirm this loan is settled'));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm settlement' }));
-  const reconfirm = await screen.findByLabelText('I reviewed the refreshed loan details');
-  expect(screen.getByLabelText('Keep as a standalone reservation')).toBeChecked();
-  expect(screen.getByRole('button', { name: 'Confirm settlement' })).toBeDisabled();
-  fireEvent.click(reconfirm);
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm settlement' }));
-  await waitFor(() => expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toMatchObject({
-    expectedSurplus: 21_000, surplusSnapshotVersion: 4,
   }));
 });
 

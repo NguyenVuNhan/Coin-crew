@@ -143,7 +143,7 @@ export type LoanBalanceCorrectionInput = ConfirmedLoanAction & Pick<ContractLoan
 export type ManualLoanDrawInput = ConfirmedLoanAction & ContractLoanDisbursementInput;
 export type ManualLoanPaymentInput = ConfirmedLoanAction &
   Partial<Pick<LoanHistoryPayment, 'obligationId' | 'principal' | 'extraPrincipal' | 'interest' | 'fee'>> &
-  Omit<ContractLoanPaymentInput, 'part' | 'amount'> & { transactionId?: string | null; reservedAmount?: number };
+  Omit<ContractLoanPaymentInput, 'part' | 'amount'> & { transactionId?: string | null };
 
 type LoanActionResult = { history: LoanHistoryView };
 

@@ -220,7 +220,6 @@ const depositRecord: TermDepositView = {
   principalTxId: null,
   interestTxId: null,
   note: null,
-  reservationId: null,
 };
 
 describe('TransactionDetail linked moves', () => {

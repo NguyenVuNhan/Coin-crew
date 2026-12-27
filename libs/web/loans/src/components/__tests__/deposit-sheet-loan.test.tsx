@@ -3,7 +3,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import type { ContractLoanBase, LoanOverview, TermDepositView, WalletDetailView } from '@cc/core';
-import type { Reservation, ReservationsResponse } from '@cc/core-loans';
 import { planReadiness } from '@cc/core-loans';
 import { setLang } from '@cc/web-i18n';
 import { mockApi as mockUnauthenticatedApi, renderAt } from '@cc/web-shared/test/render';
@@ -132,7 +131,6 @@ function makeDeposit(over: Partial<TermDepositView> = {}): TermDepositView {
     endDate: '2027-05-01',
     note: null,
     loanId: null,
-    reservationId: null,
     status: 'active',
     interest: 1_075_616,
     returnAmount: 51_075_616,
@@ -144,30 +142,6 @@ function makeDeposit(over: Partial<TermDepositView> = {}): TermDepositView {
   };
 }
 
-const houseReservation: Reservation = {
-  id: 'res-house',
-  name: 'Old purpose',
-  userId: 'owner',
-  revision: 1,
-  archivedAt: null,
-  createdAt: today,
-  updatedAt: today,
-};
-
-function reservationsResp(reservations: Reservation[] = []): ReservationsResponse {
-  return {
-    reservations,
-    wallets: [savingWallet, bankWallet].map((w) => ({
-      walletId: w.id,
-      liquidMinor: w.balance,
-      availableMinor: w.balance,
-      reservedMinor: 0,
-      lockedMinor: 0,
-    })),
-    lots: [],
-  };
-}
-
 function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {
   return mockUnauthenticatedApi({
     'GET /api/me': {
@@ -175,7 +149,6 @@ function mockApi(routes: Parameters<typeof mockUnauthenticatedApi>[0]) {
       personalArea: true,
     },
     'GET /api/me/personal/wallets': { wallets: [bankWallet, savingWallet] },
-    'GET /api/me/personal/reservations': reservationsResp(),
     'GET /api/me/personal/loans': { loans: [houseLoan, carLoan] },
     'GET /api/me/personal/loans/loan-house/readiness': makeOverview(),
     'GET /api/me/personal/loans/loan-car/readiness': makeOverview(),
@@ -345,32 +318,11 @@ describe('DepositSheet — loan link', () => {
     expect(body).not.toHaveTextContent('It will no longer count as saved for House loan.');
   });
 
-  it('the old reserve button shows only for a saving that still has a purpose', async () => {
-    // 1) Deposit without reservationId -> no reserve button even when reservations loaded
-    mockApi({
-      'GET /api/me/personal/reservations': reservationsResp([houseReservation]),
-    });
-    const first = renderAt(
-      <DepositSheet
-        deposit={makeDeposit({ reservationId: null, loanId: 'loan-house' })}
-        open={true}
-        onClose={vi.fn()}
-        walletBalance={savingWallet.balance}
-      />,
-      { route: '/wallets/w-sav', path: '/wallets/:id' },
-    );
+  it('a linked saving offers no purpose actions', async () => {
+    renderSheet(makeDeposit({ loanId: 'loan-house' }));
     await screen.findByTestId('deposit-loan-link');
     expect(screen.queryByRole('button', { name: 'Assign deposit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change deposit reservation' })).not.toBeInTheDocument();
-    first.unmount();
-
-    // 2) Deposit with reservationId -> shows the old reserve button
-    renderSheet(makeDeposit({ reservationId: houseReservation.id }), {
-      'GET /api/me/personal/reservations': reservationsResp([houseReservation]),
-    });
-    expect(
-      await screen.findByRole('button', { name: 'Change deposit reservation' }),
-    ).toBeInTheDocument();
   });
 });
 

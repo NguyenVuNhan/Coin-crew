@@ -8,7 +8,7 @@ const wallet = { ...cash, balance: 0 };
 
 it('prefills a new loan from the transfer route and sends the selected VND wallet on create', async () => {
   const api = loanApi({
-    [`POST ${loansPath}/manual`]: { loan, reservationId: 'house-reserves' },
+    [`POST ${loansPath}/manual`]: { loan },
     'GET /api/me/personal/wallets': {
       wallets: [wallet, { ...wallet, id: 'usd', currency: 'USD', name: 'US dollars' },
         { ...wallet, id: 'archived', archived: true, name: 'Archived VND' }],

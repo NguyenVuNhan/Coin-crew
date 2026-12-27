@@ -5,7 +5,7 @@ import { change, history, housePath, loan, loanApi, loansPath, readiness, render
 afterEach(() => vi.unstubAllGlobals());
 
 it('creates a loan from its terms and a savings target without creating or linking a wallet', async () => {
-  const api = loanApi({ [`POST ${loansPath}/manual`]: { loan, reservationId: 'house-reserves' }, 'GET /api/me/personal/wallets': { wallets: [] } });
+  const api = loanApi({ [`POST ${loansPath}/manual`]: { loan }, 'GET /api/me/personal/wallets': { wallets: [] } });
   renderLoanForm('/loans/new');
   const save = await screen.findByRole('button', { name: 'Create loan' });
   expect(save).toBeDisabled();

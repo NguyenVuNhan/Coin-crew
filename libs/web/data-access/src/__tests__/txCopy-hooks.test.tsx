@@ -353,7 +353,7 @@ describe('txCopy hooks', () => {
     unmount();
   });
 
-  it('refreshes reservation views on reconnect when the revision advances without transaction rows', async () => {
+  it('refreshes deposit views on reconnect when the revision advances without transaction rows', async () => {
     let syncCount = 0;
     mockFetch(baseRoutes(() => Response.json(
       ++syncCount === 1
@@ -364,8 +364,8 @@ describe('txCopy hooks', () => {
     const { result, unmount } = renderHook(() => useTxCopy(), { wrapper: makeWrapper(client) });
     await waitFor(() => expect(result.current.snapshot?.state.version).toBe(1));
 
-    const key = ['me', 'personal', 'reservations', { owner: TEST_USER_ID }];
-    client.setQueryData(key, { reservations: [], wallets: [], lots: [] });
+    const key = ['me', 'personal', 'deposits', 'all', 'active', { owner: TEST_USER_ID }];
+    client.setQueryData(key, { deposits: [] });
     window.dispatchEvent(new Event('online'));
 
     await waitFor(() => expect(result.current.snapshot?.state.version).toBe(2));

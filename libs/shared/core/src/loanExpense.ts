@@ -1,6 +1,5 @@
 import type { EntriesResponse, EntryInput, EntryView } from './api-types';
 import type { PaymentAllocation } from './loanRecordTypes';
-import type { EntryReservationInput } from './reservationCommands';
 
 export interface LoanExpenseAllocation {
   loanId: string;
@@ -11,17 +10,15 @@ export interface LoanExpenseAllocation {
   fee: number;
   revision: number;
   baselinePrincipal?: number;
-  /** Matching cash to use from the loan's reservation in the paying wallet. */
-  reservedAmount?: number;
 }
 
-export interface LoanExpenseAllocationView extends Omit<LoanExpenseAllocation, 'baselinePrincipal' | 'reservedAmount'> {
+export interface LoanExpenseAllocationView extends Omit<LoanExpenseAllocation, 'baselinePrincipal'> {
   id: string;
   dueId: string | null;
   extraPrincipal: number;
 }
 
-export type LoanExpenseCommand = Extract<EntryInput, { type: 'expense' | 'income' }> & EntryReservationInput & {
+export type LoanExpenseCommand = Extract<EntryInput, { type: 'expense' | 'income' }> & {
   type: 'expense';
   requestId: string;
   /** Null removes the allocation and keeps the entry and its original funding. */

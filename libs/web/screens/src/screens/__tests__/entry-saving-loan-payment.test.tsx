@@ -34,8 +34,8 @@ function setup(entry = expense) {
     'GET /api/me/personal/events': { events: [{ id: 'holiday', name: 'Holiday', tagId: 'holiday-tag', tagName: 'Holiday', start: date, end: date, countsFrom: date, stoppedAt: null, groupIds: [], budgetId: null, createdAt: date }] },
     'GET /api/me/personal/loans': { loans: [{ id: 'home', name: 'Home loan', archivedAt: null, state: { principalLeft: 580_000_000 } }] },
     'GET /api/me/personal/loans/home/readiness': {
-      obligations: [annual, monthly], outstandingPrincipal: 580_000_000, reservationId: 'home-fund',
-      holdingsByWallet: [{ walletId: 'house', walletName: 'House fund', holdings: [{ kind: 'cash', amount: 20_000_000, availableNow: true }] }],
+      obligations: [annual, monthly], outstandingPrincipal: 580_000_000,
+      holdingsByWallet: [],
     },
     'GET /api/me/personal/loans/home/history': {
       revision: 8, principal: 580_000_000,
@@ -99,7 +99,7 @@ async function pickLoanFromSavings(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByTestId('loan-option-home'));
 }
 
-it('pays a loan from the savings wallet with the money set aside for it', async () => {
+it('pays a loan from the savings wallet', async () => {
   const user = userEvent.setup();
   const api = setup();
   open('/entries/new?type=expense&wallet=house');
@@ -122,7 +122,7 @@ it('pays a loan from the savings wallet with the money set aside for it', async 
   await waitFor(() => expect(posts(api)).toHaveLength(1));
   expect(posts(api)[0]).toMatchObject({ path, body: {
     type: 'expense', walletId: 'house', amount: 120_000_000,
-    loanAllocation: { loanId: 'home', dueId: 'annual', reservedAmount: 20_000_000 },
+    loanAllocation: { loanId: 'home', dueId: 'annual' },
   } });
   expect(localStorage.getItem('cc.personal.lastWallet')).toBeNull();
 });

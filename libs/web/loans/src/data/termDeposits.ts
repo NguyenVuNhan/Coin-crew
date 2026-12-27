@@ -4,9 +4,7 @@ import { useFinancialCommand, useFinancialQuery } from '@cc/web-data-access/fina
 
 const DEPOSITS_PATH = '/api/me/personal/deposits';
 
-export interface CreateDepositInput extends TermDepositInput {
-  renewalFunding?: 'automatic' | 'selected';
-}
+export type CreateDepositInput = TermDepositInput;
 
 export interface CloseDepositInput extends TermDepositCloseInput {
   id: string;
@@ -15,12 +13,6 @@ export interface CloseDepositInput extends TermDepositCloseInput {
 export interface UpdateDepositInput {
   id: string;
   input: Partial<Omit<TermDepositInput, 'walletId'>>;
-}
-
-export interface AssignDepositInput {
-  id: string;
-  reservationId: string | null;
-  requestId?: string;
 }
 
 type DepositResponse = { deposit: TermDepositView };
@@ -46,13 +38,7 @@ export function useDeposits(
 export function useCreateDeposit() {
   return useFinancialCommand<DepositResponse, CreateDepositInput>(
     DEPOSITS_PATH,
-    ({ renewalFunding, ...body }) => {
-      const { fundingLots, ...deposit } = body;
-      const retryIntent = renewalFunding === 'automatic' ? { ...deposit, renewalFunding }
-        : renewalFunding === 'selected' ? { ...deposit, renewalFunding, fundingLots }
-          : undefined;
-      return { path: DEPOSITS_PATH, method: 'POST', body, retryIntent };
-    },
+    (body) => ({ path: DEPOSITS_PATH, method: 'POST', body }),
   );
 }
 
@@ -60,13 +46,6 @@ export function useUpdateDeposit() {
   return useFinancialCommand<DepositResponse, UpdateDepositInput>(
     'update-deposit',
     ({ id, input: body }) => ({ path: depositPath(id), method: 'PATCH', body }),
-  );
-}
-
-export function useAssignDeposit() {
-  return useFinancialCommand<DepositResponse, AssignDepositInput>(
-    'assign-deposit',
-    ({ id, ...body }) => ({ path: depositPath(id), method: 'PATCH', body }),
   );
 }
 

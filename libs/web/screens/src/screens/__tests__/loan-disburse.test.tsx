@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 it.each(['/loans/new', '/loans/new?walletId=cash&amount=20000000&date=2026-12-19'])(
   'records the opening balance without booking a wallet transaction from %s',
   async (route) => {
-    const api = loanApi({ [`POST ${loansPath}/manual`]: { loan, reservationId: 'house-reserves' } });
+    const api = loanApi({ [`POST ${loansPath}/manual`]: { loan } });
     renderLoanForm(route);
     expect(await screen.findByLabelText('Opening principal')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Create loan' })).toBeDisabled();
@@ -30,7 +30,7 @@ it('preserves the opening-balance draft after a failed create and retries with t
   let attempts = 0;
   const api = loanApi({ [`POST ${loansPath}/manual`]: () => ++attempts <= 2
     ? Response.json({ error: { code: 'UNAVAILABLE', message: 'Unavailable' } }, { status: 503 })
-    : Response.json({ loan, reservationId: 'house-reserves' }, { status: 201 }),
+    : Response.json({ loan }, { status: 201 }),
   });
   renderLoanForm('/loans/new');
   await screen.findByLabelText('Loan name');

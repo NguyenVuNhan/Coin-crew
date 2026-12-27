@@ -17,7 +17,7 @@ const due: LoanObligationView = {
 };
 const overview = {
   surplusSnapshotVersion: 1, outstandingPrincipal: 1_200 * M, scheduledEndDate: '2036-12-31', monthlyTarget: 5 * M,
-  freshContributions: 0, totalReserved: 0, earnedInterest: 0, reservationId: 'purpose', holdingsByWallet: [],
+  freshContributions: 0, totalReserved: 0, earnedInterest: 0, reservationId: null, holdingsByWallet: [],
   obligations: [due], needsReview: false, futurePrincipalExceedsOutstanding: false, monthlyRemaining: 0, annualGaps: [],
   latestMaturity: null, maxMonths: null, maxDays: null, scheduleIncomplete: false, readyOn: null, reason: null,
   projectionGap: null, payoffShortfall: null,
