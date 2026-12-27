@@ -773,8 +773,6 @@ export interface EntryView {
   createdAt: string;
   fx?: EntryFx;
   loanAllocation?: import('./loanExpense').LoanExpenseAllocationView;
-  /** Cash originally paid directly from a reservation. It survives unlinking and reassignment. */
-  reservationPayments?: import('./reservationCommands').ReservationFunding[];
   /** On a buy, sale or deposit row: the other wallet, when cash moved to or from one. */
   cashWalletId?: string | null;
   /** On a hidden movement: the entry it belongs to. */
@@ -1455,10 +1453,6 @@ export interface TermDepositInput {
   tags?: string[];
   /** Loan this deposit saves for. In a patch, null unlinks it and omission keeps the link. */
   loanId?: string | null;
-  /** The whole deposit's purpose. In a patch, null releases it and omission preserves it. */
-  reservationId?: string | null;
-  /** Previously tracked cash to roll into the deposit. Unfunded principal is fresh cash. */
-  fundingLots?: readonly import('./reservations').ReservationLotSelection[];
   requestId?: string;
 }
 
@@ -1469,7 +1463,7 @@ export interface TermDepositCloseInput {
   requestId?: string;
 }
 
-export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'reservationId' | 'fundingLots' | 'requestId'> {
+export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'requestId'> {
   id: string;
   /** The API returns this field. Older cached deposits can omit it. */
   loanId?: string | null;

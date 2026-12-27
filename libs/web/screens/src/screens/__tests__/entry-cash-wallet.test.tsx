@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { AssetView, CategoriesResponse, EntryView, HoldingView, TripView, WalletDetailView } from '@cc/core';
-import type { ReservationsResponse } from '@cc/core-loans';
 import { formatMoney } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
@@ -224,22 +223,6 @@ function directTripView(): TripView {
   };
 }
 
-function emptyReservations(wallets: WalletDetailView[]): ReservationsResponse {
-  return {
-    reservations: [],
-    wallets: wallets
-      .filter((w) => w.currency === 'VND')
-      .map((w) => ({
-        walletId: w.id,
-        liquidMinor: w.balance,
-        availableMinor: w.balance,
-        reservedMinor: 0,
-        lockedMinor: 0,
-      })),
-    lots: [],
-  };
-}
-
 function renderEntryPage(route: string) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
@@ -299,7 +282,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
     });
 
@@ -331,7 +313,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
     });
 
@@ -365,7 +346,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
       'POST /api/me/personal/transactions': () => {
         postCount += 1;
@@ -444,7 +424,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/holdings': {
         holdings: [{ ...goldHolding, walletId: 'w-gold' }],
       },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
       'POST /api/me/personal/transactions': {
         entries: [
@@ -516,7 +495,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
     });
 
@@ -542,7 +520,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
     });
 
@@ -563,7 +540,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
       'POST /api/me/personal/recurring': {
         rule: { id: 'rule-1', active: true, askMe: true },
@@ -588,47 +564,10 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
     expect(rulePost.draft).not.toHaveProperty('cashWalletId');
   });
 
-  it('shows shortfall without blocking when unreserved, and disables save with blocked copy when reserved', async () => {
+  it('shows the shortfall without blocking after a payer change', async () => {
     const user = userEvent.setup();
     const lowBank: WalletDetailView = { ...bankWallet, balance: 10_000_000 };
     const wallets = [lowBank, momoWallet, goldWallet];
-    const reservations: ReservationsResponse = {
-      reservations: [
-        {
-          id: 'res-1',
-          userId: 'u-1',
-          name: 'Quỹ khẩn cấp',
-          revision: 1,
-          archivedAt: null,
-          createdAt: '2026-01-01T00:00:00Z',
-          updatedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-      wallets: [
-        {
-          walletId: 'w-bank',
-          liquidMinor: 10_000_000,
-          availableMinor: 1_000_000,
-          reservedMinor: 9_000_000,
-          lockedMinor: 0,
-        },
-        {
-          walletId: 'w-momo',
-          liquidMinor: 3_000_000,
-          availableMinor: 3_000_000,
-          reservedMinor: 0,
-          lockedMinor: 0,
-        },
-        {
-          walletId: 'w-gold',
-          liquidMinor: 0,
-          availableMinor: 0,
-          reservedMinor: 0,
-          lockedMinor: 0,
-        },
-      ],
-      lots: [],
-    };
 
     mockApi({
       'GET /api/me': meResp,
@@ -637,7 +576,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [] },
-      'GET /api/me/personal/reservations': reservations,
       'GET /api/trips/t-led': directTripView(),
     });
 
@@ -646,53 +584,12 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
     await pickGoldAsset(user);
     await user.type(screen.getByTestId('entry-quantity'), '1');
 
-    // Techcombank has 9M reserved, 1M available -> blocked and Save disabled
-    expect(
-      await screen.findByText('Khoản này sẽ dùng tới tiền đã dành riêng trong Techcombank'),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
-
-    // Switch to MoMo (3M balance, 0 reserved) -> shortfall shown, Save enabled
     await user.click(screen.getByTestId('entry-cash-wallet-row'));
     await user.click(await screen.findByTestId('cash-wallet-option-w-momo'));
 
     expect(screen.queryByText(/dành riêng/)).not.toBeInTheDocument();
     expect(screen.getByTestId('entry-cash-wallet-shortfall')).toBeInTheDocument();
     expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
-  });
-
-  it('shows blocked copy when the server returns 409 for reserved money and never blocks when reservations fail', async () => {
-    const user = userEvent.setup();
-    const wallets = [bankWallet, goldWallet];
-    mockApi({
-      'GET /api/me': meResp,
-      'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
-      'GET /api/me/personal/wallets': { wallets },
-      'GET /api/me/personal/categories': categoriesResp,
-      'GET /api/me/personal/assets': { assets: [goldAsset] },
-      'GET /api/me/personal/holdings': { holdings: [] },
-      'GET /api/me/personal/reservations': () =>
-        Response.json({ error: { code: 'SERVER_ERROR', message: 'fail' } }, { status: 500 }),
-      'GET /api/trips/t-led': directTripView(),
-      'POST /api/me/personal/transactions': () =>
-        Response.json(
-          { error: { code: 'RESERVATION_CONFLICT', message: 'Reserved cash' } },
-          { status: 409 },
-        ),
-    });
-
-    renderEntryPage('/entries/new?type=expense&wallet=w-gold');
-    await finishAmount(user, '15000000');
-    await pickGoldAsset(user);
-    await user.type(screen.getByTestId('entry-quantity'), '1');
-
-    // Reservations failed to load -> falls back to balance, never blocks saving
-    expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
-    await user.click(screen.getByTestId('entry-save-btn'));
-
-    expect(
-      await screen.findByText('Khoản này sẽ dùng tới tiền đã dành riêng trong Techcombank'),
-    ).toBeInTheDocument();
   });
 
   it('editing a direct buy starts on its saved payer, never moves by itself, and keeps an archived payer untouched', async () => {
@@ -727,7 +624,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/me/personal/transactions': {
         rows: [{ kind: 'entry', entry: savedBuy }],
       },
@@ -768,7 +664,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
     });
 
@@ -796,7 +691,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
       'POST /api/me/personal/transactions': () => {
         attempt += 1;
@@ -861,12 +755,10 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
     const { calls } = mockApi({
       'GET /api/me': meResp,
       'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
-      'GET /api/me/personal/wallets': { wallets: [bankWallet, fmarketWallet] },
+      'GET /api/me/personal/wallets': () => Response.json({ wallets: [bankWallet, sent ? spent : fmarketWallet] }),
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': () =>
-        Response.json(emptyReservations([bankWallet, sent ? spent : fmarketWallet])),
       'GET /api/trips/t-led': directTripView(),
       'POST /api/me/personal/transactions': () => {
         sent = true;
@@ -905,7 +797,6 @@ describe('EntryPage — Trả từ & Tiền về on trades', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/me/personal/assets': { assets: [goldAsset] },
       'GET /api/me/personal/holdings': { holdings: [goldHolding] },
-      'GET /api/me/personal/reservations': emptyReservations(wallets),
       'GET /api/trips/t-led': directTripView(),
     });
     renderEntryPage('/entries/new?type=expense&wallet=w-fm');

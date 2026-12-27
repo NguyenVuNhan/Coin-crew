@@ -13,7 +13,6 @@ import type {
   TripView,
   WalletDetailView,
 } from '@cc/core';
-import type { ReservationsResponse } from '@cc/core-loans';
 import { planReadiness } from '@cc/core-loans';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
@@ -98,7 +97,6 @@ function makeLoan(over: Partial<ContractLoanBase> = {}): ContractLoanBase {
     minPrincipalPerYear: 0,
     paidBy: 'self',
     fundWalletId: null,
-    reservationId: null,
     archivedAt: null,
     rates: [],
     fees: [],
@@ -121,7 +119,6 @@ function makeDeposit(over: Partial<TermDepositView> = {}): TermDepositView {
     endDate: '2026-12-10',
     note: null,
     loanId: 'loan-house',
-    reservationId: null,
     status: 'matured',
     interest: 3_000_000,
     returnAmount: 103_000_000,
@@ -197,29 +194,6 @@ function directTripView(): TripView {
   };
 }
 
-function makeReservations(savingWallet: WalletDetailView): ReservationsResponse {
-  return {
-    reservations: [],
-    lots: [],
-    wallets: [
-      {
-        walletId: savingWallet.id,
-        liquidMinor: savingWallet.balance,
-        availableMinor: savingWallet.balance,
-        reservedMinor: 0,
-        lockedMinor: 0,
-      },
-      {
-        walletId: everydayWallet.id,
-        liquidMinor: everydayWallet.balance,
-        availableMinor: everydayWallet.balance,
-        reservedMinor: 0,
-        lockedMinor: 0,
-      },
-    ],
-  };
-}
-
 function setupRoutes(opts: {
   savingBalance?: number;
   deposits?: TermDepositView[];
@@ -236,7 +210,6 @@ function setupRoutes(opts: {
     'GET /api/me/personal/categories': categoriesResp,
     'GET /api/trips/t-led': directTripView(),
     'GET /api/me/people/candidates': [],
-    'GET /api/me/personal/reservations': makeReservations(savingWallet),
     'GET /api/me/personal/loans': { loans },
     'GET /api/me/personal/loans/loan-house': { loan: loans[0] ?? makeLoan() },
     'GET /api/me/personal/loans/loan-house/readiness': makeOverview(),
@@ -520,7 +493,6 @@ describe('Save again', () => {
       'GET /api/me/personal/categories': categoriesResp,
       'GET /api/trips/t-led': directTripView(),
       'GET /api/me/people/candidates': [],
-      'GET /api/me/personal/reservations': makeReservations(savingWallet),
       'GET /api/me/personal/loans': { loans: [makeLoan()] },
       'GET /api/me/personal/loans/loan-house/readiness': makeOverview(),
       'GET /api/me/personal/budgets': { budgets: [] },

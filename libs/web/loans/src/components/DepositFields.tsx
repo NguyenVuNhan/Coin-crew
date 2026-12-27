@@ -278,7 +278,7 @@ export function DepositFields({
             </span>
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span>{t('reservation.projection')}</span>
+            <span>{t('deposit.projection')}</span>
             <span className="tabular-nums font-semibold">{formatVnd(amount + interest)}</span>
           </div>
           {!ended && <p className="m-0 text-xs">{t('deposit.notCounted')}</p>}

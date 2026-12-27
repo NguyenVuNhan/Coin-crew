@@ -1,10 +1,10 @@
+import { webcrypto } from 'node:crypto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { CategoriesResponse, TripView, WalletDetailView } from '@cc/core';
-import type { ReservationsResponse } from '@cc/core-loans';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
@@ -119,26 +119,6 @@ function directTripView(): TripView {
   };
 }
 
-function reservationsFor(
-  wallets: WalletDetailView[],
-  overrides: Partial<ReservationsResponse> = {},
-): ReservationsResponse {
-  return {
-    reservations: [],
-    wallets: wallets
-      .filter((w) => w.currency === 'VND')
-      .map((w) => ({
-        walletId: w.id,
-        liquidMinor: w.balance,
-        availableMinor: w.balance,
-        reservedMinor: 0,
-        lockedMinor: 0,
-      })),
-    lots: [],
-    ...overrides,
-  };
-}
-
 function setupApi(
   wallets: WalletDetailView[],
   extra: Record<string, unknown> = {},
@@ -148,7 +128,6 @@ function setupApi(
     'GET /api/me/ledger': { tripId: 't-led', ownerPid: 'led-o' },
     'GET /api/me/personal/wallets': { wallets },
     'GET /api/me/personal/categories': categoriesResp,
-    'GET /api/me/personal/reservations': reservationsFor(wallets),
     'GET /api/me/personal/loans': { loans: [] },
     'GET /api/trips/t-led': directTripView(),
     'GET /api/me/people/candidates': [],
@@ -226,47 +205,9 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
   });
 
-  function setupReservedSavings() {
-    const savWithReserved: WalletDetailView = { ...emptySavingWallet, balance: 12_000_000 };
-    return setupApi([bankWallet, savWithReserved], {
-      'GET /api/me/personal/reservations': {
-        reservations: [
-          {
-            id: 'res-1',
-            userId: 'owner',
-            name: 'Mua nhà',
-            revision: 1,
-            archivedAt: null,
-            createdAt: '2026-01-01T00:00:00Z',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-        ],
-        wallets: [
-          {
-            walletId: 'w-bank',
-            liquidMinor: 42_500_000,
-            availableMinor: 42_500_000,
-            reservedMinor: 0,
-            lockedMinor: 0,
-          },
-          {
-            walletId: 'w-sav',
-            liquidMinor: 12_000_000,
-            availableMinor: 2_000_000,
-            reservedMinor: 10_000_000,
-            lockedMinor: 0,
-          },
-        ],
-        lots: [
-          {
-            id: 'lot-1',
-            amount: 10_000_000,
-            originDate: '2026-11-01',
-            kind: 'principal',
-            location: { walletId: 'w-sav', purposeId: 'res-1', depositId: null, detachedDepositHoldingId: null },
-          },
-        ],
-      },
+  function setupSavings() {
+    const saving: WalletDetailView = { ...emptySavingWallet, balance: 12_000_000 };
+    return setupApi([bankWallet, saving], {
       'GET /api/me/personal/loans': { loans: [{
         id: 'loan', name: 'Mua nhà', archivedAt: null, state: { principalLeft: 120_000_000, interestAccrued: 0 },
       }] },
@@ -277,10 +218,10 @@ describe('EntryPage — deposit Trả từ', () => {
     });
   }
 
-  it('2,000,000 free plus 10,000,000 reserved starts on own cash and omits cashWalletId on save', async () => {
+  it('a sufficient balance starts on own cash and omits cashWalletId on save', async () => {
     const user = userEvent.setup();
-    const { calls } = setupReservedSavings();
-    renderEntryPage('/entries/new?type=expense&wallet=w-sav&reservation=res-1');
+    const { calls } = setupSavings();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '10000000');
 
     await waitFor(() =>
@@ -288,7 +229,6 @@ describe('EntryPage — deposit Trả từ', () => {
     );
     expect(screen.queryByTestId('entry-cash-wallet-reason')).toBeNull();
 
-    expect(await screen.findByTestId('reservation-picker')).toHaveTextContent('Mua nhà');
     await user.type(screen.getByTestId('deposit-rate'), '5');
     await user.click(screen.getByTestId('deposit-term-3'));
     await user.click(screen.getByTestId('entry-save-btn'));
@@ -298,9 +238,9 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(body).not.toHaveProperty('cashWalletId');
   });
 
-  it('selecting a loan only allows free cash from the saving wallet', async () => {
+  it('selecting a loan uses the saving wallet balance', async () => {
     const user = userEvent.setup();
-    const { calls } = setupReservedSavings();
+    const { calls } = setupSavings();
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '10000000');
     expect(screen.getByTestId('entry-cash-wallet-row')).toHaveTextContent('Tiền trong ví Tiết kiệm');
@@ -309,107 +249,27 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('Mua nhà');
     await user.type(screen.getByTestId('deposit-rate'), '5');
     await user.click(screen.getByTestId('deposit-term-3'));
-    expect(screen.getByTestId('entry-save-btn')).toBeDisabled();
-    expect(depositPosts(calls)).toHaveLength(0);
-
-    await user.click(screen.getByTestId('amount-display'));
-    for (let i = 0; i < 8; i++) await user.click(screen.getByTestId('key-back'));
-    await finishAmount(user, '2000000');
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     const body = depositPosts(calls)[0]!.body;
-    expect(body).toMatchObject({ amount: 2_000_000, loanId: 'loan' });
+    expect(body).toMatchObject({ amount: 10_000_000, loanId: 'loan' });
     expect(body).not.toHaveProperty('cashWalletId');
   });
 
-  it('?reservation=<id> link starts on own cash, does not follow amount, and still allows picking another payer', async () => {
+  it('posts the everyday payer chosen instead of the saving wallet', async () => {
     const user = userEvent.setup();
-    setupApi([bankWallet, emptySavingWallet], {
-      'GET /api/me/personal/reservations': reservationsFor([bankWallet, emptySavingWallet], {
-        reservations: [
-          {
-            id: 'res-1',
-            userId: 'owner',
-            name: 'Mua nhà',
-            revision: 1,
-            archivedAt: null,
-            createdAt: '2026-01-01T00:00:00Z',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-        ],
-      }),
-    });
-
-    renderEntryPage('/entries/new?type=expense&wallet=w-sav&reservation=res-1');
-    await finishAmount(user, '20000000');
-
-    await waitFor(() =>
-      expect(screen.getByTestId('entry-cash-wallet-row')).toHaveTextContent('Tiền trong ví Tiết kiệm'),
-    );
-    expect(screen.queryByTestId('entry-cash-wallet-reason')).toBeNull();
-
-    await user.click(screen.getByTestId('entry-cash-wallet-row'));
-    await user.click(await screen.findByTestId('cash-wallet-option-w-bank'));
-    expect(screen.getByTestId('entry-cash-wallet-row')).toHaveTextContent('Techcombank');
-  });
-
-  it('hides lot editor and renewal funding with an everyday payer while keeping purpose picker and sending reservationId', async () => {
-    const user = userEvent.setup();
-    const savWithLots: WalletDetailView = { ...emptySavingWallet, balance: 20_000_000 };
-    const { calls } = setupApi([bankWallet, savWithLots], {
-      'GET /api/me/personal/reservations': {
-        reservations: [
-          {
-            id: 'res-1',
-            userId: 'owner',
-            name: 'Mua nhà',
-            revision: 1,
-            archivedAt: null,
-            createdAt: '2026-01-01T00:00:00Z',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-        ],
-        wallets: [
-          {
-            walletId: 'w-bank',
-            liquidMinor: 42_500_000,
-            availableMinor: 42_500_000,
-            reservedMinor: 0,
-            lockedMinor: 0,
-          },
-          {
-            walletId: 'w-sav',
-            liquidMinor: 20_000_000,
-            availableMinor: 5_000_000,
-            reservedMinor: 15_000_000,
-            lockedMinor: 0,
-          },
-        ],
-        lots: [
-          {
-            id: 'lot-1',
-            amount: 15_000_000,
-            originDate: '2026-11-01',
-            kind: 'principal',
-            location: { walletId: 'w-sav', purposeId: 'res-1', depositId: null, detachedDepositHoldingId: null },
-          },
-        ],
-      },
+    const saving: WalletDetailView = { ...emptySavingWallet, balance: 20_000_000 };
+    const { calls } = setupApi([bankWallet, saving], {
       'POST /api/me/personal/deposits': { deposit: { id: 'd-3' } },
     });
 
-    renderEntryPage('/entries/new?type=expense&wallet=w-sav&reservation=res-1');
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '20000000');
 
-    // Starts on own cash because ?reservation=res-1; renewal funding block is visible.
-    expect(await screen.findByText('Nguồn tiền gửi')).toBeInTheDocument();
-
-    // Switch to everyday payer Techcombank: renewal funding and lot editor hide, purpose picker stays.
     await user.click(screen.getByTestId('entry-cash-wallet-row'));
     await user.click(await screen.findByTestId('cash-wallet-option-w-bank'));
 
     expect(screen.queryByText('Nguồn tiền gửi')).toBeNull();
-    expect(screen.getByTestId('reservation-picker')).toBeInTheDocument();
 
     await user.type(screen.getByTestId('deposit-rate'), '5');
     await user.click(screen.getByTestId('deposit-term-6'));
@@ -420,7 +280,6 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(body).toMatchObject({
       walletId: 'w-sav',
       cashWalletId: 'w-bank',
-      reservationId: 'res-1',
       amount: 20_000_000,
     });
     expect(body).not.toHaveProperty('fundingLots');
@@ -429,27 +288,7 @@ describe('EntryPage — deposit Trả từ', () => {
 
   it('blocks when amount exceeds everyday payer available cash (even when ended) with one message only', async () => {
     const user = userEvent.setup();
-    const { calls } = setupApi([bankWallet, emptySavingWallet], {
-      'GET /api/me/personal/reservations': {
-        reservations: [],
-        wallets: [
-          {
-            walletId: 'w-bank',
-            liquidMinor: 42_500_000,
-            availableMinor: 15_000_000,
-            reservedMinor: 27_500_000,
-            lockedMinor: 0,
-          },
-          {
-            walletId: 'w-sav',
-            liquidMinor: 0,
-            availableMinor: 0,
-            reservedMinor: 0,
-            lockedMinor: 0,
-          },
-        ],
-        lots: [],
-      },
+    const { calls } = setupApi([{ ...bankWallet, balance: 15_000_000 }, emptySavingWallet], {
       'POST /api/me/personal/deposits': { deposit: { id: 'd-4' } },
     });
 
@@ -512,7 +351,7 @@ describe('EntryPage — deposit Trả từ', () => {
     setupApi([bankWallet, emptySavingWallet], {
       'POST /api/me/personal/deposits': () =>
         Response.json(
-          { error: { code: 'CONFLICT', message: 'Reservations changed' } },
+          { error: { code: 'CONFLICT', message: 'Deposit changed' } },
           { status: 409 },
         ),
     });
@@ -539,14 +378,47 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(screen.queryByTestId('entry-cash-wallet-row')).toBeNull();
   });
 
+  it('replays the same deposit after a lost reply and a lower balance on remount', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    sessionStorage.clear();
+    let attempts = 0;
+    const { calls } = setupApi([emptySavingWallet], {
+      'GET /api/me/personal/wallets': () => Response.json({
+        wallets: [{ ...emptySavingWallet, balance: attempts ? 10_000_000 : 20_000_000 }],
+      }),
+      'POST /api/me/personal/deposits': () => ++attempts <= 2
+        ? Response.json({ error: { code: 'INTERNAL', message: 'Outcome unknown' } }, { status: 500 })
+        : Response.json({ deposit: { id: 'deposit' } }),
+    });
+    async function enterDeposit() {
+      const user = userEvent.setup();
+      const { unmount } = renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+      await finishAmount(user, '10000000');
+      await user.type(screen.getByTestId('deposit-rate'), '4');
+      await user.click(screen.getByTestId('deposit-term-3'));
+      return { user, unmount };
+    }
+    const { user, unmount } = await enterDeposit();
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(attempts).toBe(2), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByTestId('entry-save-btn')).toBeEnabled());
+    unmount();
+    const { user: reopened } = await enterDeposit();
+    expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
+    await reopened.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(attempts).toBe(3));
+    const submissions = calls.filter(({ method }) => method === 'POST');
+    expect(submissions[2]?.body).toEqual(submissions[0]?.body);
+  });
+
   it('keeps the payer after a lost reply, so refreshed balances cannot turn a retry into a second deposit', async () => {
     const user = userEvent.setup();
     const saving = { ...emptySavingWallet, balance: 30_000_000 };
     const spent = { ...saving, balance: 10_000_000 };
     let sent = false;
     const { calls } = setupApi([bankWallet, saving], {
-      'GET /api/me/personal/reservations': () =>
-        Response.json(reservationsFor([bankWallet, sent ? spent : saving])),
+      'GET /api/me/personal/wallets': () =>
+        Response.json({ wallets: [bankWallet, sent ? spent : saving] }),
       'POST /api/me/personal/deposits': () => {
         sent = true;
         throw new TypeError('Failed to fetch');

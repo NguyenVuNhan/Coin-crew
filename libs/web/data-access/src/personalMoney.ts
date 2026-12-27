@@ -8,7 +8,6 @@ import type {
   CurrencyCode,
   EntriesResponse,
   EntryInput,
-  EntryReservationInput,
   EntryView,
   FxLastRatesResponse,
   GroupLinkView,
@@ -405,7 +404,7 @@ export function useCreateEntry() {
   const queryClient = useQueryClient();
   const refresh = () => Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
 
-  return useMutation<EntriesResponse, ApiClientError, EntryInput & EntryReservationInput>({
+  return useMutation<EntriesResponse, ApiClientError, EntryInput>({
     mutationFn: (input: EntryInput) =>
       apiSend<EntriesResponse>('/api/me/personal/transactions', 'POST', input),
     onSuccess: refresh,
@@ -417,7 +416,7 @@ export function useUpdateEntry() {
   const queryClient = useQueryClient();
   const refresh = () => Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
 
-  return useMutation<EntriesResponse, ApiClientError, { id: string; input: EntryInput & EntryReservationInput }>({
+  return useMutation<EntriesResponse, ApiClientError, { id: string; input: EntryInput }>({
     mutationFn: ({ id, input }) =>
       apiSend<EntriesResponse>(
         `/api/me/personal/transactions/${encodeURIComponent(id)}`,

@@ -11,7 +11,6 @@ import type {
   TripView,
   WalletDetailView,
 } from '@cc/core';
-import type { Reservation, ReservationsResponse } from '@cc/core-loans';
 import { planReadiness } from '@cc/core-loans';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
@@ -74,16 +73,6 @@ const categoriesResp: CategoriesResponse = {
   recentIds: ['cat-food'],
 };
 
-const houseReservation: Reservation = {
-  id: 'res-house',
-  name: 'House loan',
-  userId: 'owner',
-  revision: 2,
-  archivedAt: null,
-  createdAt: today,
-  updatedAt: today,
-};
-
 function makeLoan(over: Partial<ContractLoanBase> = {}): ContractLoanBase {
   return {
     id: 'loan-house',
@@ -103,7 +92,6 @@ function makeLoan(over: Partial<ContractLoanBase> = {}): ContractLoanBase {
     minPrincipalPerYear: 0,
     paidBy: 'self',
     fundWalletId: null,
-    reservationId: houseReservation.id,
     archivedAt: null,
     rates: [],
     fees: [],
@@ -135,7 +123,7 @@ function makeOverview(over: Partial<LoanOverview> = {}): LoanOverview {
     scheduledEndDate: null,
     totalReserved: 0,
     earnedInterest: 0,
-    reservationId: houseReservation.id,
+    reservationId: null,
     holdingsByWallet: [],
     returnedSavings: [],
     obligations: [
@@ -179,27 +167,6 @@ function directTripView(): TripView {
   };
 }
 
-const emptyReservations: ReservationsResponse = {
-  reservations: [houseReservation],
-  lots: [],
-  wallets: [
-    {
-      walletId: savingWallet.id,
-      liquidMinor: savingWallet.balance,
-      availableMinor: savingWallet.balance,
-      reservedMinor: 0,
-      lockedMinor: 0,
-    },
-    {
-      walletId: everydayWallet.id,
-      liquidMinor: everydayWallet.balance,
-      availableMinor: everydayWallet.balance,
-      reservedMinor: 0,
-      lockedMinor: 0,
-    },
-  ],
-};
-
 function setupRoutes(extra: Record<string, unknown> = {}) {
   return mockApi({
     'GET /api/me': { user: { id: 'owner', name: 'Owner', consentAt: today }, personalArea: true },
@@ -208,7 +175,6 @@ function setupRoutes(extra: Record<string, unknown> = {}) {
     'GET /api/me/personal/categories': categoriesResp,
     'GET /api/trips/t-led': directTripView(),
     'GET /api/me/people/candidates': [],
-    'GET /api/me/personal/reservations': emptyReservations,
     'GET /api/me/personal/loans': { loans: [makeLoan()] },
     'GET /api/me/personal/loans/loan-house/readiness': makeOverview(),
     'GET /api/me/personal/loans/loan-house/history': {
@@ -275,6 +241,30 @@ afterEach(() => {
 });
 
 describe('EntryPage — save for a loan', () => {
+  it('selects House loan below the amount, warns on a long term, and saves the shorter term', async () => {
+    const user = userEvent.setup();
+    const { calls } = setupRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '10000000');
+    const picker = await screen.findByTestId('deposit-loan-row');
+    expect(picker).toBeVisible();
+    expect(picker.compareDocumentPosition(screen.getByTestId('deposit-rate')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    picker.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('House loan');
+    await user.type(screen.getByTestId('deposit-rate'), '5.2');
+    await user.click(screen.getByTestId('deposit-term-12'));
+    expect(await screen.findByTestId('deposit-loan-warning')).toHaveTextContent('20/06/2027');
+    expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
+    await user.click(screen.getByTestId('deposit-term-6'));
+    expect(screen.queryByTestId('deposit-loan-warning')).toBeNull();
+    await user.click(screen.getByTestId('entry-save-btn'));
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
+      method: 'POST', path: '/api/me/personal/deposits',
+      body: expect.objectContaining({ amount: 10_000_000, loanId: 'loan-house', endDate: '2027-06-20' }),
+    })));
+  });
+
   it('sends the chosen loan', async () => {
     const user = userEvent.setup();
     const { calls } = setupRoutes();
@@ -313,6 +303,8 @@ describe('EntryPage — save for a loan', () => {
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     const body = depositPosts(calls)[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ amount: 30_000_000 });
+    expect(body).not.toHaveProperty('fundingLots');
     expect(body).not.toHaveProperty('loanId');
     expect(body).not.toHaveProperty('reservationId');
   });
@@ -328,16 +320,6 @@ describe('EntryPage — save for a loan', () => {
     expect(screen.queryByTestId('reservation-picker')).not.toBeInTheDocument();
     expect(screen.queryByTestId('entry-loan-row')).not.toBeInTheDocument();
     expect(screen.getByTestId('entry-tab-expense')).toHaveTextContent('Deposit');
-  });
-
-  it('keeps the old card when the address has a reservation', async () => {
-    const user = userEvent.setup();
-    setupRoutes();
-    renderEntryPage('/entries/new?type=expense&wallet=w-sav&reservation=res-house');
-    await finishAmount(user, '20000000');
-
-    expect(await screen.findByTestId('reservation-picker')).toHaveTextContent('House loan');
-    expect(screen.queryByTestId('deposit-loan-row')).not.toBeInTheDocument();
   });
 
   it('changing to a wallet that is not a saving wallet drops the loan', async () => {

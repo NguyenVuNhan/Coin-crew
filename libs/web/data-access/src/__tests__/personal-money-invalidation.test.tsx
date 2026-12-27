@@ -38,14 +38,14 @@ describe('entry mutations invalidate tags and categories', () => {
     date: '2026-11-16',
   };
 
-  it.each(['create', 'update'] as const)('refreshes reservation and entry queries after a %s conflict', async (operation) => {
+  it.each(['create', 'update'] as const)('refreshes deposit, wallet and entry queries after a %s conflict', async (operation) => {
     const conflict = Response.json({ error: { code: 'CONFLICT', message: 'Cash changed' } }, { status: 409 });
     const fetchMock = vi.fn(async () => conflict);
     vi.stubGlobal('fetch', fetchMock);
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client }, children);
-    const keys = [['reservations'], ['wallets'], ['entry', 'e1']].map(
+    const keys = [['deposits'], ['wallets'], ['entry', 'e1']].map(
       (parts) => ['me', 'personal', ...parts],
     );
     keys.forEach((key) => client.setQueryData(key, { stale: true }));

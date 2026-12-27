@@ -1,6 +1,5 @@
 import { getDb } from '@cc/api-db/client';
 import { personalReservationHoldings, personalReservationMovements, personalTransactions } from '@cc/api-db/schema';
-import { type Movement } from '@cc/core-loans';
 import { env } from 'cloudflare:test';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -21,6 +20,8 @@ function holding(id: string, purpose: string | null, wallet: string, deposit: st
     id, purpose, wallet, deposit ? 'deposit' : 'cash', deposit, now,
   );
 }
+
+type Movement = typeof personalReservationMovements.$inferInsert;
 
 function movement(id: string, kind: Movement['kind'], fields: Partial<Movement> = {}) {
   return getDb(env).insert(personalReservationMovements).values({

@@ -16,7 +16,7 @@ export interface UseCashWalletOptions {
   amount: number;
   /** Changing this resets any manual pick (e.g. when main wallet or tab changes). */
   resetKey: string;
-  /** When true (editing an entry, or reservation-locked), start on initialValue and never auto-switch. */
+  /** When true (editing an entry), start on initialValue and never auto-switch. */
   fixed?: boolean;
   /** Starting value when fixed is true (e.g. entry.cashWalletId ?? null). */
   initialValue?: string | null;

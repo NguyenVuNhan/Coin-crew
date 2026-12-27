@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReservationsResponse } from '@cc/core-loans';
 import type { TermDepositView, WalletDetailView } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi as mockUnauthenticatedApi, renderAt } from '@cc/web-shared/test/render';
@@ -122,20 +121,6 @@ function makeDeposit(over: Partial<TermDepositView> = {}): TermDepositView {
   };
 }
 
-function reservationsFor(wallets: WalletDetailView[]): ReservationsResponse {
-  return {
-    reservations: [],
-    wallets: wallets.map((w) => ({
-      walletId: w.id,
-      liquidMinor: w.balance,
-      availableMinor: w.balance,
-      reservedMinor: 0,
-      lockedMinor: 0,
-    })),
-    lots: [],
-  };
-}
-
 function renderSheet(
   deposit: TermDepositView,
   wallets: WalletDetailView[] = [bankWallet, momoWallet, archivedBankWallet, savingWallet],
@@ -144,7 +129,6 @@ function renderSheet(
   const onClose = vi.fn();
   const api = mockApi({
     'GET /api/me/personal/wallets': { wallets },
-    'GET /api/me/personal/reservations': reservationsFor(wallets),
     ...extra,
   });
   const rendered = renderAt(
