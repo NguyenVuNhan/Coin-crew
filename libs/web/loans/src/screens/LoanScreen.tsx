@@ -60,6 +60,13 @@ function LoanDetail({ loan, overview, history, refreshing }: {
   const currentInterest = overview.obligations.some((due) => due.date <= today && due.interest > (paidInterest.get(due.id) ?? 0));
   const zeroPrincipal = overview.outstandingPrincipal === 0;
   const needsReview = overview.needsReview || history.needsReview;
+  const allHoldings = overview.holdingsByWallet.flatMap((wallet) => wallet.holdings);
+  const hasOwnActiveSavings = allHoldings.some(
+    (holding) => !(holding.sharedWith && holding.sharedWith.length > 0),
+  );
+  const sharedHoldings = allHoldings.filter(
+    (holding) => Boolean(holding.sharedWith && holding.sharedWith.length > 0),
+  );
 
   return (
     <Screen title={loan.name} titleLines={2} back="/recurring" right={!archived && (
@@ -104,8 +111,8 @@ function LoanDetail({ loan, overview, history, refreshing }: {
       {!archived && action === 'correction' && <BankFigureSheet loanId={loan.id} onClose={close} history={history} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'other' && <OtherLoanPaymentSheet loanId={loan.id} onClose={close} history={history} dues={overview.obligations} finalFocusRef={moreTrigger} refreshing={refreshing} />}
       {!archived && action === 'settle' && (
-        <LoanSettlementSheet loanId={loan.id} onClose={close} revision={history.revision}
-          hasActiveSavings={overview.holdingsByWallet.length > 0} futureDues={futureDues}
+        <LoanSettlementSheet loanId={loan.id} loanName={loan.name} onClose={close} revision={history.revision}
+          hasActiveSavings={hasOwnActiveSavings} sharedSavings={sharedHoldings} futureDues={futureDues}
           eligible={zeroPrincipal && !currentInterest} refreshing={refreshing} />
       )}
     </Screen>
