@@ -4939,8 +4939,12 @@ export function EntryPage(): JSX.Element {
                   </div>
                 )}
                 <DepositLoanRow
-                  value={depositLoanId}
-                  onChange={setDepositLoanId}
+                  value={{
+                    mode: 'auto',
+                    loans: depositLoanId ? [{ loanId: depositLoanId, amountText: '' }] : [],
+                  }}
+                  onChange={(next) => setDepositLoanId(next.loans[0]?.loanId ?? null)}
+                  amount={depositAmount}
                   walletId={selectedWallet.id}
                   startDate={depositStartDate}
                   endDate={depositEndDate}

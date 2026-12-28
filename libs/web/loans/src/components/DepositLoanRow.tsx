@@ -1,80 +1,128 @@
-import { useRef, useState, type JSX } from 'react';
-import { loanDepositDeadline } from '@cc/core-loans';
-import { useLoanReadiness, useLoans } from '@cc/web-data-access/contractLoans';
+import { useMemo, useRef, useState, type JSX } from 'react';
+import { formatMoney } from '@cc/core';
+import { previewSaving } from '@cc/core-loans';
+import { useLoans } from '@cc/web-data-access/contractLoans';
+import { useLang } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
-import { ChoiceGroup, ChoiceItem } from '@cc/web-ui/components/ChoiceGroup';
-import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Icon } from '@cc/web-ui/components/icons';
-import { Sheet } from '@cc/web-ui/components/Sheet';
-import { cn } from '@cc/web-ui/lib/utils';
 import { formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { useT } from '../copy';
+import { useSavingsPlan } from '../data/savingsPlan';
 import { depositAlreadyEnded } from './DepositFields';
+import { DepositLoansCard } from './DepositLoansCard';
+import { DepositLoansSheet } from './DepositLoansSheet';
+import {
+  joinNames,
+  loansAddUp,
+  NO_LOANS,
+  toSavingLinks,
+  typedLoansSum,
+  type DepositLoans,
+} from './depositLoans';
+
+export type { DepositLoans };
 
 export interface DepositLoanRowProps {
-  value: string | null;
-  onChange(loanId: string | null): void;
+  value: DepositLoans;
+  onChange(next: DepositLoans): void;
+  amount: number;
   walletId: string;
   startDate: string;
   endDate: string | null;
   ownCashUsed: number;
   replacesDepositId?: string;
+  /** Optional id for the typed-mismatch notice so a parent Save button can link aria-describedby. */
+  mismatchId?: string;
 }
 
 export function DepositLoanRow({
   value,
   onChange,
+  amount,
   walletId,
-  startDate,
   endDate,
   ownCashUsed,
   replacesDepositId,
+  mismatchId,
 }: DepositLoanRowProps): JSX.Element | null {
   const t = useT();
+  const [lang] = useLang();
   const [pickerOpen, setPickerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const loans = useLoans();
   const allLoans = loans.data?.loans ?? [];
-  const activeLoans = allLoans.filter((item) => !item.archivedAt);
-  const selectedLoan = value ? allLoans.find((item) => item.id === value) ?? null : null;
-  const activeSelected = Boolean(selectedLoan && !selectedLoan.archivedAt);
+  const activeLoans = useMemo(() => allLoans.filter((item) => !item.archivedAt), [allLoans]);
+  const archivedLoanIds = useMemo(
+    () => new Set(allLoans.filter((item) => Boolean(item.archivedAt)).map((item) => item.id)),
+    [allLoans],
+  );
 
   const today = todayLocal();
   const alreadyEnded = depositAlreadyEnded(endDate, today);
-  const readiness = useLoanReadiness(
-    activeSelected && !alreadyEnded ? value : null,
-    { startDate },
-  );
+  const selectedCount = value.loans.length;
+  const needPlan = pickerOpen || selectedCount >= 2 || (selectedCount === 1 && !alreadyEnded);
+  const planQuery = useSavingsPlan({ enabled: needPlan });
 
-  if (value === null && activeLoans.length === 0) return null;
+  const loanNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const loan of planQuery.data?.loans ?? []) map.set(loan.id, loan.name);
+    for (const loan of allLoans) map.set(loan.id, loan.name);
+    return map;
+  }, [allLoans, planQuery.data?.loans]);
 
-  const canSwitchLoan =
-    activeLoans.length > 1 || (activeLoans.length === 1 && activeLoans[0]!.id !== value);
-  const loanLabel = selectedLoan?.name ?? t('depositLoan.label');
+  const cleanAmount = Number.isSafeInteger(amount) && amount > 0 ? amount : 0;
+  const cleanOwnCash = Number.isSafeInteger(ownCashUsed) && ownCashUsed > 0 ? ownCashUsed : 0;
 
-  const deadline =
+  const preview = useMemo(() => {
+    if (!planQuery.data || selectedCount === 0) return null;
+    return previewSaving(planQuery.data, {
+      amount: cleanAmount,
+      endDate,
+      walletId,
+      links: toSavingLinks(value),
+      ownCashUsed: cleanOwnCash,
+      replacesDepositId,
+    });
+  }, [planQuery.data, selectedCount, cleanAmount, endDate, walletId, value, cleanOwnCash, replacesDepositId]);
+
+  if (selectedCount === 0 && activeLoans.length === 0) return null;
+
+  const singleLoanId = selectedCount === 1 ? value.loans[0]!.loanId : null;
+  const singleLoan = singleLoanId ? allLoans.find((item) => item.id === singleLoanId) ?? null : null;
+  const singleLabel = singleLoan?.name ?? t('depositLoan.label');
+  const canSwitchSingle =
+    activeLoans.length > 1 || (activeLoans.length === 1 && activeLoans[0]!.id !== singleLoanId);
+
+  const hasMismatch = selectedCount >= 2 && value.mode === 'typed' && !loansAddUp(value, cleanAmount);
+  const sharedSum = hasMismatch ? typedLoansSum(value) : 0;
+
+  const lateWarnings =
     !alreadyEnded &&
-    activeSelected &&
     !loans.isPending &&
     !loans.isError &&
-    !readiness.isPending &&
-    !readiness.isError &&
-    readiness.data
-      ? loanDepositDeadline({
-          overview: readiness.data,
-          today,
-          startDate,
-          walletId,
-          ownCashUsed,
-          replacesDepositId,
-        })
-      : null;
+    !planQuery.isPending &&
+    !planQuery.isError &&
+    preview
+      ? preview.late
+      : [];
+
+  const lateIds = new Set(lateWarnings.map((item) => item.loanId));
+  const onTimeNames =
+    selectedCount >= 2 && lateWarnings.length > 0
+      ? value.loans
+          .filter((item) => !lateIds.has(item.loanId))
+          .map((item) => loanNameMap.get(item.loanId) ?? t('depositLoan.label'))
+      : [];
+  const othersSuffix =
+    onTimeNames.length > 0
+      ? ` ${t('depositLoans.lateOthers', { names: joinNames(onTimeNames, lang) })}`
+      : '';
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="rounded-xl bg-card">
-        {value === null ? (
+      {selectedCount === 0 ? (
+        <div className="rounded-xl bg-card">
           <button
             ref={triggerRef}
             type="button"
@@ -82,8 +130,14 @@ export function DepositLoanRow({
             aria-haspopup={activeLoans.length > 1 ? 'dialog' : undefined}
             aria-expanded={activeLoans.length > 1 ? pickerOpen : undefined}
             onClick={() => {
-              if (activeLoans.length === 1) onChange(activeLoans[0]!.id);
-              else setPickerOpen(true);
+              if (activeLoans.length === 1) {
+                onChange({
+                  mode: 'auto',
+                  loans: [{ loanId: activeLoans[0]!.id, amountText: '' }],
+                });
+              } else {
+                setPickerOpen(true);
+              }
             }}
             className="flex w-full min-h-11 items-center justify-between gap-3 rounded-xl border-0 bg-transparent px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none cursor-pointer"
           >
@@ -96,115 +150,132 @@ export function DepositLoanRow({
               <Icon name="chevronRight" size={18} className="shrink-0" />
             </span>
           </button>
-        ) : (
-          <>
-            <div className="flex min-h-11 items-center justify-between gap-2 px-4 py-2">
-              {canSwitchLoan ? (
-                <button
-                  ref={triggerRef}
-                  type="button"
-                  data-testid="deposit-loan-row"
-                  aria-haspopup="dialog"
-                  aria-expanded={pickerOpen}
-                  onClick={() => setPickerOpen(true)}
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border-0 bg-transparent px-0 text-left text-sm font-semibold text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-                    <Icon name="house" size={16} />
-                  </span>
-                  <span className="min-w-0 flex-1 break-words">{loanLabel}</span>
-                  <Icon name="chevronDown" size={18} className="shrink-0 text-muted-foreground" />
-                </button>
-              ) : (
-                <div
-                  data-testid="deposit-loan-row"
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold text-foreground"
-                >
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-                    <Icon name="house" size={16} />
-                  </span>
-                  <span className="min-w-0 flex-1 break-words">{loanLabel}</span>
-                </div>
-              )}
-              <Button
+        </div>
+      ) : selectedCount === 1 ? (
+        <div className="rounded-xl bg-card">
+          <div className="flex min-h-11 items-center justify-between gap-2 px-4 py-2">
+            {canSwitchSingle ? (
+              <button
+                ref={triggerRef}
                 type="button"
-                variant="ghost"
-                data-testid="deposit-loan-remove"
-                aria-label={t('depositLoan.remove', { name: loanLabel })}
-                onClick={() => onChange(null)}
-                className="size-11 shrink-0 px-0"
+                data-testid="deposit-loan-row"
+                aria-haspopup="dialog"
+                aria-expanded={pickerOpen}
+                onClick={() => setPickerOpen(true)}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border-0 bg-transparent px-0 text-left text-sm font-semibold text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Icon name="x" size={18} />
-              </Button>
-            </div>
-            <div className="border-t border-border px-4 py-3">
-              <p className="m-0 text-xs text-muted-foreground">{t('depositLoan.hint')}</p>
-            </div>
-          </>
-        )}
-      </div>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                  <Icon name="house" size={16} />
+                </span>
+                <span className="min-w-0 flex-1 break-words">{singleLabel}</span>
+                <Icon name="chevronDown" size={18} className="shrink-0 text-muted-foreground" />
+              </button>
+            ) : (
+              <div
+                data-testid="deposit-loan-row"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold text-foreground"
+              >
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                  <Icon name="house" size={16} />
+                </span>
+                <span className="min-w-0 flex-1 break-words">{singleLabel}</span>
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              data-testid="deposit-loan-remove"
+              aria-label={t('depositLoan.remove', { name: singleLabel })}
+              onClick={() => onChange(NO_LOANS)}
+              className="size-11 shrink-0 px-0"
+            >
+              <Icon name="x" size={18} />
+            </Button>
+          </div>
+          <div className="border-t border-border px-4 py-3">
+            <p className="m-0 text-xs text-muted-foreground">{t('depositLoan.hint')}</p>
+          </div>
+        </div>
+      ) : (
+        <DepositLoansCard
+          value={value}
+          amount={cleanAmount}
+          loanNames={loanNameMap}
+          shares={preview?.shares ?? null}
+          loading={planQuery.isPending}
+          error={planQuery.isError}
+          pickerOpen={pickerOpen}
+          triggerRef={triggerRef}
+          onEdit={() => setPickerOpen(true)}
+          onRemoveAll={() => onChange(NO_LOANS)}
+        />
+      )}
 
-      {deadline && endDate && endDate > deadline && (
-        <p role="status" data-testid="deposit-loan-warning" className="m-0 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-foreground">
-          {t('depositLoan.endsAfterBill', { date: formatDayMonthYear(deadline) })}
+      {hasMismatch && (
+        <div
+          id={mismatchId}
+          role="status"
+          data-testid="deposit-loans-mismatch"
+          className="flex flex-col items-start gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-foreground"
+        >
+          <p className="m-0 tabular-nums">
+            {t('depositLoans.mismatch', {
+              shared: formatMoney(sharedSum, 'VND'),
+              amount: formatMoney(cleanAmount, 'VND'),
+            })}
+          </p>
+          <Button type="button" variant="secondary" onClick={() => setPickerOpen(true)}>
+            {t('depositLoans.divideAgain')}
+          </Button>
+        </div>
+      )}
+
+      {selectedCount === 1 && lateWarnings.length > 0 && (
+        <p
+          role="status"
+          data-testid="deposit-loan-warning"
+          className="m-0 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-foreground"
+        >
+          {t('depositLoan.endsAfterBill', { date: formatDayMonthYear(lateWarnings[0]!.date) })}
         </p>
       )}
 
-      {pickerOpen && (
-        <Sheet
-          open
-          onClose={() => setPickerOpen(false)}
-          title={t('depositLoan.pick')}
-          finalFocusRef={triggerRef}
-        >
-          <ChoiceGroup
-            value={value ?? ''}
-            onValueChange={(next) => {
-              onChange(next === '' ? null : next);
-              setPickerOpen(false);
-            }}
-            aria-label={t('depositLoan.pick')}
-            className="gap-0"
-          >
-            <GroupedList bordered>
-              <ChoiceItem
-                value=""
-                data-testid="deposit-loan-option-none"
-                onClick={() => {
-                  if (value === null) setPickerOpen(false);
-                }}
-                className={cn(
-                  'flex min-h-11 w-full items-center justify-between gap-3 border-0 bg-transparent px-4 py-3 text-left text-sm text-foreground transition-colors hover:bg-accent motion-reduce:transition-none',
-                  value === null ? 'font-semibold bg-secondary/40' : 'font-medium text-muted-foreground',
-                )}
-              >
-                <span className="min-w-0 break-words">{t('depositLoan.none')}</span>
-                {value === null && <Icon name="check" size={18} className="shrink-0 text-primary" />}
-              </ChoiceItem>
-              {activeLoans.map((item) => {
-                const selected = item.id === value;
-                return (
-                  <ChoiceItem
-                    key={item.id}
-                    value={item.id}
-                    data-testid={`deposit-loan-option-${item.id}`}
-                    onClick={() => {
-                      if (selected) setPickerOpen(false);
-                    }}
-                    className={cn(
-                      'flex min-h-11 w-full items-center justify-between gap-3 border-0 bg-transparent px-4 py-3 text-left text-sm font-semibold text-foreground transition-colors hover:bg-accent motion-reduce:transition-none',
-                      selected && 'bg-secondary/40',
-                    )}
-                  >
-                    <span className="min-w-0 break-words">{item.name}</span>
-                    {selected && <Icon name="check" size={18} className="shrink-0 text-primary" />}
-                  </ChoiceItem>
-                );
+      {selectedCount >= 2 &&
+        lateWarnings.map((warning, index) => {
+          const name = loanNameMap.get(warning.loanId) ?? t('depositLoan.label');
+          const isLast = index === lateWarnings.length - 1;
+          return (
+            <p
+              key={warning.loanId}
+              role="status"
+              data-testid={index === 0 ? 'deposit-loan-warning' : undefined}
+              className="m-0 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-foreground"
+            >
+              {t('depositLoans.late', {
+                name,
+                date: formatDayMonthYear(warning.date),
               })}
-            </GroupedList>
-          </ChoiceGroup>
-        </Sheet>
-      )}
+              {isLast ? othersSuffix : ''}
+            </p>
+          );
+        })}
+
+      <DepositLoansSheet
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        value={value}
+        onApply={onChange}
+        activeLoans={activeLoans}
+        archivedLoanIds={archivedLoanIds}
+        amount={cleanAmount}
+        walletId={walletId}
+        endDate={endDate}
+        ownCashUsed={cleanOwnCash}
+        replacesDepositId={replacesDepositId}
+        plan={planQuery.data}
+        planLoading={planQuery.isPending}
+        triggerRef={triggerRef}
+      />
     </div>
   );
 }
