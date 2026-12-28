@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
+  personalContractLoans,
   personalTermDeposits,
   personalTags,
   personalTransactions,
@@ -38,6 +39,7 @@ import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from '.
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseNote, parseTags } from './entryInput';
 import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec } from './linkedMove';
+import { depositLinksMetaQuery, indexDepositLinks, savingLinks, type DepositLink } from './depositLoans';
 import { loadLoanHistory, requireActiveLoan, requireLoanHistory } from './loanHistory';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
@@ -77,13 +79,16 @@ async function loadDepositTags(db: Db, userId: string, txId?: string): Promise<M
 export function toDepositView(
   d: DepositRow & {
     actualInterest?: number | null; cashWalletId?: string | null; tags?: string[];
+    loanLinks?: DepositLink[];
   },
 ): TermDepositView {
   const interest =
     d.status === 'closed_early' ? d.actualInterest ?? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
+  const loanLinks = d.loanLinks ?? (d.loanId ? [{ loanId: d.loanId, typedAmount: null, finalAmount: null }] : []);
   return {
     id: d.id,
-    loanId: d.loanId ?? null,
+    loanId: loanLinks[0]?.loanId ?? null,
+    loanLinks,
     reservationId: null,
     walletId: d.walletId,
     cashWalletId: d.cashWalletId ?? null,
@@ -396,6 +401,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       .select({
         deposit: personalTermDeposits,
         actualInterest: personalTransactions.amount,
+        loanArchivedAt: personalContractLoans.archivedAt,
         cashWalletId: sql<string | null>`(
           SELECT pt.wallet_id FROM personal_transactions pt
           WHERE pt.user_id = ${personalTermDeposits.userId}
@@ -409,6 +415,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
         eq(personalTransactions.userId, personalTermDeposits.userId),
         eq(personalTransactions.id, personalTermDeposits.interestTxId),
       ))
+      .leftJoin(personalContractLoans, and(
+        eq(personalContractLoans.userId, personalTermDeposits.userId),
+        eq(personalContractLoans.id, personalTermDeposits.loanId),
+      ))
       .where(
         and(
           eq(personalTermDeposits.userId, user.id),
@@ -420,9 +430,25 @@ export function termDepositRoutes(): Hono<AppBindings> {
       .all();
 
     const tags = await loadDepositTags(db, user.id);
+    const linkRows = await depositLinksMetaQuery(db, user.id).all();
+    const { archived, linksByDeposit } = indexDepositLinks(linkRows);
+    for (const row of rows) {
+      if (row.deposit.loanId !== null && row.loanArchivedAt !== null) {
+        archived.add(row.deposit.loanId);
+      }
+    }
     const body: TermDepositsResponse = {
       deposits: rows.map(({ deposit, actualInterest, cashWalletId }) => toDepositView({
-        ...deposit, actualInterest, cashWalletId, tags: tags.get(deposit.depositTxId),
+        ...deposit,
+        actualInterest,
+        cashWalletId,
+        tags: tags.get(deposit.depositTxId),
+        loanLinks: savingLinks(
+          deposit.loanId,
+          linksByDeposit.get(deposit.id) ?? [],
+          archived,
+          deposit.status === 'active',
+        ),
       })),
     };
     return c.json(body, 200);
