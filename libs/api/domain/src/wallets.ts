@@ -76,8 +76,10 @@ export interface VndTotal {
   unratedWalletIds: string[];
 }
 
+export type TotalCalcWallet = CalcWallet & { excludeFromReports?: boolean };
+
 export function vndTotalFromCache(
-  wallets: CalcWallet[],
+  wallets: TotalCalcWallet[],
   walletBalances: Map<string, number>,
   vndValues: Map<string, number | null>,
   cashVndValues: Map<string, number | null>,
@@ -90,7 +92,7 @@ export function vndTotalFromCache(
   const currencyBalances = new Map<CurrencyCode, number>();
 
   for (const w of wallets) {
-    if (w.archived) continue;
+    if (w.archived || w.excludeFromReports) continue;
     const bal = walletBalances.get(w.id) ?? w.startAmount;
     currencyBalances.set(w.currency, (currencyBalances.get(w.currency) ?? 0) + bal);
 
@@ -129,11 +131,11 @@ export function vndTotalFromCache(
   };
 }
 
-export function vndTotal(wallets: CalcWallet[], entries: CalcEntry[]): VndTotal {
+export function vndTotal(wallets: TotalCalcWallet[], entries: CalcEntry[]): VndTotal {
   const { vndValues, cashVndValues, holdingsByWallet } = replayWallets(wallets, entries);
   const walletBalances = new Map<string, number>();
   for (const w of wallets) {
-    if (w.archived) continue;
+    if (w.archived || w.excludeFromReports) continue;
     walletBalances.set(w.id, walletBalance(w, entries));
   }
   return vndTotalFromCache(wallets, walletBalances, vndValues, cashVndValues, holdingsByWallet);

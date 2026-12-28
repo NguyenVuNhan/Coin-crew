@@ -128,6 +128,7 @@ export function WalletForm({
   const creditLimitSectionId = useId();
   const creditLimitErrorId = useId();
   const excludeId = useId();
+  const excludeHintId = useId();
 
   const [name, setName] = useState(wallet?.name ?? '');
   const [kind, setKind] = useState<WalletKind>(wallet?.kind ?? initialKind ?? 'everyday');
@@ -667,9 +668,15 @@ export function WalletForm({
           )}
 
           <div className="flex min-h-11 items-center justify-between gap-3">
-            <Label htmlFor={excludeId}>{t('walletForm.includeInReports')}</Label>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <Label htmlFor={excludeId}>{t('walletForm.includeInReports')}</Label>
+              <p id={excludeHintId} className="m-0 text-xs text-muted-foreground">
+                {t('walletForm.includeInReportsHint')}
+              </p>
+            </div>
             <Switch
               id={excludeId}
+              aria-describedby={excludeHintId}
               data-testid="wallet-form-exclude-reports"
               checked={!excludeFromReports}
               onCheckedChange={(checked) => setExcludeFromReports(!checked)}
