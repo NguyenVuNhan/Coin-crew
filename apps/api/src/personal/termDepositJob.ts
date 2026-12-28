@@ -16,8 +16,9 @@ import { sendToSubscriptions } from '../notifications/push/dispatch';
 import { allSubscriptionsForUser } from '../notifications/push/store';
 import { depositBeforeMessage, depositDayMessage } from '../notifications/push/depositMessages';
 import { buildBatchSnapshot, type BatchPreviewItem } from './activityLog';
+import { dueDepositLinksQuery, finalShareStmt, indexDepositLinks, savingLinks } from './depositLoans';
 import { ensureFixedCategories } from './fixedCategories';
-import { findDeposit, maturityStmts } from './termDeposits';
+import { findDeposit, maturityStmts, returnShares } from './termDeposits';
 import { commitGuardedWrite, personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 export const TERM_DEPOSIT_STATEMENT_BUDGET = 45;
@@ -32,6 +33,13 @@ const REMINDER_TTL_SECONDS = 86400;
 const ENSURE_COST = 2;
 /** Two reads per due deposit: personal write version and deposit reload. */
 const MATURITY_READ_COST = 2;
+/**
+ * Loading the loans of a shared saving: 12 reads for any number of loans, and 2 for wallet balances when
+ * money came back to one of them in the last 31 days. With no cached balances it is 4 reads and one write per
+ * wallet more. A run that hits D1's limit then stores nothing for that saving, but the balances are cached,
+ * so the next run finishes it.
+ */
+const GROUP_LOAD_COST = 14;
 /** Devices read + `reminded_*_for` update. */
 const REMINDER_COST = 2;
 
@@ -83,11 +91,24 @@ export async function runTermDeposits(
     .all();
   statements += 1;
 
+  // One links query for all of them, to know which savings are shared before starting one.
+  let links = indexDepositLinks([]);
+  if (due.length > 0) {
+    links = indexDepositLinks(await dueDepositLinksQuery(
+      db, due.map(({ deposit }) => deposit.userId), due.map(({ deposit }) => deposit.id),
+    ).all());
+    statements += 1;
+  }
+
   let matured = 0;
   for (let i = 0; i < due.length; i++) {
     const { deposit: dueDeposit, walletName } = due[i]!;
     const { id, userId } = dueDeposit;
-    if (statements + MATURITY_READ_COST + ENSURE_COST + 6 > TERM_DEPOSIT_STATEMENT_BUDGET) {
+    const rows = links.linksByDeposit.get(id) ?? [];
+    const shared = savingLinks(dueDeposit.loanId, rows, links.archived, true).length >= 2;
+    // A shared saving also loads its loans and stores its shares.
+    const sharedCost = shared ? GROUP_LOAD_COST + 1 : 0;
+    if (statements + MATURITY_READ_COST + ENSURE_COST + 6 + sharedCost > TERM_DEPOSIT_STATEMENT_BUDGET) {
       console.log(`term deposits: budget hit, ${due.length - i} deposits left`);
       break;
     }
@@ -95,7 +116,12 @@ export async function runTermDeposits(
     try {
       const expectedVersion = await personalWriteVersion(db, userId);
       const d = await findDeposit(db, userId, id);
-      if (!d || d.status !== 'active' || d.endDate > today) continue;
+      // Edited since the links were read: the next run sees it as it is now.
+      if (!d || d.status !== 'active' || d.endDate > today || d.updatedAt !== dueDeposit.updatedAt) continue;
+      if (shared) statements += GROUP_LOAD_COST;
+      const shares = await returnShares(
+        db, userId, today, d, savingLinks(d.loanId, rows, links.archived, true), rows.length > 0,
+      );
       const { stmts, row, interest } = maturityStmts(db, userId, d, nowStr);
       const activityStmt = row.interestTxId
         ? personalActivityStmt(db, {
@@ -139,7 +165,12 @@ export async function runTermDeposits(
             device: null,
             now: nowStr,
           });
-      const items = [requireWriteVersion(db, userId, expectedVersion), ...stmts, activityStmt];
+      const items = [
+        requireWriteVersion(db, userId, expectedVersion),
+        ...stmts,
+        ...(shares ? [finalShareStmt(db, userId, id, shares)] : []),
+        activityStmt,
+      ];
       // +2: the sync bump and the saving goal check that commitPersonalWrite adds.
       const cost = ENSURE_COST + 2 + items.length;
       if (statements + cost > TERM_DEPOSIT_STATEMENT_BUDGET) {
