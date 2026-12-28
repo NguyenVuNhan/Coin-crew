@@ -1453,6 +1453,8 @@ export interface TermDepositInput {
   tags?: string[];
   /** Loan this deposit saves for. In a patch, null unlinks it and omission keeps the link. */
   loanId?: string | null;
+  /** Loans this deposit saves for, in ticked order. When present, replaces all links; [] unlinks. */
+  loans?: { loanId: string; amount?: number | null }[];
   requestId?: string;
 }
 
@@ -1463,10 +1465,12 @@ export interface TermDepositCloseInput {
   requestId?: string;
 }
 
-export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'requestId'> {
+export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'loans' | 'requestId'> {
   id: string;
   /** The API returns this field. Older cached deposits can omit it. */
   loanId?: string | null;
+  /** Links to loans, in ticked order. Older cached deposits can omit it. */
+  loanLinks?: { loanId: string; typedAmount: number | null; finalAmount: number | null }[];
   /** The API returns this field. Older cached deposits can omit it. */
   reservationId?: string | null;
   status: TermDepositStatus;
