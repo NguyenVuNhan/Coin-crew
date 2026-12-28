@@ -143,6 +143,12 @@ A saving with one loan always gets its full amount, whatever is typed or due. Th
 
 **Known limit:** the order above is simple to explain but not always the best possible one with three or more savings that share different sets of loans. The person can type amounts in that case.
 
+### The payment a share is shown with (`billDate`)
+
+- Share of 0: null.
+- Automatic: the first bill this share gave money to, step 1 before step 2; null when it only got money in step 3 or 4.
+- Typed, or one loan: the loan's earliest unpaid bill that is not covered on time by its returned money and its one-loan and typed savings that come earlier in the saving order; null when there is none.
+
 ### Typed amounts
 
 Typed shares are used in ticked order until the saving's amount is used up, so they can never add up to more than the saving. `incomplete` is true when the typed amounts do not add up to the saving. The part that nobody has claimed counts for no loan until the person divides again.
@@ -186,7 +192,7 @@ At the end date (the hourly job, or a saving entered or edited to end in the pas
 
 - **Return:** adds one amount per loan, in ticked order.
 - **Payment of a loan:** uses only that loan's returned money. It never touches another loan's part (Owner).
-- **Opening a new saving from the wallet's own cash:** the returned money of its loans is used first. When its shares are fixed (one loan, typed, or ended), each loan's own money goes first, up to its share, then the rest in ticked order. When it is automatic, ticked order is used. What is not covered by returned money is **new money**. This uses the saving's total and not its automatic shares, because those shares depend on how much returned money is left.
+- **Opening a new saving from the wallet's own cash:** the returned money of its loans is used first. When its shares are fixed (one loan, typed, or ended), each loan's own money goes first, up to its share, then the rest in ticked order. When it is automatic, ticked order is used. Within one loan, the oldest returned money goes first. What is not covered by returned money is **new money**. This uses the saving's total and not its automatic shares, because those shares depend on how much returned money is left.
 - **New this month, per loan:** `splitByShares(new money of the saving, its shares, amount)`. Unused returned money of the same saving is taken off per loan, as today.
 - **Wallet balance limit:** one balance is shared by the whole group. Newest return first; within the same return, the loan whose first unpaid bill is earliest comes first. So two parts of one saving can never count more than the wallet holds.
 
@@ -278,7 +284,7 @@ Before an amount is typed, the rows show names and no shares.
 
 A `Sheet` with one row per active loan: `Label` around `ui/checkbox`, the name, and what the loan still needs. From two ticks on, "Cách chia" appears: a `ChoiceGroup` with two choices. "Tự nhập số tiền" shows an `AmountField` per ticked loan, filled with the automatic shares. "Xong" applies the change; closing the sheet any other way changes nothing. Unticking everything and tapping "Xong" removes the link.
 
-What a loan still needs = the shortfall of its next unpaid bill, without the saving being edited.
+What a loan still needs = the shortfall of its next unpaid bill, without the saving being edited. It is 0 when that bill is covered on time, even if a later one is not.
 
 | Key | Vietnamese | English |
 |---|---|---|
