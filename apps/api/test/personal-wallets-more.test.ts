@@ -378,7 +378,7 @@ describe('personal wallets — more wallets, kinds, currencies, archive, reorder
     expect(badPatch.status).toBe(422);
   });
 
-  it('excludeFromReports wallet stays in summary totalVnd/perCurrency while skipping spent/income, and can toggle back when entryCount > 0', async () => {
+  it('excludeFromReports wallet is left out of summary totalVnd/perCurrency and spent/income, and can toggle back when entryCount > 0', async () => {
     const sid = await memberSid('u-excl-sum', 'ExclSum');
     await switchOn('u-excl-sum');
 
@@ -432,9 +432,9 @@ describe('personal wallets — more wallets, kinds, currencies, archive, reorder
     });
 
     const summaryExcl = await json<PersonalSummary>(await getSummary(sid, '?month=2026-11'));
-    // Balances: main = 4_900_000, excl = 2_500_000 -> totalVnd = 7_400_000
-    expect(summaryExcl.totalVnd).toBe(7_400_000);
-    expect(summaryExcl.perCurrency).toEqual([{ currency: 'VND', balance: 7_400_000 }]);
+    // Balances: main = 4_900_000, excl = 2_500_000 (left out) -> totalVnd = 4_900_000
+    expect(summaryExcl.totalVnd).toBe(4_900_000);
+    expect(summaryExcl.perCurrency).toEqual([{ currency: 'VND', balance: 4_900_000 }]);
     expect(summaryExcl.spent).toEqual([{ currency: 'VND', amount: 100_000 }]);
     expect(summaryExcl.income).toEqual([]);
 

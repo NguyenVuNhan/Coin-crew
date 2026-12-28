@@ -99,7 +99,7 @@ describe('WalletForm redesigned layout, options, and locking', () => {
     await user.type(nameInput, 'My Wallet');
     expect(screen.getByText('9/40')).toBeInTheDocument();
 
-    const includeSwitch = screen.getByRole('switch', { name: /include transactions in overview and reports/i });
+    const includeSwitch = screen.getByRole('switch', { name: /include in total, overview and reports/i });
     expect(includeSwitch).toHaveAttribute('role', 'switch');
     expect(includeSwitch).toHaveAttribute('aria-checked', 'true');
     await user.click(includeSwitch);
@@ -155,7 +155,7 @@ describe('WalletForm redesigned layout, options, and locking', () => {
     expect(screen.getByTestId('wallet-form-kind-everyday')).toBeDisabled();
     expect(screen.getByTestId('wallet-form-kind-investment')).toBeDisabled();
 
-    const includeSwitch = screen.getByRole('switch', { name: /include transactions in overview and reports/i });
+    const includeSwitch = screen.getByRole('switch', { name: /include in total, overview and reports/i });
     expect(includeSwitch).toBeEnabled();
     expect(includeSwitch).toHaveAttribute('aria-checked', 'true');
     await user.click(includeSwitch);

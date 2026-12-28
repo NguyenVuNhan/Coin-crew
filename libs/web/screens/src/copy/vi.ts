@@ -119,7 +119,8 @@ export const vi: Record<keyof typeof en, string> = {
   'walletForm.pickIcon': 'Chọn biểu tượng', // REVIEW
   'walletForm.searchIcon': 'Tìm biểu tượng hoặc nhóm...', // REVIEW
   'walletForm.iconTone': 'Màu nền biểu tượng', // REVIEW
-  'walletForm.includeInReports': 'Tính giao dịch vào tổng quan và báo cáo',
+  'walletForm.includeInReports': 'Tính vào tổng tiền, tổng quan và báo cáo',
+  'walletForm.includeInReportsHint': 'Khi tắt, số dư không tính vào tổng tiền và giao dịch không tính vào báo cáo.',
   'walletForm.create': 'Tạo ví',
   'walletForm.save': 'Lưu', // REVIEW
   'walletForm.lockedHint': 'Không thể đổi loại ví và tiền tệ khi đã có giao dịch.', // REVIEW

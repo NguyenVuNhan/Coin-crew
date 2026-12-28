@@ -26,7 +26,7 @@ import { BalanceCheckPrompt } from '../components/BalanceCheckPrompt';
 function computePerCurrency(wallets: WalletDetailView[]): { currency: CurrencyCode; balance: number }[] {
   const map = new Map<CurrencyCode, number>();
   for (const w of wallets) {
-    if (w.archived) continue;
+    if (w.archived || w.excludeFromReports) continue;
     map.set(w.currency, (map.get(w.currency) ?? 0) + w.balance);
   }
   return Array.from(map.entries()).map(([currency, balance]) => ({ currency, balance }));
@@ -148,12 +148,15 @@ export function WalletsScreen(): JSX.Element {
   const archived = sorted.filter((w) => w.archived);
   const activeCount = everyday.length + saving.length + investment.length;
 
-  const fallbackTotal = sorted
-    .filter((w) => !w.archived)
-    .reduce((sum, w) => sum + (w.vndValue ?? (w.currency === 'VND' ? w.balance : 0)), 0);
-  const fallbackCash = sorted
-    .filter((w) => !w.archived)
-    .reduce((sum, w) => sum + (w.currency === 'VND' ? w.balance : (w.vndValue ?? 0)), 0);
+  const counted = sorted.filter((w) => !w.archived && !w.excludeFromReports);
+  const fallbackTotal = counted.reduce(
+    (sum, w) => sum + (w.vndValue ?? (w.currency === 'VND' ? w.balance : 0)),
+    0,
+  );
+  const fallbackCash = counted.reduce(
+    (sum, w) => sum + (w.currency === 'VND' ? w.balance : (w.vndValue ?? 0)),
+    0,
+  );
   const totalVnd = summary.data ? summary.data.totalVnd : fallbackTotal;
   const cashVnd = summary.data ? (summary.data.cashVnd ?? summary.data.totalVnd) : fallbackCash;
   const approximate = summary.data ? summary.data.approximate : false;
