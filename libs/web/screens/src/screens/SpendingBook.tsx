@@ -72,11 +72,15 @@ function BookTotal(): JSX.Element {
     enabled: wallets.isPending || hasWallet,
   });
   const monthTotals = useCurrentMonthReportTotals({ enabled: hasWallet });
-  const hasSavingWallet = (list ?? []).some((w) => w.kind === "saving" && !w.archived);
+  const hasSavingWallet = (list ?? []).some(
+    (w) => w.kind === "saving" && !w.archived && !w.excludeFromReports,
+  );
   const depositsQuery = useDeposits(undefined, { enabled: hasSavingWallet });
-  // Same wallets as the total: archived ones are out of both.
+  // Same wallets as the total: archived and excluded ones are out of both.
   const lockedTotal = useMemo(() => {
-    const liveIds = new Set((list ?? []).filter((w) => !w.archived).map((w) => w.id));
+    const liveIds = new Set(
+      (list ?? []).filter((w) => !w.archived && !w.excludeFromReports).map((w) => w.id),
+    );
     return activeDepositsTotal(
       (depositsQuery.data?.deposits ?? []).filter((d) => liveIds.has(d.walletId)),
     );
@@ -96,8 +100,8 @@ function BookTotal(): JSX.Element {
     setDismissed(true);
   };
 
-  const activeWallets = list ? list.filter((w) => !w.archived) : [];
-  const fallbackTotal = activeWallets.reduce(
+  const countedWallets = list ? list.filter((w) => !w.archived && !w.excludeFromReports) : [];
+  const fallbackTotal = countedWallets.reduce(
     (sum, w) =>
       sum +
       (w.vndValue !== undefined
@@ -107,7 +111,7 @@ function BookTotal(): JSX.Element {
           : 0),
     0,
   );
-  const fallbackCash = activeWallets.reduce(
+  const fallbackCash = countedWallets.reduce(
     (sum, w) => sum + (w.currency === "VND" ? w.balance : (w.vndValue ?? 0)),
     0,
   );
@@ -116,11 +120,11 @@ function BookTotal(): JSX.Element {
     ? (summary.data.cashVnd ?? summary.data.totalVnd)
     : fallbackCash;
   const unratedIds = summary.data?.unratedWalletIds;
-  const unvaluedWallets = activeWallets.filter((w) => unratedIds
+  const unvaluedWallets = countedWallets.filter((w) => unratedIds
     ? unratedIds.includes(w.id)
     : w.currency !== "VND" && w.vndValue == null && w.balance !== 0);
-  const approximate = summary.data?.approximate ?? activeWallets.some((w) => w.currency !== "VND");
-  const pieSlices = activeWallets.map((w) => ({
+  const approximate = summary.data?.approximate ?? countedWallets.some((w) => w.currency !== "VND");
+  const pieSlices = countedWallets.map((w) => ({
     id: w.id,
     name: w.name,
     vndValue:
