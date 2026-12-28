@@ -32,15 +32,26 @@ import {
   type TermDepositsResponse,
   type WalletKind,
 } from '@cc/core';
-import { entryChanges } from '@cc/api-domain';
+import { entryChanges, type GroupSaving } from '@cc/api-domain';
+import type { SavingShare } from '@cc/core-loans';
 import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
 import { planTags, type WalletInfo } from './entryWrite';
 import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from './activityLog';
 import { ensureFixedCategories, fixedCategoryId } from './fixedCategories';
 import { parseNote, parseTags } from './entryInput';
 import { linkedMoveStmts, loadLinkedMove, requireCashWallet, type LinkedMoveSpec } from './linkedMove';
-import { depositLinksMetaQuery, indexDepositLinks, savingLinks, type DepositLink } from './depositLoans';
-import { loadLoanHistory, requireActiveLoan, requireLoanHistory } from './loanHistory';
+import {
+  applyOldLoanId,
+  depositLinksMetaQuery,
+  finalShareStmt,
+  indexDepositLinks,
+  linkStmts,
+  parseDepositLoans,
+  requireOwnActiveLoans,
+  savingLinks,
+  type DepositLink,
+} from './depositLoans';
+import { loadSavingsGroup, loadSavingsGroupWith } from './loanSavings';
 import { parseJson, requireDate } from './validate';
 import { loadCachedWalletsSummary } from './wallets';
 import { commitGuardedWrite, commitWithWriteReceipt, personalWriteVersion, requireWriteVersion } from './writeGuards';
@@ -361,8 +372,50 @@ function parseDepositInput(raw: unknown): TermDepositInput {
     // Stay undefined when not sent, so an older client's request fingerprint is unchanged.
     tags: b.tags === undefined ? undefined : parseTags(b.tags),
     loanId: parseLoanId(b.loanId),
+    loans: parseDepositLoans(b.loans),
     requestId: optionalId(b.requestId, 'requestId'),
   };
+}
+
+/** The links a request with `loans` asks for. */
+function requestedLinks(
+  loans: NonNullable<TermDepositInput['loans']>, loanId: string | null | undefined, amount: number,
+): DepositLink[] {
+  if (loanId !== undefined && loanId !== (loans[0]?.loanId ?? null)) {
+    throw new ApiError('VALIDATION', 422, 'loanId must be the first loan');
+  }
+  if (loans.length >= 2 && loans[0]!.amount != null
+    && loans.reduce((sum, loan) => sum + BigInt(loan.amount!), 0n) !== BigInt(amount)) {
+    throw validationError('depositSharesDontAddUp', 'The amounts for the loans do not add up to the saving');
+  }
+  return loans.map((loan) => ({ loanId: loan.loanId, typedAmount: loan.amount ?? null, finalAmount: null }));
+}
+
+/**
+ * The shares to store in the write that returns a saving's money; null when there is nothing to store.
+ * `links` follow the reading rule of an active saving. Pass `draft` when the saving is not yet saved as it will be.
+ */
+export async function returnShares(
+  db: Db, userId: string, today: string, saving: { id: string; amount: number },
+  links: readonly DepositLink[], hasRows: boolean, draft?: GroupSaving,
+): Promise<readonly SavingShare[] | null> {
+  if (links.length >= 2) {
+    const group = draft
+      ? await loadSavingsGroupWith(db, userId, today, draft)
+      : await loadSavingsGroup(db, userId, today, links[0]!.loanId);
+    return group.result.divided.get(saving.id)?.shares ?? null;
+  }
+  // Rows left behind with one loan still active: that loan gets everything, no division needed.
+  return links.length === 1 && hasRows
+    ? [{ loanId: links[0]!.loanId, amount: saving.amount, billDate: null }]
+    : null;
+}
+
+function withFinalAmounts(links: readonly DepositLink[], shares: readonly SavingShare[] | null): DepositLink[] {
+  return links.map((link) => ({
+    ...link,
+    finalAmount: shares ? shares.find((share) => share.loanId === link.loanId)?.amount ?? null : link.finalAmount,
+  }));
 }
 
 async function writeDeposit<T>(
@@ -474,10 +527,11 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (cashWallet) {
         requireCashWallet(parentWallet, cashWallet);
       }
-      const loanId = input.loanId ?? null;
-      if (loanId) {
-        requireActiveLoan(requireLoanHistory(await loadLoanHistory(db, user.id, loanId)));
-      }
+      const links = input.loans
+        ? requestedLinks(input.loans, input.loanId, input.amount)
+        : applyOldLoanId([], input.loanId ?? null);
+      const loanId = links[0]?.loanId ?? null;
+      await requireOwnActiveLoans(db, user.id, links.map((link) => link.loanId));
       const endedAlready = input.endDate <= today;
       if (cashWallet) {
         if (input.amount > await walletBalanceToday(db, user.id, cashWallet.id)) {
@@ -497,6 +551,13 @@ export function termDepositRoutes(): Hono<AppBindings> {
         remindedDayFor: endedAlready ? input.endDate : null, note: input.note ?? null, closedAt: null,
         createdAt: now, updatedAt: now,
       };
+      const shares = endedAlready
+        ? await returnShares(db, user.id, today, row, links, false, links.length < 2 ? undefined : {
+            id: row.id, walletId: row.walletId, amount: row.amount, startDate: row.startDate,
+            endDate: row.endDate, createdAt: row.createdAt, paidFromOther: cashWallet !== null,
+            links, returned: null,
+          })
+        : null;
       const legIds = cashWallet ? { transferId: newId(), outId: newId(), inId: newId() } : null;
       const maturity = endedAlready ? maturityStmts(db, user.id, row, now) : null;
       const { tags, insertStmts: tagStmts } = await planTags(db, user.id, input.tags ?? [], now);
@@ -584,11 +645,17 @@ export function termDepositRoutes(): Hono<AppBindings> {
             transactionId: row.depositTxId, tagId: tag.id,
           })),
           db.insert(personalTermDeposits).values(row),
+          ...(links.length >= 2 ? linkStmts(db, user.id, row.id, links, now) : []),
+          ...(shares ? [finalShareStmt(db, user.id, row.id, shares)] : []),
           ...(linkedSpec ? linkedMoveStmts(db, user.id, null, linkedSpec, v, now) : []),
           ...(maturity?.stmts ?? []),
           ...activityStmts,
         ],
-        result: { deposit: toDepositView({ ...(maturity?.row ?? row), cashWalletId, tags: tagNames }) },
+        result: {
+          deposit: toDepositView({
+            ...(maturity?.row ?? row), cashWalletId, tags: tagNames, loanLinks: withFinalAmounts(links, shares),
+          }),
+        },
       };
     });
     return c.json(result, 201);
@@ -613,6 +680,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       note: b.note === undefined ? undefined : parseNote(b.note),
       tags: b.tags === undefined ? undefined : parseTags(b.tags),
       loanId: parseLoanId(b.loanId),
+      loans: parseDepositLoans(b.loans),
       requestId: optionalId(b.requestId, 'requestId'),
     };
     const result = await writeDeposit(db, user.id, now, patch.requestId, ['edit-deposit', id, patch], async () => {
@@ -636,10 +704,20 @@ export function termDepositRoutes(): Hono<AppBindings> {
         note: patch.note === undefined ? current.note : patch.note,
       };
       assertValid(next, today);
-      const nextLoanId = patch.loanId === undefined ? current.loanId : patch.loanId;
-      if (nextLoanId && nextLoanId !== current.loanId) {
-        requireActiveLoan(requireLoanHistory(await loadLoanHistory(db, user.id, nextLoanId)));
-      }
+      const { linksByDeposit, archived } = indexDepositLinks(await depositLinksMetaQuery(db, user.id, id).all());
+      const rows = linksByDeposit.get(id) ?? [];
+      const currentLinks = savingLinks(current.loanId, rows, archived, true);
+      let nextLinks = patch.loans
+        ? requestedLinks(patch.loans, patch.loanId, next.amount)
+        : patch.loanId === undefined ? currentLinks : applyOldLoanId(currentLinks, patch.loanId);
+      if (nextLinks.length < 2) nextLinks = nextLinks.map((link) => ({ ...link, typedAmount: null }));
+      const linkKey = (links: readonly DepositLink[]) =>
+        JSON.stringify(links.map((link) => [link.loanId, links.length < 2 ? null : link.typedAmount]));
+      const linksChanged = linkKey(nextLinks) !== linkKey(currentLinks);
+      const nextLoanId = linksChanged ? nextLinks[0]?.loanId ?? null : current.loanId;
+      const onSaving = new Set([current.loanId, ...rows.map((row) => row.loanId)]);
+      await requireOwnActiveLoans(db, user.id,
+        nextLinks.map((link) => link.loanId).filter((loanId) => !onSaving.has(loanId)));
 
       const parentWallet = await loadWalletInfoAllowArchived(db, user.id, walletId);
       const nextCashWallet = nextCashWalletId
@@ -689,6 +767,21 @@ export function termDepositRoutes(): Hono<AppBindings> {
         nextCashWalletId !== currentCashWalletId ||
         updated.amount !== current.amount ||
         updated.startDate !== current.startDate;
+
+      const shares = endedAlready
+        ? await returnShares(db, user.id, today, updated, nextLinks, !linksChanged && rows.length > 0,
+            nextLinks.length < 2 ? undefined : {
+              id, walletId, amount: updated.amount, startDate: updated.startDate, endDate: updated.endDate,
+              createdAt: current.createdAt, paidFromOther: nextCashWalletId !== null,
+              links: nextLinks, returned: null,
+            })
+        : null;
+      // Once it has ended, archived loans are read again.
+      const viewLinks = withFinalAmounts(
+        endedAlready && !linksChanged ? savingLinks(current.loanId, rows, archived, false) : nextLinks,
+        shares,
+      );
+      const rewriteRows = linksChanged && (rows.length > 0 || nextLinks.length >= 2);
 
       if (endedAlready) await ensureFixedCategories(db, user.id);
       const maturity = endedAlready ? maturityStmts(db, user.id, updated, now) : null;
@@ -834,6 +927,8 @@ export function termDepositRoutes(): Hono<AppBindings> {
               ...(endedAlready ? { remindedBeforeFor: updated.endDate, remindedDayFor: updated.endDate } : {}),
             })
             .where(and(eq(personalTermDeposits.id, id), eq(personalTermDeposits.userId, user.id))),
+          ...(rewriteRows ? linkStmts(db, user.id, id, nextLinks, now) : []),
+          ...(shares ? [finalShareStmt(db, user.id, id, shares)] : []),
           ...(removingLegs ? [] : linkedStmts),
           ...(maturity?.stmts ?? []),
           ...(removingLegs ? linkedStmts : []),
@@ -845,6 +940,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
             ...(maturity?.row ?? updated),
             cashWalletId: nextCashWalletId,
             tags: nextTags,
+            loanLinks: viewLinks,
           }),
         },
       };
@@ -878,6 +974,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (date < current.startDate || date >= current.endDate || date > today) {
         throw new ApiError('VALIDATION', 422, 'Close date must be on or after the start date, before the end date and not in the future');
       }
+      const { linksByDeposit, archived } = indexDepositLinks(await depositLinksMetaQuery(db, user.id, id).all());
+      const rows = linksByDeposit.get(id) ?? [];
+      const shares = await returnShares(db, user.id, today, current,
+        savingLinks(current.loanId, rows, archived, true), rows.length > 0);
       await ensureFixedCategories(db, user.id);
       const currentLinked = await loadLinkedMove(db, user.id, current.depositTxId);
       const closing = depositReturnStmts(db, user.id, current, now, { date, interest, status: 'closed_early' });
@@ -934,12 +1034,18 @@ export function termDepositRoutes(): Hono<AppBindings> {
       }
 
       return {
-        items: [requireWriteVersion(db, user.id, expectedVersion), ...closing.stmts, ...activityStmts],
+        items: [
+          requireWriteVersion(db, user.id, expectedVersion),
+          ...closing.stmts,
+          ...(shares ? [finalShareStmt(db, user.id, id, shares)] : []),
+          ...activityStmts,
+        ],
         result: {
           deposit: toDepositView({
             ...closing.row,
             cashWalletId: currentLinked?.outWalletId ?? null,
             tags,
+            loanLinks: withFinalAmounts(savingLinks(current.loanId, rows, archived, false), shares),
           }),
         },
       };

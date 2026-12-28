@@ -33,6 +33,7 @@ async function loadSavingsGroupInternal(
   userId: string,
   today: string,
   loanId: string | null,
+  draft?: GroupSaving,
 ): Promise<LoadedOverviewGroup> {
   const principal = alias(transactions, 'principal');
   const interest = alias(transactions, 'interest');
@@ -105,6 +106,20 @@ async function loadSavingsGroupInternal(
   const recentReturns = new Set<string>();
   const parsedSavings: GroupSaving[] = [];
   const adjacency = new Map<string, Set<string>>();
+  const connect = (links: GroupSaving['links']) => {
+    const ids = links.map((link) => link.loanId).filter((id) => id === loanId || !archived.has(id));
+    // Connecting each loan to the first is enough to traverse the whole saving.
+    const first = ids[0];
+    if (!first || ids.length < 2) return;
+    const neighbors = adjacency.get(first) ?? new Set<string>();
+    adjacency.set(first, neighbors);
+    for (const other of ids.slice(1)) {
+      neighbors.add(other);
+      const reverse = adjacency.get(other) ?? new Set<string>();
+      reverse.add(first);
+      adjacency.set(other, reverse);
+    }
+  };
 
   for (const row of depositRows) {
     walletNames.set(row.walletId, row.walletName);
@@ -112,6 +127,7 @@ async function loadSavingsGroupInternal(
       if (row.loanArchivedAt !== null) archived.add(row.loanId);
       if (row.loanName !== null) loanNames.set(row.loanId, row.loanName);
     }
+    if (row.id === draft?.id) continue;
     const active = row.status === 'active';
 
     const links = savingLinks(row.loanId, linksByDeposit.get(row.id) ?? [], archived, active);
@@ -139,18 +155,11 @@ async function loadSavingsGroupInternal(
     parsedSavings.push(saving);
 
     if (loanId === null || (!active && !recentReturns.has(row.id))) continue;
-    const ids = links.map((link) => link.loanId).filter((id) => id === loanId || !archived.has(id));
-    // Connecting each loan to the first is enough to traverse the whole saving.
-    const first = ids[0];
-    if (!first || ids.length < 2) continue;
-    const neighbors = adjacency.get(first) ?? new Set<string>();
-    adjacency.set(first, neighbors);
-    for (const other of ids.slice(1)) {
-      neighbors.add(other);
-      const reverse = adjacency.get(other) ?? new Set<string>();
-      reverse.add(first);
-      adjacency.set(other, reverse);
-    }
+    connect(links);
+  }
+  if (draft) {
+    parsedSavings.push(draft);
+    connect(draft.links);
   }
 
   const groupLoanIds = new Set(loanId === null ? activeLoanIds : [loanId]);
@@ -227,6 +236,16 @@ export async function loadSavingsGroup(
 ): Promise<SavingsGroup> {
   const { version, histories, savings, result } = await loadSavingsGroupInternal(db, userId, today, loanId);
   return { version, histories, savings, result };
+}
+
+/** The group as it will be once `draft` is written: it is added, or replaces the saved one with its id. */
+export async function loadSavingsGroupWith(
+  db: Db,
+  userId: string,
+  today: string,
+  draft: GroupSaving,
+): Promise<SavingsGroup> {
+  return loadSavingsGroupInternal(db, userId, today, draft.links[0]!.loanId, draft);
 }
 
 export async function loadLoanOverviewGroup(
