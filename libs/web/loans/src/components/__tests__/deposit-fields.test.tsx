@@ -9,11 +9,13 @@ import { DepositFields, subtractMonthsExact } from '../DepositFields';
 function ControlledDepositFields({
   initialStart = '2026-12-11',
   initialEnd = null,
+  usualTerms,
   initialRate = '5.2',
   amount = 50_000_000,
 }: {
   initialStart?: string;
   initialEnd?: string | null;
+  usualTerms?: number[];
   initialRate?: string;
   amount?: number;
 }) {
@@ -22,6 +24,7 @@ function ControlledDepositFields({
   const [rateText, setRateText] = useState(initialRate);
   return (
     <DepositFields
+      usualTerms={usualTerms}
       amount={amount}
       startDate={startDate}
       onStartDate={setStartDate}
@@ -71,7 +74,7 @@ describe('subtractMonthsExact', () => {
 describe('DepositFields picker interaction', () => {
   it('opens the native calendar when clicking the overlay covering each value, or pressing Enter/Space', async () => {
     const user = userEvent.setup();
-    render(<ControlledDepositFields initialEnd="2027-03-11" />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} initialEnd="2027-03-11" />);
 
     const startInput = screen.getByTestId('deposit-start-date-input') as HTMLInputElement;
     const endInput = screen.getByTestId('deposit-end-date-input') as HTMLInputElement;
@@ -122,17 +125,21 @@ describe('DepositFields date linking', () => {
       [24, '2028-12-11'],
       [36, '2029-12-11'],
     ] as const) {
-      await user.click(screen.getByTestId(`deposit-term-${months}`));
+      await user.click(screen.getByTestId('deposit-term-select'));
+      await user.click(await screen.findByRole('option', { name: months + ' months' }));
       expect(endInput).toHaveValue(end);
-      expect(screen.getAllByRole('button', { pressed: true })).toEqual([
-        screen.getByTestId(`deposit-term-${months}`),
+      expect(screen.getByTestId('deposit-term-select')).toHaveTextContent(months + ' months');
+      await user.click(screen.getByTestId('deposit-term-select'));
+      expect(screen.getAllByRole('option', { selected: true })).toEqual([
+        screen.getByRole('option', { name: months + ' months' }),
       ]);
+      await user.keyboard('{Escape}');
     }
   });
 
   it('keeps the selected term when moving either start or end date, and removes min on end while linked', async () => {
     const user = userEvent.setup();
-    render(<ControlledDepositFields />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} />);
 
     const startInput = screen.getByTestId('deposit-start-date-input');
     const endInput = screen.getByTestId('deposit-end-date-input');
@@ -162,7 +169,7 @@ describe('DepositFields date linking', () => {
 
   it('clamps start to today when moving end would require a future start, and keeps a newly matching chip', async () => {
     const user = userEvent.setup();
-    render(<ControlledDepositFields />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} />);
 
     const startInput = screen.getByTestId('deposit-start-date-input');
     const endInput = screen.getByTestId('deposit-end-date-input');
@@ -187,7 +194,7 @@ describe('DepositFields date linking', () => {
 
   it('tapping the selected chip unselects it while keeping both dates; dates then move independently and re-light when matching', async () => {
     const user = userEvent.setup();
-    render(<ControlledDepositFields />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} />);
 
     const startInput = screen.getByTestId('deposit-start-date-input');
     const endInput = screen.getByTestId('deposit-end-date-input');
@@ -216,7 +223,7 @@ describe('DepositFields date linking', () => {
   });
 
   it('keeps end after start by shifting end by the previous number of days when unlinked start catches up', () => {
-    render(<ControlledDepositFields initialStart="2026-12-01" initialEnd="2026-12-06" />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} initialStart="2026-12-01" initialEnd="2026-12-06" />);
 
     const startInput = screen.getByTestId('deposit-start-date-input');
     const endInput = screen.getByTestId('deposit-end-date-input');
@@ -229,7 +236,7 @@ describe('DepositFields date linking', () => {
 
   it('handles month-end, leap year, and impossible reverse dates without altering the picked date', async () => {
     const user = userEvent.setup();
-    render(<ControlledDepositFields initialStart="2026-11-30" />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} initialStart="2026-11-30" />);
 
     const startInput = screen.getByTestId('deposit-start-date-input');
     const endInput = screen.getByTestId('deposit-end-date-input');
@@ -262,7 +269,7 @@ describe('DepositFields date linking', () => {
   it('keeps deposit already-ended and impossible-reverse behavior when start would otherwise match another chip', async () => {
     vi.setSystemTime(new Date(2026, 11, 30, 10, 0, 0));
     const user = userEvent.setup();
-    render(<ControlledDepositFields initialStart="2026-12-29" initialEnd="2027-01-29" />);
+    render(<ControlledDepositFields usualTerms={[1, 3, 6]} initialStart="2026-12-29" initialEnd="2027-01-29" />);
 
     const startInput = screen.getByTestId('deposit-start-date-input');
     const endInput = screen.getByTestId('deposit-end-date-input');
@@ -277,5 +284,80 @@ describe('DepositFields date linking', () => {
     expect(chip1).toHaveAttribute('aria-pressed', 'false');
     expect(chip3).toHaveAttribute('aria-pressed', 'false');
     void user;
+  });
+});
+
+describe('deposit term menu', () => {
+  it.each([
+    ['en', 'Term', 'Choose a term', 'Other number of months…', 'By end date', 'Term (months)', 'Enter 1 to 120 months.'],
+    ['vi', 'Kỳ hạn', 'Chọn kỳ hạn', 'Số tháng khác…', 'Theo ngày đáo hạn', 'Kỳ hạn (tháng)', 'Nhập từ 1 đến 120 tháng.'],
+  ] as const)('offers presets, custom months and independent dates in %s', async (lang, label, pick, custom, byDate, field, bad) => {
+    setLang(lang, false);
+    const user = userEvent.setup();
+    render(<ControlledDepositFields />);
+    const select = screen.getByRole('combobox', { name: label });
+    expect(select).toHaveTextContent(pick);
+    expect(select).toHaveClass('min-h-11', 'w-fit');
+    expect(screen.queryAllByTestId(/^deposit-term-\d+$/)).toHaveLength(0);
+    const month = (n: number) => n + (lang === 'vi' ? ' tháng' : n === 1 ? ' month' : ' months');
+    await user.click(select);
+    expect(screen.getAllByRole('option').map(el => el.textContent)).toEqual([
+      ...[1, 3, 6, 12, 13, 18, 24, 36].map(month), custom, byDate,
+    ]);
+    await user.click(screen.getByRole('option', { name: custom }));
+    const input = screen.getByLabelText(field);
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('inputmode', 'numeric');
+    expect(input).toHaveClass('min-h-11', 'text-base');
+    const end = screen.getByTestId('deposit-end-date-input');
+    await user.keyboard('12');
+    expect(end).toHaveValue('2027-12-11');
+    expect(select).toHaveTextContent(month(12));
+    expect(input).toHaveFocus();
+    for (const value of ['0', '-1', '1.5', '121', 'abc']) {
+      fireEvent.change(input, { target: { value } });
+      expect(input).toHaveAccessibleDescription(bad);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(end).toHaveValue('2027-12-11');
+    }
+    await user.clear(input);
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(end).toHaveValue('2027-12-11');
+    await user.keyboard('120');
+    expect(end).toHaveValue('2036-12-11');
+    await user.clear(input);
+    await user.keyboard('9');
+    expect(select).toHaveTextContent(month(9));
+    const start = screen.getByTestId('deposit-start-date-input');
+    fireEvent.change(start, { target: { value: '2026-01-31' } });
+    expect(end).toHaveValue('2026-10-31');
+    fireEvent.change(end, { target: { value: '2026-12-01' } });
+    expect(start).toHaveValue('2026-03-01');
+    await user.click(select);
+    expect(screen.getAllByRole('option').map(el => el.textContent)).toEqual([
+      ...[1, 3, 6, 9, 12, 13, 18, 24, 36].map(month), custom, byDate,
+    ]);
+    await user.click(screen.getByRole('option', { name: byDate }));
+    expect(input).not.toBeInTheDocument();
+    expect(select).toHaveTextContent(byDate);
+    expect(start).toHaveValue('2026-03-01');
+    expect(end).toHaveValue('2026-12-01');
+    fireEvent.change(start, { target: { value: '2026-03-02' } });
+    expect(end).toHaveValue('2026-12-01');
+    expect(select).toHaveTextContent(byDate);
+  });
+
+  it('shows at most three quick choices, including custom terms, and closes the field on selection', async () => {
+    const user = userEvent.setup();
+    render(<ControlledDepositFields usualTerms={[9, 1, 3, 6]} />);
+    const buttons = screen.getAllByTestId(/^deposit-term-\d+$/);
+    expect(buttons.map(el => el.textContent)).toEqual(['9 months', '1 month', '3 months']);
+    expect(buttons[0]).toHaveClass('min-h-11');
+    await user.click(screen.getByTestId('deposit-term-select'));
+    await user.click(screen.getByRole('option', { name: 'Other number of months…' }));
+    await user.click(screen.getByTestId('deposit-term-9'));
+    expect(screen.queryByLabelText('Term (months)')).toBeNull();
+    expect(screen.getByTestId('deposit-term-select')).toHaveTextContent('9 months');
+    expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
   });
 });

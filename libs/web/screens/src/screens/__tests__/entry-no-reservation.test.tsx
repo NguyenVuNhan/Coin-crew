@@ -1,3 +1,4 @@
+import { chooseDepositTerm } from './chooseDepositTerm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -106,7 +107,7 @@ async function deposit(amount: string) {
   open('/entries/new?type=expense&wallet=saving&reservation=obsolete');
   await finishAmount(user, amount);
   await user.type(await screen.findByTestId('deposit-rate'), '5');
-  await user.click(screen.getByTestId('deposit-term-3'));
+  await chooseDepositTerm(user, 3);
   return { user, api };
 }
 

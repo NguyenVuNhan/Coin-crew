@@ -1,3 +1,4 @@
+import { chooseDepositTerm } from './chooseDepositTerm';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -253,10 +254,10 @@ describe('EntryPage — save for a loan', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('House loan');
     await user.type(screen.getByTestId('deposit-rate'), '5.2');
-    await user.click(screen.getByTestId('deposit-term-12'));
+    await chooseDepositTerm(user, 12);
     expect(await screen.findByTestId('deposit-loan-warning')).toHaveTextContent('20/06/2027');
     expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     expect(screen.queryByTestId('deposit-loan-warning')).toBeNull();
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
@@ -276,7 +277,7 @@ describe('EntryPage — save for a loan', () => {
     await waitFor(() => expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('House loan'));
 
     await user.type(screen.getByTestId('deposit-rate'), '5.2');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
@@ -298,7 +299,7 @@ describe('EntryPage — save for a loan', () => {
 
     await screen.findByTestId('deposit-loan-row');
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
@@ -345,7 +346,7 @@ describe('EntryPage — save for a loan', () => {
     expect(rowBack).toHaveTextContent('None');
 
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));

@@ -10,6 +10,8 @@ import {
   shiftYearMonth,
 } from '@cc/core';
 import { useT } from '../copy';
+import { Button } from '@cc/web-ui/components/Button';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -21,8 +23,10 @@ import {
   formatEntryDayLabel,
   openPicker,
 } from '@cc/web-shared/components/EntryDateRow';
+import { matchingTerm, MAX_TERM_MONTHS } from './usualDepositTerms';
 
-/** Two full rows of four; any other term goes in as an end date. */
+export { matchingTerm, usualDepositTerms } from './usualDepositTerms';
+
 export const DEPOSIT_TERM_MONTHS = [1, 3, 6, 12, 13, 18, 24, 36] as const;
 
 /** Find a start date whose clamped term of `months` lands on `endDate`, or null when none exists. */
@@ -33,10 +37,8 @@ export function subtractMonthsExact(endDate: string, months: number): string | n
   return addMonthsClamped(candidate, months) === endDate ? candidate : null;
 }
 
-/** The preset term chip whose length matches `startDate` → `endDate`, or null. */
-export function matchingTerm(startDate: string, endDate: string | null): number | null {
-  if (endDate === null) return null;
-  return DEPOSIT_TERM_MONTHS.find((n) => addMonthsClamped(startDate, n) === endDate) ?? null;
+function validMonths(text: string) {
+  return /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= MAX_TERM_MONTHS;
 }
 
 const dateTriggerWrapClass =
@@ -63,6 +65,7 @@ export function depositAlreadyEnded(endDate: string | null, today: string = toda
 }
 
 export interface DepositFieldsProps {
+  usualTerms?: number[];
   amount: number;
   startDate: string;
   onStartDate(d: string): void;
@@ -75,8 +78,9 @@ export interface DepositFieldsProps {
   bordered?: boolean;
 }
 
-/** The body of tab 1 in a saving wallet: rate, start date, term chips or an end date, and what comes back. */
+/** The body of tab 1 in a saving wallet: rate, start date, a term or an end date, and what comes back. */
 export function DepositFields({
+  usualTerms = [],
   amount,
   startDate,
   onStartDate,
@@ -92,6 +96,20 @@ export function DepositFields({
   const endRef = useRef<HTMLInputElement>(null);
   // Tracks a pair where the user tapped the active chip to unselect it while keeping both dates.
   const [unselectedKey, setUnselectedKey] = useState<string | null>(null);
+  const [monthsText, setMonthsText] = useState<string | null>(null);
+  const monthsRef = useRef<HTMLInputElement>(null);
+  const monthsId = useId();
+  const monthsErrorId = useId();
+  const customOpen = monthsText !== null;
+  const monthsBad = !!monthsText && !validMonths(monthsText);
+  const focusMonths = useRef(false);
+  // Radix returns focus to the trigger after closing. Forward it only on a custom pick.
+  const handleTermFocus = () => {
+    if (focusMonths.current && monthsRef.current) {
+      focusMonths.current = false;
+      monthsRef.current.focus();
+    }
+  };
   const today = todayLocal();
   const rateBps = parseRateBps(rateText);
   const rateId = useId();
@@ -101,7 +119,14 @@ export function DepositFields({
   const endLabel = endDate ? formatDayMonthYear(endDate) : t('deposit.pickDate');
   const ended = depositAlreadyEnded(endDate, today);
   const pairKey = `${startDate}|${endDate ?? ''}`;
-  const activeTerm = unselectedKey === pairKey ? null : matchingTerm(startDate, endDate);
+  const matched = matchingTerm(startDate, endDate);
+  const activeTerm = unselectedKey === pairKey ? null : matched;
+  const options: number[] = [...DEPOSIT_TERM_MONTHS];
+  if (matched !== null && !options.includes(matched)) {
+    options.push(matched);
+    options.sort((a, b) => a - b);
+  }
+  const termValue = activeTerm?.toString() ?? (endDate || unselectedKey === pairKey ? 'date' : '');
   const showSummary = amount > 0 && endDate !== null && endDate > startDate && rateBps !== null;
   const interest = showSummary ? depositInterest(amount, rateBps, startDate, endDate) : 0;
 
@@ -135,13 +160,20 @@ export function DepositFields({
     onEndDate(next);
   };
 
-  const handleTermClick = (n: number) => {
-    if (activeTerm === n) {
-      setUnselectedKey(pairKey);
-      return;
-    }
+  const applyMonths = (n: number) => {
     setUnselectedKey(null);
     onEndDate(addMonthsClamped(startDate, n));
+  };
+
+  const chooseTerm = (value: string) => {
+    if (value === 'custom') {
+      focusMonths.current = true;
+      setMonthsText('');
+      return;
+    }
+    setMonthsText(null);
+    if (value === 'date') setUnselectedKey(pairKey);
+    else applyMonths(Number(value));
   };
 
   return (
@@ -203,29 +235,70 @@ export function DepositFields({
           </span>
         </div>
 
-        <div className="w-full px-4 py-3 flex items-center justify-between gap-3">
-          <span className="text-sm font-medium text-muted-foreground">{t('deposit.termMonths')}</span>
-          <div className="grid grid-cols-4 gap-1.5 shrink-0" role="group" aria-label={t('deposit.term')}>
-            {DEPOSIT_TERM_MONTHS.map((n) => {
-              const on = activeTerm === n;
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  data-testid={`deposit-term-${n}`}
-                  aria-label={depositMonthsLabel(n, t)}
-                  aria-pressed={on}
-                  onClick={() => handleTermClick(n)}
-                  className={cn(
-                    'size-11 inline-flex items-center justify-center rounded-full text-sm tabular-nums font-semibold border-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    on ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-muted/80',
-                  )}
-                >
-                  {n}
-                </button>
-              );
-            })}
+        <div className="w-full px-4 py-2 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3" onFocus={handleTermFocus}>
+            <span className="text-sm font-medium text-muted-foreground shrink-0">{t('deposit.term')}</span>
+            <FormSelect
+              required
+              aria-label={t('deposit.term')}
+              data-testid="deposit-term-select"
+              className="w-fit border-0 shadow-none px-0"
+              placeholder={t('deposit.termPick')}
+              value={termValue}
+              onValueChange={chooseTerm}
+            >
+              {options.map(n => (
+                <FormSelectOption key={n} value={String(n)}>{depositMonthsLabel(n, t)}</FormSelectOption>
+              ))}
+              <FormSelectOption value="custom">{t('deposit.termCustom')}</FormSelectOption>
+              <FormSelectOption value="date">{t('deposit.termByDate')}</FormSelectOption>
+            </FormSelect>
           </div>
+          {customOpen && (
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor={monthsId} className="text-sm font-medium text-muted-foreground">
+                {t('deposit.termMonths')}
+              </Label>
+              <Input
+                ref={monthsRef}
+                id={monthsId}
+                data-testid="deposit-term-months"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={monthsText}
+                onChange={e => {
+                  const text = e.target.value;
+                  setMonthsText(text);
+                  if (validMonths(text)) applyMonths(Number(text));
+                }}
+                aria-invalid={monthsBad || undefined}
+                aria-describedby={monthsBad ? monthsErrorId : undefined}
+                className="w-20 min-h-11 text-base text-right tabular-nums"
+              />
+            </div>
+          )}
+          {monthsBad && (
+            <div id={monthsErrorId}>
+              <InlineError error={ownError(t('deposit.termMonthsBad'))} />
+            </div>
+          )}
+          {usualTerms.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('deposit.term')}>
+              {usualTerms.slice(0, 3).map(n => (
+                <Button
+                  key={n}
+                  data-testid={`deposit-term-${n}`}
+                  variant={activeTerm === n ? 'primary' : 'secondary'}
+                  aria-pressed={activeTerm === n}
+                  onClick={() => chooseTerm(activeTerm === n ? 'date' : String(n))}
+                  className="min-h-11 px-3 tabular-nums"
+                >
+                  {depositMonthsLabel(n, t)}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="w-full px-4 py-2 min-h-11 flex items-center justify-between gap-3">
