@@ -7,6 +7,7 @@ import {
   vnDate,
   type TermDepositView,
 } from '@cc/core';
+import { depositLinks } from '@cc/core-loans';
 import { useDepositReminderDays } from '@cc/web-data-access/notifications';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useLang } from '@cc/web-i18n';
@@ -86,6 +87,22 @@ export function DepositStatusPill({
   );
 }
 
+function depositNeedsDivision(deposit: TermDepositView): boolean {
+  if (deposit.status !== 'active') return false;
+  const links = depositLinks(deposit);
+  if (links.length < 2) return false;
+  const isTyped = links.some((link) => link.typedAmount !== null);
+  if (!isTyped) return false;
+  let sum = 0n;
+  for (const link of links) {
+    if (link.typedAmount === null || !Number.isSafeInteger(link.typedAmount) || link.typedAmount < 1) {
+      return true;
+    }
+    sum += BigInt(link.typedAmount);
+  }
+  return !Number.isSafeInteger(deposit.amount) || sum !== BigInt(deposit.amount);
+}
+
 export interface DepositRowProps {
   deposit: TermDepositView;
   reminderDays: number;
@@ -93,6 +110,7 @@ export interface DepositRowProps {
   /** Leave out the days-left pill (when a status pill already sits beside the row). */
   hideDaysLeft?: boolean;
   loanName?: string;
+  loanCount?: number;
 }
 
 /** One deposit: end date and terms on the left; amount, interest and days left on the right. */
@@ -102,6 +120,7 @@ export function DepositRow({
   onOpen,
   hideDaysLeft = false,
   loanName,
+  loanCount,
 }: DepositRowProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
@@ -114,6 +133,10 @@ export function DepositRow({
     rate: depositRateText(deposit.rateBps, lang),
     start: formatDayMonthYear(deposit.startDate),
   });
+  const resolvedLoanCount = loanCount ?? depositLinks(deposit).length;
+  const showSharedPill = resolvedLoanCount >= 2;
+  const showSinglePill = !showSharedPill && Boolean(loanName);
+  const needsDivision = depositNeedsDivision(deposit);
 
   return (
     <button
@@ -125,14 +148,27 @@ export function DepositRow({
       <span className="flex min-w-0 basis-40 flex-1 flex-col gap-0.5">
         <span className="text-sm font-semibold text-foreground tabular-nums break-words">{title}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
-        {loanName && (
-          <Pill
-            data-testid="deposit-loan-pill"
-            tone="neutral"
-            className="self-start max-w-full whitespace-normal break-words text-xs"
-          >
-            {loanName}
-          </Pill>
+        {(showSharedPill || showSinglePill || needsDivision) && (
+          <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {(showSharedPill || showSinglePill) && (
+              <Pill
+                data-testid="deposit-loan-pill"
+                tone="neutral"
+                className="self-start max-w-full whitespace-normal break-words text-xs"
+              >
+                {showSharedPill ? t('depositLoans.pill', { count: resolvedLoanCount }) : loanName}
+              </Pill>
+            )}
+            {needsDivision && (
+              <Pill
+                data-testid="deposit-loan-needs-division"
+                tone="warning"
+                className="self-start max-w-full whitespace-normal break-words text-xs"
+              >
+                {t('depositLoans.needsDivision')}
+              </Pill>
+            )}
+          </span>
         )}
       </span>
       <span className="ml-auto flex shrink-0 flex-col items-end gap-1">
@@ -191,8 +227,8 @@ export function DepositList({
     .filter((d) => d.status === 'active')
     .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.id.localeCompare(b.id));
   const reminderDays = useDepositReminderDays(active.length > 0);
-  const hasLinkedLoan = active.some((d) => Boolean(d.loanId));
-  const loansQuery = useLoans({ enabled: loans === undefined && hasLinkedLoan });
+  const hasSingleLinkedLoan = active.some((d) => depositLinks(d).length === 1);
+  const loansQuery = useLoans({ enabled: loans === undefined && hasSingleLinkedLoan });
   const loanList = loans ?? loansQuery.data?.loans;
 
   if (loading) {
@@ -245,15 +281,22 @@ export function DepositList({
         {t('wallet.depositsTitle', { n: active.length })}
       </h2>
       <GroupedList>
-        {active.map((d) => (
-          <DepositRow
-            key={d.id}
-            deposit={d}
-            reminderDays={reminderDays}
-            onOpen={onOpen}
-            loanName={d.loanId ? loanList?.find(({ id }) => id === d.loanId)?.name : undefined}
-          />
-        ))}
+        {active.map((d) => {
+          const links = depositLinks(d);
+          const loanCount = links.length;
+          const loanName =
+            loanCount === 1 ? loanList?.find(({ id }) => id === links[0]!.loanId)?.name : undefined;
+          return (
+            <DepositRow
+              key={d.id}
+              deposit={d}
+              reminderDays={reminderDays}
+              onOpen={onOpen}
+              loanName={loanName}
+              loanCount={loanCount > 0 ? loanCount : undefined}
+            />
+          );
+        })}
       </GroupedList>
     </section>
   );

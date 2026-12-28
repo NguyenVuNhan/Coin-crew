@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, useState, type JSX } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
 import { formatVnd, type TermDepositView } from '@cc/core';
+import { depositLinks, divideSavings, splitByShares } from '@cc/core-loans';
 import { useLoans } from '@cc/web-data-access/contractLoans';
+import { useSavingsPlan } from '../data/savingsPlan';
 import {
   useCloseDeposit,
   useDeleteDeposit,
@@ -17,6 +19,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
+import { Skeleton } from '@cc/web-ui/components/Skeleton';
 import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
 import { CashWalletRow } from '@cc/web-shared/components/CashWalletRow';
@@ -25,6 +28,15 @@ import { TagInput } from '@cc/web-shared/components/TagInput';
 import { showUndo } from '@cc/web-shared/components/UndoSnackbarHost';
 import { DepositFields, depositAlreadyEnded, parseRateBps } from './DepositFields';
 import { DepositLoanRow } from './DepositLoanRow';
+import {
+  joinNames,
+  loansAddUp,
+  loansFromDeposit,
+  loansInput,
+  NO_LOANS,
+  sameLoans,
+  type DepositLoans,
+} from './depositLoans';
 import { DepositStatusPill, depositRateText, depositTermLabel } from './DepositList';
 
 export interface DepositSheetProps {
@@ -56,6 +68,7 @@ export function DepositSheet({
   const noteId = useId();
   const editButtonId = useId();
   const closeDateId = useId();
+  const loansMismatchId = useId();
   const updateDeposit = useUpdateDeposit();
   const closeDeposit = useCloseDeposit();
   const deleteDeposit = useDeleteDeposit();
@@ -76,15 +89,76 @@ export function DepositSheet({
   const [rateText, setRateText] = useState('');
   const [noteText, setNoteText] = useState('');
   const [tags, setTags] = useState<string[]>([]);
-  const [loanId, setLoanId] = useState<string | null>(null);
+  const [depositLoans, setDepositLoans] = useState<DepositLoans>(NO_LOANS);
   const [editError, setEditError] = useState<string | null>(null);
   const [closeDate, setCloseDate] = useState(() => todayLocal());
 
   const active = deposit?.status === 'active';
-  const savedLoanId = deposit?.loanId ?? null;
-  const savedLoan = savedLoanId
-    ? (loansQuery.data?.loans.find((l) => l.id === savedLoanId) ?? null)
-    : null;
+  const links = useMemo(() => (deposit ? depositLinks(deposit) : []), [deposit]);
+  const savedLoans = useMemo(() => (deposit ? loansFromDeposit(deposit) : NO_LOANS), [deposit]);
+  const allLoans = useMemo(() => loansQuery.data?.loans ?? [], [loansQuery.data?.loans]);
+  const loanById = useMemo(() => new Map(allLoans.map((l) => [l.id, l])), [allLoans]);
+  const linkedLoans = useMemo(
+    () =>
+      links
+        .map((link) => {
+          const loan = loanById.get(link.loanId);
+          return loan ? { link, loan } : null;
+        })
+        .filter(
+          (item): item is { link: (typeof links)[number]; loan: (typeof allLoans)[number] } =>
+            item !== null,
+        ),
+    [links, loanById],
+  );
+  const activeLinkedCount = useMemo(
+    () => linkedLoans.filter(({ loan }) => !loan.archivedAt).length,
+    [linkedLoans],
+  );
+  const planQuery = useSavingsPlan({
+    enabled: open && mode === 'view' && active && links.length >= 2,
+  });
+  const viewShareByLoan = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!deposit || links.length < 2) return map;
+    if (active) {
+      if (!planQuery.data) return map;
+      const divided = divideSavings(planQuery.data).get(deposit.id);
+      if (!divided) return map;
+      for (const share of divided.shares) {
+        map.set(share.loanId, share.amount);
+      }
+      return map;
+    }
+    if (!Number.isSafeInteger(deposit.amount) || deposit.amount <= 0) return map;
+    if (!Number.isSafeInteger(deposit.returnAmount) || deposit.returnAmount < 0) return map;
+    const hasAnyFinal = links.some((link) => link.finalAmount !== null);
+    const finalShares = hasAnyFinal
+      ? links.map((link) =>
+          link.finalAmount !== null &&
+          Number.isSafeInteger(link.finalAmount) &&
+          link.finalAmount >= 0
+            ? link.finalAmount
+            : 0,
+        )
+      : links.map((_, index) => (index === 0 ? deposit.amount : 0));
+    const parts = splitByShares(deposit.returnAmount, finalShares, deposit.amount);
+    links.forEach((link, index) => {
+      map.set(link.loanId, parts[index]!);
+    });
+    return map;
+  }, [deposit, links, active, planQuery.data]);
+  const stopsCountingText =
+    active && linkedLoans.length > 0
+      ? linkedLoans.length === 1
+        ? t('depositLoan.stopsCounting', { name: linkedLoans[0]!.loan.name })
+        : t('depositLoans.stopsCounting', {
+            names: joinNames(
+              linkedLoans.map(({ loan }) => loan.name),
+              lang,
+            ),
+          })
+      : null;
   const amount = evaluateAmountExpression(amountText, 'VND') ?? 0;
 
   const allWallets = walletsQuery.data?.wallets ?? [];
@@ -120,7 +194,7 @@ export function DepositSheet({
     if (!open) {
       setMode('view');
       setConfirm(null);
-      setLoanId(null);
+      setDepositLoans(NO_LOANS);
       setEditError(null);
       resetCashWallet();
       // Errors belong to the deposit they were about, not the next one opened.
@@ -155,7 +229,7 @@ export function DepositSheet({
     setRateText(depositRateText(d.rateBps, lang));
     setNoteText(d.note ?? '');
     setTags(d.tags ?? []);
-    setLoanId(d.loanId ?? null);
+    setDepositLoans(loansFromDeposit(d));
     setEditError(null);
     resetCashWallet();
     updateDeposit.reset();
@@ -207,9 +281,11 @@ export function DepositSheet({
       ? amount > editBalance
       : amount > editBalance && !depositAlreadyEnded(endDate);
   const datesBad = endDate !== null && endDate <= startDate;
+  const loansMismatch = active && !loansAddUp(depositLoans, amount);
   const canSave =
     amount > 0 &&
     !overBalance &&
+    !loansMismatch &&
     rateBps !== null &&
     endDate !== null &&
     endDate > startDate;
@@ -226,7 +302,10 @@ export function DepositSheet({
     if (!deposit || !canSave || endDate === null || rateBps === null) return;
     const note = noteText.trim();
     const payerChanged = nextCashWalletId !== savedCashWalletId;
-    const loanChanged = loanId !== savedLoanId;
+    const loansChanged = !sameLoans(depositLoans, savedLoans);
+    const amountChanged = amount !== deposit.amount;
+    const hasTypedLoans = depositLoans.mode === 'typed' && depositLoans.loans.length >= 2;
+    const sendLoans = loansChanged || (hasTypedLoans && amountChanged);
     const savedTags = deposit.tags ?? [];
     // Sent only when changed, so saving other fields never rewrites them.
     const tagsChanged = tags.length !== savedTags.length || tags.some((tag, i) => tag !== savedTags[i]);
@@ -240,7 +319,7 @@ export function DepositSheet({
           endDate,
           note: note === '' ? null : note,
           ...(payerChanged ? { cashWalletId: nextCashWalletId } : {}),
-          ...(loanChanged ? { loanId } : {}),
+          ...(sendLoans ? loansInput(depositLoans) : {}),
           ...(tagsChanged ? { tags } : {}),
         },
       },
@@ -287,6 +366,7 @@ export function DepositSheet({
                 className="flex-1"
                 data-testid="deposit-edit-save"
                 disabled={!canSave}
+                aria-describedby={loansMismatch ? loansMismatchId : undefined}
                 loading={updateDeposit.isPending}
                 onClick={save}
               >
@@ -304,19 +384,58 @@ export function DepositSheet({
               {deposit.cashWalletId && savedPayerWallet && (
                 <DetailRow label={t('personalEntry.paidFrom')} value={savedPayerWallet.name} />
               )}
-              {savedLoan && (
+              {links.length === 1 && linkedLoans.length === 1 && (
                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <dt className="text-muted-foreground">{t('depositLoan.label')}</dt>
                   <dd className="m-0 font-medium text-right">
                     <Link
-                      to={`/loans/${encodeURIComponent(savedLoan.id)}`}
+                      to={`/loans/${encodeURIComponent(linkedLoans[0]!.loan.id)}`}
                       data-testid="deposit-loan-link"
                       onClick={onClose}
                       className="inline-flex min-h-11 items-center gap-1 -my-2.5 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
                     >
-                      <span>{savedLoan.name}</span>
+                      <span>{linkedLoans[0]!.loan.name}</span>
                       <Icon name="chevronRight" size={16} className="shrink-0" />
                     </Link>
+                  </dd>
+                </div>
+              )}
+              {links.length >= 2 && linkedLoans.length > 0 && (
+                <div className="flex flex-col">
+                  <dt className="px-4 pt-3 pb-1 text-sm text-muted-foreground">
+                    {t('depositLoans.title', { count: linkedLoans.length })}
+                  </dt>
+                  <dd className="m-0 flex flex-col divide-y divide-border">
+                    {linkedLoans.map(({ loan }, index) => {
+                      const share = viewShareByLoan.get(loan.id);
+                      return (
+                        <Link
+                          key={loan.id}
+                          to={`/loans/${encodeURIComponent(loan.id)}`}
+                          data-testid={
+                            index === 0 ? 'deposit-loan-link' : `deposit-loan-link-${loan.id}`
+                          }
+                          onClick={onClose}
+                          className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
+                        >
+                          <span className="min-w-0 flex-1 break-words text-primary">
+                            {loan.name}
+                          </span>
+                          <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums text-foreground">
+                            {active && planQuery.isPending && share === undefined ? (
+                              <Skeleton width={72} height={16} radius="sm" />
+                            ) : share !== undefined ? (
+                              <span>{formatVnd(share)}</span>
+                            ) : null}
+                            <Icon
+                              name="chevronRight"
+                              size={16}
+                              className="shrink-0 text-muted-foreground"
+                            />
+                          </span>
+                        </Link>
+                      );
+                    })}
                   </dd>
                 </div>
               )}
@@ -378,7 +497,9 @@ export function DepositSheet({
                   data-testid="deposit-save-again"
                   onClick={onClose}
                 >
-                  {t('loanSavings.saveAgain')}
+                  {activeLinkedCount >= 2
+                    ? t('loanSavings.saveAgainAll', { count: activeLinkedCount })
+                    : t('loanSavings.saveAgain')}
                 </Button>
               )}
               {active && (
@@ -457,13 +578,15 @@ export function DepositSheet({
             {active && (
               <div className="empty:hidden [&>div>div:first-child]:border [&>div>div:first-child]:border-border">
                 <DepositLoanRow
-                  value={loanId}
-                  onChange={setLoanId}
+                  value={depositLoans}
+                  onChange={setDepositLoans}
+                  amount={amount}
                   walletId={deposit.walletId}
                   startDate={startDate}
                   endDate={endDate}
                   ownCashUsed={loanOwnCashUsed}
                   replacesDepositId={deposit.id}
+                  mismatchId={loansMismatchId}
                 />
               </div>
             )}
@@ -530,7 +653,7 @@ export function DepositSheet({
                 date: formatDayMonthYear(closeDate),
                 interest: formatVnd(deposit.interest),
               })}
-              {active && savedLoan && ` ${t('depositLoan.stopsCounting', { name: savedLoan.name })}`}
+              {stopsCountingText && ` ${stopsCountingText}`}
             </p>
           )}
           <div className="flex justify-end gap-2">
@@ -590,7 +713,7 @@ export function DepositSheet({
                       })
                     : t('deposit.deleteBodyActive', { amount: formatVnd(deposit.amount) })
                   : t('deposit.deleteBodyDone')}
-                {active && savedLoan && ` ${t('depositLoan.stopsCounting', { name: savedLoan.name })}`}
+                {stopsCountingText && ` ${stopsCountingText}`}
               </p>
             </>
           )}

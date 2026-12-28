@@ -97,6 +97,14 @@ import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { cn } from '@cc/web-ui/lib/utils';
 import { AmountField, evaluateAmountExpression, formatKeypadValue } from '@cc/web-shared/components/AmountField';
 import { DepositLoanRow } from '@cc/web-loans/components/DepositLoanRow';
+import {
+  loansAddUp,
+  loansForSaveAgain,
+  loansFromDeposit,
+  loansInput,
+  NO_LOANS,
+  type DepositLoans,
+} from '@cc/web-loans/components/depositLoans';
 import { depositRateText as depositRateTextValue, depositTermLabel } from '@cc/web-loans/components/DepositList';
 import { AssetPicker } from '@cc/web-shared/components/AssetPicker';
 import { CategoryPicker } from '@cc/web-shared/components/CategoryPicker';
@@ -980,6 +988,7 @@ export function EntryPage(): JSX.Element {
   const createDeposit = useCreateDeposit();
   const deleteDeposit = useDeleteDeposit();
   const depositReasonId = useId();
+  const depositLoansMismatchId = useId();
   const depositBalanceErrorId = useId();
   const transferReasonId = useId();
   const splitReasonId = useId();
@@ -994,16 +1003,21 @@ export function EntryPage(): JSX.Element {
   );
   const [depositEndDate, setDepositEndDate] = useState<string | null>(rememberedDeposit?.endDate ?? null);
   const [depositRateText, setDepositRateText] = useState(rememberedDeposit?.rateText ?? '');
-  const [depositLoanId, setDepositLoanId] = useState<string | null>(() =>
-    !isEdit && !isPlannedConfirm && !isRuleEdit
-      ? searchParams.get('saveFor') || null
-      : null,
-  );
+  const [depositLoans, setDepositLoans] = useState<DepositLoans>(() => {
+    if (isEdit || isPlannedConfirm || isRuleEdit) return NO_LOANS;
+    const saveFor = searchParams.get('saveFor');
+    return saveFor ? { mode: 'auto', loans: [{ loanId: saveFor, amountText: '' }] } : NO_LOANS;
+  });
   useEffect(() => {
-    if (walletDefaultsApplied && depositLoanId && selectedWallet && selectedWallet.kind !== 'saving') {
-      setDepositLoanId(null);
+    if (
+      walletDefaultsApplied &&
+      depositLoans.loans.length > 0 &&
+      selectedWallet &&
+      selectedWallet.kind !== 'saving'
+    ) {
+      setDepositLoans(NO_LOANS);
     }
-  }, [walletDefaultsApplied, depositLoanId, selectedWallet]);
+  }, [walletDefaultsApplied, depositLoans.loans.length, selectedWallet]);
   const saveAgainId =
     !isEdit && !isPlannedConfirm && !isRuleEdit ? searchParams.get('saveAgain') || null : null;
   const saveAgainWalletId = saveAgainId
@@ -2769,10 +2783,12 @@ export function EntryPage(): JSX.Element {
       saveAgainAppliedRef.current = saveAgainId;
       return;
     }
-    if (dep.loanId && loansQuery.isLoading) return;
+    const depHasLoans = loansFromDeposit(dep).loans.length > 0;
+    if (depHasLoans && loansQuery.isLoading) return;
     saveAgainAppliedRef.current = saveAgainId;
 
     const prefillAmount = Math.max(0, Math.min(dep.returnAmount, ownCash));
+    const filledAmount = !primaryExpr.trim() ? prefillAmount : depositAmount;
     if (prefillAmount > 0 && !primaryExpr.trim()) {
       setPrimaryExpr(formatKeypadValue(prefillAmount, 'VND'));
       setKeypadOpen(false);
@@ -2785,12 +2801,12 @@ export function EntryPage(): JSX.Element {
       setDepositStartDate(today);
       setDepositEndDate(sameTermEnd(dep.startDate, dep.endDate, today));
     }
-    if (
-      dep.loanId &&
-      !depositLoanId &&
-      loansQuery.data?.loans.some((l) => l.id === dep.loanId && !l.archivedAt)
-    ) {
-      setDepositLoanId(dep.loanId);
+    if (depHasLoans && depositLoans.loans.length === 0) {
+      const activeLoanIds = new Set(activeLoans.map((l) => l.id));
+      const nextLoans = loansForSaveAgain(dep, activeLoanIds, filledAmount);
+      if (nextLoans.loans.length > 0) {
+        setDepositLoans(nextLoans);
+      }
     }
   }, [
     saveAgainId,
@@ -2800,13 +2816,14 @@ export function EntryPage(): JSX.Element {
     selectedWallet,
     saveAgainQuery.data,
     loansQuery.isLoading,
-    loansQuery.data,
+    activeLoans,
     ownCash,
     primaryExpr,
+    depositAmount,
     depositRateText,
     depositStartDate,
     depositEndDate,
-    depositLoanId,
+    depositLoans.loans.length,
     lang,
   ]);
   const depositExceeds =
@@ -2832,11 +2849,12 @@ export function EntryPage(): JSX.Element {
           rateBps: depositRateBps,
           startDate: depositStartDate,
           endDate: depositEndDate,
-          ...(depositLoanId ? { loanId: depositLoanId } : {}),
+          ...(depositLoans.loans.length > 0 ? loansInput(depositLoans) : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(tags.length ? { tags } : {}),
         }
       : null;
+  const depositLoansMismatch = isDepositMode && !loansAddUp(depositLoans, depositAmount);
   const depositDisabledReason = !isDepositMode || depositNeedsVnd
     ? null
     : depositRateBps === null
@@ -2849,7 +2867,7 @@ export function EntryPage(): JSX.Element {
             ? t('deposit.onlyHave', { balance: formatMoney(ownCash, 'VND') })
             : null;
   const depositInvalid = !depositCommand || depositNeedsVnd ||
-    depositExceeds || depositCommand.endDate <= depositStartDate;
+    depositExceeds || depositCommand.endDate <= depositStartDate || depositLoansMismatch;
 
   const saveDeposit = async (doneMinor: number) => {
     if (depositInvalid || !depositCommand || doneMinor !== depositCommand.amount) return;
@@ -4347,8 +4365,12 @@ export function EntryPage(): JSX.Element {
     );
     // Shown next to Save: on a phone the payer row has scrolled away by the time Save is reached.
     const cashWalletBlockedText = showDepositCashWalletRow ? depositCashBlockedText : null;
+    const showDepositLoansMismatch = Boolean(
+      depositLoansMismatch && !depositNeedsVnd && selectedWallet && !isSaving && !hasArchivedWallet,
+    );
     const saveDescribedByIds = [
       showDepositReason ? depositReasonId : null,
+      showDepositLoansMismatch ? depositLoansMismatchId : null,
       depositCashBlockedText && showDepositCashWalletRow ? cashWalletBlockedId : null,
       showTransferReason ? transferReasonId : null,
       showSplitReason ? splitReasonId : null,
@@ -4939,12 +4961,14 @@ export function EntryPage(): JSX.Element {
                   </div>
                 )}
                 <DepositLoanRow
-                  value={depositLoanId}
-                  onChange={setDepositLoanId}
+                  value={depositLoans}
+                  onChange={setDepositLoans}
+                  amount={depositAmount}
                   walletId={selectedWallet.id}
                   startDate={depositStartDate}
                   endDate={depositEndDate}
                   ownCashUsed={depositHasEverydayPayer ? 0 : depositAmount}
+                  mismatchId={depositLoansMismatchId}
                 />
                 <DepositFields
                   usualTerms={usualTerms}

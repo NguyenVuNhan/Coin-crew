@@ -9,10 +9,10 @@ import {
   personalContractLoans,
   personalLoanObligations,
   personalLoanSettings,
-  personalTermDeposits,
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { vnDate } from '@cc/core';
+import { unlinkSettledStmts } from './depositLoans';
 import {
   baselineAnchor, loanAmount, loanOperationInput, loanPrincipalAt, runLoanOperation,
   type LoadedLoanHistory,
@@ -151,9 +151,7 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
           result: { loanId, revision: command.revision + 1 },
           items: () => [
             ...schedule,
-            db.update(personalTermDeposits).set({ loanId: null }).where(and(
-              eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.loanId, loanId),
-              eq(personalTermDeposits.status, 'active'))),
+            ...unlinkSettledStmts(db, userId, loanId),
             db.update(personalContractLoans).set({ archivedAt: now, updatedAt: now }).where(and(
               eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
           ],

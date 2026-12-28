@@ -179,6 +179,9 @@ function TransactionDetailBody({
   const linkLookupFailed = mayBeLinked && depositsQuery.isError;
   const linkPending = mayBeLinked && (depositsQuery.isPending || depositsQuery.isError);
   const reminderDays = useDepositReminderDays(linkedDeposit !== null);
+  const linkedLoanCount = linkedDeposit
+    ? (linkedDeposit.loanLinks?.length ?? (linkedDeposit.loanId ? 1 : 0))
+    : 0;
   const [depositOpen, setDepositOpen] = useState(false);
 
   useEffect(() => {
@@ -584,6 +587,7 @@ function TransactionDetailBody({
               deposit={linkedDeposit}
               reminderDays={reminderDays}
               hideDaysLeft
+              loanCount={linkedLoanCount > 0 ? linkedLoanCount : undefined}
               onOpen={(d) => {
                 if (onOpenDeposit) onOpenDeposit(d);
                 else setDepositOpen(true);

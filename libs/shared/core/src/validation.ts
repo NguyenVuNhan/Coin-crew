@@ -24,6 +24,7 @@ export const VALIDATION_REASONS = [
   'imageTooLarge',
   'depositExceedsBalance',
   'depositNeedsVnd',
+  'depositSharesDontAddUp',
 ] as const;
 
 export type ValidationReason = (typeof VALIDATION_REASONS)[number];

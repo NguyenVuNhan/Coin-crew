@@ -10,6 +10,12 @@ export interface LoanOverviewHolding {
   availableOn: string | null;
   /** True when the ledger records the funds as liquid reserved cash. */
   availableNow: boolean;
+  /** Total principal of a shared saving; omitted for single-loan savings. */
+  savingAmount?: number;
+  /** Other loans sharing this saving; omitted for single-loan savings. */
+  sharedWith?: { id: string; name: string }[];
+  /** True when a shared saving's typed shares do not add up to its principal. */
+  needsDivision?: boolean;
 }
 
 export interface LoanOverviewWallet {
@@ -24,6 +30,10 @@ export interface LoanReturnedSaving {
   walletName: string;
   amount: number;
   returnedOn: string;
+  /** Total returned amount of a shared saving; omitted for single-loan savings. */
+  savingAmount?: number;
+  /** Other loans sharing this saving; omitted for single-loan savings. */
+  sharedWith?: { id: string; name: string }[];
 }
 
 /** Response to GET /me/personal/loans/:id/readiness. Amounts are in whole VND. */

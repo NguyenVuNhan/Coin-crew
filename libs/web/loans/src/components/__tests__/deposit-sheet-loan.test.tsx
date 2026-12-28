@@ -240,7 +240,9 @@ describe('DepositSheet — loan link', () => {
     // Now reopen edit and switch loan -> PATCH must send the new loanId
     await user.click(screen.getByTestId('deposit-edit'));
     await user.click(await screen.findByTestId('deposit-loan-row'));
-    await user.click(await screen.findByTestId('deposit-loan-option-loan-car'));
+    await user.click(await screen.findByTestId('deposit-loan-option-loan-house'));
+    await user.click(screen.getByTestId('deposit-loan-option-loan-car'));
+    await user.click(screen.getByTestId('deposit-loans-done'));
     await user.click(screen.getByTestId('deposit-edit-save'));
 
     await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2));

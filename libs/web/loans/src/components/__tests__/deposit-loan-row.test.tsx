@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { planReadiness } from '@cc/core-loans';
-import type { ContractLoanBase, LoanOverview } from '@cc/core';
+import type { LoanSavingsPlan } from '@cc/core-loans';
+import type { ContractLoanBase } from '@cc/core';
 import { setLang } from '@cc/web-i18n';
 import { mockApi, renderAt } from '@cc/web-shared/test/render';
 import { DepositLoanRow } from '../DepositLoanRow';
+import { NO_LOANS, type DepositLoans } from '../depositLoans';
 
 const today = '2026-12-26';
 const dueDate = '2027-06-20';
@@ -41,43 +42,19 @@ function makeLoan(over: Partial<ContractLoanBase> = {}): ContractLoanBase {
   } as ContractLoanBase;
 }
 
-function makeOverview(over: Partial<LoanOverview> = {}): LoanOverview {
-  const due = {
-    id: 'due-annual',
-    date: dueDate,
-    kind: 'annual' as const,
-    principalRemaining: 100_000_000,
-    interestRemaining: 0,
-  };
-  const input = {
-    today,
-    outstandingPrincipal: 500_000_000,
-    monthlyTarget: 0,
-    freshContributions: 0,
-  };
+const oneLoan: DepositLoans = { mode: 'auto', loans: [{ loanId: 'loan-1', amountText: '' }] };
+
+function makePlan(): LoanSavingsPlan {
   return {
-    ...input,
-    ...planReadiness({ ...input, holdings: [], obligations: [due] }),
-    scheduledEndDate: null,
-    totalReserved: 0,
-    earnedInterest: 0,
-    reservationId: null,
-    holdingsByWallet: [],
-    returnedSavings: [],
-    obligations: [
-      {
-        id: due.id,
-        date: due.date,
-        type: 'annual',
-        principal: due.principalRemaining,
-        interest: 0,
-        paidPrincipal: 0,
-        paidInterest: 0,
-      },
-    ],
-    needsReview: false,
-    futurePrincipalExceedsOutstanding: false,
-    ...over,
+    today,
+    loans: [{
+      id: 'loan-1',
+      name: 'House loan',
+      outstandingPrincipal: 500_000_000,
+      bills: [{ id: 'due-annual', date: dueDate, amount: 100_000_000 }],
+    }],
+    savings: [],
+    returned: [],
   };
 }
 
@@ -108,11 +85,12 @@ describe('DepositLoanRow', () => {
 
     renderAt(
       <DepositLoanRow
-        value={null}
+        value={NO_LOANS}
         onChange={vi.fn()}
         walletId={walletId}
         startDate={today}
         endDate="2027-03-01"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
@@ -134,11 +112,12 @@ describe('DepositLoanRow', () => {
     const user = userEvent.setup();
     renderAt(
       <DepositLoanRow
-        value={null}
+        value={NO_LOANS}
         onChange={onChange}
         walletId={walletId}
         startDate={today}
         endDate="2027-03-01"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
@@ -149,7 +128,7 @@ describe('DepositLoanRow', () => {
 
     await user.click(row);
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith('loan-1');
+    expect(onChange).toHaveBeenCalledWith(oneLoan);
   });
 
   it('several loans open a picker without settled ones', async () => {
@@ -167,11 +146,12 @@ describe('DepositLoanRow', () => {
     const user = userEvent.setup();
     renderAt(
       <DepositLoanRow
-        value={null}
+        value={NO_LOANS}
         onChange={onChange}
         walletId={walletId}
         startDate={today}
         endDate="2027-03-01"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
@@ -185,7 +165,8 @@ describe('DepositLoanRow', () => {
     expect(screen.queryByText('Old car')).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId('deposit-loan-option-loan-2'));
-    expect(onChange).toHaveBeenCalledWith('loan-2');
+    await user.click(screen.getByTestId('deposit-loans-done'));
+    expect(onChange).toHaveBeenCalledWith({ mode: 'auto', loans: [{ loanId: 'loan-2', amountText: '' }] });
   });
 
   it('the remove button clears it', async () => {
@@ -194,17 +175,18 @@ describe('DepositLoanRow', () => {
       'GET /api/me/personal/loans': {
         loans: [makeLoan({ id: 'loan-1', name: 'House loan' })],
       },
-      'GET /api/me/personal/loans/loan-1/readiness': makeOverview(),
+      'GET /api/me/personal/loan-savings': makePlan(),
     });
 
     const user = userEvent.setup();
     renderAt(
       <DepositLoanRow
-        value="loan-1"
+        value={oneLoan}
         onChange={onChange}
         walletId={walletId}
         startDate={today}
         endDate="2027-03-01"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
@@ -215,7 +197,7 @@ describe('DepositLoanRow', () => {
     expect(screen.getByText('Counts toward this loan until the saving ends. Then the money goes back to the wallet.')).toBeVisible();
 
     await user.click(removeBtn);
-    expect(onChange).toHaveBeenCalledWith(null);
+    expect(onChange).toHaveBeenCalledWith(NO_LOANS);
   });
 
   it('warns when the saving ends after an uncovered bill', async () => {
@@ -223,16 +205,17 @@ describe('DepositLoanRow', () => {
       'GET /api/me/personal/loans': {
         loans: [makeLoan({ id: 'loan-1', name: 'House loan' })],
       },
-      'GET /api/me/personal/loans/loan-1/readiness': makeOverview(),
+      'GET /api/me/personal/loan-savings': makePlan(),
     });
 
     renderAt(
       <DepositLoanRow
-        value="loan-1"
+        value={oneLoan}
         onChange={vi.fn()}
         walletId={walletId}
         startDate={today}
         endDate="2027-12-26"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
@@ -251,21 +234,22 @@ describe('DepositLoanRow', () => {
       'GET /api/me/personal/loans': {
         loans: [makeLoan({ id: 'loan-1', name: 'House loan' })],
       },
-      'GET /api/me/personal/loans/loan-1/readiness': makeOverview(),
+      'GET /api/me/personal/loan-savings': makePlan(),
     });
     const first = renderAt(
       <DepositLoanRow
-        value="loan-1"
+        value={oneLoan}
         onChange={vi.fn()}
         walletId={walletId}
         startDate="2026-06-01"
         endDate={today}
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
     await screen.findByTestId('deposit-loan-remove');
     expect(screen.queryByTestId('deposit-loan-warning')).not.toBeInTheDocument();
-    expect(endedApi.calls.some((c) => c.path.includes('/readiness'))).toBe(false);
+    expect(endedApi.calls.some((c) => c.path.includes('/loan-savings'))).toBe(false);
     first.unmount();
 
     // 2) Readiness still loading
@@ -277,21 +261,22 @@ describe('DepositLoanRow', () => {
       'GET /api/me/personal/loans': {
         loans: [makeLoan({ id: 'loan-1', name: 'House loan' })],
       },
-      'GET /api/me/personal/loans/loan-1/readiness': () => pendingReadiness,
+      'GET /api/me/personal/loan-savings': () => pendingReadiness,
     });
     const second = renderAt(
       <DepositLoanRow
-        value="loan-1"
+        value={oneLoan}
         onChange={vi.fn()}
         walletId={walletId}
         startDate={today}
         endDate="2027-12-26"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
     await waitFor(() => expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('House loan'));
     expect(screen.queryByTestId('deposit-loan-warning')).not.toBeInTheDocument();
-    resolveReadiness(Response.json(makeOverview()));
+    resolveReadiness(Response.json(makePlan()));
     expect(await screen.findByTestId('deposit-loan-warning')).toHaveTextContent('20/06/2027');
     second.unmount();
 
@@ -300,16 +285,17 @@ describe('DepositLoanRow', () => {
       'GET /api/me/personal/loans': {
         loans: [makeLoan({ id: 'loan-1', name: 'House loan' })],
       },
-      'GET /api/me/personal/loans/loan-1/readiness': () =>
+      'GET /api/me/personal/loan-savings': () =>
         Response.json({ error: 'boom' }, { status: 500 }),
     });
     const third = renderAt(
       <DepositLoanRow
-        value="loan-1"
+        value={oneLoan}
         onChange={vi.fn()}
         walletId={walletId}
         startDate={today}
         endDate="2027-12-26"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );
@@ -320,15 +306,16 @@ describe('DepositLoanRow', () => {
     // 4) Loans query fails to load
     mockMe({
       'GET /api/me/personal/loans': () => Response.json({ error: 'boom' }, { status: 500 }),
-      'GET /api/me/personal/loans/loan-1/readiness': makeOverview(),
+      'GET /api/me/personal/loan-savings': makePlan(),
     });
     renderAt(
       <DepositLoanRow
-        value="loan-1"
+        value={oneLoan}
         onChange={vi.fn()}
         walletId={walletId}
         startDate={today}
         endDate="2027-12-26"
+        amount={50_000_000}
         ownCashUsed={50_000_000}
       />,
     );

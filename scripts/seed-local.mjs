@@ -1338,9 +1338,10 @@ export function buildPaidOffLoanSeedSql(owners, now) {
  * from buildLoanSeedSql (which funds the main loan's yearly 25/12 interest bill):
  * - "soon": ends in 5 days (inside the default 5-day reminder window, before the bill: the planner counts it),
  * - "after-bill": ends 5 days after the next 25/12 bill (the planner shows the locked note),
- * - "matured": 01/03 → 01/09/2026, already back in the wallet with its principal and interest rows.
+ * - "matured": 01/03 → 01/09/2026, already back in the wallet with its principal and interest rows,
+ * - "shared" (with `linkSharedLoan`): 40.000.000₫ counting for the repair loan and a second small loan.
  */
-export function buildDepositSeedSql(owners, now, { hasParentTxId = true, linkManualLoan = false } = {}) {
+export function buildDepositSeedSql(owners, now, { hasParentTxId = true, linkManualLoan = false, linkSharedLoan = false } = {}) {
   const VN = 7 * 3600000;
   const todayMs = Date.parse(now) + VN;
   const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -1393,6 +1394,31 @@ export function buildDepositSeedSql(owners, now, { hasParentTxId = true, linkMan
       date: fundingDate, time: null, note: 'Tiền tiết kiệm chuyển về Quỹ nhà', exclude_from_reports: 1,
       source: 'manual', external_ref: null, created_at: setup, updated_at: setup, sync_version: 0,
     }));
+    // The shared deposit brings its own money, so seeding again over an older seed stays balanced.
+    if (linkSharedLoan) {
+      out.push(personalInsert('personal_transactions', {
+        id: did('tx-funding-shared'), user_id: uid, wallet_id: wallet, type: 'income', amount: 40000000,
+        category_id: cat('other-income'), transfer_id: null, asset_id: null, quantity: null,
+        date: fundingDate, time: null, note: 'Tiền tiết kiệm cho hai khoản vay', exclude_from_reports: 1,
+        source: 'manual', external_ref: null, created_at: setup, updated_at: setup, sync_version: 0,
+      }));
+      const row = { user_id: uid, created_at: setup };
+      out.push(personalInsert('personal_contract_loans', {
+        ...row, id: lid('study'), name: 'VPBank – Vay học phí', principal: 60000000,
+        start_date: addDays(today, -60), end_date: addDays(today, -60), interest_json: '{"kind":"dates","dates":[]}', updated_at: setup,
+      }));
+      out.push(personalInsert('personal_loan_settings', {
+        ...row, loan_id: lid('study'), monthly_target: 1000000,
+        scheduled_end_date: addDays(today, 2 * 365), updated_at: setup,
+      }));
+      out.push(personalInsert('personal_loan_principal_anchors', {
+        ...row, id: lid('study-opening'), loan_id: lid('study'), date: addDays(today, -60), principal: 60000000, kind: 'opening',
+      }));
+      out.push(personalInsert('personal_loan_obligations', {
+        ...row, id: lid('study-annual'), loan_id: lid('study'), type: 'annual', date: addDays(today, 90),
+        principal: 15000000, interest: 0, updated_at: setup,
+      }));
+    }
 
     const directStart = addDays(today, -20);
     const deposits = [
@@ -1402,6 +1428,10 @@ export function buildDepositSeedSql(owners, now, { hasParentTxId = true, linkMan
       ...(linkManualLoan ? [{
         slug: 'recent', linked: true, amount: 10000000, bps: 450,
         start: addMonths(addDays(today, -3), -3), end: addDays(today, -3), matured: true,
+      }] : []),
+      ...(linkSharedLoan ? [{
+        slug: 'shared', shared: true, amount: 40000000, bps: 500,
+        start: addDays(today, -10), end: addMonths(addDays(today, -10), 2), matured: false,
       }] : []),
       ...(hasParentTxId ? [{ slug: 'direct', amount: 20000000, bps: 520, start: directStart, end: addMonths(directStart, 6), matured: false, paidFrom: bankWallet }] : []),
     ];
@@ -1438,13 +1468,21 @@ export function buildDepositSeedSql(owners, now, { hasParentTxId = true, linkMan
         out.push(tx(interestTx, 'income', interestOf(d.amount, d.bps, d.start, d.end), 'interest', d.end, 'Lãi tiết kiệm', 0, `deposit:${depositId}:interest`));
       }
       out.push(personalInsert('personal_term_deposits', {
-        ...(linkManualLoan && d.linked ? { loan_id: lid('repair') } : {}),
+        ...((linkManualLoan && d.linked) || d.shared ? { loan_id: lid('repair') } : {}),
         id: did(d.slug), user_id: uid, wallet_id: wallet, amount: d.amount, rate_bps: d.bps,
         start_date: d.start, end_date: d.end, status: d.matured ? 'matured' : 'active',
         deposit_tx_id: depositTx, principal_tx_id: principalTx, interest_tx_id: interestTx,
         reminded_before_for: d.matured ? d.end : null, reminded_day_for: d.matured ? d.end : null,
         note: null, closed_at: null, created_at: stamp, updated_at: stamp,
       }));
+      if (d.shared) {
+        [lid('repair'), lid('study')].forEach((loanId, sortOrder) => {
+          out.push(personalInsert('personal_deposit_loans', {
+            user_id: uid, deposit_id: did(d.slug), loan_id: loanId, sort_order: sortOrder,
+            typed_amount: null, final_amount: null, created_at: stamp,
+          }));
+        });
+      }
     }
 
     out.push(`INSERT INTO personal_sync_state (user_id, version, epoch, purged_version, updated_at) VALUES (${lit(uid)}, 1, 1, 0, ${lit(nowIso)}) ON CONFLICT(user_id) DO UPDATE SET version = version + 1, epoch = epoch + 1, updated_at = excluded.updated_at;`);
@@ -1773,6 +1811,7 @@ export function buildInboxPlanSeedSql(owners, now, { hasPaydayPlan = true } = {}
 const RESET_SQL = [
   ['personal_activity', "DELETE FROM personal_activity WHERE id LIKE 'seed-%';"],
   ['personal_capture_raw', "DELETE FROM personal_capture_raw WHERE item_id LIKE 'seed-%';"],
+  ['personal_deposit_loans', "DELETE FROM personal_deposit_loans WHERE deposit_id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
   ['personal_term_deposits', "DELETE FROM personal_term_deposits WHERE id LIKE 'seed-%' OR wallet_id LIKE 'seed-%';"],
   ['personal_planned_items', "DELETE FROM personal_planned_items WHERE id LIKE 'seed-%';"],
   ['personal_alloc_plan_loans', "DELETE FROM personal_alloc_plan_loans WHERE plan_id LIKE 'seed-%' OR loan_id LIKE 'seed-%';"],
@@ -1899,6 +1938,7 @@ function main() {
   const depositSql = tables.has('personal_contract_loans') && tables.has('personal_term_deposits') ? buildDepositSeedSql(owners, now, {
     hasParentTxId,
     linkManualLoan: tables.has('personal_loan_settings') && tableColumns(target, 'personal_term_deposits').includes('loan_id'),
+    linkSharedLoan: tables.has('personal_loan_settings') && tables.has('personal_deposit_loans'),
   }) : [];
   const activitySql = tables.has('personal_activity') ? buildActivitySeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');

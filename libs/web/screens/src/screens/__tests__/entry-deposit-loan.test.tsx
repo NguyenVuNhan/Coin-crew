@@ -12,7 +12,7 @@ import type {
   TripView,
   WalletDetailView,
 } from '@cc/core';
-import { planReadiness } from '@cc/core-loans';
+import { planReadiness, type LoanSavingsPlan } from '@cc/core-loans';
 import { setLang } from '@cc/web-i18n';
 import { browserPlatform, PlatformProvider } from '@cc/web-platform';
 import { mockApi } from '../../test/render';
@@ -144,6 +144,20 @@ function makeOverview(over: Partial<LoanOverview> = {}): LoanOverview {
   };
 }
 
+function makePlan(): LoanSavingsPlan {
+  return {
+    today,
+    loans: [{
+      id: 'loan-house',
+      name: 'House loan',
+      outstandingPrincipal: 500_000_000,
+      bills: [{ id: 'due-annual', date: dueDate, amount: 100_000_000 }],
+    }],
+    savings: [],
+    returned: [],
+  };
+}
+
 function directTripView(): TripView {
   return {
     trip: {
@@ -194,6 +208,7 @@ function setupRoutes(extra: Record<string, unknown> = {}) {
       draws: [],
       payments: [],
     },
+    'GET /api/me/personal/loan-savings': makePlan(),
     'GET /api/me/personal/budgets': { budgets: [] },
     'POST /api/me/personal/deposits': { deposit: { id: 'dep-1' } },
     'POST /api/me/personal/transactions': { entries: [] },

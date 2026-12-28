@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { formatMoney, type LoanOverview, type LoanObligationView } from '@cc/core';
+import { useLoans } from '@cc/web-data-access/contractLoans';
+import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Pill } from '@cc/web-ui/components/Pill';
+import { joinNames } from './depositLoans';
 import { formatLoanDayMonthSmart } from './LoansSection';
 
 export const loanDateLabel = (date: string | null) => formatLoanDayMonthSmart(date, '');
@@ -37,11 +40,19 @@ function Metric({ label, value, shortfall = false }: { label: string; value: num
   );
 }
 
-export function LoanReadinessCards({ overview, today, archived }: {
-  overview: LoanOverview; today: string; archived: boolean;
+export function LoanReadinessCards({ overview, today, archived, activeLoanIds }: {
+  overview: LoanOverview; today: string; archived: boolean; activeLoanIds?: ReadonlySet<string>;
 }) {
   const t = useT();
+  const [lang] = useLang();
   const returnedSavings = overview.returnedSavings ?? [];
+  const hasSharedReturned = returnedSavings.some((item) => Boolean(item.sharedWith && item.sharedWith.length > 0));
+  const loansQuery = useLoans({ enabled: activeLoanIds === undefined && hasSharedReturned });
+  const knownActiveLoanIds = activeLoanIds ?? (
+    loansQuery.data
+      ? new Set(loansQuery.data.loans.filter((item) => !item.archivedAt).map((item) => item.id))
+      : null
+  );
   const upcoming = [...overview.obligations].sort((a, b) => a.date.localeCompare(b.date))
     .find((due) => due.type === 'monthly' && due.date >= today && unpaidDue(due));
   const nextAnnual = overview.annualGaps[0];
@@ -138,29 +149,48 @@ export function LoanReadinessCards({ overview, today, archived }: {
               )}
               {returnedSavings.length > 0 && (
                 <ul className="m-0 list-none space-y-2 p-0 pt-1">
-                  {returnedSavings.map((item) => (
-                    <li
-                      key={item.depositId}
-                      data-testid={`loan-returned-${item.depositId}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
-                    >
-                      <span className="min-w-0 flex-1">
-                        {t('loanSavings.returned', {
-                          amount: formatMoney(item.amount, 'VND'),
-                          wallet: item.walletName,
-                          date: loanDateLabel(item.returnedOn),
-                        })}
-                      </span>
-                      <Button
-                        variant="secondary"
-                        href={`/entries/new?type=expense&wallet=${encodeURIComponent(item.walletId)}&saveAgain=${encodeURIComponent(item.depositId)}`}
-                        data-testid={`loan-save-again-${item.depositId}`}
-                        className="min-h-11 shrink-0"
+                  {returnedSavings.map((item) => {
+                    const isShared = Boolean(item.sharedWith && item.sharedWith.length > 0);
+                    const activeCount = isShared
+                      ? (archived ? 0 : 1) +
+                        item.sharedWith!.filter((other) =>
+                          knownActiveLoanIds ? knownActiveLoanIds.has(other.id) : true,
+                        ).length
+                      : 1;
+                    return (
+                      <li
+                        key={item.depositId}
+                        data-testid={`loan-returned-${item.depositId}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground tabular-nums break-words"
                       >
-                        {t('loanSavings.saveAgain')}
-                      </Button>
-                    </li>
-                  ))}
+                        <span className="min-w-0 flex-1 basis-40 break-words">
+                          {isShared
+                            ? t('loanSavings.returnedPart', {
+                                amount: formatMoney(item.amount, 'VND'),
+                                total: formatMoney(item.savingAmount ?? item.amount, 'VND'),
+                                wallet: item.walletName,
+                                date: loanDateLabel(item.returnedOn),
+                                names: joinNames(item.sharedWith!.map((other) => other.name), lang),
+                              })
+                            : t('loanSavings.returned', {
+                                amount: formatMoney(item.amount, 'VND'),
+                                wallet: item.walletName,
+                                date: loanDateLabel(item.returnedOn),
+                              })}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          href={`/entries/new?type=expense&wallet=${encodeURIComponent(item.walletId)}&saveAgain=${encodeURIComponent(item.depositId)}`}
+                          data-testid={`loan-save-again-${item.depositId}`}
+                          className="h-auto min-h-11 max-w-full shrink-0 whitespace-normal text-center"
+                        >
+                          {activeCount >= 2
+                            ? t('loanSavings.saveAgainAll', { count: activeCount })
+                            : t('loanSavings.saveAgain')}
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               {upcoming && (
@@ -202,6 +232,36 @@ export function LoanReadinessCards({ overview, today, archived }: {
                   <h4 className="m-0 break-words text-xs font-semibold text-foreground">{wallet.walletName}</h4>
                   <dl className="m-0">
                     {wallet.holdings.map((holding) => {
+                      if (holding.sharedWith && holding.sharedWith.length > 0) {
+                        const sharedNames = joinNames(holding.sharedWith.map((other) => other.name), lang);
+                        return (
+                          <div key={holding.depositId ?? 'cash'} className="py-1">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                              <dt className="min-w-0 flex-1 basis-40 break-words text-sm text-foreground">
+                                <span className="block">
+                                  {t('loanSavings.part', { amount: formatMoney(holding.savingAmount ?? holding.amount, 'VND') })}
+                                </span>
+                                {holding.maturityDate && (
+                                  <span className="block text-xs tabular-nums text-muted-foreground break-words">
+                                    {t('loanSavings.partMeta', {
+                                      date: loanDateLabel(holding.maturityDate),
+                                      names: sharedNames,
+                                    })}
+                                  </span>
+                                )}
+                              </dt>
+                              <dd className="ml-auto shrink-0 tabular-nums">
+                                <Amount value={holding.amount} size="sm" />
+                              </dd>
+                            </div>
+                            {holding.needsDivision && (
+                              <dd className="m-0 mt-1.5 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-foreground break-words">
+                                {t('loanSavings.needsDivision')}
+                              </dd>
+                            )}
+                          </div>
+                        );
+                      }
                       const kind = t('loanManual.locked');
                       const maturity = holding.maturityDate ? t('loanManual.maturity', { date: loanDateLabel(holding.maturityDate) }) : null;
                       return <Metric key={holding.depositId ?? 'cash'} label={maturity ? `${kind} · ${maturity}` : kind} value={holding.amount} />;
