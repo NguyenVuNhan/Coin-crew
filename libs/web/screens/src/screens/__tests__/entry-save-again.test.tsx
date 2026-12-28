@@ -363,7 +363,7 @@ describe('Save again', () => {
     await waitFor(() => expect(screen.getByTestId('deposit-rate')).toHaveValue('5.2'));
     expect(screen.getByTestId('amount-display')).toHaveTextContent('103.000.000');
     expect(screen.getByTestId('deposit-start-date')).toHaveTextContent('Today');
-    expect(screen.getByTestId('deposit-term-6')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByTestId('deposit-term-6')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('deposit-end-date')).toHaveTextContent('20/06/2027');
     await waitFor(() => expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('House loan'));
 
@@ -408,8 +408,8 @@ describe('Save again', () => {
     expect(screen.getByTestId('deposit-start-date')).toHaveTextContent('Today');
     // 2026-12-20 + 45 days = 2027-02-03
     expect(screen.getByTestId('deposit-end-date')).toHaveTextContent('03/02/2027');
-    expect(screen.getByTestId('deposit-term-1')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('deposit-term-3')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('deposit-term-select')).toHaveTextContent('By end date');
+    expect(screen.queryAllByTestId(/^deposit-term-\d+$/)).toHaveLength(0);
   });
 
   it('leaves out a settled loan', async () => {

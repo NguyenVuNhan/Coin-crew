@@ -1,3 +1,4 @@
+import { chooseDepositTerm } from './chooseDepositTerm';
 import { webcrypto } from 'node:crypto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -183,7 +184,7 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Gửi tiết kiệm · 20.000.000₫');
 
     await user.type(screen.getByTestId('deposit-rate'), '5,5');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
 
     const summary = screen.getByTestId('entry-deposit-summary');
     expect(summary).toHaveTextContent('Techcombank −20.000.000₫ → ví Tiết kiệm');
@@ -230,7 +231,7 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(screen.queryByTestId('entry-cash-wallet-reason')).toBeNull();
 
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
@@ -248,7 +249,7 @@ describe('EntryPage — deposit Trả từ', () => {
     await user.click(await screen.findByTestId('deposit-loan-row'));
     expect(screen.getByTestId('deposit-loan-row')).toHaveTextContent('Mua nhà');
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     const body = depositPosts(calls)[0]!.body;
@@ -272,7 +273,7 @@ describe('EntryPage — deposit Trả từ', () => {
     expect(screen.queryByText('Nguồn tiền gửi')).toBeNull();
 
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
@@ -296,7 +297,7 @@ describe('EntryPage — deposit Trả từ', () => {
     await finishAmount(user, '20000000');
 
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
 
     expect(screen.getByTestId('entry-cash-wallet-blocked')).toHaveTextContent(
       'Techcombank chỉ còn 15.000.000₫.',
@@ -333,7 +334,7 @@ describe('EntryPage — deposit Trả từ', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '20000000');
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     expect(await screen.findByTestId('deposit-balance-error')).toHaveTextContent(
@@ -359,7 +360,7 @@ describe('EntryPage — deposit Trả từ', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '20000000');
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
@@ -395,7 +396,7 @@ describe('EntryPage — deposit Trả từ', () => {
       const { unmount } = renderEntryPage('/entries/new?type=expense&wallet=w-sav');
       await finishAmount(user, '10000000');
       await user.type(screen.getByTestId('deposit-rate'), '4');
-      await user.click(screen.getByTestId('deposit-term-3'));
+      await chooseDepositTerm(user, 3);
       return { user, unmount };
     }
     const { user, unmount } = await enterDeposit();
@@ -428,7 +429,7 @@ describe('EntryPage — deposit Trả từ', () => {
     await finishAmount(user, '20000000');
     expect(await screen.findByTestId('entry-cash-wallet-row')).toHaveTextContent('Tiền trong ví Tiết kiệm');
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
     // The command retries once by itself before it gives up.
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(2), { timeout: 10000 });

@@ -295,7 +295,8 @@ test.describe('Wallet decides the add form', () => {
       await typeAmount(page, PHONE_VI, '20000000');
       await closeKeypad(page);
       await page.getByTestId('deposit-rate').fill('5,5');
-      await page.getByTestId('deposit-term-6').click();
+      await page.getByTestId('deposit-term-select').click();
+      await page.getByRole('option', { name: '6 tháng', exact: true }).click();
 
       await expect(page.getByTestId('entry-cash-wallet-row')).toBeVisible();
       await expect(page.getByTestId('entry-cash-wallet-row')).toContainText(tcb.name);

@@ -16,7 +16,18 @@ test('a deposit takes a note and a tag above the Save bar', async ({ browser }) 
     await page.goto(`/entries/new?type=expense&wallet=${wallet.id}`);
     await typeAmount(page, PHONE_VI, '5000000');
     await page.getByTestId('deposit-rate').fill('5,5');
-    await page.getByTestId('deposit-term-6').click();
+    const previousSize = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: previousSize.height });
+    await page.getByTestId('deposit-term-select').click();
+    await page.getByRole('option', { name: 'Số tháng khác…' }).click();
+    const months = page.getByTestId('deposit-term-months');
+    await expect(months).toBeFocused();
+    await months.fill('120');
+    expect(await months.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.setViewportSize(previousSize);
+    await page.getByTestId('deposit-term-select').click();
+    await page.getByRole('option', { name: '6 tháng', exact: true }).click();
 
     // The bar's two summary lines make it taller than a plain Save bar: the note must still scroll clear of it.
     const note = page.locator('#entry-note-input');
