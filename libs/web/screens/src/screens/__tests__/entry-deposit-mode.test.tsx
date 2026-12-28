@@ -1,3 +1,4 @@
+import { chooseDepositTerm } from './chooseDepositTerm';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -180,6 +181,34 @@ describe('parseRateBps', () => {
 });
 
 describe('EntryPage — deposit mode in a saving wallet', () => {
+  it('loads all wallets and statuses only in deposit mode without moving focus', async () => {
+    const user = userEvent.setup();
+    let resolveHistory!: (response: Response) => void;
+    const history = new Promise<Response>(resolve => { resolveHistory = resolve; });
+    const { fetchMock } = baseRoutes({ 'GET /api/me/personal/deposits': () => history });
+    renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+    await finishAmount(user, '50000000');
+    const rate = await screen.findByTestId('deposit-rate');
+    await user.click(rate);
+    expect(screen.queryAllByTestId(/^deposit-term-\d+$/)).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/deposits?status=all'))).toBe(true);
+    resolveHistory(Response.json({ deposits: [
+      { startDate: '2025-01-01', endDate: '2025-10-01', status: 'closed' },
+      { startDate: '2025-02-01', endDate: '2025-11-01', status: 'active' },
+      { startDate: '2026-01-01', endDate: '2026-04-01', status: 'active' },
+    ] }));
+    await screen.findByTestId('deposit-term-9');
+    expect(screen.getAllByTestId(/^deposit-term-\d+$/).map(el => el.textContent)).toEqual(['9 tháng', '3 tháng']);
+    expect(rate).toHaveFocus();
+  });
+
+  it('skips history in an ordinary wallet', async () => {
+    const { calls } = baseRoutes();
+    renderEntryPage('/entries/new?type=expense&wallet=w-vnd');
+    await finishAmount(userEvent.setup(), '50000');
+    expect(calls.some(c => c.path.endsWith('/deposits'))).toBe(false);
+  });
+
   it('labels tab 1 "Gửi tiết kiệm", keeps three tabs and hides the category grid', async () => {
     const user = userEvent.setup();
     baseRoutes();
@@ -195,11 +224,13 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('category-picker')).toBeNull();
     expect(screen.queryByTestId('entry-category-row')).toBeNull();
+    // Missing deposit history returns 404 and leaves the form usable.
+    expect(screen.queryAllByTestId(/^deposit-term-\d+$/)).toHaveLength(0);
     expect(screen.getByTestId('deposit-rate')).toHaveAttribute('inputmode', 'decimal');
     expect(screen.getByTestId('entry-save-btn')).toHaveTextContent('Gửi tiết kiệm · 50.000.000₫');
   });
 
-  it('fills the end date from a term chip and shows the summary, then saves the deposit', async () => {
+  it('fills the end date from the term dropdown and shows the summary, then saves the deposit', async () => {
     const user = userEvent.setup();
     const { calls } = baseRoutes({
       'POST /api/me/personal/deposits': { deposit: { id: 'd1' } },
@@ -208,8 +239,8 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     await finishAmount(user, '50000000');
 
     await user.type(await screen.findByTestId('deposit-rate'), '5,2');
-    await user.click(screen.getByTestId('deposit-term-6'));
-    expect(screen.getByTestId('deposit-term-6')).toHaveAttribute('aria-pressed', 'true');
+    await chooseDepositTerm(user, 6);
+    expect(screen.getByTestId('deposit-term-select')).toHaveTextContent('6 tháng');
     expect(screen.getByTestId('deposit-end-date')).toHaveTextContent('11/06/2027');
     expect(screen.getByTestId('deposit-summary')).toHaveTextContent('1.296.438₫');
     expect(screen.getByTestId('deposit-summary')).toHaveTextContent('50.000.000₫');
@@ -236,7 +267,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     const rate = await screen.findByTestId('deposit-rate');
     expect(rate).toHaveValue('');
     await user.type(rate, '5,2');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
@@ -245,7 +276,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '30000000');
     expect(await screen.findByTestId('deposit-rate')).toHaveValue('5,2');
-    expect(screen.getByTestId('deposit-term-6')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('deposit-term-select')).toHaveTextContent('6 tháng');
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(2));
     expect(depositPosts(calls)[1]!.body).toMatchObject({
@@ -281,7 +312,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     await user.click(await screen.findByTestId('cash-wallet-option-own'));
 
     await user.type(await screen.findByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
     expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent('Ví chỉ còn 80.000.000₫.');
     await user.click(screen.getByTestId('entry-save-btn'));
     expect(depositPosts(calls)).toHaveLength(0);
@@ -305,7 +336,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '50000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-1'));
+    await chooseDepositTerm(user, 1);
     await user.click(screen.getByTestId('entry-save-btn'));
     // Under the amount it was about, not below the deposit fields.
     expect(await screen.findByTestId('deposit-balance-error')).toHaveTextContent(
@@ -375,7 +406,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '50000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5,2');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
 
     expect(
@@ -405,7 +436,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     await user.type(screen.getByTestId('deposit-rate'), '5');
     expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent('Chọn ngày đáo hạn');
 
-    await user.click(screen.getByTestId('deposit-term-1'));
+    await chooseDepositTerm(user, 1);
     expect(screen.getByTestId('deposit-disabled-reason')).toHaveTextContent(
       'Ví chỉ còn 80.000.000₫.',
     );
@@ -430,7 +461,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '1000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     expect(screen.getByRole('button', { name: 'Ngày gửi: Hôm nay' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ngày đáo hạn: 11/06/2027' })).toBeInTheDocument();
   });
@@ -470,7 +501,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '50000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-1'));
+    await chooseDepositTerm(user, 1);
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(await screen.findByTestId('trips-route')).toBeInTheDocument();
@@ -524,7 +555,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav', { mutationRetryDelay: 0 });
     await finishAmount(user, '50000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-1'));
+    await chooseDepositTerm(user, 1);
     await user.click(screen.getByTestId('entry-save-btn'));
     await user.click(await screen.findByRole('button', { name: 'Hoàn tác' }));
     expect(
@@ -566,7 +597,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '90000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5,2');
-    await user.click(screen.getByTestId('deposit-term-3'));
+    await chooseDepositTerm(user, 3);
 
     // Picking today as end with 3 months moves start back to 2026-09-11 (91 days).
     fireEvent.change(screen.getByTestId('deposit-end-date-input'), {
@@ -574,7 +605,7 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     });
 
     expect(screen.getByTestId('deposit-start-date-input')).toHaveValue('2026-09-11');
-    expect(screen.getByTestId('deposit-term-3')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('deposit-term-select')).toHaveTextContent('3 tháng');
     expect(screen.getByTestId('deposit-summary-title')).toHaveTextContent(
       'Đã đáo hạn: lưu xong, gốc + lãi về ví ngay (ghi ngày 11/12/2026).',
     );
@@ -611,7 +642,7 @@ describe('EntryPage — tags on a deposit', () => {
     expect(row).toHaveTextContent('#Mua xe');
 
     await user.type(screen.getByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(depositPosts(calls)[0]!.body).toMatchObject({ tags: ['Mua xe'] });
@@ -623,7 +654,7 @@ describe('EntryPage — tags on a deposit', () => {
     renderEntryPage('/entries/new?type=expense&wallet=w-sav');
     await finishAmount(user, '50000000');
     await user.type(await screen.findByTestId('deposit-rate'), '5');
-    await user.click(screen.getByTestId('deposit-term-6'));
+    await chooseDepositTerm(user, 6);
     await user.click(screen.getByTestId('entry-save-btn'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(depositPosts(calls)[0]!.body).not.toHaveProperty('tags');

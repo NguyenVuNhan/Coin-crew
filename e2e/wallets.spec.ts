@@ -140,7 +140,8 @@ test.describe('Wallets & Term Deposits (PM-15)', () => {
 
       await typeAmount(page, PHONE_VI, '5000000');
       await page.getByTestId('deposit-rate').fill('5,5');
-      await page.getByTestId('deposit-term-6').click();
+      await page.getByTestId('deposit-term-select').click();
+      await page.getByRole('option', { name: '6 tháng', exact: true }).click();
       await expect(page.getByTestId('deposit-summary')).toBeVisible();
 
       await Promise.all([

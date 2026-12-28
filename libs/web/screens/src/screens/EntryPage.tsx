@@ -158,6 +158,7 @@ import { EntryEventRow } from '@cc/web-events/components/EntryEventRow';
 import { EntryLoanRow, useEntryLoan } from '@cc/web-loans/components/EntryLoanRow';
 import {
   DepositFields,
+  usualDepositTerms,
   depositAlreadyEnded,
   parseRateBps,
 } from '@cc/web-loans/components/DepositFields';
@@ -968,6 +969,14 @@ export function EntryPage(): JSX.Element {
   const isDepositMode =
     isSavingWalletNew && !isTransferMode && entryType === 'expense' && !isSavingLoanPayment;
   const depositNeedsVnd = isDepositMode && selectedWallet?.currency !== 'VND';
+  const depositHistory = useDeposits(undefined, {
+    status: 'all',
+    enabled: isDepositMode && !depositNeedsVnd && !!selectedWallet,
+  });
+  const usualTerms = useMemo(
+    () => depositHistory.isSuccess ? usualDepositTerms(depositHistory.data.deposits) : [],
+    [depositHistory.isSuccess, depositHistory.data],
+  );
   const createDeposit = useCreateDeposit();
   const deleteDeposit = useDeleteDeposit();
   const depositReasonId = useId();
@@ -4938,6 +4947,7 @@ export function EntryPage(): JSX.Element {
                   ownCashUsed={depositHasEverydayPayer ? 0 : depositAmount}
                 />
                 <DepositFields
+                  usualTerms={usualTerms}
                   amount={depositAmount}
                   startDate={depositStartDate}
                   onStartDate={setDepositStartDate}

@@ -224,7 +224,8 @@ test('save for a loan and pay a yearly bill', async ({ browser }) => {
 
     await page.getByTestId('deposit-start-date').locator('..').locator('input[type="date"]').fill(daysAgo(1));
     await page.getByTestId('deposit-rate').fill('5.5');
-    await page.getByTestId('deposit-term-3').click();
+    await page.getByTestId('deposit-term-select').click();
+    await page.getByRole('option', { name: '3 months', exact: true }).click();
     await page.getByTestId('deposit-loan-row').click();
     await expect(page.getByTestId('deposit-loan-row')).toContainText('House Loan');
 
