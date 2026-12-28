@@ -2015,6 +2015,7 @@ export const personalTermDeposits = sqliteTable(
     index('personal_term_deposits_loan_idx').on(t.userId, t.loanId).where(sql`${t.loanId} IS NOT NULL`),
     index('personal_term_deposits_user_status_end_idx').on(t.userId, t.status, t.endDate),
     index('personal_term_deposits_status_end_idx').on(t.status, t.endDate),
+    uniqueIndex('personal_term_deposits_owner_id_uq').on(t.userId, t.id),
     uniqueIndex('personal_term_deposits_owner_wallet_id_uq').on(t.userId, t.walletId, t.id),
     check('personal_term_deposits_amount_check', sql`${t.amount} > 0`),
     check('personal_term_deposits_rate_bps_check', sql`${t.rateBps} BETWEEN 0 AND 10000`),
@@ -2030,6 +2031,29 @@ export const personalTermDeposits = sqliteTable(
 function wholeVnd(column: AnySQLiteColumn) {
   return sql`typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND 9007199254740991`;
 }
+
+export const personalDepositLoans = sqliteTable(
+  'personal_deposit_loans',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    depositId: text('deposit_id').notNull(),
+    loanId: text('loan_id').notNull(),
+    sortOrder: integer('sort_order').notNull(),
+    typedAmount: integer('typed_amount'),
+    finalAmount: integer('final_amount'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.depositId, t.loanId] }),
+    foreignKey({ columns: [t.userId, t.depositId], foreignColumns: [personalTermDeposits.userId, personalTermDeposits.id] }).onDelete('cascade'),
+    foreignKey({ columns: [t.userId, t.loanId], foreignColumns: [personalContractLoans.userId, personalContractLoans.id] }).onDelete('cascade'),
+    index('personal_deposit_loans_loan_idx').on(t.userId, t.loanId),
+    check('personal_deposit_loans_order_check', sql`${t.sortOrder} BETWEEN 0 AND 9`),
+    check('personal_deposit_loans_typed_check',
+      sql`${t.typedAmount} IS NULL OR (typeof(${t.typedAmount}) = 'integer' AND ${t.typedAmount} BETWEEN 1 AND 9007199254740991)`),
+    check('personal_deposit_loans_final_check', sql`${t.finalAmount} IS NULL OR (${wholeVnd(t.finalAmount)})`),
+  ],
+);
 
 export const personalReservationArchive = sqliteTable(
   'personal_reservation_archive',
