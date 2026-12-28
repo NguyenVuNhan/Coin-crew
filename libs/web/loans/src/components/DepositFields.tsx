@@ -203,9 +203,9 @@ export function DepositFields({
           </span>
         </div>
 
-        <div className="w-full px-4 py-3 flex flex-col gap-2">
-          <span className="text-sm font-medium text-muted-foreground">{t('deposit.term')}</span>
-          <div className="grid grid-cols-2 min-[375px]:grid-cols-4 gap-2" role="group" aria-label={t('deposit.term')}>
+        <div className="w-full px-4 py-3 flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-muted-foreground">{t('deposit.termMonths')}</span>
+          <div className="grid grid-cols-4 gap-1.5 shrink-0" role="group" aria-label={t('deposit.term')}>
             {DEPOSIT_TERM_MONTHS.map((n) => {
               const on = activeTerm === n;
               return (
@@ -213,14 +213,15 @@ export function DepositFields({
                   key={n}
                   type="button"
                   data-testid={`deposit-term-${n}`}
+                  aria-label={depositMonthsLabel(n, t)}
                   aria-pressed={on}
                   onClick={() => handleTermClick(n)}
                   className={cn(
-                    'min-h-11 px-1 inline-flex items-center justify-center whitespace-nowrap rounded-full text-sm font-semibold border-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'size-11 inline-flex items-center justify-center rounded-full text-sm tabular-nums font-semibold border-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     on ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-muted/80',
                   )}
                 >
-                  {depositMonthsLabel(n, t)}
+                  {n}
                 </button>
               );
             })}

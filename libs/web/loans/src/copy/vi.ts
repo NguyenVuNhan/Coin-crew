@@ -175,6 +175,7 @@ export const vi: Record<keyof typeof en, string> = {
   'deposit.startDate': 'Ngày gửi',
   'deposit.endDate': 'Ngày đáo hạn',
   'deposit.term': 'Kỳ hạn',
+  'deposit.termMonths': 'Kỳ hạn (tháng)',
   'deposit.months': '{n} tháng',
   'deposit.pickDate': 'hoặc chọn ngày',
   'deposit.summaryTitle': 'Ngày {date} tiền tự về lại ví:',

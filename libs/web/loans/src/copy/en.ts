@@ -173,6 +173,7 @@ export const en = {
   'deposit.startDate': 'Start date',
   'deposit.endDate': 'End date',
   'deposit.term': 'Term',
+  'deposit.termMonths': 'Term (months)',
   'deposit.months': '{n} months',
   'deposit.pickDate': 'or pick a date',
   'deposit.summaryTitle': 'On {date} the money comes back:',
