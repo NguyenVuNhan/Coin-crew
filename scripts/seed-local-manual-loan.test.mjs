@@ -46,3 +46,33 @@ test('seeds one payable current-format loan per owner, and only once', () => {
   ]);
   db.close();
 });
+
+test('seeds one saving shared by two loans, and only once', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON;');
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(new URL(file, dir), 'utf8').replaceAll('--> statement-breakpoint', ''));
+  }
+  const now = '2026-12-02T10:00:00.000Z';
+  db.prepare('INSERT INTO users (id, google_sub, name, created_at) VALUES (?, ?, ?, ?)').run('abcdef1234', 'g', 'Owner', now);
+  const owners = [{ id: 'abcdef1234' }];
+  const sql = [
+    ...buildPersonalSeedSql(owners, now),
+    ...buildLoanSeedSql(owners, now),
+    ...buildManualLoanSeedSql(owners, now),
+    ...buildDepositSeedSql(owners, now, { linkManualLoan: true, linkSharedLoan: true }),
+  ].join('\n');
+  db.exec(sql);
+  db.exec(sql);
+  const links = db.prepare(`SELECT l.name, x.typed_amount, x.final_amount, d.status, d.amount, d.loan_id = x.loan_id AS first
+    FROM personal_deposit_loans x
+    JOIN personal_term_deposits d ON d.id = x.deposit_id AND d.user_id = x.user_id
+    JOIN personal_contract_loans l ON l.id = x.loan_id AND l.user_id = x.user_id
+    ORDER BY x.sort_order`).all();
+  const shared = { typed_amount: null, final_amount: null, status: 'active', amount: 40000000 };
+  assert.deepEqual(links.map((row) => ({ ...row })), [
+    { name: 'BIDV – Vay sửa nhà', ...shared, first: 1 },
+    { name: 'VPBank – Vay học phí', ...shared, first: 0 },
+  ]);
+  db.close();
+});

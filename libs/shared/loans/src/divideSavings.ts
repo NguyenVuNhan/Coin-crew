@@ -60,7 +60,7 @@ export interface SavingDraft {
   endDate: string | null;
   walletId: string;
   links: SavingLink[];
-  /** Cash taken from this wallet's own cash, as in loanDepositDeadline. */
+  /** Cash this saving takes from its own wallet; 0 when another wallet pays. */
   ownCashUsed: number;
   /** When editing, the saved deposit id to leave out. */
   replacesDepositId?: string;
