@@ -45,6 +45,7 @@ export const vi: Record<MessageKey, string> = {
   'validation.imageTooLarge': 'Ảnh này quá lớn. Hãy thử ảnh nhỏ hơn.', // REVIEW
   'validation.depositExceedsBalance': 'Số tiền gửi lớn hơn số dư ví.', // REVIEW
   'validation.depositNeedsVnd': 'Khoản gửi có kỳ hạn hiện chỉ dùng cho ví tiết kiệm VND.', // REVIEW
+  'validation.depositSharesDontAddUp': 'Số tiền chia cho các khoản vay chưa bằng khoản gửi.',
   'lang.vi': 'Tiếng Việt',
   'lang.en': 'English',
   'lang.switchTo': 'Chuyển sang {lang}',

@@ -42,6 +42,7 @@ export const en = {
   'validation.imageTooLarge': 'This photo is too big. Try a smaller one.',
   'validation.depositExceedsBalance': 'The deposit is more than the wallet balance.',
   'validation.depositNeedsVnd': 'Term deposits work only in VND saving wallets for now.',
+  'validation.depositSharesDontAddUp': "The amounts for the loans don't add up to the saving.",
   'lang.vi': 'Tiếng Việt',
   'lang.en': 'English',
   'lang.switchTo': 'Switch to {lang}',
