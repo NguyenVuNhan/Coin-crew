@@ -86,8 +86,9 @@ What its PATCH may change (it sends `loanId`, never `loans`):
 |---|---|
 | no `loanId` | loans unchanged |
 | `loanId: null` | only the first loan is removed; the next one becomes first |
-| a loan already linked | that loan becomes first; the old first loan is removed; the rest stay |
-| another loan | it replaces the first loan in place and takes over its typed amount; the rest stay |
+| the current first loan | loans unchanged |
+| another loan already linked | that loan becomes first; the old first loan is removed; the rest stay |
+| a loan not linked yet | it replaces the first loan in place and takes over its typed amount; the rest stay |
 | a new `amount` on typed shares | saved; the saving is marked as needing a new division (section 3) |
 
 With fewer than two loans, `loanId` works exactly as today.
@@ -403,6 +404,6 @@ Today is 2026-12-28. Amounts are in millions of đồng. H = house loan, C = car
 | # | Check |
 |---|---|
 | O1 | Every existing test in `loan-savings.test.ts`, `loan-linked-savings.test.ts` and `loan-readiness.test.ts` passes with unchanged expected figures |
-| O2 | Shared saving H, C, N. Old PATCH `{loanId: null}` → C, N. `{loanId: N}` → N, C. `{loanId: X}` → X, C, N. `{note}` → H, C, N |
+| O2 | Shared saving H, C, N. Old PATCH `{loanId: H}` → H, C, N (unchanged). `{loanId: null}` → C, N. `{loanId: N}` → N, C. `{loanId: X}` → X, C, N. `{note}` → H, C, N |
 | O3 | A row with only `loan_id`, written after the migration, is read as one loan with the full amount |
 | O4 | An ended shared saving without `final_amount` counts in full for the first loan and 0 for the others |

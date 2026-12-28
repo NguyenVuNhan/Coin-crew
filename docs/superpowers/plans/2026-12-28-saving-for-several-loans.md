@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Branch: `feat/saving-for-several-loans`. Each worker uses its own worktree and branch from its tip, for example `feat/divide-savings`; the coordinator merges back.
-- Before Task 7, merge the finished `feat/deposit-term-dropdown` into this branch. It changes the term chooser in the deposit form only.
+- The deposit term dropdown (`feat/more-deposit-terms`, 61d3a207) is already merged into this branch. If its pull request #250 gets more commits before it goes live, merge them before Task 7.
 - The migration is hand-written: `0061_deposit_loans.sql`, or the next free number. It only adds. Never run `drizzle-kit generate`.
 - Money is whole đồng in safe integers. Sums use `BigInt`.
 - Exact texts from section 5 of the spec, always in both `vi.ts` and `en.ts`.
@@ -242,7 +242,7 @@ export function useSavingsPlan(opts?: { enabled?: boolean }): UseQueryResult<Loa
 
 **Files:** modify `EntryPage.tsx` and `DepositSheet.tsx`; tests `libs/web/screens/src/screens/__tests__/entry-deposit-loans.test.tsx` and `libs/web/loans/src/components/__tests__/deposit-sheet-loans.test.tsx` (new).
 
-**Consumes:** Task 6, and the merged `feat/deposit-term-dropdown`.
+**Consumes:** Task 6, and the merged deposit term dropdown.
 
 - [ ] `EntryPage`: `depositLoanId` becomes `depositLoans`. `saveFor=<id>` still ticks one loan. Moving to a wallet that is not a saving wallet clears the loans. Save again uses `loansForSaveAgain` with the filled-in amount.
 - [ ] A new saving without a loan still sends neither `loanId` nor `loans`, as today.
@@ -289,7 +289,7 @@ export function useSavingsPlan(opts?: { enabled?: boolean }): UseQueryResult<Loa
 
 The preview refuses a new migration by design (`docs/setup.md` 3.2, "Schema compatibility").
 
-- [ ] Stop the preview. Note the last snapshot folder under `%LOCALAPPDATA%\CoinCrew\preview\backups`, and move the stopped `state` folder to a dated name. Keep both.
+- [ ] Stop the preview gracefully. The last snapshot was taken at launch and may miss what the owner entered since, so make a fresh one from the stopped state with SQLite's backup API, and check that its row counts for savings, transactions and loans equal those of the stopped state. Use this fresh snapshot below. Note its folder under `%LOCALAPPDATA%\CoinCrew\preview\backups`, and move the stopped `state` folder to a dated name. Keep both.
 - [ ] Apply 0061 to a scratch copy of that snapshot. Compare before and after: the number of savings, `sum(amount)`, every `loan_id`, and the readiness of each loan must be the same.
 - [ ] Use the scratch copy as this checkout's local database, run `npm run preview -- --init`, then `npm run preview`. Open it in a browser first.
 - [ ] Give the owner a short list to try on the phone: one saving for two loans, typed amounts, a saving that ends too late, both loan pages, close early, save again, and one old saving that looks the same as before.
