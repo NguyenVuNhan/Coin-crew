@@ -457,8 +457,12 @@ export function DepositSheet({
             {active && (
               <div className="empty:hidden [&>div>div:first-child]:border [&>div>div:first-child]:border-border">
                 <DepositLoanRow
-                  value={loanId}
-                  onChange={setLoanId}
+                  value={{
+                    mode: 'auto',
+                    loans: loanId ? [{ loanId, amountText: '' }] : [],
+                  }}
+                  onChange={(next) => setLoanId(next.loans[0]?.loanId ?? null)}
+                  amount={amount}
                   walletId={deposit.walletId}
                   startDate={startDate}
                   endDate={endDate}
