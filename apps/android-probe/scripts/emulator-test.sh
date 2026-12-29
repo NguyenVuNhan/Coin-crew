@@ -59,23 +59,23 @@ wait_for_report_pattern "ACCESS_GRANTED" 15
 
 # 3. Post synthetic test notifications via cmd notification post (sent as com.android.shell)
 # 3a. Payment notification with amount
-adb shell cmd notification post -t "VCB SECRET_TITLE_1" SECRET_TAG_PAY "So du TK 1234 -500,000 VND cho SECRET_PAYEE_ALPHA"
+adb shell 'cmd notification post -t "VCB SECRET_TITLE_1" SECRET_TAG_PAY "So du TK 1234 -500,000 VND cho SECRET_PAYEE_ALPHA"'
 sleep 1
 
 # 3b. Repeat same key & same text within 2 minutes
-adb shell cmd notification post -t "VCB SECRET_TITLE_1" SECRET_TAG_PAY "So du TK 1234 -500,000 VND cho SECRET_PAYEE_ALPHA"
+adb shell 'cmd notification post -t "VCB SECRET_TITLE_1" SECRET_TAG_PAY "So du TK 1234 -500,000 VND cho SECRET_PAYEE_ALPHA"'
 sleep 1
 
 # 3c. OTP notification with BigTextStyle
-adb shell cmd notification post -S bigtext --bigtext "Ma OTP cua ban la 482913. Khong cung cap cho bat ky ai." -t "OTP SECRET_TITLE_2" SECRET_TAG_OTP "Thong bao bao mat"
+adb shell 'cmd notification post -S bigtext --bigtext "Ma OTP cua ban la 482913. Khong cung cap cho bat ky ai." -t "OTP SECRET_TITLE_2" SECRET_TAG_OTP "Thong bao bao mat"'
 sleep 1
 
 # 3d. First hidden sensitive notification
-adb shell cmd notification post -t "Hidden App" SECRET_TAG_HID1 "Sensitive notification content hidden"
+adb shell 'cmd notification post -t "Hidden App" SECRET_TAG_HID1 "Sensitive notification content hidden"'
 sleep 1
 
 # 3e. Second hidden sensitive notification with same title and placeholder text
-adb shell cmd notification post -t "Hidden App" SECRET_TAG_HID2 "Sensitive notification content hidden"
+adb shell 'cmd notification post -t "Hidden App" SECRET_TAG_HID2 "Sensitive notification content hidden"'
 sleep 1
 
 # Wait for all 5 notifications to be recorded
@@ -165,7 +165,7 @@ wait_for_report_pattern "App: 2\.0\.0-debug \(code 2," 20
 wait_for_report_pattern "shade=1" 20
 
 # Post a new notification on v2 to verify live capture works after update
-adb shell cmd notification post -t "TPBank SECRET_V2" SECRET_TAG_V2 "Thanh toan 250.000 thanh cong SECRET_V2_BODY"
+adb shell 'cmd notification post -t "TPBank SECRET_V2" SECRET_TAG_V2 "Thanh toan 250.000 thanh cong SECRET_V2_BODY"'
 wait_for_report_pattern "NOTIFICATION pkg=com\.android\.shell .* title=1\(16\) text=1\(44\) .* amount=1" 20
 
 # Ensure v2 notification text also did not leak

@@ -114,6 +114,13 @@ jobs:
             "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" \
             "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk"
 
+      - name: Enable KVM for Android emulators
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+
       - name: Run emulator test (API 30)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -122,6 +129,7 @@ jobs:
           arch: x86_64
           avd-name: probe-api30
           disable-animations: true
+          emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             bash apps/android-probe/scripts/emulator-test.sh \
@@ -140,6 +148,7 @@ jobs:
           arch: x86_64
           avd-name: probe-api35
           disable-animations: true
+          emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             bash apps/android-probe/scripts/emulator-test.sh \
