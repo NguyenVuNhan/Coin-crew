@@ -37,7 +37,7 @@ describe('AccountMenu - spending book setting', () => {
 
     const sw = await screen.findByTestId('account-book');
     expect(sw).toHaveAttribute('aria-checked', 'false');
-    expect(sw).toHaveAccessibleName(/Spending book/);
+    expect(sw).toHaveAccessibleName('Use the spending book');
     expect(screen.getByText('Beta')).toBeInTheDocument();
   });
 

@@ -96,7 +96,8 @@ describe('Task 4: AccountMenu Profile Editor & Auto-fetch', () => {
 
     await userEvent.click(trigger);
     const menu = screen.getByRole('dialog', { name: /Account/ });
-    expect(within(menu).getByDisplayValue('Minh')).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole('button', { name: 'Edit profile' }));
+    expect(screen.getByDisplayValue('Minh')).toBeInTheDocument();
   });
 
   it('AccountMenu updates display name and gender via PATCH /api/me', async () => {
@@ -117,6 +118,7 @@ describe('Task 4: AccountMenu Profile Editor & Auto-fetch', () => {
     const trigger = await screen.findByRole('button', { name: /Account/ });
     await userEvent.click(trigger);
 
+    await userEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
     const nameInput = screen.getByLabelText('Display name');
     await userEvent.clear(nameInput);
     await userEvent.type(nameInput, 'Minh Pro');
@@ -124,7 +126,7 @@ describe('Task 4: AccountMenu Profile Editor & Auto-fetch', () => {
     const femaleRadio = screen.getByRole('radio', { name: 'Female' });
     await userEvent.click(femaleRadio);
 
-    const saveBtn = screen.getByRole('button', { name: 'Save profile' });
+    const saveBtn = screen.getByRole('button', { name: 'Save' });
     await userEvent.click(saveBtn);
 
     await waitFor(() => {
@@ -153,6 +155,7 @@ describe('Task 4: AccountMenu Profile Editor & Auto-fetch', () => {
 
     renderAt(<AccountMenu />);
     await userEvent.click(await screen.findByRole('button', { name: /Account/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
 
     const removeBtn = screen.getByRole('button', { name: 'Remove photo' });
     await userEvent.click(removeBtn);

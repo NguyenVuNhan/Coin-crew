@@ -59,8 +59,8 @@ describe('i18n', () => {
     expect((viMessages as Record<string, string>)['account.cropTitle']).toBe('Cắt & chỉnh ảnh đại diện');
     expect((en as Record<string, string>)['account.zoom']).toBe('Zoom');
     expect((viMessages as Record<string, string>)['account.zoom']).toBe('Thu phóng');
-    expect((en as Record<string, string>)['account.saveProfile']).toBe('Save profile');
-    expect((viMessages as Record<string, string>)['account.saveProfile']).toBe('Lưu hồ sơ');
+    expect((en as Record<string, string>)['personalEntry.save']).toBe('Save');
+    expect((viMessages as Record<string, string>)['personalEntry.save']).toBe('Lưu');
     expect((en as Record<string, string>)['account.gender']).toBe('Gender');
     expect((viMessages as Record<string, string>)['account.gender']).toBe('Giới tính');
 
