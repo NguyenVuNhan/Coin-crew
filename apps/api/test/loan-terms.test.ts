@@ -110,4 +110,186 @@ describe('loan terms', () => {
     ]) expect((await edit(body)).status, JSON.stringify(body)).toBe(422);
     expect(await dues()).toMatchObject({ revision: 0, rows: schedule.rows });
   });
+
+  describe('anchored and end-only interest terms', () => {
+    it('creates and round-trips an anchored yearly schedule with zero minimum principal', async () => {
+      vi.setSystemTime(new Date('2027-02-20T08:00:00.000Z'));
+      const { schedule, get, dues } = await setup('terms-anchored-yearly', {
+        openingDate: '2026-07-15',
+        openingPrincipal: 1_000_000_000,
+        scheduledEndDate: '2031-07-15',
+        terms: {
+          rateMicro: 73_000,
+          minPrincipalPerYear: 0,
+          interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+        },
+      });
+      expect(schedule.rows.filter((row) => row.type === 'annual')).toMatchObject([
+        { date: '2031-07-15', principal: 1_000_000_000, interest: 0 },
+      ]);
+      const interestRows = schedule.rows.filter((row) => row.type === 'monthly');
+      expect(interestRows.slice(0, 3).map((row) => row.date)).toEqual(['2027-03-05', '2028-03-05', '2029-03-05']);
+      expect(interestRows[0]?.interest).toBe(233 * 200_000);
+      expect(interestRows.at(-1)?.date).toBe('2031-07-15');
+
+      const { loan } = await get<ContractLoanResponse>();
+      expect(loan.interest).toEqual({ kind: 'monthly', day: 5, every: 12, anchorDate: '2027-03-05' });
+      expect((await dues()).rows).toEqual(schedule.rows);
+    });
+
+    it('creates and round-trips end-only interest saved as dates with atEnd', async () => {
+      const { schedule, get } = await setup('terms-at-end', {
+        openingDate: '2026-12-01',
+        openingPrincipal: 1_000_000_000,
+        scheduledEndDate: '2027-12-01',
+        terms: {
+          rateMicro: 73_000,
+          minPrincipalPerYear: 0,
+          interest: { kind: 'atEnd' },
+        },
+      });
+      expect(schedule.rows).toMatchObject([
+        { type: 'annual', date: '2027-12-01', principal: 1_000_000_000, interest: 0 },
+        { type: 'monthly', date: '2027-12-01', principal: 0, interest: 365 * 200_000 },
+      ]);
+      expect((await get<ContractLoanResponse>()).loan.interest).toEqual({
+        kind: 'dates', dates: ['2027-12-01'], atEnd: true,
+      });
+    });
+
+    it('keeps every bill, id, amount, date, and rule exact when saving only the loan name', async () => {
+      const { edit, dues, get, schedule } = await setup('terms-rename-only', {
+        terms: {
+          rateMicro: 73_000,
+          minPrincipalPerYear: 100_000_000,
+          interest: { kind: 'monthly', every: 3, anchorDate: '2027-03-05' },
+        },
+      });
+      const beforeLoan = (await get<ContractLoanResponse>()).loan;
+      const beforeRows = (await dues()).rows;
+      expect(beforeRows).toEqual(schedule.rows);
+
+      expect(await success(await edit({
+        requestId: 'rename-only', revision: 0, name: 'Renamed loan',
+      }))).toMatchObject({ revision: 1 });
+
+      const afterLoan = (await get<ContractLoanResponse>()).loan;
+      expect(afterLoan.name).toBe('Renamed loan');
+      expect(afterLoan.interest).toEqual(beforeLoan.interest);
+      expect(afterLoan.rates).toEqual(beforeLoan.rates);
+      expect((await dues()).rows).toEqual(beforeRows);
+    });
+
+    it('keeps existing annual dates and ids when changing the interest schedule, and supports idempotent retries', async () => {
+      const { edit, dues, get } = await setup('terms-edit-anchored', { terms });
+      const beforeAnnual = (await dues()).rows.filter((row) => row.type === 'annual');
+
+      const body = {
+        requestId: 'to-yearly',
+        revision: 0,
+        terms: {
+          rateMicro: 73_000,
+          minPrincipalPerYear: 100_000_000,
+          interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+        },
+      };
+      expect(await success(await edit(body))).toMatchObject({ revision: 1 });
+      // Same requestId + same payload replays cleanly.
+      expect(await success(await edit(body))).toMatchObject({ revision: 1 });
+      // Same requestId + changed payload conflicts.
+      expect((await edit({ ...body, name: 'Other' })).status).toBe(409);
+      // Stale revision conflicts.
+      expect((await edit({ ...body, requestId: 'stale-rev', revision: 0 })).status).toBe(409);
+
+      const afterRows = (await dues()).rows;
+      expect(afterRows.filter((row) => row.type === 'annual')).toEqual(beforeAnnual);
+      expect(afterRows.filter((row) => row.type === 'monthly').map((row) => row.date)).toEqual([
+        '2027-03-05', '2028-03-05', '2028-12-01',
+      ]);
+      expect((await get<ContractLoanResponse>()).loan.interest).toEqual({
+        kind: 'monthly', day: 5, every: 12, anchorDate: '2027-03-05',
+      });
+    });
+
+    it('keeps legacy dueDay edits working on old loans and returns 409 for incompatible edits on upgraded loans', async () => {
+      const { edit, get } = await setup('terms-legacy-compat', { terms });
+      // Old open page still works on an untouched legacy loan.
+      expect(await success(await edit({
+        requestId: 'legacy-edit', revision: 0, terms: { ...terms, dueDay: 20 },
+      }))).toMatchObject({ revision: 1 });
+      expect((await get<ContractLoanResponse>()).loan.interest).toEqual({ kind: 'monthly', day: 20 });
+
+      // Upgrade the loan to an anchored schedule.
+      expect(await success(await edit({
+        requestId: 'upgrade', revision: 1,
+        terms: { rateMicro: 73_000, minPrincipalPerYear: 100_000_000, interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' } },
+      }))).toMatchObject({ revision: 2 });
+
+      // A legacy dueDay request against the upgraded loan is rejected with 409.
+      expect((await edit({
+        requestId: 'legacy-after-upgrade', revision: 2, terms: { ...terms, dueDay: 15 },
+      })).status).toBe(409);
+      expect((await get<ContractLoanResponse>()).loan.interest).toEqual({
+        kind: 'monthly', day: 5, every: 12, anchorDate: '2027-03-05',
+      });
+    });
+
+    it('protects future-dated paid interest bills and intervening bills, and flags unlinked interest for review', async () => {
+      const m1 = { type: 'monthly', date: '2027-01-25', principal: 0, interest: 5_000_000 } as const;
+      const m2 = { type: 'monthly', date: '2027-02-25', principal: 0, interest: 6_000_000 } as const;
+      const m3 = { type: 'monthly', date: '2027-03-25', principal: 0, interest: 6_000_000 } as const;
+      const { sid, path, schedule, edit, dues, get } = await setup('terms-future-paid', { rows: [m1, m2, m3] });
+      const m2Id = schedule.rows.find((row) => row.date === m2.date)!.id;
+
+      // Future-dated partial payment on m2.
+      await success(await postJson(`${path}/payments`, sid, {
+        requestId: 'pay-future', revision: 0, source: 'other', date: '2027-02-20', obligationId: m2Id, interest: 1_000_000,
+      }), 201);
+      // Unlinked interest payment after the protected cutoff.
+      await success(await postJson(`${path}/payments`, sid, {
+        requestId: 'pay-unlinked', revision: 1, source: 'other', date: '2027-03-10', interest: 500_000,
+      }), 201);
+
+      // Anchor on or before protected m2 is rejected.
+      expect((await edit({
+        requestId: 'bad-anchor', revision: 2,
+        terms: { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', every: 1, anchorDate: '2027-02-25' } },
+      })).status).toBe(422);
+
+      // Anchor after m2 succeeds, preserves m1 (intervening) and m2 (paid), and flags needsReview for unlinked interest.
+      expect(await success(await edit({
+        requestId: 'good-anchor', revision: 2,
+        terms: { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', every: 1, anchorDate: '2027-04-05' } },
+      }))).toMatchObject({ revision: 3 });
+
+      const rows = (await dues()).rows.filter((row) => row.type === 'monthly');
+      expect(rows.slice(0, 3)).toMatchObject([
+        { date: '2027-01-25', interest: 5_000_000 },
+        { id: m2Id, date: '2027-02-25', interest: 6_000_000, paidInterest: 1_000_000 },
+        { date: '2027-04-05', interest: 39 * 200_000 },
+      ]);
+      expect(rows.some((row) => row.date === '2027-03-25')).toBe(false);
+      expect(await get<{ needsReview: boolean }>('/readiness')).toMatchObject({ needsReview: true });
+      // Unlinked payment stays unlinked (not assigned to any obligation).
+      const history = await get<{ payments: { obligationId: string | null; interest: number }[] }>('/history');
+      expect(history.payments).toEqual(expect.arrayContaining([
+        expect.objectContaining({ obligationId: null, interest: 500_000 }),
+      ]));
+    });
+
+    it('validates anchored interest inputs strictly', async () => {
+      const { edit } = await setup('terms-anchored-invalid');
+      for (const bad of [
+        { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', every: 1, anchorDate: '2027-02-29' } },
+        { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', every: 1, anchorDate: today } },
+        { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', every: 1, anchorDate: '2028-12-02' } },
+        { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', every: 13, anchorDate: '2027-03-05' } },
+        { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', day: 31, every: 1, anchorDate: '2027-02-15' } },
+        { rateMicro: 73_000, minPrincipalPerYear: 0, dueDay: 5, interest: { kind: 'monthly', every: 1, anchorDate: '2027-03-05' } },
+        { rateMicro: 73_000, minPrincipalPerYear: 0, interest: { kind: 'weekly' } },
+      ]) {
+        expect((await edit({ requestId: crypto.randomUUID(), terms: bad })).status, JSON.stringify(bad)).toBe(422);
+      }
+    });
+  });
 });

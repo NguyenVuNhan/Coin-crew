@@ -312,4 +312,68 @@ describe('loan expense links', () => {
     expect(await json(await read(`${loanPath}/history`))).toMatchObject({ revision: 2, principal: 100 * M });
     expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
   });
+
+  it('links an expense to a yearly anchored interest bill and preserves the link across later term edits', async () => {
+    const { write, read, expense } = await setup('yearly-interest-link');
+    const created = await write('loans/manual', {
+      requestId: 'create-yearly',
+      name: 'Yearly loan',
+      openingDate: '2026-07-15',
+      openingPrincipal: 100 * M,
+      monthlyTarget: 0,
+      scheduledEndDate: '2030-07-15',
+      terms: {
+        rateMicro: 73_000,
+        minPrincipalPerYear: 0,
+        interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+      },
+    });
+    expect(created.status).toBe(201);
+    const { loan: yearlyLoan, schedule } = await json<ManualLoanResponse>(created);
+    const marchBill = schedule.rows.find((row) => row.type === 'monthly' && row.date === '2027-03-05')!;
+    expect(marchBill).toBeDefined();
+
+    const paid = await write('transactions', {
+      ...expense,
+      amount: marchBill.interest,
+      requestId: 'pay-march-interest',
+      loanAllocation: {
+        loanId: yearlyLoan.id,
+        dueId: marchBill.id,
+        principal: 0,
+        interest: marchBill.interest,
+        fee: 0,
+        revision: 0,
+      },
+    });
+    expect(paid.status).toBe(201);
+    const { entries: [entry] } = await json<EntriesResponse>(paid);
+
+    // Edit terms to a later quarterly anchor after the paid March bill.
+    const edited = await write(`loans/${yearlyLoan.id}/manual`, {
+      requestId: 'switch-quarterly',
+      revision: 1,
+      name: 'Yearly loan',
+      monthlyTarget: 0,
+      scheduledEndDate: '2030-07-15',
+      terms: {
+        rateMicro: 73_000,
+        minPrincipalPerYear: 0,
+        interest: { kind: 'monthly', every: 3, anchorDate: '2027-06-05' },
+      },
+    }, 'PATCH');
+    expect(edited.status).toBe(200);
+
+    // The paid March bill keeps its exact ID, amount, and linked transaction.
+    expect(await json(await read(`loans/${yearlyLoan.id}/obligations`))).toMatchObject({
+      revision: 2,
+      rows: expect.arrayContaining([
+        expect.objectContaining({ id: marchBill.id, type: 'monthly', date: '2027-03-05', paidInterest: marchBill.interest }),
+        expect.objectContaining({ type: 'monthly', date: '2027-06-05' }),
+      ]),
+    });
+    expect(await json(await read(`transactions/${entry!.id}`))).toMatchObject({
+      entry: { loanAllocation: { loanId: yearlyLoan.id, dueId: marchBill.id, interest: marchBill.interest } },
+    });
+  });
 });

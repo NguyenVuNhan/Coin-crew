@@ -214,7 +214,7 @@ function legacyPaymentView(row: LegacyPaymentRow): LoanPaymentRow {
   };
 }
 
-function historyPayments(state: LoanPrincipalSource): LoanPaymentRow[] {
+export function historyPayments(state: LoanPrincipalSource): LoanPaymentRow[] {
   const ids = new Set(state.payments.map((payment) => payment.id));
   const transactions = new Set(state.payments.flatMap((payment) => payment.transactionId ? [payment.transactionId] : []));
   const legacy = state.legacyPayments.filter((payment) =>

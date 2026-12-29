@@ -292,7 +292,9 @@ export function loanObligationRoutes(): Hono<AppBindings> {
       }),
       db.insert(personalLoanPrincipalAnchors).values(opening),
     ];
-    if (terms) statements.push(...await prepareLoanTerms(db, userId, loanId, terms, { startDate: details.openingDate, today }));
+    if (terms) statements.push(...await prepareLoanTerms(db, userId, loanId, terms, {
+      startDate: details.openingDate, endDate: details.scheduledEndDate!, today,
+    }));
     if (dues.length) statements.push(dueInsert(db, userId, loanId, now, dues));
     return c.json(await commitWithReceipt(db, userId, requestId, fingerprint, now, result,
       (version) => [...statements, ...(openingIncome?.items(version) ?? [])]), 201);
