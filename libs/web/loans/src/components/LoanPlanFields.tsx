@@ -62,6 +62,9 @@ export function LoanTermsFields({
         : t('loanManual.termsIncomplete')
     : null;
 
+  // A wrong date is explained right below its field, where a phone still shows it above the Save bar.
+  const errorByDate = !isAtMaturity && error !== null && error.kind !== 'incomplete';
+
   const previewLine = !isAtMaturity && nextInterests.length > 0
     ? nextInterests.length >= 2
       ? t('loanManual.nextTwoPayments', { first: loanDateLabel(nextInterests[0]!), second: loanDateLabel(nextInterests[1]!) })
@@ -128,6 +131,7 @@ export function LoanTermsFields({
           {previewLine && (
             <p className="m-0 text-xs tabular-nums text-muted-foreground">{previewLine}</p>
           )}
+          {errorMessage && errorByDate && <InlineError error={ownError(errorMessage)} />}
         </div>
       )}
       <LoanMoneyField label={t('loanManual.minAnnualPrincipal')} value={value.minPrincipal}
@@ -137,7 +141,7 @@ export function LoanTermsFields({
           {t('loanManual.unlinkedInterestReview')}
         </p>
       )}
-      {errorMessage && <InlineError error={ownError(errorMessage)} />}
+      {errorMessage && !errorByDate && <InlineError error={ownError(errorMessage)} />}
     </>
   );
 }
