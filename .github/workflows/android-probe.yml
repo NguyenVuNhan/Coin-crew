@@ -1,0 +1,168 @@
+name: Android Notification Probe
+
+on:
+  push:
+    branches:
+      - feat/android-notification-probe
+  workflow_dispatch:
+
+concurrency:
+  group: android-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Run JVM unit tests and Android Lint
+        working-directory: apps/android-probe
+        run: ./gradlew test lint --stacktrace
+
+      - name: Build signed v1 and v2 APKs (release + emulator debug)
+        working-directory: apps/android-probe
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/probe-throwaway.p12"
+          PASS="$(openssl rand -hex 24)"
+          ALIAS="probe-throwaway"
+
+          keytool -genkeypair \
+            -keystore "$KEYSTORE" \
+            -storetype PKCS12 \
+            -storepass "$PASS" \
+            -keypass "$PASS" \
+            -alias "$ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 365 \
+            -dname "CN=CoinCrew Probe Throwaway, OU=Testing, O=CoinCrew, C=VN" \
+            >/dev/null 2>&1
+
+          mkdir -p "$RUNNER_TEMP/probe-out" "$RUNNER_TEMP/probe-debug" "$RUNNER_TEMP/probe-screenshots"
+
+          # Shared release APK v1 (ALLOW_SHELL_PACKAGE=false)
+          ./gradlew assembleRelease \
+            -PprobeVersionCode=1 \
+            -PprobeVersionName=1.0.0 \
+            -PprobeKeystorePath="$KEYSTORE" \
+            -PprobeStorePassword="$PASS" \
+            -PprobeKeyAlias="$ALIAS" \
+            -PprobeKeyPassword="$PASS"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk"
+
+          # Shared release APK v2 signed with the exact same throwaway key
+          ./gradlew assembleRelease \
+            -PprobeVersionCode=2 \
+            -PprobeVersionName=2.0.0 \
+            -PprobeKeystorePath="$KEYSTORE" \
+            -PprobeStorePassword="$PASS" \
+            -PprobeKeyAlias="$ALIAS" \
+            -PprobeKeyPassword="$PASS"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk"
+
+          # Debug APK v1 and v2 (ALLOW_SHELL_PACKAGE=true, emulator test only, never uploaded)
+          ./gradlew assembleDebug \
+            -PprobeVersionCode=1 \
+            -PprobeVersionName=1.0.0-debug \
+            -PprobeKeystorePath="$KEYSTORE" \
+            -PprobeStorePassword="$PASS" \
+            -PprobeKeyAlias="$ALIAS" \
+            -PprobeKeyPassword="$PASS"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk"
+
+          ./gradlew assembleDebug \
+            -PprobeVersionCode=2 \
+            -PprobeVersionName=2.0.0-debug \
+            -PprobeKeystorePath="$KEYSTORE" \
+            -PprobeStorePassword="$PASS" \
+            -PprobeKeyAlias="$ALIAS" \
+            -PprobeKeyPassword="$PASS"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk"
+
+          rm -f "$KEYSTORE"
+
+          (
+            cd "$RUNNER_TEMP/probe-out"
+            sha256sum coincrew-probe-v1.apk coincrew-probe-v2.apk > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Check APK permissions, manifest rules, and signatures
+        run: |
+          bash apps/android-probe/scripts/check-apk-permissions.sh \
+            "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" \
+            "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" \
+            "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" \
+            "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk"
+
+      - name: Run emulator test (API 30)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          avd-name: probe-api30
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            bash apps/android-probe/scripts/emulator-test.sh \
+              30 \
+              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" \
+              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk" \
+              "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" \
+              "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" \
+              "$RUNNER_TEMP/probe-screenshots"
+
+      - name: Run emulator test (API 35)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          avd-name: probe-api35
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            bash apps/android-probe/scripts/emulator-test.sh \
+              35 \
+              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" \
+              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk" \
+              "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" \
+              "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" \
+              "$RUNNER_TEMP/probe-screenshots"
+
+      - name: Assemble artifact directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe-artifact"
+          cp "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" "$RUNNER_TEMP/probe-artifact/"
+          cp "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" "$RUNNER_TEMP/probe-artifact/"
+          cp "$RUNNER_TEMP/probe-out/SHA256SUMS.txt" "$RUNNER_TEMP/probe-artifact/"
+          cp "$RUNNER_TEMP/probe-screenshots"/*.png "$RUNNER_TEMP/probe-artifact/"
+          ls -lh "$RUNNER_TEMP/probe-artifact"
+
+      - name: Upload APKs, SHA-256 sums, and screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-probe-apks-and-screenshots
+          path: ${{ runner.temp }}/probe-artifact
+          retention-days: 14
+          if-no-files-found: error

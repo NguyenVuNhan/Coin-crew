@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CoinCrew Thử</string>
+    <string name="version_fmt">Phiên bản %1$s (mã %2$d)</string>
+    <string name="count_row_fmt">• %1$s (%2$s): %3$d tin</string>
+    <string name="header_subtitle">Ứng dụng kiểm thử đọc thông báo ngân hàng/ví (không có quyền Internet)</string>
+
+    <string name="section_status">Trạng thái đọc thông báo</string>
+    <string name="access_state_on">Quyền đọc thông báo: ĐANG BẬT</string>
+    <string name="access_state_off">Quyền đọc thông báo: ĐANG TẮT</string>
+    <string name="listener_connected_yes">Dịch vụ lắng nghe: Đang kết nối</string>
+    <string name="listener_connected_no">Dịch vụ lắng nghe: Chưa kết nối</string>
+    <string name="total_events_fmt">Tổng sự kiện đang lưu: %1$d (tối đa 2.000)</string>
+
+    <string name="btn_open_notification_access">Mở cài đặt quyền thông báo</string>
+    <string name="restricted_settings_note">Nếu công tắc bị mờ (cài đặt bị hạn chế): mở trang Thông tin ứng dụng của CoinCrew Thử → bấm biểu tượng ⋮ ở góc trên bên phải → chọn \"Cho phép cài đặt bị hạn chế\", rồi quay lại bật quyền.</string>
+    <string name="btn_open_app_info">Mở Thông tin ứng dụng</string>
+
+    <string name="section_privacy">Ứng dụng ghi gì và KHÔNG ghi gì</string>
+    <string name="privacy_no_internet">• Không có quyền Internet: ứng dụng không thể tự gửi bất kỳ dữ liệu nào ra ngoài. Báo cáo chỉ rời máy khi chính bạn bấm Sao chép hoặc Chia sẻ.</string>
+    <string name="privacy_records">• Chỉ ghi thông số kỹ thuật của các app ngân hàng/ví trong danh sách cố định: tên gói app, thời gian, có/không các trường nội dung và độ dài ký tự, kiểu thông báo, cờ nhóm/đang chạy, có trùng khóa hoặc trùng nội dung trong 2 phút hay không (băm có muối), có bị Android ẩn nội dung hay không, có khớp luật mã OTP hay mẫu số tiền hay không (chỉ có/không), cùng các sự kiện bật/tắt/kết nối/cập nhật/khởi động lại.</string>
+    <string name="privacy_not_records">• Không bao giờ lưu, hiển thị hay ghi nhật ký nội dung thông báo, tiêu đề, số tiền, tên người, số tài khoản hay khóa thông báo gốc. Thông báo từ mọi app ngoài danh sách bị bỏ qua ngay lập tức và không đếm.</string>
+
+    <string name="section_counts">Số tin đã ghi theo ứng dụng</string>
+    <string name="counts_empty">Chưa ghi nhận thông báo nào từ danh sách ngân hàng/ví.</string>
+
+    <string name="section_actions">Báo cáo và cài đặt</string>
+    <string name="btn_copy_report">Sao chép báo cáo</string>
+    <string name="btn_share_report">Chia sẻ báo cáo</string>
+    <string name="btn_battery_settings">Mở cài đặt pin</string>
+    <string name="btn_clear_data">Xóa dữ liệu</string>
+
+    <string name="toast_copied">Đã sao chép báo cáo vào bộ nhớ tạm.</string>
+    <string name="toast_cleared">Đã xóa toàn bộ dữ liệu đã ghi.</string>
+    <string name="toast_battery_fallback">Hãy chọn Pin → Không hạn chế (hoặc thêm vào ứng dụng không bao giờ ngủ).</string>
+    <string name="toast_open_settings_failed">Không thể mở màn hình cài đặt này trên máy của bạn.</string>
+
+    <string name="share_subject">Báo cáo kiểm thử CoinCrew Thử</string>
+    <string name="share_chooser_title">Chia sẻ báo cáo</string>
+
+    <string name="clear_dialog_title">Xóa dữ liệu?</string>
+    <string name="clear_dialog_message">Xóa toàn bộ các sự kiện và bộ đếm đang lưu trên máy. Không ảnh hưởng quyền thông báo.</string>
+    <string name="clear_dialog_confirm">Xóa</string>
+    <string name="clear_dialog_cancel">Hủy</string>
+</resources>
