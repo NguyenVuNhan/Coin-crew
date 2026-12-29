@@ -60,7 +60,7 @@ export function EditProfileSheet({ user: u, onClose }: { user: AccountMenuUser; 
   return (
     <>
       <Sheet open={!cropSrc} onClose={onClose} title={t('account.editProfile')}>
-        <div className="fsl-account-menu__avatar-row flex items-center gap-3 mb-2">
+        <div className="fsl-account-menu__avatar-row flex items-center gap-3 mb-4">
           <Avatar name={u.name} avatarUrl={u.avatarUrl} size="xl" />
           <div className="fsl-account-menu__photo-actions flex flex-col gap-1">
             <input
