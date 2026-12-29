@@ -106,24 +106,25 @@ it('lets interest be paid once every few months and shows the next date', async 
   const api = openForm();
   const user = userEvent.setup();
   const interval = await screen.findByRole('combobox', { name: 'Interest paid' });
-  expect(interval).toHaveTextContent('Every month');
+  expect(interval).toHaveTextContent('Monthly');
   await user.click(interval);
   const choices = within(await screen.findByRole('listbox'));
-  expect(choices.getAllByRole('option')).toHaveLength(12);
-  expect(choices.getByRole('option', { name: 'Every 12 months' })).toBeInTheDocument();
+  expect(choices.getAllByRole('option')).toHaveLength(13);
+  expect(choices.getByRole('option', { name: 'Yearly' })).toBeInTheDocument();
+  expect(choices.getByRole('option', { name: 'At maturity' })).toBeInTheDocument();
   await user.click(choices.getByRole('option', { name: 'Every 3 months' }));
   expect(interval).toHaveTextContent('Every 3 months');
-  expect(screen.getByText('Next interest payment: 25/03/2027')).toBeInTheDocument();
+  expect(screen.getByText('Next two payments: 25/01/2027 and 25/04/2027.')).toBeInTheDocument();
   save();
   await waitFor(() => expect(patch(api)).toHaveProperty('terms', {
-    rateMicro: 65_000, dueDay: 25, minPrincipalPerYear: 0, interestEveryMonths: 3,
+    rateMicro: 65_000, minPrincipalPerYear: 0, interest: { kind: 'monthly', day: 25, every: 3, anchorDate: '2027-01-25' },
   }));
 });
 
 it('fills in a saved interest interval', async () => {
   openForm({}, { interest: { kind: 'monthly', day: 25, every: 6 } });
   expect(await screen.findByRole('combobox', { name: 'Interest paid' })).toHaveTextContent('Every 6 months');
-  expect(screen.getByLabelText('Interest due day')).toHaveValue('25');
+  expect(screen.getByLabelText('Next interest due date')).toHaveValue('2027-03-25');
 });
 
 it.each([

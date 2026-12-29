@@ -17,7 +17,8 @@ it('creates a loan from its terms and a savings target without creating or linki
   change('Bank scheduled end date', '2046-01-01');
   expect(save).toBeDisabled();
   change('Rate (%/year)', '6,5');
-  change('Interest due day', '25');
+  const nextInterestDate = `${new Date().getUTCFullYear() + 1}-01-25`;
+  change('Next interest due date', nextInterestDate);
   change('Minimum principal / year', '20000000');
   fireEvent.click(save);
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/loans/house'));
@@ -25,7 +26,10 @@ it('creates a loan from its terms and a savings target without creating or linki
     method: 'POST', path: `${loansPath}/manual`, body: {
       requestId: expect.any(String), name: 'House loan', openingDate: '2026-01-01',
       openingPrincipal: 580_000_000, monthlyTarget: 40_000_000, scheduledEndDate: '2046-01-01', rows: [],
-      terms: { rateMicro: 65_000, dueDay: 25, minPrincipalPerYear: 20_000_000 },
+      terms: {
+        rateMicro: 65_000, minPrincipalPerYear: 20_000_000,
+        interest: { kind: 'monthly', day: 25, every: 1, anchorDate: nextInterestDate },
+      },
     },
   }]);
 });
