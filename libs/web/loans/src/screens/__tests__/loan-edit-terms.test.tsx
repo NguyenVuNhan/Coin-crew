@@ -217,3 +217,128 @@ it('recalculates on the next save after an extra payment changed what is owed', 
   save();
   await waitFor(() => expect(patch(api)).toHaveProperty('terms.dueDay', 25));
 });
+
+it('switches periods preserving draft unless monthly day changes, and hides draft at maturity', async () => {
+  vi.setSystemTime(new Date('2027-02-20T05:00:00.000Z'));
+  const api = openForm(
+    { scheduledEndDate: '2031-07-15', obligations: [{ ...due, date: '2031-07-15' }] },
+    { startDate: '2026-07-15', interest: { kind: 'monthly', day: 5, every: 12, anchorDate: '2027-03-05' } },
+  );
+  const user = userEvent.setup();
+  const period = await screen.findByRole('combobox', { name: 'Interest paid' });
+  expect(period).toHaveTextContent('Yearly');
+  expect(screen.getByLabelText('Next interest due date', { exact: true })).toHaveValue('2027-03-05');
+  expect(screen.getByText('Next two payments: 05/03/2027 and 05/03/2028.')).toBeInTheDocument();
+
+  // Switch Yearly -> Monthly: uses day 5 and previews next two monthly dates.
+  await user.click(period);
+  await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Monthly' }));
+  expect(screen.getByLabelText('Interest due day', { exact: true })).toHaveValue('5');
+  expect(screen.getByText('Next two payments: 05/03/2027 and 05/04/2027.')).toBeInTheDocument();
+
+  // Switch back to Yearly without changing the day: restores 2027-03-05.
+  await user.click(period);
+  await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Yearly' }));
+  expect(screen.getByLabelText('Next interest due date', { exact: true })).toHaveValue('2027-03-05');
+
+  // Switch to Monthly, change day to 12, then switch back to Yearly: updates to next match (2027-03-12).
+  await user.click(period);
+  await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Monthly' }));
+  change('Interest due day', '12');
+  await user.click(period);
+  await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Yearly' }));
+  expect(screen.getByLabelText('Next interest due date', { exact: true })).toHaveValue('2027-03-12');
+
+  // Switch to At maturity: hides the date field and omits anchorDate from payload.
+  await user.click(period);
+  await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'At maturity' }));
+  expect(screen.queryByLabelText('Next interest due date')).toBeNull();
+  expect(screen.getByText('Maturity date: 15/07/2031')).toBeInTheDocument();
+  save();
+  await waitFor(() => expect(patch(api)).toMatchObject({
+    terms: { rateMicro: 65_000, minPrincipalPerYear: 0, interest: { kind: 'atEnd' } },
+  }));
+});
+
+it('advances past anchored dates for display only and preserves the original day after reopening', async () => {
+  vi.setSystemTime(new Date('2027-02-01T05:00:00.000Z'));
+  const api = openForm(
+    { scheduledEndDate: '2028-06-15', obligations: [{ ...due, date: '2028-06-15' }] },
+    { startDate: '2026-11-01', interest: { kind: 'monthly', day: 31, every: 3, anchorDate: '2026-11-30' } },
+  );
+  // Advanced from 2026-11-30 by 3 months to 2027-02-28 while keeping original day 31 for May.
+  expect(await screen.findByLabelText('Next interest due date', { exact: true })).toHaveValue('2027-02-28');
+  expect(screen.getByText('Next two payments: 28/02/2027 and 31/05/2027.')).toBeInTheDocument();
+
+  // Renaming without editing terms must not send terms.
+  change('Loan name', 'Renamed');
+  save();
+  await waitFor(() => expect(patch(api)).toMatchObject({ name: 'Renamed' }));
+  expect(patch(api)).not.toHaveProperty('terms');
+});
+
+it('displays legacy yearly mmdd as the next date without rewriting untouched legacy rules', async () => {
+  vi.setSystemTime(new Date('2027-02-20T05:00:00.000Z'));
+  const api = openForm(
+    { scheduledEndDate: '2031-07-15', obligations: [{ ...due, date: '2031-07-15' }] },
+    { startDate: '2026-07-15', interest: { kind: 'yearly', mmdd: '03-05' } },
+  );
+  expect(await screen.findByRole('combobox', { name: 'Interest paid' })).toHaveTextContent('Yearly');
+  expect(screen.getByLabelText('Next interest due date', { exact: true })).toHaveValue('2027-03-05');
+  change('Loan name', 'Legacy yearly');
+  save();
+  await waitFor(() => expect(patch(api)).toMatchObject({ name: 'Legacy yearly' }));
+  expect(patch(api)).not.toHaveProperty('terms');
+});
+
+it.each([
+  ['weekly', { kind: 'weekly', weekday: 1 }],
+  ['custom dates', { kind: 'dates', dates: ['2027-03-05', '2027-09-10'] }],
+])('never converts untouched %s rules implicitly even when obligations are empty', async (_, interest) => {
+  const api = openForm({ obligations: [] }, { interest });
+  await screen.findByLabelText('Loan name');
+  change('Loan name', 'Kept legacy');
+  save();
+  await waitFor(() => expect(patch(api)).toMatchObject({ name: 'Kept legacy' }));
+  expect(patch(api)).not.toHaveProperty('terms');
+});
+
+it('checks future history payments to block earlier anchors and warns on unlinked interest', async () => {
+  vi.setSystemTime(new Date('2027-02-20T05:00:00.000Z'));
+  const futureDue: LoanObligationView = {
+    id: 'apr', type: 'monthly', date: '2027-04-05', principal: 0, interest: 5 * M, paidPrincipal: 0, paidInterest: 0,
+  };
+  mockApi({
+    'GET /api/me': { user: { id: 'owner', consentAt: '2026-01-01T00:00:00.000Z' } },
+    [`GET ${detail}`]: {
+      loan: { ...loan, startDate: '2026-07-15', interest: { kind: 'monthly', day: 5, every: 3, anchorDate: '2027-03-05' } },
+    },
+    [`GET ${detail}/readiness`]: {
+      ...overview, scheduledEndDate: '2031-07-15', obligations: [futureDue, { ...due, date: '2031-07-15' }],
+    },
+    // Readiness omitted the future-dated payment on apr, but history includes it plus unlinked interest.
+    [`GET ${detail}/history`]: {
+      ...history,
+      payments: [
+        { id: 'p1', date: '2027-03-15', obligationId: 'apr', principal: 0, extraPrincipal: 0, interest: M, fee: 0, source: 'other', transactionId: null, createdAt: '2027-02-20' },
+        { id: 'p2', date: '2027-05-01', obligationId: null, principal: 0, extraPrincipal: 0, interest: 500_000, fee: 0, source: 'other', transactionId: null, createdAt: '2027-02-20' },
+      ],
+    },
+    [`PATCH ${detail}/manual`]: { loanId: 'house', revision: 8 },
+  });
+  renderAt(<LoanFormScreen />, { route: '/loans/house/edit', path: '/loans/:id/edit' });
+
+  const nextDate = await screen.findByLabelText('Next interest due date', { exact: true });
+  // Advanced past the future-paid 2027-04-05 due to 2027-06-05.
+  expect(nextDate).toHaveValue('2027-06-05');
+
+  // Entering a date on or before the paid 2027-04-05 due shows InlineError and disables Save.
+  change('Next interest due date', '2027-04-05');
+  expect(screen.getByRole('alert')).toHaveTextContent('05/04/2027');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+  // Picking a date after 2027-04-05 re-enables Save and flags unlinked interest for review.
+  change('Next interest due date', '2027-05-10');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(screen.getByText(/unlinked interest payments/i)).toBeInTheDocument();
+});
