@@ -163,3 +163,52 @@ it('settling unlinks active savings only', async () => {
   expect(response.status).toBe(200);
   expect(await rows()).toEqual([before[0], { ...before[1], loan_id: null }]);
 });
+
+it('keeps annual savings coverage unchanged when interest moves to yearly anchored or at-maturity', async () => {
+  const { sid, path, deposit, read } = await setup();
+  await deposit(bill, maturity);
+  const before = await read();
+  expect(before.annualGaps).toMatchObject([{ date: june, outstanding: bill, covered: bill, shortfall: 0 }]);
+
+  // Switch to yearly anchored interest on 05/03/2027 (keeping annual bill on 2027-06-20).
+  const yearly = await postJson(`${path}/manual`, sid, {
+    requestId: 'yearly-interest',
+    revision: 0,
+    name: 'Loan',
+    monthlyTarget: 40 * M,
+    scheduledEndDate: '2028-06-20',
+    terms: {
+      rateMicro: 73_000,
+      minPrincipalPerYear: bill,
+      interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+    },
+  }, 'PATCH');
+  expect(yearly.status).toBe(200);
+  const afterYearly = await read();
+  // Savings only count toward annual principal bills; the March interest bill stays in monthly rows.
+  expect(afterYearly.annualGaps[0]).toMatchObject({ date: june, outstanding: bill, covered: bill, shortfall: 0 });
+  expect(afterYearly.obligations).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'monthly', date: '2027-03-05' }),
+  ]));
+
+  // Switch to at-maturity interest: maturity interest stays in a separate monthly row and does not alter annual coverage.
+  const atEnd = await postJson(`${path}/manual`, sid, {
+    requestId: 'at-end-interest',
+    revision: 1,
+    name: 'Loan',
+    monthlyTarget: 40 * M,
+    scheduledEndDate: '2028-06-20',
+    terms: {
+      rateMicro: 73_000,
+      minPrincipalPerYear: bill,
+      interest: { kind: 'atEnd' },
+    },
+  }, 'PATCH');
+  expect(atEnd.status).toBe(200);
+  const afterAtEnd = await read();
+  expect(afterAtEnd.annualGaps[0]).toMatchObject({ date: june, outstanding: bill, covered: bill, shortfall: 0 });
+  expect(afterAtEnd.obligations).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'monthly', date: '2028-06-20' }),
+    expect.objectContaining({ type: 'annual', date: '2028-06-20' }),
+  ]));
+});

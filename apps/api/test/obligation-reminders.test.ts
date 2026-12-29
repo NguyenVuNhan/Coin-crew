@@ -119,4 +119,35 @@ describe('personal loan obligation reminders', () => {
     expect(email.send).toHaveBeenCalledTimes(2);
     expect(push).toHaveBeenCalledTimes(2);
   });
+
+  it('uses generic interest title and sends one reminder per unpaid bill per channel on anchored and maturity dates', async () => {
+    const anchorDate = '2027-03-05';
+    const maturityDate = '2031-07-15';
+    await owner('remind-yearly');
+    await due('remind-yearly', 'yearly-interest', { type: 'monthly', date: anchorDate, principal: 0, interest: 46_600_000 });
+    await due('remind-yearly', 'maturity-principal', { type: 'annual', date: maturityDate, principal: 1_000_000, interest: 0 });
+    await due('remind-yearly', 'maturity-interest', { type: 'monthly', date: maturityDate, principal: 0, interest: 26_400_000 });
+
+    const emailSubjects: string[] = [];
+    const pushTitles: string[] = [];
+    const email = {
+      send: vi.fn(async (payload: { subject: string }) => {
+        emailSubjects.push(payload.subject);
+        return { success: true };
+      }),
+    };
+    const push = vi.fn(async (_env: unknown, _db: unknown, _subs: unknown, payload: { title: string }) => {
+      pushTitles.push(payload.title);
+    });
+
+    expect(await runObligationReminders(env, new Date(`${anchorDate}T02:15:00Z`), { email, push })).toEqual({ email: 1, push: 1 });
+    expect(await runObligationReminders(env, new Date(`${anchorDate}T03:15:00Z`), { email, push })).toEqual({ email: 0, push: 0 });
+    expect(emailSubjects).toEqual(['Khoản vay đến hạn trả lãi']);
+    expect(pushTitles).toEqual(['Khoản vay đến hạn trả lãi']);
+
+    // On maturity date, both the annual principal bill and the separate monthly interest bill get one reminder per channel.
+    expect(await runObligationReminders(env, new Date(`${maturityDate}T02:15:00Z`), { email, push })).toEqual({ email: 2, push: 2 });
+    expect(emailSubjects.slice(1).sort()).toEqual(['Khoản vay đến hạn trả lãi', 'Khoản vay đến hạn trả năm']);
+    expect(pushTitles.slice(1).sort()).toEqual(['Khoản vay đến hạn trả lãi', 'Khoản vay đến hạn trả năm']);
+  });
 });

@@ -263,3 +263,27 @@ it('defaults add form to monthly with a suggested next interest due date and sup
     vi.useRealTimers();
   }
 });
+
+it('shows the next unpaid anchored interest date and displays both principal and interest rows on maturity', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-02-20T05:00:00.000Z'));
+  try {
+    const maturityAnnual: LoanObligationView = {
+      id: 'mat-p', type: 'annual', date: '2027-03-05', principal: 50_000, interest: 0, paidPrincipal: 0, paidInterest: 0,
+    };
+    const maturityInterest: LoanObligationView = {
+      id: 'mat-i', type: 'monthly', date: '2027-03-05', principal: 0, interest: 12_000, paidPrincipal: 0, paidInterest: 0,
+    };
+    detailApi({}, {
+      ...overview,
+      scheduledEndDate: '2027-03-05',
+      obligations: [maturityAnnual, maturityInterest],
+    });
+    renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+    expect(await screen.findByText('Next interest payment · 05/03/2027')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Record principal' })).toHaveAttribute('href', '/entries/new?loanId=house&dueId=mat-p&part=principal');
+    expect(screen.getByRole('link', { name: 'Record interest' })).toHaveAttribute('href', '/entries/new?loanId=house&dueId=mat-i&part=interest');
+  } finally {
+    vi.useRealTimers();
+  }
+});
