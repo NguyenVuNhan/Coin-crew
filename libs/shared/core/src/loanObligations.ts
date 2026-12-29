@@ -21,14 +21,20 @@ export interface LoanObligationsResponse {
   futurePrincipalExceedsOutstanding: boolean;
 }
 
+export type LoanRepaymentInterest =
+  | { kind: 'monthly'; every: number; anchorDate: string; day?: number }
+  | { kind: 'atEnd' };
+
 /** What the owner enters so the app can work out the dues. */
 export interface LoanRepaymentTerms {
   /** Yearly interest rate in millionths (65_000 = 6.5%). */
   rateMicro: number;
-  /** Day of the month interest is due, 1 to 31. Short months use their last day. */
-  dueDay: number;
-  /** Months between interest payments, 1 to 12, counted from the start month. Monthly when left out. */
+  /** Legacy day of the month interest is due, 1 to 31. Short months use their last day. Used when `interest` is absent. */
+  dueDay?: number;
+  /** Legacy months between interest payments, 1 to 12, counted from the start month. Monthly when left out. */
   interestEveryMonths?: number;
+  /** Interest schedule rule. Replaces `dueDay` and `interestEveryMonths`. */
+  interest?: LoanRepaymentInterest;
   /** Principal the bank requires each year. Zero if none. */
   minPrincipalPerYear: number;
 }

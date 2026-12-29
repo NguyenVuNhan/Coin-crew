@@ -39,11 +39,11 @@ Start **15 July 2026**, next due **5 March 2027**. Assume today is 20 February 2
 - Keep every bill through today and any with payments, even partial, third-party or future-dated. Protect intervening interest bills through the last such interest date. Resume accrual there. Reject a new anchor on or before it. Preserve IDs, amounts, dates, allocations, transaction links and rate history. Match other future rows by type and date (`loanObligations.ts:185–200` in the API).
 - Check all history payments in preview and save. Readiness alone ignores future payments (`loanHistory.ts:164–179`). Flag unlinked interest for review without assigning it. Never generate earlier bills, forgive arrears or mark bills paid.
 
-## Open decisions for the owner · recommendations
+## Open decisions (approved by owner)
 
-1. **What if there is no earlier bill on file?** Start one interval before the chosen date or at loan start, whichever is later. This avoids charging years of prior interest. For end-only interest, use loan start.
-2. **Should principal move to March too?** Keep existing annual dates on interest edits and use start anniversaries for new loans. Moving principal could change linked savings deadlines.
-3. **Should savings cover yearly or end-only interest?** Keep all generated interest as separate `monthly` rows, even at maturity. This preserves salary funding. `loanSavings.ts:216` and `loanHistory.ts:181–196` count only `annual` bills toward savings.
+1. **What if there is no earlier bill on file?** **Approved:** start one interval before the chosen date or at loan start, whichever is later. This avoids charging years of prior interest. For end-only interest, use loan start.
+2. **Should principal move to March too?** **Approved:** principal stays independent of interest dates — edits keep existing annual dates and new loans use start anniversaries. An empty or 0 yearly minimum principal keeps working with no yearly principal rows and the full remaining principal on the end date.
+3. **Should savings cover yearly or end-only interest?** **Approved:** keep all generated interest as separate `monthly` rows, even at maturity. This preserves salary funding. `loanSavings.ts:216` and `loanHistory.ts:181–196` count only `annual` bills toward savings.
 
 ## Build and check
 

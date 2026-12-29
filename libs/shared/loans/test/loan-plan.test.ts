@@ -98,6 +98,200 @@ describe('planLoanDues', () => {
     expect(() => planLoanDues({ ...plan, endDate: '2076-01-16' })).toThrow(RangeError);
     expect(planLoanDues({ ...plan, endDate: '2076-01-15', minPrincipalPerYear: 0 }).at(-1)?.date).toBe('2076-01-15');
   });
+
+  describe('anchored and end-only interest schedules', () => {
+    const baseAnchored: Omit<LoanDuePlanInput, 'dueDay' | 'interestEveryMonths'> = {
+      startDate: '2026-07-15',
+      endDate: '2031-07-15',
+      rateMicro: 73_000,
+      minPrincipalPerYear: 0,
+      principal: 1_000 * M,
+      today: '2027-02-20',
+      saved: [],
+    };
+
+    it('matches the design example table with zero yearly minimum principal', () => {
+      const yearly = planLoanDues({
+        ...baseAnchored,
+        interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+      });
+      const yearlyInterest = yearly.filter((row) => row.type === 'monthly');
+      // 233 days from 15/07/2026 to 05/03/2027 at 200,000/day.
+      expect(yearlyInterest.slice(0, 3).map((row) => row.date)).toEqual(['2027-03-05', '2028-03-05', '2029-03-05']);
+      expect(yearlyInterest[0]?.interest).toBe(233 * 200_000);
+      // 2028 is a leap year (366 days from 05/03/2027 to 05/03/2028).
+      expect(yearlyInterest[1]?.interest).toBe(366 * 200_000);
+      // Remaining interest charged once at maturity in a separate monthly row.
+      expect(yearlyInterest.at(-1)).toEqual({ type: 'monthly', date: '2031-07-15', principal: 0, interest: 132 * 200_000 });
+      // Zero yearly minimum principal: no yearly principal rows, full principal on end date.
+      expect(yearly.filter((row) => row.type === 'annual')).toEqual([
+        { type: 'annual', date: '2031-07-15', principal: 1_000 * M, interest: 0 },
+      ]);
+
+      const monthly = planLoanDues({
+        ...baseAnchored,
+        interest: { kind: 'monthly', every: 1, anchorDate: '2027-03-05' },
+      });
+      const monthlyInterest = monthly.filter((row) => row.type === 'monthly');
+      expect(monthlyInterest.slice(0, 3).map((row) => row.date)).toEqual(['2027-03-05', '2027-04-05', '2027-05-05']);
+      // 28 days from 05/02/2027 to 05/03/2027.
+      expect(monthlyInterest[0]?.interest).toBe(28 * 200_000);
+
+      const quarterly = planLoanDues({
+        ...baseAnchored,
+        interest: { kind: 'monthly', every: 3, anchorDate: '2027-03-05' },
+      });
+      const quarterlyInterest = quarterly.filter((row) => row.type === 'monthly');
+      expect(quarterlyInterest.slice(0, 3).map((row) => row.date)).toEqual(['2027-03-05', '2027-06-05', '2027-09-05']);
+      // 90 days from 05/12/2026 to 05/03/2027.
+      expect(quarterlyInterest[0]?.interest).toBe(90 * 200_000);
+    });
+
+    it('handles leap days and short month ends while preserving the original day after reopening', () => {
+      const leapYearly = planLoanDues({
+        ...baseAnchored,
+        startDate: '2027-03-01',
+        today: '2027-04-01',
+        endDate: '2032-03-01',
+        interest: { kind: 'monthly', every: 12, anchorDate: '2028-02-29' },
+      }).filter((row) => row.type === 'monthly');
+      expect(leapYearly.map((row) => row.date)).toEqual([
+        '2028-02-29', '2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29', '2032-03-01',
+      ]);
+
+      // Reopened on a clamped February date with original day 31 preserved.
+      const reopened = planLoanDues({
+        ...baseAnchored,
+        startDate: '2027-01-01',
+        today: '2027-02-01',
+        endDate: '2027-06-15',
+        interest: { kind: 'monthly', day: 31, every: 1, anchorDate: '2027-02-28' },
+      }).filter((row) => row.type === 'monthly');
+      expect(reopened.map((row) => row.date)).toEqual([
+        '2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31', '2027-06-15',
+      ]);
+    });
+
+    it('charges remaining interest once at maturity even after another bill in the same month', () => {
+      const rows = planLoanDues({
+        ...baseAnchored,
+        endDate: '2027-03-20',
+        interest: { kind: 'monthly', every: 1, anchorDate: '2027-03-05' },
+      }).filter((row) => row.type === 'monthly');
+      expect(rows).toEqual([
+        { type: 'monthly', date: '2027-03-05', principal: 0, interest: 28 * 200_000 },
+        { type: 'monthly', date: '2027-03-20', principal: 0, interest: 15 * 200_000 },
+      ]);
+    });
+
+    it('supports end-only interest accruing from loan start into a separate monthly row', () => {
+      const rows = planLoanDues({
+        ...baseAnchored,
+        endDate: '2027-07-15',
+        interest: { kind: 'atEnd' },
+      });
+      // 365 days from 2026-07-15 to 2027-07-15.
+      expect(rows).toEqual([
+        { type: 'annual', date: '2027-07-15', principal: 1_000 * M, interest: 0 },
+        { type: 'monthly', date: '2027-07-15', principal: 0, interest: 365 * 200_000 },
+      ]);
+    });
+
+    it('skips zero interest rows at zero rate', () => {
+      const rows = planLoanDues({
+        ...baseAnchored,
+        rateMicro: 0,
+        interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+      });
+      expect(rows).toEqual([{ type: 'annual', date: '2031-07-15', principal: 1_000 * M, interest: 0 }]);
+    });
+
+    it('uses start anniversaries for new loans with minimum principal and splits accrual at principal changes', () => {
+      const rows = planLoanDues({
+        ...baseAnchored,
+        endDate: '2029-07-15',
+        minPrincipalPerYear: 100 * M,
+        interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+      });
+      expect(rows.filter((row) => row.type === 'annual')).toEqual([
+        { type: 'annual', date: '2027-07-15', principal: 100 * M, interest: 0 },
+        { type: 'annual', date: '2028-07-15', principal: 100 * M, interest: 0 },
+        { type: 'annual', date: '2029-07-15', principal: 800 * M, interest: 0 },
+      ]);
+      // Second yearly bill (05/03/2027 -> 05/03/2028): 132 days @ 1B + 234 days @ 900M.
+      expect(rows.find((row) => row.type === 'monthly' && row.date === '2028-03-05')?.interest)
+        .toBe(132 * 200_000 + 234 * 180_000);
+    });
+
+    it('keeps existing annual principal dates on interest edits', () => {
+      const existingAnnual = [
+        saved({ id: 'a1', type: 'annual', date: '2027-12-25', principal: 100 * M }),
+        saved({ id: 'a2', type: 'annual', date: '2028-12-25', principal: 100 * M }),
+        saved({ id: 'a3', type: 'annual', date: '2029-07-15', principal: 800 * M }),
+      ];
+      const rows = planLoanDues({
+        ...baseAnchored,
+        endDate: '2029-07-15',
+        minPrincipalPerYear: 100 * M,
+        saved: existingAnnual,
+        interest: { kind: 'monthly', every: 12, anchorDate: '2027-03-05' },
+      });
+      expect(rows.filter((row) => row.type === 'annual')).toEqual([
+        { type: 'annual', date: '2027-12-25', principal: 100 * M, interest: 0 },
+        { type: 'annual', date: '2028-12-25', principal: 100 * M, interest: 0 },
+        { type: 'annual', date: '2029-07-15', principal: 800 * M, interest: 0 },
+      ]);
+    });
+
+    it('protects past, paid, and intervening interest bills and rejects anchors on or before them', () => {
+      const past = saved({ id: 'm1', date: '2027-02-05', interest: 5_000_000 });
+      const intervening = saved({ id: 'm2', date: '2027-03-05', interest: 5_600_000 });
+      const futurePaid = saved({ id: 'm3', date: '2027-04-05', interest: 6_200_000, paidInterest: 1_000_000 });
+      const futureUnpaid = saved({ id: 'm4', date: '2027-05-05', interest: 6_000_000 });
+      const existing = [past, intervening, futurePaid, futureUnpaid];
+
+      expect(() => planLoanDues({
+        ...baseAnchored,
+        saved: existing,
+        interest: { kind: 'monthly', every: 1, anchorDate: '2027-04-05' },
+      })).toThrow(RangeError);
+      expect(() => planLoanDues({
+        ...baseAnchored,
+        saved: existing,
+        interest: { kind: 'monthly', every: 1, anchorDate: '2027-03-15' },
+      })).toThrow(RangeError);
+
+      const rows = planLoanDues({
+        ...baseAnchored,
+        endDate: '2027-06-15',
+        saved: existing,
+        interest: { kind: 'monthly', every: 1, anchorDate: '2027-05-10' },
+      }).filter((row) => row.type === 'monthly');
+      // Keeps past, intervening unpaid (m2), and future paid (m3); replaces m4 and resumes accrual from 2027-04-05 (35 days).
+      expect(rows).toEqual([
+        { type: 'monthly', date: '2027-02-05', principal: 0, interest: 5_000_000 },
+        { type: 'monthly', date: '2027-03-05', principal: 0, interest: 5_600_000 },
+        { type: 'monthly', date: '2027-04-05', principal: 0, interest: 6_200_000 },
+        { type: 'monthly', date: '2027-05-10', principal: 0, interest: 35 * 200_000 },
+        { type: 'monthly', date: '2027-06-10', principal: 0, interest: 31 * 200_000 },
+        { type: 'monthly', date: '2027-06-15', principal: 0, interest: 5 * 200_000 },
+      ]);
+    });
+
+    it('rejects non-existent, out-of-range, or inconsistent anchor dates', () => {
+      for (const interest of [
+        { kind: 'monthly' as const, every: 1, anchorDate: '2027-02-29' }, // non-existent leap day
+        { kind: 'monthly' as const, every: 1, anchorDate: '2027-02-20' }, // on today
+        { kind: 'monthly' as const, every: 1, anchorDate: '2026-07-15' }, // on start
+        { kind: 'monthly' as const, every: 1, anchorDate: '2031-07-16' }, // after maturity
+        { kind: 'monthly' as const, every: 0, anchorDate: '2027-03-05' },
+        { kind: 'monthly' as const, every: 13, anchorDate: '2027-03-05' },
+        { kind: 'monthly' as const, day: 31, every: 1, anchorDate: '2027-02-15' }, // day doesn't match anchor
+      ]) {
+        expect(() => planLoanDues({ ...baseAnchored, interest }), JSON.stringify(interest)).toThrow(RangeError);
+      }
+    });
+  });
 });
 
 describe('minimumMonthlyTarget', () => {
