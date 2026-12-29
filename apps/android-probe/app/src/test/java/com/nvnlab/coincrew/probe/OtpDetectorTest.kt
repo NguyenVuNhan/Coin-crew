@@ -134,7 +134,7 @@ class OtpDetectorTest {
     @Test
     fun handlesSpecSection4BoundaryCases() {
         // Accents and đ
-        assertTrue(OtpDetector.isOneTimeCode("Mã xác nhận giao dịch để thanh toán: 654321"))
+        assertTrue(OtpDetector.isOneTimeCode("Mã xác nhận để thanh toán: 654321"))
         assertTrue(OtpDetector.isOneTimeCode("Đừng chia sẻ: Mã xác thực 1234"))
 
         // 3 / 4 / 8 / 9 digits

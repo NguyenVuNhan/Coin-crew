@@ -35,7 +35,7 @@ jobs:
 
       - name: Run JVM unit tests and Android Lint
         working-directory: apps/android-probe
-        run: ./gradlew test lint --stacktrace
+        run: ./gradlew test lint
 
       - name: Build signed v1 and v2 APKs (release + emulator debug)
         working-directory: apps/android-probe
