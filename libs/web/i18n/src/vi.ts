@@ -67,14 +67,15 @@ export const vi: Record<MessageKey, string> = {
   'account.zoom': 'Thu phóng',
   'account.savePhoto': 'Lưu ảnh',
   'account.removePhoto': 'Xóa ảnh',
-  'account.saveProfile': 'Lưu hồ sơ',
+  'account.editProfile': 'Sửa hồ sơ',
+  'account.app': 'Ứng dụng',
   'account.displayName': 'Tên hiển thị',
   'account.gender': 'Giới tính',
   'account.book': 'Sổ chi tiêu', // REVIEW
-  'account.bookHint': 'Ghi lại tiền của riêng bạn, cùng chỗ với các nhóm.', // REVIEW
+  'account.useBook': 'Dùng Sổ chi tiêu',
+  'account.bookHint': 'Tiền của riêng bạn, cùng chỗ với các nhóm',
   'account.bookBeta': 'Thử nghiệm', // REVIEW
   'account.reloadData': 'Tải lại dữ liệu', // REVIEW
-  'account.reloadDataHint': 'Tải lại giao dịch đã lưu trên máy này', // REVIEW
   'account.reloadDataStarted': 'Đang tải lại dữ liệu…', // REVIEW
   'trips.accountAria': 'Tài khoản',
   'trips.signOut': 'Đăng xuất',

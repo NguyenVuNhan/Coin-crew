@@ -58,7 +58,7 @@ describe('AccountMenu - reload data', () => {
     const reloadRow = await screen.findByTestId('account-reload-data');
     expect(reloadRow).toBeInTheDocument();
     expect(reloadRow).toHaveTextContent('Reload data');
-    expect(reloadRow).toHaveTextContent("Download this device's saved transactions again");
+    expect(reloadRow).not.toHaveTextContent("Download this device's saved transactions again");
   });
 
   it('tapping it resets the copy and shows the snackbar', async () => {

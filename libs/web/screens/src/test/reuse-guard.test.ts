@@ -67,7 +67,6 @@ const LISTS_LEFT: Record<string, number> = {
 
 /** Custom choices whose keyboard or un-pick behaviour Radix radios don't have. Don't add to this list. */
 const RADIOS_LEFT = [
-  'shared/src/components/AccountMenu.tsx', // tapping the picked gender clears it
   'groups/src/components/SplitModePicker.tsx', // one group over two values (sport, split mode)
   'shared/src/components/ThemePicker.tsx', // arrows move without applying a theme
   'groups/src/screens/WhoAreYou.tsx', // Enter picks, and the parent moves focus

@@ -18,9 +18,10 @@ import { cn } from '@cc/web-ui/lib/utils';
 
 export interface LinkedAccountsProps {
   me: MeResponse;
+  showHeading?: boolean;
 }
 
-export function LinkedAccounts({ me }: LinkedAccountsProps) {
+export function LinkedAccounts({ me, showHeading = true }: LinkedAccountsProps) {
   const t = useT();
   const platform = usePlatform();
   const location = useLocation();
@@ -86,10 +87,10 @@ export function LinkedAccounts({ me }: LinkedAccountsProps) {
   };
 
   return (
-    <section className="fsl-linked flex flex-col" aria-labelledby={headingId}>
-      <h3 id={headingId} className="fsl-linked__title text-xs font-semibold text-muted-foreground m-0">
+    <section className="fsl-linked flex flex-col" aria-labelledby={showHeading ? headingId : undefined}>
+      {showHeading && <h3 id={headingId} className="fsl-linked__title text-xs font-semibold text-muted-foreground m-0">
         {t('account.methods')}
-      </h3>
+      </h3>}
       <p className="fsl-linked__hint-text text-xs text-subtle-foreground mt-0.5 mb-2">
         {t('account.methodsHint')}
       </p>

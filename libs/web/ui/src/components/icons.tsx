@@ -64,6 +64,7 @@ import {
   Leaf,
   Lightbulb,
   Landmark,
+  LogOut,
   Languages,
   Laptop,
   Link as LinkIcon,
@@ -131,7 +132,7 @@ export type IconName =
   | 'list' | 'cards'
   | 'back' | 'settings' | 'userPlus' | 'userCheck' | 'share' | 'copy' | 'download' | 'check' | 'circleCheck'
   | 'x' | 'chevronLeft' | 'chevronRight' | 'chevronDown' | 'chevronUp' | 'info' | 'receipt' | 'suitcase' | 'map' | 'link'
-  | 'qr' | 'clock' | 'users' | 'history' | 'bank' | 'language' | 'search' | 'edit' | 'ban' | 'merge'
+  | 'qr' | 'clock' | 'users' | 'history' | 'bank' | 'logout' | 'language' | 'search' | 'edit' | 'ban' | 'merge'
   | 'trash' | 'archive' | 'pie' | 'plus' | 'mars' | 'venus' | 'trophy' | 'rotateCcw' | 'repeat' | 'lightbulb' | 'camera' | 'shield' | 'swap' | 'piggyBank' | 'lock' | 'leaf'
   | 'star' | 'crown' | 'user' | 'home' | 'headset' | 'bell' | 'bellOff' | 'bell-off' | 'palette' | 'calendar'
   | 'calendar-check' | 'alarm-clock' | 'smartphone' | 'ellipsis' | 'ellipsisVertical' | 'squarePlus' | 'shareIos' | 'pause' | 'play'
@@ -181,6 +182,7 @@ const SHAPES: Record<IconName, LucideIcon> = {
   users: Users,
   history: History,
   bank: Landmark,
+  logout: LogOut,
   language: Languages,
   search: Search,
   edit: Pencil,
