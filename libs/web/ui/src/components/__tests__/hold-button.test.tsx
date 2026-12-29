@@ -154,4 +154,23 @@ describe('HoldButton', () => {
     act(() => vi.advanceTimersByTime(2500));
     expect(onComplete).not.toHaveBeenCalled();
   });
+
+  it('uses an inset ring on the button variant and no border-danger on either variant while holding', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(
+      <HoldButton variant="button" label="Archive group" onComplete={() => {}} />,
+    );
+    const buttonVariant = screen.getByRole('button', { name: 'Archive group' });
+    fireEvent.pointerDown(buttonVariant, { isPrimary: true, button: 0, pointerId: 1 });
+    expect(buttonVariant).not.toHaveClass('border-danger');
+    expect(buttonVariant).toHaveClass('inset-ring-danger');
+    fireEvent.pointerUp(buttonVariant, { isPrimary: true, button: 0, pointerId: 1 });
+
+    rerender(<HoldButton variant="row" label="Delete account" onComplete={() => {}} />);
+    const rowVariant = screen.getByRole('button', { name: 'Delete account' });
+    fireEvent.pointerDown(rowVariant, { isPrimary: true, button: 0, pointerId: 2 });
+    expect(rowVariant).not.toHaveClass('border-danger');
+    expect(rowVariant).not.toHaveClass('inset-ring-danger');
+    fireEvent.pointerUp(rowVariant, { isPrimary: true, button: 0, pointerId: 2 });
+  });
 });

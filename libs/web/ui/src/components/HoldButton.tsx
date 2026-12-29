@@ -129,15 +129,15 @@ export function HoldButton({
       aria-describedby={hint ? hintId : undefined}
       aria-label={label}
       className={cn(
-        'relative h-auto min-h-11 justify-start overflow-hidden whitespace-normal text-left select-none touch-pan-y motion-reduce:transition-none',
+        'relative h-auto min-h-11 justify-start overflow-hidden border-0 whitespace-normal text-left select-none touch-pan-y motion-reduce:transition-none',
         isRow
           ? 'gap-2 rounded-lg px-3 py-2 text-base font-normal'
-          : 'w-full gap-2.5 rounded-full border px-6 py-2.5 text-sm font-semibold',
+          : 'w-full gap-2.5 rounded-full inset-ring inset-ring-danger px-6 py-2.5 text-sm font-semibold',
         holding
-          ? 'bg-danger-soft text-danger border-danger hover:bg-danger-soft hover:border-danger hover:text-danger dark:hover:bg-danger-soft transition-none'
+          ? 'bg-danger-soft text-danger hover:bg-danger-soft hover:text-danger dark:hover:bg-danger-soft transition-none'
           : isRow
-            ? 'bg-transparent text-danger hover:bg-accent hover:text-danger motion-safe:transition-[color,background-color] motion-safe:duration-150 motion-safe:ease-out'
-            : 'bg-card text-danger border-danger hover:bg-danger-soft hover:border-danger hover:text-danger motion-safe:transition-[color,background-color,border-color] motion-safe:duration-150 motion-safe:ease-out',
+            ? 'bg-transparent text-danger hover:bg-danger-soft hover:text-danger dark:hover:bg-danger-soft motion-safe:transition-[color,background-color] motion-safe:duration-150 motion-safe:ease-out'
+            : 'bg-card text-danger hover:bg-danger-soft hover:text-danger dark:hover:bg-danger-soft motion-safe:transition-[color,background-color] motion-safe:duration-150 motion-safe:ease-out',
         className,
       )}
       onContextMenu={(event) => event.preventDefault()}
@@ -180,7 +180,7 @@ export function HoldButton({
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-0 flex items-center justify-start rounded-[inherit] bg-destructive text-primary-foreground motion-reduce:hidden',
+          'pointer-events-none absolute inset-0 flex items-center justify-start rounded-none bg-destructive text-primary-foreground motion-reduce:hidden',
           isRow ? 'gap-2 px-3 py-2 text-base font-normal' : 'gap-2.5 px-6 py-2.5 text-sm font-semibold',
           holding
             ? 'opacity-100 [clip-path:inset(0_0_0_0)] motion-safe:transition-[clip-path] motion-safe:ease-linear'
