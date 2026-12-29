@@ -43,10 +43,14 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await page.getByLabel('Monthly savings target').fill('40000000');
 
     const endYear = new Date().getUTCFullYear() + 10;
+    const nextInterestDate = (() => {
+      const [y, m, d] = day.split('-').map(Number);
+      return new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
+    })();
     await page.getByLabel('Bank scheduled end date').fill(`${endYear}-01-01`);
     await page.getByLabel('Rate (%/year)').fill('6.5');
-    await page.getByLabel('Interest due day').fill('20');
-    await page.getByLabel('Minimum principal / year').fill('50000000');
+    await page.getByLabel('Next interest due date').fill(nextInterestDate);
+    await page.getByLabel('Minimum principal / year').fill('40000000');
     await expect(page.getByTestId('loan-suggested-target')).toContainText('₫');
     await page.getByRole('button', { name: 'Estimate completion date' }).click();
     await expect(page.getByTestId('loan-estimate')).toContainText('Paid off around');
@@ -71,19 +75,21 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     // The interest interval supports keyboard selection and survives a fresh edit.
     await page.goto(`/loans/${loanId}/edit`);
     const interval = page.getByRole('combobox', { name: 'Interest paid' });
-    await expect(interval).toHaveText('Every month');
+    await expect(interval).toHaveText('Monthly');
     await interval.press('Enter');
-    await expect(page.getByRole('option')).toHaveCount(12);
+    await expect(page.getByRole('option')).toHaveCount(13);
     await page.keyboard.press('End');
-    await expect(page.getByRole('option', { name: 'Every 12 months' })).toBeFocused();
+    await expect(page.getByRole('option', { name: 'At maturity' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('option', { name: 'Yearly' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(interval).toHaveText('Every 12 months');
+    await expect(interval).toHaveText('Yearly');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL(`/loans/${loanId}`);
     await page.goto(`/loans/${loanId}/edit`);
-    await expect(interval).toHaveText('Every 12 months');
+    await expect(interval).toHaveText('Yearly');
     await interval.click();
-    await page.getByRole('option', { name: 'Every month', exact: true }).click();
+    await page.getByRole('option', { name: 'Monthly', exact: true }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL(`/loans/${loanId}`);
 

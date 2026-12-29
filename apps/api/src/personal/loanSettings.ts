@@ -12,13 +12,14 @@ import {
 } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { vnDate } from '@cc/core';
+import { interestAccrualStart, lastProtectedInterestDate } from '@cc/core-loans';
 import { unlinkSettledStmts } from './depositLoans';
 import {
-  baselineAnchor, loanAmount, loanOperationInput, loanPrincipalAt, runLoanOperation,
+  baselineAnchor, historyPayments, loanAmount, loanOperationInput, loanPrincipalAt, runLoanOperation,
   type LoadedLoanHistory,
 } from './loanHistory';
 import { dueView, paidByDue, replaceDues } from './loanObligations';
-import { duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
+import { assertCompatibleLegacyTermsEdit, duesFromTerms, parseLoanTerms, prepareLoanTerms } from './loanTerms';
 import { name1to40, parseJson, requireDate } from './validate';
 
 type WriteItem = BatchItem<'sqlite'>;
@@ -102,15 +103,28 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
           throw new ApiError('VALIDATION', 422, 'Scheduled end date is before opening date');
         }
         const termWrites: WriteItem[] = [];
+        let flagUnlinkedInterest = false;
         if (terms) {
+          assertCompatibleLegacyTermsEdit(state.loan.interestJson, terms);
           const today = vnDate(new Date(now));
           const loan = { startDate: startDate ?? state.loan.startDate, today };
           const paid = paidByDue(state.payments);
+          const savedViews = state.dues.map((row) => dueView(row, paid.get(row.id)));
           const rows = duesFromTerms(terms, {
             ...loan, endDate: scheduledEndDate, principal: loanPrincipalAt(state, today),
-            saved: state.dues.map((row) => dueView(row, paid.get(row.id))),
+            saved: savedViews,
           });
-          termWrites.push(...await prepareLoanTerms(db, userId, loanId, terms, loan),
+          if (terms.interest) {
+            const lastProtected = lastProtectedInterestDate(savedViews, today);
+            const accrualStart = interestAccrualStart({
+              startDate: loan.startDate, interest: terms.interest, saved: savedViews, today,
+            });
+            flagUnlinkedInterest = historyPayments(state).some((payment) =>
+              !payment.obligationId && payment.interest > 0 &&
+              (lastProtected !== null ? payment.date > lastProtected : payment.date >= accrualStart),
+            );
+          }
+          termWrites.push(...await prepareLoanTerms(db, userId, loanId, terms, { ...loan, endDate: scheduledEndDate! }),
             ...replaceDues(db, userId, loanId, now, state.dues, rows));
         }
         return {
@@ -120,7 +134,8 @@ export function loanSettingsRoutes(): Hono<AppBindings> {
             db.update(personalContractLoans).set({ name, ...(startDate ? { startDate } : {}), updatedAt: now }).where(and(
               eq(personalContractLoans.userId, userId), eq(personalContractLoans.id, loanId))),
             db.update(personalLoanSettings).set({
-              monthlyTarget, scheduledEndDate, ...(confirmReview && { needsReview: false }),
+              monthlyTarget, scheduledEndDate,
+              ...(confirmReview ? { needsReview: false } : flagUnlinkedInterest ? { needsReview: true } : {}),
             }).where(and(eq(personalLoanSettings.userId, userId), eq(personalLoanSettings.loanId, loanId))),
           ],
         };

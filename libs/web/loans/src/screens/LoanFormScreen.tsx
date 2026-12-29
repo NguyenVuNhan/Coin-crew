@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { isValidAmount, vnDate, type LoanHistoryView } from '@cc/core';
-import { planLoanDues } from '@cc/core-loans';
+import { isValidAmount, vnDate, type LoanHistoryView, type LoanInterestSchedule } from '@cc/core';
+import { interestAccrualStart, lastProtectedInterestDate, planLoanDues } from '@cc/core-loans';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import {
@@ -12,7 +12,7 @@ import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Amount } from '@cc/web-ui/components/Amount';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
-import { InlineError } from '@cc/web-ui/components/InlineError';
+import { InlineError, ownLoadError } from '@cc/web-ui/components/InlineError';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -24,8 +24,10 @@ import { LoanReconfirmation, loanBaseline, parseLoanAmount, useLoanReconfirmatio
 import { loanDateLabel } from '../components/LoanReadinessCards';
 import { LoanMoneyField, LoanTargetFields, LoanTermsFields } from '../components/LoanPlanFields';
 import {
-  emptyLoanTerms, parseLoanTerms, readinessHoldings, readinessObligations, savedLoanTerms, scheduleOutdated,
-  type LoanTermsText,
+  emptyLoanTerms, isLegacyMonthlySchedule, isUnsupportedLegacySchedule, mergeHistoryPayments,
+  readinessHoldings, readinessObligations, savedLoanTerms, scheduleOutdated,
+  suggestedNextInterestDate, switchInterestPeriod, validateAndParseLoanTerms,
+  type LoanInterestPeriod, type LoanTermsText,
 } from '../components/loanTermsForm';
 
 export function LoanFormScreen() {
@@ -49,11 +51,15 @@ export function LoanFormScreen() {
   }
   if (loan.data.loan.archivedAt) return <Screen title={title} back={back}><p>{t('loanManual.archived')}</p></Screen>;
 
+  const today = vnDate(new Date());
+  const savedDues = mergeHistoryPayments(readiness.data.obligations, history.data.payments);
+
   return <ManualLoanForm key={id} title={title} back={back} loan={{
     id, name: loan.data.loan.name, startDate: loan.data.loan.startDate,
+    interest: loan.data.loan.interest,
     history: history.data, overview: readiness.data,
     needsReview: readiness.data.needsReview || history.data.needsReview,
-    terms: savedLoanTerms(loan.data.loan, readiness.data.scheduledEndDate, vnDate(new Date()), lang),
+    terms: savedLoanTerms(loan.data.loan, readiness.data.scheduledEndDate, today, lang, savedDues),
   }} refreshError={error} refreshing={loan.isFetching || history.isFetching || readiness.isFetching}
     refresh={() => { void loan.refetch(); void history.refetch(); void readiness.refetch(); }} />;
 }
@@ -62,6 +68,7 @@ interface EditableLoan {
   id: string;
   name: string;
   startDate: string;
+  interest: LoanInterestSchedule;
   history: LoanHistoryView;
   overview: LoanReadinessResponse;
   needsReview: boolean;
@@ -100,6 +107,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   const [editedTarget, setTarget] = useState<string>();
   const [reviewedRevision, setReviewedRevision] = useState<number>();
   const [editedTerms, setTerms] = useState<LoanTermsText>();
+  const [anchorTouched, setAnchorTouched] = useState(false);
   const name = editedName ?? loan?.name ?? '';
   const startDate = editedStartDate ?? loan?.startDate ?? opening?.date ?? vnDate(new Date());
   const target = editedTarget ?? (loan?.overview.monthlyTarget == null ? '' : String(loan.overview.monthlyTarget));
@@ -113,15 +121,42 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   const openingWalletId = openingWallet?.id;
   const monthlyTarget = parseLoanAmount(target);
   const pending = create.isPending || update.isPending;
-  const savedTerms = loan?.terms ?? emptyLoanTerms;
-  const termsText = editedTerms ?? savedTerms;
-  const termsEdited = JSON.stringify(termsText) !== JSON.stringify(savedTerms);
-  const terms = parseLoanTerms(termsText, startDate, today);
-  const termsIncomplete = termsEdited && !terms;
+
+  const savedDues = loan ? mergeHistoryPayments(loan.overview.obligations, loan.history.payments) : [];
+  const lastProtected = lastProtectedInterestDate(savedDues, today);
+  const defaultAddTerms: LoanTermsText = {
+    ...emptyLoanTerms,
+    anchorDate: suggestedNextInterestDate(startDate, today, editedTerms?.endDate),
+  };
+  const savedTerms = loan ? loan.terms : defaultAddTerms;
+  const rawTermsText = editedTerms ?? savedTerms;
+  const termsText: LoanTermsText = !loan && !anchorTouched && rawTermsText.every !== 'end'
+    ? { ...rawTermsText, anchorDate: suggestedNextInterestDate(startDate, today, rawTermsText.endDate) }
+    : rawTermsText;
+  const termsEdited = editedTerms !== undefined && JSON.stringify(termsText) !== JSON.stringify(savedTerms);
+  const scheduleChanged = termsText.every !== savedTerms.every ||
+    termsText.dueDay !== savedTerms.dueDay ||
+    termsText.anchorDate !== savedTerms.anchorDate;
+  const preserveLegacyMonthly = Boolean(loan && isLegacyMonthlySchedule(loan.interest) && !scheduleChanged);
+  const unsupportedLegacy = Boolean(loan && isUnsupportedLegacySchedule(loan.interest));
+
+  const parsedTerms = validateAndParseLoanTerms(termsText, {
+    startDate,
+    today,
+    isEdit: Boolean(loan),
+    lastProtected,
+    preserveLegacyMonthly,
+  });
+  const terms = parsedTerms.terms;
+  const termsError = termsEdited || (startDateDirty && Boolean(loan && !unsupportedLegacy && savedTerms.endDate))
+    ? parsedTerms.error
+    : null;
+  const termsIncomplete = termsError !== null;
   // Without new details the saved schedule stays, unless it no longer matches what is owed.
-  const recalculate = terms && (!loan || termsEdited || startDateDirty || scheduleOutdated(loan.overview, today)) ? terms : null;
+  const recalculate = terms && (
+    !loan || termsEdited || startDateDirty || (!unsupportedLegacy && scheduleOutdated(loan.overview, today))
+  ) ? terms : null;
   const principalOwed = loan ? loan.overview.outstandingPrincipal : openingPrincipal;
-  const savedDues = loan?.overview.obligations ?? [];
   const dues = recalculate && principalOwed !== null
     ? planLoanDues({ ...recalculate, startDate, endDate: termsText.endDate, principal: principalOwed, today, saved: savedDues })
       .map((row) => {
@@ -129,6 +164,34 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
         return { ...row, paidPrincipal: saved?.paidPrincipal ?? 0, paidInterest: saved?.paidInterest ?? 0 };
       })
     : savedDues;
+
+  // Preview next two upcoming interest dates from the same planner function used for saving.
+  const previewDues = recalculate && principalOwed !== null
+    ? dues
+    : terms && principalOwed !== null && !unsupportedLegacy
+      ? planLoanDues({ ...terms, startDate, endDate: termsText.endDate, principal: principalOwed, today, saved: savedDues })
+        .map((row) => {
+          const saved = savedDues.find((due) => due.date === row.date && due.type === row.type);
+          return { ...row, paidPrincipal: saved?.paidPrincipal ?? 0, paidInterest: saved?.paidInterest ?? 0 };
+        })
+      : savedDues;
+  const nextInterests = termsError
+    ? []
+    : previewDues
+      .filter((due) => due.type === 'monthly' && due.date > today && due.interest > due.paidInterest)
+      .map((due) => due.date)
+      .slice(0, 2);
+
+  const unlinkedInterestWarning = Boolean(loan && recalculate?.interest && (() => {
+    const accrualStart = interestAccrualStart({
+      startDate, interest: recalculate.interest, saved: savedDues, today,
+    });
+    return loan.history.payments.some((payment) =>
+      !payment.obligationId && payment.interest > 0 &&
+      (lastProtected !== null ? payment.date > lastProtected : payment.date >= accrualStart),
+    );
+  })());
+
   const readiness = principalOwed !== null && !termsIncomplete && dues.some((due) => due.type === 'annual') ? {
     today, outstandingPrincipal: principalOwed, freshContributions: loan?.overview.freshContributions ?? 0,
     holdings: loan ? readinessHoldings(loan.overview) : [], obligations: readinessObligations(dues),
@@ -147,6 +210,17 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
   function pickOpeningWallet(id: string) {
     setWalletId(id);
     setWalletPickerOpen(false);
+  }
+
+  function handlePeriodChange(nextEvery: LoanInterestPeriod) {
+    setTerms(switchInterestPeriod(termsText, nextEvery, {
+      isEdit: Boolean(loan), startDate, today, lastProtected,
+    }));
+  }
+
+  function handleAnchorDateChange(nextDate: string) {
+    setAnchorTouched(true);
+    setTerms({ ...termsText, anchorDate: nextDate, preservedDay: undefined });
   }
 
   function submit(event: FormEvent) {
@@ -178,7 +252,7 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
       </Button>
     }>
       <form id="manual-loan-form" onSubmit={submit} className="flex min-w-0 flex-col gap-4">
-        <div className="grid gap-4 rounded-xl bg-card p-4">
+        <div className="grid min-w-0 gap-4 rounded-xl bg-card p-4">
           <Label className="grid gap-1 text-sm font-semibold">
             {t('loanManual.name')}
             <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required />
@@ -214,8 +288,16 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
               {wallets.error && <InlineError error={wallets.error} onRetry={() => { void wallets.refetch(); }} />}
             </>
           )}
-          <LoanTermsFields value={termsText} onChange={setTerms} incomplete={termsIncomplete}
-            nextInterest={terms && (dues.find((due) => due.type === 'monthly' && due.date > today)?.date ?? null)} />
+          <LoanTermsFields
+            value={termsText}
+            onChange={setTerms}
+            onPeriodChange={handlePeriodChange}
+            onAnchorDateChange={handleAnchorDateChange}
+            isEdit={Boolean(loan)}
+            error={termsError}
+            nextInterests={nextInterests}
+            unlinkedInterestWarning={unlinkedInterestWarning}
+          />
           {loan?.needsReview && (
             <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning-foreground">
               <LoanMigrationReview history={loan.history} />
@@ -233,7 +315,12 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
           )}
         </div>
         <LoanTargetFields value={target} onChange={setTarget} readiness={readiness} />
-        {mutationError && <InlineError error={mutationError} />}
+        {mutationError && (
+          <InlineError
+            error={mutationError.status === 409 ? ownLoadError(t('loanManual.reloadConflict')) : mutationError}
+            onRetry={mutationError.status === 409 ? refresh : undefined}
+          />
+        )}
         {refreshError && <InlineError error={refreshError} onRetry={refresh} />}
         <LoanReconfirmation review={review} disabled={Boolean(refreshError || refreshing || pending)} />
       </form>

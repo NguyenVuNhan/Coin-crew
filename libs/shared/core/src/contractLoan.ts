@@ -10,9 +10,9 @@
 
 export type LoanInterestSchedule =
   | { kind: 'weekly'; weekday: 0 | 1 | 2 | 3 | 4 | 5 | 6 }
-  | { kind: 'monthly'; day: number; every?: number } // 1..31, clamps to month end; every 1..12 (default 1)
+  | { kind: 'monthly'; day: number; every?: number; anchorDate?: string } // 1..31, clamps to month end; every 1..12 (default 1); optional 'YYYY-MM-DD' anchor
   | { kind: 'yearly'; mmdd: string; every?: number } // 'MM-DD'; every 1..5 (default 1)
-  | { kind: 'dates'; dates: string[] }; // 'YYYY-MM-DD', sorted
+  | { kind: 'dates'; dates: string[]; atEnd?: boolean }; // 'YYYY-MM-DD', sorted; atEnd: true for maturity-only interest
 export type LoanPrincipalMode = 'free' | 'equal' | 'annuity';
 export interface LoanRateEntry {
   fromDate: string;

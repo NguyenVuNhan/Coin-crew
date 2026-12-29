@@ -281,11 +281,11 @@ export function LoanReadinessCards({ overview, today, archived, activeLoanIds }:
 }
 
 function currentDues(dues: LoanObligationView[], today: string) {
-  // Pick the previous installment before checking payments so older arrears never replace it.
-  const previous = dues.filter((due) => due.date < today).at(-1);
-  const next = dues.find((due) => due.date >= today && unpaidDue(due));
-  const shown = previous && unpaidDue(previous) ? [previous] : [];
-  if (next) shown.push(next);
+  // Pick the previous installment date before checking payments so older arrears never replace it.
+  const prevDate = dues.filter((due) => due.date < today).at(-1)?.date;
+  const nextDate = dues.find((due) => due.date >= today && unpaidDue(due))?.date;
+  const shown = prevDate ? dues.filter((due) => due.date === prevDate && unpaidDue(due)) : [];
+  if (nextDate) shown.push(...dues.filter((due) => due.date === nextDate && unpaidDue(due)));
   return shown;
 }
 
@@ -293,7 +293,7 @@ export function LoanDues({ loanId, overview, today, archived, editHref }: {
   loanId: string; overview: LoanOverview; today: string; archived: boolean; editHref?: string;
 }) {
   const t = useT();
-  const dues = [...overview.obligations].sort((a, b) => a.date.localeCompare(b.date));
+  const dues = [...overview.obligations].sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
   const shown = currentDues(dues, today);
   return (
     <LoanCard title={t('loanManual.schedule')}>

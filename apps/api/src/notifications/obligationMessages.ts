@@ -12,7 +12,7 @@ interface ObligationMessageInput {
 }
 
 export function obligationMessage(due: ObligationMessageInput) {
-  const title = due.type === 'annual' ? 'Khoản vay đến hạn trả năm' : 'Khoản vay đến hạn trả lãi tháng';
+  const title = due.type === 'annual' ? 'Khoản vay đến hạn trả năm' : 'Khoản vay đến hạn trả lãi';
   const date = due.date.split('-').reverse().join('/');
   const parts = [
     due.unpaidPrincipal > 0 ? `gốc ${formatVnd(due.unpaidPrincipal)}` : '',

@@ -2,6 +2,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { LoanObligationView, LoanOverview } from '@cc/core';
+import { useMe } from '@cc/web-data-access/hooks';
 import { LoanFormScreen } from '../LoanFormScreen';
 import { LoanScreen } from '../LoanScreen';
 import { mockApi, renderAt } from '@cc/web-shared/test/render';
@@ -196,4 +197,93 @@ it('shows migration review reasons and links affected allocation plans', async (
   renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
   expect(await screen.findByText('A historical bank balance differs from the calculated balance.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Review affected allocation plans (1)' })).toHaveAttribute('href', '/allocation/plans');
+});
+
+it('defaults add form to monthly with a suggested next interest due date and supports yearly and at-maturity', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-02-20T05:00:00.000Z'));
+  try {
+    const api = mockApi({
+      'GET /api/me': owner,
+      'GET /api/me/personal/wallets': { wallets: [] },
+      [`POST ${path}/manual`]: { loan: { id: 'created' }, schedule: { revision: 0, rows: [], futurePrincipalExceedsOutstanding: false } },
+    });
+    const user = userEvent.setup();
+    function SignedInForm() {
+      const me = useMe();
+      return me.data ? <LoanFormScreen /> : null;
+    }
+    renderAt(<SignedInForm />, { route: '/loans/new', path: '/loans/new' });
+
+    const period = await screen.findByRole('combobox', { name: 'Interest paid' });
+    expect(period).toHaveTextContent('Monthly');
+    // Add form uses full date input even for Monthly, suggested from start date's day.
+    const nextDate = screen.getByLabelText('Next interest due date', { exact: true });
+    expect(nextDate).toHaveAttribute('type', 'date');
+    expect(nextDate).toHaveValue('2027-03-20');
+
+    change('Loan name', 'Home repair');
+    change('Start date', '2026-07-15');
+    expect(nextDate).toHaveValue('2027-03-15');
+    change('Opening principal', '1000000000');
+    change('Monthly savings target', '0');
+    change('Bank scheduled end date', '2031-07-15');
+    change('Rate (%/year)', '6,5');
+
+    // Switch to Yearly and pick 5 March 2027; verify next two payments preview.
+    await user.click(period);
+    await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Yearly' }));
+    change('Next interest due date', '2027-03-05');
+    expect(screen.getByText('Next two payments: 05/03/2027 and 05/03/2028.')).toBeInTheDocument();
+
+    // Switch to At maturity: hides the date input and shows maturity date from bank end date.
+    await user.click(period);
+    await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'At maturity' }));
+    expect(screen.queryByLabelText('Next interest due date')).toBeNull();
+    expect(screen.getByText('Maturity date: 15/07/2031')).toBeInTheDocument();
+
+    // Switch back to Yearly: keeps the chosen date 2027-03-05.
+    await user.click(period);
+    await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Yearly' }));
+    expect(screen.getByLabelText('Next interest due date', { exact: true })).toHaveValue('2027-03-05');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create loan' }));
+    await waitFor(() => expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      name: 'Home repair',
+      openingDate: '2026-07-15',
+      openingPrincipal: 1_000_000_000,
+      scheduledEndDate: '2031-07-15',
+      terms: {
+        rateMicro: 65_000,
+        minPrincipalPerYear: 0,
+        interest: { kind: 'monthly', day: 5, every: 12, anchorDate: '2027-03-05' },
+      },
+    }));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('shows the next unpaid anchored interest date and displays both principal and interest rows on maturity', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-02-20T05:00:00.000Z'));
+  try {
+    const maturityAnnual: LoanObligationView = {
+      id: 'mat-p', type: 'annual', date: '2027-03-05', principal: 50_000, interest: 0, paidPrincipal: 0, paidInterest: 0,
+    };
+    const maturityInterest: LoanObligationView = {
+      id: 'mat-i', type: 'monthly', date: '2027-03-05', principal: 0, interest: 12_000, paidPrincipal: 0, paidInterest: 0,
+    };
+    detailApi({}, {
+      ...overview,
+      scheduledEndDate: '2027-03-05',
+      obligations: [maturityAnnual, maturityInterest],
+    });
+    renderAt(<LoanScreen />, { route: '/loans/house', path: '/loans/:id' });
+    expect(await screen.findByText('Next interest payment · 05/03/2027')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Record principal' })).toHaveAttribute('href', '/entries/new?loanId=house&dueId=mat-p&part=principal');
+    expect(screen.getByRole('link', { name: 'Record interest' })).toHaveAttribute('href', '/entries/new?loanId=house&dueId=mat-i&part=interest');
+  } finally {
+    vi.useRealTimers();
+  }
 });

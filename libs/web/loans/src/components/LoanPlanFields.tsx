@@ -1,16 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { formatMoney } from '@cc/core';
-import { minimumMonthlyTarget, planReadiness, type ReadinessInput } from '@cc/core-loans';
+import { isValidYmd, minimumMonthlyTarget, planReadiness, type ReadinessInput } from '@cc/core-loans';
 import { formatVndGroups } from '@cc/web-shared/components/AmountField';
 import { Button } from '@cc/web-ui/components/Button';
+import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@cc/web-ui/components/ui/input-group';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { useT } from '../copy';
 import { loanDateLabel } from './LoanReadinessCards';
-import type { LoanTermsText } from './loanTermsForm';
+import type { LoanInterestPeriod, LoanTermsError, LoanTermsText } from './loanTermsForm';
 import { parseLoanAmount } from './ManualLoanFields';
+
+const PERIOD_OPTIONS: readonly LoanInterestPeriod[] = [
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'end',
+];
 
 /** A VND amount that looks like the form's other fields. `AmountField` is its own card and gets lost inside one. */
 export function LoanMoneyField({ label, value, onChange, required }: {
@@ -30,47 +35,113 @@ export function LoanMoneyField({ label, value, onChange, required }: {
   );
 }
 
-export function LoanTermsFields({ value, onChange, incomplete, nextInterest }: {
-  value: LoanTermsText; onChange: (next: LoanTermsText) => void; incomplete: boolean;
-  /** The next interest date these details give, so the interval can be checked against the bank's. */
-  nextInterest: string | null;
+export function LoanTermsFields({
+  value, onChange, onPeriodChange, onAnchorDateChange, isEdit, error, nextInterests, unlinkedInterestWarning,
+}: {
+  value: LoanTermsText;
+  onChange: (next: LoanTermsText) => void;
+  onPeriodChange: (next: LoanInterestPeriod) => void;
+  onAnchorDateChange: (next: string) => void;
+  isEdit: boolean;
+  error: LoanTermsError | null;
+  /** Upcoming interest payment dates calculated by the same planner used for saving. */
+  nextInterests: readonly string[];
+  unlinkedInterestWarning?: boolean;
 }) {
   const t = useT();
   const intervalId = useId();
   const set = (change: Partial<LoanTermsText>) => onChange({ ...value, ...change });
+  const isAtMaturity = value.every === 'end';
+  const showDueDayInput = isEdit && value.every === '1';
+
+  const errorMessage = error
+    ? error.kind === 'afterSettled'
+      ? t('loanManual.interestDateAfterSettled', { date: loanDateLabel(error.date) })
+      : error.kind === 'dateRange'
+        ? t('loanManual.interestDateRange')
+        : t('loanManual.termsIncomplete')
+    : null;
+
+  // A wrong date is explained right below its field, where a phone still shows it above the Save bar.
+  const errorByDate = !isAtMaturity && error !== null && error.kind !== 'incomplete';
+
+  const previewLine = !isAtMaturity && nextInterests.length > 0
+    ? nextInterests.length >= 2
+      ? t('loanManual.nextTwoPayments', { first: loanDateLabel(nextInterests[0]!), second: loanDateLabel(nextInterests[1]!) })
+      : t('loanManual.nextOnePayment', { first: loanDateLabel(nextInterests[0]!) })
+    : null;
+
+  function periodLabel(period: LoanInterestPeriod): string {
+    if (period === '1') return t('loanManual.everyMonth');
+    if (period === '12') return t('loanManual.everyYear');
+    if (period === 'end') return t('loanManual.atMaturity');
+    return t('loanManual.everyMonths', { count: Number(period) });
+  }
+
   return (
     <>
       <Label className="grid min-w-0 gap-1 text-sm font-semibold">
         {t('loanManual.bankEnd')}
         <Input type="date" value={value.endDate} onChange={(event) => set({ endDate: event.target.value })} />
       </Label>
-      <div className="grid grid-cols-2 items-end gap-3">
-        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-          {t('loanManual.rate')}
-          <Input inputMode="decimal" className="tabular-nums" value={value.rate} onChange={(event) => set({ rate: event.target.value })} />
-        </Label>
-        <Label className="grid min-w-0 gap-1 text-sm font-semibold">
-          {t('loanManual.dueDay')}
-          <Input inputMode="numeric" className="tabular-nums" placeholder="1–31" maxLength={2} value={value.dueDay}
-            onChange={(event) => set({ dueDay: event.target.value })} />
-        </Label>
-      </div>
-      <div className="grid gap-1">
+      <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+        {t('loanManual.rate')}
+        <Input inputMode="decimal" className="tabular-nums" value={value.rate} onChange={(event) => set({ rate: event.target.value })} />
+      </Label>
+      <div className="grid min-w-0 gap-1">
         <Label htmlFor={intervalId} className="text-sm font-semibold">{t('loanManual.interestEvery')}</Label>
-        <FormSelect id={intervalId} value={value.every} onValueChange={(every) => set({ every })}>
-          {Array.from({ length: 12 }, (_, index) => index + 1).map((months) => (
-            <FormSelectOption key={months} value={String(months)}>
-              {months === 1 ? t('loanManual.everyMonth') : t('loanManual.everyMonths', { count: months })}
+        <FormSelect id={intervalId} value={value.every} onValueChange={(next) => onPeriodChange(next as LoanInterestPeriod)}>
+          {PERIOD_OPTIONS.map((period) => (
+            <FormSelectOption key={period} value={period}>
+              {periodLabel(period)}
             </FormSelectOption>
           ))}
         </FormSelect>
-        {nextInterest && (
-          <p className="m-0 text-xs tabular-nums text-muted-foreground">{t('loanManual.nextMonthly')}: {loanDateLabel(nextInterest)}</p>
-        )}
       </div>
+      {isAtMaturity ? (
+        isValidYmd(value.endDate) && (
+          <p className="m-0 text-xs tabular-nums text-muted-foreground">
+            {t('loanManual.maturityDate', { date: loanDateLabel(value.endDate) })}
+          </p>
+        )
+      ) : (
+        <div className="grid min-w-0 gap-1">
+          {showDueDayInput ? (
+            <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+              {t('loanManual.dueDay')}
+              <Input
+                inputMode="numeric"
+                className="tabular-nums"
+                placeholder="1–31"
+                maxLength={2}
+                value={value.dueDay}
+                onChange={(event) => set({ dueDay: event.target.value, anchorDate: '', preservedDay: undefined })}
+              />
+            </Label>
+          ) : (
+            <Label className="grid min-w-0 gap-1 text-sm font-semibold">
+              {t('loanManual.nextInterestDate')}
+              <Input
+                type="date"
+                value={value.anchorDate}
+                onChange={(event) => onAnchorDateChange(event.target.value)}
+              />
+            </Label>
+          )}
+          {previewLine && (
+            <p className="m-0 text-xs tabular-nums text-muted-foreground">{previewLine}</p>
+          )}
+          {errorMessage && errorByDate && <InlineError error={ownError(errorMessage)} />}
+        </div>
+      )}
       <LoanMoneyField label={t('loanManual.minAnnualPrincipal')} value={value.minPrincipal}
         onChange={(minPrincipal) => set({ minPrincipal })} />
-      {incomplete && <p role="status" className="m-0 text-sm text-muted-foreground">{t('loanManual.termsIncomplete')}</p>}
+      {unlinkedInterestWarning && (
+        <p role="status" className="m-0 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-foreground">
+          {t('loanManual.unlinkedInterestReview')}
+        </p>
+      )}
+      {errorMessage && !errorByDate && <InlineError error={ownError(errorMessage)} />}
     </>
   );
 }
