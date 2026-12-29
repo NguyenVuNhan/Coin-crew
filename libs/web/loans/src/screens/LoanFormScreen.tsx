@@ -175,10 +175,12 @@ function ManualLoanForm({ title, back, loan, refreshError, refreshing, refresh }
           return { ...row, paidPrincipal: saved?.paidPrincipal ?? 0, paidInterest: saved?.paidInterest ?? 0 };
         })
       : savedDues;
-  const nextInterests = previewDues
-    .filter((due) => due.type === 'monthly' && due.date > today && due.interest > due.paidInterest)
-    .map((due) => due.date)
-    .slice(0, 2);
+  const nextInterests = termsError
+    ? []
+    : previewDues
+      .filter((due) => due.type === 'monthly' && due.date > today && due.interest > due.paidInterest)
+      .map((due) => due.date)
+      .slice(0, 2);
 
   const unlinkedInterestWarning = Boolean(loan && recalculate?.interest && (() => {
     const accrualStart = interestAccrualStart({

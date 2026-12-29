@@ -343,3 +343,20 @@ it('checks future history payments to block earlier anchors and warns on unlinke
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   expect(screen.getByText(/unlinked interest payments/i)).toBeInTheDocument();
 });
+
+it('hides the payment preview when an invalid interest due date is entered on edit', async () => {
+  vi.setSystemTime(new Date('2026-12-29T05:00:00.000Z'));
+  const savedInterest: LoanObligationView = {
+    id: 'i1', type: 'monthly', date: '2027-03-05', principal: 0, interest: 41 * M, paidPrincipal: 0, paidInterest: 0,
+  };
+  openForm(
+    { scheduledEndDate: '2031-07-15', obligations: [savedInterest, { ...due, date: '2031-07-15' }] },
+    { startDate: '2026-07-15', interest: { kind: 'monthly', day: 5, every: 12, anchorDate: '2027-03-05' } },
+  );
+  expect(await screen.findByText('Next two payments: 05/03/2027 and 05/03/2028.')).toBeInTheDocument();
+
+  change('Next interest due date', '2026-12-01');
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(screen.queryByText(/Next (two payments|payment):/)).toBeNull();
+});
