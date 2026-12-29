@@ -131,14 +131,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            bash apps/android-probe/scripts/emulator-test.sh \
-              30 \
-              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" \
-              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk" \
-              "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" \
-              "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" \
-              "$RUNNER_TEMP/probe-screenshots"
+          script: bash apps/android-probe/scripts/emulator-test.sh 30 "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk" "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" "$RUNNER_TEMP/probe-screenshots"
 
       - name: Run emulator test (API 35)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -150,14 +143,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            bash apps/android-probe/scripts/emulator-test.sh \
-              35 \
-              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" \
-              "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk" \
-              "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" \
-              "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" \
-              "$RUNNER_TEMP/probe-screenshots"
+          script: bash apps/android-probe/scripts/emulator-test.sh 35 "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v1.apk" "$RUNNER_TEMP/probe-debug/coincrew-probe-debug-v2.apk" "$RUNNER_TEMP/probe-out/coincrew-probe-v1.apk" "$RUNNER_TEMP/probe-out/coincrew-probe-v2.apk" "$RUNNER_TEMP/probe-screenshots"
 
       - name: Assemble artifact directory
         run: |
