@@ -43,7 +43,10 @@ export class QuickShareLinkError extends Error {
   }
 }
 
-export async function invalidateAfterQuickShare(queryClient: QueryClient, tripId: string): Promise<void> {
+export async function invalidatePersonalAfterGroupLink(
+  queryClient: QueryClient,
+  owner?: string,
+): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_SUMMARY_KEY }),
@@ -51,8 +54,14 @@ export async function invalidateAfterQuickShare(queryClient: QueryClient, tripId
     queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_TAGS_KEY }),
     queryClient.invalidateQueries({ queryKey: PERSONAL_CATEGORIES_KEY }),
+    requestTxCopySync(owner),
+  ]);
+}
+
+export async function invalidateAfterQuickShare(queryClient: QueryClient, tripId: string): Promise<void> {
+  await Promise.all([
+    invalidatePersonalAfterGroupLink(queryClient),
     queryClient.invalidateQueries({ queryKey: ['trip', tripId] }),
-    requestTxCopySync(),
     requestGroupCopySync(),
   ]);
 }

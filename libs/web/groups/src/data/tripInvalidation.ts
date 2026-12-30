@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { MeResponse } from '@cc/core';
 import { PEOPLE_SUMMARY_QUERY_KEY } from './people';
+import { currentFinancialOwner } from '@cc/web-data-access/financialCommands';
 import { readPersonalHint } from '@cc/web-data-access/personalHint';
+import { invalidatePersonalAfterGroupLink } from '@cc/web-data-access/quickShare';
 import { requestGroupCopySync } from '@cc/web-data-access/txCopy/hooks';
 
 export interface InvalidateTripMutationOptions {
@@ -43,4 +45,40 @@ export async function invalidateTripMutation(
   }
 
   await Promise.all(tasks);
+}
+
+/**
+ * Refreshes caches after saving a group expense in `ExpenseForm`: waits only for the group's
+ * own view (`['trip', tripId]`) once so the trip page opens with fresh expenses and transfers,
+ * while every secondary and personal-book refresh runs in the background.
+ */
+export async function refreshAfterGroupExpenseSave(
+  queryClient: QueryClient,
+  tripId: string,
+  opts?: InvalidateTripMutationOptions & { linkedPersonal?: boolean },
+): Promise<void> {
+  const owner = currentFinancialOwner(queryClient);
+  const backgroundTasks: Promise<unknown>[] = [
+    queryClient.invalidateQueries({ queryKey: ['trips'] }),
+    queryClient.invalidateQueries({ queryKey: ['me', 'activity'] }),
+    queryClient.invalidateQueries({ queryKey: ['me', 'people'] }),
+    queryClient.invalidateQueries({ queryKey: PEOPLE_SUMMARY_QUERY_KEY }),
+    queryClient.invalidateQueries({ queryKey: ['pay'] }),
+  ];
+
+  if (opts?.linkedPersonal) {
+    backgroundTasks.push(invalidatePersonalAfterGroupLink(queryClient, owner));
+  } else if (isPersonalAreaOn(queryClient)) {
+    backgroundTasks.push(requestGroupCopySync());
+  }
+
+  void Promise.allSettled(backgroundTasks);
+
+  await queryClient.cancelQueries({ queryKey: ['trip', tripId] }).catch(() => {});
+  await queryClient
+    .invalidateQueries({
+      queryKey: ['trip', tripId],
+      ...(opts?.refetchType ? { refetchType: opts.refetchType } : {}),
+    })
+    .catch(() => {});
 }

@@ -23,26 +23,53 @@ import type {
   WalletDetailResponse,
   WalletDetailsResponse,
 } from '@cc/core';
+import { sessionStore } from '@cc/web-platform/session';
 import { apiFetch, apiSend, type ApiClientError } from './client';
-import { useFinancialCommand, type WithOptionalRequestId } from './financialCommands';
+import {
+  cancelEntryReadQueries,
+  clearPatchedEntryRecord,
+  getPlainCreatedEntry,
+  ownerSwitched,
+  patchCreatedEntryCaches,
+  revertCreatedEntryCachesIfPatched,
+} from './entryCachePatch';
+import { currentFinancialOwner, useFinancialCommand, type WithOptionalRequestId } from './financialCommands';
+import {
+  PERSONAL_ASSETS_KEY,
+  PERSONAL_BALANCE_CHECKS_KEY,
+  PERSONAL_BUDGETS_KEY,
+  PERSONAL_CATEGORIES_KEY,
+  PERSONAL_ENTRY_KEY,
+  PERSONAL_FX_LAST_RATES_KEY,
+  PERSONAL_GROUP_SETTINGS_KEY,
+  PERSONAL_HOLDINGS_KEY,
+  PERSONAL_LIST_KEY,
+  PERSONAL_PLANNED_KEY,
+  PERSONAL_RECURRING_KEY,
+  PERSONAL_REPORT_KEY,
+  PERSONAL_SUMMARY_KEY,
+  PERSONAL_TAGS_KEY,
+} from './financialKeys';
 import { invalidateFinancialQueries } from './financialQueries';
 import { WALLETS_KEY } from './personal';
-import { requestTxCopySync } from './txCopy/hooks';
+import { isTxCopyReady, requestTxCopySync } from './txCopy/hooks';
 
-export const PERSONAL_SUMMARY_KEY = ['me', 'personal', 'summary'] as const;
-export const PERSONAL_CATEGORIES_KEY = ['me', 'personal', 'categories'] as const;
-export const PERSONAL_TAGS_KEY = ['me', 'personal', 'tags'] as const;
-export const PERSONAL_LIST_KEY = ['me', 'personal', 'list'] as const;
-export const PERSONAL_ENTRY_KEY = ['me', 'personal', 'entry'] as const;
-export const PERSONAL_ASSETS_KEY = ['me', 'personal', 'assets'] as const;
-export const PERSONAL_HOLDINGS_KEY = ['me', 'personal', 'holdings'] as const;
-export const PERSONAL_GROUP_SETTINGS_KEY = ['me', 'personal', 'group-settings'] as const;
-export const PERSONAL_BALANCE_CHECKS_KEY = ['me', 'personal', 'balance-checks'] as const;
-export const PERSONAL_REPORT_KEY = ['me', 'personal', 'report'] as const;
-export const PERSONAL_BUDGETS_KEY = ['me', 'personal', 'budgets'] as const;
-export const PERSONAL_RECURRING_KEY = ['me', 'personal', 'recurring'] as const;
-export const PERSONAL_PLANNED_KEY = ['me', 'personal', 'planned'] as const;
-export const PERSONAL_FX_LAST_RATES_KEY = ['me', 'personal', 'fx', 'last-rates'] as const;
+export {
+  PERSONAL_ASSETS_KEY,
+  PERSONAL_BALANCE_CHECKS_KEY,
+  PERSONAL_BUDGETS_KEY,
+  PERSONAL_CATEGORIES_KEY,
+  PERSONAL_ENTRY_KEY,
+  PERSONAL_FX_LAST_RATES_KEY,
+  PERSONAL_GROUP_SETTINGS_KEY,
+  PERSONAL_HOLDINGS_KEY,
+  PERSONAL_LIST_KEY,
+  PERSONAL_PLANNED_KEY,
+  PERSONAL_RECURRING_KEY,
+  PERSONAL_REPORT_KEY,
+  PERSONAL_SUMMARY_KEY,
+  PERSONAL_TAGS_KEY,
+};
 
 const LAST_WALLET_STORAGE_KEY = 'cc.personal.lastWallet';
 
@@ -402,13 +429,47 @@ export function usePersonalEntry(id: string | undefined, opts?: { enabled?: bool
 
 export function useCreateEntry() {
   const queryClient = useQueryClient();
-  const refresh = () => Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
 
-  return useMutation<EntriesResponse, ApiClientError, EntryInput>({
+  return useMutation<
+    EntriesResponse,
+    ApiClientError,
+    EntryInput,
+    { owner: string | undefined; token: string | null }
+  >({
+    onMutate: () => ({
+      owner: currentFinancialOwner(queryClient),
+      token: sessionStore.token(),
+    }),
     mutationFn: (input: EntryInput) =>
       apiSend<EntriesResponse>('/api/me/personal/transactions', 'POST', input),
-    onSuccess: refresh,
-    onError: (error) => error.status === 409 ? refresh() : undefined,
+    onSuccess: async (result, input, context) => {
+      const owner = context?.owner;
+      const token = context?.token ?? null;
+      if (ownerSwitched(queryClient, owner, token)) return;
+
+      const plain = getPlainCreatedEntry(queryClient, input, result);
+      if (plain && isTxCopyReady(owner)) {
+        await cancelEntryReadQueries(queryClient);
+        if (ownerSwitched(queryClient, owner, token)) return;
+      }
+
+      // Check again after cancellation. A reset can switch month totals to the unpatched server report.
+      if (!plain || !isTxCopyReady(owner)) {
+        await Promise.all([invalidateEntry(queryClient), requestTxCopySync(owner)]);
+        return;
+      }
+
+      patchCreatedEntryCaches(queryClient, plain.entry, plain.wallet, owner);
+
+      // Start invalidation and copy sync immediately, but let them finish in the background
+      // so the form closes right after server confirmation without surfacing refresh errors.
+      void Promise.allSettled([invalidateEntry(queryClient), requestTxCopySync(owner)]);
+    },
+    onError: (error, _input, context) => {
+      if (error.status !== 409) return undefined;
+      if (ownerSwitched(queryClient, context?.owner, context?.token ?? null)) return undefined;
+      return Promise.all([invalidateEntry(queryClient), requestTxCopySync(context?.owner)]);
+    },
   });
 }
 
@@ -423,7 +484,10 @@ export function useUpdateEntry() {
         'PATCH',
         input,
       ),
-    onSuccess: refresh,
+    onSuccess: (_result, { id }) => {
+      clearPatchedEntryRecord(queryClient, id);
+      return refresh();
+    },
     onError: (error) => error.status === 409 ? refresh() : undefined,
   });
 }
@@ -468,14 +532,33 @@ export function useDeleteLoanExpense() {
 export function useDeleteEntry() {
   const queryClient = useQueryClient();
 
-  return useMutation<EntriesResponse, ApiClientError, string>({
+  return useMutation<
+    EntriesResponse,
+    ApiClientError,
+    string,
+    { owner: string | undefined; token: string | null }
+  >({
+    onMutate: () => ({
+      owner: currentFinancialOwner(queryClient),
+      token: sessionStore.token(),
+    }),
     mutationFn: (id: string) =>
       apiSend<EntriesResponse>(
         `/api/me/personal/transactions/${encodeURIComponent(id)}`,
         'DELETE',
       ),
-    onSuccess: async () => {
-      await Promise.all([invalidateEntry(queryClient), requestTxCopySync()]);
+    onSuccess: async (deleted, id, context) => {
+      const owner = context?.owner;
+      const token = context?.token ?? null;
+      if (ownerSwitched(queryClient, owner, token)) return;
+
+      await cancelEntryReadQueries(queryClient);
+      if (ownerSwitched(queryClient, owner, token)) return;
+
+      const ids = deleted.entries.length > 0 ? deleted.entries.map((e) => e.id) : [id];
+      revertCreatedEntryCachesIfPatched(queryClient, ids, owner);
+
+      await Promise.all([invalidateEntry(queryClient), requestTxCopySync(owner)]);
     },
   });
 }
