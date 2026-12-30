@@ -5,6 +5,7 @@ import {
   listFromCopy,
   type ListQuery,
   type ListRow,
+  type SyncEntryRow,
   type SyncResponse,
 } from '@cc/core';
 import { todayLocal } from '@cc/web-util/localDate';
@@ -20,7 +21,7 @@ import {
   type TxCopySnapshot,
   type TxCopyStore,
 } from './store';
-import { syncTxCopy, type FetchSync } from './sync';
+import { syncTxCopyWithDetails, type FetchSync } from './sync';
 
 /**
  * Lifecycle status of the browser's local `/transactions` copy. `opening` lasts the few milliseconds it takes to open
@@ -54,6 +55,7 @@ const fetchSync: FetchSync = (params) => {
 
 class TxCopyController {
   private readonly userId: string;
+  private baseState: TxCopyHookState = OPENING_STATE;
   private state: TxCopyHookState = OPENING_STATE;
   private readonly listeners = new Set<() => void>();
   private store: TxCopyStore | null = null;
@@ -63,6 +65,10 @@ class TxCopyController {
   private pending = false;
   private started = false;
   private disposed = false;
+  private patchSeq = 0;
+  private readonly optimisticEntries = new Map<string, { row: SyncEntryRow; seq: number }>();
+  private readonly optimisticRemovals = new Map<string, number>();
+  private readonly knownRefreshedIds = new Map<string, number>();
 
   private readonly onVisibilityChange = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -93,7 +99,7 @@ class TxCopyController {
       this.started = true;
       // If opening IndexedDB hangs (some in-app webviews), stop waiting and let the screen use the server.
       setTimeout(() => {
-        if (this.state.status === 'opening') this.publish(LOADING_STATE);
+        if (this.baseState.status === 'opening') this.setBaseState(LOADING_STATE);
       }, OPENING_TIMEOUT_MS);
       void this.sync();
     }
@@ -127,8 +133,29 @@ class TxCopyController {
     }
     await store.wipe();
     if (this.disposed) return;
-    this.publish(LOADING_STATE);
+    this.optimisticEntries.clear();
+    this.optimisticRemovals.clear();
+    this.knownRefreshedIds.clear();
+    this.setBaseState(LOADING_STATE);
     await this.sync();
+  }
+
+  patchEntry(row: SyncEntryRow): void {
+    if (this.disposed || this.unavailable) return;
+    const seq = ++this.patchSeq;
+    this.optimisticRemovals.delete(row.id);
+    this.optimisticEntries.set(row.id, { row, seq });
+    this.knownRefreshedIds.set(row.id, seq);
+    this.recomputeAndPublish();
+  }
+
+  removePatchedEntry(entryId: string): void {
+    if (this.disposed || this.unavailable) return;
+    const seq = ++this.patchSeq;
+    this.optimisticEntries.delete(entryId);
+    this.knownRefreshedIds.delete(entryId);
+    this.optimisticRemovals.set(entryId, seq);
+    this.recomputeAndPublish();
   }
 
   dispose(): void {
@@ -138,6 +165,41 @@ class TxCopyController {
       window.removeEventListener('online', this.onOnline);
     }
     this.listeners.clear();
+  }
+
+  private setBaseState(next: TxCopyHookState): void {
+    this.baseState = next;
+    this.recomputeAndPublish();
+  }
+
+  private recomputeAndPublish(): void {
+    if (
+      this.baseState.status !== 'ready' ||
+      !this.baseState.snapshot ||
+      (this.optimisticEntries.size === 0 && this.optimisticRemovals.size === 0)
+    ) {
+      this.publish(this.baseState);
+      return;
+    }
+
+    const baseEntries = this.baseState.snapshot.entries;
+    const merged: SyncEntryRow[] = [];
+    for (const entry of baseEntries) {
+      if (this.optimisticRemovals.has(entry.id)) continue;
+      if (this.optimisticEntries.has(entry.id)) continue;
+      merged.push(entry);
+    }
+    for (const { row } of this.optimisticEntries.values()) {
+      merged.push(row);
+    }
+
+    this.publish({
+      status: 'ready',
+      snapshot: {
+        ...this.baseState.snapshot,
+        entries: merged,
+      },
+    });
   }
 
   private publish(next: TxCopyHookState): void {
@@ -163,7 +225,7 @@ class TxCopyController {
       if (this.disposed) return null;
       if (!store) {
         this.unavailable = true;
-        this.publish(UNAVAILABLE_STATE);
+        this.setBaseState(UNAVAILABLE_STATE);
         return null;
       }
       this.store = store;
@@ -171,9 +233,9 @@ class TxCopyController {
         const snapshot = await store.load();
         if (this.disposed) return null;
         if (snapshot && snapshot.state.ready) {
-          this.publish({ status: 'ready', snapshot });
+          this.setBaseState({ status: 'ready', snapshot });
         } else {
-          this.publish(LOADING_STATE);
+          this.setBaseState(LOADING_STATE);
         }
         return store;
       } catch {
@@ -208,7 +270,8 @@ class TxCopyController {
       const stillActive = () => !this.disposed && currentFinancialOwner(this.queryClient) === this.userId &&
         token === sessionStore.token();
       if (!stillActive()) return;
-      const status = await syncTxCopy(store, async (params) => {
+      const syncStartSeq = this.patchSeq;
+      const detail = await syncTxCopyWithDetails(store, async (params) => {
         if (!stillActive()) throw new Error('The signed-in account changed.');
         const result = await fetchSync(params);
         if (!stillActive()) throw new Error('The signed-in account changed.');
@@ -217,10 +280,36 @@ class TxCopyController {
       if (!stillActive()) return;
       const snapshot = await store.load();
       if (!stillActive()) return;
-      if (snapshot && snapshot.state.ready) {
-        this.publish({ status: 'ready', snapshot });
+
+      const versionDelta =
+        detail.prevVersion !== null ? detail.nextVersion - detail.prevVersion : null;
+      const onlyKnownPlainCreates =
+        detail.status === 'updated' &&
+        detail.removedIds.length === 0 &&
+        !detail.ledgerChanged &&
+        detail.entryIds.length > 0 &&
+        versionDelta === detail.entryIds.length &&
+        detail.entryIds.every((id) => {
+          const seq = this.knownRefreshedIds.get(id);
+          return seq !== undefined && seq <= syncStartSeq;
+        });
+
+      for (const [id, entry] of this.optimisticEntries) {
+        if (entry.seq <= syncStartSeq) this.optimisticEntries.delete(id);
       }
-      if (status !== 'current') void invalidateFinancialQueries(this.queryClient);
+      for (const [id, seq] of this.optimisticRemovals) {
+        if (seq <= syncStartSeq) this.optimisticRemovals.delete(id);
+      }
+      for (const [id, seq] of this.knownRefreshedIds) {
+        if (seq <= syncStartSeq) this.knownRefreshedIds.delete(id);
+      }
+
+      if (snapshot && snapshot.state.ready) {
+        this.setBaseState({ status: 'ready', snapshot });
+      }
+      if (detail.status !== 'current' && !onlyKnownPlainCreates) {
+        void invalidateFinancialQueries(this.queryClient);
+      }
     } catch (err) {
       console.warn('txCopy sync failed:', err);
     }
@@ -331,6 +420,16 @@ export function useCopyList(
   const lookupsLoading = walletsQuery.isPending || categoriesQuery.isPending || tagsQuery.isPending;
   const opening = enabled && rows === null && (status === 'opening' || (status === 'ready' && lookupsLoading));
   return { rows, ready: rows !== null, opening };
+}
+
+export function patchTxCopyEntry(userId: string | undefined, row: SyncEntryRow): void {
+  if (!userId) return;
+  controllers.get(userId)?.patchEntry(row);
+}
+
+export function removePatchedTxCopyEntry(userId: string | undefined, entryId: string): void {
+  if (!userId) return;
+  controllers.get(userId)?.removePatchedEntry(entryId);
 }
 
 /**

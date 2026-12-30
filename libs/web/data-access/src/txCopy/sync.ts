@@ -11,30 +11,51 @@ export type FetchSync = (params: {
   cursor?: SyncCursor;
 }) => Promise<SyncResponse>;
 
+export interface TxCopySyncDetail {
+  status: 'current' | 'updated' | 'reset';
+  prevVersion: number | null;
+  nextVersion: number;
+  entryIds: string[];
+  removedIds: string[];
+  ledgerChanged: boolean;
+}
+
 /**
  * Brings the browser's IndexedDB transaction copy up to date from the server sync endpoint,
- * following paginated responses and handling `current`, `delta`, and `reset` states.
+ * returning delta details so callers can avoid duplicate financial invalidations when the
+ * delta only echoes a local save that already triggered invalidation.
  */
-export async function syncTxCopy(
+export async function syncTxCopyWithDetails(
   store: TxCopyStore,
   fetchSync: FetchSync,
-): Promise<'current' | 'updated' | 'reset'> {
+): Promise<TxCopySyncDetail> {
   const snapshot = await store.load();
   const state = snapshot?.state ?? null;
 
-  const firstParams =
-    state?.ready && state.format === TX_COPY_FORMAT
-      ? { epoch: state.epoch, since: state.version, ledgerVersion: state.ledgerVersion }
-      : {};
+  const hasValidCopy = Boolean(state?.ready && state.format === TX_COPY_FORMAT);
+  const prevVersion = hasValidCopy ? state!.version : null;
+  const firstParams = hasValidCopy
+    ? { epoch: state!.epoch, since: state!.version, ledgerVersion: state!.ledgerVersion }
+    : {};
 
   const first = await fetchSync(firstParams);
   if (first.status === 'current') {
-    return 'current';
+    return {
+      status: 'current',
+      prevVersion,
+      nextVersion: first.version,
+      entryIds: [],
+      removedIds: [],
+      ledgerChanged: false,
+    };
   }
 
   if (first.status === 'reset') {
     await store.wipe();
   }
+
+  const entryIds = first.entries.map((e) => e.id);
+  const removedIds = [...first.removedIds];
 
   await store.apply({
     entries: first.entries,
@@ -51,6 +72,7 @@ export async function syncTxCopy(
       ledgerVersion: firstParams.ledgerVersion,
       cursor: last.cursor,
     });
+    for (const e of next.entries) entryIds.push(e.id);
     await store.apply({ entries: next.entries, removedIds: [] });
     last = next;
   }
@@ -63,5 +85,24 @@ export async function syncTxCopy(
     ready: true,
   });
 
-  return first.status === 'reset' ? 'reset' : 'updated';
+  return {
+    status: first.status === 'reset' ? 'reset' : 'updated',
+    prevVersion,
+    nextVersion: first.version,
+    entryIds,
+    removedIds,
+    ledgerChanged: first.ledger !== null,
+  };
+}
+
+/**
+ * Brings the browser's IndexedDB transaction copy up to date from the server sync endpoint,
+ * following paginated responses and handling `current`, `delta`, and `reset` states.
+ */
+export async function syncTxCopy(
+  store: TxCopyStore,
+  fetchSync: FetchSync,
+): Promise<'current' | 'updated' | 'reset'> {
+  const detail = await syncTxCopyWithDetails(store, fetchSync);
+  return detail.status;
 }
