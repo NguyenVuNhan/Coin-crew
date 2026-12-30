@@ -40,8 +40,7 @@ import { apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { useGroupPeople, importPerson } from '../data/people';
 import { useMyGroups } from '@cc/web-data-access/groups';
 import { readLastWallet, useWalletDetails, writeLastWallet } from '@cc/web-data-access/personalMoney';
-import { invalidateAfterQuickShare } from '@cc/web-data-access/quickShare';
-import { invalidateTripMutation } from '../data/tripInvalidation';
+import { refreshAfterGroupExpenseSave } from '../data/tripInvalidation';
 import { useAttendance } from '../data/attendance';
 import { readSplitInput, fromEntryValue } from '@cc/web-util/splitInput';
 import { compressBookingImage } from '@cc/web-util/qr';
@@ -1325,7 +1324,7 @@ function ExpenseFormContent({
             writeLastDestination(myUserId, tripId, otherIncluded.length === 1 ? otherIncluded[0]! : null);
           }
         }
-        await invalidateTripMutation(queryClient, tripId);
+        await refreshAfterGroupExpenseSave(queryClient, tripId);
         finishSuccessfulSave();
       } else if (sportSelected) {
         let finalLocation = resolvedLocation;
@@ -1388,11 +1387,11 @@ function ExpenseFormContent({
 
           if (isEdit && expenseId) {
             await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
-            await invalidateTripMutation(queryClient, tripId);
+            await refreshAfterGroupExpenseSave(queryClient, tripId);
             leave();
           } else {
             const res = await apiSend<{ expenseId: string }>(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
-            await invalidateTripMutation(queryClient, tripId);
+            await refreshAfterGroupExpenseSave(queryClient, tripId);
             navigate(href(`/expenses/${res.expenseId}`), { replace: true });
           }
           return;
@@ -1432,11 +1431,11 @@ function ExpenseFormContent({
 
         if (isEdit && expenseId) {
           await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
-          await invalidateTripMutation(queryClient, tripId);
+          await refreshAfterGroupExpenseSave(queryClient, tripId);
           finishSuccessfulSave();
         } else {
           const res = await apiSend<{ expenseId: string }>(`/api/trips/${tripId}/expenses`, 'POST', body, tripId);
-          await invalidateTripMutation(queryClient, tripId);
+          await refreshAfterGroupExpenseSave(queryClient, tripId);
           finishSuccessfulSave(() => navigate(href(`/expenses/${res.expenseId}`), { replace: true }));
         }
       } else {
@@ -1459,7 +1458,7 @@ function ExpenseFormContent({
 
         if (isEdit && expenseId) {
           await apiSend(`/api/trips/${tripId}/expenses/${expenseId}`, 'PATCH', body, tripId);
-          await invalidateTripMutation(queryClient, tripId);
+          await refreshAfterGroupExpenseSave(queryClient, tripId);
           finishSuccessfulSave();
         } else {
           const res = await apiSend<{ expenseId: string; rootId?: string }>(
@@ -1491,16 +1490,13 @@ function ExpenseFormContent({
                 },
               );
               writeLastWallet(effectiveWalletChoice);
-              await Promise.all([
-                invalidateTripMutation(queryClient, tripId),
-                invalidateAfterQuickShare(queryClient, tripId),
-              ]);
+              await refreshAfterGroupExpenseSave(queryClient, tripId, { linkedPersonal: true });
             } catch {
               linkFailed = true;
-              await invalidateTripMutation(queryClient, tripId);
+              await refreshAfterGroupExpenseSave(queryClient, tripId);
             }
           } else {
-            await invalidateTripMutation(queryClient, tripId);
+            await refreshAfterGroupExpenseSave(queryClient, tripId);
           }
           finishSuccessfulSave();
           // The group expense is saved and the form leaves; say on the snackbar that the wallet row is missing.
