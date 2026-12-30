@@ -2,6 +2,7 @@
 export const en = {
   'noAccess.title': "You don't have access to this group",
   'noAccess.body': 'Sign in if you are a member, or open the invite link the group shared with you.',
+  'transferSettings.readOnly': 'Only admins can change this.',
   'fewest.title': 'Fewest transfers', // SPEC
   'fewest.explain': "We combine everyone's debts so people make as few bank transfers as possible. What each person owes in total stays the same.", // SPEC
   'roundTransfers.title': 'Round transfer amounts',

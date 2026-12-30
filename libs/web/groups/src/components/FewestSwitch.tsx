@@ -1,8 +1,10 @@
 import { useId } from 'react';
 import type { TripView } from '@cc/core';
+import { can } from '@cc/core-groups';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { useT } from '../copy';
+import { actorOf } from '../lib/rowActions';
 import { useTripAction } from '../lib/useTripAction';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 
@@ -15,6 +17,7 @@ export function FewestSwitch({ view }: { view: TripView }) {
   const switchId = useId();
   const explainId = useId();
   const { busy, error, run } = useTripAction(view.trip.id);
+  const locked = !can(actorOf(view), 'set_fewest');
   const on = view.trip.fewestTransfers;
   return (
     <div className="fsl-fewest flex flex-col gap-1 p-4 bg-card rounded-xl border border-border">
@@ -26,12 +29,15 @@ export function FewestSwitch({ view }: { view: TripView }) {
           id={switchId}
           checked={on}
           onCheckedChange={() => run('', { fewestTransfers: !on }, 'PATCH')}
-          disabled={busy}
+          disabled={busy || locked}
           aria-describedby={explainId}
           className="fsl-fewest__switch"
         />
       </div>
-      <p id={explainId} className="fsl-fewest__explain m-0 text-sm text-muted-foreground">{t('fewest.explain')}</p>
+      <p id={explainId} className="fsl-fewest__explain m-0 text-sm text-muted-foreground">
+        {t('fewest.explain')}
+        {locked && <span className="block">{t('transferSettings.readOnly')}</span>}
+      </p>
       {error ? <InlineError error={error} /> : null}
     </div>
   );
