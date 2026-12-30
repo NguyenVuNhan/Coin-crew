@@ -1,3 +1,4 @@
+import { preloadWhenIdle } from "@cc/web-util/preloadWhenIdle";
 import { useState, useEffect, useMemo, type JSX } from "react";
 import { Link } from "react-router";
 import {
@@ -67,6 +68,9 @@ function BookTotal(): JSX.Element {
   const wallets = useWalletDetails();
   const list = wallets.data?.wallets;
   const hasWallet = (list?.length ?? 0) > 0;
+  useEffect(() => {
+    if (hasWallet) return preloadWhenIdle(() => import("./EntryPage"));
+  }, [hasWallet]);
   const currentMonth = currentMonthLocal();
   const summary = usePersonalSummary(currentMonth, {
     enabled: wallets.isPending || hasWallet,
