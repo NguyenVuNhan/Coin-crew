@@ -52,6 +52,19 @@ describe('Settings', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ fewestTransfers: false }));
   });
 
+  it('keeps transfer settings read-only for ordinary members', async () => {
+    const view = tripView();
+    mockApi({
+      'GET /api/trips/t-1': {
+        ...view,
+        me: { ...view.me, participantId: PIDS.A, isOrganiser: false, isAdmin: false },
+      },
+    });
+    renderAt(<Settings />, at('settings'));
+    expect(await screen.findByRole('switch', { name: 'Fewest transfers' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Round transfer amounts' })).toBeDisabled();
+  });
+
   it('links to people and activity', async () => {
     mockApi({ 'GET /api/trips/t-1': tripView() });
     renderAt(<Settings />, at('settings'));

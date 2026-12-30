@@ -1,8 +1,10 @@
 import { useId } from 'react';
 import type { TripView } from '@cc/core';
+import { can } from '@cc/core-groups';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Switch } from '@cc/web-ui/components/ui/switch';
 import { useT } from '../copy';
+import { actorOf } from '../lib/rowActions';
 import { useTripAction } from '../lib/useTripAction';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 
@@ -26,7 +28,7 @@ export function FewestSwitch({ view }: { view: TripView }) {
           id={switchId}
           checked={on}
           onCheckedChange={() => run('', { fewestTransfers: !on }, 'PATCH')}
-          disabled={busy}
+          disabled={busy || !can(actorOf(view), 'set_fewest')}
           aria-describedby={explainId}
           className="fsl-fewest__switch"
         />
