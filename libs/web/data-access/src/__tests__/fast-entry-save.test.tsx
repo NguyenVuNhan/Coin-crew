@@ -218,6 +218,26 @@ function makeSyncEntry(overrides: Partial<SyncEntryRow> = {}): SyncEntryRow {
   };
 }
 
+function readyCopyRoutes() {
+  let initial = true;
+  return {
+    'GET /api/me': makeMe(USER_A),
+    'GET /api/me/personal/sync': () => {
+      const status = initial ? 'reset' : 'current';
+      initial = false;
+      return Response.json({
+        status,
+        epoch: 'ep-1',
+        version: 1,
+        entries: [],
+        removedIds: [],
+        cursor: null,
+        ledger: status === 'reset' ? { version: 1, rows: [] } : null,
+      } satisfies SyncResponse);
+    },
+  };
+}
+
 function makeSummary(overrides: Partial<PersonalSummary> = {}): PersonalSummary {
   return {
     totalVnd: 1_000_000,
@@ -782,13 +802,15 @@ describe('fast plain personal entry save', () => {
   it('a late old read started before the save does not overwrite the patched cache', async () => {
     const staleWalletsRead = deferred<Response>();
     const postSaveWalletsRead = deferred<Response>();
+    let startStaleRead = false;
     let walletsCalls = 0;
 
     mockFetch({
+      ...readyCopyRoutes(),
       'GET /api/me/personal/wallets': () => {
+        if (!startStaleRead) return Response.json({ wallets: [makeWallet()] });
         walletsCalls += 1;
-        if (walletsCalls === 1) return Response.json({ wallets: [makeWallet({ balance: 1_000_000 })] });
-        if (walletsCalls === 2) return staleWalletsRead.promise;
+        if (walletsCalls === 1) return staleWalletsRead.promise;
         return postSaveWalletsRead.promise;
       },
       'POST /api/me/personal/transactions': { entries: [makeEntryView({ tags: [] })] },
@@ -799,20 +821,23 @@ describe('fast plain personal entry save', () => {
     const { result, unmount } = renderHook(
       () => ({
         wallets: useWalletDetails(),
+        txCopy: useTxCopy(),
         create: useCreateEntry(),
       }),
       { wrapper },
     );
 
+    await waitFor(() => expect(result.current.txCopy.status).toBe('ready'));
     await waitFor(() => expect(result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000));
 
     // Start a read BEFORE the save.
+    startStaleRead = true;
     act(() => {
       void result.current.wallets.refetch();
     });
-    await waitFor(() => expect(walletsCalls).toBe(2));
+    await waitFor(() => expect(walletsCalls).toBe(1));
 
-    // Save completes while the old read (#2) is still in flight.
+    // Save completes while the old read is still in flight.
     await act(async () => {
       await result.current.create.mutateAsync({
         type: 'expense',
@@ -826,7 +851,7 @@ describe('fast plain personal entry save', () => {
     expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets[0]?.balance).toBe(945_000);
     await waitFor(() => expect(result.current.wallets.data?.wallets[0]?.balance).toBe(945_000));
 
-    // Now the stale read (#2) resolves late with old balance 1_000_000.
+    // Now the stale read resolves late with old balance 1_000_000.
     staleWalletsRead.resolve(Response.json({ wallets: [makeWallet({ balance: 1_000_000 })] }));
     await new Promise((r) => setTimeout(r, 20));
 
@@ -834,9 +859,9 @@ describe('fast plain personal entry save', () => {
     expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets[0]?.balance).toBe(945_000);
     expect(result.current.wallets.data?.wallets[0]?.balance).toBe(945_000);
 
-    // And when the post-save read (#3) finishes, server value wins.
+    // And when the post-save read finishes, server value wins.
     postSaveWalletsRead.resolve(Response.json({ wallets: [makeWallet({ balance: 945_000 })] }));
-    await waitFor(() => expect(walletsCalls).toBe(3));
+    await waitFor(() => expect(walletsCalls).toBe(2));
     expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets[0]?.balance).toBe(945_000);
     expect(result.current.wallets.data?.wallets[0]?.balance).toBe(945_000);
     unmount();
@@ -923,7 +948,47 @@ describe('fast plain personal entry save', () => {
     unmount();
   });
 
-  it('Undo during pending refresh restores wallet balance, summary, recent list, and month totals even if pre-delete refresh resolves late', async () => {
+  it('waits for the server without patching any figures when IndexedDB is unavailable', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const refresh = deferred<Response>();
+    let saving = false;
+    mockFetch({
+      'GET /api/me': makeMe(USER_A),
+      'GET /api/me/personal/wallets': () =>
+        saving ? refresh.promise : Response.json({ wallets: [makeWallet()] }),
+      'POST /api/me/personal/transactions': { entries: [makeEntryView()] },
+    });
+    const qc = makeQueryClient();
+    const summaryKey = [...PERSONAL_SUMMARY_KEY, '2026-12'];
+    const recentKey = [...PERSONAL_LIST_KEY, { recent: 5 }];
+    qc.setQueryData(summaryKey, makeSummary());
+    qc.setQueryData(recentKey, { rows: [], totals: [] });
+    const { result, unmount } = renderHook(
+      () => ({ wallets: useWalletDetails(), copy: useTxCopy(), create: useCreateEntry() }),
+      { wrapper: makeWrapper(qc) },
+    );
+    await waitFor(() => expect(result.current.copy.status).toBe('unavailable'));
+    await waitFor(() => expect(result.current.wallets.isSuccess).toBe(true));
+    saving = true;
+    const save = result.current.create.mutateAsync({
+      type: 'expense', walletId: 'w-1', amount: 55_000, categoryId: 'c-coffee', date: '2026-12-20',
+    });
+    try {
+      await waitFor(() => expect(result.current.wallets.isFetching).toBe(true));
+      expect(result.current.create.isPending).toBe(true);
+      expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets[0]?.balance).toBe(1_000_000);
+      expect(qc.getQueryData(summaryKey)).toEqual(makeSummary());
+      expect(qc.getQueryData<ListResponse>(recentKey)?.rows).toEqual([]);
+    } finally {
+      refresh.resolve(Response.json({ wallets: [makeWallet({ balance: 945_000 })] }));
+      await save;
+      unmount();
+    }
+    expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets[0]?.balance).toBe(945_000);
+  });
+
+  it.each(['during', 'after'])('Undo %s the create refresh restores all figures before delete refresh', async (when) => {
+    const deleteRefresh = deferred<void>();
     const preDeleteWallets = deferred<Response>();
     const preDeleteList = deferred<Response>();
     const preDeleteSync = deferred<Response>();
@@ -940,7 +1005,7 @@ describe('fast plain personal entry save', () => {
         walletsCalls += 1;
         if (phase === 'init') return Response.json({ wallets: [makeWallet()] });
         if (phase === 'saving') return preDeleteWallets.promise;
-        return Response.json({ wallets: [makeWallet({ balance: 1_000_000, vndValue: 1_000_000 })] });
+        return deleteRefresh.promise.then(() => Response.json({ wallets: [makeWallet()] }));
       },
       'GET /api/me/personal/categories': { categories: [foodCat, coffeeCat], recentIds: [] },
       'GET /api/me/personal/tags': { tags: [] },
@@ -950,7 +1015,7 @@ describe('fast plain personal entry save', () => {
         listCalls += 1;
         if (phase === 'init') return Response.json({ rows: [], totals: [], groupRows: [] });
         if (phase === 'saving') return preDeleteList.promise;
-        return Response.json({ rows: [], totals: [], groupRows: [] });
+        return deleteRefresh.promise.then(() => Response.json({ rows: [], totals: [], groupRows: [] }));
       },
       'GET /api/me/personal/sync': () => {
         syncCalls += 1;
@@ -966,7 +1031,7 @@ describe('fast plain personal entry save', () => {
           } satisfies SyncResponse);
         }
         if (phase === 'saving') return preDeleteSync.promise;
-        return Response.json({
+        return deleteRefresh.promise.then(() => Response.json({
           status: 'delta',
           epoch: 'ep-1',
           version: 3,
@@ -974,7 +1039,7 @@ describe('fast plain personal entry save', () => {
           removedIds: ['e-new'],
           cursor: null,
           ledger: null,
-        } satisfies SyncResponse);
+        } satisfies SyncResponse));
       },
       'POST /api/me/personal/transactions': { entries: [created] },
       'DELETE /api/me/personal/transactions/e-new': () => {
@@ -1021,27 +1086,39 @@ describe('fast plain personal entry save', () => {
     expect(result.current.monthTotals.spent).toBe(55_000);
     await waitFor(() => expect(walletsCalls).toBe(walletsBeforeSave + 1));
 
-    // Trigger Undo while create's refresh (wallets #2, list #2, sync #2) is still pending!
-    const undoPromise = act(async () => {
-      await result.current.del.mutateAsync('e-new');
-    });
+    function finishCreateRefresh() {
+      preDeleteWallets.resolve(Response.json({ wallets: [makeWallet({ balance: 945_000, vndValue: 945_000 })] }));
+      preDeleteList.resolve(Response.json({ rows: [{ kind: 'entry', entry: created }], totals: [], groupRows: [] }));
+      preDeleteSync.resolve(
+        Response.json({
+          status: 'delta',
+          epoch: 'ep-1',
+          version: 2,
+          entries: [makeSyncEntry({ id: 'e-new', amount: 55_000, syncVersion: 2 })],
+          removedIds: [],
+          cursor: null,
+          ledger: null,
+        } satisfies SyncResponse),
+      );
+    }
+    if (when === 'after') {
+      finishCreateRefresh();
+      await waitFor(() => expect(result.current.txCopy.snapshot?.state.version).toBe(2));
+      await waitFor(() => expect(qc.isFetching()).toBe(0));
+    }
 
-    // Release the pre-delete responses (which still had the created entry) late.
-    preDeleteWallets.resolve(Response.json({ wallets: [makeWallet({ balance: 945_000, vndValue: 945_000 })] }));
-    preDeleteList.resolve(Response.json({ rows: [{ kind: 'entry', entry: created }], totals: [], groupRows: [] }));
-    preDeleteSync.resolve(
-      Response.json({
-        status: 'delta',
-        epoch: 'ep-1',
-        version: 2,
-        entries: [makeSyncEntry({ id: 'e-new', amount: 55_000, syncVersion: 2 })],
-        removedIds: [],
-        cursor: null,
-        ledger: null,
-      } satisfies SyncResponse),
-    );
-
-    await undoPromise;
+    const undo = result.current.del.mutateAsync('e-new');
+    try {
+      await waitFor(() => expect(walletsCalls).toBe(walletsBeforeSave + 2));
+      await waitFor(() => expect(result.current.monthTotals.spent).toBe(0));
+      expect(result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000);
+      expect(result.current.recent.data?.rows).toHaveLength(0);
+      expect(qc.getQueryData<PersonalSummary>([...PERSONAL_SUMMARY_KEY, '2026-12'])?.totalVnd).toBe(1_000_000);
+    } finally {
+      if (when === 'during') finishCreateRefresh();
+      deleteRefresh.resolve();
+      await undo;
+    }
 
     await waitFor(() => {
       expect(result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000);
@@ -1192,6 +1269,7 @@ describe('fast plain personal entry save', () => {
     let holdRefresh = false;
 
     mockFetch({
+      ...readyCopyRoutes(),
       'GET /api/me/personal/wallets': async () => {
         walletsCalls += 1;
         if (!holdRefresh) {
@@ -1211,13 +1289,15 @@ describe('fast plain personal entry save', () => {
     const form = renderHook(
       () => ({
         wallets: useWalletDetails(),
+        txCopy: useTxCopy(),
         create: useCreateEntry(),
       }),
       { wrapper },
     );
 
+    await waitFor(() => expect(form.result.current.txCopy.status).toBe('ready'));
     await waitFor(() => expect(form.result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000));
-    expect(walletsCalls).toBe(1);
+    const beforeSave = walletsCalls;
     holdRefresh = true;
 
     await act(async () => {
@@ -1230,25 +1310,25 @@ describe('fast plain personal entry save', () => {
       });
     });
 
-    await waitFor(() => expect(walletsCalls).toBe(2));
+    await waitFor(() => expect(walletsCalls).toBe(beforeSave + 1));
 
-    // 2. Leave the form (unmount) while the save's wallets refresh (#2) is still in flight.
+    // Leave the form while the save's wallet refresh is still in flight.
     form.unmount();
 
-    // 3. Next screen mounts and reads the same wallets query: must see patched balance immediately and reuse in-flight fetch #2.
+    // The next screen sees the patched balance and reuses the in-flight request.
     const nextScreen = renderHook(() => useWalletDetails(), { wrapper });
     expect(nextScreen.result.current.data?.wallets[0]?.balance).toBe(945_000);
     await new Promise((r) => setTimeout(r, 20));
-    expect(walletsCalls).toBe(2);
+    expect(walletsCalls).toBe(beforeSave + 1);
 
-    // 4. Resolve fetch #2: next screen receives the server result without ever issuing a 3rd request.
+    // Completing that request updates the next screen without another fetch.
     saveRefreshWallets.resolve();
     await waitFor(() => expect(nextScreen.result.current.data?.wallets[0]?.balance).toBe(940_000));
-    expect(walletsCalls).toBe(2);
+    expect(walletsCalls).toBe(beforeSave + 1);
     nextScreen.unmount();
   });
 
-  it('save, edit the amount, delete: no moment with a wrong balance', async () => {
+  it('editing a refreshed entry clears its Undo record so delete cannot reverse the original amount', async () => {
     const postDeleteWallets = deferred<void>();
     let phase: 'initial' | 'created' | 'edited' | 'deleted' = 'initial';
 
@@ -1256,6 +1336,7 @@ describe('fast plain personal entry save', () => {
     const editedEntry = makeEntryView({ id: 'e-edit-del', amount: 120_000, tags: [] });
 
     mockFetch({
+      ...readyCopyRoutes(),
       'GET /api/me/personal/wallets': async () => {
         if (phase === 'initial') {
           return Response.json({ wallets: [makeWallet({ balance: 1_000_000, vndValue: 1_000_000 })] });
@@ -1290,6 +1371,7 @@ describe('fast plain personal entry save', () => {
     const { result, unmount } = renderHook(
       () => ({
         wallets: useWalletDetails(),
+        txCopy: useTxCopy(),
         create: useCreateEntry(),
         update: useUpdateEntry(),
         del: useDeleteEntry(),
@@ -1297,6 +1379,7 @@ describe('fast plain personal entry save', () => {
       { wrapper },
     );
 
+    await waitFor(() => expect(result.current.txCopy.status).toBe('ready'));
     await waitFor(() => expect(result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000));
 
     // 1. Save 55,000 expense and let background refresh settle.

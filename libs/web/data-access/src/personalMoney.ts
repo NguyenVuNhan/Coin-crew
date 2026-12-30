@@ -52,7 +52,7 @@ import {
 } from './financialKeys';
 import { invalidateFinancialQueries } from './financialQueries';
 import { WALLETS_KEY } from './personal';
-import { requestTxCopySync } from './txCopy/hooks';
+import { isTxCopyReady, requestTxCopySync } from './txCopy/hooks';
 
 export {
   PERSONAL_ASSETS_KEY,
@@ -448,23 +448,22 @@ export function useCreateEntry() {
       if (ownerSwitched(queryClient, owner, token)) return;
 
       const plain = getPlainCreatedEntry(queryClient, input, result);
-      if (!plain) {
+      if (plain && isTxCopyReady(owner)) {
+        await cancelEntryReadQueries(queryClient);
+        if (ownerSwitched(queryClient, owner, token)) return;
+      }
+
+      // Check again after cancellation. A reset can switch month totals to the unpatched server report.
+      if (!plain || !isTxCopyReady(owner)) {
         await Promise.all([invalidateEntry(queryClient), requestTxCopySync(owner)]);
         return;
       }
-
-      await cancelEntryReadQueries(queryClient);
-      if (ownerSwitched(queryClient, owner, token)) return;
 
       patchCreatedEntryCaches(queryClient, plain.entry, plain.wallet, owner);
 
       // Start invalidation and copy sync immediately, but let them finish in the background
       // so the form closes right after server confirmation without surfacing refresh errors.
-      void Promise.allSettled([invalidateEntry(queryClient), requestTxCopySync(owner)]).finally(
-        () => {
-          clearPatchedEntryRecord(queryClient, plain.entry.id);
-        },
-      );
+      void Promise.allSettled([invalidateEntry(queryClient), requestTxCopySync(owner)]);
     },
     onError: (error, _input, context) => {
       if (error.status !== 409) return undefined;

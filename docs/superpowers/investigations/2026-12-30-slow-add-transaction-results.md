@@ -1,6 +1,12 @@
 # Independent phone check · 30 December 2026
 
-**Hold release under the “correct at every visible moment” criterion.** Ordinary warm saves met it in all 14 changed timing trials. Three cases below exposed stale figures until refresh. Successful refresh and reload agreed. I found no lost or duplicated writes.
+**Follow-up · cases 2 and 3 passed on the revised production build.** With IndexedDB unavailable, Save stayed on the form for the full three-second hold. The first overview showed the correct balance and spending, with the recent row following 318 ms later as on the server path. After a separate 12,000₫ save and completed refresh, Undo restored 63,967,000₫ balance, 1,193,000₫ spent and the previous row in one sampled frame while reads were held. Refresh and reload agreed. Cross-tab staleness remains accepted until refresh. Cases 4 and 5 remain separate issues.
+
+Three fresh alternating personal pairs at 4× CPU and +150 ms on the same growing ledger gave these medians for origin/main → fixed. First open took 535 → 338 ms, Save to overview 1,179 → 554 ms, correct balance 1,543 → 554 ms and new row 1,709 → 554 ms. API GETs fell from 20 to 15.
+
+## Original observations
+
+Ordinary warm saves showed the correct figures on the first overview frame in all 14 changed timing trials. Three cases below exposed stale figures until refresh. Successful refresh and reload agreed. I found no lost or duplicated writes.
 
 ## Before → after
 

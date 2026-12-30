@@ -45,6 +45,7 @@ interface PatchedEntryRecord {
   wallet: WalletDetailView | undefined;
 }
 
+// Undo can arrive after the create refresh. Retain recent records until local edit or deletion.
 const MAX_RECENT_PATCH_RECORDS = 20;
 const recentlyPatchedByClient = new WeakMap<QueryClient, Map<string, PatchedEntryRecord>>();
 
@@ -410,9 +411,8 @@ export function patchCreatedEntryCaches(
 }
 
 /**
- * Reverts a recently patched plain entry immediately on delete (e.g. Undo right after saving
- * while the create's background refresh is still running), and marks the entry removed in the
- * `txCopy` overlay so an older in-flight sync cannot resurrect it.
+ * Reverse a confirmed patch on Undo, even after the create refresh has finished.
+ * Entries saved without a patch continue to use the server refresh for every figure.
  */
 export function revertCreatedEntryCachesIfPatched(
   queryClient: QueryClient,
@@ -422,13 +422,10 @@ export function revertCreatedEntryCachesIfPatched(
   const records = recentlyPatchedByClient.get(queryClient);
 
   for (const id of deletedIds) {
-    if (owner) {
-      removePatchedTxCopyEntry(owner, id);
-    }
-
     const record = records?.get(id);
     if (!record) continue;
     records!.delete(id);
+    removePatchedTxCopyEntry(owner, id);
 
     const { entry, wallet } = record;
     if (entry.type !== 'expense' && entry.type !== 'income') continue;

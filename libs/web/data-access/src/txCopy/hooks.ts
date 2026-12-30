@@ -422,6 +422,11 @@ export function useCopyList(
   return { rows, ready: rows !== null, opening };
 }
 
+/** Only a ready local copy can reflect a confirmed entry in the overview's month totals. */
+export function isTxCopyReady(userId: string | undefined): boolean {
+  return !!userId && controllers.get(userId)?.getSnapshot().status === 'ready';
+}
+
 export function patchTxCopyEntry(userId: string | undefined, row: SyncEntryRow): void {
   if (!userId) return;
   controllers.get(userId)?.patchEntry(row);
