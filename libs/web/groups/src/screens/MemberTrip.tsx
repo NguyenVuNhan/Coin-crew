@@ -1,3 +1,4 @@
+import { preloadWhenIdle } from '@cc/web-util/preloadWhenIdle';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { can } from '@cc/core-groups';
@@ -45,6 +46,9 @@ export function MemberTrip({ view, selection = null }: { view: TripView; selecti
   const meSettled = !meQuery.isPending;
 
   const archived = view.trip.archived;
+  useEffect(() => {
+    if (!archived) return preloadWhenIdle(() => import('./ExpenseForm'));
+  }, [archived]);
   const deleteAfter = view.trip.deleteAfter ?? null;
   const [cancelNotice, setCancelNotice] = useState(false);
 
