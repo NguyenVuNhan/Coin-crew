@@ -4,6 +4,7 @@ import type { en } from './en';
 export const vi: Record<keyof typeof en, string> = {
   'noAccess.title': 'Bạn chưa có quyền vào nhóm này',
   'noAccess.body': 'Đăng nhập nếu bạn là thành viên, hoặc mở link mời mà nhóm đã gửi cho bạn.',
+  'transferSettings.readOnly': 'Chỉ quản trị viên mới được thay đổi.',
   'fewest.title': 'Ít lần chuyển khoản nhất',
   'fewest.explain': 'Gom các khoản nợ của mọi người lại để số lần chuyển khoản ít nhất có thể. Tổng số tiền mỗi người phải trả vẫn giữ nguyên.',
   'roundTransfers.title': 'Làm tròn số tiền chuyển khoản',
