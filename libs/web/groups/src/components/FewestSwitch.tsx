@@ -17,6 +17,7 @@ export function FewestSwitch({ view }: { view: TripView }) {
   const switchId = useId();
   const explainId = useId();
   const { busy, error, run } = useTripAction(view.trip.id);
+  const locked = !can(actorOf(view), 'set_fewest');
   const on = view.trip.fewestTransfers;
   return (
     <div className="fsl-fewest flex flex-col gap-1 p-4 bg-card rounded-xl border border-border">
@@ -28,12 +29,15 @@ export function FewestSwitch({ view }: { view: TripView }) {
           id={switchId}
           checked={on}
           onCheckedChange={() => run('', { fewestTransfers: !on }, 'PATCH')}
-          disabled={busy || !can(actorOf(view), 'set_fewest')}
+          disabled={busy || locked}
           aria-describedby={explainId}
           className="fsl-fewest__switch"
         />
       </div>
-      <p id={explainId} className="fsl-fewest__explain m-0 text-sm text-muted-foreground">{t('fewest.explain')}</p>
+      <p id={explainId} className="fsl-fewest__explain m-0 text-sm text-muted-foreground">
+        {t('fewest.explain')}
+        {locked && <span className="block">{t('transferSettings.readOnly')}</span>}
+      </p>
       {error ? <InlineError error={error} /> : null}
     </div>
   );

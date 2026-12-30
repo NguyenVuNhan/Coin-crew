@@ -27,11 +27,13 @@ test('fewest transfers persists both ways and is read-only for ordinary members'
   const group = `/t/${tripId}`;
   const settings = `${group}/settings`;
   const name = 'Ít lần chuyển khoản nhất';
+  const reason = 'Chỉ quản trị viên mới được thay đổi.';
   const toggle = page.getByRole('switch', { name });
   await page.goto(settings);
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
+  await expect(page.getByText(reason)).toHaveCount(0);
   await page.reload();
   await expect(toggle).toBeChecked();
   await page.goto(group);
@@ -41,6 +43,10 @@ test('fewest transfers persists both ways and is read-only for ordinary members'
   const readOnly = other.getByRole('switch', { name });
   await expect(readOnly).toBeChecked();
   await expect(readOnly).toBeDisabled();
+  const reasons = other.getByText(reason, { exact: true });
+  await expect(reasons).toHaveCount(2);
+  await expect(reasons.first()).toBeVisible();
+  await expect(reasons.last()).toBeVisible();
 
   await page.goto(settings);
   await toggle.click();

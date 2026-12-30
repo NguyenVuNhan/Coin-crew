@@ -52,17 +52,30 @@ describe('Settings', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ fewestTransfers: false }));
   });
 
-  it('keeps transfer settings read-only for ordinary members', async () => {
+  it.each([
+    { role: 'ordinary member', isOrganiser: false, isAdmin: false, locked: true },
+    { role: 'admin', isOrganiser: false, isAdmin: true, locked: false },
+    { role: 'organiser', isOrganiser: true, isAdmin: false, locked: false },
+  ])('explains transfer permissions for an $role', async ({ isOrganiser, isAdmin, locked }) => {
     const view = tripView();
     mockApi({
       'GET /api/trips/t-1': {
         ...view,
-        me: { ...view.me, participantId: PIDS.A, isOrganiser: false, isAdmin: false },
+        me: { ...view.me, participantId: isOrganiser ? PIDS.M : PIDS.A, isOrganiser, isAdmin },
       },
     });
     renderAt(<Settings />, at('settings'));
-    expect(await screen.findByRole('switch', { name: 'Fewest transfers' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Round transfer amounts' })).toBeDisabled();
+    const reason = 'Only admins can change this.';
+    for (const name of ['Fewest transfers', 'Round transfer amounts']) {
+      const toggle = await screen.findByRole('switch', { name });
+      if (locked) {
+        expect(toggle).toBeDisabled();
+        expect(toggle).toHaveAccessibleDescription(expect.stringContaining(reason));
+      } else {
+        expect(toggle).toBeEnabled();
+      }
+    }
+    expect(screen.queryAllByText(reason)).toHaveLength(locked ? 2 : 0);
   });
 
   it('links to people and activity', async () => {
