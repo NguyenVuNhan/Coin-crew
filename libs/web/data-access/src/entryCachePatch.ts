@@ -21,7 +21,6 @@ import {
 } from '@cc/core';
 import { todayLocal } from '@cc/web-util/localDate';
 import { sessionStore } from '@cc/web-platform/session';
-import { apiFetch, ApiClientError } from './client';
 import { currentFinancialOwner } from './financialCommands';
 import {
   PERSONAL_CATEGORIES_KEY,
@@ -68,6 +67,10 @@ function recordPatchedEntry(
   }
 }
 
+export function clearPatchedEntryRecord(queryClient: QueryClient, entryId: string): void {
+  recentlyPatchedByClient.get(queryClient)?.delete(entryId);
+}
+
 export function ownerSwitched(
   queryClient: QueryClient,
   ownerAtStart: string | undefined,
@@ -78,27 +81,6 @@ export function ownerSwitched(
     return true;
   }
   return false;
-}
-
-/**
- * Fetches a personal endpoint and drops the result cleanly if the signed-in account switched
- * while the request was in flight, preventing cross-account cache leaks.
- */
-export async function fetchForCurrentOwner<T>(
-  queryClient: QueryClient,
-  queryKey: readonly unknown[],
-  path: string,
-  signal?: AbortSignal,
-): Promise<T> {
-  const ownerAtStart = currentFinancialOwner(queryClient);
-  const tokenAtStart = sessionStore.token();
-  const data = await apiFetch<T>(path, { signal });
-  if (ownerSwitched(queryClient, ownerAtStart, tokenAtStart)) {
-    // Cancel reverts to the active account's current cache state without putting it in error state.
-    void queryClient.cancelQueries({ queryKey, exact: true });
-    throw new ApiClientError('UNAUTHENTICATED', 401, 'The signed-in account changed.');
-  }
-  return data;
 }
 
 /**

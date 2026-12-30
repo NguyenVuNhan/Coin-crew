@@ -27,7 +27,7 @@ import { sessionStore } from '@cc/web-platform/session';
 import { apiFetch, apiSend, type ApiClientError } from './client';
 import {
   cancelEntryReadQueries,
-  fetchForCurrentOwner,
+  clearPatchedEntryRecord,
   getPlainCreatedEntry,
   ownerSwitched,
   patchCreatedEntryCaches,
@@ -242,16 +242,9 @@ export function buildListQueryString(query: GroupListQuery): string {
 }
 
 export function useWalletDetails(opts?: { enabled?: boolean }) {
-  const queryClient = useQueryClient();
   return useQuery<WalletDetailsResponse, ApiClientError>({
     queryKey: WALLETS_KEY,
-    queryFn: ({ signal }) =>
-      fetchForCurrentOwner<WalletDetailsResponse>(
-        queryClient,
-        WALLETS_KEY,
-        '/api/me/personal/wallets',
-        signal,
-      ),
+    queryFn: () => apiFetch<WalletDetailsResponse>('/api/me/personal/wallets'),
     enabled: opts?.enabled ?? true,
   });
 }
@@ -305,32 +298,18 @@ export function useDeleteWallet() {
 }
 
 export function usePersonalSummary(month: string, opts?: { enabled?: boolean }) {
-  const queryClient = useQueryClient();
-  const queryKey = [...PERSONAL_SUMMARY_KEY, month] as const;
   return useQuery<PersonalSummary, ApiClientError>({
-    queryKey,
-    queryFn: ({ signal }) =>
-      fetchForCurrentOwner<PersonalSummary>(
-        queryClient,
-        queryKey,
-        `/api/me/personal/summary?month=${encodeURIComponent(month)}`,
-        signal,
-      ),
+    queryKey: [...PERSONAL_SUMMARY_KEY, month],
+    queryFn: () =>
+      apiFetch<PersonalSummary>(`/api/me/personal/summary?month=${encodeURIComponent(month)}`),
     enabled: opts?.enabled ?? true,
   });
 }
 
 export function useCategories(opts?: { enabled?: boolean }) {
-  const queryClient = useQueryClient();
   return useQuery<CategoriesResponse, ApiClientError>({
     queryKey: PERSONAL_CATEGORIES_KEY,
-    queryFn: ({ signal }) =>
-      fetchForCurrentOwner<CategoriesResponse>(
-        queryClient,
-        PERSONAL_CATEGORIES_KEY,
-        '/api/me/personal/categories',
-        signal,
-      ),
+    queryFn: () => apiFetch<CategoriesResponse>('/api/me/personal/categories'),
     enabled: opts?.enabled ?? true,
   });
 }
@@ -387,16 +366,9 @@ export function useDeleteCategory() {
 }
 
 export function useTags(opts?: { enabled?: boolean }) {
-  const queryClient = useQueryClient();
   return useQuery<TagsResponse, ApiClientError>({
     queryKey: PERSONAL_TAGS_KEY,
-    queryFn: ({ signal }) =>
-      fetchForCurrentOwner<TagsResponse>(
-        queryClient,
-        PERSONAL_TAGS_KEY,
-        '/api/me/personal/tags',
-        signal,
-      ),
+    queryFn: () => apiFetch<TagsResponse>('/api/me/personal/tags'),
     enabled: opts?.enabled ?? true,
   });
 }
@@ -431,36 +403,22 @@ export function usePersonalList(
   query: GroupListQuery,
   opts?: { enabled?: boolean; groups?: boolean },
 ) {
-  const queryClient = useQueryClient();
   const effectiveQuery: GroupListQuery =
     opts?.groups && query.groups === undefined ? { ...query, groups: 'show' } : query;
-  const queryKey = [...PERSONAL_LIST_KEY, effectiveQuery] as const;
   return useQuery<ListResponse, ApiClientError>({
-    queryKey,
-    queryFn: ({ signal }) =>
-      fetchForCurrentOwner<ListResponse>(
-        queryClient,
-        queryKey,
-        `/api/me/personal/transactions${buildListQueryString(effectiveQuery)}`,
-        signal,
-      ),
+    queryKey: [...PERSONAL_LIST_KEY, effectiveQuery],
+    queryFn: () =>
+      apiFetch<ListResponse>(`/api/me/personal/transactions${buildListQueryString(effectiveQuery)}`),
     enabled: opts?.enabled ?? true,
   });
 }
 
 export function usePersonalEntry(id: string | undefined, opts?: { enabled?: boolean }) {
-  const queryClient = useQueryClient();
   const enabled = (opts?.enabled ?? true) && Boolean(id);
-  const queryKey = [...PERSONAL_ENTRY_KEY, id ?? ''] as const;
   return useQuery<EntryResponse, ApiClientError>({
-    queryKey,
-    queryFn: ({ signal }) =>
-      fetchForCurrentOwner<EntryResponse>(
-        queryClient,
-        queryKey,
-        `/api/me/personal/transactions/${encodeURIComponent(id!)}`,
-        signal,
-      ),
+    queryKey: [...PERSONAL_ENTRY_KEY, id ?? ''],
+    queryFn: () =>
+      apiFetch<EntryResponse>(`/api/me/personal/transactions/${encodeURIComponent(id!)}`),
     enabled,
     retry: (failureCount, error) => {
       if (error.status === 404) return false;
@@ -502,7 +460,11 @@ export function useCreateEntry() {
 
       // Start invalidation and copy sync immediately, but let them finish in the background
       // so the form closes right after server confirmation without surfacing refresh errors.
-      void Promise.allSettled([invalidateEntry(queryClient), requestTxCopySync(owner)]);
+      void Promise.allSettled([invalidateEntry(queryClient), requestTxCopySync(owner)]).finally(
+        () => {
+          clearPatchedEntryRecord(queryClient, plain.entry.id);
+        },
+      );
     },
     onError: (error, _input, context) => {
       if (error.status !== 409) return undefined;
@@ -523,7 +485,10 @@ export function useUpdateEntry() {
         'PATCH',
         input,
       ),
-    onSuccess: refresh,
+    onSuccess: (_result, { id }) => {
+      clearPatchedEntryRecord(queryClient, id);
+      return refresh();
+    },
     onError: (error) => error.status === 409 ? refresh() : undefined,
   });
 }

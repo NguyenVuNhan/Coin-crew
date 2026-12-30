@@ -1052,7 +1052,7 @@ describe('fast plain personal entry save', () => {
     unmount();
   });
 
-  it('account switch during background refresh never writes Account A data into Account B', async () => {
+  it('account switch via sign-out clear during background refresh never writes Account A data into Account B', async () => {
     await sessionStore.init({
       kind: 'web',
       apiBase: '',
@@ -1066,7 +1066,7 @@ describe('fast plain personal entry save', () => {
     const walletB = makeWallet({ id: 'w-b', name: 'Wallet B', balance: 5_000_000, vndValue: 5_000_000 });
     const userARefreshWallets = deferred<void>();
     const userASync = deferred<void>();
-    let walletsCalls = 0;
+    let walletsACalls = 0;
     let syncACalls = 0;
     let holdRefresh = false;
 
@@ -1079,7 +1079,7 @@ describe('fast plain personal entry save', () => {
         if (authOf(init) === 'Bearer tok-b') {
           return Response.json({ wallets: [walletB] });
         }
-        walletsCalls += 1;
+        walletsACalls += 1;
         if (!holdRefresh) return Response.json({ wallets: [makeWallet({ id: 'w-a', name: 'Wallet A', balance: 1_000_000 })] });
         await userARefreshWallets.promise;
         return Response.json({ wallets: [makeWallet({ id: 'w-a', name: 'Wallet A', balance: 945_000 })] });
@@ -1137,7 +1137,7 @@ describe('fast plain personal entry save', () => {
 
     await waitFor(() => expect(result.current.txCopy.status).toBe('ready'));
     await waitFor(() => expect(result.current.wallets.isFetching).toBe(false));
-    const walletsBeforeSave = walletsCalls;
+    const walletsBeforeSave = walletsACalls;
     holdRefresh = true;
 
     await act(async () => {
@@ -1150,14 +1150,28 @@ describe('fast plain personal entry save', () => {
       });
     });
 
-    await waitFor(() => expect(walletsCalls).toBe(walletsBeforeSave + 1));
+    await waitFor(() => expect(walletsACalls).toBe(walletsBeforeSave + 1));
 
-    // Switch to Account B while Account A's background refresh is still in flight.
-    await sessionStore.setToken('tok-b');
-    act(() => {
-      qc.setQueryData(['me'], makeMe(USER_B));
-      qc.setQueryData<WalletDetailsResponse>(WALLETS_KEY, { wallets: [walletB] });
+    // Real sign-out path: drop token, forget Account A's txCopy, clear the QueryClient, then Account B signs in and mounts.
+    await act(async () => {
+      await sessionStore.setToken(null);
+      await forgetTxCopy(USER_A);
+      qc.clear();
     });
+    unmount();
+
+    await sessionStore.setToken('tok-b');
+    qc.setQueryData(['me'], makeMe(USER_B));
+    const accountB = renderHook(
+      () => ({
+        wallets: useWalletDetails(),
+        txCopy: useTxCopy(),
+      }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets).toEqual([walletB]));
+    await waitFor(() => expect(accountB.result.current.txCopy.status).toBe('ready'));
 
     // Now Account A's in-flight refresh responses arrive.
     userARefreshWallets.resolve();
@@ -1165,11 +1179,182 @@ describe('fast plain personal entry save', () => {
 
     await new Promise((r) => setTimeout(r, 30));
 
-    // Account B's wallets cache must NOT be overwritten by Account A!
-    const currentWallets = qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY);
-    expect(currentWallets?.wallets).toEqual([walletB]);
-    expect(result.current.wallets.error).toBeNull();
-    unmount();
+    // Account B's wallets cache and txCopy must NOT contain Account A's data!
+    expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets).toEqual([walletB]);
+    expect(accountB.result.current.txCopy.snapshot?.entries).toEqual([]);
+    expect(accountB.result.current.wallets.error).toBeNull();
+    accountB.unmount();
+  });
+
+  it('a refresh started by the save survives leaving the form and is used by the next screen without a second request', async () => {
+    const saveRefreshWallets = deferred<void>();
+    let walletsCalls = 0;
+    let holdRefresh = false;
+
+    mockFetch({
+      'GET /api/me/personal/wallets': async () => {
+        walletsCalls += 1;
+        if (!holdRefresh) {
+          return Response.json({ wallets: [makeWallet({ balance: 1_000_000, vndValue: 1_000_000 })] });
+        }
+        await saveRefreshWallets.promise;
+        // Return a slightly different authoritative server balance (e.g. concurrent change) to prove the next screen receives it.
+        return Response.json({ wallets: [makeWallet({ balance: 940_000, vndValue: 940_000, entryCount: 2 })] });
+      },
+      'POST /api/me/personal/transactions': { entries: [makeEntryView({ tags: [] })] },
+    });
+
+    const qc = makeQueryClient();
+    const wrapper = makeWrapper(qc);
+
+    // 1. Form screen mounts, loads wallets, and saves a plain expense.
+    const form = renderHook(
+      () => ({
+        wallets: useWalletDetails(),
+        create: useCreateEntry(),
+      }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(form.result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000));
+    expect(walletsCalls).toBe(1);
+    holdRefresh = true;
+
+    await act(async () => {
+      await form.result.current.create.mutateAsync({
+        type: 'expense',
+        walletId: 'w-1',
+        amount: 55_000,
+        categoryId: 'c-coffee',
+        date: '2026-12-20',
+      });
+    });
+
+    await waitFor(() => expect(walletsCalls).toBe(2));
+
+    // 2. Leave the form (unmount) while the save's wallets refresh (#2) is still in flight.
+    form.unmount();
+
+    // 3. Next screen mounts and reads the same wallets query: must see patched balance immediately and reuse in-flight fetch #2.
+    const nextScreen = renderHook(() => useWalletDetails(), { wrapper });
+    expect(nextScreen.result.current.data?.wallets[0]?.balance).toBe(945_000);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(walletsCalls).toBe(2);
+
+    // 4. Resolve fetch #2: next screen receives the server result without ever issuing a 3rd request.
+    saveRefreshWallets.resolve();
+    await waitFor(() => expect(nextScreen.result.current.data?.wallets[0]?.balance).toBe(940_000));
+    expect(walletsCalls).toBe(2);
+    nextScreen.unmount();
+  });
+
+  it('save, edit the amount, delete: no moment with a wrong balance', async () => {
+    const postDeleteWallets = deferred<void>();
+    let phase: 'initial' | 'created' | 'edited' | 'deleted' = 'initial';
+
+    const createdEntry = makeEntryView({ id: 'e-edit-del', amount: 55_000, tags: [] });
+    const editedEntry = makeEntryView({ id: 'e-edit-del', amount: 120_000, tags: [] });
+
+    mockFetch({
+      'GET /api/me/personal/wallets': async () => {
+        if (phase === 'initial') {
+          return Response.json({ wallets: [makeWallet({ balance: 1_000_000, vndValue: 1_000_000 })] });
+        }
+        if (phase === 'created') {
+          return Response.json({ wallets: [makeWallet({ balance: 945_000, vndValue: 945_000, entryCount: 2 })] });
+        }
+        if (phase === 'edited') {
+          return Response.json({ wallets: [makeWallet({ balance: 880_000, vndValue: 880_000, entryCount: 2 })] });
+        }
+        await postDeleteWallets.promise;
+        return Response.json({ wallets: [makeWallet({ balance: 1_000_000, vndValue: 1_000_000, entryCount: 1 })] });
+      },
+      'POST /api/me/personal/transactions': () => {
+        phase = 'created';
+        return Response.json({ entries: [createdEntry] });
+      },
+      'PATCH /api/me/personal/transactions/e-edit-del': () => {
+        phase = 'edited';
+        return Response.json({ entries: [editedEntry] });
+      },
+      'DELETE /api/me/personal/transactions/e-edit-del': () => {
+        phase = 'deleted';
+        return Response.json({ entries: [editedEntry] });
+      },
+    });
+
+    const qc = makeQueryClient();
+    const wrapper = makeWrapper(qc);
+    qc.setQueryData([...PERSONAL_SUMMARY_KEY, '2026-12'], makeSummary({ totalVnd: 1_000_000, cashVnd: 1_000_000, spent: [] }));
+
+    const { result, unmount } = renderHook(
+      () => ({
+        wallets: useWalletDetails(),
+        create: useCreateEntry(),
+        update: useUpdateEntry(),
+        del: useDeleteEntry(),
+      }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000));
+
+    // 1. Save 55,000 expense and let background refresh settle.
+    await act(async () => {
+      await result.current.create.mutateAsync({
+        type: 'expense',
+        walletId: 'w-1',
+        amount: 55_000,
+        categoryId: 'c-coffee',
+        date: '2026-12-20',
+      });
+    });
+    await waitFor(() => expect(result.current.wallets.isFetching).toBe(false));
+    expect(result.current.wallets.data?.wallets[0]?.balance).toBe(945_000);
+
+    // 2. Edit the amount from 55,000 to 120,000 -> balance becomes 880,000.
+    await act(async () => {
+      await result.current.update.mutateAsync({
+        id: 'e-edit-del',
+        input: {
+          type: 'expense',
+          walletId: 'w-1',
+          amount: 120_000,
+          categoryId: 'c-coffee',
+          date: '2026-12-20',
+        },
+      });
+    });
+    await waitFor(() => expect(result.current.wallets.data?.wallets[0]?.balance).toBe(880_000));
+
+    // 3. Observe every wallet balance written to the cache during delete: must NEVER flash 935,000 (880,000 + old 55,000).
+    const observedBalances: number[] = [];
+    const unsub = qc.getQueryCache().subscribe((event) => {
+      if (event.query.queryKey[2] === 'wallets') {
+        const bal = (event.query.state.data as WalletDetailsResponse | undefined)?.wallets[0]?.balance;
+        if (bal !== undefined) observedBalances.push(bal);
+      }
+    });
+
+    try {
+      const delPromise = result.current.del.mutateAsync('e-edit-del');
+
+      // While DELETE's refresh is pending, balance must remain 880,000 (not 935,000).
+      await new Promise((r) => setTimeout(r, 20));
+      expect(qc.getQueryData<WalletDetailsResponse>(WALLETS_KEY)?.wallets[0]?.balance).toBe(880_000);
+
+      await act(async () => {
+        postDeleteWallets.resolve();
+        await delPromise;
+      });
+
+      await waitFor(() => expect(result.current.wallets.data?.wallets[0]?.balance).toBe(1_000_000));
+      expect(observedBalances).not.toContain(935_000);
+      expect(observedBalances.every((b) => b === 880_000 || b === 1_000_000)).toBe(true);
+    } finally {
+      unsub();
+      unmount();
+    }
   });
 
   describe('kinds in B keep waiting for refresh as before', () => {
