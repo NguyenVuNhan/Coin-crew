@@ -51,7 +51,7 @@ Seeded by `npm run seed:local -- --reset` (`scripts/seed-local.mjs`), once per s
 
 ## 6. Capture SMS `"CNY 120"` duplicate & confirm flow
 
-- [ ] **Send a capture SMS.** Create or copy a key in **Cài đặt → Khóa nhập tự động**, then `POST` an SMS containing `"CNY 120"` (e.g. a card charge for `CNY 120` matching the recent **Lẩu Haidilao** entry).
+- [ ] **Send a capture SMS.** Create or copy a key in **Cài đặt → Nhập giao dịch → Tự động nhập**, then `POST` an SMS containing `"CNY 120"` (e.g. a card charge for `CNY 120` matching the recent **Lẩu Haidilao** entry).
 - [ ] **Duplicate flag in inbox.** Open the capture inbox (`… khoản nhập tự động đang chờ`). Expect the captured item to be flagged **"Có thể trùng"** alongside the seeded `CNY 120` entry.
 - [ ] **Confirm / merge.** Open **"Kiểm tra trùng giao dịch"** to merge (**"Đã gộp khoản trùng"**) or confirm as a new entry; verify the resulting entry preserves `CNY 120` and its converted wallet amount.
 

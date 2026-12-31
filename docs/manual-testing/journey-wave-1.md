@@ -52,7 +52,7 @@ Test on a phone (Android Chrome, Zalo's in-app browser and the Mini App where no
 2. Expect: the back button and the Chi / Thu / Chuyển tabs sit below the status bar and to the left of Zalo's `··· ×` capsule. With a saving wallet, check the **Gửi tiết kiệm** tab isn't cut off.
 
 ## 11. Capture and import screens in the Mini App (CP-4)
-- **Settings → Ghi tự động (capture keys)**: the endpoint shown starts with the real site address, not the Zalo one.
+- **Settings → Nhập giao dịch → Tự động nhập**: the endpoint shown starts with the real site address, not the Zalo one.
 - **Android setup → Cài MacroDroid** in the Mini App: if Zalo blocks Google Play, a snackbar says the link was copied and to paste it into Chrome.
 - **Import → copy the AI instruction**: it copies (snackbar `Đã chép`).
 - **Group → Chấm sao (ratings)** as a guest: Google and Zalo buttons with short labels; in the Mini App the Zalo sign-in.

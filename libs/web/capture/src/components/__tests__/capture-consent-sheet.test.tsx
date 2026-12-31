@@ -37,7 +37,7 @@ describe('ConsentSheet (capture AI + samples consent)', () => {
     expect(screen.getByTestId('consent-mask')).toHaveTextContent('chỉ giữ 4 số cuối');
     expect(screen.getByTestId('consent-server')).toHaveTextContent('máy chủ CoinCrew');
     expect(screen.getByTestId('consent-server')).toHaveTextContent('app Android');
-    expect(screen.getByTestId('consent-change-note')).toHaveTextContent('Khóa nhập tự động');
+    expect(screen.getByTestId('consent-change-note')).toHaveTextContent('Tự động nhập');
   });
 
   it('starts with both switches off and saves the two answers separately', async () => {
