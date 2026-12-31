@@ -12,12 +12,8 @@ export interface EmailService {
 }
 
 export class ConsoleEmailService implements EmailService {
-  async send(payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
-    console.log('[ConsoleEmailService] Sending email:', {
-      to: payload.to,
-      subject: payload.subject,
-      text: payload.text,
-    });
+  async send(_payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
+    console.log('[ConsoleEmailService] No email service is configured; message not sent.');
     return { success: true };
   }
 }

@@ -33,6 +33,34 @@ export function safeReturnTo(raw: string | undefined): string {
   return url.origin === base ? url.pathname + url.search + url.hash : '/trips';
 }
 
+const MAX_AVATAR_URL_LENGTH = 150000;
+const ALLOWED_AVATAR_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
+const ALLOWED_AVATAR_HOSTS = ['googleusercontent.com', 'zadn.vn', 'zdn.vn'] as const;
+
+export function isAllowedAvatarUrl(raw: string, currentAvatarUrl: string | null): boolean {
+  if (raw.length > MAX_AVATAR_URL_LENGTH) return false;
+  if (currentAvatarUrl !== null && raw === currentAvatarUrl) return true;
+  if (raw.startsWith('data:')) {
+    return ALLOWED_AVATAR_DATA_URL.test(raw);
+  }
+  if (!raw.startsWith('https://') || raw.includes('\\')) return false;
+  const afterScheme = raw.slice('https://'.length);
+  const authorityEnd = afterScheme.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? afterScheme : afterScheme.slice(0, authorityEnd);
+  if (authority.includes('@')) return false;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '') {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  return ALLOWED_AVATAR_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+}
+
 export function withQuery(path: string, key: string, value: string): string {
   const hashIndex = path.indexOf('#');
   const base = hashIndex === -1 ? path : path.slice(0, hashIndex);
@@ -351,11 +379,7 @@ export function authRoutes(): Hono<AppBindings> {
     }
 
     if (body.avatarUrl !== undefined && body.avatarUrl !== null) {
-      if (
-        typeof body.avatarUrl !== 'string' ||
-        body.avatarUrl.length > 150000 ||
-        (!body.avatarUrl.startsWith('data:image/') && !body.avatarUrl.startsWith('https://'))
-      ) {
+      if (typeof body.avatarUrl !== 'string' || !isAllowedAvatarUrl(body.avatarUrl, user.avatarUrl)) {
         throw new ApiError('VALIDATION', 422, 'Invalid request');
       }
     }

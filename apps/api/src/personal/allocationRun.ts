@@ -22,6 +22,7 @@ import {
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
+import { safeError } from '@cc/api-util/logSafe';
 import { newId, nowIso } from '@cc/api-util/ids';
 import {
   AllocLockError,
@@ -1666,7 +1667,7 @@ export function allocationRunRoutes(): Hono<AppBindings> {
         }
       } catch (err) {
         // One item that fails (already handled, lock, a bad wallet) must not stop the rest.
-        console.warn('alloc confirm-batch item failed', id, err);
+        console.warn('alloc confirm-batch item failed', safeError(err));
         failed.push(id);
       }
     }
