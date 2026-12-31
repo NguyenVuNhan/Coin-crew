@@ -38,7 +38,8 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await expect(page.getByRole('heading', { name: 'Create loan' })).toBeVisible();
 
     await page.getByLabel('Loan name').fill('Home Loan');
-    await page.getByLabel('Start date').fill('2026-01-01');
+    // A recent start keeps the yearly principal months away, so the next due is only interest.
+    await page.getByLabel('Start date').fill(firstOfLastMonth());
     await page.getByLabel('Opening principal').fill('580000000');
     await page.getByLabel('Monthly savings target').fill('40000000');
 
@@ -126,7 +127,7 @@ test('loans: create a manual loan, verify readiness, redirects, and secondary ac
     await page.getByRole('button', { name: 'More' }).click();
     await page.getByRole('button', { name: 'Balance correction' }).click();
     const corrDialog = page.getByRole('dialog', { name: 'Balance correction' });
-    await corrDialog.getByLabel('Date', { exact: true }).fill('2026-06-01');
+    await corrDialog.getByLabel('Date', { exact: true }).fill(firstOfLastMonth().replace(/01$/, '15'));
     await corrDialog.getByLabel('Bank principal outstanding').fill('575000000');
     await corrDialog.getByLabel('Confirm the bank balance for this date').click();
     await corrDialog.getByRole('button', { name: 'Save correction' }).click();
