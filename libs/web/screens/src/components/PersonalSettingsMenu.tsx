@@ -94,16 +94,10 @@ export function PersonalSettingsMenu(): JSX.Element {
       count: budgetsCount > 0 ? budgetsCount : undefined,
     },
     {
-      id: 'capture',
-      label: t('personalSettings.captureKeys'),
-      icon: 'key-round',
-      to: '/settings/capture',
-    },
-    {
       id: 'import',
       label: t('import.entryAction'),
       icon: 'file-spreadsheet',
-      to: '/inbox/import',
+      to: '/import',
     },
   ];
 

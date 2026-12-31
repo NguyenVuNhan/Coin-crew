@@ -74,6 +74,12 @@ afterEach(() => {
 });
 
 describe('ImportScreen', () => {
+  it('links back to the import hub from the spreadsheet entry step', () => {
+    mockApi(baseApiRoutes());
+    renderImportVi();
+    expect(screen.getByRole('link', { name: 'Quay lại' })).toHaveAttribute('href', '/import');
+  });
+
   it('pasting the fixture text skips mapping and shows counts 68/0/0 from check', async () => {
     const checkHandler = vi.fn((init?: RequestInit): Response => {
       const body = JSON.parse(String(init?.body ?? '{}')) as ImportCheckInput;

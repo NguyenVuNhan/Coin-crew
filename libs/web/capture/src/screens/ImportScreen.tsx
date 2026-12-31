@@ -357,7 +357,7 @@ export function ImportScreen(): JSX.Element {
   return (
     <Screen
       title={title}
-      back={step === 'entry' ? '/inbox' : undefined}
+      back={step === 'entry' ? '/import' : undefined}
       onBack={handleBack}
     >
       <div
@@ -375,7 +375,7 @@ export function ImportScreen(): JSX.Element {
 
         {step === 'entry' && (
           <ImportEntry
-            imports={importsQuery.data?.imports ?? []}
+            hasPreviousImports={Boolean(importsQuery.data?.imports.length)}
             readingFile={readingFile}
             readError={readError}
             instructionRef={instructionRef}

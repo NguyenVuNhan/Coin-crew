@@ -35,6 +35,7 @@ const ALLOCATION_SPECS = [
 
 const CAPTURE_SPECS = [
   'e2e/android-capture.spec.ts',
+  'e2e/import-menu.spec.ts',
   'e2e/inbox.spec.ts',
   'e2e/recurring.spec.ts',
   'e2e/spreadsheet-import.spec.ts',

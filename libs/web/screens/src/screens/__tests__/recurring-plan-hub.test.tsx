@@ -345,7 +345,7 @@ describe('Recurring plan hub (B5)', () => {
     expect(screen.getByTestId('personal-settings-assets')).toBeInTheDocument();
     expect(screen.getByTestId('personal-settings-tags')).toBeInTheDocument();
     expect(screen.getByTestId('personal-settings-budgets')).toBeInTheDocument();
-    expect(screen.getByTestId('personal-settings-capture')).toBeInTheDocument();
+    expect(screen.queryByTestId('personal-settings-capture')).not.toBeInTheDocument();
     expect(screen.getByTestId('personal-settings-import')).toBeInTheDocument();
     expect(screen.getByTestId('personal-settings-group-category')).toBeInTheDocument();
 

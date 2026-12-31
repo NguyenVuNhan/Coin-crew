@@ -167,7 +167,7 @@ export function CaptureKeysScreen(): JSX.Element {
     'flex items-center gap-3 w-full min-h-14 px-4 py-3 text-left text-foreground no-underline bg-transparent border-0 cursor-pointer hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
 
   return (
-    <Screen title={t('captureKeys.title')} back="/">
+    <Screen title={t('captureKeys.title')} back="/import">
       <div
         className="fsl-capture-keys flex flex-col gap-6 py-4"
         data-testid="capture-keys-screen"

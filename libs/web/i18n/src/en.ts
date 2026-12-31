@@ -744,7 +744,7 @@ export const en = {
   'alloc.plannedTransferTitle': 'Transfer {amount} → {wallet}',
   'alloc.inUse': 'In use',
   'alloc.triggerDesc': 'Income “{category}” arrives in {wallet}',
-  'import.entryAction': 'Import from spreadsheet',
+  'import.entryAction': 'Import',
   'import.buyLabel': 'Buy',
   'import.sellLabel': 'Sell',
   'common.loading': 'Loading…',
