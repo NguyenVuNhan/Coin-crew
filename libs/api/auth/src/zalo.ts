@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import { generateCodeVerifier } from 'arctic';
 import type { Env } from '@cc/api-db/env';
 import { appSecretProof } from './zaloMini';
@@ -65,7 +66,7 @@ export async function exchangeZaloCode(
 
   let res: Response;
   try {
-    res = await fetch('https://oauth.zaloapp.com/v4/access_token', {
+    res = await sendNeeded('zaloToken', 'https://oauth.zaloapp.com/v4/access_token', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -198,7 +199,7 @@ async function requestViaRelay(
   }
   let res: Response;
   try {
-    res = await fetch(`${relayUrl.replace(/\/+$/, '')}/me?fields=id,name,picture`, {
+    res = await sendNeeded('zaloRelay', `${relayUrl.replace(/\/+$/, '')}/me?fields=id,name,picture`, {
       method: 'GET',
       headers,
       signal: AbortSignal.timeout(3000),
@@ -220,7 +221,7 @@ async function requestZaloProfile(
   }
   let res: Response;
   try {
-    res = await fetch(`https://graph.zalo.me/v2.0/me?fields=${fields}`, {
+    res = await sendNeeded('zaloProfile', `https://graph.zalo.me/v2.0/me?fields=${fields}`, {
       method: 'GET',
       headers,
       signal: AbortSignal.timeout(8000),

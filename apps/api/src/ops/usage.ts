@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { opsAlerts } from '@cc/api-db/schema';
@@ -27,7 +28,7 @@ export async function checkUsage(env: Env, now: Date): Promise<UsageLine[]> {
   }
 
   const day = now.toISOString().slice(0, 10);
-  const res = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+  const res = await sendNeeded('cloudflareUsage', 'https://api.cloudflare.com/client/v4/graphql', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.CF_API_TOKEN}`,
@@ -86,7 +87,7 @@ export async function checkUsage(env: Env, now: Date): Promise<UsageLine[]> {
 
       if (inserted.length > 0 && env.OPS_ALERT_WEBHOOK_URL) {
         const limit = FREE_LIMITS[line.metric];
-        await fetch(env.OPS_ALERT_WEBHOOK_URL, {
+        await sendNeeded('opsAlert', env.OPS_ALERT_WEBHOOK_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
