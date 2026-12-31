@@ -50,13 +50,13 @@ Even with a perfect import they would still go back to check that each transacti
 | Step | What | Why here |
 |---|---|---|
 | 1 | Import page, with automatic import moved in | Small; every later step hangs off it |
-| 2 | Vietcombank screenshots: missing list, audit, save as Other | **The first version the owner can really use.** A statement only comes monthly, or by asking at the bank, so it can't help after a few days **(owner)** |
-| 3a | Recordings | Same flow; choosing still frames is untested |
-| 3b | Receipts | Adds names to unclear lines |
-| 3c | TPBank and VPBank lists | Needs real samples; both apps are on the iPhone |
+| 2a | Vietcombank screenshots: missing list, audit, save as Other | **The first version the owner can really use.** A statement only comes monthly, or by asking at the bank, so it can't help after a few days **(owner)** |
+| 2b | Screen recordings of the same list | The owner already records while scrolling **(owner)**. Same flow, plus choosing still frames, which is untested. If that fails, 2a still stands on its own |
+| 3a | Receipts | Adds names to unclear lines |
+| 3b | TPBank and VPBank lists | Needs real samples; both apps are on the iPhone |
 | 4 | Statement PDFs, also locked | Monthly check; needs a real sample file |
 
-Each step gets its own plan and pull request, or several. The owner said they can give more feedback only after using it, so **stop after step 2 and collect that feedback before planning step 3**.
+Each step gets its own plan and pull request, or several. The owner said they can give more feedback only after using it, so **stop after step 2b and collect that feedback before planning step 3**.
 
 ## 4. The import page
 
@@ -72,7 +72,7 @@ Rules **(my calls unless marked)**:
 - A way in that isn't built yet is not shown. Step 1 shows Spreadsheet and Automatic import only.
 - Use existing parts: `GroupedList`, `Item`, `Icon`.
 
-## 5. Pictures (step 2)
+## 5. Pictures (step 2a)
 
 ### 5.1 On the phone
 
@@ -235,10 +235,10 @@ Consequences the builder must not miss:
 
 The one existing exception for balances stays as it is: the latest reported figure per wallet in `personal_wallet_credit`. This work doesn't write to it.
 
-## 11. Recordings, receipts and statements (steps 3 and 4)
+## 11. Recordings, receipts and statements (steps 2b, 3 and 4)
 
-### Recordings
-Take still frames on the device: skip nearly identical ones, and keep enough overlap for the joining in 5.3. Then continue as with pictures. The sharpest frame wins for each line. If frames don't overlap, that is a gap, not a guess. **Try this on both phones before planning it.** If it is too slow or blurry, screenshots stay the only way.
+### Recordings (step 2b)
+Chosen from the same "Pictures or video" button. Take still frames on the device: skip nearly identical ones, and keep enough overlap for the joining in 5.3. Then continue as with pictures. The sharpest frame wins for each line. If frames don't overlap, that is a gap, not a guess. The video stays on the device, like pictures. **Begin 2b with a small throwaway trial** using a made-up scrolling list: how many frames are needed, how long they take, and whether moving text stays readable. If it is too slow or blurry, screenshots stay the only way, and the owner is told so.
 
 ### Receipts
 A transfer receipt has an amount, receiver, note and code. If its code matches a bank line or a transaction, it adds the receiver's name there; it never adds a second transaction. With no code match, use the ranks in §6. With no match at all, it is a missing line. Receipts can be chosen together with the list pictures, or added later from an "Other, to update" entry. A receipt has no balance, so it says nothing about gaps.
@@ -286,10 +286,16 @@ Keep the daily import limits: 2,500 rows per person, 6,000 for the app. Send at 
 ### Where code goes
 Line parsers, joining and the balance check: `@cc/core-capture`. Pairing: `@cc/api-domain`. Screens and the reader: `@cc/web-capture`. Vietnamese first; new lines marked `// REVIEW`. Read `DESIGN.md` and `libs/web/ui/COMPONENTS.md` first. The mockup shows structure, not final styling.
 
-### Before step 2 is offered to anyone
-1. The owner compares every amount in at least 20 real screenshots on the Samsung. **No wrong amount may pass without a doubt mark.** The pictures stay with the owner; only counts are reported.
-2. The same on the iPhone before Pictures is switched on there: no wrong amount without a mark, no page crash with 10 pictures, and at most 10 seconds per picture.
-3. Vietcombank's list is compared once with a real statement (5.4).
+### Checking the amounts with real data, after building
+The owner compares amounts **in the built app, during normal use**, not beforehand. **(owner)**
+
+- Pictures starts switched on for the owner's account only.
+- **Check mode**, on during that time: every amount in the missing list and the audit shows its crop of the picture beside it, not only the unsure ones. A "Wrong amount" tap lets the owner correct it and adds one to a count. Matched lines are included, because a misread can also hide in a wrong match. **(my call)**
+- Undo makes trying it with real data safe.
+- **Turn check mode off, and offer Pictures to others,** once at least 300 amounts were compared and none was wrong without a doubt mark. One unmarked mistake means fixing it and starting the count again. The app keeps only counts, never pictures. **(number my call)**
+- The iPhone is counted separately. It also needs no page crash with 10 pictures and at most 10 seconds per picture.
+- Recordings are counted separately from screenshots, because moving text is harder to read.
+- Compare Vietcombank's list once with a real statement (5.4).
 
 ### Tests that matter most
 - Two equal payments on one day with one record: one is matched or unsure, one is missing. Never "all agree".
@@ -310,8 +316,8 @@ Line parsers, joining and the balance check: `@cc/core-capture`. Pairing: `@cc/a
 
 | Question | Who | When |
 |---|---|---|
-| Were all amounts right on the Samsung? Does the iPhone work? | Owner, with the trial page | Before step 2 is switched on |
-| What is still missing after real use? | Owner | After step 2 |
-| Recordings: which frames, and is it fast enough? | Trial | Before planning 3a |
-| TPBank and VPBank layouts | Samples from the owner, kept off the repository | Before 3c |
+| Are the amounts right on the Samsung and the iPhone? | Owner, in the built app | During steps 2a and 2b, before others get it |
+| What is still missing after real use? | Owner | After step 2b |
+| Recordings: which frames, and is it fast enough? | Trial | At the start of 2b |
+| TPBank and VPBank layouts | Samples from the owner, kept off the repository | Before 3b |
 | The Vietcombank statement's layout | Sample from the owner, kept off the repository | Before step 4 |
