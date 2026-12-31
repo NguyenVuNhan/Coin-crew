@@ -1,3 +1,4 @@
+import { SHARING_TEXT_VERSION, type SharingPurpose } from '@cc/core';
 import { env } from 'cloudflare:test';
 import { call } from './helpers';
 
@@ -40,5 +41,25 @@ export async function seedLegacyStarters(userId: string): Promise<void> {
     )
       .bind(`${userId}:${s.key}`, userId, s.parentKey ? `${userId}:${s.parentKey}` : null, s.type, s.name, s.icon, s.sortOrder, now, now)
       .run();
+  }
+}
+
+/** Writes current answers straight to the row. */
+export async function setSharing(
+  userId: string,
+  answers: Partial<Record<SharingPurpose, 'yes' | 'no'>>,
+): Promise<void> {
+  const columns = {
+    messages: ['choice', 'messages_text_version'],
+    samples: ['samples_choice', 'samples_text_version'],
+    bookingPictures: ['booking_pictures_choice', 'booking_pictures_text_version'],
+  };
+  for (const purpose of Object.keys(answers) as SharingPurpose[]) {
+    const [choice, version] = columns[purpose];
+    const answer = answers[purpose];
+    await env.DB.prepare(
+      `INSERT INTO personal_capture_consent (user_id, ${choice}, ${version}) VALUES (?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET ${choice} = excluded.${choice}, ${version} = excluded.${version}`,
+    ).bind(userId, answer, answer === 'yes' ? SHARING_TEXT_VERSION[purpose] : null).run();
   }
 }

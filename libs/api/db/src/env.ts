@@ -26,6 +26,8 @@ export type Env = {
   ZMP_ALLOWED_ORIGINS?: string;
   DEVICE_SECRET?: string;
   GEMINI_API_KEY?: string;
+  /** Set to `paid` only when the Google key belongs to a paid project. */
+  GEMINI_PLAN?: string;
   GEMINI_MODEL?: string;
   /** Groq, the second provider for capture AI reading (docs/setup.md §4.5). */
   GROQ_API_KEY?: string;

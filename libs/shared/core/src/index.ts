@@ -46,3 +46,4 @@ export * from './clientDate';
 export * from './reviewCount';
 export * from './noteSuggest';
 export * from './personalActivity';
+export * from './sharing';

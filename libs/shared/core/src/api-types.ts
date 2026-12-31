@@ -13,6 +13,7 @@ import type {
 } from './personalActivity';
 
 export type ApiErrorCode =
+  | 'SHARING_OFF'
   | 'UNAUTHENTICATED'
   | 'BAD_KEY'
   | 'TOO_MANY_KEYS'
@@ -462,6 +463,7 @@ export interface TripView {
   ratings?: RatingsView | null;
   locations?: TripLocationView[];
   aiBookingExtract?: boolean;
+  aiBookingAsk?: boolean;
   fxContext?: TripFxContext;
 }
 export interface TripListItem { id: string; name: string; archived: boolean; deleteAfter?: string | null; myBalance: number; preset?: GroupPreset }
