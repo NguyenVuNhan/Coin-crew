@@ -16,14 +16,13 @@ The owner settled it: the check is kept on the CoinCrew server for up to 90 days
 
 | Design | Here |
 |---|---|
-| Lines left over on leaving go to the inbox by themselves (§7) | They stay in the check, which can be picked up later on any device. A button sends them to the inbox |
 | "Nothing is written yet" while comparing (§6) | The lines are kept from the first comparison on, otherwise the check couldn't be picked up. Still no transaction and no balance changes before a confirm |
 | Crops of doubtful amounts (§5.2) | Only on the device that holds the pictures, until the page is closed. Elsewhere the person compares with the bank app and types or confirms the amount |
 
 ## Global Constraints
 
 - **Never leaves the device:** pictures, frames, recordings, file names, passwords, balances (also remaining card limits), full account numbers. Not in requests, URLs, logs, error reports or feedback.
-- **Goes to our own server, and nowhere else:** the read lines (date, time, amount, direction, last 4 digits, code, the bank's words), what they matched, the person's decisions, gaps, counts and the difference (§10). They are kept as the table in Task 9 says. The balance itself is never sent, but the saved difference plus CoinCrew's own balance would give it; §10 accepts that. No other company gets any of it.
+- **Goes to our own server, and nowhere else:** the read lines (date, time, amount, direction, last 4 digits, code, the bank's words), what they matched, the person's decisions, gaps, counts and the difference (§10). They are kept as the table in Task 9 says. The bank's balance itself is never sent; the difference is, as §10 says. No other company gets any of it.
 - In the bank's words, every run of 6 or more digits is cut to `··` + its last 4. In a code, the account numbers of that card are cut the same way.
 - **Data-sharing branch** (`docs/data-sharing-choice`, being built in `feat/data-sharing-choice`): no `fetch(` in `apps/api/src` or `libs/api`; no new `SharingPurpose` or receiver; picture rows are never put in `personal_capture_ai_queue` or `capture_samples`. Don't edit its texts (`privacy.summary.lead`, `privacy.sections.sharing.body`, `privacy.sections.processors.body`, `feedback.contactMe`). It owns migration `0062`: take the next free number when merging.
 - Migrations are additive, hand-written SQL: new tables and indexes only. `payments/routes.ts` and `me/settle.ts` are imported from, never edited.
@@ -77,6 +76,7 @@ PR 2 starts with one **contract commit** by the coordinator: the type declaratio
 4. The connection drops after a line was sent to be saved but before it was confirmed: it waits in the inbox, and trying again doesn't add it twice. (Tasks 10, 13)
 5. A misread digit in the *balance* must not become a false "something is missing" when both cards are neighbours in one picture. (Task 7)
 6. A check is open on two devices, or an entry was added by hand since: each opening compares again, and a line saved on one device isn't saved twice from the other. (Task 10)
+7. The page is closed or killed with lines still missing, so no goodbye reaches the server: the hourly job moves them to the inbox. Reopening the check shows them as waiting and they can still be finished there, once. (Tasks 10, 13)
 
 ---
 
@@ -391,7 +391,7 @@ export function checkedUpTo(lines: (PairResult & { line: BankLineInput; walletId
 
 - `isLikelyDuplicate` is not used or changed. Compare amount, currency and direction exactly; a group expense counts with its full amount.
 - A pair in `notSame` can't match again; `chosen` is matched before rank 1; a Different pair with `keepMine` is `matched`. A match of kind `item` is `waiting`.
-- A line with `doubt` is `unsure` whatever it matches, until the person confirms its amount.
+- A line with `doubt` is `unsure` whatever it matches, until the person confirms its amount. One whose own inbox item is waiting or confirmed is `waiting` or `matched`: there the person types the amount.
 - The wallet comes from an account with source `picture:VCB`, then one whose source contains `VCB`. Two different answers: null. With a null wallet, ranks 2 to 4 need the candidate to be the only one with that amount, direction and time; otherwise unsure.
 
 **Gap rules:** `complete` means the device still holds every picture of this check: its gaps replace the saved ones, and an accepted gap with the same account and times stays accepted. Otherwise (picked up later) subtract the new lines of that account strictly between `from` and `to`; a rest of 0 closes the gap, and an incoming gap inside a saved one is dropped.
@@ -432,7 +432,7 @@ it('checked up to never passes an open gap, a missing line or an unread card');
 
 | Table | Columns |
 |---|---|
-| `personal_import_details` | `import_id` PK → `personal_imports` cascade; `kind` CHECK in `pictures, video, receipt, statement`; `bank`; `period_from`, `period_to`; `counts`, `gaps`, `differences` (JSON); `created_at`; `keep_until`; `lines_removed_at` |
+| `personal_import_details` | `import_id` PK → `personal_imports` cascade; `kind` CHECK in `pictures, video, receipt, statement`; `bank`; `period_from`, `period_to`; `counts`, `gaps`, `differences` (JSON); `created_at`; `updated_at`; `left_at`; `keep_until`; `lines_removed_at` |
 | `personal_bank_lines` | `id` PK; `import_id` → `personal_imports` cascade; `ref_key`; `wallet_id` → `personal_wallets` set null; `last4`; `kind`; `date`; `time`; `direction`; `amount`; `currency`; `code`; `words`; `doubt`, `amount_confirmed` (0/1); `state`; `match_kind`, `match_id`; `chosen`; `not_same` (JSON); `keep_mine` (0/1); `item_id`; `created_at`; `delete_after`. Unique (`import_id`, `ref_key`); indexes (`user_id`, `ref_key`) and (`delete_after`) |
 | `personal_bank_checked` | PK (`user_id`, `wallet_id` → `personal_wallets` cascade, `import_id` → `personal_imports` cascade); `checked_up_to`. The newest one counts, so undoing an import brings back the earlier mark |
 | `personal_import_group_payments` | PK (`import_id`, `payment_id`); `trip_id`; `person_name`; `amount`; `created_at` |
@@ -462,7 +462,9 @@ There is no column for a balance, a full account number, a file name or a pictur
 export function deleteCheckStmts(db: Db, userId: string, importId: string | 'all'): BatchItem<'sqlite'>[];  // also used by undo
 ```
 
-Deleting a check also removes the lines of open "Other" entries: it is the person's own choice. The entries stay on the to-update list, without the bank's words. The details row stays with empty JSON and `lines_removed_at`, so the import can still be undone.
+The kept counts, gaps, difference and "checked up to" have no end date: they stay until the person deletes them (§10).
+
+Deleting a check also removes the lines of open "Other" entries: it is the person's own choice. The entries stay on the to-update list, and items waiting in the inbox stay there, both without the bank's words. The details row stays with empty JSON and `lines_removed_at`, so the import can still be undone.
 
 - [ ] **Step 1: Write the tests:**
 
@@ -488,7 +490,7 @@ it('deleting the account empties all five tables');
 
 **Files:**
 - Create: `apps/api/src/personal/bankImports.ts` (`bankImportRoutes()`; register it beside `importRoutes()` in `apps/api/src/personal/routes.ts`), `bankContext.ts` (reads candidates). `bankImportApi.ts` comes with the contract commit
-- Modify: `apps/api/src/personal/inbox.ts` (`captureKindHandler.confirm` only: when `meta.toUpdate`, add the insert into `personal_entries_to_update` to `extra`), `importUndo.ts` (`toImportView`, list and detail), `libs/shared/capture/src/api-types.ts` (`ImportView.kind?: 'pictures' | 'video'`, `ImportView.check?: { read: number; missing: number; keptUntil: string; removed: boolean }`)
+- Modify: `apps/api/src/personal/inbox.ts` (`captureKindHandler.confirm` only: when `meta.toUpdate`, add the insert into `personal_entries_to_update` to `extra`), `importUndo.ts` (`toImportView`, list and detail), `apps/api/src/schedule.ts` (minute 55), `libs/shared/capture/src/api-types.ts` (`ImportView.kind?: 'pictures' | 'video'`, `ImportView.check?: { read: number; missing: number; waiting: number; keptUntil: string; removed: boolean }`)
 - Test: `apps/api/test/bank-import-lines.test.ts`, `bank-import-view.test.ts`, `bank-import-save.test.ts`
 
 **Interfaces** (`libs/shared/capture/src/picture/bankImportApi.ts`):
@@ -537,6 +539,7 @@ export interface ToUpdateItem { transactionId: string; type: 'expense' | 'income
 | `POST /imports/bank/:id/decide` `BankDecision` | `BankCheckView` |
 | `PUT /imports/bank/:id/differences` `{ differences: SavedDifference[] }` | 204 |
 | `POST /imports/bank/:id/save` `BankSaveInput`, 1 to 50 rows | `BankSaveResult` |
+| `POST /imports/bank/:id/leave`, no body | `{ moved: number }` |
 
 **Decided:**
 - **Only the listed fields.** Any unknown field, at any depth, gives 422 and writes nothing, so a later mistake can't send a balance or picture unnoticed. `refKey` matches `^bank:VCB:(\d{4}|-):[0-9a-f]{32}$`, `last4` is 4 digits or null, `code` at most 64 characters, `words` at most 200 without a run of 6 digits. Bodies are never logged.
@@ -549,6 +552,8 @@ export interface ToUpdateItem { transactionId: string; type: 'expense' | 'income
 - `wallet` stores the answer in `personal_capture_accounts` with source `picture:VCB`; `amount` sets `amount_confirmed` and clears `doubt`.
 - **Save:** the server takes everything from its own line; the client sends only the choice. A line with `doubt` gives 422. Each row becomes a waiting item through `insertImportItemsStmts`, with `meta` `{ source: 'picture:VCB', trusted: false, explicitFields: true, balance: null, accountLast4, importId, bankWords, toUpdate }`. `draft.merchant` and `meta.merchantKey` are set **only for a card payment**; otherwise both are null, so people's names never reach the note, shop memory or the activity log.
 - When the reference already has an item: waiting gives `waiting`; confirmed with a transaction that still exists gives `done`; nothing is written. When it was dismissed, or its transaction was deleted since, the same item goes back to waiting with the new draft and moves to this import, because the unique index allows one item per reference.
+- **Leaving** (§7): `leaveCheck(db, userId, importId, now): Promise<number>` compares again, then makes a waiting inbox item, under this import, of every line that is `missing`, and of every line with `doubt` that matches nothing. Different and unsure matches stay in the check. It sets `left_at`; calling it again moves nothing twice; adding lines clears `left_at`. A doubtful line gets `draft.amount: null` and `needsAmount: true`, so the inbox asks for the amount and a misread one is never taken over. Wallet as known; category from shop memory for card payments, else null. All items and links go in with one `INSERT … SELECT … FROM json_each(?)` each, so 1,000 lines stay under 50 queries. They already counted towards the daily allowance.
+- `finishLeftChecks(env, now)` in `bankImports.ts` runs hourly at minute 55, the free slot in `apps/api/src/schedule.ts`. It calls `leaveCheck` for at most 3 checks per run (budget 45 queries) that have `left_at` null, kept lines, and no change for an hour. This catches a killed page or a lost connection.
 - Confirming uses the existing `POST /planned/:id/confirm` and `POST /inbox/confirm-batch` (at most 15 ids).
 
 - [ ] **Step 1: Write the tests.** `bank-import-lines.test.ts` **is the server half of the privacy proof:**
@@ -576,6 +581,12 @@ it('gives usual, before and nearby; a transfer never gives usual');
 it('the same row twice adds one item; after confirming it says done');
 it('a dismissed item, and one whose transaction was deleted, can be added again and belong to the new import');
 it('refuses a doubtful line, and another person\'s wallet or category');
+it('leave: 5 missing lines become 5 waiting items under this import, no transaction, no balance change; a second call moves 0');
+it('leave: a doubtful line arrives without an amount and says it needs one');
+it('leave: different, unsure and matched lines are not moved; an entry added by hand meanwhile is not doubled');
+it('leave: 1,000 lines use at most 50 queries');
+it('after leaving, the check shows them as waiting; saving one there confirms the same item');
+it('the hourly job moves a check untouched for 61 minutes, not one of 59, and at most 3 per run');
 it('a transfer leaves the note empty and teaches no shop memory; a card payment does both');
 it('to-update: listed after confirming as general or other-income, with the bank\'s words; gone after changing the category');
 it('undo removes entries, lines, marks and words, and restores wallet balances');
@@ -645,7 +656,7 @@ export interface PictureImport {
 }
 export function usePictureImport(kind: 'pictures' | 'video', importId?: string): PictureImport;
 export function lineForServer(line: BankLine, refKey: string): BankLineInput;   // the only place that builds a line for a request
-// data/bankImports.ts: useCreateBankImport, useSendBankLines, useBankCheck, useDecide, useSendDifferences, useSaveRows,
+// data/bankImports.ts: useCreateBankImport, useSendBankLines, useBankCheck, useDecide, useSendDifferences, useSaveRows, useLeaveCheck,
 // useCorrectEntry, usePaidBack, useToUpdate, useLeaveAsOther, useDeleteCheck, useDeleteAllChecks
 ```
 
@@ -658,7 +669,7 @@ export function lineForServer(line: BankLine, refKey: string): BankLineInput;   
 - Before reading, set `sessionStorage['cc.reading'] = '1'`; remove it at the end, on cancel and on error. If it is there on opening, show `crashed`.
 - The first use shows the size from `support.downloadBytes`; later uses start at once. More than `maxPictures`: take the first ones and say so. An unknown picture is named by its number and skipped.
 - **What is kept is said twice, not hidden behind a link:** `private` stands above the button before the first tap, every time; `keptUntil` with "Delete this check" stands under every check.
-- `ImportHistoryList`: a row with `check` opens `/import/pictures/:id`, shows `historyMissing` when any are missing, and has "Delete this check" in a `ui/dropdown-menu`. After removal it shows `removed`.
+- `ImportHistoryList`: a row with `check` opens `/import/pictures/:id`, shows `historyMissing` when any are missing (or how many wait in the inbox), and has "Delete this check" in a `ui/dropdown-menu`. After removal it shows `removed`.
 
 | Key `pictures.…` | Tiếng Việt | English |
 |---|---|---|
@@ -722,7 +733,7 @@ export type LineClue = { kind: 'owes'; person: string; personKey: PersonKey; tri
 export function lineClue(line: CheckedLine, people: PersonSummary[]): LineClue;
 export function useSaveLines(importId: string): {
   saveOne(line: CheckedLine, entry: EntryInput, toUpdate: boolean): Promise<void>;
-  saveFine(lines: CheckedLine[]): Promise<void>; sendToInbox(lines: CheckedLine[]): Promise<void>;
+  saveFine(lines: CheckedLine[]): Promise<void>; sendToInbox(line: CheckedLine): Promise<void>;   // one line, for other currencies
 };
 ```
 
@@ -733,7 +744,8 @@ export function useSaveLines(importId: string): {
 - **Paid back:** `usePaidBack`, then `PUT /group-links/:paymentId` with the wallet. If only the second fails, say so and offer Retry for it.
 - "Save the ones that look fine" takes lines with wallet, a `usual` category and no doubt, and `state` missing: save, then `confirm-batch` in parts of 15.
 - Another currency than VND: only "Send to my inbox".
-- **Leaving asks nothing:** the missing lines stay in the check, and the import page shows "5 still missing". Under the list, "Đưa phần còn lại vào hộp thư" / "Send the rest to my inbox" makes them waiting items.
+- **Leaving** (§7, by itself): leaving the check inside the app, and `pagehide`, call `POST …/leave` once with `keepalive`; not when nothing is missing, and not when moving between result, audit and sheets. Inside the app a `Snackbar` says "Đã đưa {count} khoản vào hộp thư" / "{count} moved to your inbox". The result page says beforehand, under the list: "Khi bạn rời trang, các khoản còn lại sẽ vào hộp thư." / "When you leave, the rest go to your inbox."
+- A `waiting` line whose item belongs to this import opens the same `LineSheet` and can be finished there; any other waiting line opens the inbox item. Until then the heading says "{count} đang chờ trong hộp thư" / "{count} waiting in your inbox".
 - "All agree" appears only when nothing is missing, different, unsure, waiting, unread, unknown or in a gap.
 
 - [ ] **Step 1: Write the tests:**
@@ -750,7 +762,8 @@ it('asks for an unknown wallet once for two lines of one card');
 it('Yes, Minh paid me back: one payment, a wallet link and no income');
 it('several people with this amount: none is chosen');
 it('the fine ones: only sure lines, in parts of 15');
-it('leaving saves nothing and keeps the missing lines; send puts the rest in the inbox, once');
+it('leaving moves the rest to the inbox by itself, with one request, also on pagehide; not between result and audit');
+it('opened again, the moved lines show as waiting and can be finished in the sheet');
 it('the same sender before shows what it was last time');
 it('an inbox row of a transfer shows the bank\'s words as its title');
 ```
@@ -836,7 +849,7 @@ it('with "on" there are no extra crops and no counter');
 it('nothing is sent while reading, and nothing after Cancel');
 it('no request or console line ever holds a canary of the device: file name, account 1234567890, any balance, any piece of a picture');
 it('bank lines go only to PUT /imports/bank/:id/lines, with exactly the agreed keys');        // compares the key set at every depth
-it('every request of the whole flow (read, compare, decide, save, paid back, undo, delete) goes to our own address');  // no other host at all
+it('every request of the whole flow (read, compare, decide, save, leave, paid back, undo, delete) goes to our own address');  // no other host at all
 it('no body is larger than 256 KB and none holds a PNG, JPEG, WebP or MP4, also as base64');
 it('localStorage, sessionStorage and IndexedDB hold no picture, balance or account number after the page is closed');
 it('the installed service worker lists no reader file');
@@ -853,7 +866,7 @@ it('the installed service worker lists no reader file');
 
 Passwords belong to statement PDFs (step 4); the server already refuses such a field.
 
-- [ ] **Step 1: Write both specs.** `picture-import.spec.ts`: read two overlapping pictures, 5 missing of 12, save one, one as Other, one paid back, open the audit; sign in as the same person in a second browser context, open the check from the import page without a reader, and save another line there; undo, and find balances and debt as before; delete a second check and see it gone in both. At 375px and 1280px.
+- [ ] **Step 1: Write both specs.** `picture-import.spec.ts`: read two overlapping pictures, 5 missing of 12, save one, one as Other, one paid back, open the audit; sign in as the same person in a second browser context, open the check from the import page without a reader, find the lines left over as waiting in the inbox, and finish one there; undo, and find balances and debt as before; delete a second check and see it gone in both. At 375px and 1280px.
 - [ ] **Step 2: Prove the privacy test can fail:** add `balanceAfter` to `lineForServer` on purpose, see it FAIL, take it out again.
 - [ ] **Step 3: Run** `npm run e2e -- e2e/picture-import-privacy.spec.ts e2e/picture-import.spec.ts e2e/spreadsheet-import.spec.ts e2e/inbox.spec.ts`, then `npm test`, `npx nx run-many -t typecheck --skip-nx-cache`, `npm run lint`. Expected: PASS.
 - [ ] **Step 4: Phone check in the real app**, made-up pictures, on the test address:
