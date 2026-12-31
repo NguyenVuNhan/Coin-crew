@@ -12,6 +12,7 @@
     "./data/captureKeys": "./src/data/captureKeys.ts",
     "./screens/AndroidSetupScreen": "./src/screens/AndroidSetupScreen.tsx",
     "./screens/CaptureKeysScreen": "./src/screens/CaptureKeysScreen.tsx",
+    "./screens/ImportHubScreen": "./src/screens/ImportHubScreen.tsx",
     "./screens/ImportScreen": "./src/screens/ImportScreen.tsx",
     "./screens/InboxScreen": "./src/screens/InboxScreen.tsx",
     "./screens/IphoneSetupScreen": "./src/screens/IphoneSetupScreen.tsx"

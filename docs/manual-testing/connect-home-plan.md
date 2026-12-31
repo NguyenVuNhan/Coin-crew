@@ -38,7 +38,7 @@ Top to bottom:
 7. Open the plan screen directly (Báo cáo → payday view → plans): the loans section is gone from there, and back still returns to Báo cáo.
 
 ## 5. Settings menu (Sổ chi tiêu home → gear)
-1. The menu lists Ví, Danh mục, Tài sản, Thẻ, Ngân sách, Khóa nhập tự động and Nhập từ bảng tính, plus the two switches below.
+1. The menu lists Ví, Danh mục, Tài sản, Thẻ, Ngân sách and Nhập giao dịch, plus the two switches below.
 2. **Định kỳ** and **Kế hoạch phân bổ** are no longer in it.
 
 ## 6. Zalo Mini App

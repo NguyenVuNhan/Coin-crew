@@ -734,7 +734,7 @@ export function InboxScreen(): JSX.Element {
         </span>
         <div className="flex items-center gap-1 -my-2 -mr-2">
           <Link
-            to="/inbox/import"
+            to="/import"
             data-testid="inbox-import-link"
             className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-2 no-underline"
           >
@@ -1131,7 +1131,7 @@ export function InboxScreen(): JSX.Element {
                 <Button
                   variant="secondary"
                   block
-                  href="/inbox/import"
+                  href="/import"
                   data-testid="inbox-import-link"
                 >
                   {t('import.entryAction')}

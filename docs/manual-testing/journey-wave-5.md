@@ -13,7 +13,7 @@ Account deletion, an iPhone capture guide, safer AI calls and twelve new end-to-
 The actual removal after 30 days runs in an hourly job and is checked by tests (see 4).
 
 ## 2. iPhone capture guide (CP-7)
-1. **Cài đặt → Khóa nhập tự động** has a new row **Cài trên iPhone**.
+1. **Cài đặt → Nhập giao dịch → Tự động nhập** has a new row **Cài trên iPhone**.
 2. The guide has four numbered steps: create a key (link back), build the Shortcut (URL, POST, header, body fields), the Personal Automation, and test (link to the inbox).
 3. **Sao chép** next to the URL copies the full address; next to the header it copies `Bearer ` so you only paste your key after it. Each shows a short confirmation.
 4. The note at the bottom links to importing a statement.

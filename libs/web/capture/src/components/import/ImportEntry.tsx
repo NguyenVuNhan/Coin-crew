@@ -1,21 +1,17 @@
 import { useState, type JSX, type RefObject } from 'react';
-import { Link } from 'react-router';
 import { FileSpreadsheet } from 'lucide-react';
-import { GEMINI_INSTRUCTION, TEMPLATE_HEADERS, type ImportView } from '@cc/core-capture';
+import { GEMINI_INSTRUCTION, TEMPLATE_HEADERS } from '@cc/core-capture';
 import { useT } from '../../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
-import { Pill } from '@cc/web-ui/components/Pill';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { todayLocal } from '@cc/web-util/localDate';
-import { GroupedList } from '@cc/web-ui/components/GroupedList';
-import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
 
 export interface ImportEntryProps {
-  imports: ImportView[];
+  hasPreviousImports: boolean;
   readingFile: boolean;
   readError: string | null;
   instructionRef?: RefObject<HTMLPreElement | null>;
@@ -24,14 +20,8 @@ export interface ImportEntryProps {
   onCopyInstruction: (instruction: string) => void;
 }
 
-function statusTone(status: ImportView['status']): 'neutral' | 'success' | 'warning' {
-  if (status === 'done') return 'success';
-  if (status === 'sending' || status === 'undoing') return 'warning';
-  return 'neutral';
-}
-
 export function ImportEntry({
-  imports,
+  hasPreviousImports,
   readingFile,
   readError,
   instructionRef,
@@ -53,7 +43,6 @@ export function ImportEntry({
   const instruction = dateError
     ? null
     : GEMINI_INSTRUCTION.replaceAll('[START DATE]', start).replaceAll('[END DATE]', end);
-  const hasPreviousImports = imports.length > 0;
 
   return (
     <div className="fsl-import-entry flex flex-col gap-5">
@@ -202,87 +191,6 @@ export function ImportEntry({
           </Button>
         </div>
       </details>
-
-      {hasPreviousImports && (
-        <details className="group fsl-import-history flex flex-col gap-2">
-          <summary className="min-h-11 px-1 flex items-center justify-between gap-2 text-sm font-semibold text-muted-foreground cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
-            <span>{t('import.previousImports', { count: formatImportCount(imports.length) })}</span>
-            <Icon
-              name="chevronRight"
-              size={16}
-              className="text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none shrink-0"
-            />
-          </summary>
-          <GroupedList>
-            {imports.map((imp) => {
-              const range = formatImportDateRange(imp.firstDate, imp.lastDate);
-              const providerLabel =
-                imp.provider === 'gemini'
-                  ? t('import.source.gemini')
-                  : t('import.source.sheet');
-              const title = range ? `${providerLabel} · ${range}` : providerLabel;
-              const count = imp.sentCount > 0 ? imp.sentCount : imp.rowCount;
-
-              if (imp.status === 'sending') {
-                return (
-                  <div
-                    key={imp.id}
-                    data-testid={`import-history-${imp.id}`}
-                    className="flex flex-col gap-2 px-4 py-3 text-foreground"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex flex-col gap-0.5 min-w-0">
-                        <span className="text-sm font-semibold truncate">{title}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {t('import.groupCount', { count: formatImportCount(count) })}
-                        </span>
-                      </div>
-                      <Pill tone={statusTone(imp.status)} className="shrink-0">
-                        {t(`import.status.${imp.status}`)}
-                      </Pill>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-muted-foreground">
-                        {t('import.resumeHint')}
-                      </span>
-                      <Button
-                        variant="secondary"
-                        data-testid={`import-resume-${imp.id}`}
-                        onClick={onPickFile}
-                        className="min-h-11 px-3 text-xs shrink-0"
-                      >
-                        {t('import.resume')}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <Link
-                  key={imp.id}
-                  to={`/inbox?import=${encodeURIComponent(imp.id)}`}
-                  data-testid={`import-history-${imp.id}`}
-                  className="flex items-center justify-between gap-3 min-h-14 px-4 py-3 text-foreground no-underline hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-sm font-semibold truncate">{title}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {t('import.groupCount', { count: formatImportCount(count) })}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Pill tone={statusTone(imp.status)}>
-                      {t(`import.status.${imp.status}`)}
-                    </Pill>
-                    <Icon name="chevronRight" size={16} className="text-muted-foreground" />
-                  </div>
-                </Link>
-              );
-            })}
-          </GroupedList>
-        </details>
-      )}
     </div>
   );
 }
