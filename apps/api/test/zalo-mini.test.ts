@@ -156,14 +156,14 @@ describe('POST /api/auth/zalo-mini', () => {
     const res = await post({
       accessToken: 'tok',
       consent: true,
-      profile: { name: '  Chi từ Zalo  ', avatar: 'https://s.zalo/chi.jpg' },
+      profile: { name: '  Chi từ Zalo  ', avatar: 'https://s120-ava-talk.zadn.vn/chi.jpg' },
     });
     expect(res.status).toBe(200);
     const user = await one<{ name: string; zalo_name: string | null; avatar_url: string | null; consent_at: string | null }>(
       "SELECT name, zalo_name, avatar_url, consent_at FROM users WHERE zalo_sub = 'z-new'",
     );
     expect(user!.name).toBe('Chi từ Zalo');
-    expect(user!.avatar_url).toBe('https://s.zalo/chi.jpg');
+    expect(user!.avatar_url).toBe('https://s120-ava-talk.zadn.vn/chi.jpg');
     expect(user!.consent_at).not.toBeNull();
   });
 
