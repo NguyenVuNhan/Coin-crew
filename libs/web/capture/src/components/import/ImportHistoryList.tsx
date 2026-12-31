@@ -52,7 +52,7 @@ export function ImportHistoryList({ imports }: { imports: ImportView[] }): JSX.E
 
           if (imp.status === 'sending') {
             return (
-              <Item key={imp.id} data-testid={testId} className="gap-2 rounded-none">
+              <Item key={imp.id} data-testid={testId} className="gap-2 rounded-none border-0 border-border not-last:border-b">
                 {content}
                 {status}
                 <ItemActions className="w-full justify-between">
@@ -71,7 +71,7 @@ export function ImportHistoryList({ imports }: { imports: ImportView[] }): JSX.E
           }
 
           return (
-            <Item key={imp.id} asChild className="min-h-14 flex-nowrap gap-3 rounded-none hover:bg-accent">
+            <Item key={imp.id} asChild className="min-h-14 flex-nowrap gap-3 rounded-none border-0 border-border not-last:border-b hover:bg-accent focus-visible:ring-inset">
               <Link to={`/inbox?import=${encodeURIComponent(imp.id)}`} data-testid={testId}>
                 {content}
                 <ItemActions className="shrink-0">

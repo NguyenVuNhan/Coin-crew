@@ -3,6 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CaptureKeyView, ImportView } from '@cc/core-capture';
 import { mockApi, renderAt } from '@cc/web-shared/test/render';
+import { CaptureKeysScreen } from '../CaptureKeysScreen';
 import { ImportHubScreen } from '../ImportHubScreen';
 
 function key(id: string, lastUsedAt: string | null): CaptureKeyView {
@@ -23,6 +24,12 @@ afterEach(() => {
 });
 
 describe('ImportHubScreen', () => {
+  it('is where the back button of the auto-import keys leads', () => {
+    mockApi({});
+    renderAt(<CaptureKeysScreen />, { route: '/settings/capture', path: '/settings/capture' });
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/import');
+  });
+
   it('shows only the two available import methods', () => {
     renderHub();
     expect(screen.getByRole('heading', { name: 'Import transactions' })).toBeVisible();
@@ -45,6 +52,8 @@ describe('ImportHubScreen', () => {
     { keys: [], state: 'Off' },
     { keys: [key('unused', null)], state: 'On' },
     { keys: [key('old', '2026-12-29T14:00:00.000Z')], state: 'On. Last one arrived 29/12/2026' },
+    // Just after midnight on the phone is still the day before in UTC (Vietnam is UTC+7).
+    { keys: [key('night', new Date(2026, 11, 28, 0, 30).toISOString())], state: 'On. Last one arrived 28/12/2026' },
     {
       keys: [
         key('latest', new Date(2026, 11, 31, 8, 20).toISOString()),
@@ -83,5 +92,7 @@ describe('ImportHubScreen', () => {
     expect(screen.getByTestId('import-history-done')).toHaveAttribute('href', '/inbox?import=done');
     expect(screen.getByTestId('import-history-sending')).toBeVisible();
     expect(screen.getByTestId('import-resume-sending')).toHaveAttribute('href', '/inbox/import');
+    // The file is picked on the next page, so the hint can't point at something above it.
+    expect(screen.getByTestId('import-history-sending')).toHaveTextContent('Pick the same file again to continue sending');
   });
 });

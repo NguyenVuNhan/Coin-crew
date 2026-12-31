@@ -432,7 +432,7 @@ export const en = {
   'import.datesRequired': 'Choose both dates to copy the prompt.',
   'import.datesReversed': 'The end date must be on or after the start date.',
   'import.geminiSteps': '1. Choose dates and copy the prompt · 2. Paste into Gemini (with Gmail on) · 3. Download the sheet and choose the file above',
-  'import.resumeHint': 'Pick the same file above to continue sending',
+  'import.resumeHint': 'Pick the same file again to continue sending',
   'import.copyFailed': 'Could not copy',
   'import.copiedUnreadable': 'Error rows copied',
   'import.field.amountStyle': 'Amount format',

@@ -385,7 +385,6 @@ export const en = {
   'inbox.backToInbox': 'Back to To confirm',
   'inbox.dismissedMatchHint': 'You dismissed a similar item on {date},',
   'inbox.dismissedMatchRestore': 'restore?',
-  'personalSettings.captureKeys': 'Auto-import keys',
   'walletForm.creditLimit': 'Credit limit',
   'walletForm.creditLimitHint': 'Optional — used to check remaining card credit.',
   'walletForm.addCreditLimit': 'Add credit limit',

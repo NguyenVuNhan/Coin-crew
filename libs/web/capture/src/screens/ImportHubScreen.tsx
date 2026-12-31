@@ -24,7 +24,7 @@ function ImportMethod({
     <section>
       <h2 className="mb-2 px-1 text-sm font-semibold text-muted-foreground">{heading}</h2>
       <GroupedList>
-        <Item asChild className="min-h-11 flex-nowrap gap-3 py-3 hover:bg-accent">
+        <Item asChild className="min-h-11 flex-nowrap gap-3 py-3 hover:bg-accent focus-visible:ring-inset">
           <Link to={to} data-testid={testId}>
             <ItemMedia className="size-10 self-center rounded-xl bg-secondary text-secondary-foreground group-has-data-[slot=item-description]/item:self-center group-has-data-[slot=item-description]/item:translate-y-0">
               <Icon name={icon} size={20} />
@@ -55,9 +55,10 @@ export function ImportHubScreen(): JSX.Element {
 
     if (latest) {
       const usedAt = new Date(latest);
-      const when = todayLocal(usedAt) === todayLocal()
+      const usedDay = todayLocal(usedAt);
+      const when = usedDay === todayLocal()
         ? `${t('inbox.today').toLowerCase()}, ${usedAt.toTimeString().slice(0, 5)}`
-        : formatDayMonthYear(latest.slice(0, 10));
+        : formatDayMonthYear(usedDay);
       autoState = t('importHub.autoLast', { when });
     } else {
       autoState = t(keys.data.keys.length ? 'importHub.autoOn' : 'importHub.autoOff');
