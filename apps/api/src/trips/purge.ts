@@ -2,6 +2,7 @@ import { and, asc, eq, exists, inArray, isNotNull, isNull, lte, ne, sql } from '
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
+import { safeError } from '@cc/api-util/logSafe';
 import type { Db } from '@cc/api-db/client';
 import {
   accountMergeRequests,
@@ -109,7 +110,7 @@ export async function purgeDeletedGroups(env: Env, now: Date): Promise<void> {
     await db.batch(batch as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
   } catch (err) {
     if (isDbError(err, 'NOT NULL constraint failed: trips.version')) return;
-    console.error('Failed to purge deleted groups:', err);
+    console.error('Failed to purge deleted groups:', safeError(err));
   }
 }
 

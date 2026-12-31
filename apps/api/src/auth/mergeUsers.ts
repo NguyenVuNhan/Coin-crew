@@ -428,7 +428,7 @@ export async function mergeUsers(
       };
       await deps.mergeParticipants(db, group.trip.id, group.fromId, group.intoId, actor);
     } catch (err) {
-      console.error('mergeUsers: group merge failed', { tripId: group.trip.id, fromId: group.fromId, intoId: group.intoId }, safeError(err));
+      console.error('mergeUsers: group merge failed', safeError(err));
     }
   }
 

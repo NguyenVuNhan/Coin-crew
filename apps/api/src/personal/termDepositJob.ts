@@ -9,6 +9,7 @@ import {
 } from '@cc/api-db/schema';
 import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { ApiError } from '@cc/api-util/errors';
+import { safeError } from '@cc/api-util/logSafe';
 import { newId } from '@cc/api-util/ids';
 import { FIXED_CATEGORIES, TERM_DEPOSIT_RETURN_CATEGORY_KEY, depositDays, depositInterest, vnDate } from '@cc/core';
 import { addDays } from '@cc/api-domain';
@@ -183,7 +184,7 @@ export async function runTermDeposits(
       matured += 1;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) continue;
-      console.error(`term deposits: deposit ${id} failed to mature:`, err);
+      console.error('term deposits: deposit failed to mature:', safeError(err));
     }
   }
 
@@ -300,7 +301,7 @@ async function sendReminders(
       const subs = await allSubscriptionsForUser(db, d.userId);
       await send(env, db, subs, payload, { ttlSeconds: REMINDER_TTL_SECONDS, urgency: 'normal' });
     } catch (err) {
-      console.error(`term deposits: ${kind} reminder for ${d.id} failed:`, err);
+      console.error(`term deposits: ${kind} reminder failed:`, safeError(err));
     }
     // Marked even with no devices (or a failed send), so it isn't retried every hour.
     await db

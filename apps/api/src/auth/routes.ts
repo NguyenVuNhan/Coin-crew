@@ -33,6 +33,25 @@ export function safeReturnTo(raw: string | undefined): string {
   return url.origin === base ? url.pathname + url.search + url.hash : '/trips';
 }
 
+const MAX_AVATAR_URL_LENGTH = 150000;
+const ALLOWED_AVATAR_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
+const ALLOWED_AVATAR_HOSTS = ['googleusercontent.com', 'zadn.vn', 'zdn.vn'] as const;
+
+export function isAllowedAvatarUrl(raw: string, currentAvatarUrl: string | null): boolean {
+  if (currentAvatarUrl !== null && raw === currentAvatarUrl) return true;
+  if (raw.length > MAX_AVATAR_URL_LENGTH) return false;
+  if (raw.startsWith('data:')) {
+    return ALLOWED_AVATAR_DATA_URL.test(raw);
+  }
+  // Check the literal authority before URL parsing can strip controls or decode host escapes.
+  if (/[\u0000-\u0020\u007f\\]/.test(raw)) return false;
+  const match = /^https:\/\/([a-z0-9.-]+)(?::443)?(?:[/?#]|$)/i.exec(raw);
+  if (!match?.[1]) return false;
+  const host = match[1].toLowerCase();
+  if (host.split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return false;
+  return ALLOWED_AVATAR_HOSTS.some((allowed) => host === allowed || host.endsWith('.' + allowed));
+}
+
 export function withQuery(path: string, key: string, value: string): string {
   const hashIndex = path.indexOf('#');
   const base = hashIndex === -1 ? path : path.slice(0, hashIndex);
@@ -351,12 +370,11 @@ export function authRoutes(): Hono<AppBindings> {
     }
 
     if (body.avatarUrl !== undefined && body.avatarUrl !== null) {
-      if (
-        typeof body.avatarUrl !== 'string' ||
-        body.avatarUrl.length > 150000 ||
-        (!body.avatarUrl.startsWith('data:image/') && !body.avatarUrl.startsWith('https://'))
-      ) {
-        throw new ApiError('VALIDATION', 422, 'Invalid request');
+      if (typeof body.avatarUrl !== 'string' || !isAllowedAvatarUrl(body.avatarUrl, user.avatarUrl)) {
+        if (typeof body.avatarUrl === 'string' && body.avatarUrl.length > MAX_AVATAR_URL_LENGTH) {
+          throw validationError('imageTooLarge', 'Photo is too large');
+        }
+        throw validationError('avatarFormat', 'Use a JPEG, PNG or WebP photo');
       }
     }
 

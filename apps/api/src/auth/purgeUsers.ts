@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
+import { safeError } from '@cc/api-util/logSafe';
 import {
   accountMergeRequests,
   bankDetails,
@@ -356,6 +357,6 @@ export async function purgeDeletedUsers(env: Env, now: Date): Promise<void> {
     await db.batch(batch as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
   } catch (err) {
     if (isDbError(err, 'CHECK constraint failed')) return;
-    console.error('Failed to purge deleted accounts:', err);
+    console.error('Failed to purge deleted accounts:', safeError(err));
   }
 }

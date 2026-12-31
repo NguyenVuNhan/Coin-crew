@@ -14,6 +14,7 @@ import {
 } from '@cc/api-db/schema';
 import { commitPersonalWrite, personalVersionExpr } from '@cc/api-db/personalSync';
 import { ApiError } from '@cc/api-util/errors';
+import { safeError } from '@cc/api-util/logSafe';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { checkInPolicy, planRuleRun, type RunPlan } from '@cc/api-domain';
 import {
@@ -465,7 +466,7 @@ export async function applyRule(
       try {
         await maybeQueueAllocSuggestion(db, userId, entry, today);
       } catch (err) {
-        console.error('maybeQueueAllocSuggestion failed', err);
+        console.error('maybeQueueAllocSuggestion failed', safeError(err));
       }
     }
   }

@@ -11,7 +11,7 @@ import {
 } from '@cc/api-db/schema';
 import { and, eq, inArray, isNotNull, isNull, like, ne, or } from 'drizzle-orm';
 import { getSnapshot } from '../../trips/snapshot';
-import { createEmailService } from '../emailService';
+import { createEmailService, emailFailureForLog } from '../emailService';
 import {
   renderMonthlyNoticeEmail,
   type MonthlyNoticeCurrencySpend,
@@ -390,7 +390,7 @@ export async function sendMonthlyNotices(
     }
 
     if (!sendRes.success) {
-      console.error('[sendMonthlyNotices] Email send unsuccessful:', sendRes.error ?? 'unknown error');
+      console.error('[sendMonthlyNotices] Email send unsuccessful:', emailFailureForLog(sendRes.error));
       continue;
     }
 

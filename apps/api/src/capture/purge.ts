@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
+import { safeError } from '@cc/api-util/logSafe';
 import {
   personalCaptureCounters,
   personalCaptureRaw,
@@ -97,6 +98,6 @@ export async function purgeCapture(env: Env, now: Date): Promise<void> {
       if (oldDismissed.length < DISMISSED_BATCH_LIMIT) break;
     }
   } catch (err) {
-    console.error('Failed to purge capture data:', err);
+    console.error('Failed to purge capture data:', safeError(err));
   }
 }

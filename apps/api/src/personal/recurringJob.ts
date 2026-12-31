@@ -3,6 +3,7 @@ import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
 import { personalRecurringRules, userPersonalSettings } from '@cc/api-db/schema';
 import { vnDate } from '@cc/core';
+import { safeError } from '@cc/api-util/logSafe';
 import { applyRule } from './recurringApply';
 
 export const RECURRING_STATEMENT_BUDGET = 45;
@@ -81,9 +82,9 @@ export async function runRecurring(
       statements += 8;
       const msg = errorMessage(err);
       if (msg.includes('UNIQUE')) {
-        console.log(`recurring: rule ${row.id} already applied (unique constraint): ${msg}`);
+        console.log('recurring: rule already applied (unique constraint)');
       } else {
-        console.error(`recurring: rule ${row.id} failed:`, err);
+        console.error('recurring: rule failed:', safeError(err));
       }
     }
   }

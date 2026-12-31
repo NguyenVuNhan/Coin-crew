@@ -12,13 +12,15 @@ export interface EmailService {
   send(payload: EmailPayload): Promise<{ success: boolean; error?: string }>;
 }
 
+// Provider bodies, status text and transport messages may contain recipient details.
+export function emailFailureForLog(error?: string): string {
+  const status = /^HTTP (\d{3}) /.exec(error ?? '')?.[1];
+  return status ? 'provider error HTTP ' + status : error ? 'transport error' : 'unknown error';
+}
+
 export class ConsoleEmailService implements EmailService {
-  async send(payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
-    console.log('[ConsoleEmailService] Sending email:', {
-      to: payload.to,
-      subject: payload.subject,
-      text: payload.text,
-    });
+  async send(_payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
+    console.log('[ConsoleEmailService] No email service is configured; message not sent.');
     return { success: true };
   }
 }

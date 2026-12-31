@@ -159,7 +159,7 @@ describe('user profile and avatar (PATCH /api/me)', () => {
       body: JSON.stringify({
         name: 'Minh Custom',
         gender: 'M',
-        avatarUrl: 'https://images.example.com/minh-custom.png',
+        avatarUrl: 'https://lh3.googleusercontent.com/minh-custom.png',
       }),
     });
     expect(patchRes.status).toBe(200);
@@ -167,7 +167,7 @@ describe('user profile and avatar (PATCH /api/me)', () => {
     expect(patchBody.user).toMatchObject({
       name: 'Minh Custom',
       gender: 'M',
-      avatarUrl: 'https://images.example.com/minh-custom.png',
+      avatarUrl: 'https://lh3.googleusercontent.com/minh-custom.png',
     });
 
     const meRes2 = await call('/api/me', { headers: { Cookie: `sid=${sid}` } });
@@ -175,7 +175,7 @@ describe('user profile and avatar (PATCH /api/me)', () => {
     expect(meBody2.user).toMatchObject({
       name: 'Minh Custom',
       gender: 'M',
-      avatarUrl: 'https://images.example.com/minh-custom.png',
+      avatarUrl: 'https://lh3.googleusercontent.com/minh-custom.png',
     });
 
     // Subsequent sign-in with Google claims should NOT overwrite name or avatarUrl because customProfile === 1
@@ -187,7 +187,7 @@ describe('user profile and avatar (PATCH /api/me)', () => {
     const meRes3 = await call('/api/me', { headers: { Cookie: `sid=${sid}` } });
     const meBody3 = (await meRes3.json()) as { user: any };
     expect(meBody3.user.name).toBe('Minh Custom');
-    expect(meBody3.user.avatarUrl).toBe('https://images.example.com/minh-custom.png');
+    expect(meBody3.user.avatarUrl).toBe('https://lh3.googleusercontent.com/minh-custom.png');
     expect(meBody3.user.gender).toBe('M');
   });
 
