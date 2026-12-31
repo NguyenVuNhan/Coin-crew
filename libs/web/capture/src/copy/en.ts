@@ -155,7 +155,7 @@ export const en = {
   'androidSetup.appsSaved': 'Saved',
   'androidSetup.appsSavedNoReimport': 'Saved. No need to download the file again.',
   'androidSetup.consentTitle': 'Data sharing',
-  'androidSetup.consentHint': 'Choose whether CoinCrew may use AI and send masked samples to get better.',
+  'androidSetup.consentHint': 'Choose whether CoinCrew may use AI and send partly hidden samples to get better.',
   'androidSetup.consentPair': 'AI: {ai} · Samples: {samples}',
   'androidSetup.answerOn': 'On',
   'androidSetup.answerOff': 'Off',

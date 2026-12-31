@@ -4,7 +4,7 @@ import type { CaptureSetupView } from '@cc/core-capture';
 import { getDb } from '@cc/api-db/client';
 import { readSharing } from '@cc/api-db/sharing';
 import { call, json, memberSid } from './helpers';
-import { postJson, switchOn } from './personal-helpers';
+import { postJson, setSharing, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 
@@ -125,7 +125,7 @@ describe('capture consent and apps routes', () => {
     const sid = await memberSid(userId, 'AppsUser');
     await switchOn(userId, 1);
 
-    await postJson('/api/me/personal/capture/consent', sid, { choice: 'yes' }, 'PUT');
+    await setSharing(userId, { messages: 'yes', samples: 'yes' });
 
     const putRes = await postJson(
       '/api/me/personal/capture/apps',
@@ -135,8 +135,8 @@ describe('capture consent and apps routes', () => {
     );
     expect(putRes.status).toBe(200);
     expect(await json<CaptureSetupView>(putRes)).toEqual({
-      consent: null,
-      samples: null,
+      consent: 'yes',
+      samples: 'yes',
       apps: ['com.vcb', 'com.mservice.momotransfer'],
       lastTestAt: null,
     });
@@ -193,7 +193,7 @@ describe('capture consent and apps routes', () => {
     await switchOn(userA, 1);
     await switchOn(userB, 1);
 
-    await postJson('/api/me/personal/capture/consent', sidA, { choice: 'yes' }, 'PUT');
+    await setSharing(userA, { messages: 'yes', samples: 'yes' });
     await postJson(
       '/api/me/personal/capture/apps',
       sidA,
@@ -216,8 +216,8 @@ describe('capture consent and apps routes', () => {
     const getA = await call('/api/me/personal/capture/setup', as(sidA));
     expect(getA.status).toBe(200);
     expect(await json<CaptureSetupView>(getA)).toEqual({
-      consent: null,
-      samples: null,
+      consent: 'yes',
+      samples: 'yes',
       apps: ['com.vcb', 'com.mservice.momotransfer'],
       lastTestAt: null,
     });

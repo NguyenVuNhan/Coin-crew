@@ -416,13 +416,13 @@ export function AndroidSetupScreen(): JSX.Element {
   // --- Step 2: consent ------------------------------------------------------
   const [consentOpen, setConsentOpen] = useState(false);
   const consent = setup?.consent ?? null;
-  const consentChosen = consent === 'yes' || consent === 'no';
   // Skipping is allowed: an unchosen consent is "No", so it reads as a default, not a gap.
   // Two answers (AI reading, samples); never answered reads as the default "No".
   const samplesAnswer = setup?.samples === undefined ? consent : setup.samples;
+  const consentChosen = consent !== null || samplesAnswer !== null;
   const onOff = (v: 'yes' | 'no' | null) => t(v === 'yes' ? 'androidSetup.answerOn' : 'androidSetup.answerOff');
   const consentLabel =
-    consent === null && samplesAnswer === null
+    !consentChosen
       ? t('androidSetup.consentDefaultNo')
       : t('androidSetup.consentPair', { ai: onOff(consent), samples: onOff(samplesAnswer) });
 

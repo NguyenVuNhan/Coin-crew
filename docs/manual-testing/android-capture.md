@@ -32,7 +32,7 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 - [ ] **Open "Cài cho Android".** A status row at the top reads **"Còn N bước"** with a button to the next step. Only the current phase is open: first just **apps + data sharing**; download and the later steps open once the earlier phase is done. Done steps collapse to a one-line summary with a chevron to reopen.
 - [ ] **Tick apps.** The common apps show first with logos; "Xem thêm" lists the rest. Nothing is ticked at first. Tick **VCB Digibank, MoMo, ZaloPay, ACB ONE, Grab, Xanh SM**. Collapsed summary reads `6 app: …`.
-- [ ] **Consent sheet.** Open **Chia sẻ dữ liệu**. Expect **two switches, both off**: AI reading (Gemini/Groq read problem messages only) and sharing masked samples with the CoinCrew team. The mask text says the last 4 digits and the amount are kept. Turn one on, tap **Lưu**, and check the row reads `AI: Bật · Mẫu tin: Tắt` (or as chosen).
+- [ ] **Data sharing.** Open **Chia sẻ dữ liệu**. Check that all three switches start off (bank messages, booking pictures and message samples). The sample description says some details may remain visible. Turn on **Gửi mẫu tin cho đội CoinCrew** only. It saves automatically. Close the sheet and check that step 2 is ticked and reads `AI: Tắt · Mẫu tin: Bật`. Reopen it and check that only samples are on.
 - [ ] **Download.** Tap the download button in Chrome on the phone. Expect `CoinCrew.mdr` in Downloads and a new key named `MacroDroid · DD/MM` under **Tự động nhập**. On a PC the page shows a QR code to open the page on the phone instead.
 - [ ] **Import link.** At the bottom (**Giới hạn**), **"Nhập bảng tính"** opens the spreadsheet import screen (it used to show a blank page).
 

@@ -66,7 +66,7 @@ describe('android capture tables (0047)', () => {
     ]);
   });
 
-  it('keeps capture_samples and personal_capture_ai_calls anonymous (no identity columns)', async () => {
+  it('keeps only a temporary sample owner until delivery, then clears it, and keeps AI calls anonymous', async () => {
     const forbidden = ['user_id', 'key_id', 'device_id', 'item_id'];
     const sampleCols = await columnNames('capture_samples');
     const callCols = await columnNames('personal_capture_ai_calls');

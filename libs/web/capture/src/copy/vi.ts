@@ -157,7 +157,7 @@ export const vi: Record<keyof typeof en, string> = {
   'androidSetup.appsSaved': 'Đã lưu', // REVIEW
   'androidSetup.appsSavedNoReimport': 'Đã lưu. Không cần tải lại file.', // REVIEW
   'androidSetup.consentTitle': 'Chia sẻ dữ liệu', // REVIEW
-  'androidSetup.consentHint': 'Chọn xem CoinCrew có được dùng AI và gửi mẫu đã che để đọc tốt hơn không.', // REVIEW
+  'androidSetup.consentHint': 'Chọn xem CoinCrew có được dùng AI và gửi mẫu tin được che bớt để đọc tốt hơn không.', // REVIEW
   'androidSetup.consentPair': 'AI: {ai} · Mẫu tin: {samples}', // REVIEW
   'androidSetup.answerOn': 'Bật', // REVIEW
   'androidSetup.answerOff': 'Tắt', // REVIEW

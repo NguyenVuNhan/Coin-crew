@@ -1,8 +1,8 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { SHARING_TEXT_VERSION, type SharingAnswer, type SharingPurpose } from '@cc/core';
 import { issuePermit, type SharingPermit } from '@cc/api-util/outgoing';
 import type { Db } from './client';
-import { personalCaptureConsent as consent } from './schema';
+import { personalCaptureConsent as consent, users } from './schema';
 
 export function effectiveAnswer(
   purpose: SharingPurpose, choice: string | null, version: number | null,
@@ -38,12 +38,7 @@ export async function readSharing(db: Db, userId: string): Promise<StoredSharing
 export async function sharingPermit(
   db: Db, userId: string, purpose: SharingPurpose,
 ): Promise<SharingPermit | null> {
-  try {
-    const { answers } = await readSharing(db, userId);
-    return answers[purpose] === 'yes' ? issuePermit(userId, purpose) : null;
-  } catch {
-    return null;
-  }
+  return (await sharingPermits(db, [userId], purpose)).get(userId) ?? null;
 }
 
 export async function sharingPermits(
@@ -52,8 +47,10 @@ export async function sharingPermits(
   const permits = new Map<string, SharingPermit>();
   if (!userIds.length || userIds.length > 50) return permits;
   try {
-    const rows = await db.select().from(consent).where(inArray(consent.userId, userIds));
-    for (const row of rows) {
+    const rows = await db.select({ consent }).from(consent)
+      .innerJoin(users, eq(users.id, consent.userId))
+      .where(and(inArray(consent.userId, userIds), isNull(users.deleteAfter)));
+    for (const { consent: row } of rows) {
       if (stored(row).answers[purpose] === 'yes') {
         permits.set(row.userId, issuePermit(row.userId, purpose));
       }
