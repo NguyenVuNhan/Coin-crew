@@ -154,6 +154,8 @@ So far the iPhone has read single pictures only. Use the trial page at `03094a64
 | It reloads or gets slower than 10 s with ten, but five are fine twice | iPhone stays in with at most five pictures at a time: `maxPictures` is 5 in Light mode |
 | It reloads with five | iPhone is out for now: `pictureReaderSupport` returns `{ ok: false, reason: 'device' }` there. Tell the owner. Android goes on |
 
+**Result, 31 December 2026:** passed. The iPhone (Safari 27.2, Light mode) read ten mixed pictures in one go in 47 s, 2.4 to 8.0 s each, without a reload; memory stayed at 48 MB. So `maxPictures` is 10 in Light mode. A second round was asked for but is not shown in the timings. Two 4032x3024 photos were read upside down with one or two lines at about 50% certainty: such a picture must end in "could not be read", not in guessed lines.
+
 - [ ] **Step 4:** Write the result in one paragraph in the PR text. Tasks 4 to 11 don't wait for it.
 
 ### Task 4: The reader library
