@@ -5,6 +5,7 @@ import nx from '@nx/eslint-plugin';
 import tseslint from 'typescript-eslint';
 
 const ZMP_ONLY = 'Only apps/zalo may import zmp-sdk.';
+const ONE_WAY_OUT = 'Use sendNeeded or sendShared from @cc/api-util/outgoing.';
 
 export default [
   {
@@ -89,5 +90,17 @@ export default [
   {
     files: ['apps/zalo/**'],
     rules: { 'no-restricted-imports': 'off' },
+  },
+  // The API has one way out (spec 2026-12-31-data-sharing-choice): optional receivers need the person's permit.
+  {
+    files: ['apps/api/src/**/*.ts', 'libs/api/*/src/**/*.ts'],
+    ignores: ['libs/api/util/src/outgoing.ts'],
+    rules: {
+      'no-restricted-globals': ['error', { name: 'fetch', message: ONE_WAY_OUT }],
+      'no-restricted-syntax': [
+        'error',
+        { selector: "MemberExpression[object.name='globalThis'][property.name='fetch']", message: ONE_WAY_OUT },
+      ],
+    },
   },
 ];

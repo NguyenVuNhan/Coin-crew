@@ -248,6 +248,7 @@ If you set up the Zalo relay (2.2), `ZALO_RELAY_URL` and `ZALO_RELAY_SECRET` are
 
 Optional, for AI reading of captured notifications (hourly, only for users who agreed to share data). `GEMINI_API_KEY` (and `GEMINI_MODEL`) is also used for this, as the first provider:
 
+- `GEMINI_PLAN` (plain variable): set it to `paid`, and only when the Google key belongs to a paid project. Without it the Gemini key is ignored, for notifications and booking pictures alike, because Google's free plan may use what is sent to improve its products.
 - `GROQ_API_KEY` (secret): Groq key, the fallback provider when Gemini fails. Without it, only Gemini is tried.
 - `GROQ_MODEL` (plain variable): Groq model name; defaults to `llama-3.3-70b-versatile`.
 
@@ -340,7 +341,7 @@ Members who install the app can turn on push for new sessions, session reminders
 
 ### 4.11 Optional: shared capture samples to Google Sheet
 
-Users who say yes to data sharing contribute masked notification layouts, with no identity, so that new built-in formats can be added.
+Users who turn on samples under Data sharing contribute masked notification layouts, so that new built-in formats can be added. A waiting sample carries its owner's account id until it is sent, so that a later "no" or deleting the account removes it. The id is never sent and is erased once the sample is delivered.
 
 1. Create a Google Sheet named "CoinCrew capture samples".
 2. **Extensions › Apps Script**, paste `scripts/capture-samples-apps-script.gs`. The script creates the "Samples" tab on the first delivery.

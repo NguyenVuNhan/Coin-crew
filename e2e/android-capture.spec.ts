@@ -42,11 +42,16 @@ test('android capture: apps, consent, macro download, test arrival, inbox test i
 
   // Step 2: consent.
   await page.getByTestId('android-consent-open').click();
-  await expect(page.getByTestId('consent-sheet')).toBeVisible();
-  await page.getByTestId('consent-ai-switch').click();
-  await page.getByTestId('consent-samples-switch').click();
-  await page.getByTestId('consent-save').click();
-  await expect(page.getByTestId('consent-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('data-sharing-sheet')).toBeVisible();
+  for (const id of ['sharing-messages', 'sharing-samples']) {
+    const stored = page.waitForResponse(
+      (r) => r.url().includes('/api/me/sharing') && r.request().method() === 'PATCH' && r.ok(),
+    );
+    await page.getByTestId(id).click();
+    await stored;
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('data-sharing-sheet')).toHaveCount(0);
   await expect(page.getByTestId('android-step-consent-done')).toBeVisible();
 
   // Step 3: download the macro.

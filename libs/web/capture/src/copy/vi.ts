@@ -145,20 +145,6 @@ export const vi: Record<keyof typeof en, string> = {
   'captureKeys.consentRow': 'Chia sẻ dữ liệu', // REVIEW
   'captureKeys.setupNavLabel': 'Thiết lập nhập tự động', // REVIEW
   'captureKeys.consentUnset': 'Chưa chọn · đang là Không', // REVIEW
-  'captureConsent.title': 'Cho CoinCrew dùng AI và chia sẻ mẫu?', // REVIEW
-  'captureConsent.intro': 'Không bắt buộc, cả hai đều tắt sẵn. Áp dụng cho mọi tin nhập tự động của tài khoản.', // REVIEW
-  'captureConsent.aiTitle': 'Đọc tin khó bằng AI', // REVIEW
-  'captureConsent.aiBody': 'Chỉ những tin CoinCrew chưa đọc được hoặc đọc sai mới được gửi tới Gemini (Google) hoặc Groq.', // REVIEW
-  'captureConsent.samplesTitle': 'Chia sẻ mẫu tin', // REVIEW
-  'captureConsent.samplesBody': 'Mẫu tin lạ, đã che, được lưu vào Google Sheet của đội CoinCrew để ai dùng ngân hàng đó cũng được đọc đúng. Không kèm tài khoản hay thông tin nhận dạng bạn.', // REVIEW
-  'captureConsent.maskTitle': 'Luôn được che trước khi gửi', // REVIEW
-  'captureConsent.maskBody': 'Số tài khoản và số thẻ (chỉ giữ 4 số cuối), tên người và số dư. Với mẫu tin, cả nội dung chuyển khoản. Số tiền giao dịch được giữ để đọc đúng.', // REVIEW
-  'captureConsent.maskExample': 'TK ****3456 -500,000VND … SD [SỐ DƯ] … ND [NỘI DUNG]', // REVIEW
-  'captureConsent.noTitle': 'Khi tắt', // REVIEW
-  'captureConsent.noBody': 'Tắt AI: tin chỉ được đọc bằng quy tắc riêng của CoinCrew. Tắt mẫu tin: không gửi mẫu nào đi.', // REVIEW
-  'captureConsent.serverTitle': 'Tin được đọc trên máy chủ CoinCrew', // REVIEW
-  'captureConsent.serverBody': 'Dù chọn gì, tin vẫn được gửi về máy chủ CoinCrew để đọc. Nếu bạn muốn mọi thứ ở lại trên điện thoại, hãy chờ app Android của CoinCrew.', // REVIEW
-  'captureConsent.changeNote': 'Đổi lại bất cứ lúc nào trong "Khóa nhập tự động". Mẫu đã gửi sẽ không được thu hồi, vì chúng không chứa thông tin nhận dạng.', // REVIEW
   'androidSetup.title': 'Cài cho Android', // REVIEW
   'androidSetup.intro': 'Làm lần lượt. Bước 4 và 5 được đánh dấu khi tin thử đến.', // REVIEW
   'androidSetup.done': 'Đã xong', // REVIEW
@@ -175,7 +161,6 @@ export const vi: Record<keyof typeof en, string> = {
   'androidSetup.consentPair': 'AI: {ai} · Mẫu tin: {samples}', // REVIEW
   'androidSetup.answerOn': 'Bật', // REVIEW
   'androidSetup.answerOff': 'Tắt', // REVIEW
-  'captureConsent.save': 'Lưu', // REVIEW
   'androidSetup.consentDefaultNo': 'Không (mặc định)', // REVIEW
   'androidSetup.statusOn': 'Đang hoạt động · tin gần nhất {time} ngày {date}', // REVIEW
   'androidSetup.statusLeft': 'Còn {count} bước', // REVIEW
@@ -305,7 +290,6 @@ export const vi: Record<keyof typeof en, string> = {
   'captureIphone.copiedEndpoint': 'Đã sao chép địa chỉ gửi giao dịch', // REVIEW
   'captureIphone.copiedHeader': 'Đã sao chép tiêu đề Authorization', // REVIEW
   'captureIphone.copyFailed': 'Không sao chép được. Hãy chọn chữ để chép thủ công.', // REVIEW
-  'captureConsent.aiTraining': 'Có thể được dùng để huấn luyện AI', // REVIEW
   'inbox.testNote': 'Tin thử từ MacroDroid: chỉ để kiểm tra, không thành giao dịch.', // REVIEW
   'inbox.sourceTest': 'MacroDroid · thử', // REVIEW
   'inbox.androidSetupLink': 'Cài nhập tự động trên Android', // REVIEW
