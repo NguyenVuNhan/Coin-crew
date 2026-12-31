@@ -1,3 +1,6 @@
+import { geminiReady, sendShared } from '@cc/api-util/outgoing';
+import { sharingPermit } from '@cc/api-db/sharing';
+import { getDb } from '@cc/api-db/client';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import type { ExtractedSportBooking } from '@cc/core-groups';
@@ -105,7 +108,7 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
     assertWritable(actor.trip);
     ensure(actor, 'plan_session');
 
-    if (!c.env.GEMINI_API_KEY) {
+    if (!geminiReady(c.env)) {
       throw new ApiError('NOT_IMPLEMENTED', 501, 'AI extraction is not configured.');
     }
 
@@ -122,6 +125,9 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
     if (!match || !match[1] || !match[2]) {
       throw new ApiError('VALIDATION', 422, 'Invalid image data URL format');
     }
+
+    const permit = actor.userId && await sharingPermit(getDb(c.env), actor.userId, 'bookingPictures');
+    if (!permit) throw new ApiError('SHARING_OFF', 403, 'Booking picture sharing is off.');
 
     const rawMime = match[1];
     const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
@@ -145,11 +151,11 @@ export function bookingExtractRoutes(): Hono<AppBindings> {
 
     let geminiRes: Response;
     try {
-      geminiRes = await fetch(geminiUrl, {
+      geminiRes = await sendShared('gemini', [permit], c.env, geminiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-goog-api-key': c.env.GEMINI_API_KEY,
+          'x-goog-api-key': c.env.GEMINI_API_KEY!,
         },
         signal: AbortSignal.timeout(15_000),
         body: JSON.stringify({

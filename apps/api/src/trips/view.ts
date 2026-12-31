@@ -1,3 +1,5 @@
+import { geminiReady } from '@cc/api-util/outgoing';
+import { readSharing } from '@cc/api-db/sharing';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Approval, PersonView, TripView } from '@cc/core';
 import { can, findSimilarNames } from '@cc/core-groups';
@@ -20,7 +22,7 @@ export async function toTripView(
   db: Db,
   snapshot: TripSnapshot,
   actor: ResolvedActor,
-  env?: { GEMINI_API_KEY?: string },
+  env?: { GEMINI_API_KEY?: string; GEMINI_PLAN?: string },
 ): Promise<TripView> {
   const isAdmin = Boolean(actor.isAdmin) || actor.isOrganiser;
   const me: TripView['me'] = {
@@ -304,6 +306,11 @@ export async function toTripView(
     ratings = { ...ratings, myAllocations };
   }
 
+  const bookingChoice =
+    snapshot.trip.preset === 'sport' && env && geminiReady(env) && can(actor, 'plan_session') && actor.userId
+      ? (await readSharing(db, actor.userId)).answers.bookingPictures
+      : undefined;
+
   return {
     trip: snapshot.trip,
     me,
@@ -315,7 +322,8 @@ export async function toTripView(
     fund: snapshot.fund,
     ratings,
     locations: snapshot.locations ?? [],
-    aiBookingExtract: Boolean(env?.GEMINI_API_KEY) && can(actor, 'plan_session'),
+    aiBookingExtract: bookingChoice === 'yes',
+    aiBookingAsk: bookingChoice === null,
     myBalance,
     approvals,
     links,

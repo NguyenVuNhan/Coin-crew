@@ -1,3 +1,4 @@
+import { setSharing } from './personal-helpers';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { call, json, seedTrip, memberSid, T, U } from './helpers';
@@ -15,6 +16,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   delete (env as Record<string, unknown>).GEMINI_API_KEY;
+  delete (env as Record<string, unknown>).GEMINI_PLAN;
   delete (env as Record<string, unknown>).GEMINI_MODEL;
 });
 
@@ -22,6 +24,8 @@ describe('POST /api/trips/:id/sport-booking/extract hardening', () => {
   it('sends GEMINI_API_KEY in x-goog-api-key header (not URL) and attaches an AbortSignal', async () => {
     const apiKey = 'secret-gemini-key-123';
     (env as Record<string, unknown>).GEMINI_API_KEY = apiKey;
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -56,6 +60,8 @@ describe('POST /api/trips/:id/sport-booking/extract hardening', () => {
   it('returns 502 with a generic message on Gemini timeout', async () => {
     const apiKey = 'secret-gemini-key-123';
     (env as Record<string, unknown>).GEMINI_API_KEY = apiKey;
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
 
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(
       new DOMException(`The operation timed out for ${apiKey}`, 'TimeoutError'),
@@ -76,6 +82,8 @@ describe('POST /api/trips/:id/sport-booking/extract hardening', () => {
   it('returns 502 with a generic message on non-2xx Gemini response without echoing upstream text', async () => {
     const apiKey = 'secret-gemini-key-123';
     (env as Record<string, unknown>).GEMINI_API_KEY = apiKey;
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(`Upstream error with ${apiKey} and internal stack`, { status: 500 }),
@@ -95,6 +103,8 @@ describe('POST /api/trips/:id/sport-booking/extract hardening', () => {
 
   it('answers 200 with nothing extracted when Gemini returns unparseable or non-object JSON', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
     const headers = await minh();
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(

@@ -145,6 +145,9 @@ describe('trip locations CRUD & TripView integration', () => {
     const origKey = (env as Record<string, unknown>).GEMINI_API_KEY;
     try {
       (env as Record<string, unknown>).GEMINI_API_KEY = 'test-gemini-key';
+      (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+      const { setSharing } = await import('./personal-helpers');
+      await setSharing(U.minh, { bookingPictures: 'yes' });
       const headers = await minh();
       const v = await json<TripView>(call(base, { headers }));
       expect(v.aiBookingExtract).toBe(true);
@@ -153,6 +156,7 @@ describe('trip locations CRUD & TripView integration', () => {
       const gv = await json<TripView>(call(base, { headers: g }));
       expect(gv.aiBookingExtract).toBe(false);
     } finally {
+      delete (env as Record<string, unknown>).GEMINI_PLAN;
       if (origKey !== undefined) {
         (env as Record<string, unknown>).GEMINI_API_KEY = origKey;
       } else {
