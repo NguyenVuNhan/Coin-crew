@@ -4,7 +4,7 @@ import { CAPTURE_LINE_MAGIC, CAPTURE_TEST_SOURCE, type CaptureKeyCreated } from 
 import { type CaptureDraft, type CaptureMeta, type PlannedItemsResponse } from '@cc/core';
 import { type CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
-import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+import { addWallet, setSharing, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 
@@ -40,8 +40,7 @@ async function setupCaptureUser(userId: string, name: string, consent: 'yes' | '
     startDate: '2026-01-01',
   });
   if (consent !== null) {
-    const res = await postJson('/api/me/personal/capture/consent', sid, { choice: consent }, 'PUT');
-    expect(res.status).toBe(200);
+    await setSharing(userId, { messages: consent, samples: consent });
   }
   const keyCreated = await json<CaptureKeyCreated>(
     await postJson('/api/me/personal/capture/keys', sid, { name: 'MacroDroid · 09/12' }),

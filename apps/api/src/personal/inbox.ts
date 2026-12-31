@@ -82,7 +82,7 @@ import {
 } from '@cc/core';
 import { isValidQuantity } from '@cc/core-capture';
 import { parseOccurredAt } from '../capture/ingest';
-import { readSamplesConsent } from '../capture/consent';
+import { readSharing } from '@cc/api-db/sharing';
 import { sampleInsertStmt } from '../capture/samples';
 import {
   buildBatchSnapshot,
@@ -543,7 +543,7 @@ export const captureKindHandler: PlannedKindHandler = {
             )
             .get()
         : Promise.resolve(undefined),
-      readSamplesConsent(db, userId),
+      readSharing(db, userId),
     ]);
 
     let existingTemplate: CaptureTemplate | null = tplById
@@ -597,7 +597,7 @@ export const captureKindHandler: PlannedKindHandler = {
 
     // A4: a field read from the notification and then corrected → queue a masked layout sample
     // (same batch that deletes the raw text). Only when the owner shares samples (0048).
-    if (consent === 'yes' && rawRow && meta?.source && meta.read) {
+    if (consent.answers.samples === 'yes' && rawRow && meta?.source && meta.read) {
       const final: CaptureRead = {
         amount: confirmed.amount,
         direction: confirmed.direction,
@@ -615,6 +615,7 @@ export const captureKindHandler: PlannedKindHandler = {
       if (fields.length > 0) {
         extra.push(
           sampleInsertStmt(db, {
+            ownerUserId: userId,
             source: meta.source,
             text: rawRow.rawText,
             reason: 'corrected',

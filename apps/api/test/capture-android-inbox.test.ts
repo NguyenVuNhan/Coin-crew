@@ -10,7 +10,7 @@ import {
 } from '@cc/core';
 import { type CaptureItemResult } from '@cc/api-domain';
 import { call, json, memberSid } from './helpers';
-import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+import { addWallet, setSharing, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 
@@ -62,8 +62,7 @@ async function setupUser(userId: string, name: string, consent: 'yes' | 'no' | n
   ).categories;
   const food = cats.find((c) => c.type === 'expense' && c.name === 'Ăn uống')!;
   if (consent !== null) {
-    const res = await postJson('/api/me/personal/capture/consent', sid, { choice: consent }, 'PUT');
-    expect(res.status).toBe(200);
+    await setSharing(userId, { messages: consent, samples: consent });
   }
   const keyCreated = await json<CaptureKeyCreated>(
     await postJson('/api/me/personal/capture/keys', sid, { name: 'MacroDroid · 09/12' }),

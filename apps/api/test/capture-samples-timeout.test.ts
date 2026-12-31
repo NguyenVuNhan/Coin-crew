@@ -1,3 +1,5 @@
+import { seedUser } from './helpers';
+import { setSharing } from './personal-helpers';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { deliverSamples, retryUndeliveredSamples } from '../src/capture/samples';
@@ -7,8 +9,10 @@ const sheetEnv = { ...env, CAPTURE_SAMPLES_WEBHOOK_URL: URL_, CAPTURE_SAMPLES_TO
 const CREATED = '2026-12-01T10:00:00.000Z';
 
 async function insert(id: string) {
+  await seedUser('owner', 'Test');
+  await setSharing('owner', { samples: 'yes' });
   await env.DB.prepare(
-    "INSERT INTO capture_samples (id, source, fingerprint, masked_text, reason, corrected_fields, created_at, delivered_at) VALUES (?, 'com.example.bank', ?, 'masked', 'unknown', NULL, ?, NULL)",
+    "INSERT INTO capture_samples (owner_user_id, id, source, fingerprint, masked_text, reason, corrected_fields, created_at, delivered_at) VALUES ('owner', ?, 'com.example.bank', ?, 'masked', 'unknown', NULL, ?, NULL)",
   )
     .bind(id, `fp-${id}`, CREATED)
     .run();

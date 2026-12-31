@@ -1,4 +1,6 @@
-import { asc, inArray, isNull, lt } from 'drizzle-orm';
+import { sharingPermits } from '@cc/api-db/sharing';
+import { sendShared } from '@cc/api-util/outgoing';
+import { and, asc, inArray, isNull, lt } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Env } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -11,12 +13,13 @@ const RETRY_BATCH = 50;
 const DELIVERED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Build an idempotent insert statement for a masked, anonymous capture layout sample.
+ * Build an idempotent insert statement for a masked capture layout sample.
  * Deduplicated on `(source, fingerprint, reason)` via `ON CONFLICT DO NOTHING`.
  */
 export function sampleInsertStmt(
   db: Db,
   args: {
+    ownerUserId: string;
     source: string;
     text: string;
     reason: 'unknown' | 'corrected';
@@ -38,6 +41,7 @@ export function sampleInsertStmt(
     .insert(captureSamples)
     .values({
       id: newId(),
+      ownerUserId: args.ownerUserId,
       source: args.source,
       fingerprint,
       maskedText,
@@ -59,10 +63,24 @@ export async function deliverSamples(env: Env, ids: string[]): Promise<void> {
   if (!env.CAPTURE_SAMPLES_WEBHOOK_URL || ids.length === 0) return;
   try {
     const db = getDb(env);
-    const found = await db.select().from(captureSamples).where(inArray(captureSamples.id, ids)).all();
+    const found = await db.select().from(captureSamples).where(
+      and(inArray(captureSamples.id, ids), isNull(captureSamples.deliveredAt)),
+    );
     if (found.length === 0) return;
 
-    const rows = found.map((r) => ({
+    const owners = [...new Set(found.flatMap((r) => r.ownerUserId ? [r.ownerUserId] : []))];
+    const permits = await sharingPermits(db, owners, 'samples');
+    const allowed = found.filter((r) => r.ownerUserId && permits.has(r.ownerUserId));
+    const denied = found.filter((r) => !r.ownerUserId || !permits.has(r.ownerUserId));
+    if (denied.length) {
+      await db.delete(captureSamples).where(and(
+        inArray(captureSamples.id, denied.map((r) => r.id)), isNull(captureSamples.deliveredAt),
+      ));
+    }
+    if (!allowed.length) return;
+
+    // Only the explicitly listed fields may leave the server.
+    const rows = allowed.map((r) => ({
       id: r.id,
       createdAt: r.createdAt,
       source: r.source,
@@ -71,7 +89,7 @@ export async function deliverSamples(env: Env, ids: string[]): Promise<void> {
       correctedFields: r.correctedFields ? (JSON.parse(r.correctedFields) as string[]) : null,
       maskedText: r.maskedText,
     }));
-    const res = await fetch(env.CAPTURE_SAMPLES_WEBHOOK_URL, {
+    const res = await sendShared('samplesSheet', [...permits.values()], env, env.CAPTURE_SAMPLES_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: env.CAPTURE_SAMPLES_TOKEN ?? '', rows }),
@@ -89,7 +107,7 @@ export async function deliverSamples(env: Env, ids: string[]): Promise<void> {
     }
     await db
       .update(captureSamples)
-      .set({ deliveredAt: nowIso() })
+      .set({ deliveredAt: nowIso(), ownerUserId: null })
       .where(inArray(captureSamples.id, rows.map((r) => r.id)));
   } catch (err) {
     console.warn('Capture sample delivery failed', safeError(err));

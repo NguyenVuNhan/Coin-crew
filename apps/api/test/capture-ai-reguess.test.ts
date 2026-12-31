@@ -12,10 +12,10 @@ import { merchantKey, type CaptureItemResult } from '@cc/api-domain';
 import type { Env } from '@cc/api-db/env';
 import { runCaptureAi } from '../src/capture/ai/runner';
 import { call, json, memberSid } from './helpers';
-import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+import { addWallet, setSharing, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
-const aiEnv = { ...env, GEMINI_API_KEY: 'test-gemini', GROQ_API_KEY: 'test-groq' } as Env;
+const aiEnv = { ...env, GEMINI_API_KEY: 'test-gemini', GEMINI_PLAN: 'paid', GROQ_API_KEY: 'test-groq' } as Env;
 
 // 2026-12-09 09:00:00+07:00 = 2026-12-09 02:00:00Z (morning bucket)
 const BASE_EPOCH = Date.UTC(2026, 11, 9, 2, 0, 0);
@@ -46,7 +46,7 @@ async function setupUser(userId: string) {
   });
   const w2 = (await json<WalletDetailResponse>(w2Res)).wallet.id;
 
-  expect((await postJson('/api/me/personal/capture/consent', sid, { choice: 'yes' }, 'PUT')).status).toBe(200);
+  await setSharing(userId, { messages: 'yes', samples: 'yes' });
   const key = await json<CaptureKeyCreated>(
     await postJson('/api/me/personal/capture/keys', sid, { name: 'MacroDroid · 09/12' }),
   );
