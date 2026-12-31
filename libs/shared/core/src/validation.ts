@@ -22,6 +22,7 @@ export const VALIDATION_REASONS = [
   'genderRequired',
   'mapUrl',
   'imageTooLarge',
+  'avatarFormat',
   'depositExceedsBalance',
   'depositNeedsVnd',
   'depositSharesDontAddUp',

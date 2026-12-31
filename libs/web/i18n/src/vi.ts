@@ -42,6 +42,7 @@ export const vi: Record<MessageKey, string> = {
   'validation.bankHolderName': 'Hãy nhập tên chủ tài khoản.', // REVIEW
   'validation.genderRequired': 'Hãy chọn nam hoặc nữ để vào nhóm này.', // REVIEW
   'validation.mapUrl': 'Hãy nhập link bản đồ bắt đầu bằng http:// hoặc https://.', // REVIEW
+  'validation.avatarFormat': 'Hãy chọn ảnh JPEG, PNG hoặc WebP.',
   'validation.imageTooLarge': 'Ảnh này quá lớn. Hãy thử ảnh nhỏ hơn.', // REVIEW
   'validation.depositExceedsBalance': 'Số tiền gửi lớn hơn số dư ví.', // REVIEW
   'validation.depositNeedsVnd': 'Khoản gửi có kỳ hạn hiện chỉ dùng cho ví tiết kiệm VND.', // REVIEW

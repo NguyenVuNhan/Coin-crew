@@ -39,6 +39,7 @@ export const en = {
   'validation.bankHolderName': "Enter the account holder's name.",
   'validation.genderRequired': 'Choose male or female to join this group.',
   'validation.mapUrl': 'Enter a map link that starts with http:// or https://.',
+  'validation.avatarFormat': 'Choose a JPEG, PNG or WebP photo.',
   'validation.imageTooLarge': 'This photo is too big. Try a smaller one.',
   'validation.depositExceedsBalance': 'The deposit is more than the wallet balance.',
   'validation.depositNeedsVnd': 'Term deposits work only in VND saving wallets for now.',

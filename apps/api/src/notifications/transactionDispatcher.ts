@@ -11,7 +11,7 @@ import {
   userNotificationSettings,
   notificationLogs,
 } from '@cc/api-db/schema';
-import { createEmailService } from './emailService';
+import { createEmailService, emailFailureForLog } from './emailService';
 import { renderTransactionEmail } from './templates/transactionEmail';
 import { renderPaymentEmail } from './templates/paymentEmail';
 import { newId, nowIso } from '@cc/api-util/ids';
@@ -196,7 +196,7 @@ async function runExpenseDispatch(
     }
 
     if (!sendRes.success) {
-      console.error('[runExpenseDispatch] Email send unsuccessful:', sendRes.error ?? 'unknown error');
+      console.error('[runExpenseDispatch] Email send unsuccessful:', emailFailureForLog(sendRes.error));
       continue;
     }
 
