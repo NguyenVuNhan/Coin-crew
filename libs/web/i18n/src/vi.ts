@@ -747,7 +747,7 @@ export const vi: Record<MessageKey, string> = {
   'alloc.plannedTransferTitle': 'Chuyển {amount} → {wallet}', // REVIEW
   'alloc.inUse': 'Đang dùng',
   'alloc.triggerDesc': 'Có khoản thu “{category}” vào {wallet}', // REVIEW
-  'import.entryAction': 'Nhập từ bảng tính', // REVIEW
+  'import.entryAction': 'Nhập giao dịch', // REVIEW
   'import.buyLabel': 'Mua', // REVIEW
   'import.sellLabel': 'Bán', // REVIEW
   'common.loading': 'Đang tải…',

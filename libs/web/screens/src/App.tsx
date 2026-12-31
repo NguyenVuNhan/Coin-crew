@@ -74,6 +74,7 @@ const BudgetDetailScreen = lazy(async () => {
 });
 const EventDetailScreen = lazy(() => import('@cc/web-events/screens/EventDetailScreen').then((module) => ({ default: module.EventDetailScreen })));
 const RuleDetailScreen = lazy(() => import('./screens/RuleDetailScreen').then((module) => ({ default: module.RuleDetailScreen })));
+const ImportHubScreen = lazy(() => import('@cc/web-capture/screens/ImportHubScreen'));
 const ImportScreen = lazy(() => import('@cc/web-capture/screens/ImportScreen'));
 
 function TripsRoute() {
@@ -159,6 +160,7 @@ export function App() {
       <Route path="/events/:id" element={<PersonalRoute><EventDetailScreen /></PersonalRoute>} />
 
       <Route path="/inbox" element={<PersonalRoute><InboxScreen /></PersonalRoute>} />
+      <Route path="/import" element={<PersonalRoute><ImportHubScreen /></PersonalRoute>} />
       <Route path="/inbox/import" element={<PersonalRoute><ImportScreen /></PersonalRoute>} />
       <Route path="/settings/capture" element={<PersonalRoute><CaptureKeysScreen /></PersonalRoute>} />
       <Route path="/settings/capture/android" element={<PersonalRoute><AndroidSetupScreen /></PersonalRoute>} />

@@ -42,7 +42,7 @@ export const vi: Record<keyof typeof en, string> = {
   'inbox.dismissPlain': 'Bỏ qua', // REVIEW
   'inbox.emptyTitle': 'Chưa có khoản nào chờ', // REVIEW
   'inbox.emptyBody': 'Khi bạn kết nối phím tắt hoặc bảng tính, giao dịch mới sẽ chờ ở đây để bạn xác nhận.', // REVIEW
-  'inbox.emptyAction': 'Cài đặt khóa nhập tự động', // REVIEW
+  'inbox.emptyAction': 'Cài đặt Tự động nhập', // REVIEW
   'inbox.panelEmpty': 'Chọn một khoản bên trái để xem nhanh và xác nhận.', // REVIEW
   'inbox.sheetTitle': 'Xem nhanh khoản chờ', // REVIEW
   'inbox.dupSheetTitle': 'Kiểm tra trùng giao dịch', // REVIEW
@@ -105,7 +105,7 @@ export const vi: Record<keyof typeof en, string> = {
   'inbox.reviewSkipped': '{count} khoản để sau · Xem lại', // REVIEW
   'inbox.reviewSkipped_one': '{count} khoản để sau · Xem lại', // REVIEW
   'inbox.backToBook': 'Về sổ chi tiêu', // REVIEW
-  'captureKeys.title': 'Khóa nhập tự động', // REVIEW
+  'captureKeys.title': 'Tự động nhập', // REVIEW
   'captureKeys.explainer': 'Khóa cho phép app tự động như MacroDroid hay Phím tắt iPhone gửi giao dịch vào hộp chờ. Khóa chỉ thêm được khoản chờ, không đọc được gì.', // REVIEW
   'captureKeys.endpointLabel': 'Địa chỉ gửi giao dịch (POST)', // REVIEW
   'captureKeys.keysHeading': 'Khóa đang hoạt động', // REVIEW
@@ -158,7 +158,7 @@ export const vi: Record<keyof typeof en, string> = {
   'captureConsent.noBody': 'Tắt AI: tin chỉ được đọc bằng quy tắc riêng của CoinCrew. Tắt mẫu tin: không gửi mẫu nào đi.', // REVIEW
   'captureConsent.serverTitle': 'Tin được đọc trên máy chủ CoinCrew', // REVIEW
   'captureConsent.serverBody': 'Dù chọn gì, tin vẫn được gửi về máy chủ CoinCrew để đọc. Nếu bạn muốn mọi thứ ở lại trên điện thoại, hãy chờ app Android của CoinCrew.', // REVIEW
-  'captureConsent.changeNote': 'Đổi lại bất cứ lúc nào trong "Khóa nhập tự động". Mẫu đã gửi sẽ không được thu hồi, vì chúng không chứa thông tin nhận dạng.', // REVIEW
+  'captureConsent.changeNote': 'Đổi lại bất cứ lúc nào trong "Tự động nhập". Mẫu đã gửi sẽ không được thu hồi, vì chúng không chứa thông tin nhận dạng.', // REVIEW
   'androidSetup.title': 'Cài cho Android', // REVIEW
   'androidSetup.intro': 'Làm lần lượt. Bước 4 và 5 được đánh dấu khi tin thử đến.', // REVIEW
   'androidSetup.done': 'Đã xong', // REVIEW
@@ -277,8 +277,8 @@ export const vi: Record<keyof typeof en, string> = {
   'captureIphone.shortcutBlockedCopied': 'Zalo không mở được Phím tắt. Đã sao chép link, dán vào Safari để thêm phím tắt.', // REVIEW
   'captureIphone.shortcutBlocked': 'Zalo không mở được Phím tắt. Hãy mở trang này bằng Safari để thêm phím tắt.', // REVIEW
   'captureIphone.step1Title': 'Tạo khóa nhập tự động', // REVIEW
-  'captureIphone.step1Body': 'Quay lại màn hình Khóa nhập tự động, tạo khóa mới (ví dụ "Phím tắt iPhone") và sao chép ngay.', // REVIEW
-  'captureIphone.step1Link': 'Mở Khóa nhập tự động', // REVIEW
+  'captureIphone.step1Body': 'Quay lại màn hình Tự động nhập, tạo khóa mới (ví dụ "Phím tắt iPhone") và sao chép ngay.', // REVIEW
+  'captureIphone.step1Link': 'Mở Tự động nhập', // REVIEW
   'captureIphone.step2Title': 'Tạo phím tắt', // REVIEW
   'captureIphone.step2Body': 'Mở ứng dụng Phím tắt, tạo phím tắt mới và thêm tác vụ "Lấy nội dung của URL" với các mục sau:', // REVIEW
   'captureIphone.urlLabel': 'URL', // REVIEW
@@ -314,6 +314,16 @@ export const vi: Record<keyof typeof en, string> = {
   'creditCheck.fix': 'Sửa số dư', // REVIEW
   'creditCheck.dismiss': 'Bỏ qua', // REVIEW
   'creditCheck.fixed': 'Đã điều chỉnh số dư', // REVIEW
+  'importHub.title': 'Nhập giao dịch', // REVIEW
+  'importHub.catchUp': 'Nhập bù ngay', // REVIEW
+  'importHub.fromNow': 'Từ giờ trở đi', // REVIEW
+  'importHub.sheet': 'Bảng tính', // REVIEW
+  'importHub.sheetBody': 'Tệp hoặc dòng dán vào, có Gemini hỗ trợ', // REVIEW
+  'importHub.auto': 'Tự động nhập', // REVIEW
+  'importHub.autoOff': 'Đang tắt', // REVIEW
+  'importHub.autoOn': 'Đang bật', // REVIEW
+  'importHub.autoLast': 'Đang bật. Lần cuối {when}', // REVIEW
+
   'import.title': 'Nhập từ bảng tính', // REVIEW
   'import.pickFile': 'Chọn tệp…', // REVIEW
   'import.localOnlyNote': 'Tệp chỉ được đọc trên máy này, không lưu lại.', // REVIEW
@@ -424,7 +434,7 @@ export const vi: Record<keyof typeof en, string> = {
   'import.datesRequired': 'Chọn đủ hai ngày để sao chép câu lệnh.', // REVIEW
   'import.datesReversed': 'Ngày kết thúc phải trùng hoặc sau ngày bắt đầu.', // REVIEW
   'import.geminiSteps': '1. Chọn ngày và sao chép câu lệnh · 2. Dán vào Gemini (đã bật Gmail) · 3. Tải bảng về rồi chọn tệp ở trên', // REVIEW
-  'import.resumeHint': 'Chọn lại cùng tệp ở trên để gửi tiếp', // REVIEW
+  'import.resumeHint': 'Chọn lại đúng tệp đó để gửi tiếp', // REVIEW
   'import.copyFailed': 'Không sao chép được', // REVIEW
   'import.copiedUnreadable': 'Đã sao chép các dòng lỗi', // REVIEW
   'import.field.amountStyle': 'Kiểu số tiền', // REVIEW

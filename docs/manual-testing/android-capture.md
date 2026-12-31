@@ -24,7 +24,7 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 ## 3. Settings
 
-- [ ] **Khóa nhập tự động.** Open Settings › **Khóa nhập tự động**. Expect a row **"Cài trên Android"** at the top and a **"Chia sẻ dữ liệu"** row showing the consent state.
+- [ ] **Tự động nhập.** Open Settings › **Nhập giao dịch** › **Tự động nhập**. Expect a row **"Cài trên Android"** at the top and a **"Chia sẻ dữ liệu"** row showing the consent state.
 
 ---
 
@@ -33,7 +33,7 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 - [ ] **Open "Cài cho Android".** A status row at the top reads **"Còn N bước"** with a button to the next step. Only the current phase is open: first just **apps + data sharing**; download and the later steps open once the earlier phase is done. Done steps collapse to a one-line summary with a chevron to reopen.
 - [ ] **Tick apps.** The common apps show first with logos; "Xem thêm" lists the rest. Nothing is ticked at first. Tick **VCB Digibank, MoMo, ZaloPay, ACB ONE, Grab, Xanh SM**. Collapsed summary reads `6 app: …`.
 - [ ] **Consent sheet.** Open **Chia sẻ dữ liệu**. Expect **two switches, both off**: AI reading (Gemini/Groq read problem messages only) and sharing masked samples with the CoinCrew team. The mask text says the last 4 digits and the amount are kept. Turn one on, tap **Lưu**, and check the row reads `AI: Bật · Mẫu tin: Tắt` (or as chosen).
-- [ ] **Download.** Tap the download button in Chrome on the phone. Expect `CoinCrew.mdr` in Downloads and a new key named `MacroDroid · DD/MM` under **Khóa nhập tự động**. On a PC the page shows a QR code to open the page on the phone instead.
+- [ ] **Download.** Tap the download button in Chrome on the phone. Expect `CoinCrew.mdr` in Downloads and a new key named `MacroDroid · DD/MM` under **Tự động nhập**. On a PC the page shows a QR code to open the page on the phone instead.
 - [ ] **Import link.** At the bottom (**Giới hạn**), **"Nhập bảng tính"** opens the spreadsheet import screen (it used to show a blank page).
 
 ---
@@ -70,7 +70,7 @@ For the owner, on a Samsung Android phone, through the tunnel **https://coincrew
 
 ## 8. Second download
 
-- [ ] **Re-download.** On the finished download step tap the **re-download** text link. Expect a confirm dialog first (it warns the old file stops working), then an offer to **revoke the older MacroDroid key(s)**; accept it. The old key disappears (or is marked revoked) under **Khóa nhập tự động**.
+- [ ] **Re-download.** On the finished download step tap the **re-download** text link. Expect a confirm dialog first (it warns the old file stops working), then an offer to **revoke the older MacroDroid key(s)**; accept it. The old key disappears (or is marked revoked) under **Tự động nhập**.
 - [ ] **Old macro stops.** If you did not re-import, the old macro now gets 401 and nothing new arrives; re-import the new file (step 5) and test again.
 
 ---

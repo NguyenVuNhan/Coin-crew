@@ -387,7 +387,6 @@ export const vi: Record<keyof typeof en, string> = {
   'inbox.backToInbox': 'Về Chờ xác nhận', // REVIEW
   'inbox.dismissedMatchHint': 'Bạn đã bỏ qua một khoản giống vậy ngày {date},', // REVIEW
   'inbox.dismissedMatchRestore': 'khôi phục?', // REVIEW
-  'personalSettings.captureKeys': 'Khóa nhập tự động', // REVIEW
   'walletForm.creditLimit': 'Hạn mức tín dụng', // REVIEW
   'walletForm.creditLimitHint': 'Tùy chọn — dùng để kiểm tra hạn mức còn lại trên thẻ.', // REVIEW
   'walletForm.addCreditLimit': 'Thêm hạn mức tín dụng',
