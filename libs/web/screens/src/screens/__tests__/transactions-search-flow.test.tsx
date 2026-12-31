@@ -67,6 +67,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
   hideUndo();
@@ -416,7 +417,8 @@ describe('TransactionsScreen search flow', () => {
     copyState.rows = [];
     setupApi();
 
-    const currentYm = new Date().toISOString().slice(0, 7);
+    vi.setSystemTime(new Date(2027, 0, 1, 1));
+    const currentYm = '2027-01';
     const pastView = renderScreen('/transactions?month=2025-01');
     const backBtn = await screen.findByTestId('tx-empty-back-current');
     expect(backBtn).toHaveTextContent('Back to this month');
