@@ -67,8 +67,8 @@ export function zaloChatRoutes(): Hono<AppBindings> {
     const chatId = c.req.param('chatId');
     validateChatId(chatId);
 
-    const { zaloSub } = await requireVerifiedZaloIdentity(c);
-    console.log('zalo chat lookup chat=' + chatId + ' zalo=' + zaloSub);
+    await requireVerifiedZaloIdentity(c);
+    console.log('zalo chat lookup');
 
     const db = getDb(c.env);
     const link = await db

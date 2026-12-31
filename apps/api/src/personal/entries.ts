@@ -18,6 +18,7 @@ import { clearDeletions } from '@cc/api-db/personalSync';
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, isDbError } from '@cc/api-util/errors';
+import { safeError } from '@cc/api-util/logSafe';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { entryChanges } from '@cc/api-domain';
 import {
@@ -480,14 +481,14 @@ export function entryRoutes(): Hono<AppBindings> {
       try {
         await maybeSuggestRule(db, user.id, entry, vnDate(new Date(now)));
       } catch (err) {
-        console.error('maybeSuggestRule failed', err);
+        console.error('maybeSuggestRule failed', safeError(err));
       }
     }
     if (entry && entry.type === 'income') {
       try {
         await maybeQueueAllocSuggestion(db, user.id, entry, vnDate(new Date(now)));
       } catch (err) {
-        console.error('maybeQueueAllocSuggestion failed', err);
+        console.error('maybeQueueAllocSuggestion failed', safeError(err));
       }
     }
     return c.json({ entries }, 201);

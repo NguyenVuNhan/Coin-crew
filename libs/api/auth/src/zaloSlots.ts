@@ -50,7 +50,7 @@ export async function linkZaloSlots(db: Db, userId: string, zaloSub: string): Pr
     if (done.length > 0) {
       linked++;
     } else {
-      console.warn(`Zalo slot ${slot.id} in trip ${slot.tripId} not linked to user ${userId}: they already have a slot there`);
+      console.warn('Zalo slot not linked: user already has a slot in that trip');
     }
   }
   return linked;

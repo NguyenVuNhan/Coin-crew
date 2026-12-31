@@ -9,7 +9,7 @@ import {
 } from '@cc/api-db/schema';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { getSnapshot } from '../../trips/snapshot';
-import { createEmailService } from '../emailService';
+import { createEmailService, emailFailureForLog } from '../emailService';
 import {
   renderLoanReminderEmail,
   type LoanReminderGroup,
@@ -257,7 +257,7 @@ export async function sendWeeklyLoanReminders(
     }
 
     if (!sendRes.success) {
-      console.error('[sendWeeklyLoanReminders] Email send unsuccessful:', sendRes.error ?? 'unknown error');
+      console.error('[sendWeeklyLoanReminders] Email send unsuccessful:', emailFailureForLog(sendRes.error));
       continue;
     }
 

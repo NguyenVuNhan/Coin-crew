@@ -1,6 +1,7 @@
 import { lt, sql } from 'drizzle-orm';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
+import { safeError } from '@cc/api-util/logSafe';
 import { personalSyncDeletions, personalSyncState } from '@cc/api-db/schema';
 
 export async function purgeSyncDeletions(env: Env, now: Date): Promise<void> {
@@ -23,6 +24,6 @@ export async function purgeSyncDeletions(env: Env, now: Date): Promise<void> {
         .where(lt(personalSyncDeletions.deletedAt, cutoff)),
     ]);
   } catch (err) {
-    console.error('Failed to purge sync deletions:', err);
+    console.error('Failed to purge sync deletions:', safeError(err));
   }
 }
