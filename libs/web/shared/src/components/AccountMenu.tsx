@@ -7,6 +7,8 @@ import { readCachedTheme } from '@cc/web-ui/lib/theme';
 import { useT } from '@cc/web-i18n';
 import { useIsWide } from '@cc/web-util/media';
 import { useMe, usePersonalArea } from '@cc/web-data-access/hooks';
+import { useSharing } from '@cc/web-data-access/sharing';
+import { DataSharingSheet } from './DataSharingSheet';
 import { useSetPersonalArea } from '@cc/web-data-access/personal';
 import { resetTxCopy } from '@cc/web-data-access/txCopy/hooks';
 import { useSetMyTheme } from '@cc/web-data-access/theme';
@@ -97,6 +99,21 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
   const [themeOpen, setThemeOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const sharing = useSharing({ enabled: open && !!u });
+  const sharingCount = sharing.data && !sharing.error
+    ? Object.values(sharing.data.answers).filter((a) => a === 'yes').length
+    : null;
+  const sharingRowRef = useRef<HTMLButtonElement>(null);
+  const wasSharingOpen = useRef(false);
+  useEffect(() => {
+    const restore = wasSharingOpen.current && !sharingOpen;
+    wasSharingOpen.current = sharingOpen;
+    if (!restore) return;
+    sharingRowRef.current?.focus();
+    const frame = requestAnimationFrame(() => sharingRowRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [sharingOpen]);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteHoldKey = useHoldKeyGuard(deleteOpen);
   const { menuRow } = useInstallVisibility();
@@ -165,7 +182,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
   };
 
   useEffect(() => {
-    if (!wide || !open || page || themeOpen || notificationsOpen || installOpen || deleteOpen) return;
+    if (!wide || !open || page || themeOpen || notificationsOpen || installOpen || sharingOpen || deleteOpen) return;
 
     const onMouseDown = (event: MouseEvent) => {
       const target = event.target;
@@ -189,7 +206,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
       document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [wide, open, page, themeOpen, notificationsOpen, installOpen, deleteOpen]);
+  }, [wide, open, page, themeOpen, notificationsOpen, installOpen, sharingOpen, deleteOpen]);
 
   if (!u) {
     return null;
@@ -235,7 +252,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
     </button>
   );
 
-  const menuVisible = open && !page && !themeOpen && !notificationsOpen && !installOpen && !deleteOpen;
+  const menuVisible = open && !page && !themeOpen && !notificationsOpen && !installOpen && !sharingOpen && !deleteOpen;
   const outgoing = meQuery.data?.mergeRequests.outgoing?.[0];
   const providers = meQuery.data?.user?.providers ?? u.providers ?? [];
   const methods = outgoing
@@ -416,6 +433,18 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
       </section>
       <GroupedList bordered>
         <Item asChild className={row}>
+          <button type="button" ref={sharingRowRef} data-testid="account-data-sharing" onClick={() => setSharingOpen(true)}>
+            <Icon name="eye-off" />
+            <span className="flex-1">{t('dataSharing.title')}</span>
+            {sharingCount !== null && (
+              <span className="text-sm text-muted-foreground">
+                {sharingCount ? t('dataSharing.someOn', { n: sharingCount }) : t('dataSharing.allOff')}
+              </span>
+            )}
+            {chevron}
+          </button>
+        </Item>
+        <Item asChild className={row}>
           <Link to="/privacy" onClick={close}>
             <Icon name="shield" />
             <span className="flex-1">{t('privacy.title')}</span>
@@ -488,6 +517,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
 
   const deleteSheet = <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />;
 
+  const sharingSheet = <DataSharingSheet open={sharingOpen} onClose={() => setSharingOpen(false)} />;
   const installSheet = <InstallAppSheet open={installOpen} onClose={() => setInstallOpen(false)} />;
 
   if (wide) {
@@ -507,6 +537,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
         {themePicker}
         {notificationsModal}
         {installSheet}
+        {sharingSheet}
         {deleteSheet}
       </div>
     );
@@ -522,6 +553,7 @@ export function AccountMenu({ user: propUser, variant = 'auto' }: AccountMenuPro
       {themePicker}
       {notificationsModal}
       {installSheet}
+      {sharingSheet}
       {deleteSheet}
     </span>
   );

@@ -86,6 +86,28 @@ export const vi: Record<MessageKey, string> = {
   'people.genderFemale': 'Nữ',
   'create.presetTrip': 'Chuyến đi / Chi tiêu chung',
   'create.presetSport': 'Nhóm thể thao',
+  'dataSharing.title': "Chia sẻ dữ liệu", // REVIEW
+  'dataSharing.allOff': "Đang tắt", // REVIEW
+  'dataSharing.someOn': "Đang bật {n}", // REVIEW
+  'dataSharing.intro': "Tất cả đều tắt sẵn. CoinCrew vẫn dùng được khi bạn tắt hết.", // REVIEW
+  'dataSharing.messagesTitle': "Đọc tin ngân hàng bằng AI", // REVIEW
+  'dataSharing.messagesBody': "Tin nào CoinCrew chưa đọc được sẽ gửi tới Google hoặc Groq để đọc. Chúng tôi cố che tên, số tài khoản và số dư, nhưng có thể còn sót.", // REVIEW
+  'dataSharing.picturesTitle': "Đọc ảnh đặt sân bằng AI", // REVIEW
+  'dataSharing.picturesBody': "Khi bạn chọn ảnh đặt sân để tự điền, cả tấm ảnh được gửi tới Google, không che gì. Ảnh có thể có thông tin của người khác, chỉ gửi khi họ đồng ý.", // REVIEW
+  'dataSharing.samplesTitle': "Gửi mẫu tin cho đội CoinCrew", // REVIEW
+  'dataSharing.samplesBody': "Tin lạ hoặc đọc sai được che bớt rồi lưu vào Google Sheet của đội để đọc đúng hơn. Có thể còn sót thông tin. Mẫu đã gửi không lấy lại được.", // REVIEW
+  'dataSharing.notInUse': "Hiện chưa dùng, nên chưa gửi gì đi.", // REVIEW
+  'dataSharing.noTraining': "Google và Groq không dùng dữ liệu này để huấn luyện AI, nhưng có thể giữ một thời gian để chống lạm dụng.", // REVIEW
+  'dataSharing.never': "Ảnh tin ngân hàng, hóa đơn và sao kê không bao giờ được gửi cho AI. Đừng chọn chúng làm ảnh đặt sân.", // REVIEW
+  'dataSharing.notCovered': "Không gồm: máy chủ CoinCrew, đăng nhập, thông báo và email, góp ý, những gì bạn tự chia sẻ, và những gì người khác trong nhóm gửi.", // REVIEW
+  'dataSharing.againTitle': "Chọn lại việc chia sẻ dữ liệu", // REVIEW
+  'dataSharing.againBody': "Lời giải thích cũ chưa đúng: có thông tin chưa che được hết. Chúng tôi đã tắt chia sẻ cho đến khi bạn chọn lại.", // REVIEW
+  'dataSharing.againOpen': "Xem lựa chọn", // REVIEW
+  'dataSharing.againKeepOff': "Để tắt", // REVIEW
+  'dataSharing.askTitle': "Gửi ảnh này tới Google để tự điền?", // REVIEW
+  'dataSharing.askAllow': "Cho phép đọc ảnh", // REVIEW
+  'dataSharing.askAttach': "Chỉ đính kèm ảnh", // REVIEW
+
   'privacy.title': 'Thông báo quyền riêng tư',
   'privacy.summary.badge': '🌱 Tóm tắt nhanh',
   'privacy.summary.readTime': 'Đọc trong 30 giây',
