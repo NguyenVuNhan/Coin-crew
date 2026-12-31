@@ -19,7 +19,7 @@ import { qrSrc, useQrSvg } from '@cc/web-util/qr';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { ConsentSheet } from '../components/capture/ConsentSheet';
+import { DataSharingSheet } from '@cc/web-shared/components/DataSharingSheet';
 import { bankAppLogo } from '@cc/web-shared/lib/bankApps';
 
 const MACRODROID_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid';
@@ -416,13 +416,13 @@ export function AndroidSetupScreen(): JSX.Element {
   // --- Step 2: consent ------------------------------------------------------
   const [consentOpen, setConsentOpen] = useState(false);
   const consent = setup?.consent ?? null;
-  const consentChosen = consent === 'yes' || consent === 'no';
   // Skipping is allowed: an unchosen consent is "No", so it reads as a default, not a gap.
   // Two answers (AI reading, samples); never answered reads as the default "No".
-  const samplesAnswer = setup?.samples ?? consent;
+  const samplesAnswer = setup?.samples === undefined ? consent : setup.samples;
+  const consentChosen = consent !== null || samplesAnswer !== null;
   const onOff = (v: 'yes' | 'no' | null) => t(v === 'yes' ? 'androidSetup.answerOn' : 'androidSetup.answerOff');
   const consentLabel =
-    consent === null && samplesAnswer === null
+    !consentChosen
       ? t('androidSetup.consentDefaultNo')
       : t('androidSetup.consentPair', { ai: onOff(consent), samples: onOff(samplesAnswer) });
 
@@ -1313,7 +1313,7 @@ export function AndroidSetupScreen(): JSX.Element {
         </section>
       </div>
 
-      <ConsentSheet open={consentOpen} onClose={() => setConsentOpen(false)} />
+      <DataSharingSheet open={consentOpen} onClose={() => setConsentOpen(false)} />
 
       <Modal
         open={redownloadOpen}

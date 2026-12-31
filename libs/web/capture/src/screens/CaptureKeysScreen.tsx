@@ -23,7 +23,7 @@ import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Screen } from '@cc/web-shared/components/Screen';
-import { ConsentSheet } from '../components/capture/ConsentSheet';
+import { DataSharingSheet } from '@cc/web-shared/components/DataSharingSheet';
 import { formatInboxSource } from '../components/inbox/InboxRow';
 
 function formatShortDate(iso: string): string {
@@ -156,7 +156,7 @@ export function CaptureKeysScreen(): JSX.Element {
   };
 
   const consent = setupQuery.data?.consent ?? null;
-  const samplesAnswer = setupQuery.data?.samples ?? consent;
+  const samplesAnswer = setupQuery.data?.samples === undefined ? consent : setupQuery.data.samples;
   const onOff = (v: 'yes' | 'no' | null) => t(v === 'yes' ? 'androidSetup.answerOn' : 'androidSetup.answerOff');
   const consentLabel = !setupQuery.data
     ? ''
@@ -577,7 +577,7 @@ export function CaptureKeysScreen(): JSX.Element {
         )}
       </Sheet>
 
-      <ConsentSheet open={consentOpen} onClose={() => setConsentOpen(false)} />
+      <DataSharingSheet open={consentOpen} onClose={() => setConsentOpen(false)} />
 
       {/* Revoke confirmation Modal */}
       <Modal

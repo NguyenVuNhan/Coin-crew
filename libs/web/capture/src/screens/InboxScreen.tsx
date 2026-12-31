@@ -11,6 +11,8 @@ import {
   type InboxItemView,
   type WalletDetailView,
 } from '@cc/core';
+import { useSharing, useSetSharing } from '@cc/web-data-access/sharing';
+import { DataSharingSheet } from '@cc/web-shared/components/DataSharingSheet';
 import { useT } from '../copy';
 import { useIsWide } from '@cc/web-util/media';
 import {
@@ -96,6 +98,19 @@ export function InboxScreen(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const importId = searchParams.get('import')?.trim() || null;
 
+  const sharing = useSharing();
+  const saveSharing = useSetSharing();
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const askAgain = sharing.data?.askAgain ?? [];
+  async function keepOff() {
+    for (const purpose of askAgain) {
+      try {
+        await saveSharing.mutateAsync({ purpose, choice: 'no' });
+      } catch {
+        return; // InlineError shows the failed save. The remaining choices stay on the card.
+      }
+    }
+  }
   const inboxQuery = useInbox(importId ? { importId } : undefined);
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
@@ -1075,6 +1090,22 @@ export function InboxScreen(): JSX.Element {
       bottomBar={showCardMode ? undefined : selectBottomBar}
     >
       <div className="fsl-inbox flex flex-col gap-5" data-testid="inbox-screen">
+        {askAgain.length > 0 && (
+          <section data-testid="inbox-sharing-again" className="rounded-xl border bg-card p-4 space-y-2">
+            <h2 className="font-semibold">{t('dataSharing.againTitle')}</h2>
+            <p className="text-sm text-muted-foreground">{t('dataSharing.againBody')}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" disabled={saveSharing.isPending} onClick={() => setSharingOpen(true)}>
+                {t('dataSharing.againOpen')}
+              </Button>
+              <Button variant="ghost" disabled={saveSharing.isPending} onClick={() => void keepOff()}>
+                {t('dataSharing.againKeepOff')}
+              </Button>
+            </div>
+            {saveSharing.error && <InlineError error={saveSharing.error} />}
+          </section>
+        )}
+        <DataSharingSheet open={sharingOpen} onClose={() => setSharingOpen(false)} />
         {inboxQuery.isPending ? (
           <SkeletonList rows={4} />
         ) : inboxQuery.error ? (

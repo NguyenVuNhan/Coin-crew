@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { CaptureSetupView } from '@cc/core-capture';
 import { getDb } from '@cc/api-db/client';
-import { readConsent } from '../src/capture/consent';
+import { readSharing } from '@cc/api-db/sharing';
 import { call, json, memberSid } from './helpers';
-import { postJson, switchOn } from './personal-helpers';
+import { postJson, setSharing, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 
@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 describe('capture consent and apps routes', () => {
-  it('GET with no row returns empty defaults and readConsent returns null', async () => {
+  it('GET with no row returns empty defaults and readSharing returns null', async () => {
     const userId = 'u-cc-empty';
     const sid = await memberSid(userId, 'EmptyUser');
     await switchOn(userId, 1);
@@ -48,10 +48,10 @@ describe('capture consent and apps routes', () => {
       apps: [],
       lastTestAt: null,
     });
-    expect(await readConsent(getDb(env), userId)).toBeNull();
+    expect((await readSharing(getDb(env), userId)).answers.messages).toBeNull();
   });
 
-  it('PUT consent yes then GET returns yes, and PUT no deletes only that user AI queue rows', async () => {
+  it('PUT consent yes then GET returns null without a version, and PUT no deletes only that user AI queue rows', async () => {
     const userA = 'u-cc-yesno-a';
     const userB = 'u-cc-yesno-b';
     const sidA = await memberSid(userA, 'YesNoA');
@@ -62,8 +62,8 @@ describe('capture consent and apps routes', () => {
     const yesRes = await postJson('/api/me/personal/capture/consent', sidA, { choice: 'yes' }, 'PUT');
     expect(yesRes.status).toBe(200);
     expect(await json<CaptureSetupView>(yesRes)).toEqual({
-      consent: 'yes',
-      samples: 'yes',
+      consent: null,
+      samples: null,
       apps: [],
       lastTestAt: null,
     });
@@ -71,12 +71,12 @@ describe('capture consent and apps routes', () => {
     const getRes = await call('/api/me/personal/capture/setup', as(sidA));
     expect(getRes.status).toBe(200);
     expect(await json<CaptureSetupView>(getRes)).toEqual({
-      consent: 'yes',
-      samples: 'yes',
+      consent: null,
+      samples: null,
       apps: [],
       lastTestAt: null,
     });
-    expect(await readConsent(getDb(env), userA)).toBe('yes');
+    expect((await readSharing(getDb(env), userA)).answers.messages).toBeNull();
 
     await seedQueueRow(userA, 'item-a-1');
     await seedQueueRow(userA, 'item-a-2');
@@ -90,7 +90,7 @@ describe('capture consent and apps routes', () => {
       apps: [],
       lastTestAt: null,
     });
-    expect(await readConsent(getDb(env), userA)).toBe('no');
+    expect((await readSharing(getDb(env), userA)).answers.messages).toBe('no');
 
     const remainingA = await env.DB.prepare(
       'SELECT COUNT(*) AS cnt FROM personal_capture_ai_queue WHERE user_id = ?',
@@ -125,7 +125,7 @@ describe('capture consent and apps routes', () => {
     const sid = await memberSid(userId, 'AppsUser');
     await switchOn(userId, 1);
 
-    await postJson('/api/me/personal/capture/consent', sid, { choice: 'yes' }, 'PUT');
+    await setSharing(userId, { messages: 'yes', samples: 'yes' });
 
     const putRes = await postJson(
       '/api/me/personal/capture/apps',
@@ -193,7 +193,7 @@ describe('capture consent and apps routes', () => {
     await switchOn(userA, 1);
     await switchOn(userB, 1);
 
-    await postJson('/api/me/personal/capture/consent', sidA, { choice: 'yes' }, 'PUT');
+    await setSharing(userA, { messages: 'yes', samples: 'yes' });
     await postJson(
       '/api/me/personal/capture/apps',
       sidA,

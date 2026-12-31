@@ -1,3 +1,4 @@
+import { sharingPermit } from '@cc/api-db/sharing';
 import { and, asc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Env } from '@cc/api-db/env';
@@ -5,7 +6,7 @@ import { getDb } from '@cc/api-db/client';
 import {
   personalCaptureAiCalls,
   personalCaptureAiQueue,
-  personalCaptureConsent,
+  userPersonalSettings,
   personalCaptureFlags,
   personalCaptureRaw,
   personalPlannedItems,
@@ -22,6 +23,8 @@ import { parseOccurredAt } from '../ingest';
 import { runChain } from './chain';
 import { providerConfigured } from './providers';
 
+// 3 shared D1 calls + up to 15 per person (permit, both providers and one group chunk) = 48.
+export const USERS_PER_RUN = 3;
 export const ITEMS_PER_CALL = 10;
 export const ITEMS_PER_USER = 10;
 export const ITEMS_PER_RUN = 30;
@@ -58,6 +61,7 @@ function pickRows(rows: QueueRow[]): QueueRow[] {
   for (const r of rows) {
     if (picked.length >= ITEMS_PER_RUN) break;
     const n = perUser.get(r.userId) ?? 0;
+    if (!n && perUser.size >= USERS_PER_RUN) continue;
     if (n >= ITEMS_PER_USER) continue;
     perUser.set(r.userId, n + 1);
     picked.push(r);
@@ -155,12 +159,11 @@ export async function runCaptureAi(env: Env, now: Date): Promise<void> {
 
     const itemIds = picked.map((r) => r.itemId);
     const userIds = [...new Set(picked.map((r) => r.userId))];
-    const [consents, items, raws] = await Promise.all([
+    const [settings, items, raws] = await db.batch([
       db
-        .select({ userId: personalCaptureConsent.userId, choice: personalCaptureConsent.choice })
-        .from(personalCaptureConsent)
-        .where(inArray(personalCaptureConsent.userId, userIds))
-        .all(),
+        .select({ userId: userPersonalSettings.userId, enabled: userPersonalSettings.enabled })
+        .from(userPersonalSettings)
+        .where(inArray(userPersonalSettings.userId, userIds)),
       db
         .select({
           id: personalPlannedItems.id,
@@ -171,15 +174,13 @@ export async function runCaptureAi(env: Env, now: Date): Promise<void> {
           meta: personalPlannedItems.meta,
         })
         .from(personalPlannedItems)
-        .where(inArray(personalPlannedItems.id, itemIds))
-        .all(),
+        .where(inArray(personalPlannedItems.id, itemIds)),
       db
         .select({ itemId: personalCaptureRaw.itemId, rawText: personalCaptureRaw.rawText })
         .from(personalCaptureRaw)
-        .where(inArray(personalCaptureRaw.itemId, itemIds))
-        .all(),
+        .where(inArray(personalCaptureRaw.itemId, itemIds)),
     ]);
-    const consentYes = new Set(consents.filter((c) => c.choice === 'yes').map((c) => c.userId));
+    const enabled = new Set(settings.filter((s) => s.enabled === 1).map((s) => s.userId));
     const itemById = new Map(items.map((i) => [i.id, i]));
     const rawById = new Map(raws.map((r) => [r.itemId, r.rawText]));
 
@@ -201,7 +202,7 @@ export async function runCaptureAi(env: Env, now: Date): Promise<void> {
         !item.draft ||
         !item.meta ||
         raw === undefined ||
-        !consentYes.has(row.userId)
+        !enabled.has(row.userId)
       ) {
         doneIds.push(row.itemId);
         continue;
@@ -227,11 +228,17 @@ export async function runCaptureAi(env: Env, now: Date): Promise<void> {
     };
 
     for (const [userId, work] of byUser) {
+      const permit = await sharingPermit(db, userId, 'messages');
+      if (!permit) {
+        doneIds.push(...work.map((w) => w.row.itemId));
+        continue;
+      }
       const userApplied: { prev: Work; draft: CaptureDraft; meta: AiMeta }[] = [];
       for (let start = 0; start < work.length; start += ITEMS_PER_CALL) {
         const chunk = work.slice(start, start + ITEMS_PER_CALL);
         const { results, attempts } = await runChain(
           env,
+          permit,
           CAPTURE_AI_SYSTEM_PROMPT,
           buildPrompt(chunk.map((w) => ({ source: w.source, text: w.text }))),
           chunk.length,

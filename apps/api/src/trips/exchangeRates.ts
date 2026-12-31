@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import { Hono } from 'hono';
 import type { ExchangeRateResponse, ForeignCurrencyCode } from '@cc/core';
 import { isForeignCurrencyCode } from '@cc/core';
@@ -52,7 +53,7 @@ function buildResponse(
 /** Cached online VND exchange-rate routes for multi-currency travel groups. */
 export function exchangeRateRoutes(fetchFn?: FxFetchFn): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
-  const effectiveFetch: FxFetchFn = fetchFn ?? ((url, init) => fetch(url, init));
+  const effectiveFetch: FxFetchFn = fetchFn ?? ((url, init) => sendNeeded('exchangeRates', url, init));
 
   // GET /trips/:id/exchange-rate?currency=<code>
   app.get('/trips/:id/exchange-rate', async (c) => {

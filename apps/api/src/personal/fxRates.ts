@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import { Hono } from 'hono';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import {
@@ -21,7 +22,7 @@ import { crossRate, loadUsdRates, type FxFetchFn } from '../fx/onlineRates';
 /** Personal remembered FX rates and online pair-rate routes. */
 export function personalFxRoutes(fetchFn?: FxFetchFn): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
-  const effectiveFetch: FxFetchFn = fetchFn ?? ((url, init) => fetch(url, init));
+  const effectiveFetch: FxFetchFn = fetchFn ?? ((url, init) => sendNeeded('exchangeRates', url, init));
 
   // GET /me/personal/fx/last-rates?to=<code>
   app.get('/me/personal/fx/last-rates', requirePersonal, async (c) => {

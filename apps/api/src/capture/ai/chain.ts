@@ -1,3 +1,4 @@
+import type { SharingPermit } from '@cc/api-util/outgoing';
 import type { Env } from '@cc/api-db/env';
 import { parseAiCaptureResults, type AiCaptureResult } from '@cc/api-domain';
 import { callProvider, providerConfigured, type AiErrorCode, type AiProviderId } from './providers';
@@ -17,6 +18,7 @@ export interface ChainAttempt {
  */
 export async function runChain(
   env: Env,
+  permit: SharingPermit,
   system: string,
   prompt: string,
   count: number,
@@ -25,7 +27,7 @@ export async function runChain(
   for (const provider of CHAIN) {
     if (!providerConfigured(provider, env)) continue;
     const started = Date.now();
-    const res = await callProvider(provider, env, system, prompt);
+    const res = await callProvider(provider, env, permit, system, prompt);
     const latencyMs = Date.now() - started;
     if (!res.ok) {
       attempts.push({ provider, ok: false, error: res.error, latencyMs });

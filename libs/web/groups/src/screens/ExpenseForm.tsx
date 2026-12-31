@@ -99,6 +99,8 @@ import { splitCaption } from '../lib/splitCaption';
 import { parseForeignAmount, parseGroupAmount, sanitizeForeignAmount, sanitizeGroupAmount } from '../lib/groupAmount';
 import type { ShuttleRow, SportGuestState } from '../components/expenseForm/sportInputs';
 import { BookingImageField } from '../components/expenseForm/BookingImageField';
+import { BookingPictureAsk } from '../components/expenseForm/BookingPictureAsk';
+import { useSetSharing } from '@cc/web-data-access/sharing';
 import { SportLocationFields } from '../components/expenseForm/SportLocationFields';
 import { CourtSlotsField } from '../components/expenseForm/CourtSlotsField';
 import { SportCostFields } from '../components/expenseForm/SportCostFields';
@@ -358,6 +360,9 @@ function ExpenseFormContent({
   const [courtSlots, setCourtSlots] = useState<SportCourtSlot[]>(() =>
     expense?.meta?.sport?.courtSlots?.map((c) => ({ courtName: c.courtName, timeRange: c.timeRange })) ?? [],
   );
+  // The picture waiting for an answer to "may it go to Google?".
+  const [askPicture, setAskPicture] = useState<string | null>(null);
+  const saveSharing = useSetSharing();
   const [bookingCode, setBookingCode] = useState(() => expense?.meta?.sport?.bookingCode ?? '');
   const [totalDuration, setTotalDuration] = useState(() => expense?.meta?.sport?.totalDuration ?? '');
 
@@ -1053,51 +1058,67 @@ function ExpenseFormContent({
     if (!dataUrl) return;
     setBookingImageDataUrl(dataUrl);
 
-    if (view.aiBookingExtract) {
-      setIsExtracting(true);
-      try {
-        const { extracted } = await apiSend<{ extracted: ExtractedSportBooking }>(
-          `/api/trips/${tripId}/sport-booking/extract`,
-          'POST',
-          { imageDataUrl: dataUrl },
-          tripId,
+    if (view.aiBookingExtract) await readBookingPicture(dataUrl);
+    else if (view.aiBookingAsk) setAskPicture(dataUrl);
+  }
+
+  async function readBookingPicture(dataUrl: string): Promise<void> {
+    setIsExtracting(true);
+    try {
+      const { extracted } = await apiSend<{ extracted: ExtractedSportBooking }>(
+        `/api/trips/${tripId}/sport-booking/extract`,
+        'POST',
+        { imageDataUrl: dataUrl },
+        tripId,
+      );
+      if (extracted.clubName) {
+        const match = (view.locations ?? []).find(
+          (l) =>
+            l.name.toLowerCase() === extracted.clubName!.trim().toLowerCase() ||
+            extracted.clubName!.toLowerCase().includes(l.name.toLowerCase()),
         );
-        if (extracted.clubName) {
-          const match = (view.locations ?? []).find(
-            (l) =>
-              l.name.toLowerCase() === extracted.clubName!.trim().toLowerCase() ||
-              extracted.clubName!.toLowerCase().includes(l.name.toLowerCase()),
-          );
-          if (match) {
-            setLocationChoice(match.id);
-          } else {
-            setLocationChoice('__new__');
-            setLocName(extracted.clubName);
-            if (extracted.address) setLocAddress(extracted.address);
-            if (extracted.phone) setLocPhone(extracted.phone);
-          }
+        if (match) {
+          setLocationChoice(match.id);
+        } else {
+          setLocationChoice('__new__');
+          setLocName(extracted.clubName);
+          if (extracted.address) setLocAddress(extracted.address);
+          if (extracted.phone) setLocPhone(extracted.phone);
         }
-        if (extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date)) {
-          setSpentOn(extracted.date);
-        }
-        if (extracted.courtSlots && extracted.courtSlots.length > 0) {
-          setCourtSlots(extracted.courtSlots);
-        }
-        if (extracted.bookingCode) {
-          setBookingCode(extracted.bookingCode);
-        }
-        if (extracted.totalDuration) {
-          setTotalDuration(extracted.totalDuration);
-        }
-        if (extracted.totalAmount && extracted.totalAmount > 0) {
-          setCourtText(fromEntryValue('amounts', extracted.totalAmount));
-        }
-      } catch (err) {
-        setSubmitError(err);
-      } finally {
-        setIsExtracting(false);
       }
+      if (extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date)) {
+        setSpentOn(extracted.date);
+      }
+      if (extracted.courtSlots && extracted.courtSlots.length > 0) {
+        setCourtSlots(extracted.courtSlots);
+      }
+      if (extracted.bookingCode) {
+        setBookingCode(extracted.bookingCode);
+      }
+      if (extracted.totalDuration) {
+        setTotalDuration(extracted.totalDuration);
+      }
+      if (extracted.totalAmount && extracted.totalAmount > 0) {
+        setCourtText(fromEntryValue('amounts', extracted.totalAmount));
+      }
+    } catch (err) {
+      // Sharing was switched off elsewhere: the picture and the typed fields simply stay.
+      if (!(err instanceof ApiClientError && err.code === 'SHARING_OFF')) setSubmitError(err);
+    } finally {
+      setIsExtracting(false);
     }
+  }
+
+  async function answerBookingAsk(choice: 'yes' | 'no') {
+    const dataUrl = askPicture;
+    if (!dataUrl) return;
+    try {
+      await saveSharing.mutateAsync({ purpose: 'bookingPictures', choice });
+    } catch {
+      return; // The question stays open and shows the error.
+    }
+    setAskPicture(null);
+    if (choice === 'yes') await readBookingPicture(dataUrl);
   }
 
   async function handleUpdateGender(personId: string, gender: 'M' | 'F') {
@@ -2107,6 +2128,19 @@ function ExpenseFormContent({
             onApply={applyCurrencyRate}
           />
         )}
+
+        <BookingPictureAsk
+          // Removing or replacing the picture closes the question.
+          open={askPicture !== null && askPicture === bookingImageDataUrl}
+          saving={saveSharing.isPending}
+          error={saveSharing.error}
+          onAllow={() => void answerBookingAsk('yes')}
+          onAttachOnly={() => void answerBookingAsk('no')}
+          onClose={() => {
+            setAskPicture(null);
+            saveSharing.reset();
+          }}
+        />
 
         <DanhMucSheet
           open={categorySheetOpen}

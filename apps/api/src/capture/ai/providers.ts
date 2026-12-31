@@ -1,3 +1,4 @@
+import { geminiReady, sendShared, SharingRefused, type SharingPermit } from '@cc/api-util/outgoing';
 import type { Env } from '@cc/api-db/env';
 
 export type AiProviderId = 'gemini' | 'groq';
@@ -9,7 +10,7 @@ const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 /** A provider with no key is skipped by the chain. */
 export function providerConfigured(id: AiProviderId, env: Env): boolean {
-  return id === 'gemini' ? Boolean(env.GEMINI_API_KEY) : Boolean(env.GROQ_API_KEY);
+  return id === 'gemini' ? geminiReady(env) : Boolean(env.GROQ_API_KEY);
 }
 
 async function httpError(res: Response): Promise<ProviderResult> {
@@ -72,6 +73,7 @@ function extractText(id: AiProviderId, data: unknown): string | null {
 export async function callProvider(
   id: AiProviderId,
   env: Env,
+  permit: SharingPermit,
   system: string,
   prompt: string,
   signal?: AbortSignal,
@@ -81,8 +83,9 @@ export async function callProvider(
   const [url, init] = id === 'gemini' ? geminiRequest(env, system, prompt) : groqRequest(env, system, prompt);
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal: combined });
+    res = await sendShared(id, [permit], env, url, { ...init, signal: combined });
   } catch (err) {
+    if (err instanceof SharingRefused) return { ok: false, error: 'auth' };
     if (timeout.aborted || (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))) {
       return { ok: false, error: 'timeout' };
     }

@@ -5,6 +5,18 @@ import nx from '@nx/eslint-plugin';
 import tseslint from 'typescript-eslint';
 
 const ZMP_ONLY = 'Only apps/zalo may import zmp-sdk.';
+const ONE_WAY_OUT = 'Use sendNeeded or sendShared from @cc/api-util/outgoing.';
+
+const apiSources = ['apps/api/src/**/*.ts', 'libs/api/*/src/**/*.ts'];
+const sharing = 'libs/api/db/src/sharing.ts';
+const apiImports = (...extra) => ['error', {
+  paths: [
+    { name: 'zmp-sdk', message: ZMP_ONLY },
+    { name: 'cloudflare:sockets', message: ONE_WAY_OUT },
+    ...extra,
+  ],
+  patterns: [{ group: ['zmp-sdk/*'], message: ZMP_ONLY }],
+}];
 
 export default [
   {
@@ -90,4 +102,24 @@ export default [
     files: ['apps/zalo/**'],
     rules: { 'no-restricted-imports': 'off' },
   },
+  // The API has one way out (spec 2026-12-31-data-sharing-choice): optional receivers need the person's permit.
+  {
+    files: apiSources,
+    ignores: ['libs/api/util/src/outgoing.ts'],
+    rules: {
+      'no-restricted-globals': ['error', ...['fetch', 'self', 'globalThis'].map(
+        (name) => ({ name, message: ONE_WAY_OUT }),
+      )],
+    },
+  },
+  {
+    files: apiSources,
+    ignores: [sharing],
+    rules: {
+      'no-restricted-imports': apiImports({
+        name: '@cc/api-util/outgoing', importNames: ['issuePermit'], message: 'Use @cc/api-db/sharing.',
+      }),
+    },
+  },
+  { files: [sharing], rules: { 'no-restricted-imports': apiImports() } },
 ];

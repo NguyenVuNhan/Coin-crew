@@ -1,3 +1,4 @@
+import { setSharing } from './personal-helpers';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { ExtractedSportBooking } from '@cc/core-groups';
@@ -18,6 +19,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   delete (env as Record<string, unknown>).GEMINI_API_KEY;
+  delete (env as Record<string, unknown>).GEMINI_PLAN;
   delete (env as Record<string, unknown>).GEMINI_MODEL;
 });
 
@@ -34,6 +36,7 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('rejects guests with 403', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
     const g = await guestHeaders(PID.C);
     const res = await call(`${base}/sport-booking/extract`, {
       method: 'POST',
@@ -45,6 +48,7 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('rejects non-admin members with 403', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
     const nonAdmin = await anMember();
     const res = await call(`${base}/sport-booking/extract`, {
       method: 'POST',
@@ -56,6 +60,7 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('rejects invalid or oversized imageDataUrl with 422', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
     const headers = await minh();
 
     // Missing imageDataUrl
@@ -86,6 +91,8 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('parses structured booking fields from Gemini vision response (including fenced JSON)', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -143,6 +150,8 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('uses GEMINI_MODEL env when specified', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
     (env as Record<string, unknown>).GEMINI_MODEL = 'gemini-1.5-pro';
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -179,6 +188,8 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('normalizes DD/MM/YYYY date into YYYY-MM-DD and drops invalid date strings', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
     const headers = await minh();
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
@@ -232,6 +243,8 @@ describe('POST /api/trips/:id/sport-booking/extract', () => {
 
   it('handles upstream Gemini error with 502', async () => {
     (env as Record<string, unknown>).GEMINI_API_KEY = 'test-key';
+    (env as Record<string, unknown>).GEMINI_PLAN = 'paid';
+    await setSharing(U.minh, { bookingPictures: 'yes' });
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response('Service Unavailable', { status: 503 }),
     );

@@ -1,4 +1,6 @@
 import { Hono, type Context } from 'hono';
+import { effectiveAnswer } from '@cc/api-db/sharing';
+import { deleteWaitingSamples } from '../me/sharingRoutes';
 import { eq } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
@@ -14,6 +16,8 @@ const KNOWN_APP_PACKAGES = new Set(ANDROID_CAPTURE_APPS.map((app) => app.pkg.toL
 const MAX_APPS = 40;
 
 type ConsentRow = {
+  messagesTextVersion: number | null;
+  samplesTextVersion: number | null;
   choice: 'yes' | 'no' | null;
   samplesChoice: 'yes' | 'no' | null;
   appsJson: string | null;
@@ -58,8 +62,8 @@ function toSetupView(row: ConsentRow | undefined): CaptureSetupView {
     return { consent: null, samples: null, apps: [], lastTestAt: null };
   }
   return {
-    consent: yesNo(row.choice),
-    samples: yesNo(row.samplesChoice),
+    consent: effectiveAnswer('messages', row.choice, row.messagesTextVersion),
+    samples: effectiveAnswer('samples', row.samplesChoice, row.samplesTextVersion),
     apps: parseAppsJson(row.appsJson),
     lastTestAt: row.lastTestAt ?? null,
   };
@@ -78,29 +82,6 @@ async function parseBodyObject(c: Context): Promise<Record<string, unknown>> {
   return raw as Record<string, unknown>;
 }
 
-/** Query cost: 1. Reads whether the owner shares masked samples with the team (0048). */
-export async function readSamplesConsent(db: Db, userId: string): Promise<'yes' | 'no' | null> {
-  const row = await db
-    .select({ samplesChoice: personalCaptureConsent.samplesChoice })
-    .from(personalCaptureConsent)
-    .where(eq(personalCaptureConsent.userId, userId))
-    .get();
-  return yesNo(row?.samplesChoice);
-}
-
-/** Query cost: 1. Reads whether AI may read the owner's hard notifications. */
-export async function readConsent(db: Db, userId: string): Promise<'yes' | 'no' | null> {
-  const row = await db
-    .select({ choice: personalCaptureConsent.choice })
-    .from(personalCaptureConsent)
-    .where(eq(personalCaptureConsent.userId, userId))
-    .get();
-  if (!row || (row.choice !== 'yes' && row.choice !== 'no')) {
-    return null;
-  }
-  return row.choice;
-}
-
 export function consentRoutes(): Hono<AppBindings> {
   const app = new Hono<AppBindings>();
 
@@ -111,6 +92,8 @@ export function consentRoutes(): Hono<AppBindings> {
 
     const row = await db
       .select({
+        messagesTextVersion: personalCaptureConsent.messagesTextVersion,
+        samplesTextVersion: personalCaptureConsent.samplesTextVersion,
         choice: personalCaptureConsent.choice,
         samplesChoice: personalCaptureConsent.samplesChoice,
         appsJson: personalCaptureConsent.appsJson,
@@ -123,7 +106,7 @@ export function consentRoutes(): Hono<AppBindings> {
     return c.json(toSetupView(row), 200);
   });
 
-  // Query cost: 1 (yes) or 2 in 1 batch (no)
+  // Legacy yes preserves the existing version. Only a current client can grant permission.
   app.put('/me/personal/capture/consent', requirePersonal, async (c) => {
     const user = (await getSessionUser(c))!;
     const raw = await parseBodyObject(c);
@@ -142,6 +125,7 @@ export function consentRoutes(): Hono<AppBindings> {
         userId: user.id,
         choice,
         samplesChoice,
+        samplesDecidedAt: now,
         decidedAt: now,
         appsJson: null,
         lastTestAt: null,
@@ -151,26 +135,29 @@ export function consentRoutes(): Hono<AppBindings> {
         set: {
           choice,
           samplesChoice,
+          samplesDecidedAt: now,
+          ...(choice === 'no' && { messagesTextVersion: null }),
+          ...(samplesChoice === 'no' && { samplesTextVersion: null }),
           decidedAt: now,
         },
       })
       .returning({
+        messagesTextVersion: personalCaptureConsent.messagesTextVersion,
+        samplesTextVersion: personalCaptureConsent.samplesTextVersion,
         choice: personalCaptureConsent.choice,
         samplesChoice: personalCaptureConsent.samplesChoice,
         appsJson: personalCaptureConsent.appsJson,
         lastTestAt: personalCaptureConsent.lastTestAt,
       });
 
-    if (choice === 'no') {
-      const [rows] = await db.batch([
-        upsertStmt,
+    const [rows] = await db.batch([
+      upsertStmt,
+      ...(choice === 'no' ? [
         db.delete(personalCaptureAiQueue).where(eq(personalCaptureAiQueue.userId, user.id)),
-      ]);
-      return c.json(toSetupView(rows[0]), 200);
-    }
-
-    const row = await upsertStmt.get();
-    return c.json(toSetupView(row), 200);
+      ] : []),
+      ...(samplesChoice === 'no' ? [deleteWaitingSamples(db, user.id)] : []),
+    ]);
+    return c.json(toSetupView(rows[0]), 200);
   });
 
   // Query cost: 1
@@ -215,6 +202,8 @@ export function consentRoutes(): Hono<AppBindings> {
         },
       })
       .returning({
+        messagesTextVersion: personalCaptureConsent.messagesTextVersion,
+        samplesTextVersion: personalCaptureConsent.samplesTextVersion,
         choice: personalCaptureConsent.choice,
         samplesChoice: personalCaptureConsent.samplesChoice,
         appsJson: personalCaptureConsent.appsJson,

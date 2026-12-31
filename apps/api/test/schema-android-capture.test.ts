@@ -29,6 +29,12 @@ describe('android capture tables (0047)', () => {
       'apps_json',
       'last_test_at',
       'samples_choice',
+      'booking_pictures_choice',
+      'messages_text_version',
+      'samples_text_version',
+      'booking_pictures_text_version',
+      'samples_decided_at',
+      'booking_pictures_decided_at',
     ]);
     expect(await columnNames('personal_capture_ai_queue')).toEqual([
       'item_id',
@@ -56,10 +62,11 @@ describe('android capture tables (0047)', () => {
       'corrected_fields',
       'created_at',
       'delivered_at',
+      'owner_user_id',
     ]);
   });
 
-  it('keeps capture_samples and personal_capture_ai_calls anonymous (no identity columns)', async () => {
+  it('keeps only a temporary sample owner until delivery, then clears it, and keeps AI calls anonymous', async () => {
     const forbidden = ['user_id', 'key_id', 'device_id', 'item_id'];
     const sampleCols = await columnNames('capture_samples');
     const callCols = await columnNames('personal_capture_ai_calls');

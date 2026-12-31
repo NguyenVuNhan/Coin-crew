@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import { CAPTURE_LINE_MAGIC, type CaptureKeyCreated, type CaptureSetupView } from '@cc/core-capture';
 import { call, json, memberSid } from './helpers';
-import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+import { addWallet, setSharing, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 // AI reading and sample sharing are two answers (#121, critique F1; migration 0048).
 
@@ -73,13 +73,14 @@ describe('capture consent: AI reading and samples are separate', () => {
   it('stores both answers and returns them in the setup view', async () => {
     const { sid, status, view } = await setup('u-split-view', { ai: 'yes', samples: 'no' });
     expect(status).toBe(200);
-    expect(view).toMatchObject({ consent: 'yes', samples: 'no' });
+    expect(view).toMatchObject({ consent: null, samples: 'no' });
     const again = await json<CaptureSetupView>(await call('/api/me/personal/capture/setup', as(sid)));
-    expect(again).toMatchObject({ consent: 'yes', samples: 'no' });
+    expect(again).toMatchObject({ consent: null, samples: 'no' });
   });
 
   it('AI yes + samples no: an unreadable item is queued for AI but no sample is kept', async () => {
     const { secret } = await setup('u-split-ai', { ai: 'yes', samples: 'no' });
+    await setSharing('u-split-ai', { messages: 'yes', samples: 'no' });
     expect((await post(secret, unreadable(Date.UTC(2026, 11, 9, 3)))).status).toBe(200);
     expect(await count('personal_capture_ai_queue')).toBe(1);
     expect(await count('capture_samples')).toBe(0);
@@ -87,6 +88,7 @@ describe('capture consent: AI reading and samples are separate', () => {
 
   it('AI no + samples yes: a masked sample is kept but nothing goes to AI', async () => {
     const { secret } = await setup('u-split-samples', { ai: 'no', samples: 'yes' });
+    await setSharing('u-split-samples', { messages: 'no', samples: 'yes' });
     expect((await post(secret, unreadable(Date.UTC(2026, 11, 9, 4)))).status).toBe(200);
     expect(await count('personal_capture_ai_queue')).toBe(0);
     expect(await count('capture_samples')).toBe(1);
@@ -94,7 +96,7 @@ describe('capture consent: AI reading and samples are separate', () => {
 
   it('the older one-answer body still answers both', async () => {
     const { view } = await setup('u-split-legacy', { choice: 'yes' });
-    expect(view).toMatchObject({ consent: 'yes', samples: 'yes' });
+    expect(view).toMatchObject({ consent: null, samples: null });
   });
 
   it('rejects a missing or bad answer', async () => {

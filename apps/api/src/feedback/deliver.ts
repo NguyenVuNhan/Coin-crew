@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import { asc, inArray, isNull, lt } from 'drizzle-orm';
 import type { Env } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
@@ -31,7 +32,7 @@ export async function deliverFeedback(env: Env, ids: string[]): Promise<void> {
       appVersion: r.appVersion,
       contact: r.contact,
     }));
-    const res = await fetch(env.FEEDBACK_SHEET_WEBHOOK_URL, {
+    const res = await sendNeeded('feedbackSheet', env.FEEDBACK_SHEET_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: env.FEEDBACK_SHEET_TOKEN ?? '', rows }),

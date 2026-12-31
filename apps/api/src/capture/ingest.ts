@@ -1,3 +1,4 @@
+import { effectiveAnswer } from '@cc/api-db/sharing';
 import { and, desc, eq, gte, lte, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
@@ -213,6 +214,8 @@ export async function ingestCapture(
       .select({
         seenRef: sql<string | null>`(select ref_key from personal_capture_seen where user_id = ${owner.userId} and ref_key = ${refKey})`,
         consent: sql<string | null>`(select choice from personal_capture_consent where user_id = ${owner.userId})`,
+        messagesVersion: sql<number | null>`(select messages_text_version from personal_capture_consent where user_id = ${owner.userId})`,
+        samplesVersion: sql<number | null>`(select samples_text_version from personal_capture_consent where user_id = ${owner.userId})`,
         samplesConsent: sql<string | null>`(select samples_choice from personal_capture_consent where user_id = ${owner.userId})`,
       })
       .from(personalCaptureKeys)
@@ -268,10 +271,10 @@ export async function ingestCapture(
     loadActiveWallets(db, owner.userId),
   ]);
   const seenRow = stateRow?.seenRef ?? null;
-  const consent: 'yes' | 'no' | null =
-    stateRow?.consent === 'yes' || stateRow?.consent === 'no' ? stateRow.consent : null;
-  /** Sharing masked samples is its own answer (0048). */
-  const shareSamples = stateRow?.samplesConsent === 'yes';
+  const consent = effectiveAnswer('messages', stateRow?.consent ?? null, stateRow?.messagesVersion ?? null);
+  const shareSamples = effectiveAnswer(
+    'samples', stateRow?.samplesConsent ?? null, stateRow?.samplesVersion ?? null,
+  ) === 'yes';
 
   const existingItem = plannedRows.find((r) => r.refKey === refKey);
   if (existingItem) {
@@ -538,6 +541,7 @@ export async function ingestCapture(
   if (shareSamples && isProblemItem(meta) && rawText !== null) {
     sideEffects.push(
       sampleInsertStmt(db, {
+        ownerUserId: owner.userId,
         source,
         text: rawText,
         reason: 'unknown',

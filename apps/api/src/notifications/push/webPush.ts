@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import type { Env } from '@cc/api-db/env';
 import { safeError } from '@cc/api-util/logSafe';
 
@@ -150,7 +151,7 @@ export async function sendPush(
   payload: PushPayload,
   keys: VapidKeys,
   opts: { ttlSeconds: number; urgency: 'normal' | 'high' },
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = (url, init) => sendNeeded('push', url as string, init),
 ): Promise<PushResult> {
   try {
     const body = await encryptPayload(encoder.encode(JSON.stringify(payload)), target);

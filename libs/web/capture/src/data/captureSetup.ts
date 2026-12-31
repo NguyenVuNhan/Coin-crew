@@ -21,25 +21,6 @@ export function useCaptureSetup(opts?: {
   });
 }
 
-/** Two answers (AI reading, sample sharing); a bare 'yes' | 'no' answers both. */
-export type CaptureConsentAnswer = 'yes' | 'no' | { ai: 'yes' | 'no'; samples: 'yes' | 'no' };
-
-export function useSetCaptureConsent() {
-  const queryClient = useQueryClient();
-
-  return useMutation<CaptureSetupView, ApiClientError, CaptureConsentAnswer>({
-    mutationFn: (answer: CaptureConsentAnswer) =>
-      apiSend<CaptureSetupView>(
-        '/api/me/personal/capture/consent',
-        'PUT',
-        typeof answer === 'string' ? { choice: answer } : answer,
-      ),
-    onSuccess: (result) => {
-      queryClient.setQueryData(CAPTURE_SETUP_KEY, result);
-    },
-  });
-}
-
 export function useSetCaptureApps() {
   const queryClient = useQueryClient();
 

@@ -57,9 +57,21 @@ describe('CaptureKeysScreen setup rows', () => {
 
   it('tapping the consent row opens the sheet, and choosing updates the row', async () => {
     const user = userEvent.setup();
-    mockApi({
-      ...routes({ consent: null, apps: [], lastTestAt: null }),
-      'PUT /api/me/personal/capture/consent': { consent: 'yes', samples: 'no', apps: [], lastTestAt: null },
+    const view = {
+      answers: { messages: null, samples: null, bookingPictures: null },
+      available: { messages: false, samples: false, bookingPictures: false },
+      askAgain: [],
+    };
+    let consent: 'yes' | null = null;
+    const api = mockApi({
+      ...routes({ consent, apps: [], lastTestAt: null }),
+      'GET /api/me/personal/capture/setup': () =>
+        Response.json({ consent, samples: null, apps: [], lastTestAt: null }),
+      'GET /api/me/sharing': view,
+      'PATCH /api/me/sharing': () => {
+        consent = 'yes';
+        return Response.json({ ...view, answers: { ...view.answers, messages: 'yes' } });
+      },
     });
     renderScreen();
 
@@ -67,8 +79,12 @@ describe('CaptureKeysScreen setup rows', () => {
       expect(screen.getByTestId('capture-consent-state')).toHaveTextContent('Chưa chọn'),
     );
     await user.click(screen.getByTestId('capture-consent-row'));
-    await user.click(await screen.findByTestId('consent-ai-switch'));
-    await user.click(screen.getByTestId('consent-save'));
+    const toggle = await screen.findByTestId('sharing-messages');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await waitFor(() => expect(api.calls).toContainEqual({
+      method: 'PATCH', path: '/api/me/sharing', body: { purpose: 'messages', choice: 'yes', textVersion: 1 },
+    }));
 
     await waitFor(() =>
       expect(screen.getByTestId('capture-consent-state')).toHaveTextContent('AI: Bật · Mẫu tin: Tắt'),

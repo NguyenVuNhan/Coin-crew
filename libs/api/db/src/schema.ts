@@ -1390,8 +1390,18 @@ export const personalCaptureConsent = sqliteTable(
     lastTestAt: text('last_test_at'),
     /** Share masked samples with the CoinCrew team (0048). */
     samplesChoice: text('samples_choice', { enum: ['yes', 'no'] }),
+    bookingPicturesChoice: text('booking_pictures_choice', { enum: ['yes', 'no'] }),
+    messagesTextVersion: integer('messages_text_version'),
+    samplesTextVersion: integer('samples_text_version'),
+    bookingPicturesTextVersion: integer('booking_pictures_text_version'),
+    samplesDecidedAt: text('samples_decided_at'),
+    bookingPicturesDecidedAt: text('booking_pictures_decided_at'),
   },
   (t) => [
+    check(
+      'personal_capture_consent_booking_pictures_choice_check',
+      sql`${t.bookingPicturesChoice} IS NULL OR ${t.bookingPicturesChoice} IN ('yes', 'no')`,
+    ),
     check(
       'personal_capture_consent_choice_check',
       sql`${t.choice} IS NULL OR ${t.choice} IN ('yes', 'no')`,
@@ -1436,7 +1446,7 @@ export const personalCaptureAiCalls = sqliteTable(
   (t) => [index('personal_capture_ai_calls_created_idx').on(t.createdAt)],
 );
 
-/** Masked, anonymous notification layout samples for global format improvement (0047, #121). */
+/** Masked notification layout samples (owner erased upon delivery) for global format improvement (0047, #121). */
 export const captureSamples = sqliteTable(
   'capture_samples',
   {
@@ -1448,8 +1458,10 @@ export const captureSamples = sqliteTable(
     correctedFields: text('corrected_fields'),
     createdAt: text('created_at').notNull(),
     deliveredAt: text('delivered_at'),
+    ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'cascade' }),
   },
   (t) => [
+    index('capture_samples_owner_idx').on(t.ownerUserId),
     uniqueIndex('capture_samples_uq').on(t.source, t.fingerprint, t.reason),
     index('capture_samples_delivered_idx').on(t.deliveredAt, t.createdAt),
     check('capture_samples_reason_check', sql`${t.reason} IN ('unknown', 'corrected')`),

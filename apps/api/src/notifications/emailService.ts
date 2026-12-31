@@ -1,3 +1,4 @@
+import { sendNeeded } from '@cc/api-util/outgoing';
 import type { Env } from '@cc/api-db/env';
 
 export interface EmailPayload {
@@ -32,7 +33,7 @@ export class ResendEmailService implements EmailService {
 
   async send(payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
     try {
-      const response = await fetch('https://api.resend.com/emails', {
+      const response = await sendNeeded('email', 'https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.apiKey}`,

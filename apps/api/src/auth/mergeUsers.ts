@@ -1,6 +1,6 @@
 import type { AuthProvider } from '@cc/core';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { and, asc, eq, exists, inArray, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { ResolvedActor } from '@cc/api-auth/actor';
 import type { Db } from '@cc/api-db/client';
@@ -19,6 +19,9 @@ import {
   participants,
   paymentRefs,
   personLinks,
+  personalCaptureAiQueue,
+  captureSamples,
+  personalCaptureConsent,
   personalTripCache,
   playerRatings,
   pushSubscriptions,
@@ -216,6 +219,45 @@ export async function mergeUsers(
     db.delete(userNotificationSettings).where(eq(userNotificationSettings.userId, bId)),
     // The merged account's Book is erased. Remove restricted children before its Book cascades.
     ...purgeLoanLedgerStatements(db, [bId]),
+    // B can narrow A's choices, never grant a new permission. Copy only refusals.
+    db.insert(personalCaptureConsent)
+      .select(sql`
+        SELECT ${aId}, nullif(choice, 'yes'), CASE WHEN choice = 'no' THEN decided_at END,
+          NULL, NULL, nullif(samples_choice, 'yes'), nullif(booking_pictures_choice, 'yes'),
+          NULL, NULL, NULL,
+          CASE WHEN samples_choice = 'no' THEN samples_decided_at END,
+          CASE WHEN booking_pictures_choice = 'no' THEN booking_pictures_decided_at END
+        FROM personal_capture_consent
+        WHERE user_id = ${bId}
+          AND (choice = 'no' OR samples_choice = 'no' OR booking_pictures_choice = 'no')
+      `)
+      .onConflictDoUpdate({
+        target: personalCaptureConsent.userId,
+        set: {
+          choice: sql`coalesce(excluded.choice, choice)`,
+          messagesTextVersion: sql`CASE WHEN excluded.choice IS NULL THEN messages_text_version END`,
+          decidedAt: sql`CASE WHEN excluded.choice IS NULL THEN decided_at ELSE excluded.decided_at END`,
+          samplesChoice: sql`coalesce(excluded.samples_choice, samples_choice)`,
+          samplesTextVersion: sql`CASE WHEN excluded.samples_choice IS NULL THEN samples_text_version END`,
+          samplesDecidedAt: sql`CASE WHEN excluded.samples_choice IS NULL THEN samples_decided_at ELSE excluded.samples_decided_at END`,
+          bookingPicturesChoice: sql`coalesce(excluded.booking_pictures_choice, booking_pictures_choice)`,
+          bookingPicturesTextVersion: sql`CASE WHEN excluded.booking_pictures_choice IS NULL THEN booking_pictures_text_version END`,
+          bookingPicturesDecidedAt: sql`CASE WHEN excluded.booking_pictures_choice IS NULL THEN booking_pictures_decided_at ELSE excluded.booking_pictures_decided_at END`,
+        },
+      }),
+    db.delete(personalCaptureAiQueue).where(and(
+      eq(personalCaptureAiQueue.userId, aId),
+      exists(db.select({ id: personalCaptureConsent.userId }).from(personalCaptureConsent).where(and(
+        eq(personalCaptureConsent.userId, aId), eq(personalCaptureConsent.choice, 'no'),
+      ))),
+    )),
+    db.delete(captureSamples).where(and(
+      eq(captureSamples.ownerUserId, aId),
+      isNull(captureSamples.deliveredAt),
+      exists(db.select({ id: personalCaptureConsent.userId }).from(personalCaptureConsent).where(and(
+        eq(personalCaptureConsent.userId, aId), eq(personalCaptureConsent.samplesChoice, 'no'),
+      ))),
+    )),
     // 1. B first, so its identities free the unique indexes A takes next.
     db.delete(users).where(eq(users.id, bId)),
     // 2. A: identities, profile and consent.

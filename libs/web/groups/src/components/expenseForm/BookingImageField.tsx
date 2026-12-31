@@ -44,7 +44,7 @@ export function BookingImageField({
         <span>
           {isExtracting
             ? t('sport.extracting')
-            : view.aiBookingExtract
+            : view.aiBookingExtract || view.aiBookingAsk
               ? t('sport.extractFromImage')
               : t('sport.includeProofImage')}
         </span>

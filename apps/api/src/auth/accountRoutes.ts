@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { and, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb } from '@cc/api-db/client';
-import { accountMergeRequests, users } from '@cc/api-db/schema';
+import { accountMergeRequests, captureSamples, personalCaptureAiQueue, users } from '@cc/api-db/schema';
 import { ApiError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import { toMeUserView } from '@cc/api-auth/me';
@@ -186,11 +186,16 @@ export function accountRoutes(): Hono<AppBindings> {
 
     const deleteAfter = new Date(Date.now() + DELETE_GRACE_DAYS * MS_PER_DAY).toISOString();
     const db = getDb(c.env);
-    const [updated] = await db
-      .update(users)
-      .set({ deleteAfter })
-      .where(and(eq(users.id, user.id), isNull(users.deleteAfter)))
-      .returning();
+    const [[updated]] = await db.batch([
+      db.update(users)
+        .set({ deleteAfter })
+        .where(and(eq(users.id, user.id), isNull(users.deleteAfter)))
+        .returning(),
+      db.delete(captureSamples).where(
+        and(eq(captureSamples.ownerUserId, user.id), isNull(captureSamples.deliveredAt)),
+      ),
+      db.delete(personalCaptureAiQueue).where(eq(personalCaptureAiQueue.userId, user.id)),
+    ]);
 
     if (updated) {
       c.set('user', updated);

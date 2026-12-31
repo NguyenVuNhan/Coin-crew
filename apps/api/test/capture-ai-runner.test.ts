@@ -6,11 +6,11 @@ import { type CaptureItemResult } from '@cc/api-domain';
 import type { Env } from '@cc/api-db/env';
 import { runCaptureAi } from '../src/capture/ai/runner';
 import { call, json, memberSid } from './helpers';
-import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
+import { addWallet, setSharing, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
 
 const as = (sid: string) => ({ headers: { Cookie: `sid=${sid}` } });
 const ACCOUNT = '0011001234567';
-const aiEnv = { ...env, GEMINI_API_KEY: 'test-gemini', GROQ_API_KEY: 'test-groq' } as Env;
+const aiEnv = { ...env, GEMINI_API_KEY: 'test-gemini', GEMINI_PLAN: 'paid', GROQ_API_KEY: 'test-groq' } as Env;
 
 function body(epochMs: number, text: string): string {
   return [CAPTURE_LINE_MAGIC, 'com.VCB', String(epochMs), 'VCB Digibank', text].join('\n');
@@ -24,7 +24,7 @@ async function setupUser(userId: string, consent: 'yes' | 'no' | null) {
   await seedLegacyStarters(userId);
   await addWallet(sid, { name: 'VCB chính', currency: 'VND', startAmount: 10_000_000, startDate: '2026-01-01' });
   if (consent !== null) {
-    expect((await postJson('/api/me/personal/capture/consent', sid, { choice: consent }, 'PUT')).status).toBe(200);
+    await setSharing(userId, { messages: consent, samples: consent });
   }
   const key = await json<CaptureKeyCreated>(
     await postJson('/api/me/personal/capture/keys', sid, { name: 'MacroDroid · 09/12' }),
