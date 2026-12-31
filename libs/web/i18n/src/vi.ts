@@ -112,7 +112,7 @@ export const vi: Record<MessageKey, string> = {
   'privacy.title': 'Thông báo quyền riêng tư',
   'privacy.summary.badge': '🌱 Tóm tắt nhanh',
   'privacy.summary.readTime': 'Đọc trong 30 giây',
-  'privacy.summary.lead': 'CoinCrew chỉ lưu tên và số tài khoản ngân hàng để giúp các nhóm chia tiền và tạo mã VietQR thanh toán. Chúng tôi không bao giờ bán dữ liệu, không chạy quảng cáo, và bạn có thể xóa dữ liệu của mình bất cứ lúc nào.',
+  'privacy.summary.lead': "CoinCrew lưu tên, khoản chi và thông tin ngân hàng để giúp các nhóm chia tiền và tạo mã VietQR. Nếu bạn dùng Sổ chi tiêu, chúng tôi cũng lưu khoản thu chi và tin ngân hàng bạn cho nhập. Chúng tôi không bán dữ liệu, không chạy quảng cáo, và bạn có thể xóa dữ liệu của mình bất cứ lúc nào.", // REVIEW
   'privacy.sectionLabel': 'Chi tiết theo quy định (Nghị định 13/2023 & Luật Bảo vệ dữ liệu cá nhân 2026)',
   'privacy.sections.operator.title': '1. Đơn vị vận hành',
   'privacy.sections.operator.body': 'CoinCrew (Tiền Đâu) được vận hành độc lập, là công cụ giúp nhóm chia chi phí và tạo mã VietQR để các thành viên chuyển khoản trực tiếp cho nhau.',
@@ -122,9 +122,9 @@ export const vi: Record<MessageKey, string> = {
   'privacy.sections.data.sensitiveLabel': 'Dữ liệu cá nhân nhạy cảm (Điều 2.4 NĐ 13/2023/NĐ-CP)',
   'privacy.sections.data.sensitiveBody': 'Tên ngân hàng (hoặc mã BIN), số tài khoản và tên chủ tài khoản dùng để tạo mã chuyển khoản VietQR. Người nhập thông tin ngân hàng thay cho người khác phải được người đó đồng ý.',
   'privacy.sections.sharing.title': '3. Ai thấy thông tin của bạn?',
-  'privacy.sections.sharing.body': 'Thành viên cùng nhóm có thể xem tên và các khoản chi. Thông tin tài khoản ngân hàng của bạn chỉ hiện cho người cần chuyển tiền cho bạn, khi họ mở màn hình thanh toán VietQR.',
+  'privacy.sections.sharing.body': "Thành viên cùng nhóm có thể xem tên và các khoản chi. Thông tin tài khoản ngân hàng của bạn hiện cho người cần chuyển tiền cho bạn. Khi hóa đơn thể thao do bạn trả được gửi vào nhóm chat, ảnh xem trước có mã VietQR với số tài khoản của bạn, ai có link đều thấy.", // REVIEW
   'privacy.sections.processors.title': '4. Hạ tầng lưu trữ & bên thứ ba',
-  'privacy.sections.processors.body': 'Dữ liệu được lưu trên hạ tầng điện toán đám mây của Cloudflare (Workers & D1 Database). Dịch vụ đăng nhập do Google và VNG Zalo cung cấp. Máy chủ và nơi lưu trữ có thể đặt ngoài lãnh thổ Việt Nam.',
+  'privacy.sections.processors.body': "Dữ liệu được lưu trên hạ tầng của Cloudflare. Đăng nhập do Google và Zalo cung cấp. Thông báo đẩy đi qua dịch vụ của hãng điện thoại hoặc trình duyệt; email, khi có dùng, đi qua Resend. Góp ý bạn gửi được lưu trong Google Sheet của đội CoinCrew. Chỉ khi bạn bật trong Chia sẻ dữ liệu: tin ngân hàng chưa đọc được gửi tới Google hoặc Groq, ảnh đặt sân gửi tới Google, và mẫu tin lưu vào Google Sheet của đội. Máy chủ có thể đặt ngoài Việt Nam.", // REVIEW
   'privacy.sections.risks.title': '5. Rủi ro ngoài ý muốn',
   'privacy.sections.risks.body': 'Bất kỳ ai có link tham gia nhóm (/j/...) đều có thể xem lịch sử chi tiêu của nhóm. Việc chuyển khoản đúng người phụ thuộc vào thông tin tài khoản do người dùng nhập.',
   'privacy.sections.retention.title': '6. Thời gian lưu trữ dữ liệu',
@@ -319,7 +319,7 @@ export const vi: Record<MessageKey, string> = {
   'feedback.idea': 'Ý tưởng',
   'feedback.other': 'Khác',
   'feedback.placeholder': 'Có gì chưa ổn, hay điều gì giúp CoinCrew tốt hơn?',
-  'feedback.contactMe': 'Có thể liên hệ với tôi về việc này (sẽ chia sẻ tên của bạn)',
+  'feedback.contactMe': "Có thể liên hệ với tôi về việc này (sẽ chia sẻ tên và email của bạn)", // REVIEW
   'feedback.contactField': 'Tên hoặc Zalo của bạn',
   'feedback.send': 'Gửi',
   'feedback.thanks': 'Cảm ơn bạn — chúng mình đọc mọi góp ý.',
