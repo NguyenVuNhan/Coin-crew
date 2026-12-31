@@ -314,6 +314,16 @@ export const vi: Record<keyof typeof en, string> = {
   'creditCheck.fix': 'Sửa số dư', // REVIEW
   'creditCheck.dismiss': 'Bỏ qua', // REVIEW
   'creditCheck.fixed': 'Đã điều chỉnh số dư', // REVIEW
+  'importHub.title': 'Nhập giao dịch', // REVIEW
+  'importHub.catchUp': 'Nhập bù ngay', // REVIEW
+  'importHub.fromNow': 'Từ giờ trở đi', // REVIEW
+  'importHub.sheet': 'Bảng tính', // REVIEW
+  'importHub.sheetBody': 'Tệp hoặc dòng dán vào, có Gemini hỗ trợ', // REVIEW
+  'importHub.auto': 'Tự động nhập', // REVIEW
+  'importHub.autoOff': 'Đang tắt', // REVIEW
+  'importHub.autoOn': 'Đang bật', // REVIEW
+  'importHub.autoLast': 'Đang bật. Lần cuối {when}', // REVIEW
+
   'import.title': 'Nhập từ bảng tính', // REVIEW
   'import.pickFile': 'Chọn tệp…', // REVIEW
   'import.localOnlyNote': 'Tệp chỉ được đọc trên máy này, không lưu lại.', // REVIEW
