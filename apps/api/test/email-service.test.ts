@@ -22,7 +22,7 @@ describe('EmailService', () => {
       expect(service).toBeInstanceOf(ConsoleEmailService);
     });
 
-    it('logs email payload and returns success: true', async () => {
+    it('logs only the configuration notice and returns success: true', async () => {
       const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       const service = createEmailService({});
 
@@ -36,13 +36,9 @@ describe('EmailService', () => {
       const result = await service.send(payload);
 
       expect(result).toEqual({ success: true });
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[ConsoleEmailService]'),
-        expect.objectContaining({
-          to: 'user@example.com',
-          subject: 'Test Subject',
-        })
-      );
+      expect(consoleSpy.mock.calls).toEqual([
+        ['[ConsoleEmailService] No email service is configured; message not sent.'],
+      ]);
     });
   });
 

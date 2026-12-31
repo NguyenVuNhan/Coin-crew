@@ -12,6 +12,7 @@ import { createSession } from '@cc/api-auth/session';
 import { fetchZaloProfile, zaloConfigured, ZaloError } from '@cc/api-auth/zalo';
 import { zaloDeviceId } from '@cc/api-auth/zaloMini';
 import { linkZaloSlots } from '@cc/api-auth/zaloSlots';
+import { isAllowedAvatarUrl } from './routes';
 
 const MAX_TOKEN = 2048;
 const MAX_NAME = 80;
@@ -45,13 +46,9 @@ function parseBody(raw: unknown): Parsed {
     if (!p || typeof p !== 'object' || Array.isArray(p)) invalid();
     const name = typeof p.name === 'string' ? p.name.trim() : '';
     if (name.length < 1 || name.length > MAX_NAME) invalid('profile.name must be 1 to 80 characters');
-    let avatar: string | null = null;
-    if (p.avatar !== undefined && p.avatar !== null) {
-      if (typeof p.avatar !== 'string' || p.avatar.length > MAX_AVATAR || !p.avatar.startsWith('https://')) {
-        invalid('profile.avatar must be an https URL');
-      }
-      avatar = p.avatar;
-    }
+    const avatar = typeof p.avatar === 'string' && p.avatar.length <= MAX_AVATAR && isAllowedAvatarUrl(p.avatar, null)
+      ? p.avatar
+      : null;
     profile = { name, avatar };
   }
 
