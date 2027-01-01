@@ -494,6 +494,9 @@ it('correcting a completed saving keeps the share of a loan archived since', asy
     .toEqual([[house, 60 * M], [car, 50 * M]]);
   expect(finals(await patch(automatic.id, { amount: 50 * M }))).toEqual([[house, 27.5 * M], [car, 22.5 * M]]);
   expect((await rows(automatic.id)).map((r) => r[2])).toEqual([27.5 * M, 22.5 * M]);
+  // Resending the same links keeps the split. The last loan takes the rounding remainder.
+  await patch(automatic.id, { amount: 50 * M + 1, loans: ticked(house, car) });
+  expect((await rows(automatic.id)).map((r) => r[2])).toEqual([27.5 * M, 22.5 * M + 1]);
 });
 
 it('correcting everything on a completed saving stays within D1 query limits', async () => {

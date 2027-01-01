@@ -862,8 +862,9 @@ export function termDepositRoutes(): Hono<AppBindings> {
         updated.amount !== current.amount ||
         updated.startDate !== current.startDate;
 
+      // A repeated loan list omits final amounts. Use the stored split when the links are unchanged.
       const corrected = !active && endedAlready && allocationChanged
-        ? correctedShares(nextLinks, archived, !linksChanged, current.amount, updated.amount) : null;
+        ? correctedShares(linksChanged ? nextLinks : currentLinks, archived, !linksChanged, current.amount, updated.amount) : null;
       const shares = corrected ?? (endedAlready && (active || allocationChanged)
         ? await returnShares(db, user.id, today, updated, nextLinks, !linksChanged && rows.length > 0,
             nextLinks.length < 2 ? undefined : {
