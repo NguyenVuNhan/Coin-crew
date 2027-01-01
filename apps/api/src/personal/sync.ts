@@ -1,3 +1,4 @@
+import { transactionReference } from './depositReference';
 import { Hono } from 'hono';
 import { and, asc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { AppBindings } from '@cc/api-db/env';
@@ -107,6 +108,7 @@ export function syncRoutes(): Hono<AppBindings> {
       (!wantGroups || groupsKey === currentGroupsKey)
     ) {
       const currentResponse: SyncResponse = {
+        depositMarks: true,
         status: 'current',
         epoch: serverEpoch,
         version: state.version,
@@ -155,7 +157,7 @@ export function syncRoutes(): Hono<AppBindings> {
         createdAt: personalTransactions.createdAt,
         syncVersion: personalTransactions.syncVersion,
         source: personalTransactions.source,
-        externalRef: personalTransactions.externalRef,
+        externalRef: transactionReference,
         allocation: personalLoanPaymentAllocations,
       })
       .from(personalTransactions)
@@ -277,6 +279,7 @@ export function syncRoutes(): Hono<AppBindings> {
     }
 
     const response: SyncResponse = {
+      depositMarks: true,
       status: isReset ? 'reset' : 'delta',
       epoch: serverEpoch,
       version: state.version,

@@ -153,9 +153,20 @@ const returned = (over: Partial<TermDepositView> = {}) => makeDeposit({
 });
 
 describe('DepositSheet — Giao dịch', () => {
+  it('separates foreign interest from the original return', async () => {
+    renderSheet(returned({ returnChanged: true, returnParts: {
+      principal: { walletId: 'w-sav', date: '2026-12-09', currency: 'VND', amount: 20_000_000 },
+      interest: { walletId: 'w-bank', date: '2026-12-08', currency: 'USD', amount: 518_575 },
+    } }));
+    await waitFor(() => expect(screen.getByTestId('deposit-tx-interest')).toHaveTextContent('Techcombank'));
+    expect(screen.getByTestId('deposit-tx-interest')).not.toHaveTextContent('₫');
+    expect(screen.getByTestId('deposit-tx-return')).not.toHaveTextContent('518.575');
+  });
+
   it('lists the return and the first payment, each opening its detail', async () => {
     renderSheet(returned());
     const back = await screen.findByTestId('deposit-tx-return');
+    expect(back.querySelector('[data-slot="item"]')).toBeTruthy();
     expect(back).toHaveTextContent('Tiết kiệm về ví');
     expect(back).toHaveTextContent('+20.000.000₫');
     expect(back).toHaveTextContent('+518.575₫ lãi');
@@ -175,7 +186,10 @@ describe('DepositSheet — Giao dịch', () => {
 
   it('keeps a corrected interest until amount, rate or dates change, and says so before saving', async () => {
     const user = userEvent.setup();
-    renderSheet(returned({ interest: 600_000, returnAmount: 20_600_000 }));
+    const corrected = returned({ interest: 600_000, returnAmount: 20_600_000 });
+    const { calls } = renderSheet(corrected, undefined, {
+      'PATCH /api/me/personal/deposits/d-1': { deposit: corrected },
+    });
     await user.click(await screen.findByTestId('deposit-edit'));
     expect(screen.getByTestId('deposit-interest-note')).toHaveTextContent('600.000₫');
     await user.type(screen.getByTestId('deposit-edit-note'), 'x');
@@ -184,6 +198,8 @@ describe('DepositSheet — Giao dịch', () => {
     fireEvent.change(screen.getByTestId('deposit-rate'), { target: { value: '6' } });
     // 20,000,000 at 6% for 190 days.
     expect(screen.getByTestId('deposit-interest-note')).toHaveTextContent('tính lại thành 624.658₫');
+    await user.click(screen.getByTestId('deposit-edit-save'));
+    await waitFor(() => expect(calls.find(c => c.method === 'PATCH')?.body).toMatchObject({ expectedInterest: 600_000 }));
   });
 });
 

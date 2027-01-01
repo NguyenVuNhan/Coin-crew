@@ -54,7 +54,44 @@ it('marks a saving’s three rows in the list, the entry and the sync copy', asy
   expect(marks[d.interestTxId!]).toEqual({ part: 'interest', id: d.id });
   expect((await entry(d.interestTxId!)).deposit).toEqual({ part: 'interest', id: d.id });
   const sync = await json<SyncResponse>(await call(base + '/sync', { headers }));
+  expect(sync.depositMarks).toBe(true);
   expect(Object.fromEntries(sync.entries.map(e => [e.id, e.deposit]))).toEqual(marks);
+});
+
+it('recovers an unmarked interest in all reads', async () => {
+  const { create, list, entry, headers } = await setup();
+  const d = await create();
+  await env.DB.prepare('UPDATE personal_transactions SET external_ref = NULL WHERE id = ?').bind(d.interestTxId).run();
+  const sync = await json<SyncResponse>(await call(base + '/sync', { headers }));
+  for (const rows of [await list(), [await entry(d.interestTxId!)], sync.entries]) {
+    expect(rows.find(e => e.id === d.interestTxId)?.deposit).toEqual({ id: d.id, part: 'interest' });
+  }
+});
+
+it('describes the actual return locations and missing parts', async () => {
+  const { create, view, wallet } = await setup();
+  const d = await create();
+  const other = await wallet('Other');
+  await env.DB.prepare('UPDATE personal_transactions SET wallet_id = ?, date = ? WHERE id = ?').bind(other, startDate, d.interestTxId).run();
+  expect((await view(d.id)).returnParts).toMatchObject({
+    principal: { walletId: d.walletId, date: today, currency: 'VND' },
+    interest: { walletId: other, date: startDate, currency: 'VND' },
+  });
+  await env.DB.prepare("UPDATE personal_wallets SET currency = 'USD' WHERE id = ?").bind(other).run();
+  expect(await view(d.id)).toMatchObject({
+    returnParts: { interest: { currency: 'USD', amount: 10_000 } }, returnAmount: d.amount,
+  });
+  await env.DB.prepare('DELETE FROM personal_transactions WHERE id = ?').bind(d.interestTxId).run();
+  expect((await view(d.id)).returnParts?.interest).toBeNull();
+});
+
+it('completes a recent pair across the SQL cutoff', async () => {
+  const { create, headers } = await setup();
+  const d = await create();
+  await create();
+  await env.DB.prepare("UPDATE personal_transactions SET created_at = CASE WHEN id = ? THEN '9999' ELSE '0000' END WHERE id IN (?, ?)").bind(d.interestTxId, d.interestTxId, d.principalTxId).run();
+  const recent = await json<ListResponse>(await call(base + '/transactions?recent=1', { headers }));
+  expect(recent.rows.flatMap(r => r.kind === 'entry' ? [r.entry.id] : [])).toEqual([d.principalTxId, d.interestTxId]);
 });
 
 it('leaves own money out of income and spending, and shows it under transfers', async () => {
@@ -93,7 +130,7 @@ it('keeps an interest corrected on its entry through edits that do not change am
   expect(await view(d.id)).toMatchObject({ interest: 12_345, returnChanged: false });
   expect(await balance(other)).toBe(5_000_000 + 3_650_000 + 12_345);
 
-  expect(await edit(d.id, { rateBps: 2000 })).toMatchObject({ interest: 20_000 });
+  expect(await edit(d.id, { expectedInterest: 12_345, rateBps: 2000 })).toMatchObject({ interest: 20_000 });
   expect(await view(d.id)).toMatchObject({ interest: 20_000, returnChanged: false });
 });
 
@@ -107,8 +144,13 @@ it('rejects a stale terms edit after a separate interest correction', async () =
   const fresh = await view(d.id);
   expect(fresh.interest).toBe(777);
   expect(await balance()).toBe(5_000_777);
+  for (const expectedInterest of [undefined, 778]) {
+    expect((await postJson(base + '/deposits/' + d.id, sid,
+      { expectedUpdatedAt: fresh.updatedAt, expectedInterest, rateBps: 500 }, 'PATCH')).status).toBe(409);
+    expect(await view(d.id)).toEqual(fresh);
+  }
   expect((await postJson(base + '/deposits/' + d.id, sid,
-    { expectedUpdatedAt: fresh.updatedAt, rateBps: 500 }, 'PATCH')).status).toBe(200);
+    { expectedUpdatedAt: fresh.updatedAt, expectedInterest: 777, rateBps: 500 }, 'PATCH')).status).toBe(200);
   expect(await balance()).toBe(5_005_000);
 });
 

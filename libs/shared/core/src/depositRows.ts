@@ -76,5 +76,18 @@ export function unfoldDepositReturns<T extends Row>(rows: readonly T[]): T[] {
 
 /** The first `count` rows of a newest-first list, where a saving's two parts count once and stay together. */
 export function newestListRows(rows: readonly ListRow[], count: number): ListRow[] {
-  return unfoldDepositReturns(foldDepositReturns(rows).slice(0, count));
+  // Interest can be posted long after the principal. Keep the first position of either part.
+  const pairs = new Map<string, ListRow>();
+  for (const row of foldDepositReturns(rows)) {
+    if (row.kind === 'entry' && row.interest) {
+      pairs.set(row.entry.id, row);
+      pairs.set(row.interest.id, row);
+    }
+  }
+  const newest = new Set<ListRow>();
+  for (const row of rows) {
+    if (newest.size >= count) break;
+    newest.add(row.kind === 'entry' ? pairs.get(row.entry.id) ?? row : row);
+  }
+  return unfoldDepositReturns([...newest]);
 }

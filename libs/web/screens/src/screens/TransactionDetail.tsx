@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { ApiClientError } from '@cc/web-data-access/client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   assetQuantityLabel,
@@ -134,9 +135,15 @@ function SavingReturnDetail({ depositId, ...props }: EntryDetailProps & { deposi
   if (depositsQuery.isPending || principalQuery.isLoading || interestQuery.isLoading) {
     return <SkeletonList rows={4} />;
   }
+  const other = isInterest ? principalQuery : interestQuery;
+  const missing = other.error instanceof ApiClientError && other.error.status === 404;
+  if (depositsQuery.isError || (other.isError && !missing)) {
+    const failed = depositsQuery.isError ? depositsQuery : other;
+    return <InlineError error={ownLoadError(t('deposit.loadError'))} onRetry={() => void failed.refetch()} />;
+  }
   // Without the saving the row shows as the ordinary entry it is.
   if (!deposit) return <TransactionDetailBody {...props} savingInterest={isInterest} />;
-  const interest = interestEntry && principal && samePlace(principal, interestEntry) ? interestEntry : undefined;
+  const interest = interestEntry && principal && principal.currency === interestEntry.currency && samePlace(principal, interestEntry) ? interestEntry : undefined;
   // A part moved or removed by hand shows what is there.
   if (!principal || (isInterest && !interest)) {
     return <TransactionDetailBody {...props} savingInterest={isInterest} />;

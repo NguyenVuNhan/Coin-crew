@@ -90,6 +90,7 @@ async function loadDepositTags(db: Db, userId: string, txId?: string): Promise<M
 
 export function toDepositView(
   d: DepositRow & {
+    returnParts?: TermDepositView['returnParts'];
     returnedOn?: string | null; returnChanged?: boolean; returnAnnotated?: boolean;
     actualInterest?: number | null; cashWalletId?: string | null; tags?: string[];
     loanLinks?: DepositLink[];
@@ -98,6 +99,12 @@ export function toDepositView(
   // A returned deposit shows what was booked, which may have been corrected on the interest entry.
   const interest = d.status !== 'active' && d.actualInterest != null ? d.actualInterest
     : d.status === 'closed_early' ? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
+  // Newly written returns are always posted to their VND saving wallet.
+  const location = { walletId: d.walletId, date: d.returnedOn ?? d.endDate, currency: 'VND' as const };
+  const returnParts = d.returnParts ?? {
+    principal: d.principalTxId ? { ...location, amount: d.amount } : null,
+    interest: d.interestTxId ? { ...location, amount: interest } : null,
+  };
   const loanLinks = d.loanLinks ?? (d.loanId ? [{ loanId: d.loanId, typedAmount: null, finalAmount: null }] : []);
   return {
     id: d.id,
@@ -118,7 +125,11 @@ export function toDepositView(
     returnChanged: d.returnChanged ?? false,
     returnAnnotated: d.returnAnnotated ?? false,
     interest,
-    returnAmount: d.amount + interest,
+    returnParts,
+    returnAmount: d.returnParts
+      ? [d.returnParts.principal, d.returnParts.interest].reduce((sum, part) =>
+          sum + (part?.currency === 'VND' ? part.amount : 0), 0)
+      : d.amount + interest,
     depositTxId: d.depositTxId,
     principalTxId: d.principalTxId ?? null,
     interestTxId: d.interestTxId ?? null,
@@ -498,6 +509,8 @@ function depositQuery(db: Db) {
         AND pt.type = 'transfer_out'
       LIMIT 1
     )`,
+    principalCurrency: sql<CurrencyCode>`(SELECT currency FROM personal_wallets WHERE id = ${principal.walletId})`,
+    interestCurrency: sql<CurrencyCode>`(SELECT currency FROM personal_wallets WHERE id = ${interestRow.walletId})`,
     principal: {
       id: principal.id, amount: principal.amount, date: principal.date, walletId: principal.walletId,
       type: principal.type, externalRef: principal.externalRef, excluded: principal.excludeFromReports,
@@ -532,7 +545,13 @@ function returnInfo(row: NonNullable<Awaited<ReturnType<ReturnType<typeof deposi
   );
   const annotated = !!(i && (i.excluded || i.categoryId !== fixedCategoryId(d.userId, 'interest') ||
     i.note !== INTEREST_NOTE || i.time !== null || row.interestTagged));
-  return { returnedOn: p?.date ?? null, actualInterest: i?.amount ?? 0, returnChanged: changed, returnAnnotated: annotated };
+  const part = (entry: typeof p | typeof i, currency: typeof row.principalCurrency) => entry && ({
+    amount: entry.amount, walletId: entry.walletId, date: entry.date, currency,
+  });
+  const returnParts = d.status === 'active' ? undefined : {
+    principal: part(p, row.principalCurrency), interest: part(i, row.interestCurrency),
+  };
+  return { returnParts, returnedOn: p?.date ?? null, actualInterest: i?.amount ?? 0, returnChanged: changed, returnAnnotated: annotated };
 }
 
 /** The history entry for a saving's rows about to be removed: one entry, or one batch for several. */
@@ -842,6 +861,11 @@ export function termDepositRoutes(): Hono<AppBindings> {
       assertValid(next, today);
       const termsChanged = next.amount !== current.amount || next.rateBps !== current.rateBps ||
         next.startDate !== current.startDate || next.endDate !== current.endDate;
+      if (termsChanged && !active && !early && !info.returnChanged &&
+          info.actualInterest !== depositInterest(current.amount, current.rateBps, current.startDate, current.endDate) &&
+          b.expectedInterest !== info.actualInterest) {
+        throw new ApiError('CONFLICT', 409, 'This deposit changed. Refresh and try again.');
+      }
       if (info.returnChanged && (moved || termsChanged)) {
         throw new ApiError('CONFLICT', 409, 'Return changed separately');
       }
@@ -1105,7 +1129,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
             ...(maturity?.row ?? updated),
             ...(!active ? info : {}),
             ...correction?.fields,
-            ...(correction ? { returnedOn: correction.date, actualInterest: correction.interest } : {}),
+            ...(correction ? { returnParts: undefined, returnedOn: correction.date, actualInterest: correction.interest } : {}),
             cashWalletId: nextCashWalletId,
             tags: nextTags,
             loanLinks: viewLinks,

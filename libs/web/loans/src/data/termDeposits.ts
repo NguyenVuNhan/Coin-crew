@@ -12,7 +12,7 @@ export interface CloseDepositInput extends TermDepositCloseInput {
 
 export interface UpdateDepositInput {
   id: string;
-  input: Partial<TermDepositInput> & { expectedUpdatedAt?: string };
+  input: Partial<TermDepositInput> & { expectedUpdatedAt?: string; expectedInterest?: number };
 }
 
 type DepositResponse = { deposit: TermDepositView };

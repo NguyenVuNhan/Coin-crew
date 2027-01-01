@@ -99,12 +99,12 @@ const record: TermDepositView = {
   principalTxId: 'pr', interestTxId: 'int', note: null,
 };
 
-function show(entry: EntryView, over: { principal?: EntryView; interest?: EntryView; deposit?: TermDepositView } = {}) {
+function show(entry: EntryView, over: { failed?: boolean; principal?: EntryView; interest?: EntryView; deposit?: TermDepositView } = {}) {
   mockApi({
     'GET /api/me': meOn,
     'GET /api/me/personal/deposits': { deposits: [over.deposit ?? record] },
     'GET /api/me/personal/transactions/pr': { entry: over.principal ?? base },
-    'GET /api/me/personal/transactions/int': { entry: over.interest ?? interest },
+    'GET /api/me/personal/transactions/int': over.failed ? () => new Response(null, { status: 503 }) : { entry: over.interest ?? interest },
   });
   renderAt(
     <TransactionDetailContent entry={entry} wallets={wallets} categories={[]} onDone={() => undefined} />,
@@ -141,6 +141,12 @@ describe('TransactionDetail of a returned saving', () => {
     expect(await screen.findByTestId('tx-detail-edit')).toBeEnabled();
     expect(screen.queryByTestId('saving-return')).toBeNull();
     expect(screen.queryByTestId('tx-detail-delete')).toBeNull();
+  });
+
+  it('offers retry when interest cannot load', async () => {
+    show(base, { failed: true });
+    expect(await screen.findByText(/Thử lại/i, {}, { timeout: 3500 })).toBeInTheDocument();
+    expect(screen.queryByTestId('saving-return')).toBeNull();
   });
 
   it('has no interest line when the saving earned none', async () => {

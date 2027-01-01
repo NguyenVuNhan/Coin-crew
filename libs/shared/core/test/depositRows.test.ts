@@ -47,6 +47,10 @@ describe('foldDepositReturns', () => {
     const rows = foldDepositReturns([row(principal()), row(interest())]);
     expect(ids(unfoldDepositReturns(rows))).toEqual([['p', null], ['i', null]]);
   });
+  it('ranks a recent pair by its newer part', () => {
+    const rows = [row(interest()), row(entry('x')), row(principal())];
+    expect(ids(newestListRows(rows, 1))).toEqual([['p', null], ['i', null]]);
+  });
   it('counts a pair once when cutting to the newest rows', () => {
     const rows = [row(principal()), row(interest()), row(entry('x')), row(entry('y'))];
     expect(ids(newestListRows(rows, 2))).toEqual([['p', null], ['i', null], ['x', null]]);

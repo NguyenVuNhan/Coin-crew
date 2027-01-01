@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import {
   addMonthsClamped,
   depositDays,
+  formatMoney,
   formatVnd,
   vnDate,
   type TermDepositView,
@@ -186,7 +187,7 @@ export function DepositRow({
             {active && <Icon name="leaf" size={12} className="shrink-0" />}
             {active
               ? t('wallet.interestEstimateLine', { amount: formatVnd(deposit.interest) })
-              : t('wallet.interestLine', { amount: formatVnd(deposit.interest) })}
+              : t('wallet.interestLine', { amount: formatMoney(deposit.interest, deposit.returnParts?.interest?.currency ?? 'VND') })}
           </span>
         )}
         {active && !hideDaysLeft && (

@@ -1,3 +1,4 @@
+import { transactionReference } from './depositReference';
 import { Hono } from 'hono';
 import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
@@ -357,7 +358,7 @@ export function entryRoutes(): Hono<AppBindings> {
         note: personalTransactions.note,
         excludeFromReports: personalTransactions.excludeFromReports,
         source: personalTransactions.source,
-        externalRef: personalTransactions.externalRef,
+        externalRef: transactionReference,
         createdAt: personalTransactions.createdAt,
       })
       .from(personalTransactions)

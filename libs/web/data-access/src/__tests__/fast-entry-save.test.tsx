@@ -327,6 +327,7 @@ describe('fast plain personal entry save', () => {
         syncCalls += 1;
         if (syncCalls === 1) {
           return Response.json({
+            depositMarks: true,
             status: 'reset',
             epoch: 'ep-1',
             version: 1,
@@ -440,6 +441,7 @@ describe('fast plain personal entry save', () => {
     );
     syncRefresh.resolve(
       Response.json({
+        depositMarks: true,
         status: 'delta',
         epoch: 'ep-1',
         version: 2,

@@ -912,6 +912,7 @@ export interface SyncCursor {
 }
 
 export interface SyncResponse {
+  depositMarks?: boolean;
   status: 'current' | 'delta' | 'reset';
   epoch: string;
   version: number;
@@ -1477,6 +1478,13 @@ export interface TermDepositCloseInput {
   requestId?: string;
 }
 
+export interface DepositReturnPart {
+  walletId: string;
+  date: string;
+  currency: CurrencyCode;
+  amount: number;
+}
+
 export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'loans' | 'requestId'> {
   id: string;
   /** The API returns this field. Older cached deposits can omit it. */
@@ -1499,6 +1507,7 @@ export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'loan
   depositTxId: string;
   principalTxId: string | null;
   interestTxId: string | null;
+  returnParts?: { principal: DepositReturnPart | null; interest: DepositReturnPart | null };
   closedAt: string | null;
 }
 

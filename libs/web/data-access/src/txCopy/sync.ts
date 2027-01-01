@@ -64,6 +64,7 @@ export async function syncTxCopyWithDetails(
   });
 
   const followUpSince = first.status === 'reset' ? undefined : firstParams.since;
+  let marked = first.depositMarks === true && (first.status === 'reset' || hasValidCopy);
   let last = first;
   while (last.cursor !== null) {
     const next = await fetchSync({
@@ -74,11 +75,12 @@ export async function syncTxCopyWithDetails(
     });
     for (const e of next.entries) entryIds.push(e.id);
     await store.apply({ entries: next.entries, removedIds: [] });
+    marked &&= next.depositMarks === true;
     last = next;
   }
 
   await store.saveState({
-    format: TX_COPY_FORMAT,
+    format: marked ? TX_COPY_FORMAT : state?.format === 1 ? 1 : 2,
     epoch: first.epoch,
     version: first.version,
     ledgerVersion: first.ledger ? first.ledger.version : (state?.ledgerVersion ?? 0),
