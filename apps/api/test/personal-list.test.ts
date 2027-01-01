@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import type {
   CategoriesResponse,
@@ -33,6 +33,7 @@ const patchWallet = (id: string, sid: string, body: unknown) =>
   postJson(`/api/me/personal/wallets/${encodeURIComponent(id)}`, sid, body, 'PATCH');
 
 afterEach(async () => {
+  vi.useRealTimers();
   await env.DB.prepare('DELETE FROM personal_transaction_tags').run();
   await env.DB.prepare('DELETE FROM personal_transactions').run();
   await env.DB.prepare('DELETE FROM personal_tags').run();
@@ -521,11 +522,12 @@ describe('personal transaction list, quick expenses, and summary', () => {
       income: [],
     });
 
-    // Default month when ?month is omitted uses current UTC month
+    // Without a client date, Vietnam is already in January while UTC is still in December.
+    vi.setSystemTime(new Date('2026-12-31T18:00:00Z'));
     const defaultRes = await getSummary(sid);
     expect(defaultRes.status).toBe(200);
     const defaultBody = await json<PersonalSummary>(defaultRes);
-    expect(defaultBody.month).toBe(new Date().toISOString().slice(0, 7));
+    expect(defaultBody.month).toBe('2027-01');
   });
 
   it('summary leaves archived wallets out', async () => {

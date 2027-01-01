@@ -75,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
   hideUndo();
@@ -443,6 +444,8 @@ describe('Design round 2 (R1–R6)', () => {
   });
 
   it('R5: EntryPage renders all event rows inside ONE white rounded-xl group with "Tính vào {name}" copy', async () => {
+    // EntryPage initializes the entry time from the clock. Both events must be active.
+    vi.setSystemTime(new Date(2026, 10, 28, 12));
     setLang('vi', false);
     stubApis({ events: [openEvent, crossYearEvent] });
 

@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type JSX } from 'react';
 import { formatMoney } from '@cc/core';
-import { previewSaving } from '@cc/core-loans';
+import { previewSaving, type SavingShare } from '@cc/core-loans';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useLang } from '@cc/web-i18n';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
-import { formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
+import { formatDayMonthYear } from '@cc/web-util/localDate';
 import { useT } from '../copy';
 import { useSavingsPlan } from '../data/savingsPlan';
 import { depositAlreadyEnded } from './DepositFields';
@@ -31,6 +31,8 @@ export interface DepositLoanRowProps {
   endDate: string | null;
   ownCashUsed: number;
   replacesDepositId?: string;
+  frozenShares?: readonly SavingShare[];
+  returnAmount?: number;
   /** Optional id for the typed-mismatch notice so a parent Save button can link aria-describedby. */
   mismatchId?: string;
 }
@@ -43,6 +45,8 @@ export function DepositLoanRow({
   endDate,
   ownCashUsed,
   replacesDepositId,
+  frozenShares,
+  returnAmount,
   mismatchId,
 }: DepositLoanRowProps): JSX.Element | null {
   const t = useT();
@@ -58,10 +62,9 @@ export function DepositLoanRow({
     [allLoans],
   );
 
-  const today = todayLocal();
-  const alreadyEnded = depositAlreadyEnded(endDate, today);
+  const alreadyEnded = depositAlreadyEnded(endDate);
   const selectedCount = value.loans.length;
-  const needPlan = pickerOpen || selectedCount >= 2 || (selectedCount === 1 && !alreadyEnded);
+  const needPlan = pickerOpen || (!frozenShares && selectedCount >= 2) || (selectedCount === 1 && !alreadyEnded);
   const planQuery = useSavingsPlan({ enabled: needPlan });
 
   const loanNameMap = useMemo(() => {
@@ -74,9 +77,16 @@ export function DepositLoanRow({
   const cleanAmount = Number.isSafeInteger(amount) && amount > 0 ? amount : 0;
   const cleanOwnCash = Number.isSafeInteger(ownCashUsed) && ownCashUsed > 0 ? ownCashUsed : 0;
 
+  // A reopened deposit no longer contributes its previous return to available loan money.
+  const plan = useMemo(() => {
+    const data = planQuery.data;
+    if (!data || !replacesDepositId) return data;
+    return { ...data, returned: data.returned.filter(r => r.depositId !== replacesDepositId) };
+  }, [planQuery.data, replacesDepositId]);
+
   const preview = useMemo(() => {
-    if (!planQuery.data || selectedCount === 0) return null;
-    return previewSaving(planQuery.data, {
+    if (!plan || selectedCount === 0) return null;
+    return previewSaving(plan, {
       amount: cleanAmount,
       endDate,
       walletId,
@@ -84,7 +94,7 @@ export function DepositLoanRow({
       ownCashUsed: cleanOwnCash,
       replacesDepositId,
     });
-  }, [planQuery.data, selectedCount, cleanAmount, endDate, walletId, value, cleanOwnCash, replacesDepositId]);
+  }, [plan, selectedCount, cleanAmount, endDate, walletId, value, cleanOwnCash, replacesDepositId]);
 
   if (selectedCount === 0 && activeLoans.length === 0) return null;
 
@@ -94,7 +104,7 @@ export function DepositLoanRow({
   const canSwitchSingle =
     activeLoans.length > 1 || (activeLoans.length === 1 && activeLoans[0]!.id !== singleLoanId);
 
-  const hasMismatch = selectedCount >= 2 && value.mode === 'typed' && !loansAddUp(value, cleanAmount);
+  const hasMismatch = !frozenShares && selectedCount >= 2 && value.mode === 'typed' && !loansAddUp(value, cleanAmount);
   const sharedSum = hasMismatch ? typedLoansSum(value) : 0;
 
   const lateWarnings =
@@ -201,9 +211,10 @@ export function DepositLoanRow({
           value={value}
           amount={cleanAmount}
           loanNames={loanNameMap}
-          shares={preview?.shares ?? null}
-          loading={planQuery.isPending}
-          error={planQuery.isError}
+          shares={frozenShares ?? preview?.shares ?? null}
+          returnAmount={returnAmount}
+          loading={!frozenShares && planQuery.isPending}
+          error={!frozenShares && planQuery.isError}
           pickerOpen={pickerOpen}
           triggerRef={triggerRef}
           onEdit={() => setPickerOpen(true)}
@@ -272,7 +283,7 @@ export function DepositLoanRow({
         endDate={endDate}
         ownCashUsed={cleanOwnCash}
         replacesDepositId={replacesDepositId}
-        plan={planQuery.data}
+        plan={plan}
         planLoading={planQuery.isPending}
         triggerRef={triggerRef}
       />

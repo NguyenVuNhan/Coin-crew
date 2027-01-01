@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TermDepositView, WalletDetailView } from '@cc/core';
@@ -334,4 +334,96 @@ describe('DepositSheet — tags', () => {
     await waitFor(() => expect(patches(calls)).toHaveLength(1));
     expect(patches(calls)[0]).toMatchObject({ tags: ['House'] });
   });
+});
+
+it('prefills a completed deposit and reopens it with the resulting negative balance shown', async () => {
+  const user = userEvent.setup();
+  const dep = makeDeposit({
+    status: 'matured', cashWalletId: null, endDate: '2026-12-11', note: 'Reserve',
+    interest: 28_493, returnAmount: 20_028_493, principalTxId: 'pr', interestTxId: 'int',
+  });
+  const { calls } = renderSheet(dep, undefined, { 'PATCH /api/me/personal/deposits/d-1': { deposit: dep } });
+  await user.click(await screen.findByTestId('deposit-edit'));
+  expect(screen.getByTestId('deposit-edit-note')).toHaveValue('Reserve');
+  expect(screen.getByTestId('deposit-end-date-input')).toHaveValue('2026-12-11');
+  expect(screen.getByTestId('deposit-rate')).toHaveValue('5,2');
+  expect(await screen.findByTestId('deposit-wallet')).toHaveTextContent('Tiết kiệm');
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2027-01-02' } });
+  expect(screen.getByTestId('deposit-impact')).toHaveTextContent('10.028.493');
+  await user.click(screen.getByTestId('deposit-edit-save'));
+  await waitFor(() => expect(calls.find(c => c.method === 'PATCH')?.body).toMatchObject({ endDate: '2027-01-02' }));
+});
+
+it('asks before a running deposit ends today in Vietnam', async () => {
+  vi.setSystemTime(new Date('2026-12-10T17:01Z'));
+  const user = userEvent.setup();
+  const dep = makeDeposit({ endDate: '2027-06-02' });
+  const { calls } = renderSheet(dep, undefined, { 'PATCH /api/me/personal/deposits/d-1': { deposit: dep } });
+  await user.click(await screen.findByTestId('deposit-edit'));
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2026-12-11' } });
+  await user.click(screen.getByTestId('deposit-edit-save'));
+  expect(await screen.findByTestId('deposit-confirm-body')).toHaveTextContent('28.493₫');
+  expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(0);
+  await user.click(screen.getByTestId('deposit-save-anyway'));
+  await waitFor(() => expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(1));
+});
+
+it('keeps unrelated fields editable when return amounts are protected', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({ status: 'matured', endDate: '2026-12-09', returnChanged: true }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  expect(screen.getByTestId('deposit-rate')).toBeDisabled();
+  expect(screen.getByTestId('deposit-end-date')).toBeDisabled();
+  expect(screen.getByTestId('deposit-edit-note')).toBeEnabled();
+  expect(screen.getByTestId('deposit-edit-save')).toBeEnabled();
+});
+
+it('can correct the rate without erasing an annotated return and explains an unsafe zero rate', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({ status: 'matured', endDate: '2026-12-09', returnAnnotated: true }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  const rate = screen.getByTestId('deposit-rate');
+  fireEvent.change(rate, { target: { value: '0' } });
+  expect(screen.getByTestId('deposit-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('deposit-annotated-warning')).toBeVisible();
+  fireEvent.change(rate, { target: { value: '6' } });
+  expect(screen.getByTestId('deposit-edit-save')).toBeEnabled();
+});
+
+it('keeps amber for a balance that would go negative', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({
+    status: 'matured', cashWalletId: null, startDate: '2026-06-02', endDate: '2026-12-09',
+    principalTxId: 'pr', interestTxId: 'int',
+  }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  await screen.findByTestId('deposit-wallet');
+  fireEvent.change(screen.getByTestId('deposit-rate'), { target: { value: '5,3' } });
+  expect(screen.getByTestId('deposit-impact')).not.toHaveClass('bg-warning-soft');
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2027-01-02' } });
+  expect(screen.getByTestId('deposit-impact')).toHaveClass('bg-warning-soft');
+});
+
+it('does not fund a larger reopened deposit with the return it takes back', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({
+    status: 'matured', cashWalletId: null, startDate: '2026-06-02', endDate: '2026-12-09',
+    interest: 0, returnAmount: 20_000_000, rateBps: 0, principalTxId: 'pr',
+  }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  await screen.findByTestId('deposit-wallet');
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2027-01-02' } });
+  expect(screen.getByTestId('deposit-edit-save')).toBeEnabled();
+  fireEvent.change(screen.getByTestId('deposit-edit-amount-input'), { target: { value: '20000001' } });
+  expect(screen.getByTestId('deposit-edit-save')).toBeDisabled();
+});
+
+it('closes early on the Vietnam day, whatever the phone says', async () => {
+  vi.stubEnv('TZ', 'America/New_York');
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  vi.setSystemTime(new Date('2026-12-10T17:30Z'));
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({ endDate: '2027-06-02' }));
+  await user.click(await screen.findByTestId('deposit-close-early'));
+  expect(await screen.findByTestId('deposit-close-date')).toHaveValue('2026-12-11');
 });

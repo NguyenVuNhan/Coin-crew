@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EntriesResponse, EventSavedResponse, ManualLoanResponse, ReportData } from '@cc/core';
 import { call, json, memberSid } from './helpers';
 import { addWallet, postJson, seedLegacyStarters, switchOn } from './personal-helpers';
@@ -313,7 +313,10 @@ describe('loan expense links', () => {
     expect(await json(await read('wallets'))).toMatchObject({ wallets: [{ balance: 60 * M }] });
   });
 
-  it('links an expense to a yearly anchored interest bill and preserves the link across later term edits', async () => {
+  it('links an expense to a yearly anchored interest bill and preserves the link across later term edits', async ({ onTestFinished }) => {
+    // Both the March and June interest anchors must be in the future.
+    vi.setSystemTime(new Date('2026-12-20T05:00:00Z'));
+    onTestFinished(() => { vi.useRealTimers(); });
     const { write, read, expense } = await setup('yearly-interest-link');
     const created = await write('loans/manual', {
       requestId: 'create-yearly',

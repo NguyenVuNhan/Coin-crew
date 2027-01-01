@@ -267,7 +267,7 @@ describe('DepositSheet — loan link', () => {
     expect(body.loanId).toBeNull();
   });
 
-  it('an ended saving shows the loan but cannot change it', async () => {
+  it('an ended saving shows the loan and can change it', async () => {
     renderSheet(
       makeDeposit({
         loanId: 'loan-house',
@@ -279,7 +279,7 @@ describe('DepositSheet — loan link', () => {
 
     const link = await screen.findByTestId('deposit-loan-link');
     expect(link).toHaveTextContent('House loan');
-    expect(screen.queryByTestId('deposit-edit')).not.toBeInTheDocument();
+    expect(screen.getByTestId('deposit-edit')).toBeEnabled();
     expect(screen.queryByTestId('deposit-loan-row')).not.toBeInTheDocument();
   });
 

@@ -8,8 +8,10 @@ import {
   formatYmd,
   parseYmd,
   shiftYearMonth,
+  vnDate,
 } from '@cc/core';
 import { useT } from '../copy';
+import { Modal } from '@cc/web-ui/components/Modal';
 import { Button } from '@cc/web-ui/components/Button';
 import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -17,7 +19,7 @@ import { InlineError, ownError } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
 import { Label } from '@cc/web-ui/components/ui/label';
 import { cn } from '@cc/web-ui/lib/utils';
-import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
+import { addDaysToDate, formatDayMonthYear } from '@cc/web-util/localDate';
 import {
   PickerOverlay,
   formatEntryDayLabel,
@@ -60,7 +62,7 @@ export function depositMonthsLabel(n: number, t: ReturnType<typeof useT>): strin
 }
 
 /** A deposit whose end date is today or earlier is recorded as already back in the wallet. */
-export function depositAlreadyEnded(endDate: string | null, today: string = todayLocal()): boolean {
+export function depositAlreadyEnded(endDate: string | null, today: string = vnDate(new Date())): boolean {
   return endDate !== null && endDate <= today;
 }
 
@@ -76,6 +78,10 @@ export interface DepositFieldsProps {
   error: string | null;
   /** Outline the group (inside a sheet, like the view mode's details). */
   bordered?: boolean;
+  completed?: boolean;
+  hideSummary?: boolean;
+  locked?: boolean;
+  confirm?: { wallet: string; onCancel(): void; onSave(): void };
 }
 
 /** The body of tab 1 in a saving wallet: rate, start date, a term or an end date, and what comes back. */
@@ -90,8 +96,15 @@ export function DepositFields({
   onRateText,
   error,
   bordered = false,
+  completed = false,
+  hideSummary = false,
+  locked = false,
+  confirm,
 }: DepositFieldsProps): JSX.Element {
   const t = useT();
+  const endButton = useRef<HTMLButtonElement>(null);
+  const confirmBodyId = useId();
+  const warningId = useId();
   const startRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLInputElement>(null);
   // Tracks a pair where the user tapped the active chip to unselect it while keeping both dates.
@@ -110,7 +123,7 @@ export function DepositFields({
       monthsRef.current.focus();
     }
   };
-  const today = todayLocal();
+  const today = vnDate(new Date());
   const rateBps = parseRateBps(rateText);
   const rateId = useId();
   const rateErrorId = useId();
@@ -118,6 +131,7 @@ export function DepositFields({
   const startLabel = formatEntryDayLabel(startDate, t);
   const endLabel = endDate ? formatDayMonthYear(endDate) : t('deposit.pickDate');
   const ended = depositAlreadyEnded(endDate, today);
+  const warn = ended && !completed;
   const pairKey = `${startDate}|${endDate ?? ''}`;
   const matched = matchingTerm(startDate, endDate);
   const activeTerm = unselectedKey === pairKey ? null : matched;
@@ -178,9 +192,10 @@ export function DepositFields({
 
   return (
     <div className="flex flex-col gap-4">
-      <div
+      <fieldset
+        disabled={locked}
         className={cn(
-          'rounded-xl bg-card divide-y divide-border overflow-hidden',
+          'm-0 min-w-0 p-0 rounded-xl bg-card divide-y divide-border overflow-hidden disabled:opacity-70',
           bordered && 'border border-border',
         )}
       >
@@ -306,6 +321,8 @@ export function DepositFields({
           <span className={dateTriggerWrapClass}>
             <button
               type="button"
+              ref={endButton}
+              aria-describedby={warn ? warningId : undefined}
               data-testid="deposit-end-date"
               aria-label={`${t('deposit.endDate')}: ${endLabel}`}
               onClick={() => openPicker(endRef.current)}
@@ -328,32 +345,65 @@ export function DepositFields({
             />
           </span>
         </div>
-      </div>
+        {warn && endDate && (
+          <p id={warningId} role="status" data-testid="deposit-date-warning"
+            className="m-0 bg-warning-soft text-warning-foreground px-4 py-3 text-sm tabular-nums">
+            <span data-testid="deposit-summary-title">
+              {t('deposit.alreadyEnded', { date: formatDayMonthYear(endDate) })}
+            </span>
+          </p>
+        )}
+      </fieldset>
+
+      <Modal
+        open={!!confirm}
+        title={t('deposit.confirmTitle')}
+        onClose={confirm?.onCancel}
+        describedBy={confirmBodyId}
+        finalFocusRef={endButton}
+      >
+        {confirm && endDate && (
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-sm tabular-nums break-words" id={confirmBodyId} data-testid="deposit-confirm-body">
+              {t('deposit.confirmBody', {
+                date: formatDayMonthYear(endDate), principal: formatVnd(amount),
+                interest: formatVnd(interest), wallet: confirm.wallet,
+              })}
+            </p>
+            <Button type="button" data-testid="deposit-change-date" onClick={confirm.onCancel}>
+              {t('deposit.changeDate')}
+            </Button>
+            <Button type="button" variant="secondary" data-testid="deposit-save-anyway" onClick={confirm.onSave}>
+              {t('deposit.saveAnyway')}
+            </Button>
+          </div>
+        )}
+      </Modal>
 
       {error && <InlineError error={ownError(error)} />}
 
-      {showSummary && endDate && rateBps !== null && (
+      {showSummary && endDate && rateBps !== null && !hideSummary && (
         <div
           data-testid="deposit-summary"
           className="rounded-xl bg-secondary text-secondary-foreground px-4 py-3 flex flex-col gap-1.5"
         >
-          <p data-testid="deposit-summary-title" className="m-0 text-sm font-semibold">
-            {ended
-              ? t('deposit.alreadyEnded', { date: formatDayMonthYear(endDate) })
-              : t('deposit.summaryTitle', { date: formatDayMonthYear(endDate) })}
-          </p>
+          {!warn && (
+            <p data-testid="deposit-summary-title" className="m-0 text-sm font-semibold">
+              {t(ended ? 'deposit.correctedReturn' : 'deposit.summaryTitle', { date: formatDayMonthYear(endDate) })}
+            </p>
+          )}
           <div className="flex items-center justify-between gap-3 text-sm">
             <span>{t('deposit.principal')}</span>
             <span className="tabular-nums font-semibold">{formatVnd(amount)}</span>
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span>{t('deposit.interestEstimate')}</span>
+            <span>{t(ended ? 'deposit.interest' : 'deposit.interestEstimate')}</span>
             <span className="tabular-nums font-semibold">
               +{formatVnd(interest)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span>{t('deposit.projection')}</span>
+            <span>{t(ended ? 'deposit.totalReturned' : 'deposit.projection')}</span>
             <span className="tabular-nums font-semibold">{formatVnd(amount + interest)}</span>
           </div>
           {!ended && <p className="m-0 text-xs">{t('deposit.notCounted')}</p>}

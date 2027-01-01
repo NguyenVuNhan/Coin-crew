@@ -966,6 +966,7 @@ function TransactionDetailBody({
         onClose={() => setDepositOpen(false)}
         walletBalance={wallets.find((w) => w.id === entry.walletId)?.balance ?? 0}
         onRemoved={onDone}
+        onReopened={entry.id === linkedDeposit?.principalTxId ? onDone : undefined}
       />
 
       <Modal

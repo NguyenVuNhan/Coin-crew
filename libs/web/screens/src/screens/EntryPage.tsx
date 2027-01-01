@@ -27,6 +27,7 @@ import {
   type TripView,
   type WalletDetailView,
   depositInterest,
+  vnDate,
 } from '@cc/core';
 import { computeShares, owedLines } from '@cc/core-groups';
 import { parseQuantity, quantityInputDecimals } from '@cc/core-capture';
@@ -998,8 +999,9 @@ export function EntryPage(): JSX.Element {
   const [rememberedDeposit] = useState(() =>
     isEdit || isPlannedConfirm || isRuleEdit || searchParams.get('saveAgain') ? null : lastDeposit(),
   );
+  const [confirmDeposit, setConfirmDeposit] = useState(false);
   const [depositStartDate, setDepositStartDate] = useState<string>(
-    () => rememberedDeposit?.startDate ?? todayLocal(),
+    () => rememberedDeposit?.startDate ?? vnDate(new Date()),
   );
   const [depositEndDate, setDepositEndDate] = useState<string | null>(rememberedDeposit?.endDate ?? null);
   const [depositRateText, setDepositRateText] = useState(rememberedDeposit?.rateText ?? '');
@@ -2796,7 +2798,7 @@ export function EntryPage(): JSX.Element {
     if (!depositRateText.trim()) {
       setDepositRateText(depositRateTextValue(dep.rateBps, lang));
     }
-    const today = todayLocal();
+    const today = vnDate(new Date());
     if (depositEndDate === null && depositStartDate === today) {
       setDepositStartDate(today);
       setDepositEndDate(sameTermEnd(dep.startDate, dep.endDate, today));
@@ -2870,7 +2872,7 @@ export function EntryPage(): JSX.Element {
     depositExceeds || depositCommand.endDate <= depositStartDate || depositLoansMismatch;
 
   const saveDeposit = async (doneMinor: number) => {
-    if (depositInvalid || !depositCommand || doneMinor !== depositCommand.amount) return;
+    if (savingRef.current || depositInvalid || !depositCommand || doneMinor !== depositCommand.amount) return;
     setDepositErrorFor(null);
     savingRef.current = true;
     try {
@@ -2940,7 +2942,8 @@ export function EntryPage(): JSX.Element {
     if (loanSaveBlocked) return;
     setValidationError(null);
     if (isDepositMode) {
-      await saveDeposit(doneMinor);
+      if (depositAlreadyEnded(depositEndDate)) setConfirmDeposit(true);
+      else await saveDeposit(doneMinor);
       return;
     }
 
@@ -4971,6 +4974,14 @@ export function EntryPage(): JSX.Element {
                   mismatchId={depositLoansMismatchId}
                 />
                 <DepositFields
+                  confirm={confirmDeposit && selectedWallet ? {
+                    wallet: selectedWallet.name,
+                    onCancel: () => setConfirmDeposit(false),
+                    onSave: () => {
+                      setConfirmDeposit(false);
+                      void saveDeposit(depositAmount);
+                    },
+                  } : undefined}
                   usualTerms={usualTerms}
                   amount={depositAmount}
                   startDate={depositStartDate}

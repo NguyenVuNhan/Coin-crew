@@ -243,7 +243,7 @@ describe('linking a term deposit to a loan', () => {
     expect(await storedLoanId('dl-mine', active.id)).toBeNull();
   });
 
-  it('an ended saving cannot change its loan', async () => {
+  it('an ended saving can correct its loan', async () => {
     const { sid, wallet } = await setup('dl-ended');
     const first = (await createLoan(sid, 'First')).loan;
     const second = (await createLoan(sid, 'Second')).loan;
@@ -254,17 +254,19 @@ describe('linking a term deposit to a loan', () => {
     );
     expect(matured.status).toBe('matured');
 
-    expect((await postJson(`${base}/deposits/${matured.id}`, sid, { loanId: second.id }, 'PATCH')).status).toBe(409);
-    expect((await postJson(`${base}/deposits/${matured.id}`, sid, { loanId: null }, 'PATCH')).status).toBe(409);
-    expect(await storedLoanId('dl-ended', matured.id)).toBe(first.id);
+    expect((await postJson(`${base}/deposits/${matured.id}`, sid, { loanId: second.id }, 'PATCH')).status).toBe(200);
+    expect(await storedLoanId('dl-ended', matured.id)).toBe(second.id);
+    expect((await postJson(`${base}/deposits/${matured.id}`, sid, { loanId: null }, 'PATCH')).status).toBe(200);
+    expect(await storedLoanId('dl-ended', matured.id)).toBeNull();
 
     const active = await createOk(sid, depositBody(wallet, { startDate: '2026-11-01', loanId: first.id }));
     const closeRes = await postJson(`${base}/deposits/${active.id}/close`, sid, { interest: 5_000 });
     expect(closeRes.status).toBe(200);
 
-    expect((await postJson(`${base}/deposits/${active.id}`, sid, { loanId: second.id }, 'PATCH')).status).toBe(409);
-    expect((await postJson(`${base}/deposits/${active.id}`, sid, { loanId: null }, 'PATCH')).status).toBe(409);
-    expect(await storedLoanId('dl-ended', active.id)).toBe(first.id);
+    expect((await postJson(`${base}/deposits/${active.id}`, sid, { loanId: second.id }, 'PATCH')).status).toBe(200);
+    expect(await storedLoanId('dl-ended', active.id)).toBe(second.id);
+    expect((await postJson(`${base}/deposits/${active.id}`, sid, { loanId: null }, 'PATCH')).status).toBe(200);
+    expect(await storedLoanId('dl-ended', active.id)).toBeNull();
   });
 
   it('a saving entered after it ended keeps its loan', async () => {

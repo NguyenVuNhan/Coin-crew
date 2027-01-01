@@ -205,6 +205,22 @@ export const vi: Record<keyof typeof en, string> = {
   'deposit.closeEarly': 'Tất toán trước hạn',
   'deposit.closeEarlyBody': 'Gốc {amount} về ví {date}; bỏ lãi ước tính {interest}.', // REVIEW
   'deposit.delete': 'Xóa khoản gửi',
+  'deposit.totalReturned': 'Tổng tiền về ví', // REVIEW
+  'deposit.confirmTitle': 'Kiểm tra ngày đáo hạn', // REVIEW
+  'deposit.confirmBody': 'Khoản gửi đã đáo hạn ngày {date}. Nếu lưu, ứng dụng sẽ ghi ngay {principal} tiền gốc và {interest} tiền lãi về ví {wallet}, tính vào ngày {date}.', // REVIEW
+  'deposit.changeDate': 'Đổi ngày', // REVIEW
+  'deposit.saveAnyway': 'Vẫn lưu', // REVIEW
+  'deposit.correctedReturn': 'Tiền về ví ngày {date} sau khi sửa', // REVIEW
+  'deposit.balanceAfter': '{wallet} sau khi lưu • {balance}', // REVIEW
+  'deposit.shortfall': 'Ví {wallet} còn thiếu {amount}.', // REVIEW
+  'deposit.savingWallet': 'Ví tiết kiệm', // REVIEW
+  'deposit.returnChanged': 'Giao dịch về ví đã sửa hoặc xóa nên không thể đổi các mục này.', // REVIEW
+  'deposit.earlyDate': 'Đã tất toán ngày {date}. Ngày này phải nằm trong kỳ gửi.', // REVIEW
+  'deposit.earlyReturn': 'Đã tất toán ngày {date}, lãi {interest}.', // REVIEW
+  'deposit.reopening': 'Khi lưu, khoản gửi sẽ tiếp tục và số tiền đã về ví {amount} sẽ được trừ lại.', // REVIEW
+  'deposit.archivedLinks': 'Khi gửi tiếp, chỉ giữ các khoản vay chưa lưu trữ.', // REVIEW
+  'deposit.loanReturn': 'Gồm cả lãi {amount}', // REVIEW
+  'deposit.removesAnnotation': 'Thay đổi này sẽ xóa giao dịch lãi đã sửa. Chọn ngày đáo hạn không sau hôm nay và giữ lãi lớn hơn 0.', // REVIEW
   'deposit.edit': 'Sửa',
   'deposit.perYearSuffix': '%/năm', // REVIEW
   'deposit.days': '{n} ngày', // REVIEW

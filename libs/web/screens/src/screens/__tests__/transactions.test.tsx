@@ -319,6 +319,8 @@ describe('TransactionsScreen, Detail, Filters & SpendingBook widget', () => {
   });
 
   it('before-start entries show one timeline boundary divider instead of repeating on every row', async () => {
+    // The divider omits the year for wallet start dates in the current year.
+    vi.setSystemTime(new Date(2026, 10, 16, 12));
     mockMedia();
     setupMock();
     renderAt(<App />, { route: '/transactions?month=2026-11' });

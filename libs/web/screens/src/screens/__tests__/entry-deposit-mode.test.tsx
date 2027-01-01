@@ -532,6 +532,8 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
 
     await user.click(screen.getByTestId('entry-save-btn'));
+    expect(depositPosts(calls)).toHaveLength(0);
+    await user.click(await screen.findByTestId('deposit-save-anyway'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(depositPosts(calls)[0]!.body).toMatchObject({
       amount: 90_000_000,
@@ -612,6 +614,8 @@ describe('EntryPage — deposit mode in a saving wallet', () => {
     expect(screen.getByTestId('entry-save-btn')).toBeEnabled();
 
     await user.click(screen.getByTestId('entry-save-btn'));
+    expect(depositPosts(calls)).toHaveLength(0);
+    await user.click(await screen.findByTestId('deposit-save-anyway'));
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(depositPosts(calls)[0]!.body).toMatchObject({
       amount: 90_000_000,
@@ -659,4 +663,25 @@ describe('EntryPage — tags on a deposit', () => {
     await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
     expect(depositPosts(calls)[0]!.body).not.toHaveProperty('tags');
   });
+});
+
+it('warns before the rate is filled and returns to the date without posting', async () => {
+  const user = userEvent.setup();
+  const { calls } = baseRoutes({ 'POST /api/me/personal/deposits': { deposit: { id: 'd' } } });
+  renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+  await finishAmount(user, '3650000');
+  fireEvent.change(await screen.findByTestId('deposit-start-date-input'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2026-12-10' } });
+  expect(screen.getByTestId('deposit-date-warning')).toHaveTextContent('10/12/2026');
+  await user.type(screen.getByTestId('deposit-rate'), '10');
+  await user.click(screen.getByTestId('entry-save-btn'));
+  const body = await screen.findByTestId('deposit-confirm-body');
+  for (const value of ['10/12/2026', '3.650.000₫', '9.000₫', 'Tiết kiệm']) expect(body).toHaveTextContent(value);
+  await user.click(screen.getByTestId('deposit-change-date'));
+  await waitFor(() => expect(screen.getByTestId('deposit-end-date')).toHaveFocus());
+  expect(depositPosts(calls)).toHaveLength(0);
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2026-12-12' } });
+  expect(screen.queryByTestId('deposit-date-warning')).toBeNull();
+  await user.click(screen.getByTestId('entry-save-btn'));
+  await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
 });
