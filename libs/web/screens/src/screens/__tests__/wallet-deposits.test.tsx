@@ -470,7 +470,7 @@ describe('TransactionDetail — rows linked to a deposit', () => {
     expect(screen.getByTestId('deposit-close-early')).toBeInTheDocument();
   });
 
-  it('the principal row of a matured deposit opens its details with Delete only', async () => {
+  it('the principal row of a matured deposit opens its details with Edit and Delete', async () => {
     const user = userEvent.setup();
     const matured = deposit({
       id: 'd-old',
@@ -501,7 +501,7 @@ describe('TransactionDetail — rows linked to a deposit', () => {
 
     await user.click(await screen.findByTestId('deposit-row-d-old'));
     expect(await screen.findByTestId('deposit-sheet')).toBeInTheDocument();
-    expect(screen.queryByTestId('deposit-edit')).not.toBeInTheDocument();
+    expect(screen.getByTestId('deposit-edit')).toBeEnabled();
     expect(screen.queryByTestId('deposit-close-early')).not.toBeInTheDocument();
     expect(screen.getByTestId('deposit-delete')).toBeInTheDocument();
     expect(screen.getByTestId('deposit-status')).toHaveTextContent('Back in the wallet 01/09');

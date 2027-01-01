@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import type { ContractLoanBase, TermDepositView, WalletDetailView } from '@cc/core';
@@ -593,4 +593,25 @@ describe('DepositSheet — several loans', () => {
     expect(body).not.toHaveProperty('loanId');
     expect(body).not.toHaveProperty('loans');
   });
+});
+
+it('keeps the original finished split in the form and previews the corrected return per loan', async () => {
+  const user = userEvent.setup();
+  const d = makeDeposit({
+    status: 'matured', startDate: '2026-12-01', endDate: '2026-12-11', amount: 3_650_000,
+    rateBps: 1000, interest: 10_000, returnAmount: 3_660_000, principalTxId: 'p', interestTxId: 'i',
+    loanLinks: [
+      { loanId: 'loan-h', typedAmount: null, finalAmount: 730_000 },
+      { loanId: 'loan-c', typedAmount: null, finalAmount: 2_920_000 },
+    ],
+  });
+  const { calls } = renderSheet(d, { 'PATCH /api/me/personal/deposits/d-1': { deposit: d } });
+  await user.click(await screen.findByTestId('deposit-edit'));
+  expect(await screen.findByTestId('deposit-loans-share-loan-h')).toHaveTextContent('730.000₫');
+  fireEvent.change(screen.getByTestId('deposit-rate'), { target: { value: '5' } });
+  expect(screen.getByTestId('deposit-loans-card')).toHaveTextContent('731.000₫');
+  expect(screen.getByTestId('deposit-loans-card')).toHaveTextContent('2.924.000₫');
+  await user.click(screen.getByTestId('deposit-edit-save'));
+  await waitFor(() => expect(patchBodies(calls)[0]).toMatchObject({ rateBps: 500 }));
+  expect(patchBodies(calls)[0]).not.toHaveProperty('loans');
 });

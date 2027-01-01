@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { formatVnd, type TermDepositView } from '@cc/core';
+import { depositInterest, formatVnd, type TermDepositView } from '@cc/core';
 import { depositLinks, divideSavings, splitByShares } from '@cc/core-loans';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useSavingsPlan } from '../data/savingsPlan';
@@ -12,6 +12,7 @@ import {
 import { useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
+import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { Button } from '@cc/web-ui/components/Button';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError, validationReason } from '@cc/web-ui/components/InlineError';
@@ -31,6 +32,7 @@ import { DepositLoanRow } from './DepositLoanRow';
 import {
   joinNames,
   loansAddUp,
+  loansForSaveAgain,
   loansFromDeposit,
   loansInput,
   NO_LOANS,
@@ -47,24 +49,31 @@ export interface DepositSheetProps {
   walletBalance: number;
   /** Called after the deposit is deleted (its outgoing row is gone too). */
   onRemoved?(): void;
+  /** A transaction detail page may have been showing the principal that just disappeared. */
+  onReopened?(): void;
 }
 
 type Mode = 'view' | 'edit';
 
-/** A deposit's details and Delete; while active also Edit and Close early. */
+/** Details, edit and delete for any deposit. Only running deposits can close early. */
 export function DepositSheet({
   deposit: depositProp,
   open,
   onClose,
   walletBalance,
   onRemoved,
+  onReopened,
 }: DepositSheetProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
   // Keep the last deposit while the sheet animates out after the caller clears it.
   const lastDeposit = useRef<TermDepositView | null>(depositProp);
   if (depositProp) lastDeposit.current = depositProp;
-  const deposit = depositProp ?? lastDeposit.current;
+  // Freeze the version the form was filled from, even if a background refresh sees another device's edit.
+  const [editing, setEditing] = useState<TermDepositView | null>(null);
+  const deposit = editing ?? depositProp ?? lastDeposit.current;
+  const [walletId, setWalletId] = useState('');
+  const submitting = useRef(false);
   const noteId = useId();
   const editButtonId = useId();
   const closeDateId = useId();
@@ -82,7 +91,7 @@ export function DepositSheet({
   const focusNext = useRef<'amount' | 'edit' | null>(null);
 
   const [mode, setMode] = useState<Mode>('view');
-  const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'close' | 'delete' | 'return' | null>(null);
   const [amountText, setAmountText] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState<string | null>(null);
@@ -162,7 +171,13 @@ export function DepositSheet({
   const amount = evaluateAmountExpression(amountText, 'VND') ?? 0;
 
   const allWallets = walletsQuery.data?.wallets ?? [];
-  const ownWallet = deposit ? allWallets.find((w) => w.id === deposit.walletId) : undefined;
+  const savingId = mode === 'edit' ? walletId : deposit?.walletId;
+  const ownWallet = allWallets.find((w) => w.id === savingId);
+  const ownBalance = ownWallet?.balance ?? walletBalance;
+  const savingOptions = allWallets.filter(w => w.id === deposit?.walletId ||
+    (!w.archived && w.kind === 'saving' && w.currency === 'VND'));
+  const early = deposit?.status === 'closed_early';
+  const locked = !!deposit?.returnChanged;
   const savedCashWalletId = deposit?.cashWalletId ?? null;
   const savedPayerWallet = savedCashWalletId
     ? (allWallets.find((w) => w.id === savedCashWalletId) ?? null)
@@ -180,7 +195,7 @@ export function DepositSheet({
   const cashWallet = useCashWallet({
     direction: 'from',
     ownWallet,
-    ownCash: walletBalance,
+    ownCash: ownBalance,
     everyday: everydayOptions.map((o) => ({ id: o.wallet.id, isDefault: o.wallet.isDefault })),
     lastUsedId: null,
     amount,
@@ -192,6 +207,8 @@ export function DepositSheet({
 
   useEffect(() => {
     if (!open) {
+      setEditing(null);
+      submitting.current = false;
       setMode('view');
       setConfirm(null);
       setDepositLoans(NO_LOANS);
@@ -218,11 +235,14 @@ export function DepositSheet({
 
   const cancelEdit = () => {
     resetCashWallet();
+    setEditing(null);
     focusNext.current = 'edit';
     setMode('view');
   };
 
   const startEdit = (d: TermDepositView) => {
+    setEditing(d);
+    setWalletId(d.walletId);
     setAmountText(String(d.amount));
     setStartDate(d.startDate);
     setEndDate(d.endDate);
@@ -255,35 +275,50 @@ export function DepositSheet({
   const nextPayerWallet =
     nextPayerEntry?.wallet ??
     (savedPayerWallet?.id === nextCashWalletId ? savedPayerWallet : null);
-  const nextPayerAvailable = nextCashWalletId ? (nextPayerWallet?.balance ?? 0) : walletBalance;
-
-  const sameEverydayPayer =
-    nextCashWalletId !== null && nextCashWalletId === savedCashWalletId;
-  const ownAfterEveryday = nextCashWalletId === null && savedCashWalletId !== null;
-  const loanOwnCashUsed =
-    nextCashWalletId !== null
-      ? 0
-      : savedCashWalletId === null
-        ? Math.max(0, amount - (deposit?.amount ?? 0))
-        : amount;
-  const editBalance = sameEverydayPayer
-    ? nextPayerAvailable + (deposit?.amount ?? 0)
-    : nextCashWalletId !== null
-      ? nextPayerAvailable
-      : ownAfterEveryday
-        ? walletBalance
-        : walletBalance + (deposit?.amount ?? 0);
+  const nextPayerAvailable = nextCashWalletId ? (nextPayerWallet?.balance ?? 0) : ownBalance;
+  const payerId = nextCashWalletId ?? walletId;
+  const oldPayerId = savedCashWalletId ?? deposit?.walletId;
+  const alreadyFunded = payerId === oldPayerId ? deposit?.amount ?? 0 : 0;
+  const loanOwnCashUsed = nextCashWalletId ? 0 : Math.max(0, amount - alreadyFunded);
+  const editBalance = nextPayerAvailable + alreadyFunded;
   const rateBps = parseRateBps(rateText);
-  // Only own cash skips the check for already-ended deposits; unchanged amount on same everyday payer never blocks.
-  const overBalance = sameEverydayPayer
-    ? amount !== (deposit?.amount ?? 0) && amount > editBalance
-    : nextCashWalletId !== null
-      ? amount > editBalance
-      : amount > editBalance && !depositAlreadyEnded(endDate);
+  const ended = early || depositAlreadyEnded(endDate);
+  const reopening = !active && !ended;
+  const overBalance = (!!nextCashWalletId || !ended) && amount > alreadyFunded && amount > editBalance;
   const datesBad = endDate !== null && endDate <= startDate;
-  const loansMismatch = active && !loansAddUp(depositLoans, amount);
+  const closedOn = early ? deposit?.returnedOn : null;
+  const closeInvalid = !!closedOn && (startDate > closedOn || !endDate || endDate <= closedOn);
+  const dropsArchived = reopening && sameLoans(depositLoans, savedLoans) && depositLoans.loans.some(l => loanById.get(l.loanId)?.archivedAt);
+  const nextLoans = dropsArchived && deposit
+    ? loansForSaveAgain(deposit, new Set(allLoans.filter(l => !l.archivedAt).map(l => l.id)), amount)
+    : depositLoans;
+  const keepShares = !active && ended && deposit?.amount === amount && sameLoans(nextLoans, savedLoans);
+  const frozenShares = keepShares && links.length >= 2 ? links.map((link, index) => ({
+    loanId: link.loanId,
+    amount: link.finalAmount ?? (index === 0 && links.every(l => l.finalAmount === null) ? amount : 0),
+    billDate: null,
+  })) : undefined;
+  const loansMismatch = !keepShares && !loansAddUp(nextLoans, amount);
+  const returnAmount = ended && deposit && endDate && !datesBad && rateBps !== null
+    ? amount + (early || locked ? deposit.interest : depositInterest(amount, rateBps, startDate, endDate))
+    : undefined;
+  const removesAnnotation = deposit?.returnAnnotated && !locked && !early && (reopening || returnAmount === amount);
+  const deltas = new Map<string, number>();
+  const addDelta = (id: string, delta: number) => deltas.set(id, (deltas.get(id) ?? 0) + delta);
+  if (deposit && mode === 'edit' && amount > 0 && endDate && !datesBad && rateBps !== null) {
+    // Undo the old opening and return, then apply the corrected pair. A direct payer funds
+    // the opening while the return always goes into the saving wallet.
+    addDelta(savedCashWalletId ?? deposit.walletId, deposit.amount);
+    if (!active) addDelta(deposit.walletId, -deposit.returnAmount);
+    addDelta(payerId, -amount);
+    if (returnAmount !== undefined) addDelta(walletId, returnAmount);
+  }
+  const impacts = allWallets.filter(w => deltas.get(w.id));
   const canSave =
     amount > 0 &&
+    (returnAmount === undefined || Number.isSafeInteger(returnAmount)) &&
+    !removesAnnotation &&
+    !closeInvalid &&
     !overBalance &&
     !loansMismatch &&
     rateBps !== null &&
@@ -299,12 +334,14 @@ export function DepositSheet({
       : t('deposit.onlyHave', { balance: formatVnd(editBalance) });
 
   const save = () => {
-    if (!deposit || !canSave || endDate === null || rateBps === null) return;
+    if (submitting.current || !deposit || !canSave || endDate === null || rateBps === null) return;
+    submitting.current = true;
+    setConfirm(null);
     const note = noteText.trim();
     const payerChanged = nextCashWalletId !== savedCashWalletId;
-    const loansChanged = !sameLoans(depositLoans, savedLoans);
+    const loansChanged = !sameLoans(nextLoans, savedLoans);
     const amountChanged = amount !== deposit.amount;
-    const hasTypedLoans = depositLoans.mode === 'typed' && depositLoans.loans.length >= 2;
+    const hasTypedLoans = nextLoans.mode === 'typed' && nextLoans.loans.length >= 2;
     const sendLoans = loansChanged || (hasTypedLoans && amountChanged);
     const savedTags = deposit.tags ?? [];
     // Sent only when changed, so saving other fields never rewrites them.
@@ -319,14 +356,19 @@ export function DepositSheet({
           endDate,
           note: note === '' ? null : note,
           ...(payerChanged ? { cashWalletId: nextCashWalletId } : {}),
-          ...(sendLoans ? loansInput(depositLoans) : {}),
+          ...(sendLoans ? loansInput(nextLoans) : {}),
+          ...(walletId !== deposit.walletId ? { walletId } : {}),
+          ...(deposit.updatedAt ? { expectedUpdatedAt: deposit.updatedAt } : {}),
           ...(tagsChanged ? { tags } : {}),
         },
       },
       {
+        onSettled: () => { submitting.current = false; },
         onSuccess: () => {
+          setEditing(null);
           setMode('view');
           onClose();
+          if (reopening) onReopened?.();
         },
         onError: (err) => {
           setEditError(
@@ -345,7 +387,7 @@ export function DepositSheet({
   const statusPill = deposit ? <DepositStatusPill deposit={deposit} /> : null;
 
   const title = deposit
-    ? t('wallet.depositEnds', { date: formatDayMonthYear(deposit.endDate) })
+    ? t('wallet.depositEnds', { date: formatDayMonthYear(editing && endDate ? endDate : deposit.endDate) })
     : '';
 
   return (
@@ -368,7 +410,7 @@ export function DepositSheet({
                 disabled={!canSave}
                 aria-describedby={loansMismatch ? loansMismatchId : undefined}
                 loading={updateDeposit.isPending}
-                onClick={save}
+                onClick={() => active && depositAlreadyEnded(endDate) ? setConfirm('return') : save()}
               >
                 {t('deposit.save')}
               </Button>
@@ -378,7 +420,14 @@ export function DepositSheet({
       >
         {deposit && mode === 'view' && (
           <div data-testid="deposit-sheet" className="flex flex-col gap-3 pb-2">
-            <div className="flex">{statusPill}</div>
+            <div className="flex items-center justify-between gap-2">
+              {statusPill}
+              <Button type="button" variant="ghost" id={editButtonId} data-testid="deposit-edit"
+                className="min-h-11 text-primary" onClick={() => startEdit(deposit)}>
+                <Icon name="edit" size={16} />
+                {t('deposit.edit')}
+              </Button>
+            </div>
             <dl className="m-0 rounded-xl bg-card border border-border divide-y divide-border overflow-hidden">
               <DetailRow label={t('deposit.principal')} value={formatVnd(deposit.amount)} />
               {deposit.cashWalletId && savedPayerWallet && (
@@ -503,28 +552,9 @@ export function DepositSheet({
                 </Button>
               )}
               {active && (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    block
-                    id={editButtonId}
-                    data-testid="deposit-edit"
-                    onClick={() => startEdit(deposit)}
-                  >
-                    <Icon name="edit" size={16} />
-                    {t('deposit.edit')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    block
-                    data-testid="deposit-close-early"
-                    onClick={openClose}
-                  >
-                    {t('deposit.closeEarly')}
-                  </Button>
-                </>
+                <Button type="button" variant="secondary" block data-testid="deposit-close-early" onClick={openClose}>
+                  {t('deposit.closeEarly')}
+                </Button>
               )}
               <Button
                 type="button"
@@ -543,7 +573,9 @@ export function DepositSheet({
 
         {deposit && mode === 'edit' && (
           <div data-testid="deposit-edit-form" className="flex flex-col gap-3 pb-2">
+            {locked && <p className="m-0 text-sm text-muted-foreground">{t('deposit.returnChanged')}</p>}
             <AmountField
+              disabled={locked}
               label={t('deposit.principal')}
               value={amountText}
               currency="VND"
@@ -558,12 +590,35 @@ export function DepositSheet({
             {exceedsText && (
               <InlineError error={ownError(exceedsText)} className="-mt-1" />
             )}
-            {active && ownWallet && (everydayOptions.length > 0 || Boolean(deposit.cashWalletId)) && (
+            {ownWallet && (
+              <fieldset disabled={locked} className="m-0 min-w-0 p-0">
+                <FormSelect
+                  required
+                  aria-label={t('deposit.savingWallet')}
+                  data-testid="deposit-wallet"
+                  value={walletId}
+                  triggerLabel={ownWallet.name}
+                  onValueChange={(id) => { setWalletId(id); setEditError(null); }}
+                >
+                  {savingOptions.map(w => (
+                    <FormSelectOption key={w.id} value={w.id} disabled={w.archived}>{w.name}</FormSelectOption>
+                  ))}
+                </FormSelect>
+              </fieldset>
+            )}
+            {overBalance && (nextPayerWallet || ownWallet) && (
+              <p className="m-0 text-sm text-danger tabular-nums">
+                {t('deposit.shortfall', {
+                  wallet: (nextPayerWallet ?? ownWallet)!.name, amount: formatVnd(amount - editBalance),
+                })}
+              </p>
+            )}
+            {ownWallet && (everydayOptions.length > 0 || Boolean(deposit.cashWalletId)) && (
               <div className="rounded-xl bg-card border border-border overflow-hidden">
                 <CashWalletRow
                   direction="from"
                   ownWallet={ownWallet}
-                  ownCash={walletBalance}
+                  ownCash={ownBalance}
                   wallets={everydayOptions}
                   value={cashWallet.value}
                   onPick={(next) => {
@@ -575,20 +630,12 @@ export function DepositSheet({
                 />
               </div>
             )}
-            {active && (
-              <div className="empty:hidden [&>div>div:first-child]:border [&>div>div:first-child]:border-border">
-                <DepositLoanRow
-                  value={depositLoans}
-                  onChange={setDepositLoans}
-                  amount={amount}
-                  walletId={deposit.walletId}
-                  startDate={startDate}
-                  endDate={endDate}
-                  ownCashUsed={loanOwnCashUsed}
-                  replacesDepositId={deposit.id}
-                  mismatchId={loansMismatchId}
-                />
-              </div>
+            {dropsArchived && <p className="m-0 text-sm text-muted-foreground">{t('deposit.archivedLinks')}</p>}
+            {locked && <p className="m-0 text-sm text-muted-foreground">{t('deposit.returnChanged')}</p>}
+            {closedOn && (
+              <p className="m-0 text-sm text-muted-foreground tabular-nums">
+                {t('deposit.earlyReturn', { date: formatDayMonthYear(closedOn), interest: formatVnd(deposit.interest) })}
+              </p>
             )}
             <DepositFields
               amount={amount}
@@ -598,9 +645,45 @@ export function DepositSheet({
               onEndDate={setEndDate}
               rateText={rateText}
               onRateText={setRateText}
-              error={datesBad ? t('deposit.endAfterStart') : null}
+              completed={!active}
+              hideSummary={early || locked}
+              locked={locked}
+              confirm={confirm === 'return' ? {
+                wallet: ownWallet?.name ?? t('deposit.savingWallet'), onCancel: () => setConfirm(null), onSave: save,
+              } : undefined}
+              error={datesBad ? t('deposit.endAfterStart') : closeInvalid && closedOn
+                ? t('deposit.earlyDate', { date: formatDayMonthYear(closedOn) }) : null}
               bordered
             />
+            {removesAnnotation && (
+              <div data-testid="deposit-annotated-warning">
+                <InlineError error={ownError(t('deposit.removesAnnotation'))} />
+              </div>
+            )}
+            {!overBalance && !removesAnnotation && impacts.length > 0 && (
+              <div data-testid="deposit-impact" role="status"
+                className="flex flex-col gap-1 rounded-xl bg-warning-soft text-warning-foreground px-4 py-3 text-sm tabular-nums">
+                {reopening && <span>{t('deposit.reopening', { amount: formatVnd(deposit.returnAmount) })}</span>}
+                {impacts.map(w => <span key={w.id}>{t('deposit.balanceAfter', {
+                  wallet: w.name, balance: formatVnd(w.balance + deltas.get(w.id)!),
+                })}</span>)}
+              </div>
+            )}
+            <div className="empty:hidden [&>div>div:first-child]:border [&>div>div:first-child]:border-border">
+              <DepositLoanRow
+                value={nextLoans}
+                onChange={setDepositLoans}
+                amount={amount}
+                walletId={walletId}
+                startDate={startDate}
+                endDate={endDate}
+                ownCashUsed={loanOwnCashUsed}
+                replacesDepositId={deposit.id}
+                frozenShares={frozenShares}
+                returnAmount={returnAmount}
+                mismatchId={loansMismatchId}
+              />
+            </div>
             <div className="rounded-xl bg-card border border-border flex flex-col gap-1 px-4 py-2">
               <Label htmlFor={noteId} className="text-sm font-medium text-muted-foreground">
                 {t('deposit.note')}

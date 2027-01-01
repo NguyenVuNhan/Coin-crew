@@ -1,6 +1,6 @@
 import type { JSX, RefObject } from 'react';
 import { formatMoney } from '@cc/core';
-import type { SavingShare } from '@cc/core-loans';
+import { splitByShares, type SavingShare } from '@cc/core-loans';
 import { Button } from '@cc/web-ui/components/Button';
 import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Icon } from '@cc/web-ui/components/icons';
@@ -15,6 +15,7 @@ export interface DepositLoansCardProps {
   amount: number;
   loanNames: ReadonlyMap<string, string>;
   shares: readonly SavingShare[] | null;
+  returnAmount?: number;
   loading: boolean;
   error: boolean;
   pickerOpen: boolean;
@@ -28,6 +29,7 @@ export function DepositLoansCard({
   amount,
   loanNames,
   shares,
+  returnAmount,
   loading,
   error,
   pickerOpen,
@@ -46,6 +48,10 @@ export function DepositLoansCard({
       if (share && share.amount > 0) shareSum += BigInt(share.amount);
     }
   }
+  const returns = returnAmount !== undefined && Number.isSafeInteger(returnAmount) &&
+    returnAmount >= amount && showShares && shareSum === BigInt(amount)
+    ? splitByShares(returnAmount, value.loans.map(l => shareByLoan.get(l.loanId)?.amount ?? 0), amount)
+    : null;
   const barWhole = Math.max(amount > 0 ? amount : 0, Number(shareSum));
   const showBar = showShares && (loading || (!error && shares !== null && shareSum > 0n && barWhole > 0));
 
@@ -108,8 +114,9 @@ export function DepositLoansCard({
       {value.loans.map((loan, index) => {
         const name = loanNames.get(loan.loanId) ?? t('depositLoan.label');
         const share = shareByLoan.get(loan.loanId);
-        const subtitle =
-          showShares && !loading && !error && share
+        const subtitle = returns
+          ? t('deposit.loanReturn', { amount: formatMoney(returns[index]!, 'VND') })
+          : showShares && !loading && !error && share
             ? share.billDate
               ? t('depositLoans.bill', { date: formatDayMonthYear(share.billDate) })
               : t('depositLoans.rest')

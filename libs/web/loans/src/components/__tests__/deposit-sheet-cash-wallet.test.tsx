@@ -335,3 +335,57 @@ describe('DepositSheet — tags', () => {
     expect(patches(calls)[0]).toMatchObject({ tags: ['House'] });
   });
 });
+
+it('prefills a completed deposit and reopens it with the resulting negative balance shown', async () => {
+  const user = userEvent.setup();
+  const dep = makeDeposit({
+    status: 'matured', cashWalletId: null, endDate: '2026-12-11', note: 'Reserve',
+    interest: 28_493, returnAmount: 20_028_493, principalTxId: 'pr', interestTxId: 'int',
+  });
+  const { calls } = renderSheet(dep, undefined, { 'PATCH /api/me/personal/deposits/d-1': { deposit: dep } });
+  await user.click(await screen.findByTestId('deposit-edit'));
+  expect(screen.getByTestId('deposit-edit-note')).toHaveValue('Reserve');
+  expect(screen.getByTestId('deposit-end-date-input')).toHaveValue('2026-12-11');
+  expect(screen.getByTestId('deposit-rate')).toHaveValue('5,2');
+  expect(await screen.findByTestId('deposit-wallet')).toHaveTextContent('Tiết kiệm');
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2027-01-02' } });
+  expect(screen.getByTestId('deposit-impact')).toHaveTextContent('10.028.493');
+  await user.click(screen.getByTestId('deposit-edit-save'));
+  await waitFor(() => expect(calls.find(c => c.method === 'PATCH')?.body).toMatchObject({ endDate: '2027-01-02' }));
+});
+
+it('asks before a running deposit ends today in Vietnam', async () => {
+  vi.setSystemTime(new Date('2026-12-10T17:01Z'));
+  const user = userEvent.setup();
+  const dep = makeDeposit({ endDate: '2027-06-02' });
+  const { calls } = renderSheet(dep, undefined, { 'PATCH /api/me/personal/deposits/d-1': { deposit: dep } });
+  await user.click(await screen.findByTestId('deposit-edit'));
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2026-12-11' } });
+  await user.click(screen.getByTestId('deposit-edit-save'));
+  expect(await screen.findByTestId('deposit-confirm-body')).toHaveTextContent('28.493₫');
+  expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(0);
+  await user.click(screen.getByTestId('deposit-save-anyway'));
+  await waitFor(() => expect(calls.filter(c => c.method === 'PATCH')).toHaveLength(1));
+});
+
+it('keeps unrelated fields editable when return amounts are protected', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({ status: 'matured', endDate: '2026-12-09', returnChanged: true }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  expect(screen.getByTestId('deposit-rate')).toBeDisabled();
+  expect(screen.getByTestId('deposit-end-date')).toBeDisabled();
+  expect(screen.getByTestId('deposit-edit-note')).toBeEnabled();
+  expect(screen.getByTestId('deposit-edit-save')).toBeEnabled();
+});
+
+it('can correct the rate without erasing an annotated return and explains an unsafe zero rate', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({ status: 'matured', endDate: '2026-12-09', returnAnnotated: true }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  const rate = screen.getByTestId('deposit-rate');
+  fireEvent.change(rate, { target: { value: '0' } });
+  expect(screen.getByTestId('deposit-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('deposit-annotated-warning')).toBeVisible();
+  fireEvent.change(rate, { target: { value: '6' } });
+  expect(screen.getByTestId('deposit-edit-save')).toBeEnabled();
+});

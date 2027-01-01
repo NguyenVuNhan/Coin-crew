@@ -14,6 +14,7 @@ export interface ModalProps {
   /** Focus the first text field when the modal opens. */
   autoFocusField?: boolean;
   describedBy?: string;
+  finalFocusRef?: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
@@ -28,6 +29,7 @@ export function Modal({
   autoFocusField,
   describedBy,
   initialFocusRef,
+  finalFocusRef,
 }: ModalProps) {
   return (
     <ResponsiveSheet
@@ -42,6 +44,7 @@ export function Modal({
       autoFocusField={autoFocusField}
       describedBy={describedBy}
       initialFocusRef={initialFocusRef}
+      finalFocusRef={finalFocusRef}
     >
       {children}
     </ResponsiveSheet>
