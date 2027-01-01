@@ -292,4 +292,7 @@ export const en = {
   'loanSavings.settleMoves': 'Its {amount} share of shared savings will move to {names}.',
   'loanSavings.settleDivide': 'You typed the amounts, so you need to divide the shared saving again after settling.',
   'loanSavings.settledMoved': '{name} is paid off. Its {amount} share moved to {names}.',
+  'deposit.transactions': 'Transactions',
+  'deposit.interestKept': 'Interest stays at the corrected {interest}.',
+  'deposit.interestRecalculated': 'The corrected interest {old} will be calculated again as {next}.',
 } as const;

@@ -13,7 +13,7 @@ import {
 import { getSessionUser } from '@cc/api-auth/session';
 import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError } from '@cc/api-util/errors';
-import { reportableAmount } from '@cc/core';
+import { depositRefOf, reportableAmount } from '@cc/core';
 import type {
   EntryFx,
   GroupRow,
@@ -209,6 +209,10 @@ export function syncRoutes(): Hono<AppBindings> {
 
     const entries: SyncEntryRow[] = entryRows.map((r) => {
       const fx = fxByTx.get(r.id);
+      const deposit = depositRefOf({
+        type: r.type as PersonalEntryType, categoryId: r.categoryId,
+        excludeFromReports: r.excludeFromReports === 1, externalRef: r.externalRef,
+      });
       return {
         id: r.id,
         walletId: r.walletId,
@@ -237,6 +241,7 @@ export function syncRoutes(): Hono<AppBindings> {
           : {}),
         ...(fx ? { fx } : {}),
         ...(r.parentTxId ? { parentId: r.parentTxId } : {}),
+        ...(deposit ? { deposit } : {}),
       };
     });
 

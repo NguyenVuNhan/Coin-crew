@@ -42,6 +42,7 @@ export * from './loanHistory';
 export * from './loanExpense';
 export * from './loanObligations';
 export * from './termDeposits';
+export * from './depositRows';
 export * from './clientDate';
 export * from './reviewCount';
 export * from './noteSuggest';

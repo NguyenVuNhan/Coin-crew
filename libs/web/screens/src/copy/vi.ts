@@ -430,4 +430,9 @@ export const vi: Record<keyof typeof en, string> = {
   'activity.book.filter.book': 'Sổ chi tiêu', // REVIEW
   'activity.book.filter.group': 'Nhóm', // REVIEW
   'activity.book.filter.mine': 'Của tôi', // REVIEW
+  'deposit.principalPart': 'Tiền gốc', // REVIEW
+  'deposit.interestPart': 'Lãi', // REVIEW
+  'deposit.notIncome': 'Không tính vào thu', // REVIEW
+  'deposit.countsAsIncome': 'Tính vào thu', // REVIEW
+  'deposit.interestNote': 'Lãi của một khoản gửi. Muốn xóa, hãy xóa khoản gửi.', // REVIEW
 };

@@ -779,6 +779,14 @@ export interface EntryView {
   cashWalletId?: string | null;
   /** On a hidden movement: the entry it belongs to. */
   linkedEntry?: LinkedEntryRef;
+  /** On a row a term deposit recorded. */
+  deposit?: DepositRef;
+}
+
+export interface DepositRef {
+  part: 'opening' | 'principal' | 'interest';
+  /** The deposit's id; the first payment carries none. */
+  id?: string;
 }
 
 export interface EntriesResponse {
@@ -801,7 +809,8 @@ export interface PersonRow {
   createdAt: string;
 }
 
-export type ListRow = { kind: 'entry'; entry: EntryView } | PersonRow;
+/** `interest` is set only by `foldDepositReturns`: the interest shown on a returned principal's row. */
+export type ListRow = { kind: 'entry'; entry: EntryView; interest?: EntryView } | PersonRow;
 
 export interface ListQuery {
   month?: string;
@@ -883,6 +892,7 @@ export interface SyncEntryRow {
   fx?: EntryFx;
   /** Set on a hidden transfer leg: the id of the buy, sale or deposit it belongs to. */
   parentId?: string;
+  deposit?: DepositRef;
 }
 
 export interface SyncLedgerRow {

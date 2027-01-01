@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, type JSX } from "react";
 import { Link } from "react-router";
 import {
   compareRecentRows,
+  foldDepositReturns,
   formatMoney,
   formatVnd,
   isReviewItem,
@@ -530,7 +531,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
     if (!recentList.data) return [];
     const baseRows = recentList.data.rows;
     const grpRows = recentList.data.groupRows ?? [];
-    return [...baseRows, ...grpRows].sort(compareRecentRows);
+    return foldDepositReturns([...baseRows, ...grpRows].sort(compareRecentRows));
   }, [recentList.data]);
 
   if (!hasWallet) {

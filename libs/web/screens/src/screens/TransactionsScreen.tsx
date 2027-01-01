@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   compareBookRows,
+  foldDepositReturns,
   type AssetView,
   type BookRow,
   type CategoryView,
@@ -143,8 +144,8 @@ function MonthBlock({
     : (server.data?.groupRows ?? []);
   const rows = useMemo<BookRow[] | undefined>(() => {
     if (baseRows === undefined) return undefined;
-    if (extraGroupRows.length === 0) return baseRows;
-    return [...baseRows, ...extraGroupRows].sort(compareBookRows);
+    if (extraGroupRows.length === 0) return foldDepositReturns(baseRows);
+    return foldDepositReturns([...baseRows, ...extraGroupRows].sort(compareBookRows));
   }, [baseRows, extraGroupRows]);
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   compareBookRows,
+  foldDepositReturns,
   type AssetView,
   type BookRow,
   type CategoryView,
@@ -77,9 +78,10 @@ export function SearchResults({
 
   const rows = useMemo<BookRow[] | null>(() => {
     if (!copy.rows) return null;
-    if (extraGroupRows.length === 0) return copy.rows;
+    // Folded before paging, so a saving's two parts never land on two pages.
+    if (extraGroupRows.length === 0) return foldDepositReturns<BookRow>(copy.rows);
     const base = copy.rows.filter((r) => r.kind !== 'person');
-    return [...base, ...extraGroupRows].sort(compareBookRows);
+    return foldDepositReturns([...base, ...extraGroupRows].sort(compareBookRows));
   }, [copy.rows, extraGroupRows]);
   const totalRows = rows?.length ?? 0;
   const hasMore = copy.ready && visibleCount < totalRows;

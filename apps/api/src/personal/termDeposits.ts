@@ -20,6 +20,7 @@ import { requirePersonal } from '@cc/api-auth/personal';
 import { ApiError, validationError } from '@cc/api-util/errors';
 import { newId, nowIso, sha256Hex } from '@cc/api-util/ids';
 import {
+  DEPOSIT_PRINCIPAL_NOTE,
   TERM_DEPOSIT_CATEGORY_KEY,
   TERM_DEPOSIT_RETURN_CATEGORY_KEY,
   depositInterest,
@@ -60,7 +61,6 @@ import { commitGuardedWrite, commitWithWriteReceipt, personalWriteVersion, requi
 export type DepositRow = typeof personalTermDeposits.$inferSelect;
 
 const DEPOSIT_NOTE = 'Gửi tiết kiệm';
-const PRINCIPAL_NOTE = 'Tiết kiệm đáo hạn · tiền gốc';
 const INTEREST_NOTE = 'Lãi tiết kiệm';
 const CLOSE_EARLY_NOTE = 'Tất toán trước hạn';
 
@@ -95,8 +95,9 @@ export function toDepositView(
     loanLinks?: DepositLink[];
   },
 ): TermDepositView {
-  const interest =
-    d.status === 'closed_early' || d.returnChanged ? d.actualInterest ?? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
+  // A returned deposit shows what was booked, which may have been corrected on the interest entry.
+  const interest = d.status !== 'active' && d.actualInterest != null ? d.actualInterest
+    : d.status === 'closed_early' ? 0 : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
   const loanLinks = d.loanLinks ?? (d.loanId ? [{ loanId: d.loanId, typedAmount: null, finalAmount: null }] : []);
   return {
     id: d.id,
@@ -162,7 +163,7 @@ function depositReturnStmts(
         transferId: null,
         date,
         time: null,
-        note: status === 'matured' ? PRINCIPAL_NOTE : CLOSE_EARLY_NOTE,
+        note: status === 'matured' ? DEPOSIT_PRINCIPAL_NOTE : CLOSE_EARLY_NOTE,
         excludeFromReports: 1,
         source: 'manual',
         externalRef: `deposit:${d.id}:principal`,
@@ -212,11 +213,13 @@ function insertInterest(db: Db, d: DepositRow, id: string, date: string, amount:
 
 /** Keep references stable while the return exists. Sync clients need a tombstone for every removed row. */
 function correctReturn(
-  db: Db, d: DepositRow, now: string, info: ReturnType<typeof returnInfo>, reopening: boolean,
+  db: Db, d: DepositRow, now: string, info: ReturnType<typeof returnInfo>, reopening: boolean, termsChanged: boolean,
 ) {
   const early = d.status === 'closed_early';
   const date = early ? info.returnedOn! : d.endDate;
-  const interest = early ? info.actualInterest : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
+  // Only new terms replace the booked interest, so a correction of it survives other edits.
+  const interest = early || !termsChanged ? info.actualInterest
+    : depositInterest(d.amount, d.rateBps, d.startDate, d.endDate);
   const principalTxId = reopening ? null : d.principalTxId;
   const interestTxId = reopening || !interest ? null : d.interestTxId ?? newId();
   const stmts: BatchItem<'sqlite'>[] = [];
@@ -238,7 +241,7 @@ function correctReturn(
     ? update(interestTxId, interest)
     : insertInterest(db, d, interestTxId, date, interest, now));
   const status: DepositRow['status'] = reopening ? 'active' : d.status;
-  return { date: reopening ? null : date, fields: { status, principalTxId, interestTxId }, stmts };
+  return { date: reopening ? null : date, interest, fields: { status, principalTxId, interestTxId }, stmts };
 }
 
 /** Throws 409 when `txId` is a deposit's outgoing row or returned principal (they change only through the deposit). */
@@ -255,6 +258,15 @@ export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: str
     .get();
   if (linked) {
     throw new ApiError('CONFLICT', 409, 'Edit this through the deposit');
+  }
+}
+
+/** A saving's parts are deleted with the saving, never one alone. */
+export async function assertNotSavingInterest(db: Db, userId: string, txId: string): Promise<void> {
+  const saving = await db.select({ id: personalTermDeposits.id }).from(personalTermDeposits)
+    .where(and(eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.interestTxId, txId))).get();
+  if (saving) {
+    throw new ApiError('CONFLICT', 409, 'Delete this through the deposit');
   }
 }
 
@@ -512,7 +524,7 @@ function depositQuery(db: Db) {
       eq(personalContractLoans.id, personalTermDeposits.loanId)));
 }
 
-/** Interest is also an ordinary editable income. Never silently undo a manual correction. */
+/** Interest is also an ordinary editable income: its amount may differ, but a part moved by hand is left alone. */
 function returnInfo(row: NonNullable<Awaited<ReturnType<ReturnType<typeof depositQuery>['get']>>>) {
   const { deposit: d, principal: p, interest: i } = row;
   const early = d.status === 'closed_early';
@@ -520,7 +532,6 @@ function returnInfo(row: NonNullable<Awaited<ReturnType<ReturnType<typeof deposi
     !p || p.amount !== d.amount || p.walletId !== d.walletId || p.type !== 'income' ||
     p.externalRef !== `deposit:${d.id}:principal` || !p.excluded || (!early && p.date !== d.endDate) ||
     (!!d.interestTxId !== !!i) ||
-    (!early && (i?.amount ?? 0) !== depositInterest(d.amount, d.rateBps, d.startDate, d.endDate)) ||
     !!(i && (i.walletId !== d.walletId || i.date !== p.date || i.type !== 'income' ||
       i.externalRef !== `deposit:${d.id}:interest`))
   );
@@ -652,7 +663,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (maturity) {
         const batchItems: BatchPreviewItem[] = [
           { transactionId: row.depositTxId, note: DEPOSIT_NOTE, amount: row.amount, currency: 'VND' },
-          { transactionId: maturity.row.principalTxId!, note: PRINCIPAL_NOTE, amount: row.amount, currency: 'VND' },
+          { transactionId: maturity.row.principalTxId!, note: DEPOSIT_PRINCIPAL_NOTE, amount: row.amount, currency: 'VND' },
           ...(maturity.row.interestTxId
             ? [{ transactionId: maturity.row.interestTxId, note: INTEREST_NOTE, amount: maturity.interest, currency: 'VND' as const }]
             : []),
@@ -795,7 +806,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       const endedAlready = early || next.endDate <= today;
       const reopening = !endedAlready && !active;
       if (info.returnAnnotated && !early && !info.returnChanged &&
-          (reopening || !depositInterest(next.amount, next.rateBps, next.startDate, next.endDate))) {
+          (reopening || (termsChanged && !depositInterest(next.amount, next.rateBps, next.startDate, next.endDate)))) {
         throw new ApiError('CONFLICT', 409, 'This would remove a manually edited interest entry');
       }
       const { linksByDeposit, archived } = indexDepositLinks(await depositLinksMetaQuery(db, user.id, id).all());
@@ -884,7 +895,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       const maturity = active && endedAlready
         ? maturityStmts(db, user.id, { ...updated, updatedAt: current.updatedAt }, now) : null;
       const correction = !active && !info.returnChanged && (termsChanged || moved || reopening)
-        ? correctReturn(db, updated, now, info, reopening) : null;
+        ? correctReturn(db, updated, now, info, reopening, termsChanged) : null;
 
       const v = personalVersionExpr(user.id);
       const linkedSpec: LinkedMoveSpec | null =
@@ -924,7 +935,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
       if (maturity) {
         if (maturity.row.interestTxId) {
           const batchItems: BatchPreviewItem[] = [
-            { transactionId: maturity.row.principalTxId!, note: PRINCIPAL_NOTE, amount: updated.amount, currency: 'VND' },
+            { transactionId: maturity.row.principalTxId!, note: DEPOSIT_PRINCIPAL_NOTE, amount: updated.amount, currency: 'VND' },
             { transactionId: maturity.row.interestTxId, note: INTEREST_NOTE, amount: maturity.interest, currency: 'VND' },
           ];
           activityStmts.push(
@@ -951,7 +962,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
               counterpartWalletId: null,
               date: updated.endDate,
               time: null,
-              note: PRINCIPAL_NOTE,
+              note: DEPOSIT_PRINCIPAL_NOTE,
               tags: [],
             },
           ]);
@@ -1044,7 +1055,7 @@ export function termDepositRoutes(): Hono<AppBindings> {
             ...(maturity?.row ?? updated),
             ...(!active ? info : {}),
             ...correction?.fields,
-            ...(correction ? { returnedOn: correction.date } : {}),
+            ...(correction ? { returnedOn: correction.date, actualInterest: correction.interest } : {}),
             cashWalletId: nextCashWalletId,
             tags: nextTags,
             loanLinks: viewLinks,

@@ -2,8 +2,10 @@ import type { JSX, ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   assetQuantityLabel,
+  DEPOSIT_PRINCIPAL_NOTE,
   formatMoney,
   formatMoneyCode,
+  isOwnSavings,
   type AssetView,
   type BookRow,
   type CategoryView,
@@ -152,6 +154,10 @@ export function TransactionRow({
   }
 
   const entry = row.entry;
+  // A term deposit's own rows: the first payment and the principal coming back are the user's money moving.
+  const isReturn = entry.deposit?.part === 'principal';
+  const ownSavings = isOwnSavings(entry);
+  const interest = row.interest;
   const linked = entry.linkedEntry;
   const isLeg = Boolean(linked);
   const isTransfer = entry.type === 'transfer_in' || entry.type === 'transfer_out';
@@ -199,7 +205,9 @@ export function TransactionRow({
   const isMissingCategory =
     !isTransfer && !isTrade && !isDetailStandard && !category && !fallbackCategoryName && Boolean(missingCategoryLabel);
 
-  const computedTitle = linked
+  const computedTitle = isReturn
+    ? t('savings.returned')
+    : linked
     ? linked.type === 'deposit'
       ? t('personalEntry.depositTab')
       : linked.type === 'buy'
@@ -216,7 +224,9 @@ export function TransactionRow({
           : (category?.name ?? fallbackCategoryName ?? missingCategoryLabel ?? genericEntryLabel);
   const title = titleOverride ?? computedTitle;
 
-  const iconName: IconName = linked
+  const iconName: IconName = isReturn
+    ? 'piggy-bank'
+    : linked
     ? linked.type === 'deposit'
       ? 'piggy-bank'
       : 'trending-up'
@@ -229,7 +239,8 @@ export function TransactionRow({
   const datePart = showDate ? formatCompactRowDate(entry.date, t) : '';
   const beforeStartPart =
     entry.beforeStart && showBeforeStartCue ? t('wallet.beforeStart') : '';
-  const tagText = entry.tags.length > 0 ? entry.tags.map((tag) => `#${tag}`).join(' ') : '';
+  const tags = [...new Set([...entry.tags, ...(interest?.tags ?? [])])];
+  const tagText = tags.map((tag) => `#${tag}`).join(' ');
   const qtyPart =
     isTrade && asset && entry.quantity != null
       ? assetQuantityLabel(entry.quantity, asset)
@@ -246,7 +257,10 @@ export function TransactionRow({
     : [
         datePart,
         // A direct deposit's automatic note only repeats its title.
-        noteUsedAsTitle || (hasCashWalletPair && trimmedNote === title) ? '' : (entry.note ?? ''),
+        isReturn && interest ? t('savings.principalAndInterest') : '',
+        noteUsedAsTitle || (hasCashWalletPair && trimmedNote === title) || (isReturn && trimmedNote === DEPOSIT_PRINCIPAL_NOTE)
+          ? ''
+          : (entry.note ?? ''),
         showWallet && !walletUsedAsTitle ? walletLabel : '',
         tagText,
         beforeStartPart,
@@ -261,13 +275,16 @@ export function TransactionRow({
         ? `\u2212${formattedAmount}`
         : `+${formattedAmount}`;
 
+  const interestText = interest
+    ? t('savings.plusInterest', { amount: formatMoney(interest.amount, interest.currency) })
+    : '';
   const fx = !isTrade ? entry.fx : undefined;
-  const amountTone: 'neutral' | 'danger' | 'success' = isTransfer
+  const amountTone: 'neutral' | 'danger' | 'success' = isTransfer || ownSavings
     ? 'neutral'
     : isExpense
       ? 'danger'
       : 'success';
-  const amountToneClass = isTransfer
+  const amountToneClass = isTransfer || ownSavings
     ? 'text-foreground'
     : isExpense
       ? 'text-danger'
@@ -288,6 +305,7 @@ export function TransactionRow({
   const ariaLabel = [
     title,
     ariaAmountText,
+    interestText,
     directionText,
     ...metaParts,
     isRecurring ? t('recurring.markLabel') : '',
@@ -391,6 +409,11 @@ export function TransactionRow({
             )}
           >
             {signedText}
+          </span>
+        )}
+        {interestText && (
+          <span data-testid="tx-row-interest" className="text-xs font-semibold tabular-nums whitespace-nowrap text-success">
+            {interestText}
           </span>
         )}
         {directionText && (

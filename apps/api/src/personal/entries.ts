@@ -22,6 +22,7 @@ import { safeError } from '@cc/api-util/logSafe';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { entryChanges } from '@cc/api-domain';
 import {
+  depositRefOf,
   isBeforeStart,
   isValidAmount,
   roundSig8,
@@ -77,7 +78,7 @@ import {
 import { optionalTime, parseJson, requireDate } from './validate';
 import { maybeSuggestRule } from './planned';
 import { maybeQueueAllocSuggestion } from './allocationRun';
-import { assertNotLinkedDepositTx } from './termDeposits';
+import { assertNotLinkedDepositTx, assertNotSavingInterest } from './termDeposits';
 import { personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 async function loadWalletFlagsMap(
@@ -435,6 +436,10 @@ export function entryRoutes(): Hono<AppBindings> {
         }
       : undefined;
 
+    const deposit = depositRefOf({
+      type: row.type as PersonalEntryType, categoryId: row.categoryId,
+      excludeFromReports: Boolean(row.excludeFromReports), externalRef: row.externalRef,
+    });
     const entry: EntryView = {
       id: row.id,
       walletId: row.walletId,
@@ -456,6 +461,7 @@ export function entryRoutes(): Hono<AppBindings> {
       ...(fx ? { fx } : {}),
       ...(cashWalletId ? { cashWalletId } : {}),
       ...(linkedEntry ? { linkedEntry } : {}),
+      ...(deposit ? { deposit } : {}),
       beforeStart: isBeforeStart({ date: row.date }, { startDate: wallet.startDate }),
       createdAt: row.createdAt,
     };
@@ -1265,6 +1271,7 @@ export function entryRoutes(): Hono<AppBindings> {
     now: string, device: string | null, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
   ): Promise<{ items: (version: SQL) => BatchItem<'sqlite'>[]; result: EntriesResponse }> {
     await assertNotLinkedDepositTx(db, user.id, id);
+    await assertNotSavingInterest(db, user.id, id);
 
     const { stmts, deletedIds: txIds, rows: sortedRows, removedLoan } = await prepareTransactionDelete(
       db,

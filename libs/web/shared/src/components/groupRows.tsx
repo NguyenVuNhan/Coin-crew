@@ -4,6 +4,8 @@ import {
   groupRowCategoryId,
   groupRowEffect,
   groupRowsTotals,
+  isOwnSavings,
+  unfoldDepositReturns,
   type BookRow,
   type CategoryView,
   type CurrencyCode,
@@ -35,7 +37,7 @@ function hasExcludedMovementRows(rows: BookRow[]): boolean {
     (row) =>
       (row.kind === 'group' && row.source === 'payment') ||
       (row.kind === 'entry' &&
-        (row.entry.type === 'transfer_in' || row.entry.type === 'transfer_out')),
+        (row.entry.type === 'transfer_in' || row.entry.type === 'transfer_out' || isOwnSavings(row.entry))),
   );
 }
 
@@ -78,7 +80,12 @@ function computeCurrencyNets(
       totals.set(row.currency, (totals.get(row.currency) ?? 0) - Math.abs(row.share));
       continue;
     }
+    if (row.interest) {
+      const { currency, amount } = row.interest;
+      totals.set(currency, (totals.get(currency) ?? 0) + amount);
+    }
     const e = row.entry;
+    if (isOwnSavings(e)) continue;
     if (e.type === 'expense') {
       totals.set(e.currency, (totals.get(e.currency) ?? 0) - Math.abs(e.amount));
     } else if (e.type === 'income') {
@@ -169,7 +176,8 @@ export function groupRows(
     categories.find((c) => c.type === 'expense' && c.name === 'Nhóm') ??
     categories.find((c) => c.type === 'expense' && c.systemKey === 'general');
   const byCat = new Map<string, { title: string; rows: BookRow[] }>();
-  for (const row of rows) {
+  // Each part of a returned saving belongs to its own category.
+  for (const row of unfoldDepositReturns(rows)) {
     let key: string;
     let title: string;
     if (row.kind === 'group') {

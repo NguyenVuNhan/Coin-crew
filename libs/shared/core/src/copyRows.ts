@@ -115,6 +115,7 @@ export function listFromCopy(
       ...(r.fx ? { fx: r.fx } : {}),
       ...(cashWalletId ? { cashWalletId } : {}),
       ...(linkedEntry ? { linkedEntry } : {}),
+      ...(r.deposit ? { deposit: r.deposit } : {}),
       beforeStart: isBeforeStart({ date: r.date }, { startDate: wallet.startDate }),
       createdAt: r.createdAt,
     };

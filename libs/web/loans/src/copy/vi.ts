@@ -294,4 +294,7 @@ export const vi: Record<keyof typeof en, string> = {
   'loanSavings.settleMoves': 'Phần {amount} trong khoản gửi dùng chung sẽ chuyển sang {names}.',
   'loanSavings.settleDivide': 'Bạn đã tự nhập số tiền, nên cần chia lại khoản gửi dùng chung sau khi tất toán.',
   'loanSavings.settledMoved': '{name} đã trả xong. Phần {amount} chuyển sang {names}.',
+  'deposit.transactions': 'Giao dịch', // REVIEW
+  'deposit.interestKept': 'Lãi giữ theo số đã sửa: {interest}.', // REVIEW
+  'deposit.interestRecalculated': 'Lãi đã sửa {old} sẽ được tính lại thành {next}.', // REVIEW
 };

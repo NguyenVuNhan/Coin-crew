@@ -30,6 +30,9 @@ import {
   loanPaybacks,
   matchesNote,
   reportableAmount,
+  depositRefOf,
+  newestListRows,
+  TERM_DEPOSIT_CATEGORY_KEY,
   type CountedRow,
   type CurrencyCode,
   type EntryFx,
@@ -280,13 +283,16 @@ export function listRoutes(): Hono<AppBindings> {
           sql`${personalTransactions.externalRef} LIKE ${`${escapedRule}:%`} ESCAPE '\\'`,
         );
       }
+      // A saving's first payment and returned principal are own money moving: transfers, not income or spending.
+      const opening = sql`(${personalTransactions.type} = 'expense' AND ${personalTransactions.excludeFromReports} = 1 AND coalesce(${personalTransactions.categoryId}, '') = ${`${user.id}:${TERM_DEPOSIT_CATEGORY_KEY}`})`;
+      const principal = sql`coalesce(${personalTransactions.externalRef}, '') LIKE 'deposit:%:principal'`;
       if (type === "expense") {
-        conditions.push(eq(personalTransactions.type, "expense"));
+        conditions.push(eq(personalTransactions.type, "expense"), sql`NOT ${opening}`);
       } else if (type === "income") {
-        conditions.push(eq(personalTransactions.type, "income"));
+        conditions.push(eq(personalTransactions.type, "income"), sql`NOT (${principal})`);
       } else if (type === "transfer") {
         conditions.push(
-          inArray(personalTransactions.type, ["transfer_out", "transfer_in"]),
+          or(inArray(personalTransactions.type, ["transfer_out", "transfer_in"]), opening, principal)!,
         );
       } else if (type === "trade") {
         conditions.push(inArray(personalTransactions.type, ["buy", "sell"]));
@@ -322,7 +328,8 @@ export function listRoutes(): Hono<AppBindings> {
         .leftJoin(personalLoanPaymentAllocations, loanAllocationJoin)
         .where(and(...conditions))
         .orderBy(desc(personalTransactions.createdAt))
-        .limit(recent ?? -1)
+        // A saving writes up to three rows at once and its two returned parts count once: read enough to keep both.
+        .limit(recent === undefined ? -1 : recent * 3)
         .all();
 
       const tagsByTx = new Map<string, string[]>();
@@ -433,6 +440,9 @@ export function listRoutes(): Hono<AppBindings> {
         const linkedParent = r.parentTxId ? linkedParentById.get(r.parentTxId) : undefined;
         const linkedEntry = linkedParent ? buildLinkedEntryRef(linkedParent) : undefined;
         const cashWalletId = !r.parentTxId && r.cashWalletId ? r.cashWalletId : undefined;
+        const deposit = depositRefOf({
+          type: r.type as PersonalEntryType, categoryId: r.categoryId, excludeFromReports, externalRef: r.externalRef,
+        });
         const entry: EntryView = {
           id: r.id,
           walletId: r.walletId,
@@ -457,6 +467,7 @@ export function listRoutes(): Hono<AppBindings> {
           ...(fx ? { fx } : {}),
           ...(cashWalletId ? { cashWalletId } : {}),
           ...(linkedEntry ? { linkedEntry } : {}),
+          ...(deposit ? { deposit } : {}),
           beforeStart: isBeforeStart(
             { date: r.date },
             { startDate: wallet.startDate },
@@ -497,7 +508,7 @@ export function listRoutes(): Hono<AppBindings> {
 
     if (recent !== undefined) {
       filteredRows.sort(compareRecentRows);
-      filteredRows.splice(recent);
+      filteredRows.splice(0, filteredRows.length, ...newestListRows(filteredRows, recent));
     } else {
       filteredRows.sort(compareListRows);
     }

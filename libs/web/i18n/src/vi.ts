@@ -830,6 +830,9 @@ export const vi: Record<MessageKey, string> = {
   'category.investment-fee': 'Phí đầu tư', // REVIEW
   'category.dividend': 'Cổ tức', // REVIEW
   'personalEntry.depositTab': 'Gửi tiết kiệm',
+  'savings.returned': 'Tiết kiệm về ví', // REVIEW
+  'savings.principalAndInterest': 'Gốc + lãi', // REVIEW
+  'savings.plusInterest': '+{amount} lãi', // REVIEW
   'deposit.save': 'Lưu khoản tiết kiệm',
   'deposit.onlyHave': 'Ví chỉ còn {balance}.', // REVIEW
   'deposit.payerOnlyHave': '{wallet} chỉ còn {balance}.', // REVIEW
