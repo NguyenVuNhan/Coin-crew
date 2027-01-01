@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import {
   compareListRows,
   isOwnSavings,
+  newestListRows,
   compareRecentRows,
   matchesNote,
   resolveListPeriod,
@@ -385,7 +386,7 @@ export function patchCreatedEntryCaches(
     if (!matchesCachedListQuery(entry, query, categoryParentById, tagNameById)) continue;
 
     if (query.recent !== undefined) {
-      const nextRows = [...listData.rows, newRow].sort(compareRecentRows).slice(0, query.recent);
+      const nextRows = newestListRows([...listData.rows, newRow].sort(compareRecentRows), query.recent);
       queryClient.setQueryData<ListResponse>(queryKey, {
         ...listData,
         rows: nextRows,
