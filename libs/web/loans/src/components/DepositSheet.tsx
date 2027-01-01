@@ -675,7 +675,6 @@ export function DepositSheet({
               </div>
             )}
             {dropsArchived && <p className="m-0 text-sm text-muted-foreground">{t('deposit.archivedLinks')}</p>}
-            {locked && <p className="m-0 text-sm text-muted-foreground">{t('deposit.returnChanged')}</p>}
             {closedOn && (
               <p className="m-0 text-sm text-muted-foreground tabular-nums">
                 {t('deposit.earlyReturn', { date: formatDayMonthYear(closedOn), interest: formatVnd(deposit.interest) })}

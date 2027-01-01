@@ -406,6 +406,7 @@ export const vi: Record<keyof typeof en, string> = {
   'deposit.saveAmount': 'Gửi tiết kiệm · {amount}', // REVIEW
   'deposit.entrySummary': '{payer} −{amount} → ví {wallet}', // REVIEW
   'deposit.entrySummaryTerm': '{term} · lãi ước tính +{interest}', // REVIEW
+  'deposit.entrySummaryTermEnded': '{term} · lãi +{interest}', // REVIEW
   'deposit.savedSnack': 'Đã gửi tiết kiệm {amount} · đáo hạn {date}', // REVIEW
   'deposit.needRate': 'Nhập lãi suất', // REVIEW
   'deposit.needEndDate': 'Chọn ngày đáo hạn', // REVIEW

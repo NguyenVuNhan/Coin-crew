@@ -233,12 +233,12 @@ function correctReturn(
       )),
     );
   }
-  const update = (id: string, amount: number) => db.update(personalTransactions)
-    .set({ walletId: d.walletId, date, amount, syncVersion: personalVersionExpr(d.userId), updatedAt: now })
+  const update = (id: string, amount: number, externalRef?: string) => db.update(personalTransactions)
+    .set({ walletId: d.walletId, date, amount, externalRef, syncVersion: personalVersionExpr(d.userId), updatedAt: now })
     .where(and(eq(personalTransactions.userId, d.userId), eq(personalTransactions.id, id)));
   if (principalTxId) stmts.push(update(principalTxId, d.amount));
   if (interestTxId) stmts.push(d.interestTxId
-    ? update(interestTxId, interest)
+    ? update(interestTxId, interest, `deposit:${d.id}:interest`)
     : insertInterest(db, d, interestTxId, date, interest, now));
   const status: DepositRow['status'] = reopening ? 'active' : d.status;
   return { date: reopening ? null : date, interest, fields: { status, principalTxId, interestTxId }, stmts };
@@ -532,12 +532,63 @@ function returnInfo(row: NonNullable<Awaited<ReturnType<ReturnType<typeof deposi
     !p || p.amount !== d.amount || p.walletId !== d.walletId || p.type !== 'income' ||
     p.externalRef !== `deposit:${d.id}:principal` || !p.excluded || (!early && p.date !== d.endDate) ||
     (!!d.interestTxId !== !!i) ||
+    // Interest deleted and restored by an older version came back without its reference.
     !!(i && (i.walletId !== d.walletId || i.date !== p.date || i.type !== 'income' ||
-      i.externalRef !== `deposit:${d.id}:interest`))
+      (i.externalRef !== null && i.externalRef !== `deposit:${d.id}:interest`)))
   );
   const annotated = !!(i && (i.excluded || i.categoryId !== fixedCategoryId(d.userId, 'interest') ||
     i.note !== INTEREST_NOTE || i.time !== null || row.interestTagged));
   return { returnedOn: p?.date ?? null, actualInterest: i?.amount ?? 0, returnChanged: changed, returnAnnotated: annotated };
+}
+
+/** The history entry for a saving's rows about to be removed: one entry, or one batch for several. */
+async function deletedActivity(
+  db: Db, userId: string, ids: string[], batchNote: string, device: string | null, now: string,
+): Promise<BatchItem<'sqlite'>[]> {
+  const rows = await db.select({
+    id: personalTransactions.id,
+    walletId: personalTransactions.walletId,
+    amount: personalTransactions.amount,
+    type: personalTransactions.type,
+    categoryId: personalTransactions.categoryId,
+    assetId: personalTransactions.assetId,
+    quantity: personalTransactions.quantity,
+    transferId: personalTransactions.transferId,
+    date: personalTransactions.date,
+    time: personalTransactions.time,
+    note: personalTransactions.note,
+  })
+    .from(personalTransactions)
+    .where(and(eq(personalTransactions.userId, userId), inArray(personalTransactions.id, ids)));
+  const base = { userId, action: 'entry_deleted' as const, origin: 'deposit' as const, device, now };
+  if (rows.length > 1) {
+    const items: BatchPreviewItem[] = rows.map((p) => ({
+      transactionId: p.id, note: p.note ?? null, amount: p.amount, currency: 'VND',
+    }));
+    return [personalActivityStmt(db, {
+      ...base, transactionId: null, details: { batch: buildBatchSnapshot(items, batchNote) },
+    })];
+  }
+  const p = rows[0];
+  if (!p) return [];
+  const snapshots = await snapshotWithDbTags(db, userId, [{
+    id: p.id,
+    walletId: p.walletId,
+    type: p.type as PersonalEntryType,
+    amount: p.amount,
+    currency: 'VND',
+    categoryId: p.categoryId ?? null,
+    assetId: p.assetId ?? null,
+    quantity: p.quantity ?? null,
+    transferId: p.transferId ?? null,
+    counterpartWalletId: null,
+    date: p.date,
+    time: p.time ?? null,
+    note: p.note ?? null,
+    tags: [],
+  }]);
+  const snapshot = snapshots.get(p.id);
+  return snapshot ? [personalActivityStmt(db, { ...base, transactionId: p.id, details: { entry: snapshot } })] : [];
 }
 
 export function termDepositRoutes(): Hono<AppBindings> {
@@ -722,9 +773,9 @@ export function termDepositRoutes(): Hono<AppBindings> {
             date: row.startDate, time: null, note: DEPOSIT_NOTE, excludeFromReports: 1, source: 'manual',
             externalRef: null, createdAt: now, updatedAt: now, syncVersion: v,
           }),
-          ...tags.map((tag) => db.insert(personalTransactionTags).values({
+          ...(tags.length ? [db.insert(personalTransactionTags).values(tags.map((tag) => ({
             transactionId: row.depositTxId, tagId: tag.id,
-          })),
+          })))] : []),
           db.insert(personalTermDeposits).values(row),
           ...(links.length >= 2 ? linkStmts(db, user.id, row.id, links, now) : []),
           ...(shares ? [finalShareStmt(db, user.id, row.id, shares)] : []),
@@ -931,7 +982,12 @@ export function termDepositRoutes(): Hono<AppBindings> {
           ]
         : [];
 
-      const activityStmts: BatchItem<'sqlite'>[] = [];
+      // Reopening takes the return back, which the history should show. Read before it is removed.
+      const activityStmts: BatchItem<'sqlite'>[] = reopening && correction
+        ? await deletedActivity(db, user.id,
+            [current.principalTxId, current.interestTxId].filter((v): v is string => v !== null),
+            updated.note ?? DEPOSIT_NOTE, device, now)
+        : [];
       if (maturity) {
         if (maturity.row.interestTxId) {
           const batchItems: BatchPreviewItem[] = [
@@ -1190,78 +1246,9 @@ export function termDepositRoutes(): Hono<AppBindings> {
           current.interestTxId,
           ...legIds,
         ].filter((v): v is string => v !== null);
-        const postings = await db.select({
-          id: personalTransactions.id,
-          walletId: personalTransactions.walletId,
-          amount: personalTransactions.amount,
-          type: personalTransactions.type,
-          categoryId: personalTransactions.categoryId,
-          assetId: personalTransactions.assetId,
-          quantity: personalTransactions.quantity,
-          transferId: personalTransactions.transferId,
-          date: personalTransactions.date,
-          time: personalTransactions.time,
-          note: personalTransactions.note,
-        })
-          .from(personalTransactions)
-          .where(and(eq(personalTransactions.userId, user.id), inArray(personalTransactions.id, txIds)));
-
-        const activityStmts: BatchItem<'sqlite'>[] = [];
         // The money moved for a direct deposit belongs to it, so it isn't logged as entries of its own.
-        const ownPostings = postings.filter((p) => !legIds.includes(p.id));
-        if (ownPostings.length === 1) {
-          const p = ownPostings[0]!;
-          const snapshots = await snapshotWithDbTags(db, user.id, [
-            {
-              id: p.id,
-              walletId: p.walletId,
-              type: p.type as PersonalEntryType,
-              amount: p.amount,
-              currency: 'VND',
-              categoryId: p.categoryId ?? null,
-              assetId: p.assetId ?? null,
-              quantity: p.quantity ?? null,
-              transferId: p.transferId ?? null,
-              counterpartWalletId: null,
-              date: p.date,
-              time: p.time ?? null,
-              note: p.note ?? null,
-              tags: [],
-            },
-          ]);
-          const snapshot = snapshots.get(p.id);
-          if (snapshot) {
-            activityStmts.push(
-              personalActivityStmt(db, {
-                userId: user.id,
-                action: 'entry_deleted',
-                origin: 'deposit',
-                transactionId: p.id,
-                details: { entry: snapshot },
-                device,
-                now,
-              }),
-            );
-          }
-        } else if (ownPostings.length > 1) {
-          const batchItems: BatchPreviewItem[] = ownPostings.map((p) => ({
-            transactionId: p.id,
-            note: p.note ?? null,
-            amount: p.amount,
-            currency: 'VND',
-          }));
-          activityStmts.push(
-            personalActivityStmt(db, {
-              userId: user.id,
-              action: 'entry_deleted',
-              origin: 'deposit',
-              transactionId: null,
-              details: { batch: buildBatchSnapshot(batchItems, current.note ?? DEPOSIT_NOTE) },
-              device,
-              now,
-            }),
-          );
-        }
+        const activityStmts = await deletedActivity(db, user.id,
+          txIds.filter((v) => !legIds.includes(v)), current.note ?? DEPOSIT_NOTE, device, now);
 
         return {
           items: [

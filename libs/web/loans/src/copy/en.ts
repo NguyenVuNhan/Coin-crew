@@ -212,7 +212,7 @@ export const en = {
   'deposit.balanceAfter': '{wallet} after saving • {balance}',
   'deposit.shortfall': '{wallet} needs another {amount}.',
   'deposit.savingWallet': 'Savings wallet',
-  'deposit.returnChanged': 'The return was edited or deleted. These fields affect it.',
+  'deposit.returnChanged': 'The return was edited or deleted, so the saving wallet, amount, rate and dates can\'t change.',
   'deposit.earlyDate': 'This deposit closed on {date}. Keep that day within the term.',
   'deposit.earlyReturn': 'Closed on {date} with {interest} interest.',
   'deposit.reopening': 'Saving removes the {amount} return and makes this deposit active again.',

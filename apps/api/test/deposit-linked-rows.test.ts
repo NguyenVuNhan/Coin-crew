@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { addDaysUtc, vnDate, type EntryView, type ListResponse, type ReportData, type SyncResponse, type TermDepositView, type WalletDetailResponse, type WalletDetailsResponse } from '@cc/core';
 import { call, json, memberSid } from './helpers';
@@ -112,4 +112,37 @@ it('shows both parts on their own once the interest is moved by hand', async () 
   expect((await editEntry(d.interestTxId!, { date: addDaysUtc(today, -2) })).status).toBe(200);
   expect((await view(d.id)).returnChanged).toBe(true);
   expect(parts(await list())).toEqual(['interest', 'opening', 'principal']);
+});
+
+const activity = async () => (await env.DB.prepare(
+  "SELECT details_json FROM personal_activity WHERE user_id = ? AND action = 'entry_deleted' AND origin = 'deposit'",
+).bind(USER).all<{ details_json: string }>()).results;
+
+it('records the return it takes back when a saving is reopened', async () => {
+  const { create, edit } = await setup();
+  const d = await create();
+  await edit(d.id, { endDate: addDaysUtc(today, 90) });
+  const rows = await activity();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.details_json).toContain(d.principalTxId!);
+  expect(rows[0]!.details_json).toContain(d.interestTxId!);
+});
+
+it('is not locked by an interest restored without its reference, and gives it back', async () => {
+  const { create, edit, view } = await setup();
+  const d = await create();
+  await env.DB.prepare('UPDATE personal_transactions SET external_ref = NULL WHERE id = ?').bind(d.interestTxId).run();
+  expect((await view(d.id)).returnChanged).toBe(false);
+  await edit(d.id, { rateBps: 2000 });
+  expect(await env.DB.prepare('SELECT external_ref FROM personal_transactions WHERE id = ?')
+    .bind(d.interestTxId).first('external_ref')).toBe('deposit:' + d.id + ':interest');
+});
+
+it('links a new saving’s tags in one statement', async () => {
+  const { create } = await setup();
+  const spy = vi.spyOn(env.DB, 'prepare');
+  const d = await create({ tags: ['a', 'b', 'c'] });
+  expect(spy.mock.calls.filter(([query]) => /insert into "?personal_transaction_tags/i.test(query))).toHaveLength(1);
+  expect(d.tags).toEqual(['a', 'b', 'c']);
+  spy.mockRestore();
 });

@@ -404,6 +404,7 @@ export const en = {
   'deposit.saveAmount': 'Deposit · {amount}',
   'deposit.entrySummary': '{payer} −{amount} → {wallet}',
   'deposit.entrySummaryTerm': '{term} · est. interest +{interest}',
+  'deposit.entrySummaryTermEnded': '{term} · interest +{interest}',
   'deposit.savedSnack': 'Deposited {amount} · ends {date}',
   'deposit.needRate': 'Enter the interest rate',
   'deposit.needEndDate': 'Pick an end date',

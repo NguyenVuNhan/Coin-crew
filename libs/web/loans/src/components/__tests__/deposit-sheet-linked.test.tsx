@@ -186,3 +186,11 @@ describe('DepositSheet — Giao dịch', () => {
     expect(screen.getByTestId('deposit-interest-note')).toHaveTextContent('tính lại thành 624.658₫');
   });
 });
+
+it('says once why a return changed by hand locks the saving, naming the fields', async () => {
+  const user = userEvent.setup();
+  renderSheet(returned({ returnChanged: true }));
+  await user.click(await screen.findByTestId('deposit-edit'));
+  expect(screen.getAllByText(/Giao dịch về ví đã sửa hoặc xóa/)).toHaveLength(1);
+  expect(screen.getByText(/Giao dịch về ví đã sửa hoặc xóa/)).toHaveTextContent('ví tiết kiệm, tiền gốc, lãi suất và ngày');
+});
