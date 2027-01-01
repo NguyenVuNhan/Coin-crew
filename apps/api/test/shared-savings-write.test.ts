@@ -462,3 +462,22 @@ it('two edits at once: one succeeds, one gets 409', async () => {
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   expect(await rows(saving.id)).toHaveLength(2);
 });
+
+it('keeps completed shares on note edits, corrects them together, and unfreezes them on reopening', async () => {
+  const { create, patch, car, house, send, sid, walletId } = await setup();
+  const balance = async () => (await json<{ wallets: { id: string; balance: number }[] }>(
+    await call(base + '/wallets', { headers: { Cookie: 'sid=' + sid } }),
+  )).wallets.find(w => w.id === walletId)!.balance;
+  const d = await create(100, {
+    startDate: '2026-12-01', endDate: today, rateBps: 0, loans: typed([car, 25], [house, 75]),
+  });
+  expect(await balance()).toBe(300 * M);
+  expect(finals(await patch(d.id, { note: 'Savings' }))).toEqual([[car, 25 * M], [house, 75 * M]]);
+  expect((await send('/deposits/' + d.id, { amount: 80 * M }, 'PATCH')).status).toBe(422);
+  expect(finals(await patch(d.id, { amount: 80 * M, loans: typed([car, 50], [house, 30]) })))
+    .toEqual([[car, 50 * M], [house, 30 * M]]);
+  expect(await balance()).toBe(300 * M);
+  await patch(d.id, { endDate: maturity });
+  expect(await rows(d.id)).toEqual([[car, 50 * M, null], [house, 30 * M, null]]);
+  expect(await balance()).toBe(220 * M);
+});

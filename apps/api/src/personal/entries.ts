@@ -1735,7 +1735,12 @@ export function entryRoutes(): Hono<AppBindings> {
           note: item.note,
           excludeFromReports: item.excludeFromReports ? 1 : 0,
           source: snapshot?.source ?? 'manual',
-          externalRef: snapshot?.externalRef ?? null,
+          // Undoing a deleted interest entry must also restore its deposit reference.
+          // Resolve it from the owner's surviving deposit, never from client-supplied data.
+          externalRef: snapshot?.externalRef ?? (item.type === 'income' ? sql`(
+            SELECT 'deposit:' || id || ':interest' FROM personal_term_deposits
+            WHERE user_id = ${user.id} AND interest_tx_id = ${item.id}
+          )` : null),
           createdAt: item.createdAt,
           updatedAt: now,
           syncVersion: v,

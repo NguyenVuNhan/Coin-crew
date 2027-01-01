@@ -1475,6 +1475,14 @@ export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'loan
   loanLinks?: { loanId: string; typedAmount: number | null; finalAmount: number | null }[];
   /** The API returns this field. Older cached deposits can omit it. */
   reservationId?: string | null;
+  /** Used to detect edits or automatic maturity since the sheet opened. */
+  updatedAt?: string;
+  /** The actual principal return day for an early close. */
+  returnedOn?: string | null;
+  /** A return was changed separately or is missing. */
+  returnChanged?: boolean;
+  /** Preserve details added directly to the interest entry when correcting it. */
+  returnAnnotated?: boolean;
   status: TermDepositStatus;
   interest: number;
   returnAmount: number;
