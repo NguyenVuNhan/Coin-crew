@@ -35,6 +35,7 @@ import {
   resolveTransferAmounts,
 } from './entryWrite';
 import { applyRule } from './recurringApply';
+import { assertNotLinkedDepositTx } from './termDeposits';
 import { parseJson, requireDate } from './validate';
 
 const REPEAT_UNITS: readonly RepeatUnit[] = ['day', 'week', 'month', 'year'];
@@ -482,6 +483,7 @@ export function recurringRoutes(): Hono<AppBindings> {
     if (!tx) {
       throw new ApiError('NOT_FOUND', 404, 'Transaction not found');
     }
+    await assertNotLinkedDepositTx(db, user.id, transactionId);
     if (tx.type === 'sell') {
       throw new ApiError('VALIDATION', 422, 'Sell transactions cannot be repeated');
     }

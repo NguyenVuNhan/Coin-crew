@@ -124,6 +124,14 @@ it('cannot turn interest into spending by moving it to an everyday wallet', asyn
   expect(await balance(other)).toBe(5_000_000);
 });
 
+it('cannot schedule a saving’s postings as standalone recurring entries', async () => {
+  const { create, sid } = await setup();
+  const d = await create();
+  for (const id of [d.interestTxId, d.principalTxId, d.depositTxId]) {
+    expect((await postJson(base + '/recurring/rules/from/' + id, sid, {})).status).toBe(409);
+  }
+});
+
 it('does not delete one part on its own', async () => {
   const { create, editEntry, remove, view } = await setup();
   const d = await create();
