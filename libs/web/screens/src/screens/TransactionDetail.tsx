@@ -189,7 +189,7 @@ function SavingReturnDetail({ depositId, ...props }: EntryDetailProps & { deposi
         <DepositRow
           deposit={deposit}
           reminderDays={reminderDays}
-          hideDaysLeft
+          asLink
           loanCount={loanCount > 0 ? loanCount : undefined}
           onOpen={(d) => {
             if (onOpenDeposit) onOpenDeposit(d);

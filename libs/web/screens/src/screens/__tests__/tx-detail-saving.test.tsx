@@ -120,7 +120,9 @@ describe('TransactionDetail of a returned saving', () => {
     expect(screen.getByTestId('tx-detail-amount')).toHaveTextContent('+20.561.534₫');
     expect(parts).toHaveTextContent('Không tính vào thu');
     expect(screen.getByTestId('saving-return-interest')).toHaveTextContent('+561.534₫');
-    expect(screen.getByTestId('tx-detail-deposit')).toBeInTheDocument();
+    const saving = screen.getByTestId('tx-detail-deposit');
+    // A way to the saving, not the amounts a second time.
+    expect(saving).not.toHaveTextContent('₫');
     expect(screen.queryByTestId('tx-detail-edit')).toBeNull();
     expect(screen.queryByTestId('tx-detail-delete')).toBeNull();
   });
