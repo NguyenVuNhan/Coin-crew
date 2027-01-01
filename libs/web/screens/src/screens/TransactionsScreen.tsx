@@ -33,6 +33,7 @@ import { Sheet } from '@cc/web-ui/components/Sheet';
 import { SkeletonList } from '@cc/web-ui/components/Skeleton';
 import { GroupRowSheet } from '@cc/web-shared/components/GroupRowSheet';
 import { DepositSheet } from '@cc/web-loans/components/DepositSheet';
+import { useDeposits } from '@cc/web-loans/data/termDeposits';
 import { Screen } from '@cc/web-shared/components/Screen';
 import {
   ActiveFilterPills,
@@ -266,7 +267,10 @@ export function TransactionsScreen(): JSX.Element {
   const [emptyMonths, setEmptyMonths] = useState<Record<string, boolean>>({});
   const [preStartMonths, setPreStartMonths] = useState<Record<string, boolean>>({});
   const [selectedEntry, setSelectedEntry] = useState<EntryView | null>(null);
-  const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
+  const [pickedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
+  // The detail it was opened from already loaded these. After a conflict they hold what to edit now.
+  const allDeposits = useDeposits(undefined, { status: 'all', enabled: pickedDeposit !== null }).data?.deposits;
+  const selectedDeposit = pickedDeposit && (allDeposits?.find((d) => d.id === pickedDeposit.id) ?? pickedDeposit);
   const [selectedGroupRow, setSelectedGroupRow] = useState<GroupRow | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   /** The search box's current text, so every list update also searches what is typed there. */
