@@ -615,3 +615,20 @@ it('keeps the original finished split in the form and previews the corrected ret
   await waitFor(() => expect(patchBodies(calls)[0]).toMatchObject({ rateBps: 500 }));
   expect(patchBodies(calls)[0]).not.toHaveProperty('loans');
 });
+
+it('scales the finished split when a loan was archived since', async () => {
+  const user = userEvent.setup();
+  renderSheet(makeDeposit({
+    status: 'matured', startDate: '2026-12-01', endDate: '2026-12-11', rateBps: 0,
+    interest: 0, returnAmount: 100_000_000, principalTxId: 'p',
+    loanLinks: [
+      { loanId: 'loan-h', typedAmount: null, finalAmount: 55_000_000 },
+      { loanId: 'loan-c', typedAmount: null, finalAmount: 45_000_000 },
+    ],
+  }), { 'GET /api/me/personal/loans': { loans: [houseLoan, { ...carLoan, archivedAt: today }] } });
+  await user.click(await screen.findByTestId('deposit-edit'));
+  await screen.findByTestId('deposit-loans-share-loan-c');
+  fireEvent.change(screen.getByTestId('deposit-edit-amount-input'), { target: { value: '50000000' } });
+  expect(screen.getByTestId('deposit-loans-share-loan-h')).toHaveTextContent('27.500.000₫');
+  expect(screen.getByTestId('deposit-loans-share-loan-c')).toHaveTextContent('22.500.000₫');
+});

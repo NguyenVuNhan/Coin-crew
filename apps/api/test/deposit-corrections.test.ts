@@ -228,3 +228,14 @@ it('keeps hand-written interest details on corrections and guards against removi
     .bind(d.interestTxId).first('note')).toBe('Reviewed');
   expect(await balance()).toBe(5_005_000);
 });
+
+it('does not fund a larger reopened deposit with the return it takes back', async () => {
+  const { create, balance, patch, edit } = await setup();
+  const d = await create();
+  expect(await balance()).toBe(5_010_000);
+  // Without the 3,660,000 return there is 1,350,000 left to add.
+  expect((await patch(d.id, { endDate: future, amount: 3_650_000 + 1_350_001 })).status).toBe(422);
+  expect(await balance()).toBe(5_010_000);
+  await edit(d.id, { endDate: future, amount: 3_650_000 + 1_350_000 });
+  expect(await balance()).toBe(0);
+});

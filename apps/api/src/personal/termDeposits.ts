@@ -34,7 +34,7 @@ import {
   type WalletKind,
 } from '@cc/core';
 import { entryChanges, type GroupSaving } from '@cc/api-domain';
-import type { SavingShare } from '@cc/core-loans';
+import { splitByShares, type SavingShare } from '@cc/core-loans';
 import { markAllNonVndOrInvestmentReplayStmt } from './balanceCache';
 import { planTags, type WalletInfo } from './entryWrite';
 import { buildBatchSnapshot, snapshotWithDbTags, type BatchPreviewItem } from './activityLog';
@@ -435,6 +435,22 @@ export async function returnShares(
     : null;
 }
 
+/**
+ * Shares a correction can work out by itself. Loans archived since are not in the plan, so dividing again would
+ * drop theirs: typed amounts are kept as typed, and an unchanged automatic split is scaled to the new amount.
+ */
+function correctedShares(
+  links: readonly DepositLink[], archived: ReadonlySet<string>, unchanged: boolean, from: number, to: number,
+): SavingShare[] | null {
+  if (links.length < 2) return null;
+  const share = (amounts: readonly number[]) =>
+    links.map((link, i) => ({ loanId: link.loanId, amount: amounts[i]!, billDate: null }));
+  if (links.every((link) => link.typedAmount !== null)) return share(links.map((link) => link.typedAmount!));
+  if (!unchanged || !links.some((link) => archived.has(link.loanId))) return null;
+  const none = links.every((link) => link.finalAmount === null);
+  return share(splitByShares(to, links.map((link, i) => link.finalAmount ?? (none && i === 0 ? from : 0)), from));
+}
+
 function withFinalAmounts(links: readonly DepositLink[], shares: readonly SavingShare[] | null): DepositLink[] {
   return links.map((link) => ({
     ...link,
@@ -824,7 +840,11 @@ export function termDepositRoutes(): Hono<AppBindings> {
       const payerId = nextCashWalletId ?? walletId;
       const samePayer = payerId === (currentCashWalletId ?? current.walletId);
       const extra = next.amount - (samePayer ? current.amount : 0);
-      if ((nextCashWallet || !endedAlready) && extra > 0 && extra > await walletBalanceToday(db, user.id, payerId)) {
+      // The old return is still in this balance, but the edit takes it out again.
+      const leaving = !active && payerId === current.walletId && (reopening || moved)
+        ? current.amount + info.actualInterest : 0;
+      if ((nextCashWallet || !endedAlready) && extra > 0 &&
+          extra > await walletBalanceToday(db, user.id, payerId) - leaving) {
         throw validationError('depositExceedsBalance', 'Deposit exceeds wallet balance');
       }
 
@@ -842,14 +862,16 @@ export function termDepositRoutes(): Hono<AppBindings> {
         updated.amount !== current.amount ||
         updated.startDate !== current.startDate;
 
-      const shares = endedAlready && (active || allocationChanged)
+      const corrected = !active && endedAlready && allocationChanged
+        ? correctedShares(nextLinks, archived, !linksChanged, current.amount, updated.amount) : null;
+      const shares = corrected ?? (endedAlready && (active || allocationChanged)
         ? await returnShares(db, user.id, today, updated, nextLinks, !linksChanged && rows.length > 0,
             nextLinks.length < 2 ? undefined : {
               id, walletId, amount: updated.amount, startDate: updated.startDate, endDate: updated.endDate,
               createdAt: current.createdAt, paidFromOther: nextCashWalletId !== null,
               links: nextLinks, returned: null,
             })
-        : null;
+        : null);
       // Once it has ended, archived loans are read again.
       const viewLinks = withFinalAmounts(
         endedAlready && !linksChanged ? savingLinks(current.loanId, rows, archived, false) : nextLinks,
@@ -890,9 +912,10 @@ export function termDepositRoutes(): Hono<AppBindings> {
             ...planned.insertStmts,
             asItem(db.delete(personalTransactionTags)
               .where(eq(personalTransactionTags.transactionId, current.depositTxId))),
-            ...planned.tags.map((tag) => asItem(db.insert(personalTransactionTags).values({
+            // One statement for all: a request may run 50.
+            ...(planned.tags.length ? [asItem(db.insert(personalTransactionTags).values(planned.tags.map((tag) => ({
               transactionId: current.depositTxId, tagId: tag.id,
-            }))),
+            }))))] : []),
           ]
         : [];
 

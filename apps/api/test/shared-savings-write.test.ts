@@ -481,3 +481,36 @@ it('keeps completed shares on note edits, corrects them together, and unfreezes 
   expect(await rows(d.id)).toEqual([[car, 50 * M, null], [house, 30 * M, null]]);
   expect(await balance()).toBe(220 * M);
 });
+
+it('correcting a completed saving keeps the share of a loan archived since', async () => {
+  const { create, patch, car, house } = await setup();
+  const past = { startDate: '2026-12-01', endDate: today, rateBps: 0 };
+  const chosen = await create(100, { ...past, loans: typed([house, 60], [car, 40]) });
+  const automatic = await create(100, { ...past, loans: ticked(house, car) });
+  expect(finals(automatic)).toEqual([[house, 55 * M], [car, 45 * M]]);
+  await env.DB.prepare('UPDATE personal_contract_loans SET archived_at = ? WHERE id = ?').bind(today, car).run();
+
+  expect(finals(await patch(chosen.id, { amount: 110 * M, loans: typed([house, 60], [car, 50]) })))
+    .toEqual([[house, 60 * M], [car, 50 * M]]);
+  expect(finals(await patch(automatic.id, { amount: 50 * M }))).toEqual([[house, 27.5 * M], [car, 22.5 * M]]);
+  expect((await rows(automatic.id)).map((r) => r[2])).toEqual([27.5 * M, 22.5 * M]);
+});
+
+it('correcting everything on a completed saving stays within D1 query limits', async () => {
+  const { create, patch, house, car, loan, sid } = await setup();
+  const all = [house, car];
+  while (all.length < 10) all.push((await loan(`L${all.length}`, null)).loan.id);
+  const cash = (await json<{ wallet: { id: string } }>(await addWallet(sid, {
+    name: 'Bank', kind: 'everyday', startAmount: 300 * M, startDate: '2026-01-01',
+  }))).wallet.id;
+  const names = (prefix: string) => Array.from({ length: 10 }, (_, i) => prefix + i);
+  const d = await create(100, {
+    startDate: '2026-12-01', endDate: today, cashWalletId: cash, loans: ticked(...all), tags: names('a'),
+  });
+  const spy = vi.spyOn(env.DB, 'prepare');
+  const edited = await patch(d.id, {
+    amount: 110 * M, rateBps: 0, cashWalletId: null, loans: ticked(...[...all].reverse()), tags: names('b'),
+  });
+  expect(spy.mock.calls.length).toBeLessThanOrEqual(50);
+  expect(edited.tags).toEqual(names('b'));
+});

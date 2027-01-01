@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { depositInterest, formatVnd, type TermDepositView } from '@cc/core';
+import { depositInterest, formatVnd, vnDate, type TermDepositView } from '@cc/core';
 import { depositLinks, divideSavings, splitByShares } from '@cc/core-loans';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useSavingsPlan } from '../data/savingsPlan';
@@ -21,7 +21,8 @@ import { Label } from '@cc/web-ui/components/ui/label';
 import { Modal } from '@cc/web-ui/components/Modal';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { Skeleton } from '@cc/web-ui/components/Skeleton';
-import { addDaysToDate, formatDayMonthYear, todayLocal } from '@cc/web-util/localDate';
+import { cn } from '@cc/web-ui/lib/utils';
+import { addDaysToDate, formatDayMonthYear } from '@cc/web-util/localDate';
 import { AmountField, evaluateAmountExpression } from '@cc/web-shared/components/AmountField';
 import { CashWalletRow } from '@cc/web-shared/components/CashWalletRow';
 import { useCashWallet } from '@cc/web-shared/lib/useCashWallet';
@@ -100,7 +101,7 @@ export function DepositSheet({
   const [tags, setTags] = useState<string[]>([]);
   const [depositLoans, setDepositLoans] = useState<DepositLoans>(NO_LOANS);
   const [editError, setEditError] = useState<string | null>(null);
-  const [closeDate, setCloseDate] = useState(() => todayLocal());
+  const [closeDate, setCloseDate] = useState(() => vnDate(new Date()));
 
   const active = deposit?.status === 'active';
   const links = useMemo(() => (deposit ? depositLinks(deposit) : []), [deposit]);
@@ -260,8 +261,8 @@ export function DepositSheet({
   // Close early: any day from the start up to today, and before the end date.
   const closeMin = deposit?.startDate ?? '';
   const closeMax = deposit
-    ? [todayLocal(), addDaysToDate(deposit.endDate, -1)].sort()[0]!
-    : todayLocal();
+    ? [vnDate(new Date()), addDaysToDate(deposit.endDate, -1)].sort()[0]!
+    : vnDate(new Date());
   const openClose = () => {
     setCloseDate(closeMax < closeMin ? closeMin : closeMax);
     closeDeposit.reset();
@@ -280,10 +281,13 @@ export function DepositSheet({
   const oldPayerId = savedCashWalletId ?? deposit?.walletId;
   const alreadyFunded = payerId === oldPayerId ? deposit?.amount ?? 0 : 0;
   const loanOwnCashUsed = nextCashWalletId ? 0 : Math.max(0, amount - alreadyFunded);
-  const editBalance = nextPayerAvailable + alreadyFunded;
   const rateBps = parseRateBps(rateText);
   const ended = early || depositAlreadyEnded(endDate);
   const reopening = !active && !ended;
+  // The old return is still in the wallet's balance, but reopening or moving the deposit takes it out again.
+  const leaving = deposit && !active && payerId === deposit.walletId && (reopening || walletId !== deposit.walletId)
+    ? deposit.returnAmount : 0;
+  const editBalance = nextPayerAvailable + alreadyFunded - leaving;
   const overBalance = (!!nextCashWalletId || !ended) && amount > alreadyFunded && amount > editBalance;
   const datesBad = endDate !== null && endDate <= startDate;
   const closedOn = early ? deposit?.returnedOn : null;
@@ -293,11 +297,14 @@ export function DepositSheet({
     ? loansForSaveAgain(deposit, new Set(allLoans.filter(l => !l.archivedAt).map(l => l.id)), amount)
     : depositLoans;
   const keepShares = !active && ended && deposit?.amount === amount && sameLoans(nextLoans, savedLoans);
-  const frozenShares = keepShares && links.length >= 2 ? links.map((link, index) => ({
-    loanId: link.loanId,
-    amount: link.finalAmount ?? (index === 0 && links.every(l => l.finalAmount === null) ? amount : 0),
-    billDate: null,
-  })) : undefined;
+  const finalShares = links.map((link, index) =>
+    link.finalAmount ?? (index === 0 && links.every(l => l.finalAmount === null) ? deposit!.amount : 0));
+  // The server scales the finished split when a loan was archived since; the plan no longer knows that loan.
+  const scaleShares = !active && ended && amount > 0 && Number.isSafeInteger(amount) && nextLoans.mode !== 'typed' &&
+    sameLoans(nextLoans, savedLoans) && links.some(link => loanById.get(link.loanId)?.archivedAt);
+  const shownShares = scaleShares ? splitByShares(amount, finalShares, deposit!.amount) : finalShares;
+  const frozenShares = (keepShares || scaleShares) && links.length >= 2
+    ? links.map((link, index) => ({ loanId: link.loanId, amount: shownShares[index]!, billDate: null })) : undefined;
   const loansMismatch = !keepShares && !loansAddUp(nextLoans, amount);
   const returnAmount = ended && deposit && endDate && !datesBad && rateBps !== null
     ? amount + (early || locked ? deposit.interest : depositInterest(amount, rateBps, startDate, endDate))
@@ -314,6 +321,7 @@ export function DepositSheet({
     if (returnAmount !== undefined) addDelta(walletId, returnAmount);
   }
   const impacts = allWallets.filter(w => deltas.get(w.id));
+  const goesNegative = impacts.some(w => w.balance + deltas.get(w.id)! < 0);
   const canSave =
     amount > 0 &&
     (returnAmount === undefined || Number.isSafeInteger(returnAmount)) &&
@@ -329,9 +337,9 @@ export function DepositSheet({
     nextCashWalletId !== null && nextPayerWallet
       ? t('deposit.payerOnlyHave', {
           wallet: nextPayerWallet.name,
-          balance: formatVnd(editBalance),
+          balance: formatVnd(Math.max(0, editBalance)),
         })
-      : t('deposit.onlyHave', { balance: formatVnd(editBalance) });
+      : t('deposit.onlyHave', { balance: formatVnd(Math.max(0, editBalance)) });
 
   const save = () => {
     if (submitting.current || !deposit || !canSave || endDate === null || rateBps === null) return;
@@ -662,7 +670,8 @@ export function DepositSheet({
             )}
             {!overBalance && !removesAnnotation && impacts.length > 0 && (
               <div data-testid="deposit-impact" role="status"
-                className="flex flex-col gap-1 rounded-xl bg-warning-soft text-warning-foreground px-4 py-3 text-sm tabular-nums">
+                className={cn('flex flex-col gap-1 rounded-xl px-4 py-3 text-sm tabular-nums',
+                  goesNegative ? 'bg-warning-soft text-warning-foreground' : 'bg-muted text-foreground')}>
                 {reopening && <span>{t('deposit.reopening', { amount: formatVnd(deposit.returnAmount) })}</span>}
                 {impacts.map(w => <span key={w.id}>{t('deposit.balanceAfter', {
                   wallet: w.name, balance: formatVnd(w.balance + deltas.get(w.id)!),
