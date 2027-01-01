@@ -7,6 +7,7 @@ import {
   personalPlannedItems,
   personalRecurringRules,
   personalTags,
+  personalTermDeposits,
   personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
@@ -521,7 +522,7 @@ export function entryRoutes(): Hono<AppBindings> {
   ) {
     const expectedVersion = await personalWriteVersion(db, user.id);
     await assertNotLinkedLeg(db, user.id, id);
-    await assertNotLinkedDepositTx(db, user.id, id, input.type === 'income' ? 'editIncome' : undefined);
+    const saving = await assertNotLinkedDepositTx(db, user.id, id, input.type === 'income' ? 'editIncome' : undefined);
     await assertNotManualDraw(db, user.id, id);
 
     const target = await db
@@ -957,6 +958,10 @@ export function entryRoutes(): Hono<AppBindings> {
       const items = (v: SQL): BatchItem<'sqlite'>[] => [
         ...(loan?.before ?? (debitUnchanged ? [prepareLoanExpenseSnapshot(db, user.id, expectedVersion)] : [])),
         ...(debitUnchanged ? [] : [requireWriteVersion(db, user.id, expectedVersion)]),
+        // A saving form opened before this correction cannot warn about replacing it.
+        ...(saving ? [db.update(personalTermDeposits)
+          .set({ updatedAt: now > saving.updatedAt ? now : new Date(Date.parse(saving.updatedAt) + 1).toISOString() })
+          .where(and(eq(personalTermDeposits.id, saving.id), eq(personalTermDeposits.userId, user.id)))] : []),
         ...tagStmts,
         db
           .update(personalTransactions)

@@ -245,9 +245,9 @@ function correctReturn(
 }
 
 /** Only the interest may change independently, and it must stay income. */
-export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: string, action?: 'editIncome' | 'delete'): Promise<void> {
+export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: string, action?: 'editIncome' | 'delete') {
   const linked = await db
-    .select({ interestTxId: personalTermDeposits.interestTxId })
+    .select({ id: personalTermDeposits.id, updatedAt: personalTermDeposits.updatedAt, interestTxId: personalTermDeposits.interestTxId })
     .from(personalTermDeposits)
     .where(
       and(
@@ -261,6 +261,7 @@ export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: str
     throw new ApiError('CONFLICT', 409, action === 'delete' && linked.interestTxId === txId
       ? 'Delete this through the deposit' : 'Edit this through the deposit');
   }
+  return linked;
 }
 
 async function loadWalletInfoAllowArchived(db: Db, userId: string, walletId: string): Promise<WalletInfo> {

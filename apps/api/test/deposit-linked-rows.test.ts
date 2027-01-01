@@ -97,6 +97,21 @@ it('keeps an interest corrected on its entry through edits that do not change am
   expect(await view(d.id)).toMatchObject({ interest: 20_000, returnChanged: false });
 });
 
+it('rejects a stale terms edit after a separate interest correction', async () => {
+  const { create, editEntry, view, sid, balance } = await setup();
+  const d = await create();
+  expect((await editEntry(d.interestTxId!, { amount: 777 })).status).toBe(200);
+  const stale = await postJson(base + '/deposits/' + d.id, sid,
+    { expectedUpdatedAt: d.updatedAt, rateBps: 500 }, 'PATCH');
+  expect(stale.status).toBe(409);
+  const fresh = await view(d.id);
+  expect(fresh.interest).toBe(777);
+  expect(await balance()).toBe(5_000_777);
+  expect((await postJson(base + '/deposits/' + d.id, sid,
+    { expectedUpdatedAt: fresh.updatedAt, rateBps: 500 }, 'PATCH')).status).toBe(200);
+  expect(await balance()).toBe(5_005_000);
+});
+
 it('cannot turn interest into spending by moving it to an everyday wallet', async () => {
   const { create, editEntry, wallet, balance, view } = await setup();
   const d = await create();
