@@ -78,7 +78,7 @@ import {
 import { optionalTime, parseJson, requireDate } from './validate';
 import { maybeSuggestRule } from './planned';
 import { maybeQueueAllocSuggestion } from './allocationRun';
-import { assertNotLinkedDepositTx, assertNotSavingInterest } from './termDeposits';
+import { assertNotLinkedDepositTx } from './termDeposits';
 import { personalWriteVersion, requireWriteVersion } from './writeGuards';
 
 async function loadWalletFlagsMap(
@@ -521,7 +521,7 @@ export function entryRoutes(): Hono<AppBindings> {
   ) {
     const expectedVersion = await personalWriteVersion(db, user.id);
     await assertNotLinkedLeg(db, user.id, id);
-    await assertNotLinkedDepositTx(db, user.id, id);
+    await assertNotLinkedDepositTx(db, user.id, id, input.type === 'income' ? 'editIncome' : undefined);
     await assertNotManualDraw(db, user.id, id);
 
     const target = await db
@@ -1270,8 +1270,7 @@ export function entryRoutes(): Hono<AppBindings> {
     db: Db, user: { id: string }, id: string,
     now: string, device: string | null, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
   ): Promise<{ items: (version: SQL) => BatchItem<'sqlite'>[]; result: EntriesResponse }> {
-    await assertNotLinkedDepositTx(db, user.id, id);
-    await assertNotSavingInterest(db, user.id, id);
+    await assertNotLinkedDepositTx(db, user.id, id, 'delete');
 
     const { stmts, deletedIds: txIds, rows: sortedRows, removedLoan } = await prepareTransactionDelete(
       db,

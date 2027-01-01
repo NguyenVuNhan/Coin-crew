@@ -97,6 +97,18 @@ it('keeps an interest corrected on its entry through edits that do not change am
   expect(await view(d.id)).toMatchObject({ interest: 20_000, returnChanged: false });
 });
 
+it('cannot turn interest into spending by moving it to an everyday wallet', async () => {
+  const { create, editEntry, wallet, balance, view } = await setup();
+  const d = await create();
+  const other = await wallet('Cash', 'everyday');
+  expect((await editEntry(d.interestTxId!, {
+    type: 'expense', walletId: other, categoryId: USER + ':food',
+  })).status).toBe(409);
+  expect(await view(d.id)).toMatchObject({ interest: 10_000, returnChanged: false });
+  expect(await balance()).toBe(5_010_000);
+  expect(await balance(other)).toBe(5_000_000);
+});
+
 it('does not delete one part on its own', async () => {
   const { create, editEntry, remove, view } = await setup();
   const d = await create();

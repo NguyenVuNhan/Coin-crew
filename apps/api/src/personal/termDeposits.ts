@@ -244,29 +244,22 @@ function correctReturn(
   return { date: reopening ? null : date, interest, fields: { status, principalTxId, interestTxId }, stmts };
 }
 
-/** Throws 409 when `txId` is a deposit's outgoing row or returned principal (they change only through the deposit). */
-export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: string): Promise<void> {
+/** Only the interest may change independently, and it must stay income. */
+export async function assertNotLinkedDepositTx(db: Db, userId: string, txId: string, action?: 'editIncome' | 'delete'): Promise<void> {
   const linked = await db
-    .select({ id: personalTermDeposits.id })
+    .select({ interestTxId: personalTermDeposits.interestTxId })
     .from(personalTermDeposits)
     .where(
       and(
         eq(personalTermDeposits.userId, userId),
-        or(eq(personalTermDeposits.depositTxId, txId), eq(personalTermDeposits.principalTxId, txId)),
+        or(eq(personalTermDeposits.depositTxId, txId), eq(personalTermDeposits.principalTxId, txId),
+          eq(personalTermDeposits.interestTxId, txId)),
       ),
     )
     .get();
-  if (linked) {
-    throw new ApiError('CONFLICT', 409, 'Edit this through the deposit');
-  }
-}
-
-/** A saving's parts are deleted with the saving, never one alone. */
-export async function assertNotSavingInterest(db: Db, userId: string, txId: string): Promise<void> {
-  const saving = await db.select({ id: personalTermDeposits.id }).from(personalTermDeposits)
-    .where(and(eq(personalTermDeposits.userId, userId), eq(personalTermDeposits.interestTxId, txId))).get();
-  if (saving) {
-    throw new ApiError('CONFLICT', 409, 'Delete this through the deposit');
+  if (linked && !(action === 'editIncome' && linked.interestTxId === txId)) {
+    throw new ApiError('CONFLICT', 409, action === 'delete' && linked.interestTxId === txId
+      ? 'Delete this through the deposit' : 'Edit this through the deposit');
   }
 }
 
