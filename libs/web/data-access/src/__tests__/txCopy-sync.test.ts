@@ -76,17 +76,17 @@ function createFakeFetch(steps: Array<SyncResponse | Error>) {
 }
 
 describe('txCopy/sync', () => {
-  it('keeps the old copy readable offline and refreshes report amounts on reconnect', async () => {
+  it.each([1, 2])('keeps format %i readable offline and refreshes deposit marks on reconnect', async (format) => {
     const store = (await openTxCopyStore(nextUserId()))!;
     const expense = makeEntry('principal');
     await store.apply({ entries: [expense], removedIds: [] });
-    await store.saveState(makeState({ format: 1 }));
+    await store.saveState(makeState({ format }));
     const offline = createFakeFetch([new Error('offline')]);
 
     await expect(syncTxCopy(store, offline.fetchSync)).rejects.toThrow('offline');
     expect((await store.load())?.entries).toEqual([expense]);
 
-    const correctedExpense = { ...expense, reportAmount: 0 };
+    const correctedExpense = { ...expense, reportAmount: 0, deposit: { part: 'opening' as const } };
     const online = createFakeFetch([{
       status: 'reset',
       epoch: 'epoch-1',

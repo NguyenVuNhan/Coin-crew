@@ -70,8 +70,8 @@ function createStore(db: IDBPDatabase<TxCopySchema>): TxCopyStore {
     async load(): Promise<TxCopySnapshot | null> {
       const state = await db.get('meta', STATE_KEY);
       if (!state) return null;
-      // Format 1 still works offline. Sync fetches a full copy once the connection is back.
-      if (state.format !== 1 && state.format !== TX_COPY_FORMAT) {
+      // Both older formats still work offline. Sync fetches a full copy on reconnect.
+      if (state.format !== 1 && state.format !== 2 && state.format !== TX_COPY_FORMAT) {
         await wipe();
         return null;
       }
