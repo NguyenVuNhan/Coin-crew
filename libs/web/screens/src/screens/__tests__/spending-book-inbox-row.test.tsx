@@ -148,9 +148,9 @@ describe('SpendingBook inbox row and recurring link', () => {
 
     const inboxRow = await screen.findByTestId('book-inbox-row');
     expect(inboxRow).toHaveAttribute('href', '/inbox');
-    expect(inboxRow).toHaveTextContent('Chờ xem lại');
+    expect(inboxRow).toHaveTextContent('Chờ xác nhận');
     expect(inboxRow).not.toHaveTextContent('2 khoản nhập tự động đang chờ');
-    expect(inboxRow).toHaveAttribute('aria-label', 'Chờ xem lại: 2 chờ');
+    expect(inboxRow).toHaveAttribute('aria-label', 'Chờ xác nhận: 2 khoản');
 
     const countPill = within(inboxRow).getByTestId('book-inbox-count');
     expect(countPill).toHaveTextContent('2 chờ');

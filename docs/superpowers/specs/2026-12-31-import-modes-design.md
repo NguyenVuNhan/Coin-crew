@@ -198,7 +198,7 @@ Mockup: §13, step 4. **(owner: "looks right")** On a phone it is a list; from 1
 
 **Top box:** the last balance the bank shows, CoinCrew's balance for that wallet at that moment, and the difference with its reasons in words: gaps, missing lines, wallet differences, or "Not explained". The bank's balance comes from the device only. When an old audit is reopened, the box shows the saved difference and its reasons, not the balances (§10).
 
-**Filters with counts:** All · Different · In groups · Just added. Add "Unsure" when there are any.
+**Filters with counts:** All · Different · In groups · Just added. Add "Unsure" when there are any. "Just added" counts paid-back debts recorded by this check too, in the number and in the filtered list; totals and balances do not change.
 
 **Each row:** the bank's time and words, then CoinCrew's note, category and wallet, amount, and a mark if something is off. Group rows show the group and the person's own share.
 
@@ -207,7 +207,7 @@ Mockup: §13, step 4. **(owner: "looks right")** On a phone it is a list; from 1
 | Case | Actions |
 |---|---|
 | Different | "Use the bank's date/wallet" · "Keep mine" (remembered, not flagged again) |
-| In a group | "Open in <group>". A group expense's date or wallet changes through the existing group row actions, never here |
+| In a group | "Open in <group>" (does not leave the check, like "Edit": the remaining lines stay, and going back returns to the check). For a group expense marked different date or wallet, also "Keep mine" (the same decision as for a personal entry; the group expense itself is not touched, and the line counts as settled so "All agree" can appear). A group expense's date or wallet changes through the existing group row actions, never here |
 | Same | "Edit" |
 | Any | "These are not the same payment": the pair is split, that pairing is not offered again, and the line becomes missing or gets its next candidate |
 
@@ -220,15 +220,15 @@ Mockup: §13, step 4. **(owner: "looks right")** On a phone it is a list; from 1
 | Data | Where | How long |
 |---|---|---|
 | Pictures, video, PDF, password, account number, balances in the lines | Device memory | Until the import is closed |
-| Bank line: date, time, amount, direction, last 4 digits, code, the bank's words, what it matched | CoinCrew's database (Cloudflare) | Until the month is closed with a statement, or 90 days after the import. **A line whose transaction is still on "Other, to update" stays until that is updated.** **(owner; 90 days my call)** |
+| Bank line: date, time, amount, direction, last 4 digits, code, the bank's words, what it matched | CoinCrew's database (Cloudflare) | Until month close or expiry, whichever comes first. Removal is due on day 89. Day 90 is the hard deadline for lines, codes and words, including inbox copies. Every read excludes expired data even if cleanup is behind. Open Other entries stay on the to-update list without bank words. |
 | A fingerprint of the bank code | Same | With the transaction, so the same line is never added twice |
-| "Checked up to", and each audit's counts, difference and accepted gaps | Same | Until the import or the wallet is deleted |
+| "Checked up to", and each audit's counts, difference and accepted gaps | Same | Keep until the person deletes the check or import. Store the account’s walletId on each gap and difference. For an unassigned part, resolve the owner’s picture account by bank and last four digits before deletion. Permanent wallet deletion removes only its gaps, differences and checked marks. Other wallets and plain counts survive. Archiving changes nothing. |
 | The transaction | Same | As today |
 
 Consequences the builder must not miss:
 - **Don't copy the bank's words into places that live longer.** For a transfer, leave the transaction's own note empty and show the bank's words from the kept line. A shop name on a card payment may become the note and teach shop memory, as captured messages do today. A transfer's words must not teach shop memory, because they hold people's names.
-- The import's inbox items hold a draft copy of the words. Clear it when the line is deleted.
-- After deletion, an old audit still shows the counts and the transactions, and says the bank's words were removed.
+- Inbox items keep a copy in `meta.bankWords`. Clear it with the line. Omit it from both item and capture whenever the picture switch is off for that person or the line has expired.
+- After automatic removal, an old audit still shows the counts and the transactions, and says the bank's words were removed.
 - The person can delete all kept lines at once, from the import page. Deleting the account or turning off and erasing the spending book deletes them too.
 - **Never queue these lines for AI reading or samples**, whatever the switches say. Those yeses were about messages, not pictures. Add a test.
 - The spending-book privacy text needs one sentence about this. Coordinate it with the data-sharing design, which already plans to change that notice.
@@ -249,7 +249,7 @@ A transfer receipt has an amount, receiver, note and code. If its code matches a
 - **Check it adds up:** opening balance + all lines = closing balance. If not, say that the file wasn't read completely and don't offer to close the month.
 - The flow is the same as for pictures: missing list, then audit. Lines imported earlier from pictures match by code and aren't added twice.
 - **The statement outranks pictures.** Where they disagree, the pair shows as Different with "Use the statement's". It is never changed silently.
-- **Close the month:** when every line is matched or decided, the person taps "Close December". The wallet shows "December checked against the Vietcombank statement", and that period's bank lines are deleted, except those of open "Other" entries (§10).
+- **Close the month:** when every line is matched or decided, the person taps "Close December". The wallet shows "December checked against the Vietcombank statement", and that period's bank lines are deleted (§10).
 - If a transaction in a closed month changes later, the mark becomes "Changed since checked". Nothing is locked.
 - **Not known:** what the Vietcombank file looks like. Get one from the owner first. Read it on their computer only; the public repository gets a made-up file with the same layout.
 
@@ -303,7 +303,7 @@ The owner compares amounts **in the built app, during normal use**, not beforeha
 - A failed balance check inside one picture marks amounts; between pictures it reports a gap.
 - The same pictures twice, and overlapping pictures: nothing new.
 - No request contains a picture, a balance, a full account number or a password; nothing reaches the AI queue or samples even with both switches on.
-- Bank words disappear on time from every place, except for open "Other" entries.
+- Bank words disappear on time from every place, including open "Other" entries.
 - Undo restores wallet balances and group debts exactly.
 - The import page with the personal area off: not reachable.
 - All fixtures are made up.

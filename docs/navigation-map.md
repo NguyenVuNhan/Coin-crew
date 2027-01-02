@@ -338,8 +338,8 @@ A row or widget appears only when its sub-task ships.
 | #114 group shares | rows in the transaction stream | same stream |
 | #115 reports | Report view | "Báo cáo" row |
 | #116 budgets | Budgets page | budgets card → "Tất cả ›" |
-| #117 recurring rules | personal settings; planned items join "Chờ xem lại" | gear; top list |
-| #118 review inbox | Review page, with a count | "Chờ xem lại" row |
-| #119 import | an action on the Review page | "Chờ xem lại" |
+| #117 recurring rules | personal settings; planned items join "Chờ xác nhận" | gear; top list |
+| #118 review inbox | Review page, with a count | "Chờ xác nhận" row |
+| #119 import | an action on the Review page | "Chờ xác nhận" |
 | #120, #121 capture guides | personal settings → capture | gear |
 | #122 distribution and funds, #123 loan planner | Planning page | "Kế hoạch" row |

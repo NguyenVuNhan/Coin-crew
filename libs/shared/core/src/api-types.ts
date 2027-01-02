@@ -218,6 +218,8 @@ export interface MeResponse {
   };
   /** Present and true only when the personal area is switched on for this user. */
   personalArea?: boolean;
+  /** Sent only with the personal area on, to who may import pictures. `check` also checks amounts. */
+  pictureImport?: 'check' | 'on';
 }
 
 export interface ExpenseHistoryItem {
@@ -1132,6 +1134,12 @@ export interface CaptureMeta {
   ai?: true;
   read?: CaptureRead;
   importId?: string;
+  /** The bank's words of a line read from a picture; removed with the line. */
+  bankWords?: string;
+  /** ISO timestamp when `bankWords` expires and must stop being displayed. */
+  bankWordsUntil?: string;
+  /** Confirming puts the entry on the "Other, to update" list. */
+  toUpdate?: true;
   warnings?: ImportWarning[];
   sheet?: CaptureSheetNames;
 }
@@ -1178,6 +1186,8 @@ export interface InboxResponse {
 export interface InboxImportGroup {
   id: string;
   provider: 'gemini' | 'sheet';
+  kind?: 'pictures' | 'video' | 'receipt' | 'statement';
+  bank?: string;
   firstDate: string | null;
   lastDate: string | null;
   waiting: number;

@@ -42,10 +42,10 @@ Test on a phone (Android Chrome, Zalo's in-app browser and the Mini App where no
 3. Reports → a category → a transaction recorded by a recurring rule: it shows its rule link, and no **Lặp lại khoản này** button.
 
 ## 9. Spending Book rows (PM-6)
-1. With capture items waiting (the seed adds two): the book shows a **Chờ xem lại** row with a `2 chờ` pill, opening `/inbox`.
+1. With capture items waiting (the seed adds two): the book shows a **Chờ xác nhận** row with a `2 chờ` pill, opening `/inbox`.
 2. **Định kỳ & chờ xác nhận** now always opens `/recurring` (it used to jump to the inbox).
 3. Gear menu: a new **Khoản định kỳ** row opens `/recurring`.
-4. Dismiss both capture items: the **Chờ xem lại** row disappears.
+4. Dismiss both capture items: the **Chờ xác nhận** row disappears.
 
 ## 10. Mini App header on the entry page (PM-2)
 1. In the Mini App, tap **+**.

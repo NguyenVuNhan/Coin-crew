@@ -257,7 +257,7 @@ export const vi: Record<keyof typeof en, string> = {
   'captureIphone.rowTitle': 'Cài trên iPhone', // REVIEW
   'captureIphone.rowHint': 'Tự nhận giao dịch Apple Pay qua Phím tắt', // REVIEW
   'captureIphone.title': 'Cài cho iPhone', // REVIEW
-  'captureIphone.intro': 'Tạo phím tắt để mỗi lần chạm Apple Pay, giao dịch tự vào mục Chờ xem lại.', // REVIEW
+  'captureIphone.intro': 'Tạo phím tắt để mỗi lần chạm Apple Pay, giao dịch tự vào mục Chờ xác nhận.', // REVIEW
   'captureIphone.addShortcutBtn': 'Thêm phím tắt', // REVIEW
   'captureIphone.shortcutBlockedCopied': 'Zalo không mở được Phím tắt. Đã sao chép link, dán vào Safari để thêm phím tắt.', // REVIEW
   'captureIphone.shortcutBlocked': 'Zalo không mở được Phím tắt. Hãy mở trang này bằng Safari để thêm phím tắt.', // REVIEW
@@ -280,8 +280,8 @@ export const vi: Record<keyof typeof en, string> = {
   'captureIphone.step3Item2': 'Chọn mục Giao dịch (Ví) và đánh dấu các thẻ bạn muốn theo dõi.', // REVIEW
   'captureIphone.step3Item3': 'Chọn chạy ngay (tắt "Hỏi trước khi chạy"), rồi chọn phím tắt bạn vừa tạo.', // REVIEW
   'captureIphone.step4Title': 'Thử bằng Apple Pay', // REVIEW
-  'captureIphone.step4Body': 'Chạm thanh toán bằng Apple Pay. Giao dịch sẽ hiện trong Chờ xem lại để bạn xác nhận.', // REVIEW
-  'captureIphone.openInbox': 'Mở Chờ xem lại', // REVIEW
+  'captureIphone.step4Body': 'Chạm thanh toán bằng Apple Pay. Giao dịch sẽ hiện trong mục Chờ xác nhận để bạn kiểm tra.', // REVIEW
+  'captureIphone.openInbox': 'Mở Chờ xác nhận', // REVIEW
   'captureIphone.limitsTitle': 'Giới hạn trên iPhone', // REVIEW
   'captureIphone.limitsBody': 'iOS chỉ cho phép Phím tắt chạy khi chạm Apple Pay, không đọc được thông báo từ ứng dụng ngân hàng. Với giao dịch chuyển khoản, bạn có thể nhập từ bảng tính sao kê.', // REVIEW
   'captureIphone.limitsImport': 'Nhập bảng tính', // REVIEW
@@ -407,6 +407,12 @@ export const vi: Record<keyof typeof en, string> = {
   'import.undoProgress': 'Đang hoàn tác… (đã xóa {count})', // REVIEW
   'import.undoIncomplete': 'Đã xóa {count} khoản, vẫn còn khoản chưa xóa. Bấm “Tiếp tục hoàn tác” để xóa nốt.', // REVIEW
   'import.undoContinue': 'Tiếp tục hoàn tác', // REVIEW
+  'import.undoCheck': 'Lần đối chiếu này cũng sẽ bị xóa.', // REVIEW
+  'import.undoReviewPayments': 'Vừa có thêm khoản trả nợ. Hãy xem lại danh sách rồi xác nhận lần nữa.', // REVIEW
+  'import.undoKept': 'Các khoản sau đã được sửa trong lần đối chiếu sau nên vẫn được giữ nguyên: {names}.', // REVIEW
+  'import.undoPayments': 'Các khoản nợ này sẽ trở lại thành chưa trả:', // REVIEW
+  'import.undoPaymentsRefused': 'Đã hoàn tác lần nhập, nhưng không gỡ được các khoản trả nợ sau nên chúng vẫn còn trong nhóm:', // REVIEW
+  'import.undoClose': 'Đóng', // REVIEW
   'import.error.unreadable': 'Không đọc được tệp này', // REVIEW
   'import.error.empty': 'Bảng tính không có dòng nào', // REVIEW
   'import.error.tooLarge': 'Tệp quá lớn (tối đa 5 MB)', // REVIEW
@@ -475,4 +481,184 @@ export const vi: Record<keyof typeof en, string> = {
   'import.previewSourceLabel': 'Nguồn', // REVIEW
   'inbox.cardProgressLabel': 'Tiến độ xem lại', // REVIEW
   'inbox.cardProgressValue': '{current} / {total}', // REVIEW
+  'pictures.row': 'Ảnh chụp màn hình', // REVIEW
+  'pictures.rowBody': 'Danh sách biến động số dư Vietcombank', // REVIEW
+  'pictures.howTo': 'Chụp màn hình danh sách biến động số dư trong ứng dụng Vietcombank, rồi chọn các ảnh đó ở đây. Ảnh sau nên có lại thông báo cuối của ảnh trước.', // REVIEW
+  'pictures.download': 'Lần đầu, máy cần tải bộ đọc ảnh, khoảng {size} MB. Chỉ tải một lần.', // REVIEW
+  'pictures.downloading': 'Đang tải bộ đọc ảnh, khoảng {size} MB. Chỉ tải một lần.', // REVIEW
+  'pictures.onDevice': 'Ảnh được đọc ngay trên máy này và không được tải lên.', // REVIEW
+  'pictures.start': 'Tải bộ đọc và chọn ảnh', // REVIEW
+  'pictures.private': 'Ảnh được đọc ngay trên máy này và không được tải lên. Số dư cũng không rời khỏi máy. CoinCrew lưu các thông báo đọc được trên máy chủ của mình tối đa 90 ngày: ngày giờ, số tiền, 4 số cuối tài khoản, mã giao dịch và nội dung ngân hàng ghi. Bạn có thể xóa bất cứ lúc nào.', // REVIEW
+  'pictures.keptUntil': 'Lần đối chiếu này được lưu đến {date}. Sau đó, các khoản cần chọn lại danh mục vẫn còn trong danh sách, nhưng không còn nội dung ngân hàng ghi.', // REVIEW
+  'pictures.delete': 'Xóa lần đối chiếu này', // REVIEW
+  'pictures.checkActions': 'Tùy chọn cho lần đối chiếu này', // REVIEW
+  'pictures.deleteBody': 'Các thông báo đã đọc, mã giao dịch, nội dung ngân hàng ghi và kết quả đối chiếu sẽ bị xóa ngay. Giao dịch bạn đã lưu vẫn còn.', // REVIEW
+  'pictures.deleteAll': 'Xóa mọi lần đối chiếu', // REVIEW
+  'pictures.toUpdate': 'Cần chọn lại danh mục · {count}', // REVIEW
+  'pictures.toUpdateTitle': 'Cần chọn lại danh mục', // REVIEW
+  'pictures.toUpdateEmpty': 'Không còn khoản nào cần chọn lại danh mục', // REVIEW
+  'pictures.leaveAsOther': 'Để nguyên', // REVIEW
+  'pictures.removed': 'Dữ liệu ngân hàng của lần đối chiếu này đã được xóa.', // REVIEW
+  'pictures.historyMissing': 'Còn thiếu {count} khoản', // REVIEW
+  'pictures.reading': 'Đang đọc ảnh {n} trên {total}', // REVIEW
+  'pictures.noneFound': 'Không tìm thấy giao dịch nào. Chọn ảnh rõ hơn hoặc nhập bằng tay.', // REVIEW
+  'pictures.unreadPosition': 'Ảnh {picture}, thông báo thứ {position}', // REVIEW
+  'pictures.manual': 'Nhập bằng tay', // REVIEW
+  'pictures.chooseAgain': 'Chọn lại ảnh để xem vị trí các thông báo này.', // REVIEW
+  'pictures.found': 'Đã thấy {count} giao dịch', // REVIEW
+  'pictures.comparing': 'Đang đối chiếu với CoinCrew…', // REVIEW
+  'pictures.unsupported': 'Máy này chưa đọc ảnh đủ chính xác. Hãy thử trên máy khác, hoặc nhập từ bảng tính.', // REVIEW
+  'pictures.crashed': 'Lần trước trang bị đóng khi đang đọc ảnh. Chưa có gì được lưu. Hãy thử ít ảnh hơn.', // REVIEW
+  'pictures.mini': 'Hãy mở CoinCrew trong trình duyệt để đọc ảnh.', // REVIEW
+  'pictures.unknown': 'Không đọc được ảnh {n}.', // REVIEW
+  'pictures.noCrop': 'Ảnh chỉ có trên máy đã đọc. Hãy so với ứng dụng ngân hàng.', // REVIEW
+  'pictures.downloadFailed': 'Chưa tải được bộ đọc ảnh. Hãy kiểm tra mạng rồi thử lại.', // REVIEW
+  'pictures.sendFailed': 'Chưa đối chiếu được. Các thông báo đã đọc vẫn còn ở đây.', // REVIEW
+  'pictures.licences': 'Giấy phép của bộ đọc ảnh', // REVIEW
+  'pictures.choose': 'Chọn ảnh', // REVIEW
+  'pictures.add': 'Thêm ảnh', // REVIEW
+  'pictures.tooMany': 'Chỉ đọc {count} ảnh đầu tiên.', // REVIEW
+  'pictures.memory': 'Máy không đủ bộ nhớ để đọc ngần này ảnh. Hãy thử ít ảnh hơn.', // REVIEW
+  'pictures.waiting': '{count} khoản đang chờ xác nhận', // REVIEW
+  'pictures.unreadCards': 'Không đọc được {count} thông báo.', // REVIEW
+  'pictures.missingCount': 'Thiếu {count} khoản', // REVIEW
+  'pictures.allAgree': 'Tất cả đều khớp', // REVIEW
+  'pictures.allSorted': 'Đã xong {count} khoản', // REVIEW
+  'pictures.nothingMissing': 'Không thiếu khoản nào', // REVIEW
+  'pictures.summary': 'Đã đọc {count} thông báo, {there} đã có trong CoinCrew', // REVIEW
+  'pictures.readOnly': 'Đã đọc {count} thông báo', // REVIEW
+  'pictures.walletNeeded': 'Chọn ví để đối chiếu với CoinCrew.', // REVIEW
+  'pictures.walletFor': '{account}: chọn ví', // REVIEW
+  'pictures.needWallet': '{count} khoản chưa chọn ví', // REVIEW
+  'pictures.differs': '{count} khoản chưa khớp', // REVIEW
+  'pictures.missingList': 'Chưa có trong CoinCrew', // REVIEW
+  'pictures.unclearList': 'Đọc chưa chắc chắn', // REVIEW
+  'pictures.waitingList': 'Đang ở mục Chờ xác nhận', // REVIEW
+  'pictures.gapTitle': 'Ảnh còn thiếu một đoạn', // REVIEW
+  'pictures.gapBody': '{when}. Số dư lệch {amount} so với các thông báo đọc được.', // REVIEW
+  'pictures.gapHint': '{when}. Hạn mức thẻ lệch {amount}. Có thể còn thiếu thông báo.', // REVIEW
+  'pictures.gapAdd': 'Thêm ảnh lúc đó', // REVIEW
+  'pictures.fine': 'Ổn', // REVIEW
+  'pictures.fineAll': 'Lưu {count} khoản ổn', // REVIEW
+  'pictures.doubtAmount': 'Xem lại số tiền', // REVIEW
+  'pictures.doubtDirection': 'Tiền vào hay ra?', // REVIEW
+  'pictures.doubtMoment': 'Xem lại ngày giờ', // REVIEW
+  'pictures.doubtAccount': 'Tài khoản nào?', // REVIEW
+  'pictures.doubtOverlap': 'Có thể bị trùng', // REVIEW
+  'pictures.doubtPartial': 'Đọc chưa đủ', // REVIEW
+  'pictures.partialLabel': 'Ảnh chỉ có một phần của thông báo này. Các thông tin này đúng chưa?', // REVIEW
+  'pictures.partialKeep': 'Đúng, giữ lại', // REVIEW
+  'pictures.partialDrop': 'Bỏ khoản này', // REVIEW
+  'pictures.partialDropped': 'Đã bỏ khoản này', // REVIEW
+  'pictures.checkAll': 'Xem tất cả {count} khoản', // REVIEW
+  'pictures.checkAllBody': 'So từng thông báo với sổ của bạn', // REVIEW
+  'pictures.there': '{count} khoản đã có trong CoinCrew', // REVIEW
+  'pictures.auditTitle': 'Đối chiếu từng khoản', // REVIEW
+  'pictures.bankShows': 'Vietcombank ghi', // REVIEW
+  'pictures.appShows': 'CoinCrew ghi', // REVIEW
+  'pictures.difference': 'Chênh lệch', // REVIEW
+  'pictures.reasons': 'Trong đó', // REVIEW
+  'pictures.agrees': 'Số dư khớp', // REVIEW
+  'pictures.reasonGap': 'Thiếu trong ảnh', // REVIEW
+  'pictures.reasonMissing': 'Chưa thêm vào CoinCrew', // REVIEW
+  'pictures.reasonWallet': 'Ghi ở ví khác', // REVIEW
+  'pictures.reasonUnexplained': 'Chưa rõ lý do', // REVIEW
+  'pictures.untimed': 'Có {count} khoản cùng ngày không ghi giờ, nên số này có thể chưa đúng hẳn.', // REVIEW
+  'pictures.noBalance': '{name}: không có số dư nên không so tổng được.', // REVIEW
+  'pictures.filters': 'Lọc', // REVIEW
+  'pictures.filterAll': 'Tất cả {count}', // REVIEW
+  'pictures.filterDiff': 'Khác nhau {count}', // REVIEW
+  'pictures.filterGroup': 'Trong nhóm {count}', // REVIEW
+  'pictures.filterAdded': 'Vừa thêm {count}', // REVIEW
+  'pictures.filterUnsure': 'Chưa chắc {count}', // REVIEW
+  'pictures.filterEmpty': 'Không có khoản nào', // REVIEW
+  'pictures.shown': 'Đang hiện {count} khoản', // REVIEW
+  'pictures.stateMissing': 'Còn thiếu', // REVIEW
+  'pictures.stateWaiting': 'Chờ xác nhận', // REVIEW
+  'pictures.stateDate': 'Khác ngày', // REVIEW
+  'pictures.stateWallet': 'Khác ví', // REVIEW
+  'pictures.stateUnsure': 'Chưa chắc', // REVIEW
+  'pictures.stateAdded': 'Vừa thêm', // REVIEW
+  'pictures.stateCorrected': 'Đã sửa', // REVIEW
+  'pictures.yourShare': '{group} · phần của bạn {amount}', // REVIEW
+  'pictures.groupPayment': '{group} · trả nợ', // REVIEW
+  'pictures.pairTitle': 'So hai bên', // REVIEW
+  'pictures.fieldName': 'Mục', // REVIEW
+  'pictures.bankSide': 'Ngân hàng', // REVIEW
+  'pictures.appSide': 'CoinCrew', // REVIEW
+  'pictures.fieldWhat': 'Nội dung', // REVIEW
+  'pictures.fieldWhen': 'Ngày giờ', // REVIEW
+  'pictures.fieldWallet': 'Ví', // REVIEW
+  'pictures.fieldGroup': 'Nhóm', // REVIEW
+  'pictures.fieldCategory': 'Danh mục', // REVIEW
+  'pictures.noWallet': 'Chưa có ví', // REVIEW
+  'pictures.useDate': 'Dùng ngày theo ngân hàng', // REVIEW
+  'pictures.useWallet': 'Dùng ví theo ngân hàng', // REVIEW
+  'pictures.keepMine': 'Giữ như tôi đã ghi', // REVIEW
+  'pictures.edit': 'Sửa', // REVIEW
+  'pictures.openGroup': 'Mở trong {group}', // REVIEW
+  'pictures.notSame': 'Đây là hai khoản khác nhau', // REVIEW
+  'pictures.pickOne': 'Trùng với khoản nào?', // REVIEW
+  'pictures.thisOne': 'Khoản này', // REVIEW
+  'pictures.noneOfThese': 'Không phải khoản nào ở trên', // REVIEW
+  'pictures.pickPair': 'Chọn một khoản để so hai bên.', // REVIEW
+  'pictures.gapAccept': 'Bỏ qua đoạn thiếu này', // REVIEW
+  'pictures.gapAcceptAsk': 'Đoạn này sẽ không bị tính là còn thiếu nữa.', // REVIEW
+  'pictures.gapAccepted': 'Đã bỏ qua', // REVIEW
+  'pictures.wrongAmount': 'Số tiền sai', // REVIEW
+  'pictures.wrongSave': 'Lưu số tiền đúng', // REVIEW
+  'pictures.compared': 'Đã so {count}/{goal} số tiền', // REVIEW
+  'pictures.compareThese': 'Tôi đã so {count} số tiền này', // REVIEW
+  'pictures.fromCheck': 'Đã lưu từ lần đối chiếu này', // REVIEW
+  'pictures.onlyBack': 'Lần này chỉ cần chụp từ {when} trở đi.', // REVIEW
+  'pictures.onlyBackWallet': '{wallet}: chỉ cần chụp từ {when} trở đi.', // REVIEW
+  'pictures.whichWallet': 'Chưa biết ví', // REVIEW
+  'pictures.noWords': 'Ngân hàng không ghi nội dung', // REVIEW
+  'pictures.leaveNote': 'Khi bạn rời trang, các khoản còn lại sẽ vào mục Chờ xác nhận.', // REVIEW
+  'pictures.movedToInbox': 'Đã chuyển {count} khoản vào mục Chờ xác nhận', // REVIEW
+  'pictures.unknownCount': 'Không đọc được {count} ảnh.', // REVIEW
+  'pictures.lineTitle': 'Thông báo từ ngân hàng', // REVIEW
+  'pictures.cardNumber': 'Thẻ ··{last4}', // REVIEW
+  'pictures.accountNumber': 'Tài khoản ··{last4}', // REVIEW
+  'pictures.amountLabel': 'Số tiền', // REVIEW
+  'pictures.amountOk': 'Số tiền này đúng', // REVIEW
+  'pictures.directionLabel': 'Tiền vào hay tiền ra?', // REVIEW
+  'pictures.moneyIn': 'Tiền vào', // REVIEW
+  'pictures.moneyOut': 'Tiền ra', // REVIEW
+  'pictures.directionOk': 'Đúng rồi', // REVIEW
+  'pictures.momentLabel': 'Ngày giờ', // REVIEW
+  'pictures.momentOk': 'Ngày giờ này đúng', // REVIEW
+  'pictures.accountLabel': '4 số cuối của tài khoản', // REVIEW
+  'pictures.accountOk': '4 số này đúng', // REVIEW
+  'pictures.overlapLabel': 'Hai ảnh có thể chụp cùng một thông báo. Đây là khoản riêng hay bản trùng?', // REVIEW
+  'pictures.separate': 'Là khoản riêng', // REVIEW
+  'pictures.copyDrop': 'Là bản trùng, bỏ đi', // REVIEW
+  'pictures.copyDropped': 'Đã bỏ bản trùng', // REVIEW
+  'pictures.chooseWallet': 'Chọn ví', // REVIEW
+  'pictures.walletAsk': 'Khoản này thuộc ví nào? Chỉ hỏi một lần.', // REVIEW
+  'pictures.matched': 'Khoản này đã có trong CoinCrew: {title}. Không cần lưu.', // REVIEW
+  'pictures.maybeMatched': 'Có vẻ khoản này đã có trong CoinCrew, nên không lưu thêm ở đây.', // REVIEW
+  'pictures.maybeThere': 'Có vẻ khoản này đã có trong CoinCrew: {title}. Hãy trả lời phần ở trên để biết chắc.', // REVIEW
+  'pictures.maybeThereUnnamed': 'Có vẻ khoản này đã có trong CoinCrew. Hãy trả lời phần ở trên để biết chắc.', // REVIEW
+  'pictures.answerFirst': 'Hãy trả lời phần chưa chắc ở trên trước.', // REVIEW
+  'pictures.owes': '{person} đang nợ bạn đúng {amount} trong nhóm {group}.', // REVIEW
+  'pictures.owesAll': 'Cộng tất cả các nhóm, {person} đang nợ bạn đúng {amount}.', // REVIEW
+  'pictures.paidMe': 'Đúng, {person} trả nợ cho tôi', // REVIEW
+  'pictures.paidWhy': 'Khoản nợ trong nhóm cũng được tính là đã trả.', // REVIEW
+  'pictures.maybePaid': 'Có thể là một trong các khoản nợ này:', // REVIEW
+  'pictures.close': '{person} nợ bạn một khoản gần bằng số này trong nhóm {group}.', // REVIEW
+  'pictures.usual': '{count} lần gần nhất ở cửa hàng này, bạn chọn {category}.', // REVIEW
+  'pictures.before': 'Lần trước nhận tiền từ người này, bạn ghi: {title}.', // REVIEW
+  'pictures.nearby': 'Quanh giờ đó bạn cũng đã ghi: {entries}.', // REVIEW
+  'pictures.nobody': 'Không ai trong nhóm đang nợ bạn số tiền này.', // REVIEW
+  'pictures.orElse': 'Hoặc là khoản khác', // REVIEW
+  'pictures.chooseCategory': 'Chọn danh mục', // REVIEW
+  'pictures.asOther': 'Không nhớ, lưu vào mục Chung', // REVIEW
+  'pictures.asOtherIn': 'Không nhớ, lưu vào mục Thu nhập khác', // REVIEW
+  'pictures.sendInbox': 'Chuyển vào mục Chờ xác nhận', // REVIEW
+  'pictures.saved': 'Đã lưu', // REVIEW
+  'pictures.savedSome': 'Có khoản chưa lưu được, đang ở mục Chờ xác nhận.', // REVIEW
+  'pictures.changed': 'Khoản này vừa thay đổi. Đã tải lại kết quả đối chiếu.', // REVIEW
+  'pictures.handled': 'Khoản nợ này đã được xử lý. Đã tải lại kết quả đối chiếu.', // REVIEW
+  'pictures.linkFailed': 'Đã ghi nhận trả nợ, nhưng chưa đưa vào ví được.', // REVIEW
 };

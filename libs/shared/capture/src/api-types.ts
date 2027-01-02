@@ -1,3 +1,4 @@
+import type { ImportGroupPayment } from './picture/bankImportApi';
 import type { DateOrder } from './import/dates';
 import type { DupCandidate, ImportRow } from '@cc/core';
 
@@ -131,6 +132,8 @@ export interface ImportMappingResponse {
 export type ImportStatus = 'sending' | 'done' | 'undoing' | 'undone';
 
 export interface ImportView {
+  kind?: 'pictures' | 'video';
+  check?: { read: number; missing: number; waiting: number; keptUntil: string; removed: boolean; openPayments?: number };
   id: string;
   provider: 'gemini' | 'sheet';
   firstDate: string | null;
@@ -210,10 +213,13 @@ export interface ImportUndoPreview {
 }
 
 export interface ImportDetailView extends ImportView {
+  groupPayments?: ImportGroupPayment[];
   undoPreview: ImportUndoPreview;
 }
 
 export interface ImportUndoResult {
+  /** Entries left in place because a later check corrected them again. */
+  kept?: string[];
   done: boolean;
   removed: number;
   import: ImportView;

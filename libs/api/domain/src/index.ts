@@ -13,6 +13,8 @@ export * from './capture/tokens';
 export * from './capture/cues';
 export * from './capture/templates';
 export * from './capture/match';
+export * from './capture/bankPair';
+export * from './capture/bankGaps';
 export * from './capture/otp';
 export * from './capture/mask';
 export * from './capture/lineBody';

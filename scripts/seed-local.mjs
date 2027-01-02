@@ -1537,6 +1537,38 @@ export function buildCaptureSeedSql(owners, now, { hasCaptureRaw = true } = {}) 
   return out;
 }
 
+/** The made-up pictures of the picture-import tests, for the phone test (docs/superpowers/test-notes/picture-import.md). */
+const PICTURE_FIXTURES = ['list-1', 'list-2'];
+/** Lines of those pictures the book is left without, so that the check finds them missing. */
+const PICTURE_MISSING = ['CUA HANG MOT', 'CUA HANG HAI', 'TRAN THI MINH', 'CUA HANG BA', 'CUA HANG BON'];
+
+/** Pure: a wallet per owner holding the payments of the made-up pictures that are meant to be there already. */
+export function buildPictureSeedSql(owners, now) {
+  const read = (name) => JSON.parse(fs.readFileSync(new URL(`../e2e/fixtures/pictures/${name}.json`, import.meta.url), 'utf8')).lines;
+  const there = new Map(PICTURE_FIXTURES.flatMap(read)
+    .filter((line) => !PICTURE_MISSING.includes(line.who))
+    .map((line) => [`${line.date} ${line.time}`, line]));
+  const nowIso = new Date(Date.parse(now)).toISOString();
+  const out = [];
+  for (const owner of owners) {
+    const uid = owner.id;
+    const id = (s) => `seed-${ownerTag(uid)}-pic-${s}`;
+    out.push(personalInsert('personal_wallets', {
+      id: id('vcb'), user_id: uid, name: 'Vietcombank (thử ảnh)', currency: 'VND', start_amount: 60000000,
+      start_date: '2026-08-01', is_default: 0, created_at: nowIso, updated_at: nowIso,
+    }));
+    [...there.values()].forEach((line, i) => {
+      const [day, month, year] = line.date.split('-');
+      out.push(personalInsert('personal_transactions', {
+        id: id(`e${i}`), user_id: uid, wallet_id: id('vcb'), type: line.amount < 0 ? 'expense' : 'income',
+        amount: Math.abs(line.amount), category_id: `${uid}:${line.amount < 0 ? 'food' : 'other-income'}`, date: `${year}-${month}-${day}`, time: line.time.slice(0, 5),
+        note: null, exclude_from_reports: 0, source: 'manual', created_at: nowIso, updated_at: nowIso, sync_version: 0,
+      }));
+    });
+  }
+  return out;
+}
+
 /**
  * Pure: B4 "One activity feed" fixtures per owner, spread over the last 2 days of `now`.
  * Covers manual add (linked to seeded expense), edit with 2 changes, deleted snapshot,
@@ -1940,6 +1972,7 @@ function main() {
     linkManualLoan: tables.has('personal_loan_settings') && tableColumns(target, 'personal_term_deposits').includes('loan_id'),
     linkSharedLoan: tables.has('personal_loan_settings') && tables.has('personal_deposit_loans'),
   }) : [];
+  const pictureSql = personalSql.length > 0 ? buildPictureSeedSql(owners, now) : [];
   const activitySql = tables.has('personal_activity') ? buildActivitySeedSql(owners, now) : [];
   const hasMultiCurrency = new Set(tableColumns(target, 'trips')).has('multi_currency');
   const seedSql = [
@@ -1948,6 +1981,7 @@ function main() {
     ...buildMultiCurrencySeedSql(owners, now, { hasMultiCurrency }),
     ...buildClaimSeedSql(owners, now),
     ...personalSql,
+    ...pictureSql,
     ...loanSql,
     ...manualLoanSql,
     ...inboxPlanSql,

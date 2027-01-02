@@ -17,7 +17,7 @@ import { Pill } from '@cc/web-ui/components/Pill';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import { DuplicateCompare } from './DuplicateCompare';
-import { formatInboxSource, formatInboxVnTime } from './InboxRow';
+import { captureBankTitle, formatInboxSource, formatInboxVnTime } from './InboxRow';
 
 function toCurrencyCode(
   code: string | null | undefined,
@@ -99,7 +99,7 @@ export function ConflictCompare({
   const sheetDetail =
     isTransfer && wallet && toWallet
       ? `${wallet.name} → ${toWallet.name}`
-      : capture?.draft.merchant?.trim() || wallet?.name || null;
+      : capture?.draft.merchant?.trim() || (capture ? captureBankTitle(capture) : null) || wallet?.name || null;
   const sheetDateTime = formatConflictDateTime(
     capture?.draft.occurredAt,
     item.dueOn,
@@ -110,6 +110,8 @@ export function ConflictCompare({
         t('inbox.sourceRecurring'),
         capture.draft.tags,
         t('import.source.sheet'),
+        t('inbox.sourceTest'),
+        t('pictures.row'),
       )
     : null;
   const sheetMeta = [sheetDateTime, sheetSource].filter(Boolean).join(' · ');

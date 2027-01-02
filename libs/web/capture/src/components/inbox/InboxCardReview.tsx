@@ -15,7 +15,13 @@ import { formatImportDateRange } from '../../lib/importFormat';
 import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 import { ConflictCompare } from './DuplicateSheet';
 import { InboxItemPanel } from './InboxItemPanel';
-import { formatInboxSource, formatInboxVnTime, isInboxItemFine } from './InboxRow';
+import {
+  captureBankTitle,
+  formatImportGroupLabel,
+  formatInboxSource,
+  formatInboxVnTime,
+  isInboxItemFine,
+} from './InboxRow';
 import { canQuickConfirm } from './quickConfirm';
 
 export interface InboxCardReviewProps {
@@ -164,9 +170,7 @@ export function InboxCardReview({
 
   const importHeaderText = importGroup
     ? [
-        importGroup.provider === 'gemini'
-          ? t('import.source.gemini')
-          : t('import.source.sheet'),
+        formatImportGroupLabel(importGroup, t),
         formatImportDateRange(importGroup.firstDate, importGroup.lastDate),
       ]
         .filter(Boolean)
@@ -207,12 +211,15 @@ export function InboxCardReview({
       t('inbox.sourceRecurring'),
       cap.draft.tags,
       t('import.source.sheet'),
+      t('inbox.sourceTest'),
+      t('pictures.row'),
     );
     const metaLine = [formatDayMonth(currentItem.dueOn), time, src]
       .filter(Boolean)
       .join(' · ');
     const title =
       cap.draft.merchant?.trim() ||
+      captureBankTitle(cap) ||
       (wallet && toWallet
         ? `${wallet.name} → ${toWallet.name}`
         : t('import.transferLabel'));
@@ -261,7 +268,7 @@ export function InboxCardReview({
           data-testid="inbox-card-import-header"
           className="flex items-center justify-between gap-2 px-1"
         >
-          <span className="text-sm font-semibold text-foreground tabular-nums truncate">
+          <span className="text-sm font-semibold text-foreground tabular-nums line-clamp-2">
             {importHeaderText}
           </span>
           {onViewList && (

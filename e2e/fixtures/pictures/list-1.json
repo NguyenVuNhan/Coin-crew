@@ -1,0 +1,61 @@
+{
+ "file": "list-1.png",
+ "lines": [
+  {
+   "date": "31-08-2026",
+   "time": "10:55:03",
+   "amount": -38000,
+   "who": "CUA HANG MOT",
+   "balance": 45361313,
+   "account": "1234567890"
+  },
+  {
+   "date": "30-08-2026",
+   "time": "18:36:58",
+   "amount": 5563900,
+   "who": "TRAN VAN HAI",
+   "balance": 45399313,
+   "account": "1234567890"
+  },
+  {
+   "date": "29-08-2026",
+   "time": "09:05:39",
+   "amount": -865000,
+   "who": "CUA HANG HAI",
+   "balance": 39835413,
+   "account": "1234567890"
+  },
+  {
+   "date": "28-08-2026",
+   "time": "23:38:56",
+   "amount": 240000,
+   "who": "TRAN THI MINH",
+   "balance": 40700413,
+   "account": "1234567890"
+  },
+  {
+   "date": "27-08-2026",
+   "time": "08:15:22",
+   "amount": -64000,
+   "who": "MOCK COFFEE",
+   "limit": 27364819
+  },
+  {
+   "date": "26-08-2026",
+   "time": "06:53:35",
+   "amount": -1398500,
+   "who": "PHAM THI TU",
+   "balance": 40460413,
+   "account": "1234567890"
+  },
+  {
+   "date": "25-08-2026",
+   "time": "12:00:10",
+   "amount": -72000,
+   "who": "QUAN COM MAU",
+   "balance": 41858913,
+   "account": "1234567890"
+  }
+ ],
+ "text": "Số dư TK VCB 1234567890 -38,000 VND lúc 31-08-2026 10:55:03. Số dư 45,361,313 VND. Ref MBVCB.5550311.QAZ.CT tu 1234567890 LE VAN TEST toi CUA HANG MOT\nSố dư TK VCB 1234567890 +5,563,900 VND lúc 30-08-2026 18:36:58. Số dư 45,399,313 VND. Ref MBVCB.5550302.QAZ.CT tu 5566778899 TRAN VAN HAI toi LE VAN TEST\nSố dư TK VCB 1234567890 -865,000 VND lúc 29-08-2026 09:05:39. Số dư 39,835,413 VND. Ref MBVCB.5550293.QAZ.CT tu 1234567890 LE VAN TEST toi CUA HANG HAI\nSố dư TK VCB 1234567890 +240,000 VND lúc 28-08-2026 23:38:56. Số dư 40,700,413 VND. Ref MBVCB.5550284.QAZ.CT tu 5566778899 TRAN THI MINH toi LE VAN TEST\nThẻ VCB Visa 423456....5678 su dung tai MOCK COFFEE so tien 64,000 VND luc 27-08-2026 08:15:22. Han muc con lai 27,364,819 VND\nSố dư TK VCB 1234567890 -1,398,500 VND lúc 26-08-2026 06:53:35. Số dư 40,460,413 VND. Ref MBVCB.5550266.QAZ.CT tu 1234567890 LE VAN TEST toi PHAM THI TU\nSố dư TK VCB 1234567890 -72,000 VND lúc 25-08-2026 12:00:10. Số dư 41,858,913 VND. Ref MBVCB.5550257.QAZ.CT tu 1234567890 LE VAN TEST toi QUAN COM MAU"
+}

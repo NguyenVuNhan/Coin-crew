@@ -31,6 +31,7 @@ An [Nx](https://nx.dev) workspace on npm workspaces. Libraries are split by kind
 | `libs/web/platform` | `@cc/web-platform` | Platform bridge (`usePlatform()`: web vs Zalo Mini App) and the session store |
 | `libs/web/i18n` | `@cc/web-i18n` | Text two or more libraries use, and the language store. A library's own text is in its `src/copy/` |
 | `libs/web/util` | `@cc/web-util` | Helpers with no UI and no API calls (time, names, QR, text) |
+| `libs/web/reader` | `@cc/web-reader` | Reads text in a picture on the device (OCR models in a worker); only the web app loads it, and only when asked |
 | `libs/api/auth` | `@cc/api-auth` | Sign-in and access: sessions, Google/Zalo identity, actors, guards, CORS |
 | `libs/api/db` | `@cc/api-db` | Drizzle schema and client, the Worker's env types, write helpers |
 | `libs/api/domain` | `@cc/api-domain` | Rules only the API runs: payday split maths, loan schedules, transfer suggestions, reading bank notifications |

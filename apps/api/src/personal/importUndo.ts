@@ -3,9 +3,11 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '@cc/api-db/client';
 import {
   personalAssets,
+  personalEntriesToUpdate,
   personalCaptureFlags,
   personalCaptureRaw,
   personalCaptureSeen,
+  personalImportDetails,
   personalImportItems,
   personalImportReplaced,
   personalImports,
@@ -13,7 +15,7 @@ import {
   personalTransactions,
   personalWallets,
 } from '@cc/api-db/schema';
-import { ApiError } from '@cc/api-util/errors';
+import { ApiError, isDbError } from '@cc/api-util/errors';
 import { nowIso } from '@cc/api-util/ids';
 import {
   isBeforeStart,
@@ -32,10 +34,12 @@ import {
   type ImportView,
 } from '@cc/core-capture';
 import { personalActivityStmt } from '@cc/api-db/personalActivity';
+import { deleteCheckStmts, groupPayments } from './bankChecks';
 import { deleteTransactionStmts } from './entryDelete';
 import { prepareEntryWrite, type EntryWriteOptions } from './entryWrite';
 import { loadImportItemCounts, toImportView } from './importWrite';
-import { commitGuardedWrite } from './writeGuards';
+import { personalVersionExpr } from '@cc/api-db/personalSync';
+import { commitGuardedWrite, requireWriteVersion, writeConflict } from './writeGuards';
 
 export type {
   ImportDetailView,
@@ -52,10 +56,22 @@ const UNDO_TX_BATCH = 4;
 const UNDO_RESTORE_BATCH = 4;
 
 interface ReplacedTxSnapshot {
+  links?: string[];
+  toUpdate?: string | null;
   entry: EntryInput;
   source: EntryWriteOptions['source'];
   externalRef: string | null;
 }
+
+/**
+ * False for a bank correction whose entry is gone while its item is still there: the person deleted or
+ * replaced that entry since, so putting the old one back would count the payment again. Undo itself
+ * removes the item together with the entry.
+ */
+const restorable = sql`NOT (json_type(personal_import_replaced.snapshot, '$.links') IS 'array' AND EXISTS (
+  SELECT 1 FROM personal_planned_items p
+  LEFT JOIN personal_transactions t ON t.id = p.transaction_id AND t.user_id = p.user_id
+  WHERE p.id = personal_import_replaced.item_id AND p.user_id = personal_import_replaced.user_id AND t.id IS NULL))`;
 
 function entryOrderKey(t: PersonalEntryType): number {
   if (t === 'transfer_out') return 0;
@@ -78,8 +94,15 @@ function compareTradeEntries(a: CalcEntry, b: CalcEntry): number {
  */
 export async function listUserImports(db: Db, userId: string): Promise<ImportListResponse> {
   const rows = await db
-    .select()
+    .select({
+      entry: personalImports,
+      detail: personalImportDetails,
+      openPayments: sql<number>`(SELECT count(*) FROM personal_import_group_payments g
+        JOIN transactions h ON h.root_id = g.payment_id AND h.trip_id = g.trip_id AND h.is_latest = 1 AND h.status = 'confirmed'
+        WHERE g.user_id = ${userId} AND g.import_id = ${personalImports.id})`,
+    })
     .from(personalImports)
+    .leftJoin(personalImportDetails, and(eq(personalImportDetails.importId, personalImports.id), eq(personalImportDetails.userId, userId)))
     .where(eq(personalImports.userId, userId))
     .orderBy(desc(personalImports.createdAt), desc(personalImports.id))
     .limit(MAX_LIST_IMPORTS)
@@ -89,7 +112,7 @@ export async function listUserImports(db: Db, userId: string): Promise<ImportLis
     return { imports: [] };
   }
 
-  const importIds = rows.map((r) => r.id);
+  const importIds = rows.map((r) => r.entry.id);
   const countRows = await db
     .select({
       importId: personalImportItems.importId,
@@ -122,8 +145,8 @@ export async function listUserImports(db: Db, userId: string): Promise<ImportLis
   }
 
   return {
-    imports: rows.map((row) =>
-      toImportView(row, countsByImportId.get(row.id) ?? { waiting: 0, confirmed: 0 }),
+    imports: rows.map(({ entry: row, detail, openPayments }) =>
+      toImportView(row, countsByImportId.get(row.id) ?? { waiting: 0, confirmed: 0 }, detail, Number(openPayments ?? 0)),
     ),
   };
 }
@@ -146,9 +169,11 @@ export async function getImportDetail(
     throw new ApiError('NOT_FOUND', 404, 'Import not found');
   }
 
+  const detail = importRow.headerFingerprint === 'bank:VCB' ? await db.select().from(personalImportDetails)
+    .where(and(eq(personalImportDetails.importId, importId), eq(personalImportDetails.userId, userId))).get() : null;
   if (importRow.status === 'undone') {
     return {
-      ...toImportView(importRow, { waiting: 0, confirmed: 0 }),
+      ...toImportView(importRow, { waiting: 0, confirmed: 0 }, detail),
       undoPreview: {
         confirmed: 0,
         waiting: 0,
@@ -194,6 +219,10 @@ export async function getImportDetail(
         and(
           eq(personalImportReplaced.importId, importId),
           eq(personalImportReplaced.userId, userId),
+          restorable,
+          sql`${personalImportReplaced.itemId} NOT IN (SELECT link.value
+            FROM personal_import_replaced r, json_each(r.snapshot, '$.links') link
+            WHERE r.user_id = ${userId})`,
         ),
       )
       .get(),
@@ -344,7 +373,8 @@ export async function getImportDetail(
   }
 
   return {
-    ...toImportView(importRow, { waiting, confirmed: confirmedItems }),
+    ...toImportView(importRow, { waiting, confirmed: confirmedItems }, detail),
+    ...(detail ? { groupPayments: await groupPayments(db, userId, importId) } : {}),
     undoPreview: {
       confirmed: confirmedExisting,
       waiting,
@@ -369,7 +399,7 @@ export async function undoImportStep(
   db: Db,
   userId: string,
   importId: string,
-  opts?: { device?: string | null },
+  opts?: { device?: string | null; reviewedPaymentIds?: string[] },
 ): Promise<ImportUndoResult> {
   const importRow = await db
     .select()
@@ -391,11 +421,34 @@ export async function undoImportStep(
 
   const now = nowIso();
 
+  // Every phase changes the import in the same batch as its other writes.
+  // Payments already reversed may disappear, but no unseen one may stay open.
+  const reviewedAt = importRow.headerFingerprint === 'bank:VCB' ? sql`CASE WHEN NOT EXISTS (
+    SELECT 1 FROM personal_import_group_payments g JOIN transactions h
+      ON h.root_id=g.payment_id AND h.is_latest=1 AND h.status='confirmed'
+    WHERE g.import_id=${importId} AND g.user_id=${userId}
+      AND g.payment_id NOT IN (SELECT value FROM json_each(${JSON.stringify(opts?.reviewedPaymentIds ?? [])}))
+  ) THEN ${now} END` : now;
+
   // Phase 1: Confirmed transactions still existing in personal_transactions
+  // A newer correction can be between deleting the entry and restoring
+  // its snapshot. Its links still establish order during that interval.
+  // One list for all items: a correlated lookup would read every snapshot again for each item.
+  const newer = sql<number>`personal_planned_items.id IN (SELECT link.value
+    FROM personal_import_replaced r, json_each(r.snapshot,'$.links') link WHERE r.user_id=${userId})`;
   const confirmedWithTx = await db
     .select({
       itemId: personalPlannedItems.id,
       transactionId: personalTransactions.id,
+      version: sql<number>`coalesce(${personalVersionExpr(userId)}, 0)`,
+      title: sql<string>`coalesce(nullif(personal_transactions.note,''),
+        personal_transactions.date || ' · ' || personal_transactions.amount,
+        (SELECT coalesce(nullif(json_extract(r.snapshot,'$.entry.note'),''),
+          json_extract(r.snapshot,'$.entry.date') || ' · ' || json_extract(r.snapshot,'$.entry.amount'))
+          FROM personal_import_replaced r WHERE r.user_id=${userId} AND r.item_id=personal_planned_items.id))`,
+      correction: sql<number>`EXISTS (SELECT 1 FROM personal_import_replaced r
+        WHERE r.user_id=${userId} AND r.item_id=personal_planned_items.id AND json_type(r.snapshot,'$.links')='array')`,
+      newer,
     })
     .from(personalImportItems)
     .innerJoin(
@@ -405,7 +458,7 @@ export async function undoImportStep(
         eq(personalPlannedItems.userId, userId),
       ),
     )
-    .innerJoin(
+    .leftJoin(
       personalTransactions,
       and(
         eq(personalTransactions.id, personalPlannedItems.transactionId),
@@ -414,6 +467,7 @@ export async function undoImportStep(
     )
     .where(
       and(
+        or(sql`${personalTransactions.id} IS NOT NULL`, newer),
         eq(personalImportItems.importId, importId),
         eq(personalImportItems.userId, userId),
       ),
@@ -425,11 +479,20 @@ export async function undoImportStep(
     const deleteStmts: BatchItem<'sqlite'>[] = [];
     const seenDeletedTxIds = new Set<string>();
     const processedItemIds: string[] = [];
+    const kept: string[] = [];
+    const skipped: string[] = [];
+    const originals: string[] = [];
     let removedTxCount = 0;
 
     for (const row of confirmedWithTx) {
       processedItemIds.push(row.itemId);
-      if (seenDeletedTxIds.has(row.transactionId)) continue;
+      if (row.newer && row.correction) {
+        kept.push(row.title);
+        skipped.push(row.itemId);
+        continue;
+      }
+      if (row.newer) originals.push(row.itemId);
+      if (!row.transactionId || seenDeletedTxIds.has(row.transactionId)) continue;
       try {
         const res = await deleteTransactionStmts(db, userId, row.transactionId, {
           now,
@@ -462,14 +525,23 @@ export async function undoImportStep(
       .update(personalImports)
       .set({
         status: 'undoing',
-        updatedAt: now,
+        updatedAt: reviewedAt,
       })
       .where(
         and(eq(personalImports.id, importId), eq(personalImports.userId, userId)),
       ) as unknown as BatchItem<'sqlite'>;
 
     await commitGuardedWrite(db, userId, () => [
+      requireWriteVersion(db, userId, confirmedWithTx[0]!.version),
       ...deleteStmts,
+      // A skipped correction must not restore an old snapshot. Deleting an
+      // original (including edits) also retires its later corrections.
+      ...(skipped.length || originals.length ? [db.delete(personalImportReplaced).where(and(
+        eq(personalImportReplaced.userId, userId),
+        or(inArray(personalImportReplaced.itemId, skipped),
+          sql`EXISTS (SELECT 1 FROM json_each(snapshot,'$.links') WHERE value IN
+            (SELECT value FROM json_each(${JSON.stringify(originals)})))`),
+      ))] : []),
       deletePlannedStmt,
       updateImportStmt,
     ]);
@@ -478,6 +550,7 @@ export async function undoImportStep(
     return {
       done: false,
       removed: removedTxCount,
+      ...(kept.length ? { kept } : {}),
       import: toImportView({ ...importRow, status: 'undoing', updatedAt: now }, counts),
     };
   }
@@ -487,18 +560,22 @@ export async function undoImportStep(
     .select({
       itemId: personalImportReplaced.itemId,
       snapshot: personalImportReplaced.snapshot,
+      version: sql<number>`coalesce(${personalVersionExpr(userId)}, 0)`,
     })
     .from(personalImportReplaced)
     .where(
       and(
         eq(personalImportReplaced.importId, importId),
         eq(personalImportReplaced.userId, userId),
+        restorable,
       ),
     )
     .limit(UNDO_RESTORE_BATCH)
     .all();
 
   if (replacedRows.length > 0) {
+    const reconnect: BatchItem<'sqlite'>[] = [];
+    const reminders: (typeof personalEntriesToUpdate.$inferInsert)[] = [];
     const preparedList: Awaited<ReturnType<typeof prepareEntryWrite>>[] = [];
     for (const row of replacedRows) {
       const snap = JSON.parse(row.snapshot) as ReplacedTxSnapshot;
@@ -508,6 +585,14 @@ export async function undoImportStep(
         now,
         activity: false,
       }));
+      if (snap.links?.length) {
+        reconnect.push(db.update(personalPlannedItems).set({ transactionId: preparedList.at(-1)!.entries[0]!.id })
+          .where(and(eq(personalPlannedItems.userId, userId),
+            sql`id IN (SELECT value FROM json_each(${JSON.stringify(snap.links)}))`)));
+      }
+      if (snap.toUpdate) {
+        reminders.push({ userId, transactionId: preparedList.at(-1)!.entries[0]!.id, createdAt: snap.toUpdate });
+      }
     }
 
     const restoredItemIds = replacedRows.map((r) => r.itemId);
@@ -525,14 +610,18 @@ export async function undoImportStep(
       .update(personalImports)
       .set({
         status: 'undoing',
-        updatedAt: now,
+        updatedAt: reviewedAt,
       })
       .where(
         and(eq(personalImports.id, importId), eq(personalImports.userId, userId)),
       ) as unknown as BatchItem<'sqlite'>;
 
     await commitGuardedWrite(db, userId, (v) => [
+      // A retry overlapping another restore must never insert the same original twice.
+      requireWriteVersion(db, userId, replacedRows[0]!.version),
       ...preparedList.flatMap((p) => p.items(v)),
+      ...reconnect,
+      ...(reminders.length ? [db.insert(personalEntriesToUpdate).values(reminders)] : []),
       deleteReplacedStmt,
       updateImportStmt,
     ]);
@@ -590,6 +679,17 @@ export async function undoImportStep(
     );
 
   await db.batch([
+    // Before deleting links, ensure a concurrent confirmation has not created
+    // another entry for phase 1. NULL rolls back the entire cleanup.
+    db.update(personalImports).set({
+      status: sql`CASE WHEN NOT EXISTS (
+        SELECT 1 FROM personal_planned_items p JOIN personal_transactions t
+          ON t.id=p.transaction_id AND t.user_id=p.user_id
+        WHERE p.user_id=${userId} AND p.id IN ${importItemIdsSubquery}
+      ) THEN 'undone' END`,
+      undoneAt: now,
+      updatedAt: reviewedAt,
+    }).where(and(eq(personalImports.id, importId), eq(personalImports.userId, userId))),
     db
       .delete(personalCaptureFlags)
       .where(
@@ -601,6 +701,15 @@ export async function undoImportStep(
           ),
         ),
       ),
+    ...(importRow.headerFingerprint === 'bank:VCB'
+      ? [
+          // Only the snapshots that must not be restored are left.
+          db
+            .delete(personalImportReplaced)
+            .where(and(eq(personalImportReplaced.importId, importId), eq(personalImportReplaced.userId, userId))),
+          ...deleteCheckStmts(db, userId, importId),
+        ]
+      : []),
     db
       .delete(personalCaptureRaw)
       .where(
@@ -625,14 +734,6 @@ export async function undoImportStep(
           inArray(personalCaptureSeen.refKey, importRefKeysSubquery),
         ),
       ),
-    db
-      .update(personalImports)
-      .set({
-        status: 'undone',
-        undoneAt: now,
-        updatedAt: now,
-      })
-      .where(and(eq(personalImports.id, importId), eq(personalImports.userId, userId))),
     personalActivityStmt(db, {
       userId,
       action: 'batch_undone',
@@ -649,7 +750,10 @@ export async function undoImportStep(
       device: opts?.device ?? null,
       now,
     }),
-  ]);
+  ]).catch((error) => {
+    if (isDbError(error, 'NOT NULL constraint failed: personal_imports.status')) throw writeConflict();
+    throw error;
+  });
 
   return {
     done: true,

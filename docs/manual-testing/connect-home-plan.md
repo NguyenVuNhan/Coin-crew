@@ -23,13 +23,13 @@ The seed gives you balances in several groups and in your quick-expense ledger, 
 8. With the Sổ chi tiêu off, the groups home has the same switch above its people list.
 
 ## 3. One review row (Sổ chi tiêu home)
-1. **Chờ xem lại** is the first row of the list. Its grey line says what's inside (**2 giao dịch thẻ · 3 khoản định kỳ** with the seed), and the pill says the total (**5 chờ**).
+1. **Chờ xác nhận** is the first row of the list. Its grey line says what's inside (**2 giao dịch thẻ · 3 khoản định kỳ** with the seed), and the pill says the total (**5 chờ**).
 2. Open it: the review page lists the same number of items in its main list. "Not a payment" captures are not counted.
 3. The **Định kỳ** row has no pill any more. Its grey line still says the rule count and what goes out in the next 30 days.
 
 ## 4. The Recurring page (Sổ chi tiêu home → **Định kỳ**)
 Top to bottom:
-1. No "Chờ xác nhận" section: everything waiting is reviewed from the home's **Chờ xem lại** row.
+1. No "Chờ xác nhận" section on this page: everything waiting is reviewed from the home's **Chờ xác nhận** row.
 2. The next-30-days total, then the upcoming list (unchanged).
 3. **Quy tắc**: your rules, as before.
 4. **Kế hoạch ngày lương** with a small **Nâng cao** label: the seeded plan. Tap it: the plan screen opens as before.

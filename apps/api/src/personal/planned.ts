@@ -1,3 +1,4 @@
+import { inboxColumns } from './bankChecks';
 import { Hono, type Context } from 'hono';
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
@@ -34,6 +35,28 @@ import { draftToEntryInput } from './recurringApply';
 import { captureKindHandler } from './inbox';
 
 export type PlannedItemRow = typeof personalPlannedItems.$inferSelect;
+
+// NOT NULL is checked before conflict resolution. A missing or resolved
+// item aborts the whole batch, even if it disappeared after the read.
+export function confirmWaiting(db: Db, item: PlannedItemRow, transactionId: string | null, resolvedAt: string) {
+  const p = personalPlannedItems;
+  const hadBankWords = Boolean(
+    item.meta && typeof (JSON.parse(item.meta) as { bankWords?: unknown }).bankWords === 'string',
+  );
+  return db.insert(p).values({
+    ...item,
+    status: sql`(SELECT 'confirmed' FROM personal_planned_items
+      WHERE id=${item.id} AND user_id=${item.userId} AND status='waiting'
+        ${hadBankWords ? sql`AND json_extract(meta, '$.bankWords') IS NOT NULL` : sql``})`,
+  }).onConflictDoUpdate({
+    target: p.id,
+    set: { status: 'confirmed', transactionId, resolvedAt },
+  });
+}
+
+export function alreadyResolved(err: unknown) {
+  return isDbError(err, 'UNIQUE') || isDbError(err, 'NOT NULL constraint failed: personal_planned_items.status');
+}
 
 export interface PlannedConfirmOptions {
   activity?: ActivityLogOption | false;
@@ -248,7 +271,7 @@ export function plannedRoutes(): Hono<AppBindings> {
     const db = getDb(c.env);
 
     const rows = await db
-      .select()
+      .select(inboxColumns(c.env, user.id, new Date().toISOString(), true))
       .from(personalPlannedItems)
       .where(
         and(
@@ -274,8 +297,9 @@ export function plannedRoutes(): Hono<AppBindings> {
       rawBody.entry !== undefined ? { entry: parseEntryInput(rawBody.entry) } : {};
 
     const db = getDb(c.env);
+    const now = new Date().toISOString();
     const item = await db
-      .select()
+      .select(inboxColumns(c.env, user.id, now))
       .from(personalPlannedItems)
       .where(and(eq(personalPlannedItems.id, id), eq(personalPlannedItems.userId, user.id)))
       .get();
@@ -292,30 +316,16 @@ export function plannedRoutes(): Hono<AppBindings> {
       throw new ApiError('VALIDATION', 422, 'Unknown planned item kind');
     }
 
-    const now = new Date().toISOString();
     const { transactionId, extra } = await handler.confirm(db, user.id, item, body, now, {
       device: c.get('deviceHash') ?? null,
     });
 
-    const updateItemStmt = db
-      .update(personalPlannedItems)
-      .set({
-        status: 'confirmed',
-        transactionId,
-        resolvedAt: now,
-      })
-      .where(
-        and(
-          eq(personalPlannedItems.id, item.id),
-          eq(personalPlannedItems.userId, user.id),
-          eq(personalPlannedItems.status, 'waiting'),
-        ),
-      ) as unknown as BatchItem<'sqlite'>;
+    const updateItemStmt = confirmWaiting(db, item, transactionId, now);
 
     try {
       await db.batch([updateItemStmt, ...extra] as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
     } catch (err) {
-      if (isDbError(err, 'UNIQUE')) {
+      if (alreadyResolved(err)) {
         throw new ApiError('ALREADY_RESOLVED', 409, 'Planned item already resolved');
       }
       throw err;

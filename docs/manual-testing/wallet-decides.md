@@ -46,5 +46,5 @@ Use the seeded loan **BIDV – Vay sửa nhà** (200.000.000₫) and the savings
 
 ## 7. Inbox and Hoạt động
 
-1. If a bank notification arrives for money you already recorded with a direct buy or deposit, **Chờ xem lại** flags it as already recorded.
+1. If a bank notification arrives for money you already recorded with a direct buy or deposit, **Chờ xác nhận** flags it as already recorded.
 2. **Hoạt động → Sổ chi tiêu**: each buy or deposit is one line, never three. Changing only the paying wallet reads **Trả từ / Tiền về: … → …**.

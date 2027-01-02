@@ -20,9 +20,10 @@ import type {
   ImportRowsResult,
   ImportUndoResult,
   ImportView,
+  ImportGroupPayment,
 } from '@cc/core-capture';
 import type { ImportRow } from '@cc/core';
-import { apiFetch, apiSend, type ApiClientError } from '@cc/web-data-access/client';
+import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';
 import { PERSONAL_INBOX_KEY, PERSONAL_PLANNED_KEY } from '@cc/web-data-access/inbox';
 import { WALLETS_KEY } from '@cc/web-data-access/personal';
 import {
@@ -346,38 +347,91 @@ export function useImport(
   });
 }
 
-export function useUndoImport(): UseMutationResult<ImportUndoResult, ApiClientError, string> & {
+export interface UndoImportInput {
+  id: string;
+  /** The group payments the import recorded that are still confirmed. */
+  payments: ImportGroupPayment[];
+}
+/** `refused`: payments that could not be taken back and stay in their groups. */
+export type UndoImportOutcome = ImportUndoResult & { refused: ImportGroupPayment[]; reversed: number };
+
+/** A bare id is an import with no group payments. */
+const undoInput = (input: string | UndoImportInput): UndoImportInput =>
+  typeof input === 'string' ? { id: input, payments: [] } : input;
+
+export function useUndoImport(): UseMutationResult<UndoImportOutcome, ApiClientError, string | UndoImportInput> & {
   progress: { removed: number };
 } {
   const queryClient = useQueryClient();
   const [progress, setProgress] = useState<{ removed: number }>({ removed: 0 });
 
-  const mutation = useMutation<ImportUndoResult, ApiClientError, string>({
-    mutationFn: async (id) => {
+  // Taken back already: a second try, after the undo itself failed, must not call these refused.
+  const runs = useRef(new Map<string, { reversed: Set<string>; kept: string[] }>());
+
+  const mutation = useMutation<UndoImportOutcome, ApiClientError, string | UndoImportInput>({
+    mutationFn: async (input) => {
+      const { id, payments } = undoInput(input);
+      const run = runs.current.get(id) ?? { reversed: new Set<string>(), kept: [] as string[] };
+      runs.current.set(id, run);
+      const refused: ImportGroupPayment[] = [];
+      setProgress({ removed: 0 });
+      for (const payment of payments) {
+        if (run.reversed.has(payment.paymentId)) continue;
+        try {
+          await apiSend(
+            `/api/trips/${encodeURIComponent(payment.tripId)}/payments/${encodeURIComponent(payment.paymentId)}/revise`,
+            'POST',
+            { action: 'not_arrived' },
+          );
+          run.reversed.add(payment.paymentId);
+        } catch (error) {
+          // A lost response may have followed a committed reversal. Check before
+          // finishing the import, and leave undo retryable on a transient failure.
+          const current = await apiFetch<ImportDetailView>(`/api/me/personal/imports/${encodeURIComponent(id)}`);
+          if (current.groupPayments?.some((p) => p.paymentId === payment.paymentId && !p.open)) {
+            run.reversed.add(payment.paymentId);
+            continue;
+          }
+          if (!(error instanceof ApiClientError) || ![403, 404, 409, 422].includes(error.status)) throw error;
+          refused.push(payment);
+        }
+      }
+
       let totalRemoved = 0;
       let lastResult: ImportUndoResult | undefined;
-      setProgress({ removed: 0 });
 
       for (let i = 0; i < MAX_UNDO_BATCHES; i++) {
         const res = await apiSend<ImportUndoResult>(
           `/api/me/personal/imports/${encodeURIComponent(id)}/undo`,
           'POST',
-          {},
+          { reviewedPaymentIds: payments.map(p => p.paymentId) },
         );
+        run.kept.push(...(res.kept ?? []));
         totalRemoved += res.removed;
         lastResult = res;
         setProgress({ removed: totalRemoved });
         if (res.done) break;
       }
 
+      if (lastResult!.done) runs.current.delete(id);
       return {
+        kept: run.kept,
+        reversed: run.reversed.size,
         done: lastResult!.done,
         removed: totalRemoved,
         import: lastResult!.import,
+        refused,
       };
     },
-    onSuccess: async (_data, id) => {
+    onSuccess: async (_data, input) => {
+      const { id, payments } = undoInput(input);
       await Promise.all([
+        ...(payments.length
+          ? [
+              queryClient.invalidateQueries({ queryKey: ['trip'] }),
+              queryClient.invalidateQueries({ queryKey: ['me', 'people'] }),
+            ]
+          : []),
         invalidateAfterImportChange(queryClient, id),
         queryClient.invalidateQueries({ queryKey: WALLETS_KEY }),
         queryClient.invalidateQueries({ queryKey: PERSONAL_SUMMARY_KEY }),
@@ -385,6 +439,7 @@ export function useUndoImport(): UseMutationResult<ImportUndoResult, ApiClientEr
         queryClient.invalidateQueries({ queryKey: PERSONAL_HOLDINGS_KEY }),
         queryClient.invalidateQueries({ queryKey: PERSONAL_REPORT_KEY }),
         queryClient.invalidateQueries({ queryKey: PERSONAL_BUDGETS_KEY }),
+        queryClient.invalidateQueries({ queryKey: ['me', 'personal', 'to-update'] }),
         requestTxCopySync(),
       ]);
     },

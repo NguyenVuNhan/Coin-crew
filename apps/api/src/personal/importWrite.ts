@@ -7,6 +7,7 @@ import {
   personalCaptureCounters,
   personalCaptureFlags,
   personalCategories,
+  personalImportDetails,
   personalImportItems,
   personalImportMappings,
   personalImportNames,
@@ -503,8 +504,22 @@ export async function loadImportItemCounts(
 export function toImportView(
   row: typeof personalImports.$inferSelect,
   counts: { waiting: number; confirmed: number },
+  detail?: typeof personalImportDetails.$inferSelect | null,
+  openPayments?: number,
 ): ImportView {
+  const summary = detail && (detail.kind === 'pictures' || detail.kind === 'video') ? JSON.parse(detail.counts) : null;
   return {
+    ...(summary && detail ? {
+      kind: detail.kind as 'pictures' | 'video',
+      check: {
+        read: summary.read ?? 0,
+        missing: summary.missing ?? 0,
+        waiting: summary.waiting ?? 0,
+        keptUntil: detail.keepUntil,
+        removed: !!detail.linesRemovedAt || detail.keepUntil <= new Date().toISOString(),
+        ...(openPayments ? { openPayments } : {}),
+      },
+    } : {}),
     id: row.id,
     provider: row.provider,
     firstDate: row.firstDate,

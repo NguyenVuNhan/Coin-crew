@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "react": "19.3.0",
-    "@cc/web-util": "*"
+    "@cc/web-util": "*",
+    "@cc/core-capture": "*"
   },
   "nx": {
     "tags": [

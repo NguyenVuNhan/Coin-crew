@@ -2119,8 +2119,19 @@ export function importRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const importId = c.req.param('id');
     const db = getDb(c.env);
+    const body = await c.req.json<{ reviewedPaymentIds?: unknown }>().catch(() => null);
+    const reviewedPaymentIds = body?.reviewedPaymentIds ?? [];
+    if (!Array.isArray(reviewedPaymentIds) || reviewedPaymentIds.some(id => typeof id !== 'string')) {
+      throw new ApiError('VALIDATION', 422, 'Invalid payment list');
+    }
     const result = await undoImportStep(db, user.id, importId, {
       device: c.get('deviceHash') ?? null,
+      reviewedPaymentIds,
+    }).catch(error => {
+      if (isDbError(error, 'NOT NULL constraint failed: personal_imports.updated_at')) {
+        throw new ApiError('CONFLICT', 409, 'Review new payments before undoing.', { paymentsChanged: true });
+      }
+      throw error;
     });
     return c.json(result, 200);
   });

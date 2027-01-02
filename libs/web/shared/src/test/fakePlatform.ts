@@ -1,10 +1,35 @@
+import type { PictureReading, PictureText, ReaderSupport } from '@cc/core-capture';
 import type { PlatformBridge, PlatformStorage, ShareCard, ZaloFriend } from '@cc/web-platform';
 
 /** Every recorded method, so `calls.share` etc. are always defined. */
 export type FakeCallName =
-  | 'share' | 'saveImage' | 'saveFile' | 'openExternal' | 'zaloAccessToken' | 'zaloUserInfo' | 'chatContext' | 'pickZaloFriends' | 'pickFile'
+  | 'share' | 'saveImage' | 'saveFile' | 'openExternal' | 'zaloAccessToken' | 'zaloUserInfo' | 'chatContext' | 'pickZaloFriends' | 'pickFile' | 'pickFiles'
   | 'storage.get' | 'storage.set' | 'storage.remove';
 export type FakePlatform = PlatformBridge & { calls: Record<FakeCallName, unknown[][]>; store: Map<string, string> };
+
+/** A reader that answers with `texts`, one for each picture in turn; an `Error` in the list is thrown instead. */
+export function fakeReading(
+  texts: (PictureText | Error)[],
+  support: ReaderSupport = { ok: true, mode: 'light', downloadBytes: 12_900_000, downloaded: true, maxPictures: 10 },
+): PictureReading & { calls: { open: number; read: number; close: number } } {
+  const calls = { open: 0, read: 0, close: 0 };
+  return {
+    calls,
+    support: async () => support,
+    async open() {
+      calls.open++;
+      return {
+        mode: support.ok ? support.mode : 'light',
+        async read() {
+          const next = texts[calls.read++ % texts.length]!;
+          if (next instanceof Error) throw next;
+          return next;
+        },
+        close: () => void calls.close++,
+      };
+    },
+  };
+}
 
 export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatform {
   const store = new Map<string, string>();
@@ -18,6 +43,7 @@ export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatf
     chatContext: [],
     pickZaloFriends: [],
     pickFile: [],
+    pickFiles: [],
     'storage.get': [],
     'storage.set': [],
     'storage.remove': [],
@@ -118,6 +144,14 @@ export function fakePlatform(overrides: Partial<PlatformBridge> = {}): FakePlatf
       }
       return null;
     },
+    async pickFiles(accept: string): Promise<File[]> {
+      record('pickFiles', [accept]);
+      if (overrides.pickFiles) {
+        return overrides.pickFiles(accept);
+      }
+      return [];
+    },
+    pictureReading: overrides.pictureReading,
     calls,
     store,
   };

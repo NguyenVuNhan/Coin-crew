@@ -161,6 +161,7 @@ export function useMe(opts?: { enabled?: boolean }) {
           claim: p.mergeRequests?.claim ?? null,
         },
         ...(p.personalArea === true ? { personalArea: true } : {}),
+        ...(p.personalArea === true && p.pictureImport ? { pictureImport: p.pictureImport } : {}),
       };
     },
   });

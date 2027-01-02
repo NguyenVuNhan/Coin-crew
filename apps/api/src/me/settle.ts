@@ -27,7 +27,19 @@ export const SETTLE_QUERY_BUDGET = 45;
 const SHARE_ROWS_PER_INSERT = 20; // 4 columns
 const ACTIVITY_ROWS_PER_INSERT = 12; // 8 columns
 
+export function checkSettlementBudget(cost: number, rebuilt: number) {
+  if (cost <= SETTLE_QUERY_BUDGET) return;
+  if (rebuilt) throw new ApiError('TRY_AGAIN', 409, 'Still adding things up. Try again.');
+  throw validationError('tooManyGroups', 'Too many groups to settle at once.');
+}
+
+export type PaymentBatch = (
+  ids: string[], writeCost: number,
+) => Promise<BatchItem<'sqlite'>[]>;
+
 export interface CreateSettlementArgs {
+  /** Import writes and preflight, before any trip version bump. */
+  paymentBatch?: PaymentBatch;
   ownerUserId: string;
   key: PersonKey;
   paid: number;
@@ -140,10 +152,9 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
   const writeCost =
     (key ? 1 : 0) +
     parts.length + Math.ceil(parts.length / SHARE_ROWS_PER_INSERT) + 1 + Math.ceil(parts.length / ACTIVITY_ROWS_PER_INSERT) + ledgerRowCost;
-  if (spent + person.queries + ledgerLookupCost + writeCost > SETTLE_QUERY_BUDGET) {
-    if (person.rebuilt > 0) throw new ApiError('TRY_AGAIN', 409, 'Still adding things up. Try again.');
-    throw validationError('tooManyGroups', 'Too many groups to settle at once.');
-  }
+  // Bank imports settle the exact positive balance and never create a ledger.
+  if (args.paymentBatch && needsLedgerRow) throw validationError('amountInvalid', 'Invalid amount');
+  if (!args.paymentBatch) checkSettlementBudget(spent + person.queries + ledgerLookupCost + writeCost, person.rebuilt);
 
   const now = nowIso();
   const settlementId = newId();
@@ -237,6 +248,7 @@ export async function createSettlement(db: Db, args: CreateSettlementArgs): Prom
   }
 
   for (const rows of chunks(shares, SHARE_ROWS_PER_INSERT)) queries.push(db.insert(transactionShares).values(rows));
+  if (args.paymentBatch) queries.push(...await args.paymentBatch(paymentIds, writeCost));
   // Same as commitTripWrite, once per trip: the version bump invalidates each cached snapshot.
   queries.push(db.update(trips).set({ version: sql`${trips.version} + 1` }).where(inArray(trips.id, [...tripIds])));
   for (const rows of chunks(activities, ACTIVITY_ROWS_PER_INSERT)) queries.push(db.insert(activity).values(rows));

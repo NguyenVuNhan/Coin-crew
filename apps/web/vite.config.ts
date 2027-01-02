@@ -1,7 +1,8 @@
-import { defineConfig } from 'vite';
+import { defaultClientConditions, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
+import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 /** Short git sha of the build, sent with feedback so reports can be matched to a deploy. */
@@ -13,8 +14,15 @@ function appVersion(): string {
   }
 }
 
+/** The reader is downloaded only when asked for: its chunks carry this name, which is never precached. */
+const READER_CHUNK = 'assets/reader-[name]-[hash].js';
+
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion()),
+    // Bundle this build's transfer sizes. No mutable manifest fetch in the browser.
+    __READER_MANIFEST__: readFileSync(new URL('./public/reader/v1/manifest.json', import.meta.url), 'utf8'),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -50,7 +58,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/reader\//],
+        globIgnores: ['reader/**', 'assets/reader-*'],
         importScripts: ['push-sw.js'],
       },
     }),
@@ -61,6 +70,8 @@ export default defineConfig({
     emptyOutDir: true,
     rolldownOptions: {
       output: {
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some((id) => id.includes('/libs/web/reader/')) ? READER_CHUNK : 'assets/[name]-[hash].js',
         // Keep React cacheable and let lazy routes own their other dependencies.
         codeSplitting: {
           groups: [
@@ -69,6 +80,12 @@ export default defineConfig({
         },
       },
     },
+  },
+  // The engine's files come from /reader/v1/ (scripts/reader-files.mjs), not from the bundle.
+  resolve: { conditions: [...defaultClientConditions, 'onnxruntime-web-use-extern-wasm'] },
+  worker: {
+    format: 'es',
+    rolldownOptions: { output: { entryFileNames: READER_CHUNK, chunkFileNames: READER_CHUNK } },
   },
   server: { proxy: { '/api': 'http://localhost:8787' } },
 });

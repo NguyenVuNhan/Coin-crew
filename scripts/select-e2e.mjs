@@ -37,6 +37,8 @@ const CAPTURE_SPECS = [
   'e2e/android-capture.spec.ts',
   'e2e/import-menu.spec.ts',
   'e2e/inbox.spec.ts',
+  'e2e/picture-import-privacy.spec.ts',
+  'e2e/picture-import.spec.ts',
   'e2e/recurring.spec.ts',
   'e2e/spreadsheet-import.spec.ts',
 ];
@@ -51,6 +53,7 @@ export const FEATURE_SPECS = {
   'libs/shared/groups/': GROUPS_SPECS,
   'libs/web/capture/': CAPTURE_SPECS,
   'libs/shared/capture/': CAPTURE_SPECS,
+  'libs/web/reader/': CAPTURE_SPECS,
   'libs/web/events/': ['e2e/events.spec.ts'],
   'libs/web/reports/': [
     'e2e/activity-feed.spec.ts',

@@ -3,6 +3,7 @@ import type { InboxImportGroup } from '@cc/core';
 import { useT } from '../../copy';
 import { Button } from '@cc/web-ui/components/Button';
 import { formatImportCount, formatImportDateRange } from '../../lib/importFormat';
+import { formatImportGroupLabel } from './InboxRow';
 
 export interface ImportGroupHeaderProps {
   group: InboxImportGroup;
@@ -28,10 +29,7 @@ export function ImportGroupHeader({
   onUndo,
 }: ImportGroupHeaderProps): JSX.Element {
   const t = useT();
-  const providerLabel =
-    group.provider === 'gemini'
-      ? t('import.source.gemini')
-      : t('import.source.sheet');
+  const providerLabel = formatImportGroupLabel(group, t);
   const range = formatImportDateRange(group.firstDate, group.lastDate);
   const title = range ? `${providerLabel} · ${range}` : providerLabel;
 
@@ -60,7 +58,7 @@ export function ImportGroupHeader({
       className="fsl-inbox-import-header rounded-xl bg-card p-4 flex flex-col gap-3"
     >
       <div className="flex flex-col gap-0.5 min-w-0">
-        <h2 className="m-0 text-sm font-semibold text-foreground truncate">
+        <h2 className="m-0 text-sm font-semibold text-foreground line-clamp-2">
           {title}
         </h2>
         <p className="m-0 text-xs text-muted-foreground tabular-nums">

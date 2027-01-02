@@ -29,7 +29,8 @@ export const vi: Record<keyof typeof en, string> = {
   'book.walletAmountHint': 'Để trống nếu muốn bắt đầu từ 0₫.', // REVIEW
   'book.walletCreate': 'Tạo ví', // REVIEW
   'book.total': 'Tổng tiền', // REVIEW
-  'book.inboxRow': 'Chờ xem lại', // REVIEW
+  'book.inboxRow': 'Chờ xác nhận', // REVIEW
+  'book.inboxRowAria': 'Chờ xác nhận: {count} khoản', // REVIEW
   'book.peopleOwe': 'Mọi người nợ bạn', // REVIEW
   'book.reportsTitle': 'Báo cáo', // REVIEW
   'book.reportsDesc': 'Thu & chi theo danh mục, thẻ', // REVIEW
@@ -37,7 +38,7 @@ export const vi: Record<keyof typeof en, string> = {
   'book.monthIncome': 'Thu', // REVIEW
   'book.peopleOweIn': 'Bạn nợ {amount} ở {group}', // REVIEW
   'book.peopleOweInMany': 'Bạn nợ {amount} ở {count} nhóm', // REVIEW
-  'book.reviewCaptures': '{count} giao dịch thẻ', // REVIEW
+  'book.reviewCaptures': '{count} giao dịch ngân hàng', // REVIEW
   'book.reviewPlanned': '{count} khoản định kỳ', // REVIEW
   'recurring.rulesTitle': 'Quy tắc', // REVIEW
   'recurring.plansTitle': 'Kế hoạch ngày lương', // REVIEW

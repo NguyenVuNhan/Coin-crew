@@ -29,6 +29,53 @@ const browserStorage: PlatformStorage = {
   },
 };
 
+/** The browser's file picker. [] when nothing was chosen. */
+function chooseFiles(accept: string, multiple: boolean): Promise<File[]> {
+  if (typeof document === 'undefined') return Promise.resolve([]);
+  return new Promise<File[]>((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.multiple = multiple;
+    input.style.display = 'none';
+
+    let settled = false;
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      input.removeEventListener('change', onChange);
+      input.removeEventListener('cancel', onCancel);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', onWindowFocus);
+      }
+      if (focusTimer !== undefined) clearTimeout(focusTimer);
+      input.remove();
+    };
+
+    const finish = (files: File[]) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(files);
+    };
+
+    const onChange = () => finish(Array.from(input.files ?? []));
+    const onCancel = () => finish([]);
+    const onWindowFocus = () => {
+      focusTimer = setTimeout(() => finish([]), 300);
+    };
+
+    input.addEventListener('change', onChange);
+    input.addEventListener('cancel', onCancel);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', onWindowFocus, { once: true });
+    }
+
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
 export const browserPlatform: PlatformBridge = {
   kind: 'web',
   apiBase: '',
@@ -159,47 +206,10 @@ export const browserPlatform: PlatformBridge = {
   },
 
   async pickFile(accept: string): Promise<File | null> {
-    if (typeof document === 'undefined') return null;
-    return new Promise<File | null>((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = accept;
-      input.style.display = 'none';
+    return (await chooseFiles(accept, false))[0] ?? null;
+  },
 
-      let settled = false;
-      let focusTimer: ReturnType<typeof setTimeout> | undefined;
-
-      const cleanup = () => {
-        input.removeEventListener('change', onChange);
-        input.removeEventListener('cancel', onCancel);
-        if (typeof window !== 'undefined') {
-          window.removeEventListener('focus', onWindowFocus);
-        }
-        if (focusTimer !== undefined) clearTimeout(focusTimer);
-        input.remove();
-      };
-
-      const finish = (file: File | null) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve(file);
-      };
-
-      const onChange = () => finish(input.files?.[0] ?? null);
-      const onCancel = () => finish(null);
-      const onWindowFocus = () => {
-        focusTimer = setTimeout(() => finish(null), 300);
-      };
-
-      input.addEventListener('change', onChange);
-      input.addEventListener('cancel', onCancel);
-      if (typeof window !== 'undefined') {
-        window.addEventListener('focus', onWindowFocus, { once: true });
-      }
-
-      document.body.appendChild(input);
-      input.click();
-    });
+  async pickFiles(accept: string): Promise<File[]> {
+    return chooseFiles(accept, true);
   },
 };

@@ -14,7 +14,7 @@ import { Button } from '@cc/web-ui/components/Button';
 import { InlineError } from '@cc/web-ui/components/InlineError';
 import { cn } from '@cc/web-ui/lib/utils';
 import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
-import { formatInboxSource, formatInboxVnTime } from './InboxRow';
+import { captureBankTitle, formatInboxSource, formatInboxVnTime } from './InboxRow';
 
 function toCurrencyCode(code: string | null | undefined, fallback: CurrencyCode = 'VND'): CurrencyCode {
   return code && isCurrencyCode(code) ? code : fallback;
@@ -76,10 +76,20 @@ export function DuplicateCompare({
     ? walletsById.get(capture.draft.walletId)
     : undefined;
   const newCurrency = toCurrencyCode(capture?.draft.currency, newWallet?.currency ?? 'VND');
-  const newTitle = capture?.draft.merchant?.trim() || t('inbox.unknownMerchant');
+  const newTitle =
+    capture?.draft.merchant?.trim() ||
+    (capture ? captureBankTitle(capture) : null) ||
+    t('inbox.unknownMerchant');
   const newDateTime = formatDateTime(capture?.draft.occurredAt, item.dueOn);
   const newSource = capture
-    ? formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'))
+    ? formatInboxSource(
+        capture.meta.source,
+        t('inbox.sourceRecurring'),
+        capture.draft.tags,
+        t('import.source.sheet'),
+        t('inbox.sourceTest'),
+        t('pictures.row'),
+      )
     : t('inbox.sourceRecurring');
   const newPlace = newWallet?.name ?? null;
 
@@ -91,7 +101,10 @@ export function DuplicateCompare({
       ? {
           amount: fallbackItem.capture.draft.amount,
           currency: fallbackItem.capture.draft.currency ?? 'VND',
-          title: fallbackItem.capture.draft.merchant?.trim() || null,
+          title:
+            fallbackItem.capture.draft.merchant?.trim() ||
+            captureBankTitle(fallbackItem.capture) ||
+            null,
           at: fallbackItem.capture.draft.occurredAt || fallbackItem.dueOn,
           walletName: fallbackItem.capture.draft.walletId
             ? (walletsById.get(fallbackItem.capture.draft.walletId)?.name ?? null)
@@ -108,7 +121,14 @@ export function DuplicateCompare({
   const matchedDateTime = summary ? formatDateTime(summary.at, null) : null;
   const matchedSource =
     flag.kind === 'item' && fallbackItem?.capture
-      ? formatInboxSource(fallbackItem.capture.meta.source, t('inbox.sourceRecurring'))
+      ? formatInboxSource(
+          fallbackItem.capture.meta.source,
+          t('inbox.sourceRecurring'),
+          fallbackItem.capture.draft.tags,
+          t('import.source.sheet'),
+          t('inbox.sourceTest'),
+          t('pictures.row'),
+        )
       : null;
   const matchedPlace = summary
     ? summary.groupName ?? summary.walletName ?? null

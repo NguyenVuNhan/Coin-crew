@@ -1,0 +1,23 @@
+{
+  "name": "@cc/web-reader",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cc/core-capture": "*",
+    "onnxruntime-web": "1.31.1"
+  },
+  "nx": {
+    "tags": [
+      "scope:web",
+      "type:util"
+    ]
+  }
+}

@@ -252,6 +252,10 @@ Optional, for AI reading of captured notifications (hourly, only for users who a
 - `GROQ_API_KEY` (secret): Groq key, the fallback provider when Gemini fails. Without it, only Gemini is tried.
 - `GROQ_MODEL` (plain variable): Groq model name; defaults to `llama-3.3-70b-versatile`.
 
+Optional, for checking bank pictures (Vietcombank screenshots read on the phone):
+
+- `PICTURE_IMPORT_USERS` (plain variable): who gets it, as a comma list of user ids. Those ids also check every amount against its crop. Add `*` to turn it on for everyone else. Unset: nobody.
+
 Click **Add variable and deploy**. The dashboard then suggests copying `APP_ORIGIN` into your Wrangler configuration; ignore it, because the address deliberately stays out of the repo. `keep_vars: true` in `wrangler.jsonc` stops later deploys from removing it, and secrets are always kept.
 
 You can set the two Google values from a terminal instead; each command asks for the value:

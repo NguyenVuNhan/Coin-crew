@@ -1,0 +1,8 @@
+/reader/v1/*
+  Cache-Control: public, max-age=31536000, immutable
+/reader/v1/models/en_PP-OCRv5_rec_mobile.onnx
+  Content-Type: application/octet-stream
+/reader/v1/models/PP-OCRv6_det_small.onnx
+  Content-Type: application/octet-stream
+/reader/v1/models/PP-OCRv6_det_tiny.onnx
+  Content-Type: application/octet-stream

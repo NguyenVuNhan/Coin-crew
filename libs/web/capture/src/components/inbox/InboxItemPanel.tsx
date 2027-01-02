@@ -62,7 +62,7 @@ import {
   isoToVnDateTime,
 } from './CaptureClue';
 import { DuplicateCompare } from './DuplicateCompare';
-import { formatInboxAppSource, formatInboxVnTime } from './InboxRow';
+import { captureBankTitle, formatInboxAppSource, formatInboxVnTime } from './InboxRow';
 import { needsPlannedReview } from './plannedReview';
 
 export interface InboxItemPanelProps {
@@ -366,8 +366,10 @@ function InboxEntryPanel({
     [categories, categoryId],
   );
 
+  const bankTitle = capture ? captureBankTitle(capture) : null;
   const title = capture
     ? capture.draft.merchant?.trim() ||
+      bankTitle ||
       (isTransfer
         ? selectedWallet && selectedToWallet
           ? `${selectedWallet.name} → ${selectedToWallet.name}`
@@ -388,6 +390,7 @@ function InboxEntryPanel({
         capture.draft.tags,
         t('import.source.sheet'),
         t('inbox.sourceTest'),
+        t('pictures.row'),
       )
     : t('inbox.sourceRecurring');
   const dateLabel = formatDayMonth(item.dueOn);

@@ -1,3 +1,4 @@
+import type { PaymentBatch } from '../me/settle';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
@@ -58,6 +59,7 @@ async function receiverIsMember(
 }
 
 export interface InsertPaymentArgs {
+  paymentBatch?: PaymentBatch;
   tripId: string;
   fromId: string;
   toId: string;
@@ -178,7 +180,9 @@ export async function insertPayment(
     ? [db.insert(paymentKeys).values({ key: idempotencyKey, tripId, paymentId, createdAt: now })]
     : [];
 
-  await commitTripWrite(db, tripId, [...keyRow, paymentRow, shareRow], {
+  // Payment, share, version and activity, plus the optional idempotency key.
+  const extra = await args.paymentBatch?.([paymentId], keyRow.length + 4) ?? [];
+  await commitTripWrite(db, tripId, [...keyRow, paymentRow, shareRow, ...extra], {
     action: 'payment_recorded',
     actorParticipantId,
     actorUserId,

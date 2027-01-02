@@ -9,6 +9,8 @@ import { sendMonthlyNotices } from './notifications/cron/monthlyNotice';
 import { sendDueReminders } from './notifications/push/cron';
 import { checkUsage } from './ops/usage';
 import { runAllocDayTriggers } from './personal/allocationDayTrigger';
+import { finishLeftChecks } from './personal/bankImports';
+import { purgeBankChecks } from './personal/bankChecks';
 import { runObligationReminders } from './personal/obligationReminders';
 import { runRecurring } from './personal/recurringJob';
 import { purgeSyncDeletions } from './personal/syncPurge';
@@ -24,7 +26,7 @@ const SLOT_MINUTES = 5;
 /**
  * Hourly jobs by the minute of the run that does them. A run may make about 50 database calls and
  * requests, and most of these jobs budget up to 45, so each heavy job has a run to itself. Only the
- * light ones at :00 share. Give a new job a free minute (:55) before sharing one.
+ * light ones at :00 and the two bank jobs at :55 share. All slots are now occupied.
  */
 const HOURLY: Record<number, Job[]> = {
   0: [
@@ -43,6 +45,18 @@ const HOURLY: Record<number, Job[]> = {
   40: [(env, now) => purgeCapture(env, now)],
   45: [(env, now) => runCaptureAi(env, now)],
   50: [(env, now) => sendWeeklyLoanReminders(env, now)],
+  55: [async (env, now) => {
+    // Finish removal first. Report either failure without skipping the other job.
+    const errors: unknown[] = [];
+    for (const job of [purgeBankChecks, finishLeftChecks]) {
+      try {
+        await job(env, now);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, 'Hourly bank checks failed');
+  }],
 };
 
 export async function runScheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

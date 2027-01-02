@@ -36,6 +36,7 @@ Look here before writing any UI. Work down this order and stop at the first matc
 | Person | `Avatar`, `AvatarCropModal` | `ui/avatar` |
 | Nothing to show | `EmptyState` | |
 | Loading | `Skeleton` | `ui/skeleton` |
+| Progress of a long task | `ui/progress` | a hand-built bar |
 | Error, notice | `InlineError`, `ui/alert` | |
 | Undo or confirm message | `Snackbar` | `ui/sonner` |
 | Sticky bottom action | `BottomBar` | |
