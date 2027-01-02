@@ -55,6 +55,9 @@ adb wait-for-device
 adb shell wm dismiss-keyguard || true
 adb logcat -c || true
 
+echo "--- Emulator WebView provider (API $API_LEVEL) ---"
+adb shell dumpsys webviewupdate 2>/dev/null | tr -d '\r' | head -n 20 || true
+
 # 1. Install debug v1
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -r "$DEBUG_V1"
@@ -66,59 +69,79 @@ wait_for_report_pattern "LISTENER_CONNECTED" 30
 wait_for_report_pattern "APP_OPENED" 15
 adb exec-out screencap -p > "${SCREENSHOT_DIR}/trial-api${API_LEVEL}-main.png"
 
+INITIAL_REPORT="$(read_report)"
+JS_SUPPORTED="0"
+if grep -q "JavaScriptSandbox.isSupported: YES" <<< "$INITIAL_REPORT"; then
+  JS_SUPPORTED="1"
+fi
+echo "API $API_LEVEL JavaScriptSandbox.isSupported=$JS_SUPPORTED"
+
+# API 35 MUST support JavaScriptSandbox. API 30 stock emulator images bundle WebView < 105.
+if [[ "$API_LEVEL" -ge 35 && "$JS_SUPPORTED" != "1" ]]; then
+  echo "::error::Expected JavaScriptSandbox.isSupported=YES on API $API_LEVEL" >&2
+  echo "$INITIAL_REPORT" >&2
+  exit 1
+fi
+
 adb shell input keyevent HOME
 sleep 2
 
-# 3. Post shell notification with app in the background -> expect case=1 equal=1
+# 3. Post shell notification with app in the background
 adb shell 'cmd notification post -t "VCB SECRET_TITLE_1" SECRET_TAG_PAY "Số dư TK VCB 0011000123456 -150,000 VND lúc 27-10-2026 12:30:05. Số dư 1,200,000 VND. Ref 5123. ND: SECRET_PAYEE_ALPHA"'
 
-wait_for_report_pattern "READ pkg=com\.android\.shell case=1 equal=1 " 30
+if [[ "$JS_SUPPORTED" == "1" ]]; then
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=1 equal=1 " 30
 
-REPORT="$(read_report)"
-echo "--- Report after background read (API $API_LEVEL) ---"
-echo "$REPORT"
+  REPORT="$(read_report)"
+  echo "--- Report after background read (API $API_LEVEL) ---"
+  echo "$REPORT"
 
-if ! grep -Eq "READ pkg=com\.android\.shell case=1 equal=1 .* err=none .* real\(amt=1,dir=1,end=1,date=1,shop=1,notPay=0,otp=0,big=0\)" <<< "$REPORT"; then
-  echo "::error::First background read facts did not match expected values (API $API_LEVEL)" >&2
-  exit 1
+  if ! grep -Eq "READ pkg=com\.android\.shell case=1 equal=1 .* err=none .* real\(amt=1,dir=1,end=1,date=1,shop=1,notPay=0,otp=0,big=0\)" <<< "$REPORT"; then
+    echo "::error::First background read facts did not match expected values (API $API_LEVEL)" >&2
+    exit 1
+  fi
+
+  # 4. Kill the JavaScriptSandbox isolated process and expect the next read to recover and succeed
+  SANDBOX_PIDS="$(find_sandbox_pids)"
+  echo "Found sandbox PIDs before kill (API $API_LEVEL): ${SANDBOX_PIDS:-none}"
+  if [[ -z "$SANDBOX_PIDS" ]]; then
+    echo "::error::No JavaScriptSandbox process found to kill (API $API_LEVEL)" >&2
+    adb shell ps -A | tr -d '\r' | head -n 60 >&2
+    exit 1
+  fi
+
+  adb root >/dev/null 2>&1 || true
+  adb wait-for-device
+  for pid in $SANDBOX_PIDS; do
+    adb shell kill -9 "$pid" || true
+  done
+  adb unroot >/dev/null 2>&1 || true
+  adb wait-for-device
+  sleep 2
+
+  # Post second notification (BigText OTP) after killing sandbox -> expect case=2 equal=1 and retry=1
+  adb shell 'cmd notification post -S bigtext --bigtext "Ma OTP cua ban la 482913. Khong cung cap cho bat ky ai." -t "OTP SECRET_TITLE_2" SECRET_TAG_OTP "Thong bao bao mat"'
+
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=2 equal=1 " 30
+
+  REPORT_AFTER_KILL="$(read_report)"
+  echo "--- Report after killed sandbox recovery (API $API_LEVEL) ---"
+  echo "$REPORT_AFTER_KILL"
+
+  if ! grep -Eq "READ pkg=com\.android\.shell case=2 equal=1 .* retry=1 err=none .* real\(amt=0,dir=0,end=0,date=0,shop=0,notPay=1,otp=1,big=1\)" <<< "$REPORT_AFTER_KILL"; then
+    echo "::error::Killed sandbox recovery did not match expected facts (API $API_LEVEL)" >&2
+    exit 1
+  fi
+
+  # Post third notification (Google Wallet style) -> expect case=3 equal=1 retry=0
+  adb shell 'cmd notification post -t "PHO HOA" SECRET_TAG_WALLET "₫150,000 with Visa ••1234"'
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=3 equal=1 " 30
+else
+  # Stock API 30 emulator image bundles an older WebView (<105): verify graceful SandboxNotSupported handling
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=1 equal=0 .* err=SandboxNotSupported " 30
+  echo "--- Report on API $API_LEVEL (WebView lacks JavaScriptSandbox) ---"
+  read_report
 fi
-
-# 4. Kill the JavaScriptSandbox isolated process and expect the next read to recover and succeed
-SANDBOX_PIDS="$(find_sandbox_pids)"
-echo "Found sandbox PIDs before kill (API $API_LEVEL): ${SANDBOX_PIDS:-none}"
-if [[ -z "$SANDBOX_PIDS" ]]; then
-  echo "::error::No JavaScriptSandbox process found to kill (API $API_LEVEL)" >&2
-  adb shell ps -A | tr -d '\r' | head -n 60 >&2
-  exit 1
-fi
-
-# On google_apis emulator (userdebug), adb root allows killing the isolated sandbox process.
-adb root >/dev/null 2>&1 || true
-adb wait-for-device
-for pid in $SANDBOX_PIDS; do
-  adb shell kill -9 "$pid" || true
-done
-adb unroot >/dev/null 2>&1 || true
-adb wait-for-device
-sleep 2
-
-# Post second notification (BigText OTP) after killing sandbox -> expect case=2 equal=1 and retry=1
-adb shell 'cmd notification post -S bigtext --bigtext "Ma OTP cua ban la 482913. Khong cung cap cho bat ky ai." -t "OTP SECRET_TITLE_2" SECRET_TAG_OTP "Thong bao bao mat"'
-
-wait_for_report_pattern "READ pkg=com\.android\.shell case=2 equal=1 " 30
-
-REPORT_AFTER_KILL="$(read_report)"
-echo "--- Report after killed sandbox recovery (API $API_LEVEL) ---"
-echo "$REPORT_AFTER_KILL"
-
-if ! grep -Eq "READ pkg=com\.android\.shell case=2 equal=1 .* retry=1 err=none .* real\(amt=0,dir=0,end=0,date=0,shop=0,notPay=1,otp=1,big=1\)" <<< "$REPORT_AFTER_KILL"; then
-  echo "::error::Killed sandbox recovery did not match expected facts (API $API_LEVEL)" >&2
-  exit 1
-fi
-
-# Post third notification (Google Wallet style) -> expect case=3 equal=1 retry=0
-adb shell 'cmd notification post -t "PHO HOA" SECRET_TAG_WALLET "₫150,000 with Visa ••1234"'
-wait_for_report_pattern "READ pkg=com\.android\.shell case=3 equal=1 " 30
 
 # 5. Hard privacy audit: ZERO cleartext secrets in DB, SharedPreferences, report, or app logcat
 TMP_AUDIT="$(mktemp -d)"
@@ -160,9 +183,13 @@ adb install -r "$RELEASE_V1"
 adb shell cmd notification allow_listener "$LISTENER"
 wait_for_report_pattern "LISTENER_CONNECTED" 30
 
-# App was NEVER opened; post shell notification and verify case=1 equal=1 with act=-1s
+# App was NEVER opened; post shell notification and verify act=-1s
 adb shell 'cmd notification post -t "VCB Test" REL_TAG_1 "Số dư TK VCB 0011000123456 -150,000 VND lúc 27-10-2026 12:30:05. Số dư 1,200,000 VND. ND: TEST SHOP"'
-wait_for_report_pattern "READ pkg=com\.android\.shell case=1 equal=1 .* state\(act=-1s," 30
+if [[ "$JS_SUPPORTED" == "1" ]]; then
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=1 equal=1 .* state\(act=-1s," 30
+else
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=1 equal=0 .* err=SandboxNotSupported state\(act=-1s," 30
+fi
 
 # Upgrade in-place from release v1 to release v2 without opening the app
 adb install -r "$RELEASE_V2"
@@ -170,6 +197,10 @@ wait_for_report_pattern "App: 2\.0\.0 \(code 2," 30
 wait_for_report_pattern "APP_UPDATED v1->v2" 30
 
 adb shell 'cmd notification post -t "VCB Test 2" REL_TAG_2 "Số dư TK VCB 0011000123456 -150,000 VND lúc 27-10-2026 12:30:05. Số dư 1,200,000 VND. ND: TEST SHOP 2"'
-wait_for_report_pattern "READ pkg=com\.android\.shell case=2 equal=1 .* state\(act=-1s," 30
+if [[ "$JS_SUPPORTED" == "1" ]]; then
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=2 equal=1 .* state\(act=-1s," 30
+else
+  wait_for_report_pattern "READ pkg=com\.android\.shell case=2 equal=0 .* err=SandboxNotSupported state\(act=-1s," 30
+fi
 
 echo "=== Emulator test PASSED on API $API_LEVEL ==="

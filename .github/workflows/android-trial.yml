@@ -129,18 +129,6 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm
 
-      - name: Run emulator test (API 30)
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          avd-name: trial-api30
-          disable-animations: true
-          emulator-boot-timeout: 300
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: bash apps/android-trial/scripts/emulator-test.sh 30 "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk" "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" "$RUNNER_TEMP/trial-screenshots"
-
       - name: Run emulator test (API 35)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -152,6 +140,18 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash apps/android-trial/scripts/emulator-test.sh 35 "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk" "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" "$RUNNER_TEMP/trial-screenshots"
+
+      - name: Run emulator test (API 30)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          avd-name: trial-api30
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash apps/android-trial/scripts/emulator-test.sh 30 "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk" "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" "$RUNNER_TEMP/trial-screenshots"
 
       - name: Assemble artifact directory
         run: |
