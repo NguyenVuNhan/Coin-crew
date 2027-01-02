@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@cc/core": "*",
+    "@cc/core-groups": "*",
     "@cc/web-platform": "*",
     "@cc/web-util": "*",
     "@tanstack/react-query": "5.104.2",

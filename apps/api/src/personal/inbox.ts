@@ -1,17 +1,21 @@
+import { inboxColumns } from './bankChecks';
 import { Hono, type Context } from 'hono';
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
+import { pictureImportFor } from '@cc/api-auth/me';
 import {
   participants,
   personalAssets,
   personalCaptureAccounts,
   personalCaptureFlags,
   personalCaptureRaw,
+  personalEntriesToUpdate,
   personalCaptureTemplates,
   personalCategories,
   personalGroupLinks,
+  personalImportDetails,
   personalImportItems,
   personalImportReplaced,
   personalImports,
@@ -107,7 +111,7 @@ import {
 } from './entryWrite';
 import { loadGroupRows } from './groupShares';
 import { chunk } from './importWrite';
-import { plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
+import { alreadyResolved, confirmWaiting, plannedKinds, type PlannedItemRow, type PlannedKindHandler } from './planned';
 import { commitGuardedWrite, personalWriteVersion, requireWriteVersion } from './writeGuards';
 import { parseJson } from './validate';
 
@@ -595,6 +599,10 @@ export const captureKindHandler: PlannedKindHandler = {
       ...learningStmts,
     ];
 
+    if (meta?.toUpdate) {
+      extra.push(db.insert(personalEntriesToUpdate).values({ userId, transactionId: primaryEntry.id, createdAt: now }));
+    }
+
     // A4: a field read from the notification and then corrected → queue a masked layout sample
     // (same batch that deletes the raw text). Only when the owner shares samples (0048).
     if (consent.answers.samples === 'yes' && rawRow && meta?.source && meta.read) {
@@ -740,7 +748,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     ).toISOString();
 
     const rows = await db
-      .select()
+      .select(inboxColumns(c.env, user.id, now.toISOString(), true))
       .from(personalPlannedItems)
       .where(
         and(
@@ -944,8 +952,17 @@ export function inboxRoutes(): Hono<AppBindings> {
               firstDate: personalImports.firstDate,
               lastDate: personalImports.lastDate,
               createdAt: personalImports.createdAt,
+              kind: personalImportDetails.kind,
+              bank: personalImportDetails.bank,
             })
             .from(personalImports)
+            .leftJoin(
+              personalImportDetails,
+              and(
+                eq(personalImportDetails.importId, personalImports.id),
+                eq(personalImportDetails.userId, user.id),
+              ),
+            )
             .where(eq(personalImports.userId, user.id))
             .orderBy(desc(personalImports.createdAt))
             .all()
@@ -1336,12 +1353,13 @@ export function inboxRoutes(): Hono<AppBindings> {
         : Promise.resolve([]),
       missingItemIds.size > 0
         ? Promise.all(
-            chunk([...missingItemIds], 85).map((ids) =>
-              db
+            chunk([...missingItemIds], 85).map((ids) => {
+              const cols = inboxColumns(c.env, user.id, nowIso);
+              return db
                 .select({
                   id: personalPlannedItems.id,
                   dueOn: personalPlannedItems.dueOn,
-                  draft: personalPlannedItems.draft,
+                  draft: cols.draft,
                 })
                 .from(personalPlannedItems)
                 .where(
@@ -1351,8 +1369,8 @@ export function inboxRoutes(): Hono<AppBindings> {
                     inArray(personalPlannedItems.id, ids),
                   ),
                 )
-                .all(),
-            ),
+                .all();
+            }),
           )
         : Promise.resolve([]),
       missingGroupIds.size > 0
@@ -1602,19 +1620,23 @@ export function inboxRoutes(): Hono<AppBindings> {
       daysMap.set(row.dueOn, group);
     }
 
+    const pictureEnabled = Boolean(pictureImportFor(c.env.PICTURE_IMPORT_USERS, user.id).pictureImport);
     const imports: InboxImportGroup[] = [];
     for (const imp of importRows) {
       const stat = importStats.get(imp.id);
       if (!stat || stat.waiting === 0) continue;
+      const showPicture = pictureEnabled && Boolean(imp.kind);
       imports.push({
         id: imp.id,
         provider: imp.provider,
+        ...(showPicture && imp.kind ? { kind: imp.kind } : {}),
+        ...(showPicture && imp.bank ? { bank: imp.bank } : {}),
         firstDate: imp.firstDate,
         lastDate: imp.lastDate,
         waiting: stat.waiting,
         fineCount: stat.fineCount,
         duplicateCount: stat.duplicateCount,
-        tags: imp.provider === 'gemini' ? ['import', 'gemini'] : ['import'],
+        tags: showPicture ? [] : imp.provider === 'gemini' ? ['import', 'gemini'] : ['import'],
       });
     }
 
@@ -1725,7 +1747,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       flagRows,
     ] = await Promise.all([
       db
-        .select()
+        .select(inboxColumns(c.env, user.id, now))
         .from(personalPlannedItems)
         .where(
           and(
@@ -2353,20 +2375,7 @@ export function inboxRoutes(): Hono<AppBindings> {
               now,
             });
 
-          const updateItemStmt = db
-            .update(personalPlannedItems)
-            .set({
-              status: 'confirmed',
-              transactionId: primaryTxId,
-              resolvedAt: now,
-            })
-            .where(
-              and(
-                eq(personalPlannedItems.id, item.id),
-                eq(personalPlannedItems.userId, user.id),
-                eq(personalPlannedItems.status, 'waiting'),
-              ),
-            ) as unknown as BatchItem<'sqlite'>;
+          const updateItemStmt = confirmWaiting(db, item, primaryTxId, now);
 
           const spendsVnd = primaryWalletCurrency === 'VND' &&
             (entryInput.type === 'transfer' || entryInput.type === 'expense' || entryInput.type === 'buy');
@@ -2405,7 +2414,7 @@ export function inboxRoutes(): Hono<AppBindings> {
         } catch (err) {
           if (err instanceof ApiError) {
             results.push({ id, ok: false, code: err.code });
-          } else if (isDbError(err, 'UNIQUE')) {
+          } else if (alreadyResolved(err)) {
             results.push({ id, ok: false, code: 'ALREADY_RESOLVED' });
           } else {
             results.push({ id, ok: false, code: 'INTERNAL' });
@@ -2430,20 +2439,7 @@ export function inboxRoutes(): Hono<AppBindings> {
           now,
           { activity: false },
         );
-        const updateItemStmt = db
-          .update(personalPlannedItems)
-          .set({
-            status: 'confirmed',
-            transactionId,
-            resolvedAt: now,
-          })
-          .where(
-            and(
-              eq(personalPlannedItems.id, item.id),
-              eq(personalPlannedItems.userId, user.id),
-              eq(personalPlannedItems.status, 'waiting'),
-            ),
-          ) as unknown as BatchItem<'sqlite'>;
+        const updateItemStmt = confirmWaiting(db, item, transactionId, now);
 
         await db.batch([updateItemStmt, ...extra] as [
           BatchItem<'sqlite'>,
@@ -2488,7 +2484,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       } catch (err) {
         if (err instanceof ApiError) {
           results.push({ id, ok: false, code: err.code });
-        } else if (isDbError(err, 'UNIQUE')) {
+        } else if (alreadyResolved(err)) {
           results.push({ id, ok: false, code: 'ALREADY_RESOLVED' });
         } else {
           results.push({ id, ok: false, code: 'INTERNAL' });
@@ -2538,6 +2534,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     const user = (await getSessionUser(c))!;
     const db = getDb(c.env);
 
+    const pictureEnabled = Boolean(pictureImportFor(c.env.PICTURE_IMPORT_USERS, user.id).pictureImport);
     const [templateRows, accountRows, memoryRows] = await Promise.all([
       db
         .select({
@@ -2559,7 +2556,14 @@ export function inboxRoutes(): Hono<AppBindings> {
           walletId: personalCaptureAccounts.walletId,
         })
         .from(personalCaptureAccounts)
-        .where(eq(personalCaptureAccounts.userId, user.id))
+        .where(
+          pictureEnabled
+            ? eq(personalCaptureAccounts.userId, user.id)
+            : and(
+                eq(personalCaptureAccounts.userId, user.id),
+                sql`${personalCaptureAccounts.source} NOT LIKE 'picture:%'`,
+              ),
+        )
         .orderBy(
           asc(personalCaptureAccounts.source),
           asc(personalCaptureAccounts.last4),
@@ -2745,7 +2749,7 @@ export function inboxRoutes(): Hono<AppBindings> {
     const atMs = parsedAt.date.getTime();
 
     const rows = await db
-      .select()
+      .select(inboxColumns(c.env, user.id, now.toISOString(), true))
       .from(personalPlannedItems)
       .where(
         and(
@@ -2877,18 +2881,17 @@ export function inboxRoutes(): Hono<AppBindings> {
         continue;
       }
 
-      const meta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
-
-      const nextMeta =
-        meta && reason ? JSON.stringify({ ...meta, dismissReason: reason }) : item.meta;
-
       stmts.push(
         db
           .update(personalPlannedItems)
           .set({
             status: 'dismissed',
             resolvedAt: now,
-            meta: nextMeta,
+            ...(reason
+              ? {
+                  meta: sql<string | null>`CASE WHEN ${personalPlannedItems.meta} IS NOT NULL THEN json_set(${personalPlannedItems.meta}, '$.dismissReason', ${reason}) ELSE NULL END`,
+                }
+              : {}),
           })
           .where(
             and(
@@ -3077,16 +3080,17 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
     }
 
-    const nextMeta =
-      meta && reason ? JSON.stringify({ ...meta, dismissReason: reason }) : item.meta;
-
     stmts.push(
       db
         .update(personalPlannedItems)
         .set({
           status: 'dismissed',
           resolvedAt: now,
-          meta: nextMeta,
+          ...(reason
+            ? {
+                meta: sql<string | null>`CASE WHEN ${personalPlannedItems.meta} IS NOT NULL THEN json_set(${personalPlannedItems.meta}, '$.dismissReason', ${reason}) ELSE NULL END`,
+              }
+            : {}),
         })
         .where(
           and(
@@ -3156,26 +3160,23 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
     }
 
-    let nextMeta = item.meta;
-    if (parsedMeta) {
-      if (
-        parsedMeta.alreadyInGroup !== undefined ||
-        parsedMeta.dismissReason !== undefined ||
-        parsedMeta.notPayment
-      ) {
-        const cleaned: StoredCaptureMeta = { ...parsedMeta, notPayment: false };
-        delete cleaned.alreadyInGroup;
-        delete cleaned.dismissReason;
-        nextMeta = JSON.stringify(cleaned);
-      }
-    }
+    const cleanMeta = Boolean(
+      parsedMeta &&
+        (parsedMeta.alreadyInGroup !== undefined ||
+          parsedMeta.dismissReason !== undefined ||
+          parsedMeta.notPayment),
+    );
 
     await db
       .update(personalPlannedItems)
       .set({
         status: 'waiting',
         resolvedAt: null,
-        meta: nextMeta,
+        ...(cleanMeta
+          ? {
+              meta: sql<string | null>`CASE WHEN ${personalPlannedItems.meta} IS NOT NULL THEN json_remove(json_set(${personalPlannedItems.meta}, '$.notPayment', json('false')), '$.alreadyInGroup', '$.dismissReason') ELSE NULL END`,
+            }
+          : {}),
       })
       .where(
         and(
@@ -3239,8 +3240,9 @@ export function inboxRoutes(): Hono<AppBindings> {
     }
 
     const db = getDb(c.env);
+    const now = new Date().toISOString();
     const item = await db
-      .select()
+      .select(inboxColumns(c.env, user.id, now))
       .from(personalPlannedItems)
       .where(
         and(
@@ -3262,17 +3264,10 @@ export function inboxRoutes(): Hono<AppBindings> {
 
     const itemDraft = item.draft ? (JSON.parse(item.draft) as CaptureDraft) : null;
     const itemMeta = item.meta ? (JSON.parse(item.meta) as StoredCaptureMeta) : null;
-    const now = new Date().toISOString();
 
     // "Different": delete that flag only (and remember it so D3 does not re-add it)
     if (!same) {
       const flagKey = `${matchKind}:${matchId}`;
-      const ignoredSet = getIgnoredFlags(itemMeta);
-      ignoredSet.add(flagKey);
-      const nextMeta = itemMeta
-        ? JSON.stringify({ ...itemMeta, ignoredFlags: [...ignoredSet] })
-        : item.meta;
-
       const stmts: BatchItem<'sqlite'>[] = [
         db
           .delete(personalCaptureFlags)
@@ -3283,15 +3278,35 @@ export function inboxRoutes(): Hono<AppBindings> {
               eq(personalCaptureFlags.matchId, matchId),
             ),
           ) as unknown as BatchItem<'sqlite'>,
-        db
-          .update(personalPlannedItems)
-          .set({ meta: nextMeta })
-          .where(
-            and(
-              eq(personalPlannedItems.id, item.id),
-              eq(personalPlannedItems.userId, user.id),
-            ),
-          ) as unknown as BatchItem<'sqlite'>,
+        ...(itemMeta
+          ? [
+              db
+                .update(personalPlannedItems)
+                .set({
+                  meta: sql<string | null>`CASE WHEN json_type(${personalPlannedItems.meta}) = 'object' THEN
+                    json_set(
+                      ${personalPlannedItems.meta},
+                      '$.ignoredFlags',
+                      CASE
+                        WHEN json_type(${personalPlannedItems.meta}, '$.ignoredFlags') = 'array' THEN
+                          CASE WHEN EXISTS (
+                            SELECT 1 FROM json_each(${personalPlannedItems.meta}, '$.ignoredFlags') WHERE value = ${flagKey}
+                          ) THEN json(json_extract(${personalPlannedItems.meta}, '$.ignoredFlags'))
+                          ELSE json_insert(json(json_extract(${personalPlannedItems.meta}, '$.ignoredFlags')), '$[#]', ${flagKey})
+                          END
+                        ELSE json_array(${flagKey})
+                      END
+                    )
+                  ELSE ${personalPlannedItems.meta} END`,
+                })
+                .where(
+                  and(
+                    eq(personalPlannedItems.id, item.id),
+                    eq(personalPlannedItems.userId, user.id),
+                  ),
+                ) as unknown as BatchItem<'sqlite'>,
+            ]
+          : []),
       ];
 
       if (matchKind === 'item') {
@@ -3734,16 +3749,17 @@ export function inboxRoutes(): Hono<AppBindings> {
         }
       }
 
-      const nextMeta = itemMeta
-        ? JSON.stringify({ ...itemMeta, dismissReason: 'same' })
-        : item.meta;
+      const copiedPictureMerchant =
+        nextNote !== tx.note && typeof itemMeta?.bankWords === 'string';
       stmts.push(
         db
           .update(personalPlannedItems)
           .set({
-            status: 'dismissed',
+            status: copiedPictureMerchant
+              ? sql<string>`CASE WHEN json_extract(${personalPlannedItems.meta}, '$.bankWords') IS NOT NULL THEN 'dismissed' END`
+              : 'dismissed',
             resolvedAt: now,
-            meta: nextMeta,
+            meta: sql<string | null>`CASE WHEN ${personalPlannedItems.meta} IS NOT NULL THEN json_set(${personalPlannedItems.meta}, '$.dismissReason', 'same') ELSE NULL END`,
           })
           .where(
             and(
@@ -3765,7 +3781,14 @@ export function inboxRoutes(): Hono<AppBindings> {
           .where(eq(personalCaptureFlags.itemId, item.id)) as unknown as BatchItem<'sqlite'>,
       );
 
-      await commitGuardedWrite(db, user.id, () => stmts);
+      try {
+        await commitGuardedWrite(db, user.id, () => stmts);
+      } catch (err) {
+        if (alreadyResolved(err)) {
+          throw new ApiError('ALREADY_RESOLVED', 409, 'Inbox item changed');
+        }
+        throw err;
+      }
       return c.json({ ok: true }, 200);
     }
 
@@ -3775,7 +3798,7 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
 
       const other = await db
-        .select()
+        .select(inboxColumns(c.env, user.id, now))
         .from(personalPlannedItems)
         .where(
           and(
@@ -3825,19 +3848,23 @@ export function inboxRoutes(): Hono<AppBindings> {
         ? (JSON.parse(dismissed.meta) as StoredCaptureMeta)
         : null;
 
+      let keeperDraftExpr = sql`${personalPlannedItems.draft}`;
       let keeperDraftChanged = false;
       if (keeperDraft && dismissedDraft) {
-        if (!keeperDraft.merchant && dismissedDraft.merchant) {
-          keeperDraft.merchant = dismissedDraft.merchant;
+        const dismissedHasPictureMerchant =
+          typeof dismissedMeta?.bankWords === 'string' ||
+          Boolean(dismissedMeta?.source?.startsWith('picture:'));
+        if (!keeperDraft.merchant && dismissedDraft.merchant && !dismissedHasPictureMerchant) {
+          keeperDraftExpr = sql`json_set(${keeperDraftExpr}, '$.merchant', ${dismissedDraft.merchant})`;
           keeperDraftChanged = true;
         }
         if (!keeperDraft.categoryId && dismissedDraft.categoryId) {
-          keeperDraft.categoryId = dismissedDraft.categoryId;
+          keeperDraftExpr = sql`json_set(${keeperDraftExpr}, '$.categoryId', ${dismissedDraft.categoryId})`;
           keeperDraftChanged = true;
         }
         if (dismissedDraft.walletId && dismissedDraft.walletId !== keeperDraft.walletId) {
           if (!keeperDraft.walletId) {
-            keeperDraft.walletId = dismissedDraft.walletId;
+            keeperDraftExpr = sql`json_set(${keeperDraftExpr}, '$.walletId', ${dismissedDraft.walletId})`;
             keeperDraftChanged = true;
           } else {
             const kw = await db
@@ -3851,23 +3878,21 @@ export function inboxRoutes(): Hono<AppBindings> {
               )
               .get();
             if (kw?.isDefault === 1) {
-              keeperDraft.walletId = dismissedDraft.walletId;
+              keeperDraftExpr = sql`json_set(${keeperDraftExpr}, '$.walletId', ${dismissedDraft.walletId})`;
               keeperDraftChanged = true;
             }
           }
         }
       }
 
-      const nextDismissedMeta = dismissedMeta
-        ? JSON.stringify({ ...dismissedMeta, dismissReason: 'same' })
-        : dismissed.meta;
-
       const stmts: BatchItem<'sqlite'>[] = [];
-      if (keeperDraftChanged && keeperDraft) {
+      if (keeperDraftChanged) {
         stmts.push(
           db
             .update(personalPlannedItems)
-            .set({ draft: JSON.stringify(keeperDraft) })
+            .set({
+              draft: sql<string | null>`CASE WHEN ${personalPlannedItems.draft} IS NOT NULL THEN ${keeperDraftExpr} ELSE NULL END`,
+            })
             .where(
               and(
                 eq(personalPlannedItems.id, keeper.id),
@@ -3883,7 +3908,7 @@ export function inboxRoutes(): Hono<AppBindings> {
           .set({
             status: 'dismissed',
             resolvedAt: now,
-            meta: nextDismissedMeta,
+            meta: sql<string | null>`CASE WHEN ${personalPlannedItems.meta} IS NOT NULL THEN json_set(${personalPlannedItems.meta}, '$.dismissReason', 'same') ELSE NULL END`,
           })
           .where(
             and(
@@ -4008,17 +4033,13 @@ export function inboxRoutes(): Hono<AppBindings> {
       }
     }
 
-    const nextMeta = JSON.stringify({
-      ...(itemMeta ?? {}),
-      alreadyInGroup: true,
-    });
     stmts.push(
       db
         .update(personalPlannedItems)
         .set({
           status: 'dismissed',
           resolvedAt: now,
-          meta: nextMeta,
+          meta: sql<string | null>`json_set(coalesce(${personalPlannedItems.meta}, '{}'), '$.alreadyInGroup', json('true'))`,
         })
         .where(
           and(

@@ -8,12 +8,15 @@ import {
   type CategoryView,
   type CurrencyCode,
   type InboxFlagView,
+  type InboxImportGroup,
   type InboxItemView,
   type RecurringRuleView,
   type WalletDetailView,
 } from '@cc/core';
 import { Checkbox } from '@cc/web-ui/components/ui/checkbox';
 import { useT } from '../../copy';
+import { isDeadlinePassed } from '../../lib/bankDeadline';
+import { otherParty } from '../../lib/transferTitle';
 import { ActionRow, type RowAction } from '@cc/web-ui/components/ActionRow';
 import { Icon, type IconName } from '@cc/web-ui/components/icons';
 import { Pill } from '@cc/web-ui/components/Pill';
@@ -34,6 +37,39 @@ export function formatInboxVnTime(iso: string | null | undefined): string | null
   return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+/** "VCB" → "Vietcombank"; falls back to the code when unknown. */
+export function bankNameForCode(code: string | null | undefined): string | null {
+  const trimmed = code?.trim();
+  if (!trimmed) return null;
+  const up = trimmed.toUpperCase();
+  const bank = BANKS.find((b) => b.code.toUpperCase() === up);
+  return bank ? bank.shortName : trimmed;
+}
+
+/** Label for an inbox import group: picture imports name the kind and bank; spreadsheets stay Sheet / Gemini. */
+export function formatImportGroupLabel(
+  group: Pick<InboxImportGroup, 'provider' | 'kind' | 'bank'>,
+  t: ReturnType<typeof useT>,
+): string {
+  if (group.kind) {
+    return [t('pictures.row'), bankNameForCode(group.bank)].filter(Boolean).join(' · ');
+  }
+  return group.provider === 'gemini' ? t('import.source.gemini') : t('import.source.sheet');
+}
+
+/** The check's title for a picture-import capture item (other party for a transfer, else the bank words). */
+export function captureBankTitle(capture: NonNullable<InboxItemView['capture']>): string | null {
+  if (isDeadlinePassed(capture.meta.bankWordsUntil)) return null;
+  const bankWords = capture.meta.bankWords?.trim();
+  if (!bankWords) return null;
+  const isTransfer = capture.draft.type === 'transfer';
+  const isIncome = capture.draft.type === 'income' || capture.draft.type === 'sell';
+  return (
+    otherParty(bankWords, isIncome ? 'in' : isTransfer ? null : 'out', capture.meta.accountLast4 ?? null) ??
+    bankWords
+  );
+}
+
 /** "com.VCB" → "Vietcombank", "com.mbmobile" → "MBBank"; else the last package segment. */
 function androidSourceLabel(pkg: string): string {
   const segs = pkg.split('.').filter((s) => s && !['com', 'vn', 'android', 'app', 'mobile'].includes(s.toLowerCase()));
@@ -51,8 +87,13 @@ export function formatInboxSource(
   tags?: readonly string[] | null,
   sheetLabel = 'Sheet',
   testLabel = 'MacroDroid · thử',
+  picturesLabel = 'Screenshots',
 ): string {
   if (!source) return recurringLabel;
+  if (source.startsWith('picture:')) {
+    const bank = bankNameForCode(source.slice('picture:'.length));
+    return bank ? `${picturesLabel} · ${bank}` : picturesLabel;
+  }
   const pkg = source.startsWith('android:') ? source.slice('android:'.length) : source;
   if (pkg === CAPTURE_TEST_SOURCE) return testLabel;
   switch (source) {
@@ -76,10 +117,11 @@ export function formatInboxAppSource(
   tags?: readonly string[] | null,
   sheetLabel = 'Sheet',
   testLabel = 'MacroDroid · thử',
+  picturesLabel = 'Screenshots',
 ): string {
   const pkg = source?.startsWith('android:') ? source.slice('android:'.length) : source;
   const app = pkg ? ANDROID_CAPTURE_APPS.find((a) => a.pkg === pkg) : undefined;
-  return app ? app.name : formatInboxSource(source, recurringLabel, tags, sheetLabel, testLabel);
+  return app ? app.name : formatInboxSource(source, recurringLabel, tags, sheetLabel, testLabel, picturesLabel);
 }
 
 export function itemAgeDays(item: InboxItemView, todayYmd: string): number {
@@ -184,16 +226,19 @@ export function InboxRow({
       capture.draft.tags,
       t('import.source.sheet'),
       t('inbox.sourceTest'),
+      t('pictures.row'),
     );
     amount = capture.draft.amount;
     currency = (capture.draft.currency ?? wallet?.currency ?? 'VND') as CurrencyCode;
+
+    const bankTitle = captureBankTitle(capture);
 
     if (isTransfer) {
       icon = 'swap';
       const pairLabel =
         wallet && toWallet ? `${wallet.name} → ${toWallet.name}` : wallet?.name;
       title =
-        capture.draft.merchant?.trim() || pairLabel || t('import.transferLabel');
+        capture.draft.merchant?.trim() || bankTitle || pairLabel || t('import.transferLabel');
       subLine = [time, src, pairLabel || t('import.transferBetweenWallets')]
         .filter(Boolean)
         .join(' · ');
@@ -208,6 +253,7 @@ export function InboxRow({
     } else {
       title =
         capture.draft.merchant?.trim() ||
+        bankTitle ||
         category?.name ||
         t('inbox.unknownMerchant');
       icon = categoryIconName(category?.icon, isIncome ? 'income' : 'expense');

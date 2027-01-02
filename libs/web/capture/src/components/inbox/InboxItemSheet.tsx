@@ -5,6 +5,7 @@ import { useAssets, useCategories } from '@cc/web-data-access/personalMoney';
 import { Sheet } from '@cc/web-ui/components/Sheet';
 import { draftTitle } from '@cc/web-shared/components/PlannedItemCard';
 import { InboxItemPanel } from './InboxItemPanel';
+import { captureBankTitle } from './InboxRow';
 import { plannedReviewHeading } from './plannedReview';
 
 export interface InboxItemSheetProps {
@@ -53,6 +54,8 @@ export function InboxItemSheet({
     if (item.capture) {
       const d = item.capture.draft;
       if (d.merchant?.trim()) return d.merchant.trim();
+      const bankTitle = captureBankTitle(item.capture);
+      if (bankTitle) return bankTitle;
       if (d.type === 'transfer') return t('import.transferLabel');
       if (d.type === 'buy' || d.type === 'sell') {
         const asset = d.assetId ? assetsById.get(d.assetId) : undefined;

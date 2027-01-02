@@ -9,6 +9,6 @@ The first three steps cover the only wiring that changed: screens that show anot
 3. **Báo cáo → Phân bổ**, then back to **Thu chi**. Both tabs load.
 4. **Định kỳ → + → Kế hoạch ngày lương**: add a line, then create a category from there.
 5. **Danh mục**: add and edit a category, and choose which wallets show it.
-6. **Open each area once:** a loan, a term deposit in Quỹ nhà, an event, Chờ xem lại, Nhập file, and the notification setup page.
+6. **Open each area once:** a loan, a term deposit in Quỹ nhà, an event, Chờ xác nhận, Nhập file, and the notification setup page.
 7. **Groups:** add a bill, open Đánh giá người chơi and the awards page (its lettering loads), open a guest link, and show a payment QR code.
 8. **Reload** on a budget, a report category and a group page. Each opens again directly.

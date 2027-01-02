@@ -20,6 +20,7 @@ import {
   useCategories,
   useWalletDetails,
 } from '@cc/web-data-access/personalMoney';
+import { useMe } from '@cc/web-data-access/hooks';
 import {
   PERSONAL_INBOX_KEY,
   useConfirmBatch,
@@ -47,6 +48,7 @@ import { InboxItemPanel } from '../components/inbox/InboxItemPanel';
 import { InboxItemSheet } from '../components/inbox/InboxItemSheet';
 import {
   InboxRow,
+  captureBankTitle,
   formatInboxSource,
   formatInboxVnTime,
   isInboxItemFine,
@@ -55,6 +57,8 @@ import {
 import { needsPlannedReview } from '../components/inbox/plannedReview';
 import { canQuickConfirm } from '../components/inbox/quickConfirm';
 import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
+import { clearPictureCaches } from '../data/bankImports';
+import { sanitizeInboxResponse, useDeadlineNow } from '../lib/bankDeadline';
 
 const INTERACTIVE_OR_DIALOG_SELECTOR =
   'button, a, input, textarea, select, [role="option"], [role="menuitem"], [contenteditable]:not([contenteditable="false"]), [role="dialog"], [data-slot="dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]';
@@ -111,6 +115,8 @@ export function InboxScreen(): JSX.Element {
       }
     }
   }
+  const me = useMe();
+  const hasPictureAccess = !(me.data?.user && !me.data.pictureImport);
   const inboxQuery = useInbox(importId ? { importId } : undefined);
   const walletsQuery = useWalletDetails();
   const categoriesQuery = useCategories();
@@ -164,10 +170,27 @@ export function InboxScreen(): JSX.Element {
   const today = vnDate(new Date());
   const yesterday = shiftYmd(today, -1);
 
-  const days = inboxQuery.data?.days ?? [];
-  const notPayment = inboxQuery.data?.notPayment ?? [];
-  const dismissed = inboxQuery.data?.dismissed ?? [];
-  const imports = inboxQuery.data?.imports ?? [];
+  const rawInbox = inboxQuery.data;
+  const bankDeadlines = useMemo(() => {
+    if (!rawInbox) return [];
+    return [
+      ...rawInbox.days.flatMap((d) => d.items),
+      ...rawInbox.notPayment,
+      ...rawInbox.dismissed,
+    ].map((item) => item.capture?.meta.bankWordsUntil);
+  }, [rawInbox]);
+  const deadlineNow = useDeadlineNow(bankDeadlines);
+  useEffect(() => {
+    if (!hasPictureAccess) clearPictureCaches(queryClient);
+  }, [hasPictureAccess, queryClient]);
+  const inboxData = useMemo(
+    () => (rawInbox ? sanitizeInboxResponse(rawInbox, hasPictureAccess, deadlineNow) : undefined),
+    [rawInbox, hasPictureAccess, deadlineNow],
+  );
+  const days = inboxData?.days ?? [];
+  const notPayment = inboxData?.notPayment ?? [];
+  const dismissed = inboxData?.dismissed ?? [];
+  const imports = inboxData?.imports ?? [];
   const activeImportGroup = importId
     ? (imports.find((g) => g.id === importId) ?? imports[0] ?? null)
     : null;
@@ -887,11 +910,18 @@ export function InboxScreen(): JSX.Element {
                   ? capture.draft.type === 'income' || capture.draft.type === 'sell'
                   : item.draft?.type === 'income';
                 const title = capture
-                  ? capture.draft.merchant?.trim() || t('inbox.unknownMerchant')
+                  ? capture.draft.merchant?.trim() || captureBankTitle(capture) || t('inbox.unknownMerchant')
                   : item.draft?.note?.trim() || t('inbox.sourceRecurring');
                 const time = capture ? formatInboxVnTime(capture.draft.occurredAt) : null;
                 const src = capture
-                  ? formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'))
+                  ? formatInboxSource(
+                      capture.meta.source,
+                      t('inbox.sourceRecurring'),
+                      capture.draft.tags,
+                      t('import.source.sheet'),
+                      t('inbox.sourceTest'),
+                      t('pictures.row'),
+                    )
                   : t('inbox.sourceRecurring');
                 const meta = [time, formatDayMonth(item.dueOn), src]
                   .filter(Boolean)
@@ -980,11 +1010,18 @@ export function InboxScreen(): JSX.Element {
                   ? capture.draft.type === 'income' || capture.draft.type === 'sell'
                   : item.draft?.type === 'income';
                 const title = capture
-                  ? capture.draft.merchant?.trim() || t('inbox.unknownMerchant')
+                  ? capture.draft.merchant?.trim() || captureBankTitle(capture) || t('inbox.unknownMerchant')
                   : item.draft?.note?.trim() || t('inbox.sourceRecurring');
                 const time = capture ? formatInboxVnTime(capture.draft.occurredAt) : null;
                 const src = capture
-                  ? formatInboxSource(capture.meta.source, t('inbox.sourceRecurring'))
+                  ? formatInboxSource(
+                      capture.meta.source,
+                      t('inbox.sourceRecurring'),
+                      capture.draft.tags,
+                      t('import.source.sheet'),
+                      t('inbox.sourceTest'),
+                      t('pictures.row'),
+                    )
                   : t('inbox.sourceRecurring');
                 const meta = [time, formatDayMonth(item.dueOn), src]
                   .filter(Boolean)
@@ -1318,8 +1355,8 @@ export function InboxScreen(): JSX.Element {
       <UndoImportSheet
         importId={undoImportId}
         onClose={() => setUndoImportId(null)}
-        onUndone={(removed) => {
-          setToast(t('import.undoDone', { count: removed }));
+        onUndone={(removed, reversed = 0) => {
+          setToast(t('import.undoDone', { count: removed + reversed }));
           if (importId && importId === undoImportId) {
             setSearchParams({}, { replace: true });
           }

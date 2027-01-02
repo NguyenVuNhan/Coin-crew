@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
+    "dev": "node scripts/reader-files.mjs && vite",
+    "build": "node scripts/reader-files.mjs && tsc -p tsconfig.json && vite build && node scripts/check-reader-build.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@cc/web-platform": "*",
+    "@cc/web-reader": "*",
     "@cc/web-screens": "*",
     "@cc/web-ui": "*",
     "@fontsource/be-vietnam-pro": "5.3.0",

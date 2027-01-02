@@ -1,4 +1,7 @@
 import { useEffect, useState, type JSX } from 'react';
+import { ApiClientError } from '@cc/web-data-access/client';
+import { formatMoney } from '@cc/core';
+import type { ImportGroupPayment } from '@cc/core-capture';
 import { useT } from '../../copy';
 import { useImport, useUndoImport } from '../../data/imports';
 import { Button } from '@cc/web-ui/components/Button';
@@ -11,7 +14,23 @@ import { formatDayMonth } from '@cc/web-shared/lib/scheduleWords';
 export interface UndoImportSheetProps {
   importId: string | null;
   onClose: () => void;
-  onUndone: (removed: number) => void;
+  onUndone: (removed: number, reversed?: number) => void;
+}
+
+const paymentLine = (p: ImportGroupPayment) =>
+  [p.personName, formatMoney(p.amount, 'VND'), p.tripName].filter(Boolean).join(', ');
+
+function Payments({ title, payments, testId }: { title: string; payments: ImportGroupPayment[]; testId: string }) {
+  return (
+    <div data-testid={testId} className="rounded-xl bg-muted/60 p-4 flex flex-col gap-2 text-sm text-foreground tabular-nums">
+      <p className="m-0 font-semibold">{title}</p>
+      {payments.map((p) => (
+        <p key={p.paymentId} className="m-0">
+          {paymentLine(p)}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export function UndoImportSheet({
@@ -23,16 +42,21 @@ export function UndoImportSheet({
   const open = Boolean(importId);
   const importQuery = useImport(importId, { enabled: open });
   const undoImport = useUndoImport();
+  const [paymentsChanged, setPaymentsChanged] = useState(false);
   const [undoError, setUndoError] = useState<unknown>(null);
   const [stoppedEarly, setStoppedEarly] = useState(false);
   const [removedBeforeResume, setRemovedBeforeResume] = useState(0);
   const [failedRunHandled, setFailedRunHandled] = useState(true);
+  // Undone, with payments left in their groups: the sheet stays to name them.
+  const [finished, setFinished] = useState<{ removed: number; reversed: number; kept: string[]; refused: ImportGroupPayment[] } | null>(null);
 
   useEffect(() => {
+    setPaymentsChanged(false);
     setUndoError(null);
     setStoppedEarly(false);
     setRemovedBeforeResume(0);
     setFailedRunHandled(true);
+    setFinished(null);
   }, [importId]);
 
   useEffect(() => {
@@ -46,48 +70,79 @@ export function UndoImportSheet({
 
   const data = importQuery.data;
   const preview = data?.undoPreview;
-  const totalCount = preview ? preview.confirmed + preview.waiting : 0;
+  const payments = data?.groupPayments?.filter((p) => p.open) ?? [];
+  const totalCount = preview ? preview.confirmed + preview.waiting + payments.length : 0;
   const removedSoFar = removedBeforeResume + undoImport.progress.removed;
 
   const providerLabel = data
-    ? data.provider === 'gemini'
-      ? t('import.source.gemini')
-      : t('import.source.sheet')
+    ? data.kind === 'pictures'
+      ? t('pictures.row')
+      : t(data.provider === 'gemini' ? 'import.source.gemini' : 'import.source.sheet')
     : null;
   const range = data ? formatImportDateRange(data.firstDate, data.lastDate) : null;
   const subtitle = [providerLabel, range].filter(Boolean).join(' · ');
 
+  const completed = (removed: number, reversed: number) => {
+    if (reversed) onUndone(removed, reversed);
+    else onUndone(removed);
+  };
+
   const handleConfirm = async () => {
     if (!importId) return;
+    setPaymentsChanged(false);
     setUndoError(null);
     setStoppedEarly(false);
     setFailedRunHandled(false);
     try {
-      const res = await undoImport.mutateAsync(importId);
+      const res = await undoImport.mutateAsync({ id: importId, payments });
       const totalRemoved = removedBeforeResume + res.removed;
       if (res.done) {
         setRemovedBeforeResume(0);
         setStoppedEarly(false);
         setFailedRunHandled(true);
-        onUndone(totalRemoved);
-        onClose();
+        if (res.refused.length || res.kept?.length) {
+          setFinished({ removed: totalRemoved, reversed: res.reversed, kept: res.kept ?? [], refused: res.refused });
+        } else {
+          completed(totalRemoved, res.reversed);
+          onClose();
+        }
       } else {
         setRemovedBeforeResume(totalRemoved);
         setStoppedEarly(true);
         setFailedRunHandled(true);
       }
     } catch (err) {
-      setUndoError(err);
+      if (err instanceof ApiClientError && err.details.paymentsChanged) {
+        setPaymentsChanged(true);
+        await importQuery.refetch();
+      } else setUndoError(err);
     }
   };
 
+  const close = () => {
+    if (finished) completed(finished.removed, finished.reversed);
+    onClose();
+  };
+
   return (
-    <Sheet open={open} onClose={onClose} title={t('import.undoTitle')}>
+    <Sheet open={open} onClose={close} title={t('import.undoTitle')}>
       <div
         data-testid="undo-import-sheet"
         className="fsl-undo-import flex flex-col gap-4"
       >
-        {importQuery.isPending ? (
+        {finished ? (
+          <>
+            {finished.refused.length > 0 && (
+              <Payments testId="undo-import-refused" title={t('import.undoPaymentsRefused')} payments={finished.refused} />
+            )}
+            {finished.kept.length > 0 && (
+              <p className="m-0 text-sm">{t('import.undoKept', { names: finished.kept.join(', ') })}</p>
+            )}
+            <Button variant="secondary" block data-testid="undo-import-close" onClick={close}>
+              {t('import.undoClose')}
+            </Button>
+          </>
+        ) : importQuery.isPending ? (
           <SkeletonList rows={3} />
         ) : importQuery.error ? (
           <InlineError
@@ -131,6 +186,16 @@ export function UndoImportSheet({
                   </p>
                 )}
               </div>
+            )}
+
+            {data.kind && !data.check?.removed && (
+              <p className="m-0 text-sm">{t('import.undoCheck')}</p>
+            )}
+            {paymentsChanged && (
+              <p role="alert" className="m-0 text-sm font-semibold">{t('import.undoReviewPayments')}</p>
+            )}
+            {payments.length > 0 && (
+              <Payments testId="undo-import-payments" title={t('import.undoPayments')} payments={payments} />
             )}
 
             {preview.oversellWarnings.length > 0 && (
@@ -180,7 +245,7 @@ export function UndoImportSheet({
                 variant="ghost"
                 block
                 data-testid="undo-import-confirm"
-                disabled={undoImport.isPending}
+                disabled={undoImport.isPending || importQuery.isFetching}
                 loading={undoImport.isPending}
                 onClick={() => void handleConfirm()}
                 className="border border-danger/40 text-danger hover:bg-danger-soft/50"

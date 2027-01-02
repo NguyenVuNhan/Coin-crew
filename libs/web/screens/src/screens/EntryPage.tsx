@@ -434,13 +434,14 @@ export function EntryPage(): JSX.Element {
     isEdit ? null : searchParams.get('type'),
     isEdit ? null : searchParams.get('tile'),
   );
+  const pictureState = location.state as { fromPicture?: boolean; pictureTime?: string } | null;
   const [initialCarry] = useState<AddCarry | null>(() =>
     !isEdit &&
     !isPlannedConfirm &&
     !isRuleEdit &&
     !initial.transfer &&
     !initial.trade &&
-    initial.type === 'expense'
+    (initial.type === 'expense' || (initial.type === 'income' && pictureState?.fromPicture))
       ? readAddCarry(location.state)
       : null,
   );
@@ -480,14 +481,17 @@ export function EntryPage(): JSX.Element {
   const startDay = initialCarry?.date && /^\d{4}-\d{2}-\d{2}$/.test(initialCarry.date)
     ? initialCarry.date
     : urlDate;
+  const pictureTime = initialCarry?.date && pictureState?.fromPicture && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pictureState.pictureTime ?? '')
+    ? pictureState.pictureTime : null;
   const held = isHoldableNewEntry && !startDay ? getHeldDateTime() : null;
   const [dateTime, setDateTime] = useState(() => {
+    if (startDay && pictureTime) return `${startDay}T${pictureTime}`;
     if (held) return held;
     const now = nowDatetimeLocal();
     return startDay && !isTodayLocal(now, startDay) ? startDay : now;
   });
   // Only explicitly chosen times are held across new entries.
-  const [timeAuto, setTimeAuto] = useState(!isEdit && !held?.includes('T'));
+  const [timeAuto, setTimeAuto] = useState(!isEdit && !pictureTime && !held?.includes('T'));
   const dateHeld =
     isHoldableNewEntry && (getHeldDateTime() !== null || urlDate !== null) && !isTodayLocal(dateTime, todayLocal());
   const [repeatValue, setRepeatValue] = useState<RepeatValue | null>(() => {
@@ -3676,7 +3680,13 @@ export function EntryPage(): JSX.Element {
             actionLabel: t('common.close'),
             onAction: () => {},
           });
-          navigate('/inbox', { replace: true });
+          // Opened from a bank check: back to it, where the line now counts as added.
+          if ((location.state as { fromCheck?: boolean } | null)?.fromCheck) {
+            await queryClient.invalidateQueries({ queryKey: ['me', 'personal', 'imports'] });
+            goBack();
+          } else {
+            navigate('/inbox', { replace: true });
+          }
         } else if (plannedItem) {
           const categoriesById = new Map((categoriesQuery.data?.categories ?? []).map((c) => [c.id, c]));
           const assetsById = new Map(allAssets.map((a) => [a.id, a]));

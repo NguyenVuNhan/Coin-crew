@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { buildActivitySeedSql, buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildDepositSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
+import { buildActivitySeedSql, buildAttendanceSeedSql, buildCaptureSeedSql, buildClaimSeedSql, buildDepositSeedSql, buildInboxPlanSeedSql, buildLoanSeedSql, buildMultiCurrencySeedSql, buildPersonalSeedSql, buildPictureSeedSql, buildSeedSql, buildUserCopySql, localD1File, readUsers } from './seed-local.mjs';
 
 const NOW = '2026-11-12T10:00:00.000Z';
 const owner = (id, extra = {}) => ({ id, name: 'Owner', google_sub: `g-${id}`, ...extra });
@@ -692,4 +692,16 @@ test('buildDepositSeedSql: seeds a direct term deposit paid from Techcombank', (
   const unmigrated = buildDepositSeedSql(owners, NOW, { hasParentTxId: false });
   assert.equal(rows(unmigrated, 'personal_term_deposits').some((d) => d.id === 'seed-abcdef12-dep-direct'), false);
   assert.equal(rows(unmigrated, 'personal_transactions').some((r) => r.parent_tx_id), false);
+});
+
+test('buildPictureSeedSql: the seven payments of the made-up pictures the book already has, once each', () => {
+  const sql = buildPictureSeedSql([owner('abcdef1234')], NOW);
+  const entries = rows(sql, 'personal_transactions');
+  assert.deepEqual(
+    entries.map((e) => e.amount).sort((a, b) => a - b),
+    [45000, 64000, 72000, 99000, 685000, 1398500, 5563900],
+  );
+  assert.ok(entries.every((e) => e.id.startsWith('seed-abcdef12-pic-') && e.wallet_id === 'seed-abcdef12-pic-vcb'));
+  assert.equal(rows(sql, 'personal_wallets').length, 1);
+  assert.deepEqual(sql, buildPictureSeedSql([owner('abcdef1234')], NOW));
 });

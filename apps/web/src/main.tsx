@@ -10,6 +10,7 @@ import '@fontsource/be-vietnam-pro/vietnamese-700.css';
 import '@fontsource/be-vietnam-pro/latin-700.css';
 import '@cc/web-ui/styles.css';
 import { AppRoot, bootApp } from '@cc/web-screens';
+import { platform } from './platform';
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
   let refreshing = false;
@@ -25,7 +26,7 @@ void bootApp().then(() => {
   if (rootEl) {
     createRoot(rootEl).render(
       <StrictMode>
-        <AppRoot />
+        <AppRoot platform={platform} />
       </StrictMode>,
     );
   }

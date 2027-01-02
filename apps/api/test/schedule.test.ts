@@ -12,6 +12,7 @@ import * as monthlyNotice from '../src/notifications/cron/monthlyNotice';
 import * as pushCron from '../src/notifications/push/cron';
 import * as usage from '../src/ops/usage';
 import * as allocDay from '../src/personal/allocationDayTrigger';
+import * as bank from '../src/personal/bankChecks';
 import * as obligations from '../src/personal/obligationReminders';
 import * as recurring from '../src/personal/recurringJob';
 import * as syncPurge from '../src/personal/syncPurge';
@@ -31,7 +32,7 @@ const EXPECTED: Record<number, string[]> = {
   40: ['purgeCapture'],
   45: ['runCaptureAi'],
   50: ['sendWeeklyLoanReminders'],
-  55: [],
+  55: ['purgeBankChecks'],
 };
 
 let calls: string[];
@@ -68,6 +69,7 @@ beforeEach(() => {
   track(allocDay, 'runAllocDayTriggers');
   track(groups, 'purgeDeletedGroups');
   track(users, 'purgeDeletedUsers');
+  track(bank, 'purgeBankChecks');
   track(capturePurge, 'purgeCapture');
   track(captureAi, 'runCaptureAi');
 });

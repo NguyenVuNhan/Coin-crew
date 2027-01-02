@@ -494,10 +494,10 @@ interface PersonRow {
 /**
  * Everything open between the owner and one person, for a settlement. Unlike loadPeopleSummary it
  * never answers with a partial picture: it looks only at trips where the person has a participant,
- * rebuilds those snapshots, and throws 409 TRY_AGAIN when more than MAX_SETTLE_REBUILDS are cold.
+ * rebuilds those snapshots, and throws 409 TRY_AGAIN when more than maxRebuilds are cold.
  * Returns null when the key is not someone the owner shares a group or ledger with.
  */
-export async function loadPersonItems(db: Db, userId: string, key: PersonKey): Promise<PersonItems | null> {
+export async function loadPersonItems(db: Db, userId: string, key: PersonKey, maxRebuilds = MAX_SETTLE_REBUILDS): Promise<PersonItems | null> {
   let queries = 0;
   const myTrips = sql`SELECT m.trip_id FROM participants m WHERE m.user_id = ${userId} AND m.status = 'active'`;
 
@@ -561,9 +561,9 @@ export async function loadPersonItems(db: Db, userId: string, key: PersonKey): P
   queries += 1;
 
   const cold = mine.filter((r) => !cachedSnapshot(r.trip, r.viewVersion, r.viewJson));
-  if (cold.length > MAX_SETTLE_REBUILDS) {
+  if (cold.length > maxRebuilds) {
     // Warm what fits so a retry gets further, then refuse: never settle on a partial picture.
-    for (const row of cold.slice(0, MAX_SETTLE_REBUILDS)) {
+    for (const row of cold.slice(0, maxRebuilds)) {
       const cache = row.viewJson !== null && row.viewVersion !== null ? { version: row.viewVersion, json: row.viewJson } : null;
       await getSnapshot(db, row.trip, cache);
     }

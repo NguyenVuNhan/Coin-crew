@@ -19,7 +19,6 @@ import {
 } from '@cc/core';
 import { fixedCategoryId } from './fixedCategories';
 
-const TRIP_CHUNK_SIZE = 90;
 
 function fnv1aHex(input: string): string {
   let hash = 0x811c9dc5;
@@ -68,13 +67,6 @@ export async function computeGroupsKey(db: Db, userId: string): Promise<string> 
   return fnv1aHex(`${pairs.join(',')}|${maxLinkSyncVersion}`);
 }
 
-function chunk<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    out.push(items.slice(i, i + size));
-  }
-  return out;
-}
 
 function parseMeta(metaJson: string | null): ExpenseMeta | null {
   if (!metaJson) return null;
@@ -152,82 +144,74 @@ export async function loadGroupRows(
   if (tripById.size === 0) return [];
 
   const tripIds = Array.from(tripById.keys());
-  const tripChunks = chunk(tripIds, TRIP_CHUNK_SIZE);
+  const ids = sql`(SELECT value FROM json_each(${JSON.stringify(tripIds)}))`;
 
-  const [participantChunks, txChunks, shareChunks, linkRows, linkTagRows] = await Promise.all([
-    Promise.all(
-      tripChunks.map((ids) =>
-        db
-          .select({
-            id: participants.id,
-            tripId: participants.tripId,
-            name: participants.name,
-            status: participants.status,
-            mergedInto: participants.mergedInto,
-            sortOrder: participants.sortOrder,
-          })
-          .from(participants)
-          .where(inArray(participants.tripId, ids))
-          .all(),
-      ),
-    ),
-    Promise.all(
-      tripChunks.map((ids) => {
-        const conds = [
-          inArray(transactions.tripId, ids),
-          sql`${transactions.isLatest} = 1`,
-          sql`${transactions.type} IN ('expense', 'income', 'payment')`,
-          sql`${transactions.status} IN ('approved', 'pending', 'confirmed', 'says_paid')`,
-        ];
-        if (range) {
-          conds.push(gte(transactions.spentOn, range.from), lte(transactions.spentOn, range.to));
-        }
-        return db
-          .select({
-            id: transactions.id,
-            rootId: transactions.rootId,
-            tripId: transactions.tripId,
-            type: transactions.type,
-            description: transactions.description,
-            amount: transactions.amount,
-            amountConfirmed: transactions.amountConfirmed,
-            spentOn: transactions.spentOn,
-            payerId: transactions.payerId,
-            toId: transactions.toId,
-            status: transactions.status,
-            categoryKey: transactions.categoryKey,
-            metaJson: transactions.metaJson,
-            createdAt: transactions.createdAt,
-            updatedAt: transactions.updatedAt,
-          })
-          .from(transactions)
-          .where(and(...conds))
-          .all();
-      }),
-    ),
-    Promise.all(
-      tripChunks.map((ids) => {
-        const conds = [
-          inArray(transactions.tripId, ids),
-          sql`${transactions.isLatest} = 1`,
-          sql`${transactions.type} = 'expense'`,
-          sql`${transactions.status} IN ('approved', 'pending')`,
-        ];
-        if (range) {
-          conds.push(gte(transactions.spentOn, range.from), lte(transactions.spentOn, range.to));
-        }
-        return db
-          .select({
-            transactionId: transactionShares.transactionId,
-            participantId: transactionShares.participantId,
-            amount: transactionShares.amount,
-          })
-          .from(transactionShares)
-          .innerJoin(transactions, eq(transactions.id, transactionShares.transactionId))
-          .where(and(...conds))
-          .all();
-      }),
-    ),
+  const [allParticipants, txRows, shareRows, linkRows, linkTagRows] = await Promise.all([
+    db
+      .select({
+        id: participants.id,
+        tripId: participants.tripId,
+        name: participants.name,
+        status: participants.status,
+        mergedInto: participants.mergedInto,
+        sortOrder: participants.sortOrder,
+      })
+      .from(participants)
+      .where(inArray(participants.tripId, ids))
+      .all(),
+    (() => {
+      const conds = [
+        inArray(transactions.tripId, ids),
+        sql`${transactions.isLatest} = 1`,
+        sql`${transactions.type} IN ('expense', 'income', 'payment')`,
+        sql`${transactions.status} IN ('approved', 'pending', 'confirmed', 'says_paid')`,
+      ];
+      if (range) {
+        conds.push(gte(transactions.spentOn, range.from), lte(transactions.spentOn, range.to));
+      }
+      return db
+        .select({
+          id: transactions.id,
+          rootId: transactions.rootId,
+          tripId: transactions.tripId,
+          type: transactions.type,
+          description: transactions.description,
+          amount: transactions.amount,
+          amountConfirmed: transactions.amountConfirmed,
+          spentOn: transactions.spentOn,
+          payerId: transactions.payerId,
+          toId: transactions.toId,
+          status: transactions.status,
+          categoryKey: transactions.categoryKey,
+          metaJson: transactions.metaJson,
+          createdAt: transactions.createdAt,
+          updatedAt: transactions.updatedAt,
+        })
+        .from(transactions)
+        .where(and(...conds))
+        .all();
+    })(),
+    (() => {
+      const conds = [
+        inArray(transactions.tripId, ids),
+        sql`${transactions.isLatest} = 1`,
+        sql`${transactions.type} = 'expense'`,
+        sql`${transactions.status} IN ('approved', 'pending')`,
+      ];
+      if (range) {
+        conds.push(gte(transactions.spentOn, range.from), lte(transactions.spentOn, range.to));
+      }
+      return db
+        .select({
+          transactionId: transactionShares.transactionId,
+          participantId: transactionShares.participantId,
+          amount: transactionShares.amount,
+        })
+        .from(transactionShares)
+        .innerJoin(transactions, eq(transactions.id, transactionShares.transactionId))
+        .where(and(...conds))
+        .all();
+    })(),
     db
       .select({
         rootId: personalGroupLinks.rootId,
@@ -249,7 +233,6 @@ export async function loadGroupRows(
       .all(),
   ]);
 
-  const allParticipants = participantChunks.flat();
   const participantById = new Map(allParticipants.map((p) => [p.id, p]));
   const mergedIntoByPid = new Map<string, string | null>(
     allParticipants.map((p) => [p.id, p.status === 'merged' ? p.mergedInto : null]),
@@ -275,7 +258,7 @@ export async function loadGroupRows(
   };
 
   const sharesByTxId = new Map<string, { participantId: string; amount: number }[]>();
-  for (const s of shareChunks.flat()) {
+  for (const s of shareRows) {
     let list = sharesByTxId.get(s.transactionId);
     if (!list) {
       list = [];
@@ -310,7 +293,7 @@ export async function loadGroupRows(
 
   const rows: GroupRow[] = [];
 
-  for (const tx of txChunks.flat()) {
+  for (const tx of txRows) {
     const trip = tripById.get(tx.tripId);
     const myTripPids = myPidsByTrip.get(tx.tripId);
     if (!trip || !myTripPids) continue;

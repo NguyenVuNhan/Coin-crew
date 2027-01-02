@@ -20,7 +20,7 @@ const COUNTER_RETENTION_DAYS = 2;
 const DISMISSED_BATCH_LIMIT = 30;
 
 /**
- * Daily capture cleanup job.
+ * Hourly capture cleanup job.
  * Runs within CAPTURE_PURGE_STATEMENT_BUDGET statements:
  * 1. Delete raw rows past expires_at
  * 2. Move dismissed capture items older than 30 days to personal_capture_seen then delete

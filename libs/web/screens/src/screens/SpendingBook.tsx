@@ -1,5 +1,6 @@
+import { useMe } from "@cc/web-data-access/hooks";
 import { preloadWhenIdle } from "@cc/web-util/preloadWhenIdle";
-import { useState, useEffect, useMemo, type JSX } from "react";
+import { lazy, Suspense, useState, useEffect, useMemo, type JSX } from "react";
 import { Link } from "react-router";
 import {
   compareRecentRows,
@@ -58,6 +59,8 @@ import { BookEventRow } from "@cc/web-events/components/BookEventRow";
 import { EventShareSync } from "@cc/web-events/components/EventShareSync";
 import { activeDepositsTotal } from "@cc/web-loans/components/DepositList";
 import { DepositSheet } from "@cc/web-loans/components/DepositSheet";
+
+const ToUpdateRow = lazy(() => import("@cc/web-capture/components/ToUpdateRow").then((m) => ({ default: m.ToUpdateRow })));
 
 const DEFAULT_GROUP_SETTINGS: GroupSettingsView = {
   defaultGroupCategoryId: null,
@@ -282,6 +285,7 @@ function BookPeople({
   wallets?: WalletDetailView[];
 }): JSX.Element {
   const t = useT();
+  const me = useMe({ enabled: false });
   const {
     owedToYou,
     youOwe,
@@ -333,6 +337,7 @@ function BookPeople({
   return (
     <GroupedList className="fsl-book__list">
       {hasWallet && <BookInboxRow />}
+      {hasWallet && me.data?.pictureImport && <Suspense fallback={null}><ToUpdateRow /></Suspense>}
       <Link
         to="/people"
         data-testid="book-people-row"
@@ -422,7 +427,7 @@ function BookInboxRow(): JSX.Element | null {
   }
   const subLine = subParts.join(' · ');
 
-  const inboxRowName = `${t('book.inboxRow')}: ${t('recurring.homeWaitingPill', { count: counts.total })}`;
+  const inboxRowName = t('book.inboxRowAria', { count: counts.total });
 
   return (
     <Link

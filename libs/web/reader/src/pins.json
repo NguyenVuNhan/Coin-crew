@@ -1,0 +1,34 @@
+{
+  "models/en_PP-OCRv5_rec_mobile.dict.json": {
+    "size": 2291,
+    "sha256": "16d149d69e1f4202e7d5a703ca26edcc04070888cd59c2353bf4cc70406ab611"
+  },
+  "models/en_PP-OCRv5_rec_mobile.onnx": {
+    "size": 7872351,
+    "sha256": "c3461add59bb4323ecba96a492ab75e06dda42467c9e3d0c18db5d1d21924be8"
+  },
+  "models/PP-OCRv6_det_small.onnx": {
+    "size": 9929594,
+    "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+  },
+  "models/PP-OCRv6_det_tiny.onnx": {
+    "size": 1829618,
+    "sha256": "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5"
+  },
+  "ort/ort-wasm-simd-threaded.wasm.gz.bin": {
+    "size": 14848852,
+    "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+  },
+  "ort/ort-wasm-simd-threaded.js": {
+    "size": 24738,
+    "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+  },
+  "ort/ort-wasm-simd-threaded.asyncify.wasm.gz.bin": {
+    "size": 28747738,
+    "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"
+  },
+  "ort/ort-wasm-simd-threaded.asyncify.js": {
+    "size": 53457,
+    "sha256": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302"
+  }
+}

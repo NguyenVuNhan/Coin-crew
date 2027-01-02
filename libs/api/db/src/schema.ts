@@ -2312,3 +2312,140 @@ export const personalWriteReceipts = sqliteTable(
     check('personal_write_receipts_result_check', sql`json_valid(${t.resultJson})`),
   ],
 );
+
+/** What is kept of one bank check besides its lines (0063). Counts, gaps and difference are JSON. */
+export const personalImportDetails = sqliteTable(
+  'personal_import_details',
+  {
+    importId: text('import_id')
+      .primaryKey()
+      .references(() => personalImports.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['pictures', 'video', 'receipt', 'statement'] }).notNull(),
+    bank: text('bank').notNull(),
+    periodFrom: text('period_from'),
+    periodTo: text('period_to'),
+    counts: text('counts').notNull().default('{}'),
+    gaps: text('gaps').notNull().default('[]'),
+    differences: text('differences').notNull().default('[]'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    leftAt: text('left_at'),
+    keepUntil: text('keep_until').notNull(),
+    linesRemovedAt: text('lines_removed_at'),
+  },
+  (t) => [
+    index('personal_import_details_user_idx').on(t.userId),
+    check('personal_import_details_kind_check', sql`${t.kind} IN ('pictures', 'video', 'receipt', 'statement')`),
+  ],
+);
+
+/** The lines of a bank check, removed after 90 days (0063). No balance, full account number or picture. */
+export const personalBankLines = sqliteTable(
+  'personal_bank_lines',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    importId: text('import_id')
+      .notNull()
+      .references(() => personalImports.id, { onDelete: 'cascade' }),
+    refKey: text('ref_key').notNull(),
+    walletId: text('wallet_id').references(() => personalWallets.id, { onDelete: 'set null' }),
+    last4: text('last4'),
+    kind: text('kind', { enum: ['account', 'card'] }).notNull(),
+    date: text('date').notNull(),
+    time: text('time').notNull(),
+    direction: text('direction', { enum: ['in', 'out'] }),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull(),
+    code: text('code'),
+    words: text('words').notNull(),
+    doubts: text('doubts').notNull().default('[]'),
+    confirmed: text('confirmed').notNull().default('[]'),
+    /** The answer to an overlap: 1 a separate payment, 0 a copy to drop. */
+    overlapKeep: integer('overlap_keep'),
+    state: text('state').notNull(),
+    matchKind: text('match_kind'),
+    matchId: text('match_id'),
+    chosen: text('chosen'),
+    notSame: text('not_same').notNull().default('[]'),
+    keepMine: text('keep_mine'),
+    itemId: text('item_id'),
+    createdAt: text('created_at').notNull(),
+    deleteAfter: text('delete_after').notNull(),
+  },
+  (t) => [
+    uniqueIndex('personal_bank_lines_import_ref_uq').on(t.importId, t.refKey),
+    index('personal_bank_lines_user_ref_idx').on(t.userId, t.refKey),
+    index('personal_bank_lines_item_idx').on(t.itemId),
+    index('personal_bank_lines_delete_after_idx').on(t.deleteAfter),
+    check('personal_bank_lines_amount_check', sql`typeof(${t.amount}) = 'integer'`),
+    check('personal_bank_lines_last4_check', sql`${t.last4} IS NULL OR ${t.last4} GLOB '[0-9][0-9][0-9][0-9]'`),
+    check('personal_bank_lines_confirmed_check', sql`json_type(${t.confirmed}) = 'array'`),
+    check('personal_bank_lines_overlap_check', sql`${t.overlapKeep} IS NULL OR ${t.overlapKeep} IN (0, 1)`),
+  ],
+);
+
+/** How far each wallet was checked, per import, so that undo brings the earlier mark back (0063). */
+export const personalBankChecked = sqliteTable(
+  'personal_bank_checked',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    walletId: text('wallet_id')
+      .notNull()
+      .references(() => personalWallets.id, { onDelete: 'cascade' }),
+    importId: text('import_id')
+      .notNull()
+      .references(() => personalImports.id, { onDelete: 'cascade' }),
+    checkedUpTo: text('checked_up_to').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.walletId, t.importId] })],
+);
+
+/** Group payments recorded from a bank check, listed again by undo (0063). */
+export const personalImportGroupPayments = sqliteTable(
+  'personal_import_group_payments',
+  {
+    importId: text('import_id')
+      .notNull()
+      .references(() => personalImports.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    paymentId: text('payment_id').notNull(),
+    tripId: text('trip_id').notNull(),
+    personName: text('person_name').notNull(),
+    amount: integer('amount').notNull(),
+    createdAt: text('created_at').notNull(),
+    /** The bank line's reference: the line is settled while these payments stay confirmed. */
+    refKey: text('ref_key').notNull(),
+    generation: text('generation'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.importId, t.paymentId] }),
+    uniqueIndex('personal_import_group_payments_claim').on(t.userId, t.refKey, t.generation),
+    index('personal_import_group_payments_user_idx').on(t.userId),
+    check('personal_import_group_payments_amount_check', sql`typeof(${t.amount}) = 'integer'`),
+  ],
+);
+
+/** Entries saved as Other from a bank check, still to be given a category (0063). */
+export const personalEntriesToUpdate = sqliteTable(
+  'personal_entries_to_update',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    transactionId: text('transaction_id')
+      .notNull()
+      .references(() => personalTransactions.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.transactionId] })],
+);

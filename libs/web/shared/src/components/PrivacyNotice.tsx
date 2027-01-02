@@ -7,6 +7,9 @@ import { PRIVACY_CONTACT_EMAIL } from '../lib/config';
 /** The privacy notice itself: the /privacy screen and the in-form sheet both show it. */
 export function PrivacyNotice() {
   const t = useT();
+  // The paragraph's first sentence is its label, like the ones above it.
+  const pictures = t('privacy.sections.pictures.body');
+  const label = pictures.indexOf('. ') + 1;
 
   return (
     <div className={cn('fsl-privacy flex flex-col gap-4 py-4 max-w-[65ch]')}>
@@ -55,6 +58,10 @@ export function PrivacyNotice() {
             <p className="m-0">
               <strong className="text-foreground">{t('privacy.sections.data.sensitiveLabel')}:</strong>{' '}
               {t('privacy.sections.data.sensitiveBody')}
+            </p>
+            <p className="m-0" data-testid="privacy-pictures">
+              <strong className="text-foreground">{pictures.slice(0, label)}</strong>
+              {pictures.slice(label)}
             </p>
           </div>
         </details>

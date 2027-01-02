@@ -6,13 +6,13 @@ import type {
   PayInfo,
   PersonHistoryView,
   PersonSummary,
-  PeopleSummaryResponse,
   ProposalsResponse,
 } from '@cc/core-groups';
 import type { PersonKey } from '@cc/core';
+import { PEOPLE_SUMMARY_QUERY_KEY, usePeopleSummaryQuery } from '@cc/web-data-access/people';
 import { apiFetch, apiSend, ApiClientError } from '@cc/web-data-access/client';
 
-export const PEOPLE_SUMMARY_QUERY_KEY = ['me', 'people', 'summary'] as const;
+export { PEOPLE_SUMMARY_QUERY_KEY };
 
 export function usePeopleSummary(): {
   people: PersonSummary[] | undefined;
@@ -21,10 +21,7 @@ export function usePeopleSummary(): {
   error: ApiClientError | null;
   refetch(): void;
 } {
-  const query = useQuery<PeopleSummaryResponse, ApiClientError>({
-    queryKey: PEOPLE_SUMMARY_QUERY_KEY,
-    queryFn: () => apiFetch<PeopleSummaryResponse>('/api/me/people/summary'),
-  });
+  const query = usePeopleSummaryQuery();
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryCountRef = useRef(0);

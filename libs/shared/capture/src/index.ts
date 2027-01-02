@@ -9,3 +9,4 @@ export * from './import/dates';
 export * from './import/template';
 export * from './import/mapping';
 export * from './import/names';
+export * from './picture';

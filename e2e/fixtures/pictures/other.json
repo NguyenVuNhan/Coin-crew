@@ -1,0 +1,22 @@
+{
+ "file": "other.png",
+ "lines": [
+  {
+   "date": "18-08-2026",
+   "time": "10:10:10",
+   "amount": -33000,
+   "who": "TIEM MAU",
+   "balance": 12846173,
+   "account": "9876543210"
+  },
+  {
+   "date": "17-08-2026",
+   "time": "09:09:09",
+   "amount": -11000,
+   "who": "XE MAU",
+   "balance": 12879173,
+   "account": "9876543210"
+  }
+ ],
+ "text": "Số dư TK VCB 9876543210 -33,000 VND lúc 18-08-2026 10:10:10. Số dư 12,846,173 VND. Ref MBVCB.5550180.QAZ.CT tu 9876543210 LE VAN TEST toi TIEM MAU\nSố dư TK VCB 9876543210 -11,000 VND lúc 17-08-2026 09:09:09. Số dư 12,879,173 VND. Ref MBVCB.5550170.QAZ.CT tu 9876543210 LE VAN TEST toi XE MAU"
+}

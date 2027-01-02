@@ -13,6 +13,10 @@ apps/api/public/*
 !apps/api/public/.gitkeep
 apps/api/wrangler.deploy.jsonc
 
+# Made at build time by apps/web/scripts/reader-files.mjs
+apps/web/public/reader/v1/ort/
+apps/web/public/reader/v1/manifest.json
+
 # Playwright
 /playwright-report/
 /test-results/

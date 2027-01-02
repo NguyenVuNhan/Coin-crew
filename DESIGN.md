@@ -495,7 +495,7 @@ On phones a sheet is a bottom drawer: white, 32px top corners, at most 85% of th
 
 ### Overview (Sổ chi tiêu)
 The main screen once a person turns the personal area on. Design: `docs/superpowers/specs/2026-11-15-spending-book-shape-and-navigation-design.md`; mockup `docs/superpowers/mockups/v7-spending-book.html`.
-- **Order, top to bottom:** the summary card (total across wallets, this month's spending and income), a top list of rows that open their own pages ("Chờ xem lại", "Mọi người nợ bạn", "Báo cáo", "Kế hoạch"), then widgets: wallets, budgets, recent transactions.
+- **Order, top to bottom:** the summary card (total across wallets, this month's spending and income), a top list of rows that open their own pages ("Chờ xác nhận", "Mọi người nợ bạn", "Báo cáo", "Kế hoạch"), then widgets: wallets, budgets, recent transactions.
 - **A widget** is a section label with a "see all" link on the right, over one white `rounded-xl` block. It appears only when its feature ships and hides when it has nothing to show. Tapping it opens its own page.
 - **Wallet pie:** a pie beside a legend of wallet names, no amounts. Segments are tints of the theme accent, never a money colour. At most four segments; further wallets are grouped as "Khác". The pie carries a text alternative that names the order.
 - **Budget bar:** one card, a row per budget: the name, the status in words on the right, the bar underneath. The bar is the theme accent when healthy, Turmeric from 85% of the limit ("Sắp chạm mức"), Lychee when over ("Đã vượt mức"). The words change with the colour, so the state never depends on colour alone.

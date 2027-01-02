@@ -76,6 +76,8 @@ const EventDetailScreen = lazy(() => import('@cc/web-events/screens/EventDetailS
 const RuleDetailScreen = lazy(() => import('./screens/RuleDetailScreen').then((module) => ({ default: module.RuleDetailScreen })));
 const ImportHubScreen = lazy(() => import('@cc/web-capture/screens/ImportHubScreen'));
 const ImportScreen = lazy(() => import('@cc/web-capture/screens/ImportScreen'));
+const PictureImportScreen = lazy(() => import('@cc/web-capture/screens/PictureImportScreen'));
+const ToUpdateScreen = lazy(() => import('@cc/web-capture/screens/ToUpdateScreen'));
 
 function TripsRoute() {
   const { search } = useLocation();
@@ -161,6 +163,9 @@ export function App() {
 
       <Route path="/inbox" element={<PersonalRoute><InboxScreen /></PersonalRoute>} />
       <Route path="/import" element={<PersonalRoute><ImportHubScreen /></PersonalRoute>} />
+      {/* One route for both addresses, so the pictures held in memory stay when the check gets its id. */}
+      <Route path="/import/pictures/:id?" element={<PersonalRoute><PictureImportScreen /></PersonalRoute>} />
+      <Route path="/import/to-update" element={<PersonalRoute><ToUpdateScreen /></PersonalRoute>} />
       <Route path="/inbox/import" element={<PersonalRoute><ImportScreen /></PersonalRoute>} />
       <Route path="/settings/capture" element={<PersonalRoute><CaptureKeysScreen /></PersonalRoute>} />
       <Route path="/settings/capture/android" element={<PersonalRoute><AndroidSetupScreen /></PersonalRoute>} />

@@ -134,6 +134,19 @@ function renderEntryPage(route = '/entries/new?type=expense', state?: unknown) {
 }
 
 describe('EntryPage optional time', () => {
+  it.each(['expense', 'income'])('prefills a manual picture %s without holding its time for later entries', async (type) => {
+    setupApi();
+    renderEntryPage(`/entries/new?type=${type}`, {
+      fromPicture: true,
+      pictureTime: '10:50',
+      addCarry: { date: '2026-11-16', amountText: '45600', currency: null, note: '' },
+    });
+    await waitFor(() => expect(screen.getByTestId('amount-display')).toHaveTextContent('45.600'));
+    await finishAmount(userEvent.setup(), '');
+    expect(screen.getByTestId('entry-date-value')).toHaveTextContent('Hôm qua · 10:50');
+    expect(getHeldDateTime()).toBeNull();
+  });
+
   it('holds yesterday without the automatic clock time', async () => {
     setupApi();
     renderEntryPage();

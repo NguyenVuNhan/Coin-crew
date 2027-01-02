@@ -1,0 +1,14 @@
+{
+ "file": "older.png",
+ "lines": [
+  {
+   "date": "15-08-2026",
+   "time": "11:11:11",
+   "amount": -27000,
+   "who": "CHO MAU",
+   "balance": 39173658,
+   "account": "1234567890"
+  }
+ ],
+ "text": "Số dư TK VCB 1234567890 -27,000 VND lúc 15-08-2026 11:11:11. Số dư 39,173,658 VND. Ref MBVCB.5550150.QAZ.CT tu 1234567890 LE VAN TEST toi CHO MAU"
+}

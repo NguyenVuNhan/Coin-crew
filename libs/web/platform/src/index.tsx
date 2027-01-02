@@ -1,3 +1,4 @@
+import type { PictureReading } from '@cc/core-capture';
 import { createContext, useContext, type ReactNode, type JSX } from 'react';
 import { browserPlatform } from './browser';
 
@@ -36,6 +37,10 @@ export interface PlatformBridge {
   chatContext(): Promise<{ type: 'user' | 'group'; id: string } | null>;
   pickZaloFriends(max: number): Promise<ZaloFriend[] | null>;
   pickFile(accept: string): Promise<File | null>;
+  /** Several files at once; [] when cancelled. Optional: only shells that need it. */
+  pickFiles?(accept: string): Promise<File[]>;
+  /** Reading pictures on the device. Only the web app sets it. */
+  pictureReading?: PictureReading;
 }
 
 const PlatformContext = createContext<PlatformBridge>(browserPlatform);

@@ -9,6 +9,7 @@ import {
   useRevokeCaptureKey,
 } from '../data/captureKeys';
 import { useCaptureSetup } from '../data/captureSetup';
+import { useMe } from '@cc/web-data-access/hooks';
 import { useDeleteLearned, useLearned } from '@cc/web-data-access/inbox';
 import { useCategories, useWalletDetails } from '@cc/web-data-access/personalMoney';
 import { Button } from '@cc/web-ui/components/Button';
@@ -139,10 +140,14 @@ export function CaptureKeysScreen(): JSX.Element {
     });
   };
 
+  const me = useMe();
+  const hidePictureAccounts = Boolean(me.data?.user && !me.data.pictureImport);
   const keys = keysQuery.data?.keys ?? [];
   const learned = learnedQuery.data;
   const templates = learned?.templates ?? [];
-  const accounts = learned?.accounts ?? [];
+  const accounts = (learned?.accounts ?? []).filter(
+    (acc) => !hidePictureAccounts || !acc.source.startsWith('picture:'),
+  );
   const merchants = learned?.merchants ?? [];
   const hasAnyLearned = templates.length > 0 || accounts.length > 0 || merchants.length > 0;
 

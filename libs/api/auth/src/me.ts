@@ -55,6 +55,12 @@ export function toMeUserView(user: UserRow): MeUserView {
   };
 }
 
+export function pictureImportFor(list: string | undefined, userId: string): Pick<MeResponse, 'pictureImport'> {
+  const ids = (list ?? '').split(',').map((id) => id.trim());
+  if (ids.includes(userId)) return { pictureImport: 'check' };
+  return ids.includes('*') ? { pictureImport: 'on' } : {};
+}
+
 export async function buildMeResponse(
   db: Db,
   env: Env,
@@ -470,6 +476,6 @@ export async function buildMeResponse(
       joining,
       claim,
     },
-    ...(personalAreaOn ? { personalArea: true } : {}),
+    ...(personalAreaOn ? { personalArea: true, ...pictureImportFor(env.PICTURE_IMPORT_USERS, user.id) } : {}),
   };
 }

@@ -5,6 +5,7 @@ import type { AppBindings } from '@cc/api-db/env';
 import { getDb, type Db } from '@cc/api-db/client';
 import {
   personalContractLoans,
+  personalImportDetails,
   personalSavingGoals,
   personalTermDeposits,
   personalTransactions,
@@ -1361,8 +1362,28 @@ export function walletRoutes(): Hono<AppBindings> {
       }
     }
 
+    // Prefer the wallet saved with the summary. For an account assigned later, use the
+    // owner's picture mapping for this bank before the wallet deletion cascades to it.
+    const partWallet = sql`coalesce(json_extract(part.value, '$.walletId'), (
+      SELECT account.wallet_id FROM personal_capture_accounts account
+      WHERE account.user_id = ${user.id} AND account.source = 'picture:' || personal_import_details.bank
+        AND account.last4 = json_extract(part.value, '$.last4')
+    ))`;
+    const keepOtherWallets = (parts: typeof personalImportDetails.gaps | typeof personalImportDetails.differences) =>
+      sql<string>`(SELECT json_group_array(json(part.value)) FROM json_each(${parts}) part
+        WHERE ${partWallet} IS NOT ${walletId})`;
     try {
       await db.batch([
+        db.update(personalImportDetails)
+          .set({
+            gaps: keepOtherWallets(personalImportDetails.gaps),
+            differences: keepOtherWallets(personalImportDetails.differences),
+          })
+          .where(and(eq(personalImportDetails.userId, user.id), sql`EXISTS (
+            SELECT 1 FROM json_each(${personalImportDetails.gaps}) part WHERE ${partWallet} = ${walletId}
+            UNION ALL
+            SELECT 1 FROM json_each(${personalImportDetails.differences}) part WHERE ${partWallet} = ${walletId}
+          )`)),
         db.delete(personalSavingGoals).where(eq(personalSavingGoals.walletId, walletId)),
         db.delete(personalWalletOptions).where(eq(personalWalletOptions.walletId, walletId)),
         db.delete(personalWalletSettings).where(eq(personalWalletSettings.walletId, walletId)),

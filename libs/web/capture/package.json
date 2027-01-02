@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./components/ToUpdateRow": "./src/components/ToUpdateRow.tsx",
     "./components/inbox/CaptureClue": "./src/components/inbox/CaptureClue.tsx",
     "./components/inbox/CreditCheckPrompt": "./src/components/inbox/CreditCheckPrompt.tsx",
     "./components/inbox/InboxItemPanel": "./src/components/inbox/InboxItemPanel.tsx",
@@ -14,6 +15,8 @@
     "./screens/CaptureKeysScreen": "./src/screens/CaptureKeysScreen.tsx",
     "./screens/ImportHubScreen": "./src/screens/ImportHubScreen.tsx",
     "./screens/ImportScreen": "./src/screens/ImportScreen.tsx",
+    "./screens/PictureImportScreen": "./src/screens/PictureImportScreen.tsx",
+    "./screens/ToUpdateScreen": "./src/screens/ToUpdateScreen.tsx",
     "./screens/InboxScreen": "./src/screens/InboxScreen.tsx",
     "./screens/IphoneSetupScreen": "./src/screens/IphoneSetupScreen.tsx"
   },
@@ -24,6 +27,7 @@
   "dependencies": {
     "@cc/core": "*",
     "@cc/core-capture": "*",
+    "@cc/core-groups": "*",
     "@cc/web-data-access": "*",
     "@cc/web-i18n": "*",
     "@cc/web-platform": "*",
