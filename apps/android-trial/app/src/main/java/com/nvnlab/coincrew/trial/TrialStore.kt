@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -233,7 +234,7 @@ object TrialStore {
                         retried = false,
                         errorClass = err.javaClass.simpleName,
                         realFacts = RealReadFactsExtractor.fromJson(null, hasBigText),
-                        detail = readDetail(testId, same = false, postedAtMs),
+                        detail = readDetail(testId, same = false, postedAtMs, body),
                     ),
                 )
                 notifyChanged()
@@ -309,16 +310,23 @@ object TrialStore {
                 retried = realRetried || caseRetried,
                 errorClass = combinedError,
                 realFacts = realFacts,
-                detail = readDetail(testId, same, postedAtMs),
+                detail = readDetail(testId, same, postedAtMs, body),
             ),
         )
         notifyChanged()
     }
 
-    private fun readDetail(testId: String?, same: Boolean, postedAtMs: Long): String {
+    /** Android 15+ replaces text it takes for a one-time code with a fixed system sentence. */
+    private fun isHiddenByAndroid(body: String): Boolean = runCatching {
+        val res = Resources.getSystem()
+        val id = res.getIdentifier("redacted_notification_message", "string", "android")
+        id != 0 && body == res.getString(id)
+    }.getOrDefault(false)
+
+    private fun readDetail(testId: String?, same: Boolean, postedAtMs: Long, body: String): String {
         val since = (System.currentTimeMillis() - postedAtMs).coerceAtLeast(0L)
         val test = if (testId == null) "test=none" else "test=$testId same=${if (same) 1 else 0}"
-        return "$test since=$since"
+        return "$test since=$since hidden=${if (isHiddenByAndroid(body)) 1 else 0}"
     }
 
     @Synchronized

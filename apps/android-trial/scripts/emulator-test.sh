@@ -161,7 +161,9 @@ if [[ "$(grep -c 'test=S[1-6]_[1-5] ' <<< "$REPORT_30")" != "30" ]]; then
   echo "::error::Expected exactly 30 test reads (API $API_LEVEL)" >&2
   exit 1
 fi
-if [[ "$JS_SUPPORTED" == "1" && "$(grep -c 'equal=1 .*err=none .*test=S[1-6]_[1-5] same=1 ' <<< "$REPORT_30")" != "30" ]]; then
+echo "Hidden by Android (API $API_LEVEL): $(grep -c 'test=S.* hidden=1' <<< "$REPORT_30" || true)"
+# Every text either gives Node's result or was replaced by Android itself before it arrived
+if [[ "$JS_SUPPORTED" == "1" && "$(grep -Ec 'equal=1 .*err=none .*test=S[1-6]_[1-5] (same=1 .*hidden=0|same=0 .*hidden=1)' <<< "$REPORT_30")" != "30" ]]; then
   echo "::error::A test message did not give Node's result (API $API_LEVEL)" >&2
   exit 1
 fi
