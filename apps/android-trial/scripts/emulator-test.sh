@@ -46,7 +46,8 @@ wait_for_report_pattern() {
 find_sandbox_pids() {
   adb shell ps -A -o PID,NAME 2>/dev/null \
     | tr -d '\r' \
-    | awk '/sandboxed_process|javascriptengine/i {print $1}' \
+    | grep -Ei 'sandboxed_process|javascriptengine|js_sandbox' \
+    | awk '$1 ~ /^[0-9]+$/ && $1 > 100 {print $1}' \
     || true
 }
 
