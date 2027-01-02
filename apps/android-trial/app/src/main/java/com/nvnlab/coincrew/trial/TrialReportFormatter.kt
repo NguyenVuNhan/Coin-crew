@@ -85,6 +85,7 @@ object TrialReportFormatter {
             append(" err=").append(errStr)
             append(' ').append(stateStr)
             append(' ').append(realStr)
+            if (!ev.detail.isNullOrBlank()) append(' ').append(ev.detail)
         }
     }
 

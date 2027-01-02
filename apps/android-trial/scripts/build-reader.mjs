@@ -11,6 +11,7 @@ const entryPath = resolve(__dirname, 'reader-entry.ts');
 const assetsDir = resolve(trialRoot, 'app/src/main/assets');
 const readerOutPath = resolve(assetsDir, 'reader.js');
 const casesOutPath = resolve(assetsDir, 'cases.json');
+const testsOutPath = resolve(assetsDir, 'tests.json');
 
 // 30 made-up messages: VCB transfers, cards, QR, incoming; Google Wallet; adverts; OTP codes; ACB; edge cases.
 const RAW_CASES = [
@@ -267,6 +268,19 @@ async function main() {
   }
 
   writeFileSync(casesOutPath, `${JSON.stringify(cases, null, 2)}\n`, 'utf8');
+
+  // Node's result for the 30 messages posted on the phone, so the text that really arrives is compared too.
+  const messages = JSON.parse(readFileSync(resolve(__dirname, 'phone-messages.json'), 'utf8'));
+  const tests = Object.fromEntries(
+    messages.map((m) => [
+      m.tag,
+      sandbox.ccRead(JSON.stringify({ source: 'com.android.shell', title: m.title, text: m.text })),
+    ]),
+  );
+  if (Object.keys(tests).length !== 30) {
+    throw new Error('Expected 30 phone messages with different tags');
+  }
+  writeFileSync(testsOutPath, `${JSON.stringify(tests, null, 2)}\n`, 'utf8');
 
   const kb = (Buffer.byteLength(bundle, 'utf8') / 1024).toFixed(1);
   console.log(`Built ${readerOutPath} (${kb} KB) and ${casesOutPath} (${cases.length} cases).`);

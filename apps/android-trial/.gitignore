@@ -9,3 +9,4 @@ local.properties
 *.p12
 .idea/
 *.iml
+app/src/main/assets/tests.json

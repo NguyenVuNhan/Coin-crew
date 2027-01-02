@@ -144,6 +144,50 @@ else
   read_report
 fi
 
+# 4b. All 30 phone test messages: each is read once, compared with Node's result for its own text, then dismissed
+MESSAGES="$(dirname "$0")/phone-messages.json"
+while IFS= read -r post_cmd; do
+  adb shell "$post_cmd" </dev/null >/dev/null
+  sleep 1
+done < <(node -e '
+  for (const m of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")))
+    console.log(`cmd notification post -t \x27${m.title}\x27 ${m.tag} \x27${m.text}\x27`);
+' "$MESSAGES")
+wait_for_report_pattern "test=S6_5 same=" 60
+sleep 3
+REPORT_30="$(read_report)"
+grep "test=S" <<< "$REPORT_30" || true
+if [[ "$(grep -c 'test=S[1-6]_[1-5] ' <<< "$REPORT_30")" != "30" ]]; then
+  echo "::error::Expected exactly 30 test reads (API $API_LEVEL)" >&2
+  exit 1
+fi
+if [[ "$JS_SUPPORTED" == "1" && "$(grep -c 'equal=1 .*err=none .*test=S[1-6]_[1-5] same=1 ' <<< "$REPORT_30")" != "30" ]]; then
+  echo "::error::A test message did not give Node's result (API $API_LEVEL)" >&2
+  exit 1
+fi
+if [[ "$JS_SUPPORTED" != "1" ]] && grep -q 'same=1' <<< "$REPORT_30"; then
+  echo "::error::A failed read was reported as the same (API $API_LEVEL)" >&2
+  exit 1
+fi
+if adb shell cmd notification list | tr -d '\r' | grep -E '\|S[1-6]_[1-5]\|'; then
+  echo "::error::Test messages were not dismissed (API $API_LEVEL)" >&2
+  exit 1
+fi
+
+# 4c. Android groups several messages of one app under an empty summary; that summary must not count as a read
+BEFORE="$(grep -c 'test=none' <<< "$REPORT_30" || true)"
+for i in 1 2 3 4 5 6; do
+  adb shell "cmd notification post -t 'Other $i' OTHER_$i 'Made-up text $i'" >/dev/null
+  sleep 1
+done
+sleep 5
+AFTER="$(read_report | grep -c 'test=none' || true)"
+adb shell cmd notification list | tr -d '\r' | grep 'com.android.shell' || true
+if [[ "$((AFTER - BEFORE))" != "6" ]]; then
+  echo "::error::Expected 6 more reads, got $((AFTER - BEFORE)) (API $API_LEVEL)" >&2
+  exit 1
+fi
+
 # 5. Hard privacy audit: ZERO cleartext secrets in DB, SharedPreferences, report, or app logcat
 TMP_AUDIT="$(mktemp -d)"
 trap 'rm -rf "$TMP_AUDIT"' EXIT
@@ -168,6 +212,10 @@ FORBIDDEN_SECRETS=(
   "1,200,000"
   "PHO HOA"
   "SECRET_TAG_WALLET"
+  "Trial S1"
+  "HIGHLANDS"
+  "551122"
+  "OTHER_1"
 )
 
 for secret in "${FORBIDDEN_SECRETS[@]}"; do

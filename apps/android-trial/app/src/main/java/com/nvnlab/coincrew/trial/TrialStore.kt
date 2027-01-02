@@ -209,13 +209,16 @@ object TrialStore {
         body: String,
         hasBigText: Boolean,
         appState: AppStateSnapshot,
+        testId: String?,
+        postedAtMs: Long,
+        onDone: () -> Unit,
     ) {
         val appCtx = context.applicationContext
         if (!TrialAppRegistry.isAllowedPackage(pkg)) return
 
         worker.execute {
             runCatching {
-                processNotification(appCtx, pkg, title, body, hasBigText, appState)
+                processNotification(appCtx, pkg, title, body, hasBigText, appState, testId, postedAtMs)
             }.onFailure { err ->
                 db(appCtx).insertEvent(
                     TrialEvent(
@@ -230,10 +233,12 @@ object TrialStore {
                         retried = false,
                         errorClass = err.javaClass.simpleName,
                         realFacts = RealReadFactsExtractor.fromJson(null, hasBigText),
+                        detail = readDetail(testId, same = false, postedAtMs),
                     ),
                 )
                 notifyChanged()
             }
+            onDone()
         }
     }
 
@@ -244,6 +249,8 @@ object TrialStore {
         body: String,
         hasBigText: Boolean,
         appState: AppStateSnapshot,
+        testId: String?,
+        postedAtMs: Long,
     ) {
         val jsReader = reader(appCtx)
         val allCases = cases(appCtx)
@@ -269,6 +276,11 @@ object TrialStore {
             is ReadOutput.Failure -> realOut.retried
         }
         val realErr = (realOut as? ReadOutput.Failure)?.errorClass
+
+        // For our own test messages: does the text that arrived give Node's result?
+        val expected = testId?.let { TrialCaseLoader.loadTestsFromAssets(appCtx)[it] }
+        val same = expected != null && realOut is ReadOutput.Success &&
+            JsonEquality.equals(realOut.json, expected)
 
         // 2. Run one case from cases.json and compare to Node's expected result
         val caseItem = nextCase(appCtx, allCases)
@@ -297,9 +309,16 @@ object TrialStore {
                 retried = realRetried || caseRetried,
                 errorClass = combinedError,
                 realFacts = realFacts,
+                detail = readDetail(testId, same, postedAtMs),
             ),
         )
         notifyChanged()
+    }
+
+    private fun readDetail(testId: String?, same: Boolean, postedAtMs: Long): String {
+        val since = (System.currentTimeMillis() - postedAtMs).coerceAtLeast(0L)
+        val test = if (testId == null) "test=none" else "test=$testId same=${if (same) 1 else 0}"
+        return "$test since=$since"
     }
 
     @Synchronized

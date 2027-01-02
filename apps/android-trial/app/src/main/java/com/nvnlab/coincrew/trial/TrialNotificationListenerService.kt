@@ -53,6 +53,13 @@ class TrialNotificationListenerService : NotificationListenerService() {
             else -> ""
         }
 
+        // Android adds an empty summary once an app has several messages; it is not a message.
+        val isSummary = ((sbn.notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY) != 0
+        if (isSummary && (pkg == "com.android.shell" || (title.isNullOrBlank() && body.isBlank()))) return
+
+        val testId = TrialAppRegistry.testIdFor(pkg, sbn.tag)
+        val key = sbn.key
+
         TrialStore.handleNotificationAsync(
             context = applicationContext,
             pkg = pkg,
@@ -60,6 +67,12 @@ class TrialNotificationListenerService : NotificationListenerService() {
             body = body,
             hasBigText = hasBigText,
             appState = appState,
+            testId = testId,
+            postedAtMs = sbn.postTime,
+            onDone = {
+                // Dismiss only our own test messages, after the read is stored.
+                if (testId != null) runCatching { cancelNotification(key) }
+            },
         )
     }
 

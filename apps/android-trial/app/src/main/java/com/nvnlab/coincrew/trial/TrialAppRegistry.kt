@@ -13,5 +13,11 @@ object TrialAppRegistry {
         return allowedPackages.containsKey(pkg)
     }
 
+    private val testTag = Regex("S[1-6]_[1-5]")
+
+    /** The tag of one of our own test messages, or null. Any other tag is never kept. */
+    fun testIdFor(pkg: String?, tag: String?): String? =
+        tag?.takeIf { pkg == "com.android.shell" && testTag.matches(it) }
+
     fun displayNameFor(pkg: String): String = allowedPackages[pkg] ?: pkg
 }
