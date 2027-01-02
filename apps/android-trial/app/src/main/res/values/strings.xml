@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CoinCrew Thử 2</string>
+    <string name="version_fmt">Phiên bản %1$s (mã %2$d)</string>
+    <string name="count_row_fmt">• %1$s (%2$s): %3$d lần đọc</string>
+    <string name="header_subtitle">Thử nghiệm đọc thông báo bằng JavaScriptEngine (không có quyền Internet)</string>
+
+    <string name="section_status">Trạng thái thử nghiệm</string>
+    <string name="access_state_on">Quyền đọc thông báo: ĐANG BẬT</string>
+    <string name="access_state_off">Quyền đọc thông báo: ĐANG TẮT</string>
+    <string name="listener_connected_yes">Dịch vụ lắng nghe: Đang kết nối</string>
+    <string name="listener_connected_no">Dịch vụ lắng nghe: Chưa kết nối</string>
+    <string name="js_sandbox_yes">JavaScriptSandbox: Có hỗ trợ</string>
+    <string name="js_sandbox_no">JavaScriptSandbox: KHÔNG hỗ trợ</string>
+    <string name="total_events_fmt">Tổng sự kiện đang lưu: %1$d (tối đa 2.000)</string>
+
+    <string name="btn_open_notification_access">Mở cài đặt quyền thông báo</string>
+    <string name="restricted_settings_note">Nếu công tắc bị mờ (cài đặt bị hạn chế): mở trang Thông tin ứng dụng của CoinCrew Thử 2 → bấm biểu tượng ⋮ ở góc trên bên phải → chọn \"Cho phép cài đặt bị hạn chế\", rồi quay lại bật quyền.</string>
+    <string name="btn_open_app_info">Mở Thông tin ứng dụng</string>
+
+    <string name="section_privacy">Ứng dụng ghi gì và KHÔNG ghi gì</string>
+    <string name="privacy_no_internet">• Không có quyền Internet: ứng dụng không thể gửi dữ liệu ra ngoài. Báo cáo chỉ được đọc qua cáp USB (adb dumpsys) hoặc khi bạn bấm Sao chép / Chia sẻ.</string>
+    <string name="privacy_records">• Chỉ ghi thông số kỹ thuật: thời gian, tên gói app, trạng thái app/màn hình/ngủ, thời gian đọc (ms), mẫu kiểm thử có khớp Node hay không, tên lớp lỗi, và có/không các trường đã nhận diện (số tiền, chiều, 4 số cuối, ngày, nơi chi, không phải giao dịch, mã OTP, bigText).</string>
+    <string name="privacy_not_records">• Không bao giờ lưu, hiển thị hay ghi nhật ký nội dung thông báo, tiêu đề, số tiền, độ dài tên, số tài khoản, tên máy hay danh sách app khác.</string>
+
+    <string name="section_counts">Số lần đọc theo ứng dụng</string>
+    <string name="counts_empty">Chưa ghi nhận lần đọc nào.</string>
+
+    <string name="section_actions">Báo cáo và cài đặt</string>
+    <string name="btn_copy_report">Sao chép báo cáo</string>
+    <string name="btn_share_report">Chia sẻ báo cáo</string>
+    <string name="btn_battery_settings">Mở cài đặt pin</string>
+    <string name="btn_clear_data">Xóa dữ liệu</string>
+
+    <string name="toast_copied">Đã sao chép báo cáo vào bộ nhớ tạm.</string>
+    <string name="toast_cleared">Đã xóa toàn bộ dữ liệu đã ghi.</string>
+    <string name="toast_battery_fallback">Hãy chọn Pin → Không hạn chế (hoặc thêm vào ứng dụng không bao giờ ngủ).</string>
+    <string name="toast_open_settings_failed">Không thể mở màn hình cài đặt này trên máy của bạn.</string>
+
+    <string name="share_subject">Báo cáo thử nghiệm CoinCrew Thử 2</string>
+    <string name="share_chooser_title">Chia sẻ báo cáo</string>
+
+    <string name="clear_dialog_title">Xóa dữ liệu?</string>
+    <string name="clear_dialog_message">Xóa toàn bộ các sự kiện và bộ đếm đang lưu trên máy. Không ảnh hưởng quyền thông báo.</string>
+    <string name="clear_dialog_confirm">Xóa</string>
+    <string name="clear_dialog_cancel">Hủy</string>
+</resources>

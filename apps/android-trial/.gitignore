@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+app/src/main/assets/reader.js
+app/src/main/assets/cases.json
+local.properties
+*.keystore
+*.jks
+*.p12
+.idea/
+*.iml

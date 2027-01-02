@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="probe_bg">#FAF8F5</color>
+    <color name="probe_card_bg">#FFFFFF</color>
+    <color name="probe_border">#E5E0D8</color>
+    <color name="probe_text_primary">#1A1D1F</color>
+    <color name="probe_text_secondary">#4B5563</color>
+    <color name="probe_jade">#0E7C66</color>
+    <color name="probe_jade_soft">#E6F4F0</color>
+    <color name="probe_jade_dark">#095A4A</color>
+    <color name="probe_turmeric_bg">#FEF3C7</color>
+    <color name="probe_turmeric_text">#92400E</color>
+    <color name="probe_danger">#B91C1C</color>
+    <color name="probe_danger_soft">#FEE2E2</color>
+    <color name="probe_white">#FFFFFF</color>
+</resources>

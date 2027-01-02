@@ -1,0 +1,171 @@
+name: Android Reader Trial
+
+on:
+  push:
+    branches:
+      - test/android-reader-trial
+  workflow_dispatch:
+
+concurrency:
+  group: android-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install npm dependencies and build reader bundle
+        run: |
+          npm ci --ignore-scripts
+          node apps/android-trial/scripts/build-reader.mjs
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Run JVM unit tests and Android Lint
+        working-directory: apps/android-trial
+        run: ./gradlew test lint
+
+      - name: Build signed v1 and v2 APKs (release + emulator debug)
+        working-directory: apps/android-trial
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/trial-throwaway.p12"
+          PASS="$(openssl rand -hex 24)"
+          ALIAS="trial-throwaway"
+
+          keytool -genkeypair \
+            -keystore "$KEYSTORE" \
+            -storetype PKCS12 \
+            -storepass "$PASS" \
+            -keypass "$PASS" \
+            -alias "$ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 365 \
+            -dname "CN=CoinCrew Trial Throwaway, OU=Testing, O=CoinCrew, C=VN" \
+            >/dev/null 2>&1
+
+          mkdir -p "$RUNNER_TEMP/trial-out" "$RUNNER_TEMP/trial-debug" "$RUNNER_TEMP/trial-screenshots"
+
+          ./gradlew assembleRelease \
+            -PtrialVersionCode=1 \
+            -PtrialVersionName=1.0.0 \
+            -PtrialKeystorePath="$KEYSTORE" \
+            -PtrialStorePassword="$PASS" \
+            -PtrialKeyAlias="$ALIAS" \
+            -PtrialKeyPassword="$PASS"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk"
+
+          ./gradlew assembleRelease \
+            -PtrialVersionCode=2 \
+            -PtrialVersionName=2.0.0 \
+            -PtrialKeystorePath="$KEYSTORE" \
+            -PtrialStorePassword="$PASS" \
+            -PtrialKeyAlias="$ALIAS" \
+            -PtrialKeyPassword="$PASS"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk"
+
+          ./gradlew assembleDebug \
+            -PtrialVersionCode=1 \
+            -PtrialVersionName=1.0.0-debug \
+            -PtrialKeystorePath="$KEYSTORE" \
+            -PtrialStorePassword="$PASS" \
+            -PtrialKeyAlias="$ALIAS" \
+            -PtrialKeyPassword="$PASS"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk"
+
+          ./gradlew assembleDebug \
+            -PtrialVersionCode=2 \
+            -PtrialVersionName=2.0.0-debug \
+            -PtrialKeystorePath="$KEYSTORE" \
+            -PtrialStorePassword="$PASS" \
+            -PtrialKeyAlias="$ALIAS" \
+            -PtrialKeyPassword="$PASS"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk"
+
+          rm -f "$KEYSTORE"
+
+          (
+            cd "$RUNNER_TEMP/trial-out"
+            sha256sum coincrew-trial-v1.apk coincrew-trial-v2.apk > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Check APK permissions, manifest rules, and signatures
+        run: |
+          bash apps/android-trial/scripts/check-apk-permissions.sh \
+            "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" \
+            "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" \
+            "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk" \
+            "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk"
+
+      - name: Enable KVM for Android emulators
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+
+      - name: Run emulator test (API 30)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          avd-name: trial-api30
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash apps/android-trial/scripts/emulator-test.sh 30 "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk" "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" "$RUNNER_TEMP/trial-screenshots"
+
+      - name: Run emulator test (API 35)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          avd-name: trial-api35
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash apps/android-trial/scripts/emulator-test.sh 35 "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v1.apk" "$RUNNER_TEMP/trial-debug/coincrew-trial-debug-v2.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" "$RUNNER_TEMP/trial-screenshots"
+
+      - name: Assemble artifact directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/trial-artifact"
+          cp "$RUNNER_TEMP/trial-out/coincrew-trial-v1.apk" "$RUNNER_TEMP/trial-artifact/"
+          cp "$RUNNER_TEMP/trial-out/coincrew-trial-v2.apk" "$RUNNER_TEMP/trial-artifact/"
+          cp "$RUNNER_TEMP/trial-out/SHA256SUMS.txt" "$RUNNER_TEMP/trial-artifact/"
+          cp "$RUNNER_TEMP/trial-screenshots"/*.png "$RUNNER_TEMP/trial-artifact/"
+          ls -lh "$RUNNER_TEMP/trial-artifact"
+
+      - name: Upload APKs, SHA-256 sums, and screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-trial-apks-and-screenshots
+          path: ${{ runner.temp }}/trial-artifact
+          retention-days: 14
+          if-no-files-found: error
