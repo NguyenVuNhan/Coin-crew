@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { ApiClientError } from '@cc/web-data-access/client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   assetQuantityLabel,
   HIDDEN_PICKER_CATEGORY_KEYS,
   formatMoney,
+  isOwnSavings,
+  samePlace,
   type EntryInput,
   type EntryView,
   type ListResponse,
@@ -104,7 +107,116 @@ export function TransactionDetailContent(
     );
   }
 
+  const ref = props.entry.deposit;
+  if (ref?.id) return <SavingReturnDetail key={props.entry.id} {...props} depositId={ref.id} />;
+
   return <TransactionDetailBody {...props} />;
+}
+
+/** Either part of a returned saving: both amounts and the saving. The interest line opens the interest entry. */
+function SavingReturnDetail({ depositId, ...props }: EntryDetailProps & { depositId: string }): JSX.Element {
+  const t = useT();
+  const { entry, wallets, onDone, onOpenDeposit } = props;
+  const depositsQuery = useDeposits(undefined, { status: 'all' });
+  const deposit = depositsQuery.data?.deposits.find((d) => d.id === depositId);
+  const isInterest = entry.deposit?.part === 'interest';
+  const principalQuery = usePersonalEntry(deposit?.principalTxId ?? undefined, {
+    enabled: isInterest && Boolean(deposit?.principalTxId),
+  });
+  const interestQuery = usePersonalEntry(deposit?.interestTxId ?? undefined, {
+    enabled: !isInterest && Boolean(deposit?.interestTxId),
+  });
+  const reminderDays = useDepositReminderDays(deposit !== undefined);
+  const [showInterest, setShowInterest] = useState(false);
+  const [depositOpen, setDepositOpen] = useState(false);
+  const principal = isInterest ? principalQuery.data?.entry : entry;
+  const interestEntry = isInterest ? entry : interestQuery.data?.entry;
+
+  if (depositsQuery.isPending || principalQuery.isLoading || interestQuery.isLoading) {
+    return <SkeletonList rows={4} />;
+  }
+  const other = isInterest ? principalQuery : interestQuery;
+  const missing = other.error instanceof ApiClientError && other.error.status === 404;
+  if (depositsQuery.isError || (other.isError && !missing)) {
+    const failed = depositsQuery.isError ? depositsQuery : other;
+    return <InlineError error={ownLoadError(t('deposit.loadError'))} onRetry={() => void failed.refetch()} />;
+  }
+  // Without the saving the row shows as the ordinary entry it is.
+  if (!deposit) return <TransactionDetailBody {...props} savingInterest={isInterest} />;
+  const interest = interestEntry && principal && principal.currency === interestEntry.currency && samePlace(principal, interestEntry) ? interestEntry : undefined;
+  // A part moved or removed by hand shows what is there.
+  if (!principal || (isInterest && !interest)) {
+    return <TransactionDetailBody {...props} savingInterest={isInterest} />;
+  }
+  if (showInterest && interest) {
+    return <TransactionDetailBody {...props} entry={interest} savingInterest />;
+  }
+
+  const walletName = wallets.find((w) => w.id === principal.walletId)?.name;
+  const loanCount = deposit.loanLinks?.length ?? (deposit.loanId ? 1 : 0);
+  const part = (label: string, counted: boolean, amount: string) => (
+    <>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-foreground">{label}</span>
+        <span className="text-xs text-muted-foreground">
+          {t(counted ? 'deposit.countsAsIncome' : 'deposit.notIncome')}
+        </span>
+      </span>
+      <span className={cn('ml-auto font-semibold tabular-nums', counted ? 'text-success' : 'text-foreground')}>
+        {amount}
+      </span>
+    </>
+  );
+
+  return (
+    <div className="fsl-tx-detail flex flex-col gap-3 pb-2">
+      <p className="m-0 text-xs text-muted-foreground">
+        {[walletName, formatEntryDayLabel(principal.date, t)].filter(Boolean).join(' · ')}
+      </p>
+      <div className="rounded-xl bg-secondary px-3 py-2.5 flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-foreground truncate">{t('savings.returned')}</span>
+        <span data-testid="tx-detail-amount" className="text-sm font-semibold tabular-nums shrink-0 text-foreground">
+          {`+${formatMoney(principal.amount + (interest?.amount ?? 0), principal.currency)}`}
+        </span>
+      </div>
+      <GroupedList bordered data-testid="saving-return">
+        <div className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm">
+          {part(t('deposit.principalPart'), false, formatMoney(principal.amount, principal.currency))}
+        </div>
+        {interest && (
+          <button type="button" data-testid="saving-return-interest" onClick={() => setShowInterest(true)}
+            className={FIELD_ROW_CLASS}>
+            {part(t('deposit.interestPart'), !interest.excludeFromReports,
+              `+${formatMoney(interest.amount, interest.currency)}`)}
+            <Icon name="chevronRight" size={16} className="shrink-0 text-muted-foreground" />
+          </button>
+        )}
+      </GroupedList>
+      <div data-testid="tx-detail-deposit" className="overflow-hidden rounded-xl border border-border bg-card">
+        <DepositRow
+          deposit={deposit}
+          reminderDays={reminderDays}
+          asLink
+          loanCount={loanCount > 0 ? loanCount : undefined}
+          onOpen={(d) => {
+            if (onOpenDeposit) onOpenDeposit(d);
+            else setDepositOpen(true);
+          }}
+        />
+      </div>
+      <p data-testid="tx-detail-deposit-note" className="m-0 px-1 text-sm text-muted-foreground">
+        {t('deposit.linkedNote')}
+      </p>
+      <DepositSheet
+        deposit={deposit}
+        open={depositOpen}
+        onClose={() => setDepositOpen(false)}
+        walletBalance={wallets.find((w) => w.id === deposit.walletId)?.balance ?? 0}
+        onRemoved={onDone}
+        onReopened={onDone}
+      />
+    </div>
+  );
 }
 
 function TransactionDetailBody({
@@ -114,7 +226,8 @@ function TransactionDetailBody({
   assets = [],
   onDone,
   onOpenDeposit,
-}: EntryDetailProps): JSX.Element {
+  savingInterest = false,
+}: EntryDetailProps & { savingInterest?: boolean }): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
   const deleteEntry = useDeleteEntry();
@@ -237,12 +350,13 @@ function TransactionDetailBody({
         : `+${formattedAmount}`;
 
   const fx = !isTrade ? entry.fx : undefined;
-  const amountTone: 'neutral' | 'danger' | 'success' = isTransfer || isTrade
+  const ownMoney = isTransfer || isTrade || isOwnSavings(entry);
+  const amountTone: 'neutral' | 'danger' | 'success' = ownMoney
     ? 'neutral'
     : isExpense
       ? 'danger'
       : 'success';
-  const amountToneClass = isTransfer || isTrade
+  const amountToneClass = ownMoney
     ? 'text-foreground'
     : isExpense
       ? 'text-danger'
@@ -898,7 +1012,7 @@ function TransactionDetailBody({
           </div>
         ) : null)}
 
-      {canRepeat && !linkedDeposit && (
+      {canRepeat && !linkedDeposit && !savingInterest && (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <button
             type="button"
@@ -947,18 +1061,21 @@ function TransactionDetailBody({
         >
           {t('transactions.edit')}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          data-testid="tx-detail-delete"
-          disabled={linkPending}
-          onClick={() => setConfirmOpen(true)}
-          className="flex-1 text-danger hover:text-danger hover:bg-danger-soft"
-        >
-          {t('transactions.delete')}
-        </Button>
+        {!savingInterest && (
+          <Button
+            type="button"
+            variant="ghost"
+            data-testid="tx-detail-delete"
+            disabled={linkPending}
+            onClick={() => setConfirmOpen(true)}
+            className="flex-1 text-danger hover:text-danger hover:bg-danger-soft"
+          >
+            {t('transactions.delete')}
+          </Button>
+        )}
       </div>
       )}
+      {savingInterest && <p className="m-0 px-1 text-sm text-muted-foreground">{t('deposit.interestNote')}</p>}
 
       <DepositSheet
         deposit={linkedDeposit}

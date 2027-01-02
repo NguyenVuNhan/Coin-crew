@@ -404,6 +404,7 @@ export const en = {
   'deposit.saveAmount': 'Deposit · {amount}',
   'deposit.entrySummary': '{payer} −{amount} → {wallet}',
   'deposit.entrySummaryTerm': '{term} · est. interest +{interest}',
+  'deposit.entrySummaryTermEnded': '{term} · interest +{interest}',
   'deposit.savedSnack': 'Deposited {amount} · ends {date}',
   'deposit.needRate': 'Enter the interest rate',
   'deposit.needEndDate': 'Pick an end date',
@@ -428,4 +429,9 @@ export const en = {
   'activity.book.filter.book': 'Book',
   'activity.book.filter.group': 'Groups',
   'activity.book.filter.mine': 'Mine',
+  'deposit.principalPart': 'Principal',
+  'deposit.interestPart': 'Interest',
+  'deposit.notIncome': 'Not counted as income',
+  'deposit.countsAsIncome': 'Counted as income',
+  'deposit.interestNote': 'Interest of a deposit. To delete it, delete the deposit.',
 } as const;

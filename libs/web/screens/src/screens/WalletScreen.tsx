@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   compareBookRows,
+  foldDepositReturns,
   createGroupWalletResolver,
   groupRowEffect,
   type BookRow,
@@ -185,7 +186,7 @@ export function WalletScreen(): JSX.Element {
   const rows = useMemo<BookRow[]>(() => {
     const entryRows = listQuery.data?.rows ?? [];
     const rawGroupRows = listQuery.data?.groupRows ?? [];
-    if (rawGroupRows.length === 0 || !id) return entryRows;
+    if (rawGroupRows.length === 0 || !id) return foldDepositReturns<BookRow>(entryRows);
     const resolveWalletId = createGroupWalletResolver(wallets, null);
     const matchingGroupRows = rawGroupRows.filter(
       (r) =>
@@ -193,8 +194,8 @@ export function WalletScreen(): JSX.Element {
         groupRowEffect(r, groupSettings).walletDelta !== 0 &&
         resolveWalletId(r) === id,
     );
-    if (matchingGroupRows.length === 0) return entryRows;
-    return [...entryRows, ...matchingGroupRows].sort(compareBookRows);
+    if (matchingGroupRows.length === 0) return foldDepositReturns<BookRow>(entryRows);
+    return foldDepositReturns([...entryRows, ...matchingGroupRows].sort(compareBookRows));
   }, [listQuery.data, wallets, id, groupSettings]);
   const assets = assetsQuery.data?.assets ?? [];
   const assetMap = new Map(assets.map((a) => [a.id, a]));

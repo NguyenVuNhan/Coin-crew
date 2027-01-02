@@ -1,3 +1,4 @@
+import { transactionReference } from './depositReference';
 import { Hono } from 'hono';
 import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
@@ -7,6 +8,7 @@ import {
   personalPlannedItems,
   personalRecurringRules,
   personalTags,
+  personalTermDeposits,
   personalTransactionFx,
   personalTransactions,
   personalTransactionTags,
@@ -22,6 +24,7 @@ import { safeError } from '@cc/api-util/logSafe';
 import { newId, nowIso } from '@cc/api-util/ids';
 import { entryChanges } from '@cc/api-domain';
 import {
+  depositRefOf,
   isBeforeStart,
   isValidAmount,
   roundSig8,
@@ -355,7 +358,7 @@ export function entryRoutes(): Hono<AppBindings> {
         note: personalTransactions.note,
         excludeFromReports: personalTransactions.excludeFromReports,
         source: personalTransactions.source,
-        externalRef: personalTransactions.externalRef,
+        externalRef: transactionReference,
         createdAt: personalTransactions.createdAt,
       })
       .from(personalTransactions)
@@ -435,6 +438,10 @@ export function entryRoutes(): Hono<AppBindings> {
         }
       : undefined;
 
+    const deposit = depositRefOf({
+      type: row.type as PersonalEntryType, categoryId: row.categoryId,
+      excludeFromReports: Boolean(row.excludeFromReports), externalRef: row.externalRef,
+    });
     const entry: EntryView = {
       id: row.id,
       walletId: row.walletId,
@@ -456,6 +463,7 @@ export function entryRoutes(): Hono<AppBindings> {
       ...(fx ? { fx } : {}),
       ...(cashWalletId ? { cashWalletId } : {}),
       ...(linkedEntry ? { linkedEntry } : {}),
+      ...(deposit ? { deposit } : {}),
       beforeStart: isBeforeStart({ date: row.date }, { startDate: wallet.startDate }),
       createdAt: row.createdAt,
     };
@@ -515,7 +523,7 @@ export function entryRoutes(): Hono<AppBindings> {
   ) {
     const expectedVersion = await personalWriteVersion(db, user.id);
     await assertNotLinkedLeg(db, user.id, id);
-    await assertNotLinkedDepositTx(db, user.id, id);
+    const saving = await assertNotLinkedDepositTx(db, user.id, id, input.type === 'income' ? 'editIncome' : undefined);
     await assertNotManualDraw(db, user.id, id);
 
     const target = await db
@@ -951,6 +959,10 @@ export function entryRoutes(): Hono<AppBindings> {
       const items = (v: SQL): BatchItem<'sqlite'>[] => [
         ...(loan?.before ?? (debitUnchanged ? [prepareLoanExpenseSnapshot(db, user.id, expectedVersion)] : [])),
         ...(debitUnchanged ? [] : [requireWriteVersion(db, user.id, expectedVersion)]),
+        // A saving form opened before this correction cannot warn about replacing it.
+        ...(saving ? [db.update(personalTermDeposits)
+          .set({ updatedAt: now > saving.updatedAt ? now : new Date(Date.parse(saving.updatedAt) + 1).toISOString() })
+          .where(and(eq(personalTermDeposits.id, saving.id), eq(personalTermDeposits.userId, user.id)))] : []),
         ...tagStmts,
         db
           .update(personalTransactions)
@@ -1264,7 +1276,7 @@ export function entryRoutes(): Hono<AppBindings> {
     db: Db, user: { id: string }, id: string,
     now: string, device: string | null, loanExpense: NonNullable<DeleteTransactionOptions['loanExpense']>,
   ): Promise<{ items: (version: SQL) => BatchItem<'sqlite'>[]; result: EntriesResponse }> {
-    await assertNotLinkedDepositTx(db, user.id, id);
+    await assertNotLinkedDepositTx(db, user.id, id, 'delete');
 
     const { stmts, deletedIds: txIds, rows: sortedRows, removedLoan } = await prepareTransactionDelete(
       db,

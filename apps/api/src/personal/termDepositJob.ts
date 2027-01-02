@@ -11,7 +11,7 @@ import { personalActivityStmt } from '@cc/api-db/personalActivity';
 import { ApiError } from '@cc/api-util/errors';
 import { safeError } from '@cc/api-util/logSafe';
 import { newId } from '@cc/api-util/ids';
-import { FIXED_CATEGORIES, TERM_DEPOSIT_RETURN_CATEGORY_KEY, depositDays, depositInterest, vnDate } from '@cc/core';
+import { DEPOSIT_PRINCIPAL_NOTE, FIXED_CATEGORIES, TERM_DEPOSIT_RETURN_CATEGORY_KEY, depositDays, depositInterest, vnDate } from '@cc/core';
 import { addDays } from '@cc/api-domain';
 import { sendToSubscriptions } from '../notifications/push/dispatch';
 import { allSubscriptionsForUser } from '../notifications/push/store';
@@ -44,7 +44,6 @@ const GROUP_LOAD_COST = 14;
 /** Devices read + `reminded_*_for` update. */
 const REMINDER_COST = 2;
 
-const PRINCIPAL_NOTE = 'Tiết kiệm đáo hạn · tiền gốc';
 const INTEREST_NOTE = 'Lãi tiết kiệm';
 const RETURN_CATEGORY_NAME =
   FIXED_CATEGORIES.find((c) => c.key === TERM_DEPOSIT_RETURN_CATEGORY_KEY)?.name ?? null;
@@ -133,10 +132,10 @@ export async function runTermDeposits(
             details: {
               batch: buildBatchSnapshot(
                 [
-                  { transactionId: row.principalTxId!, note: PRINCIPAL_NOTE, amount: d.amount, currency: 'VND' },
+                  { transactionId: row.principalTxId!, note: DEPOSIT_PRINCIPAL_NOTE, amount: d.amount, currency: 'VND' },
                   { transactionId: row.interestTxId, note: INTEREST_NOTE, amount: interest, currency: 'VND' },
                 ] satisfies BatchPreviewItem[],
-                d.note ?? PRINCIPAL_NOTE,
+                d.note ?? DEPOSIT_PRINCIPAL_NOTE,
               ),
             },
             device: null,
@@ -152,7 +151,7 @@ export async function runTermDeposits(
                 type: 'income',
                 amount: d.amount,
                 currency: 'VND',
-                note: PRINCIPAL_NOTE,
+                note: DEPOSIT_PRINCIPAL_NOTE,
                 date: d.endDate,
                 time: null,
                 walletName,

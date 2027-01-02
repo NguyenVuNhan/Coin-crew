@@ -32,7 +32,16 @@ async function setup() {
   const patch = (id: string, extra: object) => postJson(base + '/deposits/' + id, sid, extra, 'PATCH');
   const edit = async (id: string, extra: object) => result(await patch(id, extra), 200);
   const remove = (path: string) => call(base + path, { headers, method: 'DELETE' });
-  return { sid, create, wallet, walletId, balance, patch, edit, remove };
+  /** Deletes the interest alone, as the app allowed before a saving's parts were kept together. */
+  const removeInterest = async (d: TermDepositView) => {
+    const link = (id: string | null) => env.DB.prepare('UPDATE personal_term_deposits SET interest_tx_id = ? WHERE id = ?')
+      .bind(id, d.id).run();
+    await link(null);
+    const res = await remove('/transactions/' + d.interestTxId);
+    await link(d.interestTxId);
+    return res;
+  };
+  return { sid, create, wallet, walletId, balance, patch, edit, remove, removeInterest };
 }
 
 const returns = async (id: string) => (await env.DB.prepare(
@@ -108,18 +117,16 @@ it('updates both transfer legs and checks new funding without blocking reversal 
   expect(await balance(other)).toBe(1_715_000);
 });
 
-it.each(['edited', 'deleted'])('preserves %s interest while allowing note edits', async (action) => {
-  const { create, edit, patch, balance, sid, walletId, remove } = await setup();
+it.each(['moved', 'deleted'])('preserves %s interest while allowing note edits', async (action) => {
+  const { create, edit, patch, balance, removeInterest } = await setup();
   const d = await create();
   expect(await balance()).toBe(5_010_000);
-  const path = '/transactions/' + d.interestTxId;
-  if (action === 'deleted') expect((await remove(path)).status).toBe(200);
-  else expect((await postJson(base + path, sid, {
-    walletId, type: 'income', date: today, categoryId: 'edit-owner:interest', amount: 777,
-  }, 'PATCH')).status).toBe(200);
+  if (action === 'deleted') expect((await removeInterest(d)).status).toBe(200);
+  else await env.DB.prepare('UPDATE personal_transactions SET date = ? WHERE id = ?')
+    .bind(addDaysUtc(today, -2), d.interestTxId).run();
   expect((await patch(d.id, { endDate: future })).status).toBe(409);
-  expect((await edit(d.id, { note: 'Kept' })).interest).toBe(action === 'deleted' ? 0 : 777);
-  expect(await balance()).toBe(action === 'deleted' ? 5_000_000 : 5_000_777);
+  expect((await edit(d.id, { note: 'Kept' })).interest).toBe(action === 'deleted' ? 0 : 10_000);
+  expect(await balance()).toBe(action === 'deleted' ? 5_000_000 : 5_010_000);
 });
 
 it('retains an early close and its actual interest, and guards the actual date', async () => {
@@ -201,9 +208,9 @@ it('reports only corrected interest in the right month and none after reopening'
 });
 
 it('restoring manually deleted interest restores its reference so the deposit can be corrected', async () => {
-  const { create, edit, balance, sid, remove } = await setup();
+  const { create, edit, balance, sid, removeInterest } = await setup();
   const d = await create();
-  const deleted = await json<{ entries: unknown[] }>(await remove('/transactions/' + d.interestTxId));
+  const deleted = await json<{ entries: unknown[] }>(await removeInterest(d));
   expect(await balance()).toBe(5_000_000);
   expect((await postJson(base + '/transactions/restore', sid, deleted)).status).toBe(200);
   expect(await returns(d.id)).toHaveLength(2);

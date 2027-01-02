@@ -685,3 +685,17 @@ it('warns before the rate is filled and returns to the date without posting', as
   await user.click(screen.getByTestId('entry-save-btn'));
   await waitFor(() => expect(depositPosts(calls)).toHaveLength(1));
 });
+
+it('does not call the interest of an ended deposit an estimate', async () => {
+  const user = userEvent.setup();
+  baseRoutes();
+  renderEntryPage('/entries/new?type=expense&wallet=w-sav');
+  await finishAmount(user, '3650000');
+  fireEvent.change(await screen.findByTestId('deposit-start-date-input'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2027-03-01' } });
+  await user.type(screen.getByTestId('deposit-rate'), '10');
+  expect(screen.getByTestId('entry-deposit-summary')).toHaveTextContent('lãi ước tính');
+  fireEvent.change(screen.getByTestId('deposit-end-date-input'), { target: { value: '2026-12-10' } });
+  expect(screen.getByTestId('entry-deposit-summary')).toHaveTextContent('lãi +91.000₫');
+  expect(screen.getByTestId('entry-deposit-summary')).not.toHaveTextContent('ước tính');
+});

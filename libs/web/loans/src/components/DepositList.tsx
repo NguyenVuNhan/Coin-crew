@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import {
   addMonthsClamped,
   depositDays,
+  formatMoney,
   formatVnd,
   vnDate,
   type TermDepositView,
@@ -111,6 +112,8 @@ export interface DepositRowProps {
   hideDaysLeft?: boolean;
   loanName?: string;
   loanCount?: number;
+  /** Only the way to the deposit: a chevron in place of the amounts, where they are already shown. */
+  asLink?: boolean;
 }
 
 /** One deposit: end date and terms on the left; amount, interest and days left on the right. */
@@ -121,6 +124,7 @@ export function DepositRow({
   hideDaysLeft = false,
   loanName,
   loanCount,
+  asLink = false,
 }: DepositRowProps): JSX.Element {
   const t = useT();
   const [lang] = useLang();
@@ -171,6 +175,9 @@ export function DepositRow({
           </span>
         )}
       </span>
+      {asLink ? (
+        <Icon name="chevronRight" size={16} className="ml-auto shrink-0 text-muted-foreground" />
+      ) : (
       <span className="ml-auto flex shrink-0 flex-col items-end gap-1">
         <span className="text-sm font-semibold text-foreground tabular-nums">
           {formatVnd(deposit.amount)}
@@ -180,7 +187,7 @@ export function DepositRow({
             {active && <Icon name="leaf" size={12} className="shrink-0" />}
             {active
               ? t('wallet.interestEstimateLine', { amount: formatVnd(deposit.interest) })
-              : t('wallet.interestLine', { amount: formatVnd(deposit.interest) })}
+              : t('wallet.interestLine', { amount: formatMoney(deposit.interest, deposit.returnParts?.interest?.currency ?? 'VND') })}
           </span>
         )}
         {active && !hideDaysLeft && (
@@ -194,6 +201,7 @@ export function DepositRow({
           </Pill>
         )}
       </span>
+      )}
     </button>
   );
 }

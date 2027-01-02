@@ -35,6 +35,7 @@ import {
 import { useCurrentMonthReportTotals } from '../reports';
 import { forgetTxCopy, useTxCopy } from '../txCopy/hooks';
 import { forgetGroupCopy } from '../txCopy/groupCopy';
+import { patchCreatedEntryCaches } from '../entryCachePatch';
 
 const USER_A = 'fast-save-user-a';
 const USER_B = 'fast-save-user-b';
@@ -196,6 +197,18 @@ function makeEntryView(overrides: Partial<EntryView> = {}): EntryView {
   };
 }
 
+it('keeps a returned saving together at the recent limit during a local save', () => {
+  const qc = makeQueryClient();
+  const key = [...PERSONAL_LIST_KEY, { recent: 2 }];
+  const rows = (['principal', 'interest'] as const).map((part) => ({
+    kind: 'entry' as const,
+    entry: makeEntryView({ id: part, type: 'income', deposit: { id: 'saving', part }, createdAt: '2026-12-19T03:30:00.000Z' }),
+  }));
+  qc.setQueryData<ListResponse>(key, { rows, totals: [] });
+  patchCreatedEntryCaches(qc, makeEntryView(), undefined, USER_A);
+  expect(qc.getQueryData<ListResponse>(key)?.rows).toEqual([{ kind: 'entry', entry: makeEntryView() }, ...rows]);
+});
+
 function makeSyncEntry(overrides: Partial<SyncEntryRow> = {}): SyncEntryRow {
   return {
     id: 'e-old',
@@ -314,6 +327,7 @@ describe('fast plain personal entry save', () => {
         syncCalls += 1;
         if (syncCalls === 1) {
           return Response.json({
+            depositMarks: true,
             status: 'reset',
             epoch: 'ep-1',
             version: 1,
@@ -427,6 +441,7 @@ describe('fast plain personal entry save', () => {
     );
     syncRefresh.resolve(
       Response.json({
+        depositMarks: true,
         status: 'delta',
         epoch: 'ep-1',
         version: 2,

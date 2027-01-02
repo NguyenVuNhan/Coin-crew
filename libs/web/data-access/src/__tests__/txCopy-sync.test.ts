@@ -76,18 +76,56 @@ function createFakeFetch(steps: Array<SyncResponse | Error>) {
 }
 
 describe('txCopy/sync', () => {
-  it('keeps the old copy readable offline and refreshes report amounts on reconnect', async () => {
+  it('asks a server without marks only for changes, then downloads in full once marks appear', async () => {
+    const store = (await openTxCopyStore(nextUserId()))!;
+    const reset: SyncResponse = { status: 'reset', epoch: 'old', version: 1, entries: [makeEntry('e1')], removedIds: [], cursor: null, ledger: null };
+    const current: SyncResponse = { ...reset, status: 'current', entries: [] };
+    const since = { epoch: 'old', since: 1, ledgerVersion: 0 };
+    const server = createFakeFetch([reset, current, { ...current, depositMarks: true }, { ...reset, depositMarks: true }]);
+    await syncTxCopy(store, server.fetchSync);
+    expect((await store.load())?.state.format).toBe(2);
+    expect(await syncTxCopy(store, server.fetchSync)).toBe('current');
+    expect((await store.load())?.state.format).toBe(2);
+    expect(await syncTxCopy(store, server.fetchSync)).toBe('reset');
+    expect(server.calls).toEqual([{}, since, since, {}]);
+    expect((await store.load())?.state.format).toBe(3);
+  });
+
+  it('moves a format 1 copy on after one full download from a server without marks', async () => {
+    const store = (await openTxCopyStore(nextUserId()))!;
+    await store.saveState(makeState({ format: 1 }));
+    const server = createFakeFetch([{ status: 'reset', epoch: 'old', version: 1, entries: [], removedIds: [], cursor: null, ledger: null }]);
+    await syncTxCopy(store, server.fetchSync);
+    expect((await store.load())?.state.format).toBe(2);
+  });
+
+  it.each([1, 2, 3])('keeps the format %i copy when a reset stops halfway', async (format) => {
+    const store = (await openTxCopyStore(nextUserId()))!;
+    const old = makeEntry('old');
+    await store.apply({ entries: [old], removedIds: [] });
+    await store.saveState(makeState({ format }));
+    const before = await store.load();
+    const server = createFakeFetch([{
+      depositMarks: true, status: 'reset', epoch: 'new', version: 5, entries: [makeEntry('e1')],
+      removedIds: [], cursor: { v: 1, id: 'e1' }, ledger: null,
+    }, new Error('offline')]);
+    await expect(syncTxCopy(store, server.fetchSync)).rejects.toThrow('offline');
+    expect(await store.load()).toEqual(before);
+  });
+
+  it.each([1, 2])('keeps format %i readable offline and refreshes deposit marks on reconnect', async (format) => {
     const store = (await openTxCopyStore(nextUserId()))!;
     const expense = makeEntry('principal');
     await store.apply({ entries: [expense], removedIds: [] });
-    await store.saveState(makeState({ format: 1 }));
+    await store.saveState(makeState({ format }));
     const offline = createFakeFetch([new Error('offline')]);
 
     await expect(syncTxCopy(store, offline.fetchSync)).rejects.toThrow('offline');
     expect((await store.load())?.entries).toEqual([expense]);
 
-    const correctedExpense = { ...expense, reportAmount: 0 };
+    const correctedExpense = { ...expense, reportAmount: 0, deposit: { part: 'opening' as const } };
     const online = createFakeFetch([{
+      depositMarks: true,
       status: 'reset',
       epoch: 'epoch-1',
       version: 1,
@@ -98,7 +136,7 @@ describe('txCopy/sync', () => {
     }]);
     await syncTxCopy(store, online.fetchSync);
 
-    expect(online.calls).toEqual([{}]);
+    expect(online.calls).toEqual([format === 1 ? {} : { epoch: 'epoch-1', since: 1, ledgerVersion: 1 }]);
     expect((await store.load())?.entries).toEqual([correctedExpense]);
     expect((await store.load())?.state.format).toBe(TX_COPY_FORMAT);
   });
@@ -113,6 +151,7 @@ describe('txCopy/sync', () => {
 
     const { fetchSync, calls } = createFakeFetch([
       {
+        depositMarks: true,
         status: 'reset',
         epoch: 'epoch-1',
         version: 10,
@@ -122,6 +161,7 @@ describe('txCopy/sync', () => {
         ledger: { version: 3, rows: [l1] },
       },
       {
+        depositMarks: true,
         status: 'reset',
         epoch: 'epoch-1',
         version: 10,
@@ -206,6 +246,7 @@ describe('txCopy/sync', () => {
 
     const { fetchSync } = createFakeFetch([
       {
+        depositMarks: true,
         status: 'delta',
         epoch: 'epoch-1',
         version: 8,
@@ -251,6 +292,7 @@ describe('txCopy/sync', () => {
 
     const { fetchSync } = createFakeFetch([
       {
+        depositMarks: true,
         status: 'reset',
         epoch: 'new-epoch',
         version: 3,
@@ -287,6 +329,7 @@ describe('txCopy/sync', () => {
 
     const { fetchSync } = createFakeFetch([
       {
+        depositMarks: true,
         status: 'reset',
         epoch: 'epoch-1',
         version: 10,
@@ -296,6 +339,7 @@ describe('txCopy/sync', () => {
         ledger: { version: 1, rows: [] },
       },
       {
+        depositMarks: true,
         status: 'reset',
         epoch: 'epoch-1',
         version: 12,
@@ -368,6 +412,7 @@ describe('txCopy/sync', () => {
 
     const { fetchSync } = createFakeFetch([
       {
+        depositMarks: true,
         status: 'reset',
         epoch: 'epoch-1',
         version: 5,

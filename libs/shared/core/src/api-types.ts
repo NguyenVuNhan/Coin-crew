@@ -779,6 +779,14 @@ export interface EntryView {
   cashWalletId?: string | null;
   /** On a hidden movement: the entry it belongs to. */
   linkedEntry?: LinkedEntryRef;
+  /** On a row a term deposit recorded. */
+  deposit?: DepositRef;
+}
+
+export interface DepositRef {
+  part: 'opening' | 'principal' | 'interest';
+  /** The deposit's id; the first payment carries none. */
+  id?: string;
 }
 
 export interface EntriesResponse {
@@ -801,7 +809,8 @@ export interface PersonRow {
   createdAt: string;
 }
 
-export type ListRow = { kind: 'entry'; entry: EntryView } | PersonRow;
+/** `interest` is set only by `foldDepositReturns`: the interest shown on a returned principal's row. */
+export type ListRow = { kind: 'entry'; entry: EntryView; interest?: EntryView } | PersonRow;
 
 export interface ListQuery {
   month?: string;
@@ -883,6 +892,7 @@ export interface SyncEntryRow {
   fx?: EntryFx;
   /** Set on a hidden transfer leg: the id of the buy, sale or deposit it belongs to. */
   parentId?: string;
+  deposit?: DepositRef;
 }
 
 export interface SyncLedgerRow {
@@ -902,6 +912,7 @@ export interface SyncCursor {
 }
 
 export interface SyncResponse {
+  depositMarks?: boolean;
   status: 'current' | 'delta' | 'reset';
   epoch: string;
   version: number;
@@ -1467,6 +1478,13 @@ export interface TermDepositCloseInput {
   requestId?: string;
 }
 
+export interface DepositReturnPart {
+  walletId: string;
+  date: string;
+  currency: CurrencyCode;
+  amount: number;
+}
+
 export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'loans' | 'requestId'> {
   id: string;
   /** The API returns this field. Older cached deposits can omit it. */
@@ -1489,6 +1507,7 @@ export interface TermDepositView extends Omit<TermDepositInput, 'loanId' | 'loan
   depositTxId: string;
   principalTxId: string | null;
   interestTxId: string | null;
+  returnParts?: { principal: DepositReturnPart | null; interest: DepositReturnPart | null };
   closedAt: string | null;
 }
 

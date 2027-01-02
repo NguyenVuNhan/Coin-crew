@@ -1,8 +1,8 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { SyncEntryRow, SyncLedgerRow } from '@cc/core';
 
-// Older copies need a full download to pick up reportAmount on unchanged entries.
-export const TX_COPY_FORMAT = 2;
+// Older copies need a full download to pick up reportAmount and deposit marks on unchanged entries.
+export const TX_COPY_FORMAT = 3;
 
 export interface TxCopyState {
   format: number;
@@ -70,8 +70,8 @@ function createStore(db: IDBPDatabase<TxCopySchema>): TxCopyStore {
     async load(): Promise<TxCopySnapshot | null> {
       const state = await db.get('meta', STATE_KEY);
       if (!state) return null;
-      // Format 1 still works offline. Sync fetches a full copy once the connection is back.
-      if (state.format !== 1 && state.format !== TX_COPY_FORMAT) {
+      // Both older formats still work offline. Sync fetches a full copy on reconnect.
+      if (state.format !== 1 && state.format !== 2 && state.format !== TX_COPY_FORMAT) {
         await wipe();
         return null;
       }

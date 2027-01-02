@@ -270,12 +270,14 @@ describe('WalletScreen — term deposits', () => {
 
   it('edit with an end date not after the start says why and keeps Save off', async () => {
     const user = userEvent.setup();
-    renderWallet([soon]);
+    // 45 days is never a whole number of months, so the form keeps the end date free whatever today is.
+    const odd = deposit({ id: 'd-soon', startDate: inDays(-36), endDate: inDays(9) });
+    renderWallet([odd]);
     await user.click(await screen.findByTestId('deposit-row-d-soon'));
     await user.click(await screen.findByTestId('deposit-edit'));
     const end = await screen.findByTestId('deposit-end-date-input');
-    expect(end).toHaveAttribute('min', '2026-06-12');
-    fireEvent.change(end, { target: { value: soon.startDate } });
+    expect(end).toHaveAttribute('min', inDays(-35));
+    fireEvent.change(end, { target: { value: odd.startDate } });
     expect(
       await screen.findByText('The end date must be after the start date'),
     ).toBeInTheDocument();

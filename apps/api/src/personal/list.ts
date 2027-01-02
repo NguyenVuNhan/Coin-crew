@@ -1,5 +1,6 @@
+import { transactionReference } from './depositReference';
 import { Hono } from "hono";
-import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import type { AppBindings } from "@cc/api-db/env";
 import { getDb } from "@cc/api-db/client";
 import {
@@ -30,6 +31,9 @@ import {
   loanPaybacks,
   matchesNote,
   reportableAmount,
+  depositRefOf,
+  newestListRows,
+  TERM_DEPOSIT_CATEGORY_KEY,
   type CountedRow,
   type CurrencyCode,
   type EntryFx,
@@ -280,19 +284,22 @@ export function listRoutes(): Hono<AppBindings> {
           sql`${personalTransactions.externalRef} LIKE ${`${escapedRule}:%`} ESCAPE '\\'`,
         );
       }
+      // A saving's first payment and returned principal are own money moving: transfers, not income or spending.
+      const opening = sql`(${personalTransactions.type} = 'expense' AND ${personalTransactions.excludeFromReports} = 1 AND coalesce(${personalTransactions.categoryId}, '') = ${`${user.id}:${TERM_DEPOSIT_CATEGORY_KEY}`})`;
+      const principal = sql`coalesce(${personalTransactions.externalRef}, '') LIKE 'deposit:%:principal'`;
       if (type === "expense") {
-        conditions.push(eq(personalTransactions.type, "expense"));
+        conditions.push(eq(personalTransactions.type, "expense"), sql`NOT ${opening}`);
       } else if (type === "income") {
-        conditions.push(eq(personalTransactions.type, "income"));
+        conditions.push(eq(personalTransactions.type, "income"), sql`NOT (${principal})`);
       } else if (type === "transfer") {
         conditions.push(
-          inArray(personalTransactions.type, ["transfer_out", "transfer_in"]),
+          or(inArray(personalTransactions.type, ["transfer_out", "transfer_in"]), opening, principal)!,
         );
       } else if (type === "trade") {
         conditions.push(inArray(personalTransactions.type, ["buy", "sell"]));
       }
 
-      const entryRows = await db
+      const selectEntries = () => db
         .select({
           id: personalTransactions.id,
           walletId: personalTransactions.walletId,
@@ -314,22 +321,48 @@ export function listRoutes(): Hono<AppBindings> {
           note: personalTransactions.note,
           excludeFromReports: personalTransactions.excludeFromReports,
           source: personalTransactions.source,
-          externalRef: personalTransactions.externalRef,
+          externalRef: transactionReference,
           createdAt: personalTransactions.createdAt,
           allocation: personalLoanPaymentAllocations,
         })
         .from(personalTransactions)
         .leftJoin(personalLoanPaymentAllocations, loanAllocationJoin)
+        .orderBy(desc(personalTransactions.createdAt), asc(personalTransactions.id));
+      const entryRows = await selectEntries()
         .where(and(...conditions))
-        .orderBy(desc(personalTransactions.createdAt))
-        .limit(recent ?? -1)
+        // A saving writes up to three rows at once and its two returned parts count once: read enough to keep both.
+        .limit(recent === undefined ? -1 : recent * 3)
         .all();
+
+      if (recent !== undefined) {
+        const missing = new Map<string, string>();
+        for (const row of entryRows) {
+          const ref = depositRefOf({ ...row, type: row.type as PersonalEntryType, excludeFromReports: !!row.excludeFromReports });
+          if (!ref?.id) continue;
+          if (!missing.delete(ref.id)) missing.set(ref.id, row.id);
+        }
+        if (missing.size) {
+          // Apply the same filters to older siblings. One JSON parameter keeps large filters below D1's bind limit.
+          const siblings = await selectEntries().where(and(...conditions, sql`${personalTransactions.id} IN (
+            SELECT other.id FROM personal_term_deposits d
+            JOIN personal_transactions selected ON selected.user_id = d.user_id
+              AND selected.id IN (d.principal_tx_id, d.interest_tx_id)
+            JOIN personal_transactions other ON other.user_id = d.user_id
+              AND other.id IN (d.principal_tx_id, d.interest_tx_id) AND other.id <> selected.id
+              AND other.wallet_id = selected.wallet_id AND other.date = selected.date
+            WHERE d.user_id = ${user.id} AND selected.id IN (SELECT value FROM json_each(${JSON.stringify([...missing.values()])}))
+          )`)).all();
+          entryRows.push(...siblings);
+        }
+      }
 
       const tagsByTx = new Map<string, string[]>();
       const fxByTx = new Map<string, EntryFx>();
       let linkedParentById = new Map<string, LinkedParentRow>();
       if (entryRows.length > 0) {
         const entryIdSet = new Set(entryRows.map((e) => e.id));
+        const metadataFilter = recent === undefined ? and(...conditions)
+          : sql`${personalTransactions.id} IN (SELECT value FROM json_each(${JSON.stringify([...entryIdSet])}))`;
         const parentIds = [
           ...new Set(entryRows.flatMap((e) => (e.parentTxId ? [e.parentTxId] : []))),
         ];
@@ -377,7 +410,7 @@ export function listRoutes(): Hono<AppBindings> {
               personalTags,
               eq(personalTags.id, personalTransactionTags.tagId),
             )
-            .where(and(...conditions))
+            .where(metadataFilter)
             .orderBy(sql`${personalTransactionTags}.rowid asc`)
             .all(),
           db
@@ -394,7 +427,7 @@ export function listRoutes(): Hono<AppBindings> {
               personalTransactions,
               eq(personalTransactions.id, personalTransactionFx.transactionId),
             )
-            .where(and(...conditions))
+            .where(metadataFilter)
             .all(),
           loadLinkedParents(),
         ]);
@@ -433,6 +466,9 @@ export function listRoutes(): Hono<AppBindings> {
         const linkedParent = r.parentTxId ? linkedParentById.get(r.parentTxId) : undefined;
         const linkedEntry = linkedParent ? buildLinkedEntryRef(linkedParent) : undefined;
         const cashWalletId = !r.parentTxId && r.cashWalletId ? r.cashWalletId : undefined;
+        const deposit = depositRefOf({
+          type: r.type as PersonalEntryType, categoryId: r.categoryId, excludeFromReports, externalRef: r.externalRef,
+        });
         const entry: EntryView = {
           id: r.id,
           walletId: r.walletId,
@@ -457,6 +493,7 @@ export function listRoutes(): Hono<AppBindings> {
           ...(fx ? { fx } : {}),
           ...(cashWalletId ? { cashWalletId } : {}),
           ...(linkedEntry ? { linkedEntry } : {}),
+          ...(deposit ? { deposit } : {}),
           beforeStart: isBeforeStart(
             { date: r.date },
             { startDate: wallet.startDate },
@@ -497,7 +534,7 @@ export function listRoutes(): Hono<AppBindings> {
 
     if (recent !== undefined) {
       filteredRows.sort(compareRecentRows);
-      filteredRows.splice(recent);
+      filteredRows.splice(0, filteredRows.length, ...newestListRows(filteredRows, recent));
     } else {
       filteredRows.sort(compareListRows);
     }

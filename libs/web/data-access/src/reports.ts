@@ -145,6 +145,7 @@ export function hydrateEntryView(
     beforeStart: wallet ? isBeforeStart({ date: r.date }, { startDate: wallet.startDate }) : false,
     createdAt: r.createdAt,
     ...(r.fx ? { fx: r.fx } : {}),
+    ...(r.deposit ? { deposit: r.deposit } : {}),
   };
 }
 

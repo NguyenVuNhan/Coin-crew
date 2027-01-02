@@ -1,4 +1,5 @@
 import type { ListQuery, ListRow } from './api-types';
+import { isOwnSavings } from './depositRows';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -120,13 +121,13 @@ export function matchesListQuery(
       if (query.type === 'person') {
         return false;
       }
-      if (query.type === 'expense' && e.type !== 'expense') {
+      if (query.type === 'expense' && (e.type !== 'expense' || isOwnSavings(e))) {
         return false;
       }
-      if (query.type === 'income' && e.type !== 'income') {
+      if (query.type === 'income' && (e.type !== 'income' || isOwnSavings(e))) {
         return false;
       }
-      if (query.type === 'transfer' && e.type !== 'transfer_out' && e.type !== 'transfer_in') {
+      if (query.type === 'transfer' && e.type !== 'transfer_out' && e.type !== 'transfer_in' && !isOwnSavings(e)) {
         return false;
       }
       if (query.type === 'trade' && e.type !== 'buy' && e.type !== 'sell') {

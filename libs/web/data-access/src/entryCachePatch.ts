@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import {
   compareListRows,
+  isOwnSavings,
+  newestListRows,
   compareRecentRows,
   matchesNote,
   resolveListPeriod,
@@ -205,8 +207,8 @@ function matchesCachedListQuery(
 ): boolean {
   if (query.tripId || query.rule || query.assetId) return false;
   if (query.type !== undefined) {
-    if (query.type === 'expense' && entry.type !== 'expense') return false;
-    if (query.type === 'income' && entry.type !== 'income') return false;
+    if (query.type === 'expense' && (entry.type !== 'expense' || isOwnSavings(entry))) return false;
+    if (query.type === 'income' && (entry.type !== 'income' || isOwnSavings(entry))) return false;
     if (query.type !== 'expense' && query.type !== 'income') return false;
   }
   if (query.walletId && entry.walletId !== query.walletId) return false;
@@ -384,7 +386,7 @@ export function patchCreatedEntryCaches(
     if (!matchesCachedListQuery(entry, query, categoryParentById, tagNameById)) continue;
 
     if (query.recent !== undefined) {
-      const nextRows = [...listData.rows, newRow].sort(compareRecentRows).slice(0, query.recent);
+      const nextRows = newestListRows([...listData.rows, newRow].sort(compareRecentRows), query.recent);
       queryClient.setQueryData<ListResponse>(queryKey, {
         ...listData,
         rows: nextRows,

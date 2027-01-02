@@ -214,7 +214,7 @@ export const vi: Record<keyof typeof en, string> = {
   'deposit.balanceAfter': '{wallet} sau khi lưu • {balance}', // REVIEW
   'deposit.shortfall': 'Ví {wallet} còn thiếu {amount}.', // REVIEW
   'deposit.savingWallet': 'Ví tiết kiệm', // REVIEW
-  'deposit.returnChanged': 'Giao dịch về ví đã sửa hoặc xóa nên không thể đổi các mục này.', // REVIEW
+  'deposit.returnChanged': 'Giao dịch về ví đã sửa hoặc xóa nên không đổi được ví tiết kiệm, tiền gốc, lãi suất và ngày.', // REVIEW
   'deposit.earlyDate': 'Đã tất toán ngày {date}. Ngày này phải nằm trong kỳ gửi.', // REVIEW
   'deposit.earlyReturn': 'Đã tất toán ngày {date}, lãi {interest}.', // REVIEW
   'deposit.reopening': 'Khi lưu, khoản gửi sẽ tiếp tục và số tiền đã về ví {amount} sẽ được trừ lại.', // REVIEW
@@ -294,4 +294,7 @@ export const vi: Record<keyof typeof en, string> = {
   'loanSavings.settleMoves': 'Phần {amount} trong khoản gửi dùng chung sẽ chuyển sang {names}.',
   'loanSavings.settleDivide': 'Bạn đã tự nhập số tiền, nên cần chia lại khoản gửi dùng chung sau khi tất toán.',
   'loanSavings.settledMoved': '{name} đã trả xong. Phần {amount} chuyển sang {names}.',
+  'deposit.transactions': 'Giao dịch', // REVIEW
+  'deposit.interestKept': 'Lãi giữ theo số đã sửa: {interest}.', // REVIEW
+  'deposit.interestRecalculated': 'Lãi đã sửa {old} sẽ được tính lại thành {next}.', // REVIEW
 };

@@ -212,7 +212,7 @@ export const en = {
   'deposit.balanceAfter': '{wallet} after saving • {balance}',
   'deposit.shortfall': '{wallet} needs another {amount}.',
   'deposit.savingWallet': 'Savings wallet',
-  'deposit.returnChanged': 'The return was edited or deleted. These fields affect it.',
+  'deposit.returnChanged': 'The return was edited or deleted, so the saving wallet, amount, rate and dates can\'t change.',
   'deposit.earlyDate': 'This deposit closed on {date}. Keep that day within the term.',
   'deposit.earlyReturn': 'Closed on {date} with {interest} interest.',
   'deposit.reopening': 'Saving removes the {amount} return and makes this deposit active again.',
@@ -292,4 +292,7 @@ export const en = {
   'loanSavings.settleMoves': 'Its {amount} share of shared savings will move to {names}.',
   'loanSavings.settleDivide': 'You typed the amounts, so you need to divide the shared saving again after settling.',
   'loanSavings.settledMoved': '{name} is paid off. Its {amount} share moved to {names}.',
+  'deposit.transactions': 'Transactions',
+  'deposit.interestKept': 'Interest stays at the corrected {interest}.',
+  'deposit.interestRecalculated': 'The corrected interest {old} will be calculated again as {next}.',
 } as const;

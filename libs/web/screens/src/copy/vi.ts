@@ -406,6 +406,7 @@ export const vi: Record<keyof typeof en, string> = {
   'deposit.saveAmount': 'Gửi tiết kiệm · {amount}', // REVIEW
   'deposit.entrySummary': '{payer} −{amount} → ví {wallet}', // REVIEW
   'deposit.entrySummaryTerm': '{term} · lãi ước tính +{interest}', // REVIEW
+  'deposit.entrySummaryTermEnded': '{term} · lãi +{interest}', // REVIEW
   'deposit.savedSnack': 'Đã gửi tiết kiệm {amount} · đáo hạn {date}', // REVIEW
   'deposit.needRate': 'Nhập lãi suất', // REVIEW
   'deposit.needEndDate': 'Chọn ngày đáo hạn', // REVIEW
@@ -430,4 +431,9 @@ export const vi: Record<keyof typeof en, string> = {
   'activity.book.filter.book': 'Sổ chi tiêu', // REVIEW
   'activity.book.filter.group': 'Nhóm', // REVIEW
   'activity.book.filter.mine': 'Của tôi', // REVIEW
+  'deposit.principalPart': 'Tiền gốc', // REVIEW
+  'deposit.interestPart': 'Lãi', // REVIEW
+  'deposit.notIncome': 'Không tính vào thu', // REVIEW
+  'deposit.countsAsIncome': 'Tính vào thu', // REVIEW
+  'deposit.interestNote': 'Lãi của một khoản gửi. Muốn xóa, hãy xóa khoản gửi.', // REVIEW
 };

@@ -1,6 +1,7 @@
+import { Item, ItemContent, ItemTitle, ItemDescription, ItemActions } from '@cc/web-ui/components/ui/item';
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { depositInterest, formatVnd, vnDate, type TermDepositView } from '@cc/core';
+import { depositInterest, formatMoney, formatVnd, vnDate, type TermDepositView } from '@cc/core';
 import { depositLinks, divideSavings, splitByShares } from '@cc/core-loans';
 import { useLoans } from '@cc/web-data-access/contractLoans';
 import { useSavingsPlan } from '../data/savingsPlan';
@@ -14,6 +15,7 @@ import { useLang } from '@cc/web-i18n';
 import { useT } from '../copy';
 import { FormSelect, FormSelectOption } from '@cc/web-ui/components/FormSelect';
 import { Button } from '@cc/web-ui/components/Button';
+import { GroupedList } from '@cc/web-ui/components/GroupedList';
 import { Icon } from '@cc/web-ui/components/icons';
 import { InlineError, ownError, validationReason } from '@cc/web-ui/components/InlineError';
 import { Input } from '@cc/web-ui/components/ui/input';
@@ -178,6 +180,12 @@ export function DepositSheet({
   const savingOptions = allWallets.filter(w => w.id === deposit?.walletId ||
     (!w.archived && w.kind === 'saving' && w.currency === 'VND'));
   const early = deposit?.status === 'closed_early';
+  const parts = deposit?.returnParts;
+  const principal = parts?.principal;
+  const interest = parts?.interest;
+  const joined = !parts || (principal && interest && principal.walletId === interest.walletId &&
+    principal.date === interest.date && principal.currency === interest.currency);
+  const interestText = formatMoney(deposit?.interest ?? 0, interest?.currency ?? 'VND');
   const locked = !!deposit?.returnChanged;
   const savedCashWalletId = deposit?.cashWalletId ?? null;
   const savedPayerWallet = savedCashWalletId
@@ -306,8 +314,14 @@ export function DepositSheet({
   const frozenShares = (keepShares || scaleShares) && links.length >= 2
     ? links.map((link, index) => ({ loanId: link.loanId, amount: shownShares[index]!, billDate: null })) : undefined;
   const loansMismatch = !keepShares && !loansAddUp(nextLoans, amount);
+  // The server books a finished saving's interest again only for new terms, so a corrected one stays otherwise.
+  const termsChanged = !!deposit && (amount !== deposit.amount || rateBps !== deposit.rateBps ||
+    startDate !== deposit.startDate || endDate !== deposit.endDate);
+  const corrected = !!deposit && !active && !early && !locked &&
+    deposit.interest !== depositInterest(deposit.amount, deposit.rateBps, deposit.startDate, deposit.endDate);
+  const keepInterest = early || locked || (!active && !termsChanged);
   const returnAmount = ended && deposit && endDate && !datesBad && rateBps !== null
-    ? amount + (early || locked ? deposit.interest : depositInterest(amount, rateBps, startDate, endDate))
+    ? locked ? deposit.returnAmount : amount + (keepInterest ? deposit.interest : depositInterest(amount, rateBps, startDate, endDate))
     : undefined;
   const removesAnnotation = deposit?.returnAnnotated && !locked && !early && (reopening || returnAmount === amount);
   const deltas = new Map<string, number>();
@@ -366,6 +380,7 @@ export function DepositSheet({
           ...(payerChanged ? { cashWalletId: nextCashWalletId } : {}),
           ...(sendLoans ? loansInput(nextLoans) : {}),
           ...(walletId !== deposit.walletId ? { walletId } : {}),
+          ...(corrected && termsChanged ? { expectedInterest: deposit.interest } : {}),
           ...(deposit.updatedAt ? { expectedUpdatedAt: deposit.updatedAt } : {}),
           ...(tagsChanged ? { tags } : {}),
         },
@@ -501,7 +516,7 @@ export function DepositSheet({
                   label={
                     deposit.status === 'matured' ? t('deposit.interest') : t('deposit.interestEstimate')
                   }
-                  value={`+${formatVnd(deposit.interest)}`}
+                  value={`+${interestText}`}
                   valueClassName="text-success"
                 />
               )}
@@ -535,6 +550,47 @@ export function DepositSheet({
                 </div>
               )}
             </dl>
+
+            <section className="flex flex-col gap-1.5" data-testid="deposit-transactions">
+              <h3 className="m-0 px-1 text-sm font-semibold text-muted-foreground">{t('deposit.transactions')}</h3>
+              <GroupedList bordered>
+                {!active && deposit.principalTxId && (!parts || principal) && (
+                  <TxLink
+                    to={deposit.principalTxId}
+                    testId="deposit-tx-return"
+                    onClick={onClose}
+                    title={t('savings.returned')}
+                    meta={principal
+                      ? [formatDayMonthYear(principal.date), allWallets.find(w => w.id === principal.walletId)?.name]
+                      : [deposit.returnedOn ? formatDayMonthYear(deposit.returnedOn) : '', ownWallet?.name]}
+                    amount={`+${principal ? formatMoney(principal.amount, principal.currency) : formatVnd(deposit.amount)}`}
+                    interest={joined && deposit.interestTxId && deposit.interest > 0
+                      ? t('savings.plusInterest', { amount: interestText }) : undefined}
+                  />
+                )}
+                {!joined && interest && deposit.interestTxId && (
+                  <TxLink
+                    to={deposit.interestTxId}
+                    testId="deposit-tx-interest"
+                    onClick={onClose}
+                    title={t('deposit.interest')}
+                    meta={[formatDayMonthYear(interest.date), allWallets.find(w => w.id === interest.walletId)?.name]}
+                    amount={`+${interestText}`}
+                  />
+                )}
+                <TxLink
+                  to={deposit.depositTxId}
+                  testId="deposit-tx-opening"
+                  onClick={onClose}
+                  title={t('personalEntry.depositTab')}
+                  meta={[
+                    formatDayMonthYear(deposit.startDate),
+                    savedPayerWallet && ownWallet ? `${savedPayerWallet.name} \u2192 ${ownWallet.name}` : ownWallet?.name,
+                  ]}
+                  amount={`\u2212${formatVnd(deposit.amount)}`}
+                />
+              </GroupedList>
+            </section>
 
             {active && (
               <p className="m-0 rounded-xl bg-secondary text-secondary-foreground px-4 py-3 text-sm">
@@ -639,10 +695,9 @@ export function DepositSheet({
               </div>
             )}
             {dropsArchived && <p className="m-0 text-sm text-muted-foreground">{t('deposit.archivedLinks')}</p>}
-            {locked && <p className="m-0 text-sm text-muted-foreground">{t('deposit.returnChanged')}</p>}
             {closedOn && (
               <p className="m-0 text-sm text-muted-foreground tabular-nums">
-                {t('deposit.earlyReturn', { date: formatDayMonthYear(closedOn), interest: formatVnd(deposit.interest) })}
+                {t('deposit.earlyReturn', { date: formatDayMonthYear(closedOn), interest: interestText })}
               </p>
             )}
             <DepositFields
@@ -654,7 +709,7 @@ export function DepositSheet({
               rateText={rateText}
               onRateText={setRateText}
               completed={!active}
-              hideSummary={early || locked}
+              hideSummary={early || locked || (corrected && !termsChanged)}
               locked={locked}
               confirm={confirm === 'return' ? {
                 wallet: ownWallet?.name ?? t('deposit.savingWallet'), onCancel: () => setConfirm(null), onSave: save,
@@ -663,6 +718,16 @@ export function DepositSheet({
                 ? t('deposit.earlyDate', { date: formatDayMonthYear(closedOn) }) : null}
               bordered
             />
+            {corrected && amount > 0 && rateBps !== null && endDate && !datesBad && (
+              <p data-testid="deposit-interest-note" role="status" className="m-0 text-sm text-muted-foreground tabular-nums">
+                {termsChanged
+                  ? t('deposit.interestRecalculated', {
+                      old: interestText,
+                      next: formatVnd(depositInterest(amount, rateBps, startDate, endDate)),
+                    })
+                  : t('deposit.interestKept', { interest: interestText })}
+              </p>
+            )}
             {removesAnnotation && (
               <div data-testid="deposit-annotated-warning">
                 <InlineError error={ownError(t('deposit.removesAnnotation'))} />
@@ -743,7 +808,7 @@ export function DepositSheet({
               {t('deposit.closeEarlyBody', {
                 amount: formatVnd(deposit.amount),
                 date: formatDayMonthYear(closeDate),
-                interest: formatVnd(deposit.interest),
+                interest: interestText,
               })}
               {stopsCountingText && ` ${stopsCountingText}`}
             </p>
@@ -837,6 +902,40 @@ export function DepositSheet({
         </div>
       </Modal>
     </>
+  );
+}
+
+/** One of the saving's transactions; opens its detail. */
+function TxLink({
+  to, testId, onClick, title, meta, amount, interest,
+}: {
+  to: string;
+  testId: string;
+  onClick(): void;
+  title: string;
+  meta: (string | undefined)[];
+  amount: string;
+  interest?: string;
+}): JSX.Element {
+  return (
+    <Link
+      to={`/entries/${encodeURIComponent(to)}`}
+      data-testid={testId}
+      onClick={onClick}
+      className="block text-sm text-foreground no-underline transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
+    >
+      <Item className="min-h-14 flex-nowrap gap-3 rounded-none border-0 px-4 py-2.5">
+        <ItemContent className="min-w-0 gap-0">
+          <ItemTitle className="font-semibold">{title}</ItemTitle>
+          <ItemDescription className="text-xs">{meta.filter(Boolean).join(' · ')}</ItemDescription>
+        </ItemContent>
+        <ItemActions className="shrink-0 flex-col items-end gap-0 tabular-nums">
+          <span className="font-semibold">{amount}</span>
+          {interest && <span className="text-xs font-semibold text-success">{interest}</span>}
+        </ItemActions>
+        <Icon name="chevronRight" size={16} className="shrink-0 text-muted-foreground" />
+      </Item>
+    </Link>
   );
 }
 

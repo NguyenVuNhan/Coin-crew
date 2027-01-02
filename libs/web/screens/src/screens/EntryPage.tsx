@@ -4317,7 +4317,7 @@ export function EntryPage(): JSX.Element {
               amount: formatMoney(depositAmount, 'VND'),
               wallet: selectedWallet.name,
             }),
-            subline: t('deposit.entrySummaryTerm', {
+            subline: t(depositEnded ? 'deposit.entrySummaryTermEnded' : 'deposit.entrySummaryTerm', {
               term: depositTermLabel({ startDate: depositStartDate, endDate: depositEndDate }),
               interest: formatMoney(
                 depositInterest(depositAmount, depositRateBps, depositStartDate, depositEndDate),

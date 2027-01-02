@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, type JSX } from "react";
 import { Link } from "react-router";
 import {
   compareRecentRows,
+  foldDepositReturns,
   formatMoney,
   formatVnd,
   isReviewItem,
@@ -521,7 +522,10 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
     { enabled: wallets.isPending || hasWallet, groups: true },
   );
   const [selectedEntry, setSelectedEntry] = useState<EntryView | null>(null);
-  const [selectedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
+  const [pickedDeposit, setSelectedDeposit] = useState<TermDepositView | null>(null);
+  // The detail it was opened from already loaded these. After a conflict they hold what to edit now.
+  const allDeposits = useDeposits(undefined, { status: "all", enabled: pickedDeposit !== null }).data?.deposits;
+  const selectedDeposit = pickedDeposit && (allDeposits?.find((d) => d.id === pickedDeposit.id) ?? pickedDeposit);
   const [selectedGroupRow, setSelectedGroupRow] = useState<GroupRow | null>(
     null,
   );
@@ -530,7 +534,7 @@ function BookRecent({ limit = 5 }: { limit?: number }): JSX.Element | null {
     if (!recentList.data) return [];
     const baseRows = recentList.data.rows;
     const grpRows = recentList.data.groupRows ?? [];
-    return [...baseRows, ...grpRows].sort(compareRecentRows);
+    return foldDepositReturns([...baseRows, ...grpRows].sort(compareRecentRows));
   }, [recentList.data]);
 
   if (!hasWallet) {
